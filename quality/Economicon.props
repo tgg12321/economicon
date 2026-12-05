@@ -9,6 +9,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Design principle 8: every assembly is AOT-compatible, so the trim and AOT analyzers are build errors
+         everywhere and not only in the NativeAOT job in CI. -->
+    <IsAotCompatible>true</IsAotCompatible>
 
     <!-- Analysis: pinned level so SDK upgrades never add rules silently; style is enforced at build. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

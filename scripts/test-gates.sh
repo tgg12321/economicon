@@ -114,6 +114,11 @@ reset
 sed -i 's|  <PropertyGroup>|  <!--\n++ b/quality/not-a-real-file\n-->\n  <PropertyGroup>\n    <NoWarn>$(NoWarn);CA1062</NoWarn>|' src/Economicon.Core/Economicon.Core.csproj
 gate RED "forged diff header does not hide a csproj change" "changes analysis settings"
 reset
+sed -i 's|<IsAotCompatible>true</IsAotCompatible>|<IsAotCompatible>false</IsAotCompatible>|' src/Economicon.Core/Economicon.Core.csproj
+grep -q '<IsAotCompatible>false' src/Economicon.Core/Economicon.Core.csproj || sed -i 's|  <PropertyGroup>|  <PropertyGroup>
+    <IsAotCompatible>false</IsAotCompatible>|' src/Economicon.Core/Economicon.Core.csproj
+gate RED "a project switches AOT analysis off" "changes analysis settings"
+reset
 sed -i 's/approved/draft/' work/demo/goal.md
 gate RED "goal.md edited after its first commit" "work/demo/goal.md : owner-controlled"
 reset
