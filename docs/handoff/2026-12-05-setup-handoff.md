@@ -16,11 +16,14 @@ The original Unity project at `C:\Users\Trenton\TradeGame` (GitHub `tgg12321/Tra
 `feature/early-planet` pushed, unmerged) is now only the **reference implementation** for porting the V3
 planet simulation into the game repo. No engine or game code has been written yet beyond placeholders.
 
-**Engine design:** `docs/design/2026-12-04-engine-design.md`, **status: draft, not yet approved by the owner.**
-Settled in it: scope (simulationist, menu-driven strategy games; no AAA, no action physics, no mobile);
-platforms (Windows, Linux, macOS from day one, consoles later → NativeAOT everywhere, SDL3 + SDL_gpu);
-deterministic lockstep multiplayer designed in from day one (commands only, fixed ticks, determinism tiers
-L/A/P, fixed-point for lockstep state); headless-first with an `econ` CLI and JSON reports; milestones M0–M7.
+**Engine design:** `docs/design/2026-12-04-engine-design.md`, **v1.0, approved by the owner 2026-12-05** after a
+section-by-section review (its section 16 lists what the review changed). Settled in it: scope (simulationist,
+menu-driven strategy games for PC: Windows, Linux, macOS; consoles are not a goal); deeply moddable (the base game
+is the first content pack; rules in data plus C# mods); performance targets (144 fps at 1440p, no hitches) tested
+with every feature; agent visibility (state queries, field images, control API, UI as data); our own code unless
+the work is particularly complex or security-sensitive (SDL3 + SDL_gpu and font rasterization are the adopted
+libraries); lockstep multiplayer designed in and checked by in-process multi-peer tests, network transport built
+when a game needs it; determinism tiers L/A/P; milestones M0–M7.
 
 **Agent workflow (built and tested this session):**
 - `scripts/check.ps1`: the gate (build with analyzers as errors, fast tests ≤ 1 s each, guard scan). ~3 s.
@@ -33,6 +36,10 @@ L/A/P, fixed-point for lockstep state); headless-first with an `econ` CLI and JS
   **never run with real Claude yet** — the first real goal is its shakedown.
 - An independent Opus review found 24 defects in the first version; all fixed and re-tested except the two
   deferred items below.
+- Added in the design review (2026-12-05): rules `performance.md`, `moddability.md` and `visibility.md`; a
+  Performance and a Moddability section in the goal template; matching reviewer and adversary checks; tasks
+  planned at a fixed small size; a live session orchestrates one subagent per task; the autopilot records each
+  session's size in `.autopilot/sessions.jsonl`. None of this has run with real Claude either.
 
 ## Owner decisions (with dates)
 
@@ -49,16 +56,27 @@ L/A/P, fixed-point for lockstep state); headless-first with an `econ` CLI and JS
   `auto` permission mode. If revisited: it has 2 vCPU / 3.8 GB / no swap / 6.5 GB disk free and hosts other
   services, so it needs a resize or swap + memory caps and a non-root agent user.
 
+- 2026-12-05 (design review): moddability and performance are core requirements of every feature; agents must
+  be able to see everything a developer can; build it ourselves unless particularly complex or
+  security-sensitive; no console support; TradeGame is single-player for certain, but the engine must never
+  block multiplayer; performance is measured on the owner's PC, minimum hardware not set yet.
+- 2026-12-05: agents always work on their own branch in their own worktree, commit and push often; the serious
+  review happens before merging to `main`.
+
 ## Next steps (in order)
 
-1. **Review the engine design doc with the owner** and get it approved or revised (it is what every engine
-   goal checks itself against). Mark its status approved when they agree.
-2. **First goal: M0 foundations** via `/new-goal` with the owner (CI matrix incl. NativeAOT publish, `SimAssembly`
-   tier markers, logging/metrics/profiling skeletons — see design §13). Then run it with
+1. ~~Review the engine design doc with the owner~~ — done 2026-12-05, approved as v1.0.
+2. **First goal: M0 foundations** via `/new-goal` with the owner (CI matrix with one NativeAOT publish job,
+   the tier stamp, the public API golden file, logging/metrics/profiling skeletons — see design §13). Then run it with
    `pwsh scripts/autopilot.ps1 m0-foundations` and watch the first real autopilot run closely: it is the
    workflow's shakedown. Fix workflow problems it reveals before starting the next goal.
 3. **Game design document** (in `tradegame-game`), when the owner wants to start on the game: an epic worked
    with the owner through `/new-goal`-style sessions. No game systems before it is approved.
+
+4. **After the M0 shakedown: split the generic agent workflow into its own repo** (goal skills, reviewer and
+   adversary agents, hooks, autopilot and worktree scripts), probably as a Claude Code plugin both repos enable.
+   Engine standards (`quality/`, the rules, `check.ps1`, `CLAUDE.md`) stay here. Check what a plugin can carry
+   before designing it.
 
 ## Open items and known limits
 
