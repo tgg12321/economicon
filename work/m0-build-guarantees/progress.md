@@ -2806,3 +2806,220 @@ files, with no removed line in the two test files and no golden file.
   a round.
 - Scratch on this PC only: `%TEMP%\econ-t17-probe` (mine), `%TEMP%\econ-t17-review`, `econ-t17-rev3`,
   `econ-t17-rev4` (the reviewers'), and `tmp/t17/` (mutation lists and results, git-ignored).
+
+## 2026-12-05: T18 — the API listing shows the tuple element names on an interface and on a constraint type
+
+**What changed** (started at `755c9f1`; code in `af1b7ea`, `b64c6a6`; test project only)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (63 lines added, 25 changed):
+  - `Written` (was `WrittenNullabilities`) reads, for each type a declaration names, what the compiler wrote
+    on that row: the nullabilities as before, and now the `TupleElementNamesAttribute`. `TupleElementNames`
+    reads the attribute's string array from the row and writes it as reflection writes the attribute on a
+    member. `Argument` is the search for one attribute among a row's attributes that `Nullabilities` had,
+    now shared by both.
+  - `TypeName(Type, written, context)` writes the names after the type the row names, so a constraint, an
+    interface and the base type each carry their own.
+  - `Header` leaves `TupleElementNamesAttribute` out of the type's own attributes at the end of the line: on
+    a type that attribute is the base type's names, and they are now written after the base type
+    (questions.md A17).
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (45 lines added): `INamedConstraints`, five generic methods,
+  one per shape of names on a constraint type; `Pricelist` with three interfaces that extend
+  `IPriced<(int Low, int High)>`, `IPriced<(int Min, int Max)>` and `IPriced<(int, int)>`, and two classes
+  that have the same names on the base type in one and on the interface in the other.
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (49 lines added, 1 changed):
+  `MembersOf_AType_ShowsTheTupleElementNamesOnAConstraintType` (five cases); five `[TestCase]` lines on
+  `Of_AType_StartsWithItsKindNameBaseAndInterfaces`; `MembersOf_ATypeWithATupleMember_ListsItsElementNames`.
+- **Existing cases:** one expected string changed, as the task grants and the commit message of `af1b7ea`
+  says: `...OnAConstraintType(nullable tuple element, beside the attribute that holds the tuple's names)`,
+  whose own type parameter now lists the names of its constraint's tuple
+  (`...<System.String?, System.Int32>> [System.Runtime.CompilerServices.TupleElementNamesAttribute(new String[2] { "Name", "Count" })]>()`).
+  `git diff 755c9f1 --numstat -- tests` is `45 0`, `63 25`, `49 1`; the one removed line in the two test
+  files is that string. The golden file is unchanged (`git diff 755c9f1 --stat -- '*.verified.txt'` prints
+  nothing), so there is no question for the owner.
+
+### Decision: how are the tuple element names of an interface and a constraint type read and written? (T18, 2026-12-05)
+**Options:**
+- For the reading there is one place: the `TupleElementNamesAttribute` on the interface row and the
+  constraint row, through the `MetadataReader` T17 added. Reflection shows neither (first table). The
+  attribute's value is read by hand (the prolog, a count, then each name with
+  `BlobReader.ReadSerializedString`), as T17 reads the nullable bytes.
+- For the writing:
+  - (a) *The attribute, after the type the row names*, in the text reflection gives the same attribute on
+    a member: `...IPriced`1<System.ValueTuple`2<System.Int32, System.Int32>> [System.Runtime.CompilerServices.TupleElementNamesAttribute(new String[2] { "Low", "High" })]`.
+  - (b) *The names inside the tuple*: `...IPriced`1<System.ValueTuple`2<System.Int32 Low, System.Int32 High>>`.
+
+What each printed for the two pairs. Scratch console projects outside the repo (`%TEMP%\econ-t18-probe`,
+net10.0, SDK 10.0.404, `Nullable` enabled); (b) by a plain pre-order walk written in the probe.
+
+| Shape | Reflection | The row's attribute | (a) | (b) |
+|---|---|---|---|---|
+| `interface IRangeA : IEquatable<(int Low, int High)>` | no attribute on the type; `GetInterfaces`: `IEquatable<ValueTuple<Int32,Int32>>` | interface row: `{Low,High}` | `...ValueTuple`2<System.Int32, System.Int32>> [...TupleElementNamesAttribute(new String[2] { "Low", "High" })]` | `IEquatable`1<ValueTuple`2<Int32 Low, Int32 High>>` |
+| `interface IRangeB : IEquatable<(int Min, int Max)>` | the same | interface row: `{Min,Max}` | `... { "Min", "Max" })]` | `...<Int32 Min, Int32 Max>>` |
+| `: IEquatable<(int, int)>` | the same | interface row: nothing | no attribute, as today | `...<Int32, Int32>>` |
+| `where T : IEquatable<(int Low, int High)>` | no attribute on the parameter or the method | constraint row: `{Low,High}`, then `NullableAttribute` | as the first row | as the first row |
+| `where T : IEquatable<(int Min, int Max)>` | the same | constraint row: `{Min,Max}`, then `NullableAttribute` | as the second row | as the second row |
+| `where T : IPriced<(int A, ..., int I)>` (nine elements) | the same | `{A,B,C,D,E,F,G,H,I,null,null}` | the eleven entries as they are | `ValueTuple`8<Int32 A, ..., Int32 G, ValueTuple`2<Int32 I, Int32> H>`, one name left over: wrong |
+
+What else the probes showed, which the code depends on:
+- **Nothing but these two attributes can sit on such a row.** `dynamic` is refused in both places
+  (`error CS1966: cannot implement a dynamic interface 'IPriced<dynamic>'`, also for
+  `IPriced<List<dynamic>>`; `error CS1968: Constraint cannot be a dynamic type`). `nint` and `nuint` as type
+  arguments leave no attribute on net10.0 (rows of `IPriced<nint>` and `IPriced<nuint>`: only
+  `NullableAttribute`, or nothing). A row is not something source can put an attribute on.
+- **One row for a type.** The same interface twice with other names is refused
+  (`error CS8140: ... is already listed in the interface list on type 'ITwice' with different tuple element names`,
+  also through another interface), and so is the same constraint twice (`error CS0405: Duplicate constraint`),
+  so a row's names can be kept under the `Type` the row resolves to, as the nullabilities are.
+- **The attribute cannot be written in source** (`error CS8138: Cannot reference
+  'System.Runtime.CompilerServices.TupleElementNamesAttribute' explicitly`; on a type parameter
+  `error CS0592`). So an attribute of that name on a type is always the base type's names, and none can be
+  on a type parameter.
+- **Names on the base type and on the last interface would read the same** if the base type's stayed at the
+  end of the header, where reflection's attribute is listed today:
+  `class RangeStock : Stock<(int Low, int High)>, IPriced<(int, int)>` and
+  `class PairStock : Stock<(int, int)>, IPriced<(int Low, int High)>` would both be
+  `: ...Stock`1<...>, ...IPriced`1<...> [...TupleElementNamesAttribute(new String[2] { "Low", "High" })]`.
+  Seen in the red run: `RangeStock` listed exactly what `PairStock` is expected to list.
+- **An interface that comes through another interface has a row of its own with the names**
+  (`interface IThrough : IRangeA`: rows `IRangeA` and `IEquatable<...>` with `{Low,High}`), so every
+  interface in a header gets its names.
+- **Reflection's text for the attribute**, which (a) repeats: `new String[2] { "Low", "High" }`, and
+  `new String[2] { "Low", null }` for `(int Low, int)`.
+- **Where a tuple's names are in the array.** Nested: `(int Outer, (int Inner, string Deep) Pair)` is
+  `{Outer,Pair,Inner,Deep}`. Two arguments: `{K1,K2,V1,V2}`. Eight elements: nine entries, `{A,...,H,null}`;
+  nine elements: eleven. The entries for the `Rest` tuple are not where a plain walk expects them.
+
+**Sources** (opened this session):
+- `TupleElementNamesAttribute` constructor and `TransformNames`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.runtime.compilerservices.tupleelementnamesattribute.-ctor?view=net-10.0,
+  https://learn.microsoft.com/en-us/dotnet/api/system.runtime.compilerservices.tupleelementnamesattribute.transformnames?view=net-10.0):
+  "A string array that specifies, in a pre-order depth-first traversal of a type's construction, which value
+  tuple occurrences are meant to carry element names."; "This constructor is used on types that contain a
+  value tuple instance with element names." The pages do not say what a null entry means or where the
+  entries of a tuple of more than seven elements go; the probe is the evidence for those.
+- Roslyn, `docs/features/tuples.md` (https://github.com/dotnet/roslyn/blob/main/docs/features/tuples.md):
+  "Importantly, the tuple field names aren't part of the runtime representation of tuples, but are tracked
+  only by the compiler." It says nothing about the attribute, where it is put, or long tuples.
+- `BlobReader.ReadSerializedString`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.metadata.blobreader.readserializedstring?view=net-10.0):
+  "Reads a string encoded as a compressed integer containing its length followed by its contents in UTF8.
+  Null strings are encoded as a single 0xFF byte."; returns "A string value, or `null`."
+- ECMA-335, II.23.3 (https://github.com/stakx/ecma-335/blob/master/docs/ii.23.3-custom-attributes.md):
+  "_NumElem_ is an unsigned _int32_ specifying the number of elements in the `SZARRAY`"; "If the string is
+  null, its _PackedLen_ has the value 0xFF (with no following characters)."
+- The compiler's tuple errors
+  (https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs8140, which is the
+  `tuple-errors` page): CS8140 "'interface' is already listed in the interface list on type 'type' with
+  different tuple element names, as 'alias'."; CS8138 "Cannot reference
+  'System.Runtime.CompilerServices.TupleElementNamesAttribute' explicitly. Use the tuple syntax to define
+  tuple names." The page for CS8138 alone is a 404.
+
+**Chosen:** (a), written after each type a row names, the base type included. It has no rule of the
+compiler's to follow: the array is written as it is, so a long or nested tuple cannot be listed wrongly,
+where (b) needs the rule for `Rest` that no page gives (last row of the table). It is how the listing
+already shows the same names on a field, a parameter, a return value and a property, and the text is the
+same. The base type's names move from the end of the header to after the base type so that the two classes
+above read differently; nothing listed today changes, because no fixture and nothing in `Economicon.Core`
+has a base type with tuple names and an interface after it. Recorded as questions.md A17.
+
+**The mutations.** Every new part of `PublicApiListing`, and each row of T15's, T16's and T17's lists whose
+text this task changed, applied alone with T15's script (`tmp/t15/sweep.ps1 -Mutations tmp/t18/mutations.txt`,
+then `rewritten.txt`), at `af1b7ea` with the member test of `b64c6a6`: **25 mutations, 22 killed, 3
+survived**. Four of the first run failed the build on an analyzer (an unused method twice, an unused
+parameter twice) and were rewritten to compile. The last column is one test that fails; most rows fail
+others too, and the full lists are in `tmp/t18/first.json` and `rewritten.json`.
+`...NamesOnAConstraintType` is `MembersOf_AType_ShowsTheTupleElementNamesOnAConstraintType`; the other
+short names are T17's.
+
+| Id | Part | Mutation | Test that fails |
+|---|---|---|---|
+| N1 | Header: the base type's names left out of the type's own attributes | written there too | `Of_AType...(Pricelist+RangeStock)` |
+| N2 | Header: the type's other attributes kept | only the names kept | `EconomiconCore_PublicApi_MatchesTheGoldenFile` |
+| N3 | Header: the names attribute matched ordinally | comparer made culture-sensitive | **none** (survives: A13) |
+| Hdr-12b | Header: attributes (T15's Hdr-12 on the new text) | dropped | `EconomiconCore_PublicApi_MatchesTheGoldenFile` |
+| N4 | Written: the tuple element names of a row | not read (rewritten) | `...NamesOnAConstraintType(names)` |
+| N5 | Written: the nullabilities of a row | not read (rewritten) | `...OnAConstraintType(nullable)` |
+| N6 | TupleElementNames: the names attribute | the nullable attribute read | `...OnAConstraintType(not nullable)` |
+| N7 | TupleElementNames: the array's length | one short | `...NamesOnAConstraintType(names)` |
+| N8 | TupleElementNames: every name read | the first skipped | `...NamesOnAConstraintType(names)` |
+| N9 | TupleElementNames: the number of names in the text | dropped | `...NamesOnAConstraintType(names)` |
+| N10 | TupleElementNames: separator between names | dropped | `...NamesOnAConstraintType(names)` |
+| N11 | TupleElementNames: each name as a literal | written bare | `...NamesOnAConstraintType(one element with no name)` |
+| N12 | TupleElementNames: the attribute's name in the text | dropped | `...NamesOnAConstraintType(names)` |
+| N13 | TupleElementNames: nothing when the row has no such attribute | an empty attribute written | `EconomiconCore_PublicApi_MatchesTheGoldenFile` |
+| N14 | TypeName (written): the names after the type | dropped | `...NamesOnAConstraintType(names)` |
+| N15 | TypeName (written): what is written for that type | the first row's taken for every type | `...NamesOnAConstraintType(two constraints, each with its own names)` |
+| N16 | Argument: the argument starts after the prolog (T17's R3 on the new text) | not skipped | `...OnAConstraintType(not nullable)` |
+| R1b | Argument: the attribute found by name (T17's R1 on the new text) | any attribute taken (rewritten) | `EconomiconCore_PublicApi_MatchesTheGoldenFile` |
+| R2b | Argument: attribute names matched ordinally (T17's R2 on the new text) | comparer made culture-sensitive | **none** (survives: A13) |
+| F2b | FirstArgument: attribute names matched ordinally (T16's F2, whose text now matches twice) | comparer made culture-sensitive | **none** (survives: A13) |
+| R9b | Nullabilities: nothing when the row has no such attribute (T17's R9 on the new text) | read as may be null | `EconomiconCore_PublicApi_MatchesTheGoldenFile` |
+| R10 | Argument: nothing when the row has no such attribute | the last attribute's argument taken | `EconomiconCore_PublicApi_MatchesTheGoldenFile` |
+| X1b | TypeName (written): what is written wins over the context (T17's X1 on the new text) | the context made to win | `...OnAConstraintType(not nullable in a method of nullables)` |
+| X2b | TypeName (written): the context where nothing is written (T17's X2 on the new text) | not used (rewritten) | `...OnAConstraintType(nullable in a method of nullables)` |
+| L1 | ListedAnotherWay: a member's tuple element names are an attribute like any other | left out everywhere | `MembersOf_ATypeWithATupleMember_ListsItsElementNames` (alone) |
+
+- **N3, R2b and F2b survive for the reason A13 gives**: ordinal comparisons of attribute names, and under
+  `InvariantGlobalization` a culture comparison is ordinal. F2b and R2b are T16's and T17's survivors on
+  the new text; N3 is the one new comparison.
+- **N4 and N5 were rewritten twice.** My first rewrite read the row with no attributes
+  (`new Row(default, ...)`), which throws, so 68 tests failed for a reason that proves nothing. The second
+  (`tmp/t18/rewritten2.txt`) drops the value after it is read: N4 then fails the nine cases that hold
+  names and nothing else, N5 the eleven that hold a `?` inside a constraint, a base type or an interface.
+- **T17's lists were run again** on the changed listing (`tmp/t18/t17-all.txt`, 75 blocks with the
+  rewrites): 60 killed, Hdr-3b survived (A13), the 4 that never compiled are the ones T17 rewrote (their
+  rewrites are among the killed), and 10 no longer match: C1, C2, C3, V1, V2, V3 already had `b` rows in
+  T17's lists (killed), and R1, R2, R9, X1 are the `b` rows above. Of T15's and T16's lists only Hdr-12 and
+  F2 stopped matching through this task; both are in the table.
+- **One test was added after the code** (`b64c6a6`): `MembersOf_ATypeWithATupleMember_ListsItsElementNames`,
+  for L1. The header now leaves an attribute out by name, and no fixture had a member with a tuple, so a
+  rule that left it out everywhere passed all 92 tests. It passed when added; L1 is where it was seen
+  failing.
+- Each sweep ran in the foreground; the Stop hook never saw a mutated file.
+
+**Evidence**
+- Red first, at the fixtures and tests only: `Failed: 9, Passed: 83, Total: 92`. The four constraint cases
+  with names, `NamedTupleArgument`, `IRange`, `IBounds` and `PairStock` listed with no names; `RangeStock`
+  listed its base type's names at the end, after the interface. The two that passed are the controls,
+  which must not change: `Pair` and `IPair`, a tuple with no names.
+- The bugs the tests catch: in `Economicon.Core`, a tuple element renamed, named or unnamed in an
+  interface or a constraint type, with the golden file staying the same; names moved between the base type
+  and an interface; one constraint's names written on another; an element with no name written like one
+  named `null` or left out; a member's names lost because the header leaves the attribute out.
+- Acceptance 1: the decision record. Acceptance 2: `Of_AType...(Pricelist+IRange)` against
+  `(Pricelist+IBounds)`, and `(Pricelist+IPair)` with no names;
+  `...NamesOnAConstraintType(names)` against `(other names)`, and `(no names)`; all fast tier. Acceptance
+  3: the empty golden diff, the numstat and the one changed string above, the table, and N3, R2b and F2b
+  as the survivors.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 93, Total: 93` (82 before), 61 ms.
+- Fast gate at `b64c6a6`, three runs: `[ok] build 1.5s`, `[ok] tests (fast) 1.8s`, `[ok] guard scan 1.6s`,
+  `GREEN in 4.9s`; `GREEN in 4.7s`; `GREEN in 4.7s` (`GREEN in 4.1s` before the task, with the guard scan
+  at 1.4 s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `b64c6a6`: `[ok] build 1.5s`, `[ok] tests (all) 33.2s`,
+  `[ok] guard scan 1.7s`, `GREEN in 36.4s`.
+- **Looked at:** the listing of `INamedConstraints` and the five `Pricelist` types, printed by a scratch
+  program (`%TEMP%\econ-t18-shapes`) calling `PublicApiListing.Of` in the built test assembly: the five
+  constraint lines and five headers read as the C# declares them. The same program on about thirty shapes
+  of its own, each read against its declaration: a nested tuple, an array of tuples, a nullable tuple,
+  tuples of eight and nine elements, two tuple arguments, a tuple of the type's own parameter, an interface
+  through another interface, a base type with `dynamic` and names (the names after the base type, the
+  `DynamicAttribute` still at the end), a type with two attributes of its own after a named interface, a
+  record, a struct, an explicit implementation, `unmanaged` with a named constraint (the constraint's
+  names, then the parameter's `IsUnmanagedAttribute`), names beside a `?` on a type's own parameter, and
+  types nested in a generic type whose parameter has a named constraint. All as declared. Nothing here is
+  reachable from `econ`: the listing is test code, and `Economicon.Core` has no tuple.
+
+**Follow-ups**
+- **A type that lists again an interface its base type brings, with other names or another `?`, lists the
+  same as one that does not** (found by the probe; new task T20). `class MarkedNamed : IMarked<(int Min, int Max)>`
+  with `class MarkedRenamed : MarkedNamed, IMarked<(int A, int B)>` compiles when the interface has no
+  member that uses the tuple (with one, `error CS8141`), and so does `class MarkedOptional : MarkedPlain,
+  IMarked<string?>` over `IMarked<string>`. The derived type has an interface row of its own (`{A,B}`;
+  `{0,2}`), and the header leaves the interface out because the base type brings it, a rule from T6. Older
+  than this task and outside it.
+- A type built at run time has no metadata tables, so its base type's names are not listed (the header
+  leaves the attribute out and has no row to read it from). The same holds for its `?` since T17; A17
+  says so.
+- Scratch on this PC only: `%TEMP%\econ-t18-probe`, `econ-t18-errors`, `econ-t18-shapes`, and `tmp/t18/`
+  (mutation lists and results, git-ignored).
+- Workflow shakedown: the guard hook refused one shell command that appended to the goal files, reading a
+  backtick in the text as a path outside the repo; the records were written with the edit tool instead.

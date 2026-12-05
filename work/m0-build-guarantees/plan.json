@@ -255,6 +255,19 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Found in T17 by a probe (progress.md, T17, *Follow-ups*): a field `KeyValuePair<string, string?>?` carries `NullableAttribute({0,1,2})` and lists as `System.Nullable`1<System.Collections.Generic.KeyValuePair`2<System.String, System.String>>`, the same as `KeyValuePair<string, string>?`. `PublicApiListing.TypeName(Type, NullabilityInfo)` walks `Nullable<T>` as a generic type with one argument, where `NullabilityInfo.GenericTypeArguments` holds the struct's own arguments. Such a change in `Economicon.Core` would pass the golden test. Nothing in `Economicon.Core` has a member of such a type today, so the golden file should not move; if the fix does change it, park a question. The same probe did not check a function pointer type as a member's type, for which `TypeName` has no arm (it cannot be a type argument, so only the member path can meet one): probe it, and if it lists wrongly, add a task; do not fix it here."
+    },
+    {
+      "id": "T20",
+      "title": "A type that lists again an interface its base type brings shows the tuple element names and the nullable annotations it lists it with",
+      "acceptance": [
+        "progress.md holds a decision record for what a header writes for an interface that the base type already brings and the type lists again: at least two options compared (for example every interface that has a row on the type, against only a row whose names or annotations differ from the base type's), with what each printed for `class MarkedRenamed : MarkedNamed, IMarked<(int A, int B)>` over `class MarkedNamed : IMarked<(int Min, int Max)>`, for `class MarkedOptional : MarkedPlain, IMarked<string?>` over `class MarkedPlain : IMarked<string>`, and for a derived type that does not list the interface again.",
+        "Fast-tier tests on fixture types show the listing differs between a derived type that lists the interface again with other tuple element names and one that does not list it, and the same for a nullable annotation.",
+        "The golden `.verified.txt` file is unchanged; an existing expected string changes only where that fixture's own header changed, and the commit message says so; each changed part of `PublicApiListing` is mutated as in T15 to T18 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
+      ],
+      "depends": ["T18"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T18 by a probe (progress.md, T18, *Follow-ups*): the header leaves out every interface the base type already brings (`Header`, a rule from T6), also when the type lists it again with other names or another `?`. Both compile when the interface has no member that uses the type argument (with one: CS8141 for names), and the derived type then has an interface row of its own (`{A,B}`; `{0,2}`) that the listing never reads, so such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` implements a generic interface today, so the golden file should not move; if the fix does change it, or changes the header of a type that does not list an interface again, park a question. `PublicApiListing.NamedBy` already yields the type's own interface rows; reflection's `GetInterfaces()` cannot tell a listed interface from an inherited one. T18's sweep lists are in `tmp/t18/` on the owner's PC (git-ignored) and run with `tmp/t15/sweep.ps1 -Mutations`."
     }
   ]
 }

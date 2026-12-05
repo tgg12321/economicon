@@ -379,3 +379,29 @@ shapes the reviewers compiled read as declared with it. No existing expected str
 before this task had a type inside a generic type, and `Economicon.Core` has none.
 **To change it later:** `AsDeclared` and its one call in `GenericParameters`; the six header cases on `IDepot`,
 `IYard` and `IPort` in `PublicApiListingTests`.
+
+## A17 (T18, 2026-12-05): assumed
+**Question:** How does the listing write the names of a tuple's elements inside an interface or a constraint
+type, and where do the names inside a base type go?
+**Options:** For the writing: (a) the compiler's attribute after the type it belongs to, in the text
+reflection gives the same attribute on a member
+(`...+IPriced`1<System.ValueTuple`2<System.Int32, System.Int32>> [System.Runtime.CompilerServices.TupleElementNamesAttribute(new String[2] { "Low", "High" })]`);
+no rule of the compiler's to follow, and it is how a field, a parameter and a return value already show
+their names. (b) The names inside the tuple (`System.ValueTuple`2<System.Int32 Low, System.Int32 High>`):
+reads more like C#, but needs the rule for where each tuple's names are in the array, which no page gives
+for a tuple of more than seven elements (measured: a plain walk puts the eighth name on the `Rest` tuple),
+and a member would still show the attribute. For the base type, whose names are an attribute on the type
+itself and were listed at the end of the header: (c) leave them there; then
+`class RangeStock : Stock<(int Low, int High)>, IPriced<(int, int)>` and
+`class PairStock : Stock<(int, int)>, IPriced<(int Low, int High)>` list the same line but for the name,
+and moving names from one to the other would pass the golden test. (d) Write them after the base type,
+like an interface's, and leave that attribute out of the type's own at the end.
+**Chosen:** (a) and (d). Full record in progress.md (T18). Two consequences. The header of a type with tuple
+names in its base type and an interface after it reads differently than before this task (the names come
+before the interface); no fixture and nothing in `Economicon.Core` had one, so no expected string and no
+golden file changed for it. And a type built at run time, which has no metadata tables, lists no names for
+its base type, as it lists no `?` since A15.
+**To change it later:** For the writing, `PublicApiListing.TupleElementNames` and the eleven expected
+strings that hold `TupleElementNamesAttribute` in `PublicApiListingTests` (through its `NamesOf` constant).
+For the base type, the filter in `PublicApiListing.Header` and the `RangeStock` case. The golden file
+changes only once `Economicon.Core` has an interface, a constraint type or a base type with a named tuple.
