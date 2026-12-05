@@ -2,6 +2,7 @@
 
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 
 namespace Economicon.Core.Tests;
 
@@ -426,6 +427,22 @@ public static class ApiFixtures
         public ref int Running { get; }
 
         public ref readonly int Opening { get; }
+    }
+
+    /// <summary>
+    /// The same as fields, which only a ref struct can have by reference. Internal, because the build refuses
+    /// a visible instance field on a type other assemblies can see; its members list all the same.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal ref struct Counter(ref int running, ref readonly int opening, ref int closing)
+    {
+        public int Total;
+
+        public ref int Running = ref running;
+
+        public ref readonly int Opening = ref opening;
+
+        public readonly ref int Closing = ref closing;
     }
 
     public enum Side
