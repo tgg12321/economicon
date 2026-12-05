@@ -692,3 +692,75 @@ https://raw.githubusercontent.com/SimonCropp/SponsorCheck/main/docs/VerifierDiag
 - The guard hook refuses a `Directory.Build.props` anywhere, `tmp/` included, so a scratch project cannot
   carry its own package versions. Worth knowing for T7's scratch copy, which copies the real one.
 - Not reviewed yet: the `reviewer` runs on T6 as a whole when it resumes.
+
+## 2026-12-05: T8 — the NativeAOT publish job in CI
+
+**What changed** (start `aa77518`; code in `77a0499`)
+- `.github/workflows/ci.yml` (granted): 25 added lines, a second job `native-aot`. No existing line changed.
+  On `ubuntu-latest` it builds `econ` for the regular runtime, publishes it with T3's command
+  (`dotnet publish src/Economicon.Cli -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/econ-aot"`),
+  runs `info --json` on both into two files, requires the native output to hold
+  `{"name":"Economicon.Core","tier":"L"}` (`grep -F`), and requires the two files to be byte-identical (`cmp`).
+- Nothing else: no project, source or test file changed. Trim and AOT warnings are errors because
+  `quality/Economicon.props` sets `TreatWarningsAsErrors` and ILCompiler passes it on (T3's decision record,
+  measured there with an unsafe call); the job adds no setting of its own.
+- The `grep` step is beyond the acceptance text: two empty outputs would also be byte-identical, and the
+  goal's risk is the stamp vanishing under NativeAOT, so the job names what it must see.
+
+### Decision: which runner does the NativeAOT job use? (T8, 2026-12-05)
+**Options:**
+1. *`ubuntu-latest`* (today Ubuntu 26.04 x64). The docs' Linux prerequisite is one package, `sudo apt-get
+   install clang`, and the runner image lists "Clang: 20.1.8, 21.1.8, 22.1.2", so the job installs nothing.
+   It is the platform T3 proved (Linux x64, in a container) and the one where the steps can be rehearsed on
+   the owner's PC before a push. Measured: the job took 28 s, the shortest of the four.
+2. *`windows-latest`* (Windows Server 2025, Visual Studio 2026). The image lists
+   `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` and `Microsoft.VisualStudio.Workload.NativeDesktop`,
+   which is what the docs ask for, so it would work with `-r win-x64`. Not proven by T3, cannot be rehearsed
+   here (the owner's PC has no C++ workload), and the Windows check job is the slowest of the three (58 s).
+3. *`macos-latest`* (macOS 26, arm64). Xcode Command Line Tools are listed; it would need `-r osx-arm64`. The
+   run's own annotation warns of "longer queue times" for macOS arm64 runners, and it is the dearest runner if
+   the repo ever goes private (US$0.062 a minute against US$0.006 for Linux).
+4. *All three, as a matrix.* Out of scope: goal.md asks for "a job" and leaves comparing platforms to M1.
+
+**Sources (opened this session):**
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/ (prerequisites per OS)
+- https://raw.githubusercontent.com/actions/runner-images/main/README.md (what the `-latest` labels map to;
+  "To avoid unwanted migration, users can specify a specific OS version in the yaml file")
+- https://raw.githubusercontent.com/actions/runner-images/main/images/ubuntu/Ubuntu2604-Readme.md,
+  `.../images/windows/Windows2025-VS2026-Readme.md`, `.../images/macos/macos-26-arm64-Readme.md`
+- https://docs.github.com/en/billing/concepts/product-billing/github-actions ("The use of standard
+  GitHub-hosted runners is free: In public repositories") and
+  https://docs.github.com/en/billing/reference/actions-runner-pricing (per-minute rates)
+- The CI run below: job times, and the image the job got (`ubuntu-26.04`, version `20261129.15.1`).
+
+**Chosen:** option 1, with the `ubuntu-latest` label the three check jobs already use rather than a pinned
+version, so the workflow has one policy for images. If a new Ubuntu image ever lacks `clang`, the publish step
+fails loudly: it cannot pass without a native compiler.
+
+**Evidence**
+- Acceptance 1: the job and the decision record above.
+- Acceptance 2, the comparison fails on a one-byte difference. `tmp/t8-aot/steps.sh` runs the job's five
+  `run:` commands the way a runner does (`bash -e`), in `mcr.microsoft.com/dotnet/sdk:10.0-aot` on the owner's
+  PC (worktree mounted read-only and copied inside), then runs the two checks on files that must fail them:
+  - `[build] exit 0`, `[publish] exit 0`, `[run] exit 0`, `[tier] exit 0`, `[compare] exit 0`
+  - `[compare, one byte appended] exit 1`: `cmp: EOF on .../jit.json after byte 125, line 1`
+  - `[compare, one byte changed] exit 1`: `.../jit.json .../aot.json differ: char 92, line 1`
+  - `[tier, output says tier A] exit 1`, `[tier, empty output] exit 1`
+- Acceptance 3, the pushed branch: https://github.com/tgg12321/economicon/actions/runs/47513189750 on
+  `77a0499`, conclusion `success`: `native-aot` 28 s, `check (ubuntu-latest)` 40 s, `check (windows-latest)`
+  58 s, `check (macos-latest)` 32 s. All eight `native-aot` steps succeeded.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 1.5s`, `[ok] tests (all) 11.7s`,
+  `[ok] guard scan 1.2s`, `GREEN in 14.4s`. The guard scan accepts the workflow change (added lines only).
+- No test in the suite: a workflow cannot be unit-tested, and the job is itself the repeatable proof, run on
+  every push. The red step was the rehearsal's failing cases above.
+- **Looked at** (the job's log, `gh run view --job <id> --log`): the publish printed `Generating native code`
+  and wrote the binary to the runner's temp folder; the native binary printed
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`.
+
+**Follow-ups**
+- Every job is annotated "Node.js 20 is deprecated ... actions/checkout@v4, actions/setup-dotnet@v4". The new
+  job uses the same versions as the existing one; moving both to newer actions changes existing lines, which
+  this goal does not grant.
+- The job proves Linux x64 only. Windows and macOS NativeAOT, and comparing state hashes, are M1.
+- The guard hook reads shell text for paths: it refused a here-string holding a container path and a `jq`
+  filter holding an arrow. Scratch scripts and long notes are easier written with the Write and Edit tools.
