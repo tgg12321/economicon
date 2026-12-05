@@ -1345,3 +1345,145 @@ or `plan.json` change in the range. One optional finding:
    to show "exactly the one JSON line", and a comparison with `Program.Run` shows only that the two agree, so
    a reader has to open a second file to learn what the binary prints. The price is the one the reviewer
    names: a change to the JSON shape turns two tests red.
+
+## 2026-12-05: T12 — the build tests share the compiler server; the slow tier measured on the runners
+
+**What changed** (start `d79b721`; code in `70c6b2d`)
+- `tests/Economicon.Quality.Tests/Command.cs`: the tests' programs no longer get `UseSharedCompilation=false`
+  in their environment, so a build they run uses the compiler server the way any `dotnet build` does.
+  `MSBUILDDISABLENODEREUSE=1` stays. One line removed and the comment above it rewritten; nothing else.
+- No test, case, assertion or timeout changed, and `PublicApiGateTests` still runs the gate six times on one
+  copy. `git diff d79b721 70c6b2d --stat -- src tests` lists that one file. No owner file, no package.
+- The two levers the task names (a shorter timeout, `RepoCopyTests` sharing a copy) were measured and not
+  taken, and so was a third (a copy per gate case, side by side). The second decision below has the numbers.
+
+**Where the time was.** With a stopwatch and the gate's own summary lines printed from `PublicApiGateTests`
+(temporary, never committed), on the owner's PC before the change: each of the six gate runs on the copy took
+7.6 to 8.8 s, of which `build` was 5.5 to 6.0 s, `tests (fast)` 1.6 to 2.3 s and `guard scan` 0.2 s. The copy's
+build recompiled five projects, each with a compiler and its analyzers started cold. The six runs are one
+after another in one fixture and every other fixture finishes beside them, so they are the whole wall time.
+
+### Decision: which build servers may the builds the tests run use? (T12, 2026-12-05)
+**Options:**
+1. *None* (what T7 chose): no reused MSBuild node, no compiler server. Cannot hang, leaves nothing running,
+   and costs a cold compiler per project per build.
+2. *The compiler server, shared; no reused MSBuild node.* How the server is started, from Roslyn's source: on
+   Windows with `CreateProcess(... bInheritHandles: false ...)` and the three standard handles set to invalid
+   ("there isn't a way to use the Process class to create a process with no stdin/stdout/stderr, so we use
+   P/Invoke"); elsewhere with `RedirectStandardInput`, `RedirectStandardOutput` and `RedirectStandardError`
+   all `true`. Either way it gets none of the handles of the build that started it, so it cannot be what kept
+   T7's gate run waiting. If a server goes away, "If server compilation fails for any reason, the compiler
+   will fall back to stand-alone compilation" (the task calls `base.ExecuteTool` after a rejected or failed
+   request), so stopping a timed-out program together with a server it started costs another build its
+   speed, not its result. An idle server exits by itself (the docs' sample log: "Keep alive timeout is:
+   600000 milliseconds").
+3. *A compiler server of the tests' own*, through the `SharedCompilationId` property (the SDK's
+   `Microsoft.CSharp.Core.targets` passes it to `Csc`). Tried as the way to get a cold server without shutting
+   down the PC's: it works, and each test run then leaves one more server of about 400 MB behind for ten
+   minutes, starts cold on every runner, and shares nothing with the build `check.ps1` has just done.
+4. *Everything shared*, as the owner runs the gate. T7 measured it: from cold servers the first gate run
+   waited out its five-minute timeout on Windows.
+
+**Measured:**
+- Windows, this PC, a cold server (option 3's private name, so no running server could answer): the first gate
+  run 7.7 s (`build` 4.7 s), the second 4.2 s (`build` 2.0 s), the other four 3.8 to 3.9 s (`build` 1.6 to
+  1.7 s, `tests (fast)` 1.6 s, `guard scan` 0.2 s). No wait, three cases passed in 28.4 s against 47.9 s.
+- Windows, this PC, the committed code after the shared server had gone idle and exited (`tasklist` showed no
+  `VBCSCompiler.exe`): see *Evidence*.
+- Linux (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, `docker run --cpuset-cpus=0-3`, so `nproc` is 4), after
+  `dotnet build-server shutdown` and with no `VBCSCompiler` in `ps`: all 16 tests of the project pass in 29 s
+  (58 s before the change, same container). Afterwards one compiler server is running, as after any build, and
+  no MSBuild node.
+- Linux, the same container at 2 CPUs: `dotnet build Economicon.slnx 2>&1 | cat`, which ends only when the
+  last process holding the pipe has gone, from no server, in the four combinations. None held it: 10 s with
+  both off, 3 s with the compiler server alone, 3 s with reused nodes alone, 3 s with both (one node and one
+  server left running each time they were allowed). So T7's hang is a Windows one.
+- **Not measured:** which process held the output in T7's hang. By what is above it was not the compiler
+  server; a reused MSBuild node is what is left, and I did not shut down this PC's build servers (other
+  sessions build here) to see it happen. macOS: nothing here can run it; CI is the measurement, and every gate
+  run and fixture build is bounded (five minutes, one minute), so a hang there would show as a failed test,
+  not a stuck job.
+
+**Sources (opened this session through the fetch tool, which returned the quotes):**
+- https://raw.githubusercontent.com/dotnet/roslyn/main/src/Compilers/Shared/BuildServerConnection.cs
+- https://raw.githubusercontent.com/dotnet/roslyn/main/docs/compilers/Compiler%20Server.md
+- https://raw.githubusercontent.com/dotnet/roslyn/main/src/Compilers/Core/MSBuildTask/ManagedCompiler.cs
+- On this PC, `C:\Program Files\dotnet\sdk\10.0.404\Roslyn\Microsoft.Managed.Core.targets:57-58`
+  (`UseSharedCompilation` is `true` when nothing sets it) and `Microsoft.CSharp.Core.targets:160,171`.
+- The experiments above; their scripts and logs are in `tmp/t12/` (git-ignored).
+
+**Chosen:** 2, for every program `Command` starts, fixture builds included: one mechanism, and it is how the
+owner's own gate builds. What it gives up against option 1: a test run on a machine with no compiler server
+running leaves one behind, the same one the next `dotnet build` would start; and a build stopped at its
+timeout takes with it a server it started. `Run_OfABuildThatOutlivesItsTimeout_...` is untouched by this:
+its project compiles nothing.
+
+### Decision: the task's two levers, and a copy per gate case (T12, 2026-12-05)
+None of the three is taken. Each was measured against the code with the compiler server already shared.
+1. *A shorter timeout in the outlived-timeout case* (10 s today). It is not on the path that sets the time:
+   the test waits beside the gate fixture, which takes 24 s on this PC after the change and longer everywhere
+   else. Measured in the Linux container at 2 CPUs, three rounds of `check.ps1 -Full` each: `tests (all)`
+   41.7, 33.7, 33.2 s with 10 s and 35.3, 33.2, 33.4 s with 5 s (the first figure of each state is its first
+   run after the build). So the saving is nothing that shows, and it would be paid for in headroom I cannot
+   measure where it matters: the fixture reaches its script 0.5 s after the build starts on this PC and 0.9 to
+   1.1 s in the 2-CPU container under the whole slow tier, but a hosted Windows or macOS runner prints no
+   such figure and runs everything several times slower.
+2. *`RepoCopyTests` sharing one copy.* Its four tests take 0.54 to 0.66 s each on this PC (0.12 to 0.24 s in
+   the container), beside the gate fixture, so the most a shared copy could save is about 1.7 s of work that
+   is not on the path. And they cannot share one honestly: `Create_...` asserts `git status` is clean,
+   `Replace_Changes...` edits a file, `Dispose_...` deletes the copy. One copy would make them pass or fail
+   by the order they run in.
+3. *A copy per gate case, the three cases side by side* (`[Parallelizable(ParallelScope.Children)]` on the
+   parameterized method: "`Children` or `All` lets the individual test cases run in parallel with one
+   another"; six gate runs still, the same assertions). On this PC (32 cores) the whole suite's wall time
+   went from 25.0 s to 12.3 s. On the runners' core counts it buys little, because a gate run is not
+   single-threaded: in the container, `tests (all)` over three rounds at 4 CPUs 27.5, 24.7, 24.6 s with one
+   copy against 22.9, 21.3, 21.0 s with three; at 3 CPUs 31.8, 27.1, 26.4 s against 29.0, 26.4, 25.7 s; at
+   2 CPUs 42.4, 33.3, 33.3 s against 37.6, 34.3, 34.7 s. And it spends the copies' margin under the gate's
+   own 1 s limit on a fast test, which the adversary already named as a risk: with that limit lowered in the
+   container's copies only, one copy passed at 0.25 s at every core count, while three copies at 3 CPUs
+   failed three of six cases at 0.25 s (`EconomiconCore_PublicApi_MatchesTheGoldenFile: took 0.3s`, `0.4s`)
+   and passed at 0.5 s. A hosted runner is several times slower than that container. Halving the owner's
+   25 s is not worth a gate test that can go red on a busy runner. If the owner wants it for the PC, it is a
+   seven-line change to `PublicApiGateTests`.
+
+Also not taken, because it would loosen what T4 proves: letting the tests' builds reuse MSBuild nodes (the
+copy's `build` step is 1.7 s against the owner's 1.0 to 1.4 s). A reused node is not a child of the build
+that uses it, so stopping a build at its timeout would no longer stop its work, and it is what T7's hang needs.
+
+**Sources:** https://docs.nunit.org/articles/nunit/writing-tests/attributes/parallelizable.html,
+https://docs.nunit.org/articles/nunit/writing-tests/attributes/levelofparallelism.html ("NUnit uses
+`Environment.ProcessorCount` or 2, whichever is greater"),
+https://docs.github.com/en/actions/reference/runners/github-hosted-runners (public repositories:
+`ubuntu-latest` and `windows-latest` 4 cores, `macos-latest` 3 cores; this repo is public), and the container
+runs (`tmp/t12/linux2.sh`, `linux3.sh`, logs beside them).
+
+**Evidence**
+- No red step: the change adds no behaviour, so there is no new test. What can fail is the claim that a build
+  which has to start the compiler server does not wait on it, and the existing 16 tests are that check when
+  no server is running (the two cold runs under the first decision).
+- Acceptance 1, per test, owner's PC (Windows 11, 32 logical processors), Release, from the TRX of
+  `dotnet test Economicon.slnx -c Release --no-build --logger trx`, two runs each. "Before" is `d79b721`,
+  whose build-running tests are those of `626eb5c` (the diff between the two under `tests/` is T11's three
+  process tests and the `CommandResult` shape).
+
+  | Test | Before | After (`70c6b2d`) |
+  |------|--------|-------------------|
+  | `PublicApiGateTests`, a constant added to `EngineInfo` | 16.89, 16.91 s | 9.05, 9.06 s |
+  | `PublicApiGateTests`, `SimTier.A` removed | 15.23, 15.27 s | 7.47, 7.48 s |
+  | `PublicApiGateTests`, `SimTier.A` given another value | 15.26, 15.20 s | 7.44, 7.47 s |
+  | `DotnetBuildTests`, the outlived timeout | 10.19, 10.20 s | 10.20, 10.20 s |
+  | The five fixture builds (`BannedCallTests`, `SimBannedCallTests`, `UnknownSimTierTests`) | 2.20 to 2.58 s each | 1.25 to 1.32 s each |
+  | The four `RepoCopyTests` | 0.53 to 0.67 s each | 0.54 to 0.66 s each |
+  | The three `EconProcessTests` | under 0.1 s each | under 0.1 s each |
+  | Sum over the 16 tests | 72.1, 72.0 s | 43.1, 43.2 s |
+  | Wall time of the test run | 48.6, 48.5 s | 25.0, 25.1 s |
+
+- `check.ps1 -Full` on the owner's PC. Before (the T11 and adversary entries): `tests (all)` 49.1 to 52.1 s,
+  `GREEN in 51.7s` to `54.5s`. After, three runs: `tests (all) 27.4s`, `26.5s`, `26.0s`; `GREEN in 29.8s`,
+  `28.5s`, `27.9s`. With the fast tier at 1.3 s (T7), **the build-running tests now add about 25 s on the
+  owner's PC, against about 49 s.**
+- Linux container, three rounds of `check.ps1 -Full`, before (`d79b721`) and after, alternating: at 4 CPUs
+  `tests (all)` 61.2, 60.1, 59.3 s against 26.4, 25.8, 24.5 s; at 2 CPUs 82.0, 82.6, 82.0 s against 41.7,
+  33.7, 33.2 s.
+- Fast gate after the change: `GREEN in 3.8s`, `3.5s`, `3.4s` (budget 6 s).
