@@ -279,9 +279,18 @@ copy only, so the worktree was never red and "reverted" is the copy's file resto
    -p:EnableAotAnalyzer=false -p:EnableSingleFileAnalyzer=false`), to see whether the native compiler alone
    stops it: exit 1, `Program.cs(28): Trim analysis error IL2026: Economicon.Cli.Program.Run(String[],
    TextWriter,TextWriter): Using member ...`, `Program.cs(28): AOT analysis error IL3050: ...`, then
-   `error MSB3077: The command ".../ilc" ... exited with code 1`, and no binary in the output folder. So a
-   trim or AOT problem the analyzers cannot see (inside a dependency, say) still fails the publish.
+   `error MSB3077: The command ".../ilc" @".../econ.ilc.rsp"" exited with return value 0, but errors were
+   detected during execution. ExitCode was set to -1.`, and no binary in the output folder. So the native
+   compiler itself, not only the Roslyn analyzers, fails the publish on unsafe code in `econ`. **Not
+   measured:** a warning that starts inside a referenced package (the `--singlewarn` case below); `econ` has
+   no package to try it on.
 3. *Call restored, same command:* exit 0, output identical to the JIT's again.
+
+**Exit codes, read directly.** `spike.sh` printed the two clean publishes' and `cmp`'s exit codes after a pipe
+through `tail`, so those were `tail`'s (reviewer finding 3). `tmp/t3-aot/exitcodes.sh` repeats the run with
+every command redirected to a file and its own status printed: `clean publish exit 0`, `aot run exit 0`,
+`cmp exit 0 (125 bytes)`, `unsafe publish exit 1`, `reverted publish exit 0`, `cmp exit 0`, and with one byte
+appended to one file `cmp exit 1` (`cmp: EOF on /tmp/jit.json after byte 125, line 1`).
 
 ### Decision: where is NativeAOT switched on, and what makes its warnings errors? (T3, 2026-12-05)
 **Options:**
@@ -304,7 +313,7 @@ and line 283, `<IlcArg Condition="$(IlcTreatWarningsAsErrors) == 'true'" Include
 the response file `obj/Release/net10.0/linux-x64/native/econ.ilc.rsp` of the clean publish holds
 `--warnaserror` once. It also holds `--singlewarn` (the docs: "trim analysis produces at most one warning for
 each assembly that comes from a `PackageReference`"): a dependency's problems collapse to one warning per
-assembly, which is still an error. The alternative, adding `TreatWarningsAsErrors` or `IlcTreatWarningsAsErrors`
+assembly, which `--warnaserror` should also turn into an error (not measured, see above). The alternative, adding `TreatWarningsAsErrors` or `IlcTreatWarningsAsErrors`
 to the project or the command, would repeat a setting that is already on, and the guard scan forbids the first.
 
 **Sources (opened this session):**
@@ -335,10 +344,12 @@ into every build. Logged as A6.
 **Evidence**
 - No test was added: the task is a measurement and changes no code. The repeatable proof is T8's CI job,
   which runs this command on every push.
-- `pwsh -NoProfile -File scripts/check.ps1 -Full`: see the review line below.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 1.1s`, `[ok] tests (all) 1.5s`,
+  `[ok] guard scan 0.7s`, `GREEN in 3.3s`.
 - **Looked at:** the published binary itself, run with `info --json`, `info` and an unknown verb (above).
-- The two scripts that ran all of this are in `tmp/t3-aot/` (git-ignored scratch): `spike.sh` (JIT build,
-  publish, compare, the unsafe call three ways) and `options.sh` (the decision's two options). Run either with
+- The three scripts that ran all of this are in `tmp/t3-aot/` (git-ignored scratch): `spike.sh` (JIT build,
+  publish, compare, the unsafe call three ways), `options.sh` (the decision's two options) and
+  `exitcodes.sh` (the exit codes read directly). Run any of them with
   `docker run --rm -v "<worktree>:/src:ro" -v "<worktree>\tmp\t3-aot\out:/out" mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t3-aot/spike.sh`.
 
 **Follow-ups (for T8)**
@@ -346,6 +357,9 @@ into every build. Logged as A6.
   whether a hosted runner already has `clang` was not checked here and belongs to T8's runner decision.
 - The JSON line ends with the platform's newline, so compare the two files produced on the same runner, as
   the spike did.
+- The job's steps must fail on the publish's and the comparison's own exit codes: no pipe after either
+  command (the mistake `spike.sh` made in what it printed).
+- When `econ` first gains a package dependency, check that a trim warning inside it fails the publish.
 - The global `-p:PublishAot=true` also reaches `Economicon.Core` (a referenced project); it built and
   published cleanly with it.
 - Workflow shakedown: nothing misbehaved. plan.json offered "the owner's PC if the native toolchain is
