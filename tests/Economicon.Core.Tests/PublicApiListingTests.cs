@@ -117,6 +117,29 @@ public class PublicApiListingTests
         Assert.That(members, Has.Member(expectedLine));
     }
 
+    // Each pair differs only in a constraint that neither the runtime's flags nor a signature shows: the type
+    // parameter is used by no parameter or return type.
+    [TestCase(
+        "public abstract System.Void Struct<TUnit (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType>()",
+        TestName = "{m}(struct)")]
+    [TestCase(
+        "public abstract System.Void Unmanaged<TUnit (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType"
+            + " [System.Runtime.CompilerServices.IsUnmanagedAttribute()]>()",
+        TestName = "{m}(unmanaged)")]
+    [TestCase("public abstract System.Void Unconstrained<TUnit>()", TestName = "{m}(no constraint)")]
+    [TestCase("public abstract System.Void NotNull<TUnit : notnull>()", TestName = "{m}(notnull)")]
+    [TestCase("public abstract System.Void Reference<TUnit (ReferenceTypeConstraint)>()", TestName = "{m}(class)")]
+    [TestCase("public abstract System.Void NullableReference<TUnit (ReferenceTypeConstraint) : class?>()", TestName = "{m}(class?)")]
+    [TestCase(
+        "public abstract System.Void NotNullPriced<TUnit : notnull, Economicon.Core.Tests.ApiFixtures+IPriced`1<System.Int32>>()",
+        TestName = "{m}(notnull before a type constraint)")]
+    public void MembersOf_AType_ShowsEachConstraintOnATypeParameterNoSignatureUses(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.IConstrained));
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
     [Test]
     public void MembersOf_ATypeWithAStaticAbstractMember_WritesStaticBeforeAbstract()
     {

@@ -35,6 +35,30 @@ public static class ApiFixtures
         public static abstract int Tare();
     }
 
+    /// <summary>One method per constraint, each on a type parameter that no signature uses.</summary>
+    public interface IConstrained
+    {
+        public void Unconstrained<TUnit>();
+
+        public void Struct<TUnit>()
+            where TUnit : struct;
+
+        public void Unmanaged<TUnit>()
+            where TUnit : unmanaged;
+
+        public void NotNull<TUnit>()
+            where TUnit : notnull;
+
+        public void Reference<TUnit>()
+            where TUnit : class;
+
+        public void NullableReference<TUnit>()
+            where TUnit : class?;
+
+        public void NotNullPriced<TUnit>()
+            where TUnit : notnull, IPriced<int>;
+    }
+
     public enum Side
     {
         Buy,

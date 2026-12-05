@@ -15,11 +15,19 @@ internal static class PublicApiListing
     private const BindingFlags Declared =
         BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
-    // Attributes the listing already writes as `?`, `in`, `out` and a default value.
+    private const string NullableAttribute = "System.Runtime.CompilerServices.NullableAttribute";
+    private const string NullableContextAttribute = "System.Runtime.CompilerServices.NullableContextAttribute";
+
+    // The two values of those attributes that a constraint is written from; any other says nothing about null
+    // (Roslyn, docs/features/nullable-metadata.md, "Type parameters").
+    private const byte NotNull = 1;
+    private const byte MayBeNull = 2;
+
+    // Attributes the listing already writes as `?`, `notnull`, `in`, `out` and a default value.
     private static readonly string[] ListedAnotherWay =
     [
-        "System.Runtime.CompilerServices.NullableAttribute",
-        "System.Runtime.CompilerServices.NullableContextAttribute",
+        NullableAttribute,
+        NullableContextAttribute,
         "System.Runtime.InteropServices.InAttribute",
         "System.Runtime.InteropServices.OutAttribute",
         "System.Runtime.InteropServices.OptionalAttribute",
@@ -186,11 +194,44 @@ internal static class PublicApiListing
 
     private static string GenericParameter(Type parameter)
     {
-        var constraints = string.Join(", ", parameter.GetGenericParameterConstraints().Select(constraint => TypeName(constraint)));
+        var types = parameter.GetGenericParameterConstraints().Select(constraint => TypeName(constraint));
+        var constraints = string.Join(", ", types.Prepend(NullabilityConstraint(parameter)).OfType<string>());
         return parameter.Name
             + (parameter.GenericParameterAttributes == GenericParameterAttributes.None ? "" : $" ({parameter.GenericParameterAttributes})")
-            + (constraints.Length == 0 ? "" : " : " + constraints);
+            + (constraints.Length == 0 ? "" : " : " + constraints)
+            + Attributes(parameter.CustomAttributes);
     }
+
+    // The constraints the runtime's flags do not hold. `unmanaged` needs nothing here: it is an attribute.
+    private static string? NullabilityConstraint(Type parameter)
+    {
+        var isReferenceType = parameter.GenericParameterAttributes.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint);
+        return (isReferenceType, Nullability(parameter)) switch
+        {
+            (true, MayBeNull) => "class?",
+            (false, NotNull) => "notnull",
+            _ => null,
+        };
+    }
+
+    // The compiler writes a type parameter's nullability on the parameter, or leaves it out where it equals
+    // the one value it wrote on the nearest method or type around it. Which of the two depends on the other
+    // members there, so the listing reads the value, never the attribute.
+    private static byte? Nullability(Type parameter)
+    {
+        var nullability = FirstArgument(parameter, NullableAttribute);
+        for (var scope = (MemberInfo?)parameter.DeclaringMethod ?? parameter.DeclaringType; nullability is null && scope is not null; scope = scope.DeclaringType)
+        {
+            nullability = FirstArgument(scope, NullableContextAttribute);
+        }
+
+        return nullability;
+    }
+
+    private static byte? FirstArgument(MemberInfo member, string attributeName) =>
+        member.CustomAttributes
+            .FirstOrDefault(attribute => string.Equals(attribute.AttributeType.FullName, attributeName, StringComparison.Ordinal))
+            ?.ConstructorArguments[0].Value as byte?;
 
     private static string TypeName(Type type, NullabilityInfo? nullability = null)
     {
