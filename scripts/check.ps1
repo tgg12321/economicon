@@ -17,6 +17,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# git and dotnet write UTF-8; decode it as such whatever the console code page is.
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $FastTestLimitSeconds = 1.0
 $FastHangTimeout = '5m'
 $MaxSourceFileLines = 400
