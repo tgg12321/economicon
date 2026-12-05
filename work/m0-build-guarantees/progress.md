@@ -1626,3 +1626,72 @@ break `PublicApiGateTests`' removed-member case (T7's follow-up); `../tradegame-
 takes the engine's `Packages.props` from the sibling `economicon` checkout, not from `$(EngineRoot)`, so the
 *Done when* 6 commands test this branch's `Economicon.props` with `main`'s package versions (the branch changes
 none). It did not re-run the `tradegame-game` commands, which write `bin/` and `obj/` there; T9's record stands.
+
+## 2026-12-05: T14 — the five parts of the API listing that no test protected
+
+**What changed** (started at `b8032e1`; code in `564f459` and `e1a2acb`; test-only, 37 lines added, none removed)
+- `tests/Economicon.Core.Tests/ApiFixtures.cs`: four new members on `ApiFixtures.Signatures`, each carrying one
+  attribute: the field `Tick` (`[Obsolete("Use Step")]`), an explicit `protected Signatures()`
+  (`[EditorBrowsable(EditorBrowsableState.Never)]`), the property `Length` (`[Obsolete("Use Size")]`) and the
+  event `Altered` (`[Obsolete("Use Changed")]`). The property and the event forward to `Size` and `Changed`, so
+  nothing is unused.
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs`: four `[TestCase]` lines on
+  `MembersOf_AType_ShowsEachPartOfASignature` (`attribute on a field`, `on a constructor`, `on a property`,
+  `on an event`) and one test, `MembersOf_ATypeThatImplementsAnInterface_ListsTheImplementationWithNoDispatchModifier`,
+  on `ApiFixtures.Price` (no fixture change: `Price.Unit` already implements `IPriced<int>.Unit`).
+- `PublicApiListing.cs` and the golden file are unchanged: `git diff 4427d9d --` of each prints nothing. No
+  mutation showed the listing to be wrong, only untested, so there is no Q6.
+- **Existing cases:** none changed. Every new attribute is on a new member, so no existing expected string
+  moved. `protected Signatures()` was already in the listing as the compiler's constructor; no case named it,
+  and it is now written out to carry the attribute.
+
+**The five mutations**, each applied alone to `PublicApiListing.cs`, `dotnet test tests/Economicon.Core.Tests`
+run, and the file restored with `git checkout --`. None was committed. Before the new tests, at `b8032e1`, each
+one alone left the suite at `Passed: 27, Total: 27`.
+
+| Mutation (line at `4427d9d`) | Test that fails | Failure line |
+|---|---|---|
+| 97: `{Attributes(field.CustomAttributes)}` dropped | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` | `Expected: some item equal to "public static readonly System.TimeSpan Tick [System.ObsoleteAttribute("Use Step")]"` |
+| 102: `{Attributes(constructor.CustomAttributes)}` dropped | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a constructor)` | `Expected: some item equal to "protected Signatures() [System.ComponentModel.EditorBrowsableAttribute((System.ComponentModel.EditorBrowsableState)1)]"`; the list held `"protected Signatures()"` |
+| 129: `{Attributes(property.CustomAttributes)}` dropped | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a property)` | `Expected: some item equal to "System.Int32 Length { public get; } [System.ObsoleteAttribute("Use Size")]"`; the list held `"System.Int32 Length { public get; }"` |
+| 153: `{Attributes(raised.CustomAttributes)}` dropped | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` | `Expected: some item equal to "public event System.EventHandler? Altered [System.ObsoleteAttribute("Use Changed")]"` |
+| 178: `{ IsFinal: true } => "virtual ",` | `MembersOf_ATypeThatImplementsAnInterface_ListsTheImplementationWithNoDispatchModifier` | `Expected: some item equal to "System.Int32 Unit { public get; }"` `But was: < "System.Int32 Unit { public virtual get; }", "public Price(System.Int32 unit)" >` |
+
+Each mutation fails exactly one test (`Failed: 1, Passed: 30, Total: 31` for the first four at `564f459`;
+`Failed: 1, Passed: 31, Total: 32` for the fifth at `e1a2acb`), and the fifth still passes the other 31 tests
+(run with the new test filtered out). For the first and fourth rows the console cut the *But was* list before
+the member's line, so only the expected line is quoted. Unmutated: `Passed: 32, Total: 32`.
+
+**Evidence**
+- The bugs the tests catch: an attribute added to or taken off a public field, constructor, property or event
+  of `Economicon.Core` (an `[Obsolete]`, say) that the golden file would not show; and an interface
+  implementation listed as `virtual`, which would make it read the same as a member a caller can override, so
+  that making one virtual would be an unseen change.
+- The expected strings are what the unmutated listing prints: a throwaway test printed `MembersOf` for
+  `Signatures`, `Price` and `Offer`, and the lines were copied from that output. It was deleted before the
+  first commit.
+- Acceptance 1: the four cases and the test above, all fast tier (20 to 30 ms each).
+- Acceptance 2: the table.
+- Acceptance 3: the empty diffs above, and the fast gate three times in a row at `e1a2acb`, compiler server
+  warm: `GREEN in 3.7s`, `GREEN in 3.4s`, `GREEN in 3.4s` (each `build 1.0` to `1.2s`, `tests (fast) 1.5` to
+  `1.6s`, `guard scan 0.8s`).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `e1a2acb`: `[ok] build 1.3s`, `[ok] tests (all) 26.1s`,
+  `[ok] guard scan 0.9s`, `GREEN in 28.3s`.
+- **Looked at:** the printed listing of the three fixture types. `Offer`'s lines are unchanged (the listing is
+  declared members only, so the base's new members do not appear there). Nothing here is reachable from `econ`.
+
+**Decision (small): the constructor's attribute is `[EditorBrowsable]`, not `[Obsolete]`.** With
+`[Obsolete("Use Offer")]` on `protected Signatures()` the build failed: `ApiFixtures.cs(24,5): error CS0618:
+'ApiFixtures.Signatures.Signatures()' is obsolete: 'Use Offer'`, raised on `Offer`, whose compiler-written
+constructor calls it. The other choice was a second, unused constructor, which needs a parameter with nothing
+to do. `[EditorBrowsable]` builds with no warning and nothing was suppressed; a comment on the constructor
+says why it differs from the other three.
+
+**Review:** `reviewer` on `b8032e1..e1a2acb`: PASS, no required findings. It repeated all five mutations (the
+same five test names, one failure each, 32 of 32 unmutated), confirmed both diffs against `4427d9d` are empty,
+that no test, case or expected string was removed or changed and nothing is suppressed, and ran
+`check.ps1 -Full`: `GREEN in 27.9s`. Its one optional note was that this entry had still to be written.
+
+**Follow-ups**
+- Still untested in `PublicApiListing`, as T6's review left them: the pointer arm of `TypeName` and
+  `sealed override` in `Dispatch`. Nothing in `Economicon.Core` uses either yet.

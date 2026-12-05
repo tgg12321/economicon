@@ -187,7 +187,7 @@
         "`PublicApiListing` and the golden `.verified.txt` file are unchanged, and the fast gate's three summary lines after the change are recorded in progress.md."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 2 (progress.md, *Adversary round 2*): with all five mutations applied at once the suite stayed at 27 of 27 passed. Add attributes to fixture members in tests/Economicon.Core.Tests/ApiFixtures.cs and cases to `MembersOf_AType_ShowsEachPartOfASignature`; a changed fixture changes the expected strings of existing cases only where the fixture member itself changed. If a mutation shows the listing is wrong (not just untested), fixing `PublicApiListing` is part of the task, and if that changes the golden file, park a question: the golden file is granted only as the new file."
     }
