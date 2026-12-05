@@ -405,3 +405,31 @@ its base type, as it lists no `?` since A15.
 strings that hold `TupleElementNamesAttribute` in `PublicApiListingTests` (through its `NamesOf` constant).
 For the base type, the filter in `PublicApiListing.Header` and the `RangeStock` case. The golden file
 changes only once `Economicon.Core` has an interface, a constraint type or a base type with a named tuple.
+
+## A18 (T19, 2026-12-05): assumed
+**Question:** What does the listing read the nullable annotations of a member's type from: a field, a
+property, an event, a parameter, a return value?
+**Options:** (a) The runtime's `NullabilityInfoContext`, as before, with the one fix the task names: walk
+`Nullable<T>` as its `T`, where the runtime keeps the struct's type arguments. Three lines. Measured right
+for `KeyValuePair<string, string?>?` on all four kinds of member, and wrong on eight other shapes a probe
+compiled: a `?` after a struct type parameter or after a pointer is lost (the runtime takes no byte for
+either, the compiler writes one); `[MaybeNull] string` lists `System.String?` and `[NotNull] ref string?`
+lists `System.String`, the same as `[NotNull] ref string`; a parameter `T plain` lists `T?`; an indexer's
+`string?` parameters list `System.String` where the compiler wrote their annotation once on the accessor.
+(b) The compiler's own bytes: the `NullableAttribute` on the member or, where there is none, the
+`NullableContextAttribute` of the method and the types around it, named with the walk that constraint types,
+base types and interfaces already use (A15). Measured right on every shape of the probe (about sixty
+members).
+**Chosen:** (b). Full record in progress.md (T19). Three consequences. A type under `[MaybeNull]`,
+`[NotNull]` or `[MaybeNullWhen]` now lists as it is declared, with the attribute after it as before, where
+it used to list as the attribute made it; and a type parameter lists `T` unless the source says `T?`. No
+existing expected string and no line of the golden file had either, so nothing changed for them. The rule
+for which types have a byte (A15) now decides every type name in the listing, members included: a shape
+nobody probed would list a `?` in the wrong place or lose it; a function pointer is known to list wrongly,
+as it did before (task T21). And the listing no longer says whether a value can be null, only what the
+source says.
+**To change it later:** `PublicApiListing.TypeName(Type, IEnumerable<CustomAttributeData>, MemberInfo)` and
+its four callers; in `PublicApiListingTests`, the first, third and fifth case of
+`MembersOf_AType_ShowsEachNullableAnnotationAsDeclared` and the cases of
+`MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters` would read as the runtime reports
+them again. The golden file changes only once `Economicon.Core` has a member of one of those shapes.

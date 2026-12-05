@@ -3043,3 +3043,252 @@ against the table.
 `49 1`, the golden file unchanged; 93 tests in `Economicon.Core.Tests` (82 before the task); 25 mutations,
 22 killed, the 3 survivors comparer swaps (A13). Fast gate `GREEN in 4.1s`; `check.ps1 -Full`:
 `[ok] build 1.2s`, `[ok] tests (all) 27.9s`, `[ok] guard scan 1.3s`, `GREEN in 30.5s`. Next: T19, then T20.
+
+## 2026-12-05: T19 — a member's nullable annotations are listed as declared, a nullable generic struct's included
+
+**What changed** (started at `fa2beb4`; code in `b2a9350`, tests added in `33b3f9c`; test project only)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (49 lines added, 36 removed):
+  - The type of a field, a property, an event, a parameter and a return value is no longer read through the
+    runtime's `NullabilityInfoContext`. `TypeName(Type, attributes, declaration)` takes the bytes of the
+    compiler's `NullableAttribute` on the member (one for all, or one for each type) or, where there is none,
+    the context of the method or type around it, and names the type with the walk T17 added for constraint
+    types, base types and interfaces. `TypeName(Type, NullabilityInfo)` and the `partName` delegate that let
+    two walks share one method are gone; there is one walk.
+  - `Context` takes the declaration to start from (a method, a type, a member), so the same search serves a
+    type parameter and a member. `DeclaredBy` is the method or type that declares a type parameter.
+    `FirstArgument` takes the attributes and returns the argument as it is, since a member's is a byte or
+    an array of them.
+  - `Property` reads an indexer's parameters from an accessor (the getter, or the setter without its
+    value): the compiler writes what they share once on the accessor, which the property's own
+    `GetIndexParameters()` cannot be asked for.
+  - The byte walk takes by-reference off a type first; it has no byte of its own.
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (78 lines added): `Quotes` (a field, a property, a return value
+  and a parameter of type `KeyValuePair<string, string?>?`, each beside one of type
+  `KeyValuePair<string, string>?`; `int?`; `KeyValuePair<int, int>?`; an `out` parameter), `ICatalogue` (six
+  members the runtime reports otherwise than declared), `IShelves` and `ILabels` (an indexer whose
+  annotations are on its accessor, with a getter and with a setter only), `ILedger.Posted` and
+  `EntryEventArgs<TEntry>` (an event with an attribute of its own).
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (62 lines added):
+  `MembersOf_AType_ShowsEachNullableAnnotationInsideANullableGenericStruct` (nine cases),
+  `MembersOf_AType_ShowsEachNullableAnnotationAsDeclared` (six),
+  `MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters` (two), one case on
+  `MembersOf_AType_ShowsEachPartOfATypeName`.
+- **Existing cases:** none changed. `git diff fa2beb4 --numstat -- tests` is `78 0`, `49 36`, `62 0`; no line
+  is removed from the fixtures or the tests. The golden file is unchanged
+  (`git diff fa2beb4 --stat -- '*.verified.txt'` prints nothing), so there is no question for the owner.
+
+### Decision: how does the listing keep the `?` inside a member's nullable generic struct? (T19, 2026-12-05)
+**Options:**
+- (A) *Keep `NullabilityInfoContext` and walk its result the way it is laid out.* For `Nullable<T>` the
+  runtime puts the state and the type arguments of `T` on the info of `Nullable<T>` itself (source below), so
+  the walk hands the same info to `T` instead of looking for a first type argument. Three lines.
+- (B) *Read the member's `NullableAttribute` bytes with the walk T17 added.* The member's attribute is on
+  the field, property, event or parameter, where reflection shows it; the fallback is the
+  `NullableContextAttribute` of the method, then of each type outwards, which the listing already searched
+  for a type parameter. One walk for every type name in the listing.
+
+What each printed. A scratch console project outside the repo (`%TEMP%\econ-t19-probe`, net10.0, SDK
+10.0.404, `Nullable` enabled) with both walks copied in, and the real listing called in the built test
+assembly for the column *before*. The four kinds of member the task names; `KVP` is
+`System.Collections.Generic.KeyValuePair`2`, and every name starts `System.Nullable`1<KVP<System.String, `:
+
+| Member | Bytes | Before | (A) | (B) |
+|---|---|---|---|---|
+| field `KeyValuePair<string, string?>?` | `{0,1,2}` | `System.String>>` | `System.String?>>` | `System.String?>>` |
+| field `KeyValuePair<string, string>?` | `{0,1,1}` | `System.String>>` | `System.String>>` | `System.String>>` |
+| property, the first type | `{0,1,2}` | `System.String>>` | `System.String?>>` | `System.String?>>` |
+| property, the second | `{0,1,1}` | `System.String>>` | `System.String>>` | `System.String>>` |
+| parameter, the first type | `{0,1,2}` | `System.String>>` | `System.String?>>` | `System.String?>>` |
+| parameter, the second | `{0,1,1}` | `System.String>>` | `System.String>>` | `System.String>>` |
+| return value, the first type | `{0,1,2}` | `System.String>>` | `System.String?>>` | `System.String?>>` |
+| return value, the second | `{0,1,1}` | `System.String>>` | `System.String>>` | `System.String>>` |
+
+Both fix the four. `int?` and `KeyValuePair<int, int>?` have no attribute and list the same in all three
+columns, and so do an array and a `List<>` of the struct, a nullable tuple, the struct inside itself, `out`,
+`ref` and `in` parameters, a nine-element tuple, jagged arrays, a type nested in a generic type, `dynamic`
+and an event. The other shapes the probe compiled are where the two part:
+
+| Member | Bytes | Before and (A) | (B) |
+|---|---|---|---|
+| field `KeyValuePair<TKey, string?>?`, `TKey : struct` | `{0,0,2}` | `...KVP<TKey, System.String>>` | `...KVP<TKey, System.String?>>` |
+| return value `IReadOnlyDictionary<TUnit, string?>`, `TUnit : struct` | `{1,0,2}` | `...<TUnit, System.String>` | `...<TUnit, System.String?>` |
+| field `IReadOnlyDictionary<int*[], string?>?` | `{2,1,0,2}` | `...<System.Int32*[], System.String>?` | `...<System.Int32*[], System.String?>?` |
+| `[return: MaybeNull] string` | context 1 | `System.String?` | `System.String` |
+| `[NotNull] ref string? text` | context 2 | `ref System.String text` | `ref System.String? text` |
+| `[NotNull] ref string text` | context 1 | `ref System.String text` | `ref System.String text` |
+| `TUnit plain`, unconstrained or `TUnit : class`, beside a `TUnit?` return value | 1 | `TUnit? plain` | `TUnit plain` |
+| `string? this[string? first, string? second]` among three `string` properties | context 2, on `get_Item` | `Item[System.String first, System.String second]` | `Item[System.String? first, System.String? second]` |
+
+Each row of the second table is a change to `Economicon.Core` that the golden test would not see with (A):
+a `?` added or removed after a struct type parameter or a pointer; `string` made `string?` under `[NotNull]`
+or `[MaybeNull]`; `T` made `T?`; an indexer's parameters made nullable. The first three are the runtime
+losing its place among the bytes, the next three the runtime answering another question (can a value be
+null), the last the listing asking for the parameters where the context is not.
+
+**Sources** (opened this session):
+- `NullabilityInfoContext.cs`, .NET 10
+  (https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Reflection/NullabilityInfoContext.cs),
+  `GetNullabilityInfo`: `if (Nullable.GetUnderlyingType(underlyingType) is { } nullableUnderlyingType)
+  { underlyingType = nullableUnderlyingType; state = NullabilityState.Nullable; }`, then
+  `Type[] genericArguments = underlyingType.GetGenericArguments();` fills the result's type arguments, and
+  the result is `new NullabilityInfo(type, state, state, elementState, genericArgumentsState)`: the infos of
+  the struct's arguments on the info of `Nullable<T>`. A byte is taken only on the branch for a type that is
+  not a value type (`parser.ParseNullableState(index++, ref state)`), and
+  `if (underlyingType.IsByRef || underlyingType.IsPointer) { underlyingType = underlyingType.GetElementType()!; }`
+  comes before it: a pointer and a type parameter for which `IsValueType` is true take no byte, where the
+  compiler wrote one (T17's probe; rows 1 to 3 of the second table). `CheckNullabilityAttributes`:
+  `if (attribute.AttributeType.Name == "NotNullAttribute") { codeAnalysisReadState = NullabilityState.NotNull; }`
+  and `MaybeNullAttribute` or `MaybeNullWhenAttribute` set the read state to `Nullable`. The file has no
+  `IsFunctionPointer`.
+- `NullabilityInfo.GenericTypeArguments`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.nullabilityinfo.generictypearguments?view=net-10.0):
+  "Gets the nullability information for each type parameter." It does not say whose for `Nullable<T>`; the
+  source and the probe do.
+- Roslyn, `docs/features/nullable-metadata.md`
+  (https://raw.githubusercontent.com/dotnet/roslyn/main/docs/features/nullable-metadata.md): "Nullable value
+  type: the representation of the type argument only"; "Generic value type: 0, followed by the
+  representation of the type arguments"; "Non-generic value type: skipped"; "Type parameter reference: the
+  nullability (0, 1, or 2, with 0 for unconstrained type parameter)"; "generic value types and type
+  parameters constrained to value types have an explicit 0". It says nothing about pointers or function
+  pointers.
+- The probe, for what no page says: the bytes of each member above; that a by-reference type has no byte
+  (`out KeyValuePair<string, string?>?` is `{0,1,2}`); that the compiler put `NullableContextAttribute(2)`
+  on `get_Item` and no attribute on its parameters.
+
+**Chosen:** (B). It is right on every shape the probe compiled, (A) on the task's four and wrong on eight
+others, and each of those is the fault T17, T18 and this task were written for: a change the golden file
+cannot show. It also leaves one walk where there were two, with one rule for where the bytes are, which
+T17's tests already hold to. What it costs: a type under `[MaybeNull]`, `[NotNull]` or `[MaybeNullWhen]`
+and a bare type parameter list differently than before (as declared, with the attribute after them as
+before). No existing expected string and no golden line had one. Recorded as questions.md A18.
+
+**The mutations.** Every changed part of `PublicApiListing`, and each row of T15's to T18's lists whose text
+this task changed, applied alone with T15's script (`tmp/t15/sweep.ps1 -Mutations tmp/t19/mutations.txt`,
+then `rewritten.txt` and `rewritten2.txt`), at `b2a9350` and, for the rewrites, `33b3f9c`: **37 mutations,
+36 killed, 1 survived**. The last column is one test that fails; the full lists are in `tmp/t19/*.json`.
+Short names: `...InAStruct` is `MembersOf_AType_ShowsEachNullableAnnotationInsideANullableGenericStruct`,
+`...AsDeclared` is `MembersOf_AType_ShowsEachNullableAnnotationAsDeclared`, `...OfItsParameters` is
+`MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters`, `...OfASignature`,
+`...OfATypeName`, `...NoSignatureUses` and `...OnAConstraintType` are T15's to T17's.
+
+| Id | Part | Mutation | Test that fails |
+|---|---|---|---|
+| Fld-7c | Field: the field's own nullable attribute (T15's Fld-7) | not read | `...InAStruct(field, nullable argument)` |
+| Fld-8 | Field: the context of the type that declares it | the type's around it taken | `...OfASignature(nullable constant with no value)` (alone) |
+| Prp-4c | Property: the property's own attribute (T15's Prp-4) | not read | `...InAStruct(property, nullable argument)` |
+| Prp-9 | Property: the context of the type that declares it | the type's around it taken | `...OfATypeName(nullable property)` (alone) |
+| Evt-4c | Event: the event's own attribute (T15's Evt-4) | not read | `...OfATypeName(event with a nullable type argument)` (alone) |
+| Evt-7 | Event: the context of the type that declares it | the type's around it taken | `...OfASignature(event)` |
+| Pas-5c | PassedType: the parameter's own attribute (T15's Pas-5) | not read | `...AsDeclared(nullable argument after an array of pointers)` |
+| Pas-6 | PassedType: the context of the method that declares the parameter | the type's taken | `...AsDeclared(nullable type parameter)` |
+| Idx-1 | Property: an indexer's parameters from an accessor | the property's own taken | `...OfItsParameters(getter)` |
+| Idx-2 | Property: only the index parameters of an accessor | a setter's value listed too | `...OfItsParameters(setter only)` (alone) |
+| Idx-3 | Property: the getter where there is one | the setter preferred | **none** (survives: both declare the same) |
+| Idx-4 | Property: no brackets on a property with no index | written | `EconomiconCore_PublicApi_MatchesTheGoldenFile` |
+| W2c | DeclaredBy: the declaring method (T16's W2) | the declaring type taken first | `...NoSignatureUses(class?)` |
+| W3c | DeclaredBy: the declaring type for a type's own parameter (T16's W3) | its base type taken | `Of_AType...(IDepot`1)` |
+| W1d | Nullability: the parameter's own attribute (T16's W1) | not read | `...AsDeclared(type parameter)` |
+| W1e | Nullability: the context where the parameter has no attribute | not read | `...NoSignatureUses(class?)` |
+| W7d | Context: the context attribute of a scope (T16's W7) | the other attribute read | `...NoSignatureUses(class?)` |
+| Ctx-1 | Context: the declaration's own context | skipped | `...NoSignatureUses(class?)` |
+| Ctx-2 | GenericParameter: the context of the declaration, for the constraints | the type parameter's taken | `...OnAConstraintType(nullable in a method of nullables)` (alone) |
+| Mem-1 | TypeName (member): the nullable attribute | the context attribute read | `...InAStruct(field, nullable argument)` |
+| Mem-2 | TypeName (member): one byte for every type in the name | read as nothing | `...OfASignature(nullable annotation and default value)` |
+| Mem-3 | TypeName (member): one byte for every type in the name | the context taken | `...OfASignature(constant value)` |
+| Mem-4 | TypeName (member): one byte for each type in the name | the first skipped | `...InAStruct(field, nullable argument)` |
+| Mem-5 | TypeName (member): one byte for each type in the name | all read as not null | `...InAStruct(field, nullable argument)` |
+| Mem-6 | TypeName (member): the context where nothing is written on the member | read as nothing | `...AsDeclared(nullable type parameter)` |
+| Mem-7 | TypeName (member): what is written on the member wins over the context | the context made to win | `...AsDeclared(nullable argument after an array of pointers)` |
+| Typ-4c | TypeName: a by-reference type is named by its element (T15's Typ-4) | not taken off | `...AsDeclared(nullable, under an attribute that says when it is null)` |
+| Typ-19c | TypeName: a by-reference type has no byte of its own (T17's Typ-19) | one taken | `...InAStruct(parameter passed by reference, nullable argument)` (alone) |
+| V7c | TypeName: the parts take the bytes that follow (T17's V7) | each part starts again | `...AsDeclared(nullable argument after an array of pointers)` |
+| Typ-6c | TypeName: an array's element (T15's Typ-6) | named with no annotation | `...AsDeclared(nullable argument after an array of pointers)` |
+| Typ-10c | TypeName: the `*` of a pointer (T15's Typ-10) | dropped | `...AsDeclared(nullable argument after an array of pointers)` |
+| Typ-14d | TypeName: a generic argument (T15's Typ-14) | named with no annotation | `...InAStruct(field, nullable argument)` |
+| Typ-16c | TypeName: separator between generic arguments (T15's Typ-16) | dropped | `...InAStruct(field, nullable argument)` |
+| Typ-17c | TypeName: generic arguments (T15's Typ-17) | dropped | `...NoSignatureUses(notnull before a type constraint)` |
+| H1c | Header: nullable annotations of an interface (T17's H1) | dropped | `Of_AType...(Pricelist+IBounds)` |
+| H2c | Header: nullable annotations of the base type (T17's H2) | dropped | `Of_AType...(Pricelist+RangeStock)` |
+| C1c | GenericParameter: nullable annotations of a constraint type (T17's C1b) | dropped | `...OnAConstraintType(nullable argument after a value type)` |
+
+- **Idx-3 survives because it changes nothing.** A getter and a setter declare the same index parameters
+  with the same annotations, so which of the two is asked cannot show in a listing; the choice is there
+  only because a property may lack either. Not a comparer swap, so not under A13: it is a part no public
+  API shape can reach, listed here as T15's acceptance asks.
+- **Ten rows were rewritten after the first run** (`tmp/t19/first.json`: 26 killed, 4 survived, 7 that
+  did not build). Idx-4, W2c, W3c (twice) and Mem-6 failed the build on an analyzer (an expression that is
+  always false, a return type that could be narrower, an unused parameter); H1c, H2c and C1c on an
+  ambiguous `new()`. Fld-8, Prp-9 and Evt-7 were badly aimed: they looked for the context on
+  `typeof(object)`, which carries `NullableContextAttribute(2)` itself, so they tested nothing about a
+  missing context. They now take the context of the type around the declaring type.
+- **Two tests were added after the code** (`33b3f9c`), for the two real survivors of the first run.
+  Typ-19c: no fixture passed a type by reference whose attribute holds a byte for each type, so taking a
+  byte for `ref` showed nowhere; `Quotes.TryMatch(out KeyValuePair<string, string?>? found)` is that
+  parameter. Evt-4c: every event in the fixtures took its `?` from its type's context, so an event's own
+  attribute could go unread; `ILedger.Posted` is an `EventHandler<EntryEventArgs<string?>>?`, whose three
+  bytes can only be on the event. (An event over the struct itself is refused: `error MA0046: The second
+  parameter must be of type 'System.EventArgs' or a derived type`.) Both passed when added; the two
+  mutations are where they were seen failing. The setter-only indexer case was added with the code and is
+  seen failing under Idx-2 and against the old listing.
+- **The earlier lists were run again** on the changed listing (`tmp/t19/earlier.txt`, at `b2a9350`): of 309
+  blocks in T15's to T18's seven files, 254 still match once: 235 killed, 8 survive (Of-3, Mem-17, Att-9,
+  Att-10, Hdr-3b, N3, R2b, F2b: the comparer swaps of A13), 11 do not build. Eight of those never built
+  and were rewritten by T17 and T18 (R3, R6, R7, X2; N4, N5, R1b, X2b; their rewrites are among the killed);
+  H1, H2 and C1b named a type through the overload this task deleted and are H1c, H2c and C1c above. Of
+  the 55 that no longer match, 19 stopped matching through this task: 16 have a row above (Fld-7, Prp-4,
+  Evt-4, Pas-5, Typ-4, W2, W3, V7, Typ-6b, Typ-10b, Typ-14b, Typ-16b, Typ-17b, Typ-19, W1c, W7c), and
+  Typ-1, Typ-2 and Typ-14c mutated the `NullabilityInfo` walk, which is gone; what they guarded is the byte
+  walk's now (T17's V rows, all among the killed, and V7c).
+- Each sweep was waited for in the foreground; the Stop hook never saw a mutated file.
+
+**Evidence**
+- Red first, at the fixtures and tests only (the tests as first written, on `fa2beb4`'s listing):
+  `Failed: 9, Passed: 99, Total: 108`. The four members with `KeyValuePair<string, string?>?` listed
+  `System.String>>`; `Keyed` and `Addressed` listed `System.String`; `TryFind` listed `out System.String?
+  name`; `First` listed `TItem? First<TItem>(TItem? fallback)`; the indexer listed `Item[System.String shelf,
+  System.String row]`. The six that passed are the controls, which must not change: the plain half of each
+  pair, `int?`, `KeyValuePair<int, int>?`, `TryFindOptional` and `FirstOrDefault`. With the final tests on
+  the old listing: `Failed: 11, Passed: 100, Total: 111` (the setter-only indexer and the `out` parameter
+  as well; the event case passes there, see above).
+- The bugs the tests catch: in `Economicon.Core`, a `?` added to or taken from a type argument of a struct
+  inside `Nullable<T>` on a field, a property, a parameter or a return value; the same after a struct type
+  parameter or a pointer; `string` made `string?` under an attribute that says when it is null; `T` made
+  `T?`; an indexer's parameters made nullable; a setter's value listed as an index; a byte taken for `ref`.
+- Acceptance 1: the decision record, with both tables. Acceptance 2: the first six cases of `...InAStruct`
+  (a field, a property, a return value and a parameter, each pair differing in the one `?`), and its last
+  two (`int?`, `KeyValuePair<int, int>?`), which pass before and after; all fast tier. Acceptance 3: the
+  empty golden diff, the numstat with no removed test line, the table, and Idx-3 as the one survivor.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 111, Total: 111` (93 before), 60 ms.
+- Fast gate at `33b3f9c`, three runs: `[ok] build 1.2s`, `[ok] tests (fast) 1.5s`, `[ok] guard scan 1.2s`,
+  `GREEN in 4.0s`; `GREEN in 3.7s`; `GREEN in 3.7s` (`GREEN in 3.9s` before the task).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `33b3f9c`: `[ok] build 1.3s`, `[ok] tests (all) 26.9s`,
+  `[ok] guard scan 1.2s`, `GREEN in 29.4s`.
+- **Looked at:** the probe run again on the fixed listing (`%TEMP%\econ-t19-probe\after.txt` beside
+  `before.txt`): about sixty members of nine types of its own, each read against its declaration. Every
+  row of the two tables now lists as column (B), and the rest as declared: the struct in an array, in a
+  `List<>`, inside itself and as the first argument of another; a nullable tuple with names; `out`, `ref`
+  and `in`; a nine-element tuple (`{0,2,1,2,1,2,1,2,0,1,2}`); jagged arrays with the `?` on the inner and on
+  the middle array; `Outer<string?>.Inner<string>?`; `dynamic?`; `[AllowNull] string`; events; a
+  `KeyValuePair<TOuter, TInner?>?` in a type nested in a generic type; `TUnit?` for a struct `TUnit`.
+  Two things are not as declared, both as before this task and both now tasks (below). Nothing here is
+  reachable from `econ`: the listing is test code, and `Economicon.Core` has no member of these types.
+
+**Follow-ups**
+- **A function pointer lists as nothing** (probed as the task's note asks; new task T21).
+  `public delegate*<string?, string> Convert;` lists `public  Convert`, and a method
+  `delegate*<string?, int> Parse(delegate*<int, string?> format)` lists `public abstract  Parse( format)`:
+  `Type.FullName` is null for a function pointer and `TypeName` has no arm for it. So any two function
+  pointers list the same. Its bytes are there (`{0,1,2}` for `delegate*<string?, string>`, `{0,2,1}` for
+  `delegate*<string, string?>`: its own, the return type's, then the parameters'). Not fixed here, as the
+  note says.
+- **A property or a field that is by reference lists like one that is not** (found by the probe; new task
+  T22). `ref string Name { get; }` lists `System.String Name { public abstract get; }`, the line of a
+  `string` property; `ref readonly` differs only by an `IsReadOnlyAttribute` at the end. In a `ref struct`,
+  `public ref int Position;` lists `public System.Int32 Position`, like `public int Plain;`. `TypeName` has
+  always taken by-reference off; only a parameter and a return value write `ref` (`PassedType`). Older than
+  this task and outside it.
+- `tmp/t15/sweep.ps1` should be given the lists in one file next time: `tmp/t19/earlier.txt` is the 254
+  earlier blocks that still match, deduplicated, and `mutations.txt`, `rewritten.txt` and `rewritten2.txt`
+  are this task's. All git-ignored, on this PC only, as is `%TEMP%\econ-t19-probe`.
+- Workflow shakedown: nothing misbehaved. A background sweep cannot be left running at the end of a turn
+  (the Stop hook would see a mutated file), so the long one was waited for with `Wait-Process`.

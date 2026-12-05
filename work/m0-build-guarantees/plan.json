@@ -268,6 +268,32 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Found in T18 by a probe (progress.md, T18, *Follow-ups*): the header leaves out every interface the base type already brings (`Header`, a rule from T6), also when the type lists it again with other names or another `?`. Both compile when the interface has no member that uses the type argument (with one: CS8141 for names), and the derived type then has an interface row of its own (`{A,B}`; `{0,2}`) that the listing never reads, so such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` implements a generic interface today, so the golden file should not move; if the fix does change it, or changes the header of a type that does not list an interface again, park a question. `PublicApiListing.NamedBy` already yields the type's own interface rows; reflection's `GetInterfaces()` cannot tell a listed interface from an inherited one. T18's sweep lists are in `tmp/t18/` on the owner's PC (git-ignored) and run with `tmp/t15/sweep.ps1 -Mutations`."
+    },
+    {
+      "id": "T21",
+      "title": "A member whose type is a function pointer lists that type: its return type, its parameters, how it is called and their nullable annotations",
+      "acceptance": [
+        "progress.md holds a decision record for how a function pointer type is read and written: at least two options compared (for example `Type.IsFunctionPointer` with `GetFunctionPointerReturnType`, `GetFunctionPointerParameterTypes` and `GetFunctionPointerCallingConventions` on the member's modified type, against the signature blob read through the metadata reader T17 added), with what each printed for `delegate*<string?, string>`, `delegate*<string, string?>` and `delegate* unmanaged[Cdecl]<int, void>` as a field, a parameter and a return value.",
+        "Fast-tier tests on fixture types show the listing differs between two function pointers that differ only in the return type, only in a parameter's type, only in how a parameter is passed, only in the calling convention, and only in a `?` on the return type or on a parameter.",
+        "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T19 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
+      ],
+      "depends": ["T19"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T19 by the probe its note asked for (progress.md, T19, *Follow-ups*): `public delegate*<string?, string> Convert;` lists `public  Convert` and `delegate*<string?, int> Parse(delegate*<int, string?> format)` lists `public abstract  Parse( format)`. `Type.FullName` is null for a function pointer and `PublicApiListing.TypeName` has no arm for one, so any two function pointers list the same and such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. The compiler's bytes are there: `{0,1,2}` for `delegate*<string?, string>` and `{0,2,1}` for `delegate*<string, string?>` (its own byte, the return type's, then the parameters'); Roslyn's nullable-metadata.md says nothing about them, so the probe is the evidence. A function pointer cannot be a type argument, but it can be the element of an array or a pointer. Nothing in `Economicon.Core` has a function pointer today, so the golden file should not move; if the fix does change it, park a question. T19's probe is in `%TEMP%\\econ-t19-probe` (class `Pointers`) and its sweep lists in `tmp/t19/` on the owner's PC (git-ignored); they run with `tmp/t15/sweep.ps1 -Mutations`."
+    },
+    {
+      "id": "T22",
+      "title": "A property or a field that is by reference lists as such",
+      "acceptance": [
+        "progress.md holds a decision record for how a by-reference property and a by-reference field are written: at least two options compared (for example `ref ` before the type, as a parameter and a return value already have, against a word among the accessors or the field's modifiers), with what each printed for `ref string Name { get; }`, `ref readonly string Title { get; }` and `string Plain { get; }`, and in a `ref struct` for `ref int Position`, `ref readonly int Start`, `readonly ref int End` and `int Plain`.",
+        "Fast-tier tests on fixture types show the listing differs between a property that returns by reference and one that returns by value, and between a `ref` field and a plain one, each pair differing in nothing else.",
+        "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T19 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
+      ],
+      "depends": ["T19"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T19 by a probe (progress.md, T19, *Follow-ups*): `ref string Name { get; }` lists `System.String Name { public abstract get; }`, the line a `string` property has, and `ref readonly` differs from it only by an `IsReadOnlyAttribute` at the end; in a `ref struct`, `public ref int Position;` lists `public System.Int32 Position`, like `public int Plain;`. The walk in `PublicApiListing.TypeName` takes by-reference off a type, and only `PassedType` (a parameter, a return value) writes `ref`, `in` or `out`. Changing a property between by value and by reference in `Economicon.Core` breaks callers and would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` has such a property or a `ref struct` today, so the golden file should not move; if the fix does change it, park a question. T19's probe is in `%TEMP%\\econ-t19-probe` (classes `Refs` and `Cursor`)."
     }
   ]
 }
