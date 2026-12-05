@@ -131,7 +131,7 @@ public class PublicApiListingTests
             "protected internal const System.Int32 Capacity = 100",
             "protected static readonly System.TimeSpan Shift",
             "public System.Void Take(System.Int32 coins)",
-            "public Till()",
+            "public Till(System.Int32 coins)",
             "public event System.EventHandler? Emptied",
         ];
         Assert.That(members, Is.EqualTo(visibleToOtherAssemblies));

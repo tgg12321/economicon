@@ -133,11 +133,13 @@ public static class ApiFixtures
 
         protected static readonly TimeSpan Shift = TimeSpan.FromHours(8);
 
+        public Till(int coins) => Coins = coins;
+
         public event EventHandler? Emptied;
 
         private event EventHandler? Counted;
 
-        public int Coins { get; private set; } = Capacity;
+        public int Coins { get; private set; }
 
         public int Notes { get; protected set; }
 
