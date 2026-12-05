@@ -77,8 +77,12 @@ when a game needs it; determinism tiers L/A/P; milestones M0–M7.
    owner-controlled files to its goal (*Owner files this goal may change*), technical questions are logged as
    assumptions and work continues, mechanism choices need a researched decision record, and agents never make
    game-design or creative decisions. It also fixes `check.ps1` crashing on pull request builds (detached
-   HEAD), which is why pull request #1's CI is red until this lands. Unattended sessions have no web tools
-   in the permission allow list; if the first run cannot research, that is the fix to make.
+   HEAD), which is why pull request #1's CI is red until this lands. An independent review of the first version
+   found holes (a granted file could switch analysis off by adding lines; a forged diff header hid changes;
+   loose grant parsing); they are fixed, and `bash scripts/test-gates.sh` reruns the 32 hook and gate scenarios
+   after any change to the gates. Web search was seen working in a real unattended session in auto mode (no permission denials), although the
+   permission allow list names no web tools
+   ; if a run cannot research, adding them there is the fix.
 3. **Game design document** (in `tradegame-game`), when the owner wants to start on the game: an epic worked
    with the owner through `/new-goal`-style sessions. No game systems before it is approved.
 
