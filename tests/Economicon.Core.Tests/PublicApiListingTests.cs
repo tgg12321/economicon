@@ -118,6 +118,9 @@ public class PublicApiListingTests
     [TestCase(
         "public abstract System.String? [System.Diagnostics.CodeAnalysis.NotNullIfNotNullAttribute(\"name\")] Trim(System.String? name)",
         TestName = "{m}(attribute on the return value)")]
+    [TestCase(
+        "public abstract event System.EventHandler`1<Economicon.Core.Tests.ApiFixtures+EntryEventArgs`1<System.String?>>? Posted",
+        TestName = "{m}(event with a nullable type argument)")]
     public void MembersOf_AType_ShowsEachPartOfATypeName(string expectedLine)
     {
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.ILedger<,>));
@@ -239,6 +242,9 @@ public class PublicApiListingTests
     [TestCase(
         "public abstract System.Nullable`1<" + Pair + "<System.String, System.String>> Fill(System.Nullable`1<" + Pair + "<System.String, System.String?>> wanted)",
         TestName = "{m}(parameter, nullable argument)")]
+    [TestCase(
+        "public abstract System.Boolean TryMatch(out System.Nullable`1<" + Pair + "<System.String, System.String?>> found)",
+        TestName = "{m}(parameter passed by reference, nullable argument)")]
     [TestCase("public static readonly System.Nullable`1<System.Int32> Depth", TestName = "{m}(nullable value type with no type argument)")]
     [TestCase("public static readonly System.Nullable`1<" + Pair + "<System.Int32, System.Int32>> Spread", TestName = "{m}(no reference type argument)")]
     public void MembersOf_AType_ShowsEachNullableAnnotationInsideANullableGenericStruct(string expectedLine)

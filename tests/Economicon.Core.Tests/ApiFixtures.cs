@@ -33,7 +33,11 @@ public static class ApiFixtures
         public string? Trim(string? name);
 
         public static abstract int Tare();
+
+        public event EventHandler<EntryEventArgs<string?>>? Posted;
     }
+
+    public sealed class EntryEventArgs<TEntry> : EventArgs;
 
     /// <summary>One method per constraint, each on a type parameter that no signature uses.</summary>
     public interface IConstrained
@@ -263,6 +267,7 @@ public static class ApiFixtures
 
         public static readonly KeyValuePair<int, int>? Spread;
 
+
         public abstract KeyValuePair<string, string?>? Best { get; }
 
         public abstract KeyValuePair<string, string>? Last { get; }
@@ -270,6 +275,8 @@ public static class ApiFixtures
         public abstract KeyValuePair<string, string?>? Match(KeyValuePair<string, string>? wanted);
 
         public abstract KeyValuePair<string, string>? Fill(KeyValuePair<string, string?>? wanted);
+
+        public abstract bool TryMatch(out KeyValuePair<string, string?>? found);
     }
 
     /// <summary>
