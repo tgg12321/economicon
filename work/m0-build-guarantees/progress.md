@@ -2738,3 +2738,26 @@ that fails and, in brackets, how many others fail too. `...OnAConstraintType` is
   declaration.
 - The reviewer's note, taken into T19: a function pointer cannot be a type argument, so the byte path never
   meets one; the open question is the member path only.
+
+**Review, round 3:** a fresh `reviewer` on `0986a28..a2949b5`: CHANGES REQUIRED, one finding, a missing test
+and no wrong output; its own `check.ps1 -Full` `GREEN in 28.7s`. It compiled about 55 more types against the
+real listing (`%TEMP%\econ-t17-rev3`): nesting three deep with a different context at each level, a nested
+type's own parameter whose constraint names the outer one or is left out by the nested type's context, a
+nested type's base type and interface that name the outer parameter, a generic type inside a plain type
+inside a generic type, `struct`, `unmanaged`, `Enum?`, `Delegate?`, `allows ref struct`, records, overrides,
+explicit implementations, delegates. Every one read as declared, and five mutations of its own matched the
+table.
+1. *Required, agreed and fixed (`08cf271`).* Nothing tested which of a nested type's parameters are copies:
+   no fixture had a type with its own type parameter inside a generic type. A4 died only because `<=` throws
+   on the types nested in `ApiFixtures`; the reviewer wrote a wrong rule that keeps the index in range and
+   takes a nested type's own parameter for the last copy, and all 80 tests passed while
+   `Outer<T>.Inner<U>` listed its second parameter as `T` with `T`'s constraints.
+   - `IDepot<TItem>.IBay.ICrate<TLabel> where TLabel : notnull` and its header case
+     (`...<TItem (ReferenceTypeConstraint) : class?, System.IDisposable?, TLabel : notnull>`). Added after the
+     code and green at once, as the reviewer's probe said it would be; the commit message says so. Seen
+     failing under the reviewer's rule, as mutation **A6** (`tmp/t17/round4.txt`): 1 failed, that case.
+   - `round3.txt` again at `08cf271`: A1 to A5 and Gen-3b killed as before, so the new nested type did not
+     move the contexts the other cases rely on. Total: **58 mutations, 56 killed, 2 survived** (R2, Hdr-3b).
+   - `git diff 0986a28 --numstat -- tests` is `111 0`, `137 16`, `90 0`, no removed line in the two test
+     files, no golden file in the diff; `dotnet test tests/Economicon.Core.Tests`: `Passed: 81, Total: 81`;
+     fast gate `GREEN in 4.1s`; `check.ps1 -Full` at `08cf271`: `[ok] tests (all) 27.3s`, `GREEN in 29.9s`.
