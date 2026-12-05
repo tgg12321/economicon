@@ -34,5 +34,12 @@
   <!-- Simulation assemblies (<EconomiconSimTier>L or A</EconomiconSimTier>) get the determinism bans. -->
   <ItemGroup Condition="'$(EconomiconSimTier)' != ''">
     <AdditionalFiles Include="$(EconomiconQualityDir)BannedSymbols.Sim.txt" />
+    <!-- The tier stamp: [assembly: SimAssembly(SimTier.L)], written by the SDK into the generated assembly
+         info. The tier is emitted as an enum member, so a value other than L or A fails the compile. A sim
+         assembly must reference Economicon.Core, where the attribute lives. -->
+    <AssemblyAttribute Include="Economicon.Core.SimAssemblyAttribute">
+      <_Parameter1>Economicon.Core.SimTier.$(EconomiconSimTier)</_Parameter1>
+      <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>
