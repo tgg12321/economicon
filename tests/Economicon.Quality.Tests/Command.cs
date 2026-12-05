@@ -78,7 +78,9 @@ internal static class Command
         // outlived it holding its output open (progress.md, T7). With the compiler server alone it does not
         // (progress.md, T12), so that one stays shared: a build that finds it running skips starting a
         // compiler and its analyzers cold, which was most of the time these builds took. Stopping a program
-        // stops a compiler server it started; a build that was using it then compiles by itself.
+        // stops a compiler server it started (checked on Windows, where the server is the build's child; on
+        // Unix it stays in the program's process group, which is what is killed, and that was not run); a
+        // build that was using it then compiles by itself.
         startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         return startInfo;
     }
