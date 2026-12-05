@@ -239,3 +239,115 @@ every case, and repeated the trimmed publish and got byte-identical output. Two 
    says nothing, and the code-quality rule asks for the first at a boundary.
 2. The hand-written assembly list can fall behind: carried as the follow-up above, not guarded with
    reflection (the option this task rejected).
+
+## 2026-12-05: T3 — spike: the NativeAOT `econ` reports the tier and matches the JIT output
+
+**Result:** the stamp survives NativeAOT. The published binary prints `Economicon.Core` with tier `L`, byte for
+byte what the JIT build prints, and an unsafe call fails the publish. **The publish needed no project or code
+change**: this task changes only this file, questions.md and plan.json (start `9c20d1f`).
+
+**The publish command** (the one T8 should use, with the runner's own runtime identifier):
+
+`dotnet publish src/Economicon.Cli -c Release -r linux-x64 -p:PublishAot=true -o <folder>`
+
+**Where it ran.** On the owner's PC, in a Linux container: Docker Desktop (server 29.4.3, linux),
+image `mcr.microsoft.com/dotnet/sdk:10.0-aot` (digest `sha256:84396789b35a…581a0dbe`, Ubuntu 24.04), SDK
+10.0.404, `Linux x86_64`, ILCompiler 10.0.15. Windows itself cannot publish: `vswhere -requires
+Microsoft.VisualStudio.Component.VC.Tools.x86.x64` finds nothing (Visual Studio 2022 is installed without the
+C++ workload the docs require). The worktree was mounted read-only and copied inside the container (without
+`bin`, `obj`, `.git`, `tmp`), so nothing in the worktree was built into or edited. The JIT build and the
+NativeAOT publish ran in the same container, one after the other.
+
+**The outputs compared** (`cmp jit.json aot.json`, exit 0, 125 bytes each):
+- JIT, `dotnet build src/Economicon.Cli -c Release` then `dotnet .../bin/Release/net10.0/econ.dll info --json`:
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+- NativeAOT, `<folder>/econ info --json`: the same line, exit 0.
+- Also on the NativeAOT binary: `econ info` → the two text lines, exit 0; `econ frobnicate` →
+  `Unknown command 'frobnicate'. Commands: info`, exit 2.
+- The publish folder holds `econ` (2.5 MB), `econ.dbg`, `Economicon.Core.pdb` and two `.xml` doc files. No
+  `.dll`: the stamp is read from metadata compiled into the native binary.
+
+**Warnings really are errors** (acceptance 2). The unsafe call was the reflection serializer:
+`JsonSerializer.Serialize(EngineDescription.OfThisBuild())` in `Program.cs` line 28, edited in the container's
+copy only, so the worktree was never red and "reverted" is the copy's file restored.
+1. *Same publish command:* exit 1, `Program.cs(28,34): error IL2026: Using member
+   'System.Text.Json.JsonSerializer.Serialize<TValue>(TValue, JsonSerializerOptions)' which has
+   'RequiresUnreferencedCodeAttribute' can break functionality when trimming application code` and
+   `error IL3050: ... 'RequiresDynamicCodeAttribute' can break functionality when AOT compiling`. These come
+   from the Roslyn analyzers at compile time (`IsAotCompatible`, T2), before the native compiler runs.
+2. *Same command with the Roslyn analyzers switched off* (`-p:EnableTrimAnalyzer=false
+   -p:EnableAotAnalyzer=false -p:EnableSingleFileAnalyzer=false`), to see whether the native compiler alone
+   stops it: exit 1, `Program.cs(28): Trim analysis error IL2026: Economicon.Cli.Program.Run(String[],
+   TextWriter,TextWriter): Using member ...`, `Program.cs(28): AOT analysis error IL3050: ...`, then
+   `error MSB3077: The command ".../ilc" ... exited with code 1`, and no binary in the output folder. So a
+   trim or AOT problem the analyzers cannot see (inside a dependency, say) still fails the publish.
+3. *Call restored, same command:* exit 0, output identical to the JIT's again.
+
+### Decision: where is NativeAOT switched on, and what makes its warnings errors? (T3, 2026-12-05)
+**Options:**
+1. *`-p:PublishAot=true` on the publish command line, nothing in the project.* Measured: a plain
+   `dotnet build` restores no ILCompiler package (0 in the package cache), the publish restores two
+   (`microsoft.dotnet.ilcompiler`, `runtime.linux-x64.microsoft.dotnet.ilcompiler`) and takes 20 s including
+   that restore. Only the one CI job pays for the native compiler; `dotnet publish` without the flag stays a
+   regular-runtime publish.
+2. *`<PublishAot>true</PublishAot>` in `Economicon.Cli.csproj`.* What the docs prefer: "It's preferable to put
+   this setting in the project file rather than passing it on the command line, since it controls behaviors
+   outside publish", namely that it "enables dynamic code-usage analysis during build and editing". Measured
+   on a fresh package cache: a plain `dotnet build` then restores both ILCompiler packages, so every developer
+   build and the three OS jobs download the native compiler; and `dotnet publish` with no `-r` also produced a
+   native `econ` (no `.dll`), so every publish of `econ` becomes NativeAOT. Output identical to option 1's.
+
+**What makes the warnings errors:** nothing new. `quality/Economicon.props` already sets
+`TreatWarningsAsErrors`, and ILCompiler's own targets pass it on: `Microsoft.NETCore.Native.targets` line 31,
+`<IlcTreatWarningsAsErrors Condition="'$(IlcTreatWarningsAsErrors)' == ''">$(TreatWarningsAsErrors)</IlcTreatWarningsAsErrors>`,
+and line 283, `<IlcArg Condition="$(IlcTreatWarningsAsErrors) == 'true'" Include="--warnaserror" />`. Measured:
+the response file `obj/Release/net10.0/linux-x64/native/econ.ilc.rsp` of the clean publish holds
+`--warnaserror` once. It also holds `--singlewarn` (the docs: "trim analysis produces at most one warning for
+each assembly that comes from a `PackageReference`"): a dependency's problems collapse to one warning per
+assembly, which is still an error. The alternative, adding `TreatWarningsAsErrors` or `IlcTreatWarningsAsErrors`
+to the project or the command, would repeat a setting that is already on, and the guard scan forbids the first.
+
+**Sources (opened this session):**
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/ (the project-file advice; prerequisites:
+  Windows "Visual Studio 2022 or later, including the Desktop development with C++ workload", Ubuntu
+  `sudo apt-get install clang`, macOS "The latest Command Line Tools for XCode"; limitations, which say
+  "Requires trimming" and nothing about assembly attributes).
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/trimming-options (`TrimmerSingleWarn`;
+  `ILLinkTreatWarningsAsErrors` set to `false` is the documented way to stop trim warnings being errors "when
+  treating compiler warnings as errors globally").
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/fixing-warnings ("AOT warnings are
+  produced when the build finds code that may not be compatible with AOT"; it does not say which tool reports
+  them, hence experiment 2 above).
+- https://raw.githubusercontent.com/dotnet/dotnet-docker/main/README.sdk.md (`10.0-aot` is the Ubuntu 24.04
+  `10.0-noble-aot` image; it does not list what the image adds).
+- https://raw.githubusercontent.com/dotnet/runtime/main/src/coreclr/nativeaot/BuildIntegration/Microsoft.NETCore.Native.targets
+  and the same file as restored in the container (`microsoft.dotnet.ilcompiler/10.0.15/build/`), lines above.
+- `docs/design/2026-12-04-engine-design.md` section 12: "desktop releases ship self-contained on the regular
+  .NET runtime (so C# mods load); the one NativeAOT publish in CI is only a check that the code stays
+  AOT-compatible."
+- The experiments above, all in the container.
+
+**Chosen:** option 1. The reason the docs give for the project file is the build-time analysis, and `econ`
+already has it through `IsAotCompatible` (T2 measured IL2026 and IL3050 at build). Option 2 would make
+NativeAOT what `econ` is published as, against design section 12, and would put the native compiler download
+into every build. Logged as A6.
+
+**Evidence**
+- No test was added: the task is a measurement and changes no code. The repeatable proof is T8's CI job,
+  which runs this command on every push.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: see the review line below.
+- **Looked at:** the published binary itself, run with `info --json`, `info` and an unknown verb (above).
+- The two scripts that ran all of this are in `tmp/t3-aot/` (git-ignored scratch): `spike.sh` (JIT build,
+  publish, compare, the unsafe call three ways) and `options.sh` (the decision's two options). Run either with
+  `docker run --rm -v "<worktree>:/src:ro" -v "<worktree>\tmp\t3-aot\out:/out" mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t3-aot/spike.sh`.
+
+**Follow-ups (for T8)**
+- Proven on Linux x64 only. A Windows or macOS runner needs its own toolchain (the docs' prerequisites above);
+  whether a hosted runner already has `clang` was not checked here and belongs to T8's runner decision.
+- The JSON line ends with the platform's newline, so compare the two files produced on the same runner, as
+  the spike did.
+- The global `-p:PublishAot=true` also reaches `Economicon.Core` (a referenced project); it built and
+  published cleanly with it.
+- Workflow shakedown: nothing misbehaved. plan.json offered "the owner's PC if the native toolchain is
+  installed, otherwise a CI runner"; a Linux container on the owner's PC is a third route it did not name
+  (A6).

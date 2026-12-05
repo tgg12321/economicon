@@ -57,3 +57,18 @@ error", and a script that mistypes `--json` finds out at once instead of parsing
 them: no behaviour change, but a typo silently changes the output format.
 **Chosen:** (a). `econ` with no arguments still prints the `info` text and exits 0, as before.
 **To change it later:** One `case` in `Program.Run` and one test with two cases.
+
+## A6 (T3, 2026-12-05): assumed
+**Question:** Is NativeAOT switched on in `Economicon.Cli.csproj` or only on the publish command, and where
+does the spike run when Windows has no C++ build tools?
+**Options:** (a) `-p:PublishAot=true` on the command line: no project change, a plain build downloads no
+native compiler, and `dotnet publish` without the flag stays a regular-runtime publish. (b)
+`<PublishAot>true</PublishAot>` in the project, which the Microsoft docs prefer because it also switches on
+build-time analysis: measured, every plain build then restores the ILCompiler packages and every publish of
+`econ` is NativeAOT. For the place: a Linux container on the owner's PC (Docker is installed), or a CI runner
+through a job added to `.github/workflows/ci.yml` one task early.
+**Chosen:** (a), because `econ` already has the build-time analysis through `IsAotCompatible` and design
+section 12 says releases ship on the regular runtime, with NativeAOT only a CI check. The spike ran in the
+`mcr.microsoft.com/dotnet/sdk:10.0-aot` container, which proves Linux x64 only. Full record in progress.md (T3).
+**To change it later:** Add the one property to `Economicon.Cli.csproj` and drop the flag from T8's CI job.
+Installing the "Desktop development with C++" workload would let the same command run on Windows itself.
