@@ -277,9 +277,11 @@ public class PublicApiListingTests
         Assert.That(members, Has.Member(expectedLine));
     }
 
-    // The compiler wrote the annotations once, on the indexer's accessor.
+    // The compiler wrote the parameters' annotations once, on the indexer's accessor. In the last case that
+    // is not the annotation of the indexer's own type, which is the one of the type around it.
     [TestCase(typeof(ApiFixtures.IShelves), "System.String? Item[System.String? shelf, System.String? row] { public abstract get; }", TestName = "{m}(getter)")]
     [TestCase(typeof(ApiFixtures.ILabels), "System.String? Item[System.String? shelf, System.String? row] { public abstract set; }", TestName = "{m}(setter only)")]
+    [TestCase(typeof(ApiFixtures.ITags), "System.String? Item[System.String shelf, System.String row] { public abstract get; }", TestName = "{m}(not nullable, in a nullable indexer)")]
     public void MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters(Type type, string expectedLine)
     {
         var members = PublicApiListing.MembersOf(type);

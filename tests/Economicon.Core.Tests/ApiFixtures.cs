@@ -267,7 +267,6 @@ public static class ApiFixtures
 
         public static readonly KeyValuePair<int, int>? Spread;
 
-
         public abstract KeyValuePair<string, string?>? Best { get; }
 
         public abstract KeyValuePair<string, string>? Last { get; }
@@ -325,6 +324,20 @@ public static class ApiFixtures
         public string Ink { get; }
 
         public string? this[string? shelf, string? row] { set; }
+    }
+
+    /// <summary>
+    /// The other way round: an indexer whose own type is nullable like the members around it and whose
+    /// parameters are not, so that the compiler leaves the indexer's type to the type around it and writes
+    /// the parameters' annotation on the accessor.
+    /// </summary>
+    public interface ITags
+    {
+        public string? Colour { get; }
+
+        public string? Shape { get; }
+
+        public string? this[string shelf, string row] { get; }
     }
 
     public enum Side
