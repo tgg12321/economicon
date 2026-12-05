@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Reflection.Emit;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
@@ -252,6 +253,22 @@ public class PublicApiListingTests
         var header = PublicApiListing.Of([type]).Split('\n')[0];
 
         Assert.That(header, Is.EqualTo(expectedHeader));
+    }
+
+    // What an assembly compiled without nullable annotations holds: nothing on the type parameter, the type
+    // or anything around it. The gate refuses a file that switches the annotations off, so the type is built here.
+    [Test]
+    public void Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint()
+    {
+        var module = AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("Unannotated"), AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Unannotated");
+        var type = module.DefineType("Unannotated`2", System.Reflection.TypeAttributes.Public);
+        var item = type.DefineGenericParameters("TKey", "TItem")[1];
+        item.SetGenericParameterAttributes(System.Reflection.GenericParameterAttributes.ReferenceTypeConstraint);
+
+        var header = PublicApiListing.Of([type.CreateType()]).Split('\n')[0];
+
+        Assert.That(header, Is.EqualTo("public class Unannotated`2<TKey, TItem (ReferenceTypeConstraint)>"));
     }
 
     [Test]
