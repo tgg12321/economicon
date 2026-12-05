@@ -1747,9 +1747,10 @@ deletes it on Windows, not seen in any run: for summary.md's risks, no change he
   `EconomiconSimTierNeedsCore`. It runs after `ResolveAssemblyReferences` when `<EconomiconSimTier>` is set
   and the assembly is not `Economicon.Core`, and raises `ECON0001` unless `@(ReferencePath)` holds a file
   named `Economicon.Core`. The message names the project, the property, its value and the missing reference.
-- `tests/Economicon.Quality.Tests/SimTierReferenceTests.cs` (new), two `[Category("Slow")]` tests:
+- `tests/Economicon.Quality.Tests/SimTierReferenceTests.cs` (new), `[Category("Slow")]`:
   `Build_OfATierLProjectThatDoesNotReferenceCore_FailsWithOnlyAnErrorNamingThePropertyAndCore` and
-  `Build_OfATierLProjectThatReferencesCore_Succeeds`.
+  `Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds` with two cases, `("L", true)` (tier L, references
+  Core) and `(null, false)` (no tier, no reference; added in `9c3aab2` after the review).
 - `tests/Economicon.Quality.Tests/FixtureProject.cs`: `Write` gains `referencesCore = true`; the new failing
   case is its one caller that passes `false`. No existing test, case or assertion changed.
 - No package and no other owner file changed. The error code is an assumption: questions.md A12.
@@ -1790,7 +1791,7 @@ on the owner's PC, since removed:
   `...\packages\economicon.core\1.0.0\lib\net10.0\Economicon.Core.dll` with `NuGetPackageId` `Economicon.Core`.
   With the package reference taken out: `error ECON0001`, `1 Error(s)`.
 - The plain assembly reference is what the fixtures use (`<Reference Include="Economicon.Core" HintPath=...>`):
-  the second new test and the three older tier L fixture tests.
+  the `("L", true)` case and the three older tier L fixture tests.
 **Chosen:** (a). The exemption is `'$(AssemblyName)' != 'Economicon.Core'`: the stamp resolves against the
 assembly being compiled, so that is the one project that needs no reference. The match is on the file name,
 not the path or an item's metadata, because that is all the three kinds of reference have in common.
@@ -1800,21 +1801,27 @@ not the path or an item's metadata, because that is all the three kinds of refer
   String containing "EconomiconSimTier" and all items containing "Economicon.Core"  But was: < "The type or
   namespace name 'Economicon' could not be found ...", "The name 'Economicon' does not exist in the current
   context ..." >`. Green with the target: `Passed: 2, Total: 2`.
-- The second test passed from the start, so it was shown able to fail: with the target's match changed to
-  `'Economicon.Cor'`, `Build_OfATierLProjectThatReferencesCore_Succeeds` fails (`Expected: 0  But was: 1`,
+- The succeeding cases passed from the start, so each was shown able to fail. With the target's match
+  changed to `'Economicon.Cor'`, the `("L", true)` case fails (`Expected: 0  But was: 1`,
   `BuildError { Code = ECON0001, ...`), and so does the older
   `Build_OfATierLProjectCallingASimBannedSymbol_FailsWithOnlyRS0030NamingTheSymbol` (`Expected: "RS0030"  But
-  was: "ECON0001"`). Restored with `git checkout --`, never committed.
+  was: "ECON0001"`). With `'$(EconomiconSimTier)' != '' and` taken out of the target's condition,
+  `Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds(null,False)` fails (`Expected: 0  But was: 1`,
+  `BuildError { Code = ECON0001, Message = Fixture sets EconomiconSimTier to '' but does not reference
+  Economicon.Core`) and the other two pass. Each restored with `git checkout --`, never committed.
 - The bugs the tests catch. First test: the target dropped or its condition broken, so a mod or game author
   who forgets the reference is sent to a generated file in `obj/` again; or the message losing the property or
-  the assembly name. Second test: the check firing on a project that does reference `Economicon.Core`, which
-  would make every sim assembly outside Core unbuildable. It is also the suite's only tier L fixture that
-  builds, so it shows the stamp compiles in a referencing project.
+  the assembly name. The `("L", true)` case: the check firing on a project that does reference `Economicon.Core`,
+  which would make every sim assembly outside Core unbuildable. It is also the suite's only tier L fixture
+  that builds, so it shows the stamp compiles in a referencing project. The `(null, false)` case: the check
+  running without a tier, which would fail every untiered project that has no use for `Economicon.Core` in
+  every game and mod repo that shares this file. Every project in this repo resolves `Economicon.Core`, so
+  nothing else would notice.
 - Acceptance 1: the first test. The fixture is written under `tmp/quality-tests/`, so the root
   `Directory.Build.props` applies, and is in no solution.
 - Acceptance 2:
   - `Economicon.Core` itself: the gate's build, and `"Result": "Skipped"` above.
-  - A tier L project that references it: the second test.
+  - A tier L project that references it: the `("L", true)` case.
   - `../tradegame-game` at `89dfc51`, from that folder, with `<this worktree>` =
     `C:\Users\Trenton\source\repos\economicon--m0-build-guarantees`:
     `dotnet build TradeGame.Game.slnx -p:EngineRoot=<this worktree>/ --nologo` → `Build succeeded.`
@@ -1824,10 +1831,11 @@ not the path or an item's metadata, because that is all the three kinds of refer
   - Time added to `check.ps1 -Full`, owner's PC, Release: the two new tests take 979 ms and 1 s and run beside
     the other fixtures, under `PublicApiGateTests`' six gate runs, which are the whole wall time. Two runs at
     `315ba37`: `tests (all) 27.2s`, `GREEN in 29.8s`; `tests (all) 26.9s`, `GREEN in 29.3s`. Before (T12's
-    entry, `d5d8c1e` and `31547b9`): `tests (all) 27.0s` and `26.9s`. **Nothing measurable added; the
+    entry, `d5d8c1e` and `31547b9`): `tests (all) 27.0s` and `26.9s`. With the third case, at `9c3aab2`:
+    `tests (all) 26.9s`, `GREEN in 29.5s`. **Nothing measurable added; the
     build-running tests still add about 25 s (budget 90 s).**
 - Q3's conditions: resolved references, not `ProjectReference` items (the decision above, with all three kinds
-  tried); not run with no tier (`Skipped`); only added lines (`git diff d23d06d -- quality/Economicon.props`
+  tried); not run with no tier (`Skipped`, and the `(null, false)` case); only added lines (`git diff d23d06d -- quality/Economicon.props`
   shows twelve `+` lines, one blank, and no `-`); the `tradegame-game` proof repeated (above).
 - Fast gate at `315ba37`: `[ok] build 1.3s`, `[ok] tests (fast) 1.6s`, `[ok] guard scan 1.3s`, `GREEN in 4.2s`.
 - **Looked at** (the build by hand; there is no `econ` verb for this, the build output is the product):
