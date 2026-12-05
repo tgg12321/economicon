@@ -1,0 +1,12 @@
+﻿public static class Economicon.Core.EngineInfo
+    public const System.Int32 ContractVersion = 0
+    public const System.String Name = "Economicon"
+
+public sealed class Economicon.Core.SimAssemblyAttribute : System.Attribute [System.AttributeUsageAttribute((System.AttributeTargets)1)]
+    Economicon.Core.SimTier Tier { public get; }
+    public SimAssemblyAttribute(Economicon.Core.SimTier tier)
+
+public enum Economicon.Core.SimTier : System.Enum
+    public System.Int32 value__
+    public const Economicon.Core.SimTier A = 1
+    public const Economicon.Core.SimTier L = 0
