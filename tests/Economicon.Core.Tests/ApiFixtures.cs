@@ -76,6 +76,58 @@ public static class ApiFixtures
             where TItem : class?;
     }
 
+    /// <summary>
+    /// One method per part of the nullable annotations on a constraint type, each on a type parameter that no
+    /// signature uses. The two with parameters have them so that the compiler writes the annotation the
+    /// parameters share once on the method, and on the constraint only where it differs.
+    /// </summary>
+    public interface IAnnotatedConstraints
+    {
+        public void Disposable<TUnit>()
+            where TUnit : IDisposable;
+
+        public void NullableDisposable<TUnit>()
+            where TUnit : IDisposable?;
+
+        public void NullableArgument<TUnit>()
+            where TUnit : IPriced<string?>;
+
+        public void NullableThroughout<TUnit>()
+            where TUnit : IPriced<string?>?;
+
+        public void ValueTypeArgument<TUnit>()
+            where TUnit : IReadOnlyDictionary<int, string?>;
+
+        public void NullableValueTypeArgument<TUnit>()
+            where TUnit : IPriced<KeyValuePair<string, string?>?>;
+
+        public unsafe void PointerArgument<TUnit>()
+            where TUnit : IReadOnlyDictionary<int?*[], string?>;
+
+        public void OwnTypeParameter<TUnit>()
+            where TUnit : class, IEquatable<TUnit?>;
+
+        public void DisposableAmongNullables<TUnit>(string? first, string? second)
+            where TUnit : IDisposable;
+
+        public void NullableDisposableAmongNullables<TUnit>(string? first, string? second)
+            where TUnit : IDisposable?;
+    }
+
+    /// <summary>Pairs of types that differ only in a `?` inside the base type or the interface they name.</summary>
+    public static class Stockroom
+    {
+        public class Stock<TItem>;
+
+        public sealed class NamedStock : Stock<string>;
+
+        public sealed class OptionallyNamedStock : Stock<string?>;
+
+        public interface INamed : IPriced<string>;
+
+        public interface IOptionallyNamed : IPriced<string?>;
+    }
+
     public enum Side
     {
         Buy,

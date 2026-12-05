@@ -142,6 +142,44 @@ public class PublicApiListingTests
         Assert.That(members, Has.Member(expectedLine));
     }
 
+    // Each case is one part of the nullable annotations on a constraint type, which reflection does not show.
+    // The first two differ only in the `?`; the last two have it where the compiler wrote it once for the
+    // whole method, not on the constraint.
+    [TestCase("public abstract System.Void Disposable<TUnit : System.IDisposable>()", TestName = "{m}(not nullable)")]
+    [TestCase("public abstract System.Void NullableDisposable<TUnit : System.IDisposable?>()", TestName = "{m}(nullable)")]
+    [TestCase(
+        "public abstract System.Void NullableArgument<TUnit : Economicon.Core.Tests.ApiFixtures+IPriced`1<System.String?>>()",
+        TestName = "{m}(nullable type argument)")]
+    [TestCase(
+        "public abstract System.Void NullableThroughout<TUnit : Economicon.Core.Tests.ApiFixtures+IPriced`1<System.String?>?>()",
+        TestName = "{m}(nullable type with a nullable argument)")]
+    [TestCase(
+        "public abstract System.Void ValueTypeArgument<TUnit : System.Collections.Generic.IReadOnlyDictionary`2<System.Int32, System.String?>>()",
+        TestName = "{m}(nullable argument after a value type)")]
+    [TestCase(
+        "public abstract System.Void NullableValueTypeArgument<TUnit : Economicon.Core.Tests.ApiFixtures+IPriced`1<"
+            + "System.Nullable`1<System.Collections.Generic.KeyValuePair`2<System.String, System.String?>>>>()",
+        TestName = "{m}(nullable argument inside a nullable generic value type)")]
+    [TestCase(
+        "public abstract System.Void PointerArgument<TUnit : System.Collections.Generic.IReadOnlyDictionary`2<"
+            + "System.Nullable`1<System.Int32>*[], System.String?>>()",
+        TestName = "{m}(nullable argument after an array of pointers)")]
+    [TestCase(
+        "public abstract System.Void OwnTypeParameter<TUnit (ReferenceTypeConstraint) : System.IEquatable`1<TUnit?>>()",
+        TestName = "{m}(the method's own type parameter, nullable)")]
+    [TestCase(
+        "public abstract System.Void DisposableAmongNullables<TUnit : System.IDisposable>(System.String? first, System.String? second)",
+        TestName = "{m}(not nullable in a method of nullables)")]
+    [TestCase(
+        "public abstract System.Void NullableDisposableAmongNullables<TUnit : System.IDisposable?>(System.String? first, System.String? second)",
+        TestName = "{m}(nullable in a method of nullables)")]
+    public void MembersOf_AType_ShowsEachNullableAnnotationOnAConstraintType(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.IAnnotatedConstraints));
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
     [Test]
     public void MembersOf_ATypeWithAStaticAbstractMember_WritesStaticBeforeAbstract()
     {
@@ -249,6 +287,21 @@ public class PublicApiListingTests
     [TestCase(
         typeof(ApiFixtures.Warehouse.IShelf<>),
         "public interface Economicon.Core.Tests.ApiFixtures+Warehouse+IShelf`1<TItem (ReferenceTypeConstraint) : class?>")]
+    [TestCase(
+        typeof(ApiFixtures.Stockroom.NamedStock),
+        "public sealed class Economicon.Core.Tests.ApiFixtures+Stockroom+NamedStock :"
+            + " Economicon.Core.Tests.ApiFixtures+Stockroom+Stock`1<System.String>")]
+    [TestCase(
+        typeof(ApiFixtures.Stockroom.OptionallyNamedStock),
+        "public sealed class Economicon.Core.Tests.ApiFixtures+Stockroom+OptionallyNamedStock :"
+            + " Economicon.Core.Tests.ApiFixtures+Stockroom+Stock`1<System.String?>")]
+    [TestCase(
+        typeof(ApiFixtures.Stockroom.INamed),
+        "public interface Economicon.Core.Tests.ApiFixtures+Stockroom+INamed : Economicon.Core.Tests.ApiFixtures+IPriced`1<System.String>")]
+    [TestCase(
+        typeof(ApiFixtures.Stockroom.IOptionallyNamed),
+        "public interface Economicon.Core.Tests.ApiFixtures+Stockroom+IOptionallyNamed :"
+            + " Economicon.Core.Tests.ApiFixtures+IPriced`1<System.String?>")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)
     {
         var header = PublicApiListing.Of([type]).Split('\n')[0];

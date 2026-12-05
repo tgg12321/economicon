@@ -2,6 +2,8 @@
 
 using System.Globalization;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Runtime.CompilerServices;
 
 namespace Economicon.Core.Tests;
@@ -22,6 +24,9 @@ internal static class PublicApiListing
     // (Roslyn, docs/features/nullable-metadata.md, "Type parameters").
     private const byte NotNull = 1;
     private const byte MayBeNull = 2;
+
+    // Every attribute value in metadata starts with two bytes that say so (ECMA-335, II.23.3).
+    private const int AttributeProlog = 2;
 
     // Attributes the listing already writes as `?`, `notnull`, `in`, `out` and a default value.
     private static readonly string[] ListedAnotherWay =
@@ -66,13 +71,15 @@ internal static class PublicApiListing
 
     private static string Header(Type type)
     {
+        var written = WrittenNullabilities(type);
+
         // Interfaces the base type already brings are the base type's API, not this type's.
         IEnumerable<string> inherited = type.GetInterfaces().Except(type.BaseType?.GetInterfaces() ?? [])
-            .Select(implemented => TypeName(implemented))
+            .Select(implemented => TypeName(implemented, written))
             .Order(StringComparer.Ordinal);
         if (type.BaseType is { } parent && parent != typeof(object))
         {
-            inherited = inherited.Prepend(TypeName(parent));
+            inherited = inherited.Prepend(TypeName(parent, written));
         }
 
         var parents = string.Join(", ", inherited);
@@ -194,7 +201,8 @@ internal static class PublicApiListing
 
     private static string GenericParameter(Type parameter)
     {
-        var types = parameter.GetGenericParameterConstraints().Select(constraint => TypeName(constraint));
+        var written = WrittenNullabilities(parameter);
+        var types = parameter.GetGenericParameterConstraints().Select(constraint => TypeName(constraint, written, Context(parameter)));
         var constraints = string.Join(", ", types.Prepend(NullabilityConstraint(parameter)).OfType<string>());
         return parameter.Name
             + (parameter.GenericParameterAttributes == GenericParameterAttributes.None ? "" : $" ({parameter.GenericParameterAttributes})")
@@ -217,15 +225,17 @@ internal static class PublicApiListing
     // The compiler writes a type parameter's nullability on the parameter, or leaves it out where it equals
     // the one value it wrote on the nearest method or type around it. Which of the two depends on the other
     // members there, so the listing reads the value, never the attribute.
-    private static byte? Nullability(Type parameter)
+    private static byte? Nullability(Type parameter) => FirstArgument(parameter, NullableAttribute) ?? Context(parameter);
+
+    private static byte? Context(Type parameter)
     {
-        var nullability = FirstArgument(parameter, NullableAttribute);
-        for (var scope = (MemberInfo?)parameter.DeclaringMethod ?? parameter.DeclaringType; nullability is null && scope is not null; scope = scope.DeclaringType)
+        byte? context = null;
+        for (var scope = (MemberInfo?)parameter.DeclaringMethod ?? parameter.DeclaringType; context is null && scope is not null; scope = scope.DeclaringType)
         {
-            nullability = FirstArgument(scope, NullableContextAttribute);
+            context = FirstArgument(scope, NullableContextAttribute);
         }
 
-        return nullability;
+        return context;
     }
 
     private static byte? FirstArgument(MemberInfo member, string attributeName) =>
@@ -233,23 +243,111 @@ internal static class PublicApiListing
             .FirstOrDefault(attribute => string.Equals(attribute.AttributeType.FullName, attributeName, StringComparison.Ordinal))
             ?.ConstructorArguments[0].Value as byte?;
 
+    // The nullable annotations the compiler wrote for the types a declaration names: the base type and the
+    // interfaces of a type, or the constraints of a type parameter. Reflection shows the attribute of the
+    // first only; the metadata tables hold all three. A type built at run time has no tables to read.
+    private static Dictionary<Type, IEnumerable<byte>> WrittenNullabilities(Type declaration)
+    {
+        var written = new Dictionary<Type, IEnumerable<byte>>();
+        if (Metadata(declaration.Assembly) is { } metadata)
+        {
+            foreach (var (named, attributes) in NamedBy(declaration, metadata))
+            {
+                if (Nullabilities(attributes, metadata, declaration.Module) is { } nullabilities)
+                {
+                    written[named] = nullabilities;
+                }
+            }
+        }
+
+        return written;
+    }
+
+    private static unsafe MetadataReader? Metadata(Assembly assembly) =>
+        assembly.TryGetRawMetadata(out var tables, out var length) ? new MetadataReader(tables, length) : null;
+
+    private static IEnumerable<(Type Named, CustomAttributeHandleCollection Attributes)> NamedBy(Type declaration, MetadataReader metadata)
+    {
+        var handle = MetadataTokens.EntityHandle(declaration.MetadataToken);
+        if (declaration.IsGenericParameter)
+        {
+            var ofType = declaration.DeclaringType?.GetGenericArguments();
+            var ofMethod = declaration.DeclaringMethod?.GetGenericArguments();
+            return metadata.GetGenericParameter((GenericParameterHandle)handle).GetConstraints()
+                .Select(metadata.GetGenericParameterConstraint)
+                .Select(constraint => (Resolved(constraint.Type, ofType, ofMethod), constraint.GetCustomAttributes()));
+        }
+
+        var definition = metadata.GetTypeDefinition((TypeDefinitionHandle)handle);
+        var interfaces = definition.GetInterfaceImplementations()
+            .Select(metadata.GetInterfaceImplementation)
+            .Select(implementation => (Resolved(implementation.Interface, declaration.GetGenericArguments(), null), implementation.GetCustomAttributes()));
+        return declaration.BaseType is { } parent ? interfaces.Append((parent, definition.GetCustomAttributes())) : interfaces;
+
+        Type Resolved(EntityHandle named, Type[]? typeArguments, Type[]? methodArguments) =>
+            declaration.Module.ResolveType(MetadataTokens.GetToken(named), typeArguments, methodArguments);
+    }
+
+    // The argument of the compiler's NullableAttribute among a row's attributes: one byte for each type in a
+    // type's name, or a single byte that stands for all of them (Roslyn, docs/features/nullable-metadata.md).
+    private static IEnumerable<byte>? Nullabilities(CustomAttributeHandleCollection attributes, MetadataReader metadata, Module module)
+    {
+        foreach (var attribute in attributes.Select(metadata.GetCustomAttribute))
+        {
+            var constructor = module.ResolveMethod(MetadataTokens.GetToken(attribute.Constructor))!;
+            if (string.Equals(constructor.DeclaringType!.FullName, NullableAttribute, StringComparison.Ordinal))
+            {
+                var argument = metadata.GetBlobReader(attribute.Value);
+                argument.Offset += AttributeProlog;
+                return constructor.GetParameters()[0].ParameterType.IsArray
+                    ? argument.ReadBytes(argument.ReadInt32())
+                    : Enumerable.Repeat(argument.ReadByte(), int.MaxValue);
+            }
+        }
+
+        return null;
+    }
+
+    // A type named by a declaration, with the nullabilities written for it there. Where the compiler wrote
+    // none, each of them equals the one value of the context.
+    private static string TypeName(Type type, Dictionary<Type, IEnumerable<byte>> written, byte? context = null)
+    {
+        using var nullabilities = (written.GetValueOrDefault(type) ?? Enumerable.Repeat(context.GetValueOrDefault(), int.MaxValue)).GetEnumerator();
+        return TypeName(type, nullabilities);
+    }
+
+    // The compiler writes one byte for each type in the name, outermost first, but none for a value type with
+    // no type arguments or for Nullable<T> itself (Roslyn, docs/features/nullable-metadata.md).
+    private static string TypeName(Type type, IEnumerator<byte> nullabilities)
+    {
+        var hasNoByte = (type.IsValueType && !type.IsGenericType) || Nullable.GetUnderlyingType(type) is not null;
+        var annotation = !hasNoByte && nullabilities.MoveNext() && nullabilities.Current == MayBeNull ? "?" : "";
+        return TypeName(type, annotation, (part, _) => TypeName(part, nullabilities));
+    }
+
     private static string TypeName(Type type, NullabilityInfo? nullability = null)
     {
-        var annotation = nullability?.ReadState == NullabilityState.Nullable && !type.IsValueType ? "?" : "";
         if (type.IsByRef)
         {
             return TypeName(type.GetElementType()!, nullability);
         }
 
+        var annotation = nullability?.ReadState == NullabilityState.Nullable && !type.IsValueType ? "?" : "";
+        return TypeName(type, annotation, (part, position) =>
+            TypeName(part, type.IsArray ? nullability?.ElementType : nullability?.GenericTypeArguments.ElementAtOrDefault(position)));
+    }
+
+    // A type's name from the names of its parts: the element of an array or a pointer, or the type arguments.
+    private static string TypeName(Type type, string annotation, Func<Type, int, string> partName)
+    {
         if (type.IsArray)
         {
-            var element = TypeName(type.GetElementType()!, nullability?.ElementType);
-            return $"{element}[{new string(',', type.GetArrayRank() - 1)}]{annotation}";
+            return $"{partName(type.GetElementType()!, 0)}[{new string(',', type.GetArrayRank() - 1)}]{annotation}";
         }
 
         if (type.IsPointer)
         {
-            return TypeName(type.GetElementType()!) + "*";
+            return partName(type.GetElementType()!, 0) + "*";
         }
 
         if (!type.IsGenericType)
@@ -257,9 +355,7 @@ internal static class PublicApiListing
             return (type.IsGenericParameter ? type.Name : type.FullName) + annotation;
         }
 
-        var arguments = type.GetGenericArguments()
-            .Select((argument, position) => TypeName(argument, nullability?.GenericTypeArguments.ElementAtOrDefault(position)));
-        return $"{type.GetGenericTypeDefinition().FullName}<{string.Join(", ", arguments)}>{annotation}";
+        return $"{type.GetGenericTypeDefinition().FullName}<{string.Join(", ", type.GetGenericArguments().Select(partName))}>{annotation}";
     }
 
     private static string Literal(object? value) => value switch
