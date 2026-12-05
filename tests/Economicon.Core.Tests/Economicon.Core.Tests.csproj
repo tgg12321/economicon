@@ -3,10 +3,6 @@
     <RootNamespace>Economicon.Core.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Verify.NUnit" />
-    <!-- Verify.NUnit makes NUnit.Framework a global using, which turns the using every test file writes into
-         an IDE0005 error. Test files keep naming it, as in the other test projects. -->
-    <Using Remove="NUnit.Framework" />
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
   </ItemGroup>
 </Project>

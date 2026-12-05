@@ -11,9 +11,6 @@ tmp/
 *.trx
 *.coverage
 
-# Verify writes what a golden test received next to the .verified file; only the verified one is kept
-*.received.*
-
 # IDE
 .vs/
 .vscode/
