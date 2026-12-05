@@ -433,3 +433,29 @@ its four callers; in `PublicApiListingTests`, the first, third and fifth case of
 `MembersOf_AType_ShowsEachNullableAnnotationAsDeclared` and the first two cases of
 `MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters` would read as the runtime reports
 them again. The golden file changes only once `Economicon.Core` has a member of one of those shapes.
+
+## A19 (T20, 2026-12-05): assumed
+**Question:** Which of the interfaces its base type already brings does a type's header write?
+**Options:** (a) Every one the type has a row of its own for, with the names and the `?` of that row; the
+rest stay left to the base type, as since T6. No rule to compare with: the compiler writes a row for each
+interface in the type's own list and for each interface those bring, and none for what only the base type
+brings (measured on the 38 types of a probe). (b) Only a row whose names or annotations differ from the base type's.
+Leaves `class MarkedPlainAgain : MarkedPlain, IMarked<string>` as it lists today, but needs the base type's
+row to compare with: measured, it is not found for a generic base type without substituting its type
+arguments (`MarkedAgainOf<T> : MarkedOf<T>, IMarked<T>` came out as differing), and for a base type in
+another assembly (`Names : List<string>, IEnumerable<string?>`) it is in metadata the listing does not read.
+**Chosen:** (a). Full record in progress.md (T20). Three consequences. A type that lists an interface again
+exactly as its base type has it now shows it (`: MarkedPlain, IMarked<System.String>`), where it showed only
+the base type: that is a change to the header of a type that does list the interface again, and it is what
+keeps the rule free of a comparison. A type that gets the interface again through another interface it
+lists (`class MarkedThrough : MarkedPlain, IMarkedOptionally`, with `IMarkedOptionally : IMarked<string?>`)
+has a row for it too and now shows it (`: MarkedPlain, IMarked<System.String?>, IMarkedOptionally`), as a
+type with no base class always has; the task's note says to park if the header of "a type that does not
+list an interface again" changes, and I read a row of the type's own as listing it again, since neither
+the metadata nor reflection can tell the two apart. No fixture, and nothing in `Economicon.Core`, had
+either shape: no expected string and no golden line changed. And a type built at run time has no rows, so
+its header is as before (every interface reflection shows on it and not on its base type).
+**To change it later:** The one filter in `PublicApiListing.Header` (`leftToTheBaseType`); the
+`MarkedRenamed` and `MarkedOptional` cases of `Of_AType_StartsWithItsKindNameBaseAndInterfaces`. Option (b)
+would add a search for the base type's row with its type arguments substituted, across assemblies. The
+golden file changes only once a type in `Economicon.Core` lists again an interface its base type brings.

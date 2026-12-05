@@ -3341,3 +3341,174 @@ outer type's `?`.
 shape can reach (Idx-3, Evt-8); the 8 survivors of the earlier lists are A13's comparer swaps. Fast gate
 `GREEN in 4.3s`; `check.ps1 -Full`: `[ok] build 1.4s`, `[ok] tests (all) 30.5s`, `[ok] guard scan 1.5s`,
 `GREEN in 33.3s`. Next: T20, then T21 and T22.
+
+## 2026-12-05: T20 — a type that lists again an interface its base type brings shows it, with its names and its `?`
+
+**What changed** (started at `85532d2`; code in `9ed567d`, a test added in `10ccf75`; test project only)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (4 lines added, 2 removed): `Header` no longer leaves
+  every interface the base type brings to the base type. It leaves the ones the type has no row of its own
+  for (`leftToTheBaseType`); one the type lists again has a row, and is written like any other interface,
+  with the tuple element names and the nullabilities of that row (T17's and T18's reading, unchanged).
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (22 lines added): `Markings`, an interface with no member and
+  six classes: `MarkedRenamed : MarkedNamed, IMarked<(int A, int B)>` over
+  `MarkedNamed : IMarked<(int Min, int Max)>`, beside `MarkedAsNamed : MarkedNamed`; and
+  `MarkedOptional : MarkedPlain, IMarked<string?>` over `MarkedPlain : IMarked<string>`, beside
+  `MarkedAsPlain : MarkedPlain`.
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (28 lines added): four `[TestCase]` lines on
+  `Of_AType_StartsWithItsKindNameBaseAndInterfaces`;
+  `Of_ATypeWithNoMetadataTables_ListsTheInterfacesItsBaseTypeDoesNotBring`.
+- **Existing cases:** none changed. `git diff 85532d2 --numstat -- tests` is `22 0`, `4 2`, `28 0`; no line
+  is removed from the fixtures or the tests. The golden file is unchanged
+  (`git diff 85532d2 --stat -- '*.verified.txt'` prints nothing), so there is no question for the owner.
+
+### Decision: what does a header write for an interface the base type brings and the type lists again? (T20, 2026-12-05)
+**Options:**
+- (a) *Every interface that has a row on the type.* The rest of what the base type brings stays left to
+  the base type, as since T6. One filter, nothing to compare.
+- (b) *Only a row whose names or annotations differ from the base type's.* A type that lists the interface
+  again exactly as its base type has it lists as today. Needs the base type's row for the same interface:
+  on the nearest base type that has one, with that base type's type arguments substituted, in whichever
+  assembly it is.
+
+What each printed. A scratch console project outside the repo (`%TEMP%\econ-t20-probe`, net10.0, SDK
+10.0.404, `Nullable` enabled; 38 types): for each type its own interface rows, the header by each rule
+computed in the probe, and the real listing called in the built test assembly (`before.txt`, `after.txt`).
+For (b) the probe looks for the base type's row in the same assembly and substitutes nothing, which is
+where the last two rows come from. `IMarked<T>` has no member; names are shortened.
+
+| Shape | The type's own rows | Before | (a) | (b) |
+|---|---|---|---|---|
+| `MarkedRenamed : MarkedNamed, IMarked<(int A, int B)>`, over `MarkedNamed : IMarked<(int Min, int Max)>` | `IMarked<(int,int)>` `{A,B}` | `: MarkedNamed` | `: MarkedNamed, IMarked`1<VT`2<Int32, Int32>> [TupleElementNamesAttribute(new String[2] { "A", "B" })]` | as (a) |
+| `MarkedOptional : MarkedPlain, IMarked<string?>`, over `MarkedPlain : IMarked<string>` | `IMarked<string>` `{0,2}` | `: MarkedPlain` | `: MarkedPlain, IMarked`1<String?>` | as (a) |
+| `MarkedNotListedAgain : MarkedNamed`; `MarkedPlainNotListedAgain : MarkedPlain` | none | `: MarkedNamed`; `: MarkedPlain` | as before | as before |
+| `MarkedSameNames : MarkedNamed, IMarked<(int Min, int Max)>` | `{Min,Max}` | `: MarkedNamed` | `: MarkedNamed, IMarked`1<...> [...{ "Min", "Max" })]` | `: MarkedNamed` |
+| `MarkedPlainAgain : MarkedPlain, IMarked<string>` | `{0,1}` | `: MarkedPlain` | `: MarkedPlain, IMarked`1<String>` | `: MarkedPlain` |
+| `MarkedUnnamed : MarkedNamed, IMarked<(int, int)>` | a row with no attribute | `: MarkedNamed` | `: MarkedNamed, IMarked`1<VT`2<Int32, Int32>>` | as (a) |
+| `MarkedThrough : MarkedPlain, IMarkedOptionally`, with `IMarkedOptionally : IMarked<string?>` | `IMarkedOptionally`; `IMarked<string>` `{0,2}` | `: MarkedPlain, IMarkedOptionally` | `: MarkedPlain, IMarked`1<String?>, IMarkedOptionally` | as (a) |
+| `BelowOptional : MarkedOptional` | none | `: MarkedOptional` | as before | as before |
+| `MarkedAgainOf<T> : MarkedOf<T>, IMarked<T>`, over `MarkedOf<T> : IMarked<T>` | `IMarked<T>` `{0,1}` | `: MarkedOf`1<T>` | `: MarkedOf`1<T>, IMarked`1<T>` | as (a), against its own rule: the base type's row is `IMarked<T>` of `MarkedOf`'s own `T` and is not found |
+| `Names : List<string>, IEnumerable<string?>` | `IEnumerable<string>` `{0,2}`; `IEnumerable` | `: List`1<String>` | `: List`1<String>, IEnumerable`1<String?>, Collections.IEnumerable` | nothing to compare with: `List<T>`'s rows are in another assembly |
+
+What else the probe showed, which the code depends on:
+- **A type has a row for each interface in its own list and for each interface those bring, and none for
+  what only its base type brings.** All 38 types: a derived type with nothing in its list has no row
+  (`MarkedNotListedAgain`, `BelowOptional`, `MarkedOfStringNotAgain`, `NamesNotAgain`,
+  `OuterOf<T>.InnerPlain`); one that lists the interface again has one, also when the base type that
+  brings it is two levels up (`TwiceRemoved : BelowOptional, IMarked<string>`), generic
+  (`MarkedOfString : MarkedOf<string>, IMarked<string?>`), or the type is nested in a generic type
+  (`OuterOf<T>.InnerAgain : MarkedOf<T>, IMarked<T?>`: `: MarkedOf`1<T>, IMarked`1<T?>`), abstract, or a
+  record. So "has a row" is exactly "is in the type's own list, or comes with something that is".
+- **The row resolves to the same `Type` reflection gives for the base type's interface**, so the lookup
+  that T17 added for the annotations also answers whether the type lists the interface again.
+- **With an interface that has a member:** `PricedOptional : PricedPlain, IPriced<string?>` compiles
+  (`IPriced<out T>`) and has the row `{0,2}`; with other tuple names it is refused (CS8141, T18).
+- **The same interface twice in one list with another `?`** (`interface IBoth : IPlainly, IMarked<string?>`
+  with `IPlainly : IMarked<string>`; `class MarkedBothWays : MarkedPlain, IPlainly, IMarked<string?>`)
+  compiles with `warning CS8645: 'IMarked<string?>' is already listed in the interface list on type 'IBoth'
+  with different nullability of reference types`, and has one row with the annotation of the first
+  (`{0,1}`; `{0,2}` for `IBothReversed : IMarked<string?>, IPlainly`). The second is not in the metadata at
+  all. A warning is an error under this repo's settings, so `Economicon.Core` cannot hold one.
+  `Names` above compiles with `warning CS8644` for the same reason.
+
+**Sources** (opened this session):
+- ECMA-335, II.22.23 (https://github.com/stakx/ecma-335/blob/master/docs/ii.22.23-interfaceimpl-0x09.md):
+  "The _InterfaceImpl_ table records the interfaces a type implements explicitly."; "Conceptually, each row
+  in the _InterfaceImpl_ table indicates that _Class_ implements _Interface_."; "There should be no
+  duplicates in the _InterfaceImpl_ table, based upon non-null _Class_ and _Interface_ values". It does not
+  say whether a class's rows include what its base class implements.
+- Roslyn, `NamedTypeSymbolAdapter.cs`
+  (https://raw.githubusercontent.com/dotnet/roslyn/main/src/Compilers/CSharp/Portable/Emitter/Model/NamedTypeSymbolAdapter.cs),
+  `CalculateInterfacesToEmit` and `InterfacesVisit`: "Add the type to the builder and then recurse on its
+  interfaces."; "Pre-order depth-first search."; the loop is over `namedType.InterfacesNoUseSiteDiagnostics()`
+  with a `seen` set built with `Symbols.SymbolEqualityComparer.CLRSignature`, so the same interface with
+  other names or another `?` is one row, the first met. The file does not show whether that call includes
+  the base class's interfaces; the probe does (it does not).
+- `Type.GetInterfaces` (https://learn.microsoft.com/en-us/dotnet/api/system.type.getinterfaces?view=net-10.0):
+  "gets all the interfaces implemented or inherited by the current Type". Reflection cannot tell a listed
+  interface from an inherited one.
+- C# standard, 18.6.7 (https://raw.githubusercontent.com/dotnet/csharpstandard/standard-v7/standard/interfaces.md):
+  "A class that inherits an interface implementation is permitted to ***re-implement*** the interface by
+  including it in the base class list."
+- The compiler's nullable warnings
+  (https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/nullable-warnings),
+  CS8644: "Type does not implement interface member. Nullability of reference types in interface
+  implemented by the base type doesn't match."
+- The probe, for what no page says: which types have a row, and what is on it.
+
+**Chosen:** (a). It needs no rule of its own: the row is there or it is not, and what is on it is read as
+for any other interface. (b) has to find the base type's row, which the probe got wrong for a generic base
+type and cannot do at all for a base type in another assembly without reading that assembly's tables; a
+mistake there would hide a row, which is the fault this task is for. What (a) costs is in questions.md
+A19: a type that lists the interface again exactly as its base type has it now shows it, and so does one
+that gets it again through another interface it lists (`MarkedThrough`). The second is the case the
+task's note may mean by "the header of a type that does not list an interface again": I did not park it,
+because the type has a row of its own for the interface, neither the metadata nor reflection can tell that
+row from one the source wrote, and a type with no base class has always listed what its interfaces bring.
+No fixture and nothing in `Economicon.Core` had either shape, so no expected string and no golden line
+changed. The owner can reverse it (A19).
+
+**The mutations.** The changed part of `PublicApiListing` (the two lines in `Header`), applied alone with
+T15's script (`tmp/t15/sweep.ps1 -Mutations tmp/t20/mutations.txt`), at `9ed567d` and for A4 at `10ccf75`:
+**6 mutations, 6 killed**. The last column is one test that fails; the full lists are in `tmp/t20/*.json`.
+`Of_AType...` is `Of_AType_StartsWithItsKindNameBaseAndInterfaces`.
+
+| Id | Part | Mutation | Test that fails |
+|---|---|---|---|
+| A1 | Header: an interface the type lists again is not left to the base type | left to it (the rule as it was) | `Of_AType...(Markings+MarkedOptional)` |
+| A2 | Header: an interface with no row on the type is left to the base type | one with a row is | `Of_AType...(Markings+MarkedAsNamed)` |
+| A3 | Header: what is left to the base type is left out (T15's Hdr-1 on the new text) | nothing left out | `Of_AType...(Markings+MarkedAsNamed)` |
+| A4 | Header: only an interface the base type brings can be left to it | any of the type's with no row | `Of_ATypeWithNoMetadataTables_ListsTheInterfacesItsBaseTypeDoesNotBring` (alone) |
+| A5 | Header: a row for that interface | any row on the type | `Of_AType...(Markings+MarkedAsNamed)` |
+| A6 | Header: every interface with a row is listed | the base type's taken off first | `Of_AType...(Markings+MarkedOptional)` |
+
+- **One test was added after the code** (`10ccf75`), for A4, which survived the first run
+  (`tmp/t20/first.json`: 5 killed, 1 survived). For a compiled type every interface that is not the base
+  type's has a row, so "no row" alone decides the same as "the base type brings it and there is no row";
+  the two part only for a type with no tables, whose header must stay what reflection shows. The test
+  builds one at run time over `MarkedNamed` with `IMarked<string>` in its list. It passed when added
+  (the header of such a type did not change in this task); A4 is where it was seen failing, alone.
+- **The earlier lists were run again** on the changed listing (`tmp/t20/earlier.txt`: T19's 254 earlier
+  blocks and its own 52, at `10ccf75`): of 306 blocks, 275 killed, 11 survive, 19 do not build, 1 no longer
+  matches. The 11: the 8 comparer swaps of A13 (Of-3, Mem-17, Att-9, Att-10, Hdr-3b, N3, R2b, F2b), T19's
+  two that no public API shape can reach (Idx-3, Evt-8), and the first, badly aimed Evt-7, whose rewrite
+  is among the killed. The 19 are the ones T17 to T19 rewrote to compile; each has its rewrite among the
+  killed, but for H1, H2 and C1b, which T19 replaced by H1c, H2c and C1c (killed). The one that no longer
+  matches is T15's Hdr-1, whose text this task changed: A1 and A3 above. Nothing that was killed before
+  survives now.
+- Each sweep was waited for; the Stop hook never saw a mutated file.
+
+**Evidence**
+- Red first, at the fixtures and tests only: `Failed: 2, Passed: 114, Total: 116`. `MarkedRenamed` listed
+  `... : ...Markings+MarkedNamed` and `MarkedOptional` listed `... : ...Markings+MarkedPlain` ("Expected
+  string length 325 but was 133"; "204 but was 134"). The two that passed are the controls, which must not
+  change: `MarkedAsNamed` and `MarkedAsPlain`.
+- The bugs the tests catch: in `Economicon.Core`, a type that lists again an interface of its base type
+  with a tuple element renamed or a `?` added or removed, with the golden file staying the same; a header
+  that starts to show what only the base type brings; a type with no tables losing its interfaces.
+- Acceptance 1: the decision record, with the table. Acceptance 2:
+  `Of_AType...(Markings+MarkedRenamed)` against `(Markings+MarkedAsNamed)`, and `(Markings+MarkedOptional)`
+  against `(Markings+MarkedAsPlain)`; all fast tier. Acceptance 3: the empty golden diff, the numstat with
+  no removed test line, the table with no survivor.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 117, Total: 117` (112 before), 59 ms.
+- Fast gate at `10ccf75`, three runs: `GREEN in 4.4s`; `GREEN in 4.1s`; `[ok] build 1.1s`,
+  `[ok] tests (fast) 1.7s`, `[ok] guard scan 1.3s`, `GREEN in 4.1s` (`GREEN in 4.4s` before the task).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `10ccf75`: `[ok] build 1.4s`, `[ok] tests (all) 30.9s`,
+  `[ok] guard scan 1.4s`, `GREEN in 33.7s`.
+- **Looked at:** the probe run again on the fixed listing (`%TEMP%\econ-t20-probe\after.txt` beside
+  `before.txt`): the header of each of its 38 types read against its declaration and its rows. Every row
+  of the table lists as column (a), and the rest as declared: the base type that brings the interface two
+  levels up, generic, or in another assembly; a record over a record (`: PlainRecord, IMarked`1<String?>,
+  IEquatable`1<OptionalRecord>`); an abstract class; a type nested in a generic type; names listed again
+  beside another interface (`: MarkedNamed, IMarked`1<...> [...{ "A", "B" })], IDisposable`); an interface
+  of another argument beside the base type's (`NamedAndPlain : MarkedNamed, IMarked<string?>`). Nothing
+  here is reachable from `econ`: the listing is test code, and no type in `Economicon.Core` lists an interface
+  (its three types are a static class, an attribute and an enum; the golden file shows `SimTier : System.Enum`
+  as before, with none of the interfaces `System.Enum` brings).
+
+**Follow-ups**
+- None found for the listing. The one shape that still lists other than its source is the same interface
+  twice in one list with another `?` (CS8645 above): the second is not in the metadata, and the warning is
+  an error here.
+- Scratch on this PC only: `%TEMP%\econ-t20-probe` and `tmp/t20/` (mutation lists and results, git-ignored).
+- Workflow shakedown: nothing misbehaved. The 306-block sweep ran as a background command and was waited
+  for with `Wait-Process` before anything else touched the test project.
