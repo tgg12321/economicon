@@ -46,7 +46,7 @@
         "progress.md records the exact publish command, where the publish ran, the outputs compared, and every project or code change the publish needed."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Risk spike for outcome 5 (the stamp under NativeAOT). Run it on the owner's PC if the native toolchain is installed; otherwise run it on a CI runner from the goal branch (`.github/workflows/ci.yml` is granted for the NativeAOT job, added lines only). Do not add TreatWarningsAsErrors, NoWarn or other analysis settings to a project file: the guard scan flags them."
     },

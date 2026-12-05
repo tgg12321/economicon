@@ -313,7 +313,8 @@ and line 283, `<IlcArg Condition="$(IlcTreatWarningsAsErrors) == 'true'" Include
 the response file `obj/Release/net10.0/linux-x64/native/econ.ilc.rsp` of the clean publish holds
 `--warnaserror` once. It also holds `--singlewarn` (the docs: "trim analysis produces at most one warning for
 each assembly that comes from a `PackageReference`"): a dependency's problems collapse to one warning per
-assembly, which `--warnaserror` should also turn into an error (not measured, see above). The alternative, adding `TreatWarningsAsErrors` or `IlcTreatWarningsAsErrors`
+assembly, which `--warnaserror` should also turn into an error (not measured, see above). The alternative,
+adding `TreatWarningsAsErrors` or `IlcTreatWarningsAsErrors`
 to the project or the command, would repeat a setting that is already on, and the guard scan forbids the first.
 
 **Sources (opened this session):**
@@ -365,3 +366,12 @@ into every build. Logged as A6.
 - Workflow shakedown: nothing misbehaved. plan.json offered "the owner's PC if the native toolchain is
   installed, otherwise a CI runner"; a Linux container on the owner's PC is a third route it did not name
   (A6).
+
+**Review:** `reviewer` on `9c20d1f..0610fee`: PASS on the second pass, check `GREEN in 3.1s` (`-Full`). It re-ran
+all three scripts in the container and got the recorded numbers. First pass, CHANGES REQUIRED:
+1. (required) The MSB3077 message was misquoted as "exited with code 1"; it now reads as logged.
+2. (optional) "A problem inside a dependency still fails the publish" went past the evidence; narrowed to
+   what was measured and the package case marked not measured, with a follow-up.
+3. (optional) `spike.sh` printed `tail`'s exit code for the clean publishes and `cmp`; `exitcodes.sh` reads
+   them directly and T8 has a follow-up not to pipe after either command.
+Second pass: one nit, an over-long line in this entry, re-wrapped.
