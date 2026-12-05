@@ -61,6 +61,11 @@ public static class ApiFixtures
             where TChoice : struct
             => choices[0];
 
+        public static IEnumerable<int> Counts()
+        {
+            yield return 1;
+        }
+
         protected class Inherited;
 
         internal sealed class Hidden;

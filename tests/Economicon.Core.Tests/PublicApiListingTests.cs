@@ -68,6 +68,9 @@ public class PublicApiListingTests
         "public virtual TChoice Pick<TChoice (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType>"
             + "(TChoice[] choices [System.ParamArrayAttribute()])",
         TestName = "{m}(generic constraint and params)")]
+    [TestCase(
+        "public static System.Collections.Generic.IEnumerable`1<System.Int32> Counts()",
+        TestName = "{m}(an iterator, without the compiler's state machine attribute)")]
     public void MembersOf_AType_ShowsEachPartOfASignature(string expectedLine)
     {
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Signatures));
