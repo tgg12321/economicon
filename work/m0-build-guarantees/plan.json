@@ -162,7 +162,7 @@
         "If any runner is still over 90 s, a question is parked in questions.md with the measured numbers and the options (the budget applies to the owner's PC only; the gate test drops from six gate runs to four; the budget is raised for hosted runners), this task's `blocked_by` names it, and nothing is loosened."
       ],
       "depends": ["T11"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1. goal.md *Performance* says the build-running tests add at most 90 s to `check.ps1 -Full` and names no machine; progress.md measured 49 s on the owner's 32-core PC, and CI run 47520555649 shows `tests (all)` 73.9 s on ubuntu, 128.8 s on windows and 131.8 s on macos. The budget and any loosened test are the owner's. Levers that loosen nothing: a shorter timeout in `DotnetBuildTests`' outlived-timeout case (keep it reliable on a slow 2-core runner: the fixture must still reach its script before the timeout); `RepoCopyTests` sharing a copy instead of making its own. Dropping gate runs from six to four (questions.md A10, option d) removes assertions, so it is an option in the question, not a lever."
     },

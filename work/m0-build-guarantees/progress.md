@@ -1695,3 +1695,47 @@ that no test, case or expected string was removed or changed and nothing is supp
 **Follow-ups**
 - Still untested in `PublicApiListing`, as T6's review left them: the pointer arm of `TypeName` and
   `sealed override` in `Dispatch`. Nothing in `Economicon.Core` uses either yet.
+
+## 2026-12-05: T12 — done: Q4 is answered, the task passes as built
+
+**What changed** (started at `d5d8c1e`; `31547b9`)
+- Nothing in what T12 built. Q4 was answered with option 1 (the 90 s is the developer loop on the owner's PC,
+  like the 6 s; decided by the orchestrating session under the owner's delegation, and his to reverse), and
+  `d5d8c1e` cleared T12's `blocked_by`. This session re-checked the three acceptance criteria against the
+  entry above (*T12 — the build tests share the compiler server*), had them reviewed, and set `passes`.
+- One comment, `tests/Economicon.Quality.Tests/Command.cs:80-83` (`31547b9`): "Stopping a program stops a
+  compiler server it started" now says it was checked on Windows and that the Unix half is reasoning that was
+  not run. The reviewer's optional finding 1; no code changed.
+
+**Evidence**
+- Acceptance 1 (faster, nothing loosened): `git diff 626eb5c d5d8c1e -- tests` removes three lines that match
+  `Assert|[Test|[TestCase|[Category|Timeout|Ignore|Explicit`: two in `Command.cs` (T11's split of stdout and
+  stderr, and the old comment) and `new CommandResult(0, "")` in `RepoCopyTests`, replaced by
+  `new CommandResult(0, "", "")`, which also requires an empty stderr. `PublicApiGateTests.cs:42-54` still has
+  three `[TestCase]` lines and two `CheckAsync()` calls per case: six gate runs. The per-test before and after
+  table is in the entry above.
+- Acceptance 2 (the runners): the table of eleven runs in the entry above. The reviewer read six of them again
+  with `gh run view <id> --log` and every figure matched to the tenth.
+- Acceptance 3 (over 90 s on a runner): Q4 was parked with the numbers and the three options, the task was
+  blocked on it, and nothing was loosened. With the answer, the budget is the owner's PC, where the
+  build-running tests add about 25 s.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `d5d8c1e`: `[ok] build 1.3s`, `[ok] tests (all) 27.0s`,
+  `[ok] guard scan 1.3s`, `GREEN in 29.7s`. At `31547b9`: `[ok] build 1.1s`, `[ok] tests (all) 26.9s`,
+  `[ok] guard scan 1.3s`, `GREEN in 29.3s`. Fast gate at the start of the session: `GREEN in 4.2s`.
+- **Looked at:** nothing new was built, so nothing new to look at; the gate's own summary lines above are the
+  product.
+
+**Review:** `reviewer` on `d79b721..d5d8c1e`: PASS, no required findings, its own `check.ps1 -Full`
+`GREEN in 28.3s` (`tests (all) 26.4s`). It confirmed the one code file of the change, that
+`UseSharedCompilation` is set nowhere else and `MSBUILDDISABLENODEREUSE=1` still is, the per-test table
+against the TRX files in `tmp/t12/`, and six runs of the CI table against the logs. It judged that what Q4's
+answer asks for (the runner figures and the follow-up in summary.md) belongs to finish-goal, since
+`summary.md` does not exist yet. Two optional findings: (1) the comment, taken in `31547b9`; (2) the risk
+already logged above, a shared compiler server holding a file of the scratch copy when `RepoCopy.Dispose()`
+deletes it on Windows, not seen in any run: for summary.md's risks, no change here.
+
+**Follow-ups**
+- For finish-goal, from Q4's answer: summary.md states the hosted-runner figures (after the change: ubuntu
+  45.2 to 71.1 s, Windows 50.4 to 99.4 s, macOS 53.5 to 101.2 s for `tests (all)`) and lists "no limit on how
+  long the CI job takes" as a follow-up for the owner; and the reviewer's risk (2) above.
+- Next workable tasks: T13 (Q3 answered, with conditions), then T15.
