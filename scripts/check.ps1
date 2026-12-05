@@ -178,6 +178,14 @@ function Get-ProtectedRules {
         ForEach-Object { $parts = $_ -split "`t", 2; @{ Pattern = $parts[0]; Why = $parts[1] } }
 }
 
+function Test-OwnGoalStatement([string]$File, [string]$Base) {
+    # The autopilot commits the owner's goal.md onto goal/<name> once; it must never change after that.
+    if ($branch -notmatch '^goal/(.+)$' -or $File -ne "work/$($Matches[1])/goal.md") { return $false }
+    $modified = Invoke-Git @('log', '--format=%H', '--diff-filter=M', "$Base..HEAD", '--', $File)
+    $uncommitted = Invoke-Git @('diff', '--name-only', 'HEAD', '--', $File)
+    -not $modified -and -not $uncommitted
+}
+
 function Test-GuardScan {
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     $base = Get-ScanBase
@@ -227,7 +235,9 @@ function Test-GuardScan {
     foreach ($file in Get-ChangedFiles $base) {
         if ($file -match '\.(g|generated|designer)\.cs$') { Add-Violation $file 'generated' 'generated-code files skip the analyzers' }
         $rule = Test-Protected $file
-        if ($rule -and -not $onMain) { Add-Violation $file 'changed' "owner-controlled file changed ($($rule.Why))" }
+        if ($rule -and -not $onMain -and -not (Test-OwnGoalStatement $file $base)) {
+            Add-Violation $file 'changed' "owner-controlled file changed ($($rule.Why))"
+        }
     }
     if (-not $onMain -and (Test-Path -LiteralPath (Join-Path $repo '.claude' 'settings.local.json'))) {
         Add-Violation '.claude/settings.local.json' 'exists' 'local Claude settings can disable the hooks; not allowed in goal worktrees'
