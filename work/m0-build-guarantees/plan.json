@@ -291,7 +291,7 @@
         "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T19 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
       ],
       "depends": ["T19"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T19 by a probe (progress.md, T19, *Follow-ups*): `ref string Name { get; }` lists `System.String Name { public abstract get; }`, the line a `string` property has, and `ref readonly` differs from it only by an `IsReadOnlyAttribute` at the end; in a `ref struct`, `public ref int Position;` lists `public System.Int32 Position`, like `public int Plain;`. The walk in `PublicApiListing.TypeName` takes by-reference off a type, and only `PassedType` (a parameter, a return value) writes `ref`, `in` or `out`. Changing a property between by value and by reference in `Economicon.Core` breaks callers and would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` has such a property or a `ref struct` today, so the golden file should not move; if the fix does change it, park a question. T19's probe is in `%TEMP%\\econ-t19-probe` (classes `Refs` and `Cursor`)."
     },

@@ -4023,3 +4023,16 @@ Fnp-21c: killed, by the tests recorded), checked that `ByReference` is reached o
    fields somewhere), the two tests are one with seven cases, and A21 and this entry say what CA1051
    covers. Only tests this task added changed. I had stopped at the first failing build instead of asking
    which part of the fixture the rule objects to.
+
+**Review, round 2:** `reviewer` on `2177791..72afc8c`: **PASS**, one optional nit, its own `check.ps1 -Full`
+`GREEN in 31.2s`. It found the listing byte-identical to `c433dbf`, ran Fld-12, Prp-12 and Ref-3 again at
+the head (3, 2 and 53 tests fail, as recorded), checked that no other test enumerates the nested types of
+`ApiFixtures`, so the internal fixture moves no other expectation, and read A21 and this entry against
+what it measured.
+1. *Nit, taken.* `72afc8c` left progress.md and questions.md without a final newline; both have it again.
+
+**Done.** T22 passes. Final state at `6ef0c62` (code as at `c433dbf`):
+`git diff 2177791 --numstat -- tests` is `27 0`, `7 3`, `22 0`, the golden file unchanged, no existing
+expected string changed; 148 tests in `Economicon.Core.Tests` (141 before the task); 10 mutations, all
+killed. Fast gate `GREEN in 4.2s`; `check.ps1 -Full`: `[ok] build 1.3s`, `[ok] tests (all) 29.4s`,
+`[ok] guard scan 1.4s`, `GREEN in 32.1s`. Next: T23, T24, then T25.
