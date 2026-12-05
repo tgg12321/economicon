@@ -70,7 +70,7 @@ scripts, agent guidance, licensing, goal statements and the guard's own two list
 such as `quality/**`. A granted file may gain lines the goal needs; removing or switching off an existing
 setting, package version or CI step still needs the owner. Leave the section out if the goal needs none. An epic grants nothing itself: its children do.>
 - `<e.g. quality/Packages.props>`: <e.g. add the logging package the research picks>
-- `<e.g. tests/Economicon.Core.Tests/*.verified.txt>`: <e.g. record the new public API>
+- `<e.g. src/Economicon.Core/PublicAPI.*.txt>`: <e.g. declare the new public API>
 
 ## Risks and unknowns
 <What might not work, and how the plan should find out early (e.g. "spike: SDL_gpu compute from C#, first
@@ -107,7 +107,7 @@ The `new-goal` skill checks every goal against these before it can be approved:
    operations, and a "Done when" item proves them with a test pack; or it says why nothing in the goal is
    moddable.
 9. **It grants the owner files it needs** (tweak and feature): every owner-controlled file the work must change
-   (CI, build and quality settings, packages, golden files) is listed under *Owner files this goal may change*
+   (CI, build and quality settings, packages, golden files, declared public API files) is listed under *Owner files this goal may change*
    with its purpose, so an unattended run does not stall on it.
 10. **It leaves no creative decision to agents**: every game-design or creative choice the work depends on is
     stated in the goal or listed under *Owner decides*.

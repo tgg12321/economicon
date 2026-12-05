@@ -496,8 +496,8 @@ mods, desktop only).
 serialization, log sinks, profiler zones and Chrome-trace output, content database and patching, the rules layer,
 sessions and transports, renderer front end, the retained UI with its layout and charts, the dev tools.
 
-**Build and test tools** (never shipped): NUnit, CsCheck, Verify and BenchmarkDotNet; the Meziantou, Roslynator and
-banned-API analyzers. Listed in `quality/Packages.props`.
+**Build and test tools** (never shipped): NUnit, CsCheck and BenchmarkDotNet; the Meziantou, Roslynator,
+banned-API and public-API analyzers. Listed in `quality/Packages.props`.
 
 **Rules for adopting an outside library** (an owner decision each time):
 - The work is particularly complex and the library solves it well; "it saves some time" is not enough. Or the
@@ -515,8 +515,10 @@ banned-API analyzers. Listed in `quality/Packages.props`.
 - `Economicon.Analyzers` (Roslyn analyzers + source generators) ships with the engine and runs in every build.
 - **Mod SDK**: the analyzers, the banned-symbol list and the build settings are published as one package, so a C#
   mod builds under the same rules as the game (section 7.1).
-- **Public API golden file**: a test writes every public type and member to a `.verified` file. Mods and games
-  compile against that surface, so any change to it shows up as a diff and is an owner decision.
+- **Declared public API**: each public engine assembly lists its public types and members in
+  `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`, checked at build time by
+  `Microsoft.CodeAnalysis.PublicApiAnalyzers`. Mods and games compile against that surface, so any change to it
+  fails the build until the files say so, shows up as a diff and is an owner decision.
 - **CI (GitHub Actions)**: build + tests on Windows, Linux, macOS-ARM64; one NativeAOT publish + determinism
   scenario job, compared with the JIT hashes; cross-platform hash comparison job; from M2, each sample scenario run as several in-process peers with
   hash comparison (principle 6); the tier A cross-platform comparison as a report, not a gate (section 5);
@@ -536,7 +538,7 @@ performance budget and a moddability statement (the goal template requires both)
 
 | # | Milestone | Delivers | Acceptance |
 |---|-----------|----------|-----------|
-| **M0** | Foundations | Project layout, CI matrix (3 OS, plus one NativeAOT publish job), `Economicon.Analyzers` with the first banned-API rules, the tier stamp (`[SimAssembly]`), logging/metrics/profiler skeleton, public API golden file | CI green on 3 OS; a banned call fails the build; a public API change fails the golden test |
+| **M0** | Foundations | Project layout, CI matrix (3 OS, plus one NativeAOT publish job), `Economicon.Analyzers` with the first banned-API rules, the tier stamp (`[SimAssembly]`), logging/metrics/profiler skeleton, declared public API files | CI green on 3 OS; a banned call fails the build; a public API change fails the build |
 | **M1** | Core sim runtime | `Fixed64` + `DMath`, counter-based RNG, IDs, World/WorldBuilder, modules (ID, version, dependencies), schedule with phases and ordering constraints, job scheduler with ordered reductions, our own entity tables and table stores, command buffers, per-store hashing, the custom determinism analyzers, `econ bench` with baselines, the allocation-test helper | 1/2/8/32-thread hash equality; 64 worlds in one process; cross-arch equal hashes in CI; a steady-state tick allocates nothing; economy-scale numbers do not overflow; benchmark baselines recorded |
 | **M2** | Commands, persistence, tooling | Actions, commands + validation, sim events, loopback session, command log, snapshots with the ID table, saves, replays, diff, bisect, invariants, `econ run/sweep/replay/diff/bisect/inspect`, report.json, failure bundles, state queries, field images, watches, the headless control API (`econ serve`) | Record→replay hash equality; a seeded desync is bisected to the right tick/store automatically; each sample scenario passes as several in-process peers; an autosave of a large world causes no tick over budget; Claude can step a headless world, query it and get a field image |
 | **M3** | Content and data mods | Packs and manifests, defs database, validation with pack/file/line errors, inheritance, patch operations, load order, fingerprint, hot reload, `econ content validate` and `schema`, the first rules layer, loading a save with a changed pack list | Sample content round-trips; broken refs fail with precise errors; a sample data mod adds, patches and removes base content; a save loads after a mod is added, and is refused with a precise list after a mod it needs is removed |
@@ -570,7 +572,7 @@ field images (M2) make its output visible without a renderer.
    anything complex belongs in a C# mod.
 5. **C# mods are not sandboxed.** A malicious mod can harm a player. Mitigation: the manifest flags code, the game
    shows it, and modding is data-first.
-6. **The public API will churn early and break mods.** Mitigation: the golden file makes every change visible, the
+6. **The public API will churn early and break mods.** Mitigation: the declared API files make every change visible, the
    API is declared unstable until M7, and pack manifests state the versions they support.
 7. **Separating the frame from the sim adds work to every screen.** Mitigation: view models are the published
    data, so screens get the separation from data binding and do not hand-write it.
@@ -589,6 +591,11 @@ field images (M2) make its output visible without a renderer.
    development PC. Minimum hardware is deliberately not set yet; it becomes a question when a game nears release.
 
 ## 16. Research basis and revisions
+
+**Revised by the owner on 2026-12-05:** the public API check is Microsoft's public-API analyzer with declared
+API files (section 12), not a golden file written with Verify. A hand-written lister grew to over a thousand
+lines chasing C# details the compiler already knows. Verify is no longer used: golden tests for serialized
+formats compare with a committed `.verified.*` file through our own small helper.
 
 **Revised in the owner review of 2026-12-05** (v0.1 draft → v1.0): moddability as a core principle, with packs,
 a rules layer in data and C# mods; performance targets and how they are tested; agent visibility tools; build it

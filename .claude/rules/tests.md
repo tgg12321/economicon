@@ -22,7 +22,10 @@ relies on when agents work unattended, so they must be trustworthy.
 - Property tests (CsCheck) for invariants that must hold for all inputs: conservation, round-trips, ordering.
 - Determinism tests for anything that touches simulation state: same seed and commands give the same state
   hash across runs, thread counts, and record/replay.
-- Golden (snapshot) tests with Verify for serialized formats. A changed `.verified.*` file needs the owner.
+- Golden (snapshot) tests for serialized formats: compare with a committed `.verified.*` file through our own
+  small helper (Verify is not used). A changed `.verified.*` file needs the owner.
+- The public API is not a golden test: the build checks each public assembly against its `PublicAPI.*.txt`
+  files (`Microsoft.CodeAnalysis.PublicApiAnalyzers`). Changing those files needs the owner too.
 - Allocation tests for every per-tick or per-frame path: run it repeatedly after warm-up and assert zero bytes
   allocated (see the performance rule). Exact and fast, so they live in the fast tier.
 - Benchmarks (BenchmarkDotNet, and `econ bench` scenarios once it exists) for hot paths, in a separate project,

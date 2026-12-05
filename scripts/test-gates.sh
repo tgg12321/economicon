@@ -68,6 +68,7 @@ hook ASK   work/demo/goal.md
 hook ASK   scripts/check.ps1
 hook ALLOW src/Economicon.Core/EngineInfo.cs
 hook ASK   tests/x.verified.json
+hook ASK   src/Economicon.Core/PublicAPI.Unshipped.txt
 printf '(^|/)onecolumn/\n' >> quality/protected-paths.txt
 hook ALLOW src/Economicon.Core/EngineInfo.cs
 hook ASK   onecolumn/file.txt
@@ -100,6 +101,9 @@ gate RED "file listed in another section is not granted" "quality/BannedSymbols.
 reset
 echo "# x" >> .claude/hooks/guard.py
 gate RED "hook listed in goal.md is never grantable" ".claude/hooks/guard.py : owner-controlled"
+reset
+echo "#nullable enable" > src/Economicon.Core/PublicAPI.Unshipped.txt
+gate RED "a declared public API file needs a grant" "src/Economicon.Core/PublicAPI.Unshipped.txt : owner-controlled"
 reset
 sed -i 's|        run: ./scripts/check.ps1 -Full||' .github/workflows/ci.yml
 gate RED "granted CI workflow loses a line" "removes a line from a CI workflow"
