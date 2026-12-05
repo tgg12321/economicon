@@ -548,3 +548,51 @@ both CI runs, and checked that the tree kill does not throw on a process that ha
 2. `ScratchFolder.Dispose`: a file still held on Windows would turn a test failure into an `IOException`. Left
    as it is: build servers are off and the timeout test waits for the script to end before the folder goes;
    NUnit reported both failures when this was provoked in the red cycle.
+
+## 2026-12-05: T5 — a banned call fails a build with and without a tier; the slow-tier cost
+
+**What changed** (start `0e25844`; code in `ffeb7ea`)
+- `tests/Economicon.Quality.Tests/BannedCallTests.cs` (new): one test,
+  `Build_OfAProjectCallingABannedSymbol_FailsWithOnlyRS0030NamingTheSymbol`, with `[TestCase("L")]` and
+  `[TestCase(null)]`. The fixture calls `GC.Collect()` (`M:System.GC.Collect` in `quality/BannedSymbols.txt`)
+  and is otherwise clean: the test requires RS0030 to be the only error.
+- The one-minute fixture build timeout moved from `SimBannedCallTests` to `FixtureProject.BuildTimeout`, now
+  that two classes use it. No expectation changed.
+- No source project, owner file or package changed. No mechanism was chosen: T4's harness is reused as it is.
+
+**Evidence**
+- The test passed from the start (the lists were already wired), so it was shown able to fail. With the fixture
+  calling `GC.GetTotalMemory(forceFullCollection: false)`, which is on no list, both cases: `Expected: not
+  equal to 0  But was: 0` and `Expected is <System.String[1]>, actual is <System.String[0]>`. Restored. The bug
+  it catches: `BannedSymbols.txt` no longer reaching a build, with or without a tier.
+- Acceptance 1: the test above, both cases.
+- Acceptance 2: `dotnet test tests/Economicon.Quality.Tests -c Release --no-build --filter
+  "TestCategory!=Slow"` → `No test matches the given testcase filter`. All four `DotnetBuild.RunAsync` call
+  sites are in classes marked `[Category("Slow")]`, and the only `Process.Start` under `tests/` is inside
+  `DotnetBuild`. Fast gate: `GREEN in 4.0s` (`tests (fast) 1.7s`).
+- Acceptance 3, the slow-tier cost, on the owner's PC (Windows 11), Release, five build tests:
+  - `check.ps1 -Full`, three runs: `tests (all) 11.7s`, `11.7s`, `11.5s`; `GREEN in 14.6s`, `13.9s`, `13.7s`.
+  - The gate's own test command (`dotnet test Economicon.slnx -c Release --no-build`), three runs each: with
+    `--filter "FullyQualifiedName!~Economicon.Quality.Tests"` 1.4, 1.3, 1.3 s; without it 11.5, 11.5, 11.4 s.
+  - **The build tests add about 10.1 s to `check.ps1 -Full` (budget 90 s).** This replaces T4's provisional
+    "about 10.4 s". Per test (TRX): the four fixture builds 2.4 to 2.6 s each, the timeout test 10.2 s. They
+    run side by side, so the timeout test's own 10 s timeout is the whole cost; the fourth fixture build
+    added nothing measurable.
+- **Looked at** (the builds by hand, tier L and no tier, under `tmp/`): both exit 1 with `1 Error(s)`,
+  `0 Warning(s)` and `Fixture.cs(8,52): error RS0030: The symbol 'GC.Collect()' is banned in this project:
+  Never force garbage collection`. There is no `econ` verb for this; the build output is the product.
+
+**Follow-ups**
+- The 90 s budget has about 80 s left for T7 (gate runs on a scratch copy) and T10 (one more fixture build).
+- The guard hook refused a command that copied a file to `/tmp` ("outside this repo"); scratch files went
+  under the worktree's `tmp/` instead and were removed.
+
+**Review:** `reviewer` on `0e25844..ffeb7ea`: PASS, check `GREEN in 13.5s` (`-Full`), fast gate `GREEN in
+3.7s`. It rebuilt both fixtures by hand with and without the banned call and reproduced the 10.1 s. Two nits,
+both left as they are:
+1. `OnlyTheBannedSymbolError` (`["RS0030"]`) is the same one line in `BannedCallTests` and
+   `SimBannedCallTests`. Left: it is the expectation of each test, read next to the assertion, and T10 expects
+   a different code, so a shared home would hold one test family's expected value among harness types.
+2. `BuildTimeout` would sit more naturally on `DotnetBuild` than on `FixtureProject`. Left: it is the bound
+   for building a fixture project (about 2 s each), not for any build; `DotnetBuildTests` passes its own 10 s
+   and T7's gate runs will need a longer one.
