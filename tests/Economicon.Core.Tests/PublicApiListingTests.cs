@@ -215,6 +215,16 @@ public class PublicApiListingTests
         Assert.That(members, Has.Member(expectedLine));
     }
 
+    // A member's names are an attribute reflection shows. Only a type's header leaves that attribute out, to
+    // write it after the base type.
+    [Test]
+    public void MembersOf_ATypeWithATupleMember_ListsItsElementNames()
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Pricelist.PairStock));
+
+        Assert.That(members, Has.Member("System.ValueTuple`2<System.Int32, System.Int32> Unit { public get; }" + NamesOf + "(new String[2] { \"Low\", \"High\" })]"));
+    }
+
     // The method's type parameter and the copy of the outer type's are both at position 0.
     [Test]
     public void MembersOf_ATypeInsideAGenericType_ListsAMethodsOwnTypeParameter()
