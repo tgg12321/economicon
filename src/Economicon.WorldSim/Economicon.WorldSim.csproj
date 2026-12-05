@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <RootNamespace>Economicon.WorldSim</RootNamespace>
-    <IsAotCompatible>true</IsAotCompatible>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
-  </ItemGroup>
-</Project>

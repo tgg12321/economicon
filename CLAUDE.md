@@ -20,7 +20,6 @@ holds the V3 world simulation (~19K lines of Burst C#, `Assets/Scripts/WorldSim/
 | Path | Contents |
 |------|----------|
 | `src/Economicon.Core` | Engine services shared by everything: grid, math, parallel scheduling, RNG, logging |
-| `src/Economicon.WorldSim` | The planet simulation (tectonics, climate, surface, biosphere, ...) |
 | `src/Economicon.Cli` | Headless runner, `econ` executable: run, sweep and inspect simulations |
 | `tests/*` | NUnit test projects, one per source project |
 | `docs/` | Design docs, plans, progress log |
@@ -52,7 +51,6 @@ Always build and run the tests yourself before reporting work as done. Warnings 
   Use `System.Numerics` / `Vector<T>` / hardware intrinsics where profiling says it matters.
 - **Threading.** Parallelism via `Parallel.For` (or the engine's scheduler) over disjoint index ranges; two-phase
   updates (read old state, write new) instead of locks; no shared mutable state inside a parallel loop.
-- **Headless first.** Nothing in `Economicon.Core` / `Economicon.WorldSim` may depend on a renderer, window or UI. The
   viewer reads simulation output (keyframes / replays); it never drives the physics.
 - **Parameterize.** Physical constants and tunables live in settings records, not magic numbers in kernels.
 - **Tests.** Every subsystem ships with unit tests plus a statistical gate (behaviour over several seeds), and a

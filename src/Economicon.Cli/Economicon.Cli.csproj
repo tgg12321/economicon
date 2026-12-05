@@ -9,6 +9,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
-    <ProjectReference Include="../Economicon.WorldSim/Economicon.WorldSim.csproj" />
   </ItemGroup>
 </Project>

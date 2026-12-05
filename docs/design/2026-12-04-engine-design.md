@@ -42,7 +42,7 @@ below is checked against those consoles.
 ```
  Games (TradeGame, ...)            ← composition roots: list modules, content, UI screens
  ─────────────────────────────────────────────────────────────────────────────
- Optional modules                  Economicon.Planet (world gen), Economicon.Economy?, ...
+ Optional modules                  reusable feature modules, added only when a second game needs them
  ─────────────────────────────────────────────────────────────────────────────
  Presentation (client only)        Economicon.Platform  Economicon.Render  Economicon.UI  Economicon.Audio  Economicon.DevTools
  Session & network                 Economicon.Session (lockstep, loopback, server)  Economicon.Net (transports)
@@ -271,8 +271,8 @@ Every dependency must pass a NativeAOT publish with trim warnings as errors befo
 - Warnings are errors; nullable on; `IsAotCompatible` on every library.
 - **License:** AGPL-3.0-only with a CLA for outside contributions (owner keeps the right to dual-license and to
   ship closed/console builds). Dependencies must be AGPL-compatible.
-- The existing `Economicon.WorldSim` placeholder becomes the optional module **Economicon.Planet** when the V3 port begins
-  (after the core milestones), so the core stays game-agnostic.
+- Game-specific simulations live in the game repos, not here. TradeGame's planet sim (the Unity V3 port) is part of
+  `tradegame-game` and uses only the engine's public API.
 
 ## 13. Milestones
 
@@ -289,8 +289,7 @@ Each milestone ends with tests, CLI coverage, docs and a progress-log entry. No 
 | **M6** | Multiplayer | LiteNetLib transport, lockstep relay host, join-in-progress, desync detection + resync, speed/pause voting | 4 headless clients + server soak for 1M ticks with zero desyncs; injected desync detected and recovered |
 | **M7** | Sample game | A small trading/strategy sample using every subsystem (the engine's integration test) | Playable on 3 OS; soak bots pass invariants |
 
-After M3 the TradeGame planet port can start in parallel as the `Economicon.Planet` module (tier A), since it only needs
-M1–M3.
+After M3 the TradeGame planet port can start in parallel in the game repo (tier A), since it only needs M1–M3.
 
 ## 14. Risks
 
@@ -311,8 +310,7 @@ M1–M3.
 
 1. ~~CI cost~~ — decided 2026-12-04: the engine repo is public, so the full 3-OS matrix runs on every push for free.
 2. ~~Engine name~~ — decided 2026-12-04: **Economicon**.
-3. **Planet sim placement**: confirm it becomes the optional `Economicon.Planet` module (reusable by future games) rather
-   than living in the TradeGame repo.
+3. ~~Planet sim placement~~ — decided 2026-12-04: it lives in the game repo (`tradegame-game`).
 
 ## 16. Research basis
 

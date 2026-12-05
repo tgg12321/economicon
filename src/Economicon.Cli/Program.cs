@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Economicon.WorldSim;
 
 namespace Economicon.Cli;
 
@@ -15,7 +14,6 @@ public static class Program
         {
             case "info":
                 Console.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
-                Console.WriteLine(WorldSimInfo.Description);
                 Console.WriteLine($"Runtime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}, "
                     + $"{Environment.ProcessorCount} logical cores");
                 return 0;

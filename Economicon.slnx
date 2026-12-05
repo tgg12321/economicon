@@ -1,11 +1,9 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Economicon.Core/Economicon.Core.csproj" />
-    <Project Path="src/Economicon.WorldSim/Economicon.WorldSim.csproj" />
     <Project Path="src/Economicon.Cli/Economicon.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj" />
-    <Project Path="tests/Economicon.WorldSim.Tests/Economicon.WorldSim.Tests.csproj" />
   </Folder>
 </Solution>
