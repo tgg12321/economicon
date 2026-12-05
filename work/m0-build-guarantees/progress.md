@@ -1585,3 +1585,44 @@ missed. Three optional findings, all about this entry, all taken in `2639db0`:
    reasoning until the reviewer checked it on Windows, and that the Unix half was not run.
 Acceptance 2 and 3 were written after the review (the table, Q4 and the block above); the commits that hold
 them change only `work/`.
+
+## 2026-12-05: Adversary round 2 — FIX FIRST, two new findings; round 1's fixes held
+
+Before the review: `pwsh -NoProfile -File scripts/check.ps1 -Full` was `GREEN in 29.2s` (`build 1.3s`,
+`tests (all) 26.6s`, `guard scan 1.3s`) at `4427d9d`, run by me in this worktree.
+
+The `adversary` agent reviewed `4427d9d` in its own worktree. Verdict: FIX FIRST. Its own full gate was
+`GREEN in 28.3s`, twice. To make the guard scan read the goal's grants in a detached worktree it set
+`GITHUB_HEAD_REF`, `GITHUB_REPOSITORY` and a made-up `GITHUB_EVENT_PATH` payload (the pull-request path of
+`scripts/check.ps1:37-43`) after the guard hook refused a copy of goal.md into a scratch goal folder. That
+touched only its own worktree, and the green gate recorded above does not depend on it; noted because it is a
+way round a refusal.
+
+**Round 1's handling, checked by running:**
+- *Finding 1 (T12, `70c6b2d`):* nothing weakened. A fixture build forced onto a cold compiler server finished
+  in 2.9 s; a build killed at a 2 s timeout while compiling left no `dotnet` or `VBCSCompiler` process and its
+  scratch folder deleted cleanly; a program that exits with a grandchild holding its output gives the
+  `TimeoutException` and the grandchild is stopped; `Kill(entireProcessTree: true)` changed to `Kill()` fails
+  `Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning`. Windows only. Parking Q4 accepted.
+- *Finding 2 (T11):* a stale `econ.dll` (built from a changed `EngineDescription`) dropped beside the Release
+  tests fails `InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError`.
+- *Findings 3 and 4:* surfacing Q1 and parking Q3 accepted; `../tradegame-game` sets no tier, so the
+  conditioned item group does nothing there.
+
+**New findings:**
+1. **Performance: the fast gate is at 6 s whenever the compiler server is cold**, and this goal used up the
+   headroom (cold: 5.9 to 6.0 s here against 4.6 to 5.1 s on `main`; warm: 3.4 to 4.0 s). T12 had seen 6.1 s
+   twice and logged it as a follow-up. *Agreed that it belongs in front of the owner as a question, not a
+   follow-up.* The *Done when* item is met as written (three warm runs, T9, which says they were warm). The
+   budget is the owner's and the measurable cost that is not compile time sits in `scripts/check.ps1`. Parked
+   as Q5; no task, because the recommended answer changes nothing and the other two are later goals.
+2. **Untested: five parts of the API listing** (`tests/Economicon.Core.Tests/PublicApiListing.cs:97, 102, 129,
+   153, 178`): attributes on fields, constructors, properties and events, and the dispatch modifier of an
+   implicit interface implementation. All five mutated at once: 27 of 27 tests still pass. *Agreed.* Task T14.
+
+Its risks, carried to summary.md: the compiler server on macOS was measured by nobody (every run is bounded,
+so the worst case is a failed test); nothing stamps or reads tier `A`, and the first tier A assembly will also
+break `PublicApiGateTests`' removed-member case (T7's follow-up); `../tradegame-game/Directory.Packages.props`
+takes the engine's `Packages.props` from the sibling `economicon` checkout, not from `$(EngineRoot)`, so the
+*Done when* 6 commands test this branch's `Economicon.props` with `main`'s package versions (the branch changes
+none). It did not re-run the `tradegame-game` commands, which write `bin/` and `obj/` there; T9's record stands.

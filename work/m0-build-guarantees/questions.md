@@ -254,3 +254,31 @@ a runner or put a test at risk (progress.md, T12, second decision). The task is 
    120 s (the build-running tests' share of `tests (all)`). Cost: a second number to maintain, on machines
    whose speed is not ours.
 **Answer:** _(owner)_
+
+## Q5 (finish, 2026-12-05)
+**Question:** Is the 6 s fast-gate budget (goal.md, *Performance* and the last *Done when* item) a number for
+the warm developer loop, or must the first run after a code change or an idle pause hold it too?
+**Context:** Found by the adversary in round 2 (progress.md, *Adversary round 2*, finding 1). The *Done when*
+item is met as written: T9 records three consecutive runs at 3.9 to 4.0 s, and says the build servers were
+warm. With a cold compiler server the gate is at the limit. T12 saw `GREEN in 6.1s` twice on your PC (the
+first build after a code change, and after a pause of over ten minutes). The adversary measured it on the same
+PC with a private compiler server per run and every `.cs` file touched:
+
+| | build | tests (fast) | guard scan | total |
+|---|---|---|---|---|
+| this branch (`4427d9d`), three runs | 3.5 s | 1.6 s | 0.8 to 0.9 s | 6.0, 6.0, 5.9 s |
+| `main` (`43acaab`), three runs | 2.9 to 3.5 s | 1.4 to 1.5 s | 0.2 s | 5.1, 4.6, 4.6 s |
+
+So this goal added about 1.3 s to a cold run (about 0.5 s of build, 0.6 s of guard scan, 0.1 s of tests) and
+left no headroom; warm, it is 3.4 to 4.0 s. The cost is spread over the new sources, two new test projects, the
+Verify reference and the guard scan reading the goal's grants (`scripts/check.ps1`, not mine to change);
+taking `Economicon.Quality.Tests` out of the solution saved only 0.1 to 0.2 s. Step 3 of *How the owner will
+check it* (add a constant, run the gate) is a cold-recompile run. Nothing was loosened and no task is blocked.
+**Options:**
+1. *Recommended: the 6 s is the warm loop*, the run after the first, as T9 measured it. A cold compiler start
+   is a property of the SDK, about 2.5 s on your PC whatever the repo holds. Nothing changes; the cold figure
+   is stated here and in summary.md.
+2. *The 6 s holds cold too.* Then about 0.5 s or more has to come out of the cold run in a later goal: the
+   guard scan's 0.6 s is in `scripts/check.ps1` (yours), the rest is compile time of test projects.
+3. *A second, larger number for a cold run* (for example 8 s), so that a regression there is still caught.
+**Answer:** _(owner)_

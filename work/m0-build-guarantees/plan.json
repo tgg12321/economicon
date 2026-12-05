@@ -177,6 +177,19 @@
       "passes": false,
       "blocked_by": "Q3",
       "notes": "Adversary round 1, finding 4. Today that build fails with CS0246 and CS0103 pointing at the generated assembly info in obj/, naming neither the property nor the missing reference. The fix is a new target in quality/Economicon.props, which goal.md grants only to generate the stamp: parked as Q3."
+    },
+    {
+      "id": "T14",
+      "title": "Test the five parts of the API listing that no test protects",
+      "acceptance": [
+        "Fast-tier tests on fixture types show the listing includes an attribute on a public constant or field, on a property, on a constructor and on an event, and lists an implicit interface implementation with no dispatch modifier (`System.Int32 Unit { public get; }` for `ApiFixtures.Price`).",
+        "Each of the adversary's five mutations of `PublicApiListing` (dropping `Attributes(...)` for fields, constructors, properties and events; `{ IsFinal: true } => \"virtual \"` in `Dispatch`) is tried one at a time and turns `dotnet test tests/Economicon.Core.Tests` red; the failing test name for each is recorded in progress.md, and every mutation is reverted.",
+        "`PublicApiListing` and the golden `.verified.txt` file are unchanged, and the fast gate's three summary lines after the change are recorded in progress.md."
+      ],
+      "depends": ["T6"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 2, finding 2 (progress.md, *Adversary round 2*): with all five mutations applied at once the suite stayed at 27 of 27 passed. Add attributes to fixture members in tests/Economicon.Core.Tests/ApiFixtures.cs and cases to `MembersOf_AType_ShowsEachPartOfASignature`; a changed fixture changes the expected strings of existing cases only where the fixture member itself changed. If a mutation shows the listing is wrong (not just untested), fixing `PublicApiListing` is part of the task, and if that changes the golden file, park a question: the golden file is granted only as the new file."
     }
   ]
 }
