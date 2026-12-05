@@ -2721,7 +2721,7 @@ that fails and, in brackets, how many others fail too. `...OnAConstraintType` is
   | A1 | AsDeclared: a nested type's copy read from the declaring type's parameter | read as it is | `Of_AType...(IDepot+IBay)` (+1) |
   | A2 | AsDeclared: up to the type that declares the parameter | one type up only | `Of_AType...(IDepot+IBay+IBin)` |
   | A3 | AsDeclared: a method's type parameter is its own | taken for a copy | `MembersOf_ATypeInsideAGenericType_ListsAMethodsOwnTypeParameter` |
-  | A4 | AsDeclared: a nested type's own type parameter is its own | taken for a copy | `Of_AType...(IDepot)` (+ every header of a type nested in `ApiFixtures`) |
+  | A4 | AsDeclared: a nested type's own type parameter is its own | taken for a copy | `Of_AType...(IDepot)` (+8) |
   | A5 | GenericParameters: each parameter as declared | the copies listed | `Of_AType...(IDepot+IBay)` (+1) |
 
   With round 1's V8 the total is **57 mutations, 55 killed, 2 survived** (R2 and Hdr-3b, A13). T16's list
