@@ -452,7 +452,10 @@ lists (`class MarkedThrough : MarkedPlain, IMarkedOptionally`, with `IMarkedOpti
 has a row for it too and now shows it (`: MarkedPlain, IMarked<System.String?>, IMarkedOptionally`), as a
 type with no base class always has; the task's note says to park if the header of "a type that does not
 list an interface again" changes, and I read a row of the type's own as listing it again, since neither
-the metadata nor reflection can tell the two apart. No fixture, and nothing in `Economicon.Core`, had
+the metadata nor reflection can tell the two apart. Listing an interface again so also lists every
+interface it brings: the reviewer's `class LedgerAgain : Collection<string>, IList<string>` now reads
+`: Collection`1<String>, ICollection`1<String>, IEnumerable`1<String>, IList`1<String>, Collections.IEnumerable`,
+three interfaces its own list does not name. No fixture, and nothing in `Economicon.Core`, had
 either shape: no expected string and no golden line changed. And a type built at run time has no rows, so
 its header is as before (every interface reflection shows on it and not on its base type).
 **To change it later:** The one filter in `PublicApiListing.Header` (`leftToTheBaseType`); the

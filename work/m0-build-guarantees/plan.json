@@ -265,7 +265,7 @@
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only where that fixture's own header changed, and the commit message says so; each changed part of `PublicApiListing` is mutated as in T15 to T18 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
       "depends": ["T18"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T18 by a probe (progress.md, T18, *Follow-ups*): the header leaves out every interface the base type already brings (`Header`, a rule from T6), also when the type lists it again with other names or another `?`. Both compile when the interface has no member that uses the type argument (with one: CS8141 for names), and the derived type then has an interface row of its own (`{A,B}`; `{0,2}`) that the listing never reads, so such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` implements a generic interface today, so the golden file should not move; if the fix does change it, or changes the header of a type that does not list an interface again, park a question. `PublicApiListing.NamedBy` already yields the type's own interface rows; reflection's `GetInterfaces()` cannot tell a listed interface from an inherited one. T18's sweep lists are in `tmp/t18/` on the owner's PC (git-ignored) and run with `tmp/t15/sweep.ps1 -Mutations`."
     },

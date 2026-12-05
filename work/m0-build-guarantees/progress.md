@@ -3512,3 +3512,27 @@ T15's script (`tmp/t15/sweep.ps1 -Mutations tmp/t20/mutations.txt`), at `9ed567d
 - Scratch on this PC only: `%TEMP%\econ-t20-probe` and `tmp/t20/` (mutation lists and results, git-ignored).
 - Workflow shakedown: nothing misbehaved. The 306-block sweep ran as a background command and was waited
   for with `Wait-Process` before anything else touched the test project.
+
+**Review:** `reviewer` on `85532d2..9a44289`: **PASS**, one optional finding and a nit, its own
+`check.ps1 -Full` `GREEN in 31.8s`. It put the listing back to `85532d2` under the new tests (`Failed: 2`,
+the two recorded, both controls green), ran the six mutations itself (6 killed, A4 by the run-time type
+test alone) and the earlier `Header` blocks (all killed but Hdr-3b, A13's comparer swap), and compiled 40
+types of its own against the real listing: every type with no row of its own lists as before (a derived
+type two levels down, an exception, an enum, a delegate, a type whose constraint names the interface), and
+the ones that list an interface again show it, also with the `?` inside a nested generic argument, under
+variance and over a base type in another assembly. It noted that the new rule can only add to a header,
+never take from it, and agreed that `MarkedThrough` did not need parking: none of the workflow's reasons
+to stop for the owner applies, and it is logged as A19.
+1. *Optional, taken.* A19 named only `MarkedThrough` for what comes through another interface; listing an
+   interface again also lists everything that interface brings (`LedgerAgain : Collection<string>,
+   IList<string>` gains `ICollection<String>`, `IEnumerable<String>` and `IEnumerable`). A19 now says so.
+2. *Nit, noted.* The subjects of `9ed567d` and `10ccf75` are over 72 characters (77 and 86). Not rewritten:
+   both are pushed. In the bookkeeping, H1c, H2c and C1c are in `tmp/t20/earlier.json` twice, once not
+   building (T19's first wording) and once killed (its rewrite), as the record's "each has its rewrite
+   among the killed" says.
+
+**Done.** T20 passes. Final state at `10ccf75` for the code: `git diff 85532d2 --numstat -- tests` is `22 0`,
+`4 2`, `28 0`, the golden file unchanged, no existing expected string changed; 117 tests in
+`Economicon.Core.Tests` (112 before the task); 6 mutations, 6 killed. Fast gate `GREEN in 4.1s`;
+`check.ps1 -Full`: `[ok] build 1.4s`, `[ok] tests (all) 30.9s`, `[ok] guard scan 1.4s`, `GREEN in 33.7s`.
+Next: T21, then T22.
