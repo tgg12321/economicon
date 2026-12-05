@@ -11,6 +11,7 @@ public class PublicApiListingTests
 {
     private const string PricedPair = "Economicon.Core.Tests.ApiFixtures+IPriced`1<System.ValueTuple`2<System.Int32, System.Int32>>";
     private const string StockOfPairs = "Economicon.Core.Tests.ApiFixtures+Stockroom+Stock`1<System.ValueTuple`2<System.Int32, System.Int32>>";
+    private const string Markings = "Economicon.Core.Tests.ApiFixtures+Markings+";
     private const string NamesOf = " [System.Runtime.CompilerServices.TupleElementNamesAttribute";
     private const string Pair = "System.Collections.Generic.KeyValuePair`2";
     private const string MaybeNullWhenNotFound = " [System.Diagnostics.CodeAnalysis.MaybeNullWhenAttribute((Boolean)False)]";
@@ -455,6 +456,15 @@ public class PublicApiListingTests
         typeof(ApiFixtures.Pricelist.PairStock),
         "public sealed class Economicon.Core.Tests.ApiFixtures+Pricelist+PairStock : " + StockOfPairs
             + ", " + PricedPair + NamesOf + "(new String[2] { \"Low\", \"High\" })]")]
+    [TestCase(
+        typeof(ApiFixtures.Markings.MarkedRenamed),
+        "public sealed class " + Markings + "MarkedRenamed : " + Markings + "MarkedNamed, "
+            + Markings + "IMarked`1<System.ValueTuple`2<System.Int32, System.Int32>>" + NamesOf + "(new String[2] { \"A\", \"B\" })]")]
+    [TestCase(typeof(ApiFixtures.Markings.MarkedAsNamed), "public sealed class " + Markings + "MarkedAsNamed : " + Markings + "MarkedNamed")]
+    [TestCase(
+        typeof(ApiFixtures.Markings.MarkedOptional),
+        "public sealed class " + Markings + "MarkedOptional : " + Markings + "MarkedPlain, " + Markings + "IMarked`1<System.String?>")]
+    [TestCase(typeof(ApiFixtures.Markings.MarkedAsPlain), "public sealed class " + Markings + "MarkedAsPlain : " + Markings + "MarkedPlain")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)
     {
         var header = PublicApiListing.Of([type]).Split('\n')[0];

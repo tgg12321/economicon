@@ -254,6 +254,28 @@ public static class ApiFixtures
     }
 
     /// <summary>
+    /// Types that list again an interface their base type brings, with other tuple element names or another
+    /// `?`, each beside one that leaves the interface to the base type. The interface has no member, or the
+    /// compiler would refuse the other names.
+    /// </summary>
+    public static class Markings
+    {
+        public interface IMarked<TMark>;
+
+        public class MarkedNamed : IMarked<(int Min, int Max)>;
+
+        public sealed class MarkedRenamed : MarkedNamed, IMarked<(int A, int B)>;
+
+        public sealed class MarkedAsNamed : MarkedNamed;
+
+        public class MarkedPlain : IMarked<string>;
+
+        public sealed class MarkedOptional : MarkedPlain, IMarked<string?>;
+
+        public sealed class MarkedAsPlain : MarkedPlain;
+    }
+
+    /// <summary>
     /// Members of each kind whose type is a nullable generic struct, in pairs that differ only in a `?` on one
     /// of the struct's type arguments, beside two nullable value types that have no such argument.
     /// </summary>

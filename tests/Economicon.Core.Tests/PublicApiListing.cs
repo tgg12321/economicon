@@ -74,8 +74,10 @@ internal static class PublicApiListing
     {
         var written = Written(type);
 
-        // Interfaces the base type already brings are the base type's API, not this type's.
-        IEnumerable<string> inherited = type.GetInterfaces().Except(type.BaseType?.GetInterfaces() ?? [])
+        // Interfaces the base type already brings are the base type's API, not this type's, but for one the
+        // type lists again: it has a row of its own there, with tuple element names and nullabilities of its own.
+        var leftToTheBaseType = type.BaseType?.GetInterfaces().Where(brought => !written.ContainsKey(brought)) ?? [];
+        IEnumerable<string> inherited = type.GetInterfaces().Except(leftToTheBaseType)
             .Select(implemented => TypeName(implemented, written))
             .Order(StringComparer.Ordinal);
         if (type.BaseType is { } parent && parent != typeof(object))
