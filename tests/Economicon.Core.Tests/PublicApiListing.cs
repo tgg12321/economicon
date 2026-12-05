@@ -314,11 +314,12 @@ internal static class PublicApiListing
     // type's name, or a single byte that stands for all of them (Roslyn, docs/features/nullable-metadata.md).
     private static IEnumerable<byte>? Nullabilities(Row row)
     {
-        if (Argument(row, NullableAttribute) is not var (constructor, argument))
+        if (Argument(row, NullableAttribute) is not { } found)
         {
             return null;
         }
 
+        var (constructor, argument) = found;
         return constructor.GetParameters()[0].ParameterType.IsArray
             ? argument.ReadBytes(argument.ReadInt32())
             : Throughout(argument.ReadByte());
@@ -328,11 +329,12 @@ internal static class PublicApiListing
     // attribute where it shows it, on a member or a type: the names of the tuples in a type's name.
     private static string? TupleElementNames(Row row)
     {
-        if (Argument(row, TupleElementNamesAttribute) is not var (_, argument))
+        if (Argument(row, TupleElementNamesAttribute) is not { } found)
         {
             return null;
         }
 
+        var argument = found.Argument;
         var names = new string?[argument.ReadInt32()];
         for (var element = 0; element < names.Length; element++)
         {
