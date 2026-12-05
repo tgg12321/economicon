@@ -539,3 +539,12 @@ fast gate, where the project runs no test: three runs before `3.2 s`, after `4.0
   platform-only hang cost about 25 minutes of diagnosis without data and leaves a job for the owner. The guard
   also refused a `gh run view --jq` command whose filter held `->`, reading it as a redirect to a path; the
   filter was rewritten.
+
+**Review:** `reviewer` on `68a67ef..a8920c1`: PASS, check `GREEN in 13.4s` (`-Full`), fast gate `GREEN in 3.5s`.
+It rebuilt a tier L and a no-tier fixture by hand and got the same RS0030 line and the same clean build, read
+both CI runs, and checked that the tree kill does not throw on a process that has already exited. Two nits:
+1. `DotnetBuildTests`: if a slow machine does not reach the script within the timeout, the test failed with a
+   bare `FileNotFoundException`. Taken: it now asserts the process id file exists, with a message that says so.
+2. `ScratchFolder.Dispose`: a file still held on Windows would turn a test failure into an `IOException`. Left
+   as it is: build servers are off and the timeout test waits for the script to end before the folder goes;
+   NUnit reported both failures when this was provoked in the red cycle.

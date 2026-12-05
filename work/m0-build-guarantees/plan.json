@@ -59,7 +59,7 @@
         "Every build the tests start is bounded by a timeout: a test shows a build that exceeds its timeout is stopped and reported as a failure, with no build process left running."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1, first half. The fixture source must be clean apart from the banned call, so the tier L failure is RS0030 and nothing else; the no-tier build proves that. A tier L fixture gets the stamp from T1, so it must be able to resolve the attribute. Do not change what the banned-symbol lists contain."
     },

@@ -37,6 +37,7 @@ public class DotnetBuildTests
 
         Assert.That(async () => await DotnetBuild.RunAsync(project, Timeout), Throws.TypeOf<TimeoutException>());
 
+        Assert.That(folder.PathOf("script.pid"), Does.Exist, "The build did not reach its script before the timeout.");
         var script = int.Parse(File.ReadAllText(folder.PathOf("script.pid")), CultureInfo.InvariantCulture);
         Assert.That(() => IsRunning(script), Is.False.After(5).Seconds.PollEvery(100).MilliSeconds);
     }
