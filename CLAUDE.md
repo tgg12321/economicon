@@ -1,6 +1,6 @@
-# CLAUDE.md — TradeGame Engine
+# CLAUDE.md — Economicon
 
-Guidance for Claude Code in this repository. (Working name; the project will be renamed later.)
+Guidance for Claude Code in the **Economicon** engine repository.
 
 ## What this is
 
@@ -19,20 +19,20 @@ holds the V3 world simulation (~19K lines of Burst C#, `Assets/Scripts/WorldSim/
 
 | Path | Contents |
 |------|----------|
-| `src/Engine.Core` | Engine services shared by everything: grid, math, parallel scheduling, RNG, logging |
-| `src/Engine.WorldSim` | The planet simulation (tectonics, climate, surface, biosphere, ...) |
-| `src/Engine.Cli` | Headless runner, `worldsim` executable: run, sweep and inspect simulations |
+| `src/Economicon.Core` | Engine services shared by everything: grid, math, parallel scheduling, RNG, logging |
+| `src/Economicon.WorldSim` | The planet simulation (tectonics, climate, surface, biosphere, ...) |
+| `src/Economicon.Cli` | Headless runner, `econ` executable: run, sweep and inspect simulations |
 | `tests/*` | NUnit test projects, one per source project |
 | `docs/` | Design docs, plans, progress log |
 
-New subsystems get their own project when they have a clear boundary (e.g. a renderer, `Engine.Economy`).
+New subsystems get their own project when they have a clear boundary (e.g. a renderer, `Economicon.Economy`).
 
 ## Build & test
 
 ```
-dotnet build TradeGame.Engine.slnx -c Release
-dotnet test TradeGame.Engine.slnx
-dotnet run --project src/Engine.Cli -c Release -- info
+dotnet build Economicon.slnx -c Release
+dotnet test Economicon.slnx
+dotnet run --project src/Economicon.Cli -c Release -- info
 ```
 
 Always build and run the tests yourself before reporting work as done. Warnings are errors.
@@ -52,7 +52,7 @@ Always build and run the tests yourself before reporting work as done. Warnings 
   Use `System.Numerics` / `Vector<T>` / hardware intrinsics where profiling says it matters.
 - **Threading.** Parallelism via `Parallel.For` (or the engine's scheduler) over disjoint index ranges; two-phase
   updates (read old state, write new) instead of locks; no shared mutable state inside a parallel loop.
-- **Headless first.** Nothing in `Engine.Core` / `Engine.WorldSim` may depend on a renderer, window or UI. The
+- **Headless first.** Nothing in `Economicon.Core` / `Economicon.WorldSim` may depend on a renderer, window or UI. The
   viewer reads simulation output (keyframes / replays); it never drives the physics.
 - **Parameterize.** Physical constants and tunables live in settings records, not magic numbers in kernels.
 - **Tests.** Every subsystem ships with unit tests plus a statistical gate (behaviour over several seeds), and a

@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>TradeGame.Engine.Core.Tests</RootNamespace>
+    <RootNamespace>Economicon.WorldSim.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Engine.Core/Engine.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.WorldSim/Economicon.WorldSim.csproj" />
   </ItemGroup>
 </Project>

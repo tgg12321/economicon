@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
-using TradeGame.Engine.WorldSim;
+using Economicon.WorldSim;
 
-namespace TradeGame.Engine.WorldSim.Tests;
+namespace Economicon.WorldSim.Tests;
 
 public class WorldSimInfoTests
 {

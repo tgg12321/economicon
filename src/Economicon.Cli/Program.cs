@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using TradeGame.Engine.Core;
-using TradeGame.Engine.WorldSim;
+using Economicon.Core;
+using Economicon.WorldSim;
 
-namespace TradeGame.Engine.Cli;
+namespace Economicon.Cli;
 
 /// <summary>Headless entry point: runs, sweeps and inspects simulations without any renderer.</summary>
 public static class Program

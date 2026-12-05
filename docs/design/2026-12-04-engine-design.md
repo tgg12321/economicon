@@ -1,6 +1,6 @@
 # Engine Design — v0.1 (draft for approval)
 
-**Date:** 2026-12-04 · **Status:** draft, awaiting owner approval · **Working name:** TradeGame Engine (rename later)
+**Date:** 2026-12-04 · **Status:** draft, awaiting owner approval · **Name:** Economicon
 
 ## 1. Purpose and scope
 
@@ -42,25 +42,25 @@ below is checked against those consoles.
 ```
  Games (TradeGame, ...)            ← composition roots: list modules, content, UI screens
  ─────────────────────────────────────────────────────────────────────────────
- Optional modules                  Engine.Planet (world gen), Engine.Economy?, ...
+ Optional modules                  Economicon.Planet (world gen), Economicon.Economy?, ...
  ─────────────────────────────────────────────────────────────────────────────
- Presentation (client only)        Engine.Platform  Engine.Render  Engine.UI  Engine.Audio  Engine.DevTools
- Session & network                 Engine.Session (lockstep, loopback, server)  Engine.Net (transports)
+ Presentation (client only)        Economicon.Platform  Economicon.Render  Economicon.UI  Economicon.Audio  Economicon.DevTools
+ Session & network                 Economicon.Session (lockstep, loopback, server)  Economicon.Net (transports)
  ─────────────────────────────────────────────────────────────────────────────
- Simulation runtime  (headless)    Engine.Sim: World, Tick, Schedule, Systems, Commands, State, Events
- Persistence                       Engine.Persistence: snapshots, saves, replays, hashing, versioning
- Content                           Engine.Content: defs database, loading, validation, mods, hot reload
- Foundation                        Engine.Core: fixed-point & deterministic math, RNG, IDs, collections,
+ Simulation runtime  (headless)    Economicon.Sim: World, Tick, Schedule, Systems, Commands, State, Events
+ Persistence                       Economicon.Persistence: snapshots, saves, replays, hashing, versioning
+ Content                           Economicon.Content: defs database, loading, validation, mods, hot reload
+ Foundation                        Economicon.Core: fixed-point & deterministic math, RNG, IDs, collections,
                                    jobs/scheduler, logging, metrics, profiling, diagnostics
  ─────────────────────────────────────────────────────────────────────────────
- Tooling                           Engine.Cli (`eng`), Engine.Analyzers, Engine.Testing
+ Tooling                           Economicon.Cli (`econ`), Economicon.Analyzers, Economicon.Testing
 ```
 
 **Dependency rule:** arrows only point down. Nothing below the line "Presentation" may reference anything above it;
 this is enforced by project references *and* an architecture test. The headless stack (Core, Content, Sim,
 Persistence, Session, Net) builds and runs on a server with no graphics libraries present.
 
-## 4. Simulation runtime (Engine.Sim)
+## 4. Simulation runtime (Economicon.Sim)
 
 ### 4.1 World
 
@@ -105,7 +105,7 @@ Rules: no object references in authoritative state (IDs only); no `Dictionary`/`
 - Structural changes (spawn, despawn, add component) go through **command buffers**, applied at the phase boundary
   sorted by (system order, entity ID, sequence).
 
-### 4.5 Jobs and parallelism (Engine.Core.Jobs)
+### 4.5 Jobs and parallelism (Economicon.Core.Jobs)
 
 Our own scheduler over a fixed worker pool (configurable thread count, default cores − 1):
 - **Fixed partitioning**: work split into chunks of constant size, never sized by core count.
@@ -137,7 +137,7 @@ Source generators build the registration tables (no reflection scanning at start
 | **A — authority-only** | Heavy float simulations run on one machine (planet generation, offline climate) | `float`/`double`, basic ops + `DMath` transcendentals only | identical on the same binary and CPU family; results reach other peers **as snapshots**, never re-simulated |
 | **P — presentation** | Rendering, UI, audio, interpolation | anything | none needed |
 
-Enforcement (`Engine.Analyzers`, applied to assemblies marked `[SimAssembly(Tier.L|A)]`):
+Enforcement (`Economicon.Analyzers`, applied to assemblies marked `[SimAssembly(Tier.L|A)]`):
 - Banned: `System.Math`/`MathF` (use `DMath`), `Vector<T>` and variable-width SIMD in reductions, `Random`,
   `DateTime`, `Stopwatch`, `Environment.TickCount`, `Guid.NewGuid`, `GetHashCode()` of strings/objects in logic,
   `Dictionary`/`HashSet` enumeration, `Parallel.*`, `Task.Run`, `async`, statics with mutable state, culture-dependent
@@ -149,7 +149,7 @@ Enforcement (`Engine.Analyzers`, applied to assemblies marked `[SimAssembly(Tier
 Verification (CI, every push): record → replay → equal hash; thread sweep; JIT vs NativeAOT; **x64 vs ARM64** (the
 macOS runner is ARM64, so the OS matrix gives cross-architecture checks for free).
 
-## 6. Persistence (Engine.Persistence)
+## 6. Persistence (Economicon.Persistence)
 
 - **Snapshots**: each store serializes canonical bytes (blittable SoA blocks are memcpy; entities via source-generated
   MemoryPack). Chunked + compressed (zstd or LZ4). The same bytes are hashed.
@@ -161,7 +161,7 @@ macOS runner is ARM64, so the OS matrix gives cross-architecture checks for free
 - **Diff**: canonical dump of two snapshots to a structured diff (per store, per entity, per field).
 - **Bisect**: given two divergent runs/replays, find the first tick and first store that differ.
 
-## 7. Content (Engine.Content)
+## 7. Content (Economicon.Content)
 
 - **Defs**: typed definition records (goods, recipes, buildings, cultures...) loaded from text files
   (JSON via System.Text.Json source generation; a friendlier format can come later). Features: inheritance
@@ -172,7 +172,7 @@ macOS runner is ARM64, so the OS matrix gives cross-architecture checks for free
 - **Modding**: data mods first (portable to consoles). Logic scripting (MoonSharp or Jint, interpreter-only, no
   reflection interop, instruction budgets) is a later, desktop-first module.
 
-## 8. Session and networking (Engine.Session, Engine.Net)
+## 8. Session and networking (Economicon.Session, Economicon.Net)
 
 - **Model**: deterministic lockstep with an authoritative relay. Clients send commands for tick T+k; the host/server
   orders them and broadcasts the turn; everyone simulates. Periodic hashes detect desync → client receives a snapshot.
@@ -199,21 +199,21 @@ written to the run report, viewable live (dev UI plots) and exportable (OpenTele
 **Assertions and invariants** — modules register invariants (money conserved, no negative stock, no NaN); checked
 every N ticks in debug/test runs, failures produce a failure bundle.
 
-**The `eng` CLI** — one binary, every verb has `--json` output and documented exit codes (0 ok, 1 assertion/test
+**The `econ` CLI** — one binary, every verb has `--json` output and documented exit codes (0 ok, 1 assertion/test
 failure, 2 usage error, 3 engine error):
 
 | Verb | Purpose |
 |------|---------|
-| `eng run <scenario>` | Run a scenario (content, modules, seed, scripted commands, ticks, assertions) → `report.json` |
-| `eng sweep <scenario> --seeds a..b` | Many worlds in parallel (one process), aggregated report |
-| `eng replay <replay>` | Re-run a replay, verify checkpoint hashes |
-| `eng diff <snapA> <snapB>` | Structured state diff |
-| `eng bisect <runA> <runB>` | First divergent tick and store |
-| `eng bench <suite>` | Benchmarks vs stored baselines, fails on regression budget |
-| `eng inspect <snapshot> <query>` | Query state offline |
-| `eng serve` | Run a world with a **local control API** (JSON-RPC over localhost/named pipe, off by default): step, query, snapshot, set tunable, submit command, screenshot |
-| `eng content validate` | Load and validate all defs/mods |
-| `eng help --json` | Self-describing command and schema list |
+| `econ run <scenario>` | Run a scenario (content, modules, seed, scripted commands, ticks, assertions) → `report.json` |
+| `econ sweep <scenario> --seeds a..b` | Many worlds in parallel (one process), aggregated report |
+| `econ replay <replay>` | Re-run a replay, verify checkpoint hashes |
+| `econ diff <snapA> <snapB>` | Structured state diff |
+| `econ bisect <runA> <runB>` | First divergent tick and store |
+| `econ bench <suite>` | Benchmarks vs stored baselines, fails on regression budget |
+| `econ inspect <snapshot> <query>` | Query state offline |
+| `econ serve` | Run a world with a **local control API** (JSON-RPC over localhost/named pipe, off by default): step, query, snapshot, set tunable, submit command, screenshot |
+| `econ content validate` | Load and validate all defs/mods |
+| `econ help --json` | Self-describing command and schema list |
 
 **Run artifacts** — every run writes `runs/<id>/`: `report.json` (pass/fail, assertions, timings per system,
 metrics summary, hash trail, errors with tick/system), `log.jsonl`, optional `trace.json`, optional snapshots.
@@ -228,36 +228,36 @@ scrubber.
 
 ## 10. Presentation
 
-- **Platform (Engine.Platform)**: SDL3 via ppy/SDL3-CS — window, input (keyboard, mouse, gamepad), audio, storage.
+- **Platform (Economicon.Platform)**: SDL3 via ppy/SDL3-CS — window, input (keyboard, mouse, gamepad), audio, storage.
   SDL3 is the only layer with documented ports for all three consoles.
-- **Rendering (Engine.Render)**: `IRenderer` with a deliberately small model — textured quads/sprites, instanced
+- **Rendering (Economicon.Render)**: `IRenderer` with a deliberately small model — textured quads/sprites, instanced
   meshes, lines, text, render targets, simple materials. First backend: **SDL_gpu** (D3D12, Vulkan, Metal; Xbox and
   Switch backends exist; PlayStation unverified). Shaders in HLSL, precompiled per platform with SDL_shadercross.
   GPU compute is optional (desktop extras like map overlays), never required. **Offscreen rendering** for headless
   screenshots in tests/CI.
-- **Game UI (Engine.UI)**: our own retained UI — layout (flex-like), widgets (text, buttons, lists, tables, tabs,
+- **Game UI (Economicon.UI)**: our own retained UI — layout (flex-like), widgets (text, buttons, lists, tables, tabs,
   tooltips, charts), themes, data binding via source-generated view models, keyboard/gamepad navigation (consoles),
   localization hooks. Strategy games live or die on UI; this is where we want full control.
 - **Text**: FontStashSharp (pure C#) first; HarfBuzz shaping when localization needs complex scripts.
-- **Audio (Engine.Audio)**: SDL3 audio behind `IAudio`; revisit (FAudio, miniaudio) when needs grow.
+- **Audio (Economicon.Audio)**: SDL3 audio behind `IAudio`; revisit (FAudio, miniaudio) when needs grow.
 
 ## 11. Library choices
 
 | Need | Choice | Wrapped by | Notes |
 |------|--------|-----------|-------|
-| Window/input/audio/storage | SDL3 (ppy/SDL3-CS) | Engine.Platform | console ports under NDA |
+| Window/input/audio/storage | SDL3 (ppy/SDL3-CS) | Economicon.Platform | console ports under NDA |
 | GPU | SDL_gpu | IRenderer | spike first; FNA3D as alternate backend if needed |
 | Entity storage | Friflo.Engine.ECS (pending spike) | IStateStore | own archetype tables as fallback |
-| Serialization | MemoryPack (binary), System.Text.Json source-gen (text) | Engine.Persistence / Content | no reflection modes |
-| Compression | zstd or LZ4 (to pick in M2) | Engine.Persistence | |
-| Hashing | System.IO.Hashing xxHash3 | Engine.Core | |
-| Logging | MEL + ZLogger | Engine.Core.Diagnostics | |
-| Metrics | System.Diagnostics.Metrics | Engine.Core.Diagnostics | |
-| Profiling | own zones → Chrome trace; Tracy (dev) | Engine.Core.Diagnostics | |
-| Dev UI | Hexa.NET.ImGui (+ImPlot) | Engine.DevTools | dev builds only |
-| Text | FontStashSharp | Engine.UI | |
+| Serialization | MemoryPack (binary), System.Text.Json source-gen (text) | Economicon.Persistence / Content | no reflection modes |
+| Compression | zstd or LZ4 (to pick in M2) | Economicon.Persistence | |
+| Hashing | System.IO.Hashing xxHash3 | Economicon.Core | |
+| Logging | MEL + ZLogger | Economicon.Core.Diagnostics | |
+| Metrics | System.Diagnostics.Metrics | Economicon.Core.Diagnostics | |
+| Profiling | own zones → Chrome trace; Tracy (dev) | Economicon.Core.Diagnostics | |
+| Dev UI | Hexa.NET.ImGui (+ImPlot) | Economicon.DevTools | dev builds only |
+| Text | FontStashSharp | Economicon.UI | |
 | Networking | LiteNetLib | ITransport | Steamworks.NET in a PC-only platform-services module |
-| Tests | NUnit (keep), Verify, BenchmarkDotNet | Engine.Testing | revisit TUnit if test time hurts |
+| Tests | NUnit (keep), Verify, BenchmarkDotNet | Economicon.Testing | revisit TUnit if test time hurts |
 
 Every dependency must pass a NativeAOT publish with trim warnings as errors before adoption.
 
@@ -265,13 +265,13 @@ Every dependency must pass a NativeAOT publish with trim warnings as errors befo
 
 - Projects under `src/` per section 3; tests per project under `tests/`; `samples/` holds small sample games that
   exercise the engine (the first one is the acceptance test for the core).
-- `Engine.Analyzers` (Roslyn analyzers + source generators) ships with the engine and runs in every build.
+- `Economicon.Analyzers` (Roslyn analyzers + source generators) ships with the engine and runs in every build.
 - **CI (GitHub Actions)**: build + tests on Windows, Linux, macOS-ARM64; NativeAOT publish + determinism scenario on
   each; cross-platform hash comparison job; benchmark job with regression budget (nightly).
 - Warnings are errors; nullable on; `IsAotCompatible` on every library.
 - **License:** AGPL-3.0-only with a CLA for outside contributions (owner keeps the right to dual-license and to
   ship closed/console builds). Dependencies must be AGPL-compatible.
-- The existing `Engine.WorldSim` placeholder becomes the optional module **Engine.Planet** when the V3 port begins
+- The existing `Economicon.WorldSim` placeholder becomes the optional module **Economicon.Planet** when the V3 port begins
   (after the core milestones), so the core stays game-agnostic.
 
 ## 13. Milestones
@@ -280,16 +280,16 @@ Each milestone ends with tests, CLI coverage, docs and a progress-log entry. No 
 
 | # | Milestone | Delivers | Acceptance |
 |---|-----------|----------|-----------|
-| **M0** | Foundations | Project layout, CI matrix (3 OS, AOT publish), `Engine.Analyzers` with the first banned-API rules, `SimAssembly` tiers, logging/metrics/profiler skeleton | CI green on 3 OS; a banned call fails the build |
+| **M0** | Foundations | Project layout, CI matrix (3 OS, AOT publish), `Economicon.Analyzers` with the first banned-API rules, `SimAssembly` tiers, logging/metrics/profiler skeleton | CI green on 3 OS; a banned call fails the build |
 | **M1** | Core sim runtime | `Fixed64` + `DMath`, counter-based RNG, IDs, World/WorldBuilder, modules, schedule + phases, job scheduler with ordered reductions, state stores, command buffers, per-store hashing. Spike S1: Friflo vs own tables | 1/2/8/32-thread hash equality; 64 worlds in one process; cross-arch equal hashes in CI |
-| **M2** | Commands, persistence, tooling | Commands + validation, loopback session, command log, snapshots, saves, replays, diff, bisect, invariants, `eng run/sweep/replay/diff/bisect/inspect`, report.json, failure bundles | Record→replay hash equality; a seeded desync is bisected to the right tick/store automatically |
-| **M3** | Content | Defs database, validation with file/line errors, inheritance, mods load order/patching, fingerprint, hot reload, `eng content validate` | Sample content round-trips; broken refs fail with precise errors |
-| **M4** | Platform & rendering | SDL3 window/input, SDL_gpu renderer (quads, instanced meshes, text), offscreen screenshots, ImGui dev overlay (console, inspector, plots), `eng serve` control API | Sample renders on 3 OS; Claude can step a running instance and take screenshots via the API |
+| **M2** | Commands, persistence, tooling | Commands + validation, loopback session, command log, snapshots, saves, replays, diff, bisect, invariants, `econ run/sweep/replay/diff/bisect/inspect`, report.json, failure bundles | Record→replay hash equality; a seeded desync is bisected to the right tick/store automatically |
+| **M3** | Content | Defs database, validation with file/line errors, inheritance, mods load order/patching, fingerprint, hot reload, `econ content validate` | Sample content round-trips; broken refs fail with precise errors |
+| **M4** | Platform & rendering | SDL3 window/input, SDL_gpu renderer (quads, instanced meshes, text), offscreen screenshots, ImGui dev overlay (console, inspector, plots), `econ serve` control API | Sample renders on 3 OS; Claude can step a running instance and take screenshots via the API |
 | **M5** | Game UI | Retained UI framework, themes, data binding, tables/charts, gamepad navigation | A menu-heavy sample screen built entirely from engine UI |
 | **M6** | Multiplayer | LiteNetLib transport, lockstep relay host, join-in-progress, desync detection + resync, speed/pause voting | 4 headless clients + server soak for 1M ticks with zero desyncs; injected desync detected and recovered |
 | **M7** | Sample game | A small trading/strategy sample using every subsystem (the engine's integration test) | Playable on 3 OS; soak bots pass invariants |
 
-After M3 the TradeGame planet port can start in parallel as the `Engine.Planet` module (tier A), since it only needs
+After M3 the TradeGame planet port can start in parallel as the `Economicon.Planet` module (tier A), since it only needs
 M1–M3.
 
 ## 14. Risks
@@ -309,10 +309,9 @@ M1–M3.
 
 ## 15. Open questions for the owner
 
-1. **CI cost**: GitHub Actions on private repos consumes minutes; macOS runners count ×10. Acceptable, or run the
-   macOS/ARM64 job nightly only?
-2. **Engine name**: keep "TradeGame Engine" as the working name until you pick one?
-3. **Planet sim placement**: confirm it becomes the optional `Engine.Planet` module (reusable by future games) rather
+1. ~~CI cost~~ — decided 2026-12-04: the engine repo is public, so the full 3-OS matrix runs on every push for free.
+2. ~~Engine name~~ — decided 2026-12-04: **Economicon**.
+3. **Planet sim placement**: confirm it becomes the optional `Economicon.Planet` module (reusable by future games) rather
    than living in the TradeGame repo.
 
 ## 16. Research basis

@@ -1,18 +1,17 @@
-# TradeGame Engine (working name)
+# Economicon
 
-Standalone C# / .NET 10 engine for a long-running world and economy simulation: a physics-driven planet
-(magma ocean → plate tectonics → climate → biosphere) that a medieval economy later lives on.
+A deterministic, headless-first C# / .NET 10 engine for simulationist strategy games: deep economies,
+grand strategy, colony and world simulation. Multiplayer-ready (deterministic lockstep), NativeAOT, and
+built to be driven, tested and debugged entirely from the command line.
 
-- `src/Engine.Core` – shared engine services
-- `src/Engine.WorldSim` – planet simulation
-- `src/Engine.Cli` – headless `worldsim` runner
+Early development. Design: [`docs/design/2026-12-04-engine-design.md`](docs/design/2026-12-04-engine-design.md).
 
 ```
-dotnet test TradeGame.Engine.slnx
-dotnet run --project src/Engine.Cli -c Release -- info
+dotnet test Economicon.slnx
+dotnet run --project src/Economicon.Cli -c Release -- info
 ```
 
-Requires the .NET 10 SDK. The game lives in the sibling repo `tradegame-game`.
+Requires the .NET 10 SDK.
 
 ## License
 

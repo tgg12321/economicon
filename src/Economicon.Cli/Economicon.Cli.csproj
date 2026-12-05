@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RootNamespace>TradeGame.Engine.Cli</RootNamespace>
-    <AssemblyName>worldsim</AssemblyName>
+    <RootNamespace>Economicon.Cli</RootNamespace>
+    <AssemblyName>econ</AssemblyName>
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
-    <ProjectReference Include="../Engine.WorldSim/Engine.WorldSim.csproj" />
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../Economicon.WorldSim/Economicon.WorldSim.csproj" />
   </ItemGroup>
 </Project>

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using NUnit.Framework;
-using TradeGame.Engine.Core;
+using Economicon.Core;
 
-namespace TradeGame.Engine.Core.Tests;
+namespace Economicon.Core.Tests;
 
 public class EngineInfoTests
 {
