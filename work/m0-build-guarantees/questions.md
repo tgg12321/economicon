@@ -350,12 +350,14 @@ neither of the other two.
 **Chosen:** (a) and (c). Full record in progress.md (T17). Three consequences. A type built at run time has no
 metadata tables, so its base type, interfaces and constraints list with no `?`
 (`Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` runs that path). The rule for which types have
-a byte is Roslyn's and is written down in one method (`TypeName(Type, IEnumerator<byte>)`); a compiler that
-wrote the bytes differently would list a `?` in the wrong place. And the listing now reads the test
+a byte is written down in one method (`TypeName(Type, IEnumerator<byte>)`), from Roslyn's page and, where the
+page is silent, from what a probe compiled (a pointer has a byte; so does a type parameter that a constraint
+makes a value type, which the reviewer found). A shape nobody probed, or a compiler that wrote the bytes
+differently, would list a `?` in the wrong place or lose it. And the listing now reads the test
 assembly's and `Economicon.Core`'s raw metadata, which `AssemblyExtensions.TryGetRawMetadata` documents as
 not available "for some assemblies, such as AssemblyBuilder and AOT images": the golden test runs on the
 regular runtime only, as it did before.
-**To change it later:** For the writing, `PublicApiListing.TypeName(Type, IEnumerator<byte>)` and the eleven
+**To change it later:** For the writing, `PublicApiListing.TypeName(Type, IEnumerator<byte>)` and the twelve
 expected strings that hold a `?` inside angle brackets or after a constraint in `PublicApiListingTests`. For
 the reading, the one method `PublicApiListing.Metadata`. The golden file changes only once `Economicon.Core`
 has a constraint type, base type or interface with a nullable annotation in it.

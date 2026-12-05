@@ -2644,3 +2644,35 @@ that fails and, in brackets, how many others fail too. `...OnAConstraintType` is
   (git-ignored), on this PC only.
 - Workflow shakedown: nothing misbehaved. A scripted edit wrote `PublicApiListing.cs` with CRLF once and git
   warned; the file was put back to LF before the commit.
+
+**Review, round 1:** `reviewer` on `0986a28..4d9067f`: CHANGES REQUIRED, one finding, its own
+`check.ps1 -Full` `GREEN in 28.9s`.
+1. *Required, agreed and fixed (`05eef9e`).* The byte path gave no byte to any value type without type
+   arguments, and reflection calls a type parameter with a `struct` constraint a value type; the compiler
+   writes a byte for every type parameter. So after such a parameter the bytes were one off:
+   `where TKey : struct where TUnit : IReadOnlyDictionary<TKey, string?>` (bytes `{1,0,2}`) listed
+   `...IReadOnlyDictionary`2<TKey, System.String>`, the `?` lost, and `IReadOnlyDictionary<TKey, List<string>?>`
+   listed the `?` on `string`. My probe had a type parameter only under a `class` constraint, and the sweep
+   could not find it: it was a wrong rule, not an unprotected one.
+   - Red first: `StructParameterArgument` added to `IAnnotatedConstraints` with its case, `Failed: 1,
+     Passed: 73, Total: 74`. Green with `!type.IsGenericParameter` in the rule; the comment above it says so.
+   - The probe again, with the corrected rule and a count of the bytes the walk leaves unread, on thirteen
+     more value-type shapes as constraint arguments (`T`, `T?` and `T*[]` for a `struct`, `unmanaged` and
+     `Enum` parameter; an enum and a struct nested in `Generic<string?>`, which have a byte; a plain enum and
+     `nint`, which have none; `(T, string?)[]`; `KeyValuePair<T, string?>?`): every name reads as declared
+     and no row of the whole probe leaves a byte over.
+   - Mutations on the changed lines (`tmp/t17/review.txt`), at `05eef9e`: 5 of 5 killed. V1, V2, V3 and V6
+     on the new text fail the same cases as in the table; the new one, **V8** ("a byte for a type parameter
+     that is a value type", none taken), fails
+     `...OnAConstraintType(nullable argument after a type parameter that is a value type)`. The table's
+     total is now 50 mutations, 48 killed, the same 2 survivors.
+   - After the fix: `git diff 0986a28 --numstat -- tests` is `59 0`, `116 15`, `61 0`, still no removed line
+     in the two test files and no golden file in the diff; `IAnnotatedConstraints` has twelve methods and
+     the test twelve cases; `dotnet test tests/Economicon.Core.Tests`: `Passed: 74, Total: 74`; fast gate
+     `GREEN in 4.2s`; `check.ps1 -Full` at `05eef9e`: `[ok] tests (all) 27.5s`, `GREEN in 30.2s`.
+   - questions.md A15 no longer calls the rule Roslyn's alone.
+   What the reviewer checked and found sound, with shapes and three mutations of its own: the pairing of a
+   row with the reflected type (nested generic types, an open generic base, `where U : T?`, jagged arrays,
+   pointer arrays, interfaces that come through another interface), the context for constraints and none
+   for base types and interfaces, the hand-read attribute value, and that the `TypeName` refactor changed no
+   output.
