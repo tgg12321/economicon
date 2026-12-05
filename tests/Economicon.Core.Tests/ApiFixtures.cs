@@ -362,6 +362,62 @@ public static class ApiFixtures
         public string? this[string shelf, string row] { get; }
     }
 
+    /// <summary>
+    /// Members whose type is a function pointer. Each field differs from Step, or from the field above it, in
+    /// one part: the return type, a parameter's type, how a parameter or the return value is passed, how the
+    /// pointer is called, a `?`. The last two fields have the pointer inside an array and behind a pointer.
+    /// </summary>
+    public abstract unsafe class Hooks
+    {
+        public static readonly delegate*<int, int> Step;
+
+        public static readonly delegate*<int, long> Widen;
+
+        public static readonly delegate*<long, int> Narrow;
+
+        public static readonly delegate*<int, int, int> Add;
+
+        public static readonly delegate*<int> Count;
+
+        public static readonly delegate*<ref int, int> Advance;
+
+        public static readonly delegate*<in int, int> Peek;
+
+        public static readonly delegate*<out int, int> Reset;
+
+        public static readonly delegate*<ref readonly int, int> Read;
+
+        public static readonly delegate*<int, ref int> Locate;
+
+        public static readonly delegate*<int, ref readonly int> Inspect;
+
+        public static readonly delegate* unmanaged<int, int> Native;
+
+        public static readonly delegate* unmanaged[Cdecl]<int, int> NativeCdecl;
+
+        public static readonly delegate* unmanaged[Stdcall]<int, int> NativeStdcall;
+
+        public static readonly delegate* unmanaged[Cdecl, SuppressGCTransition]<int, int> NativeInline;
+
+        public static readonly delegate*<string, string> Copy;
+
+        public static readonly delegate*<string?, string> Format;
+
+        public static readonly delegate*<string, string?> Find;
+
+        public static readonly delegate*<delegate*<string?, string>, delegate*<string, string?>>[]? Chain;
+
+        public static readonly delegate*<string?, string>* Cursor;
+
+        public abstract event EventHandler<EntryEventArgs<delegate* unmanaged[Cdecl]<int, int>[]>>? Hooked;
+
+        public abstract delegate*<string?, string> Formatter { get; }
+
+        public abstract delegate*<string, string?> Swap(delegate*<string?, string> format);
+
+        public abstract delegate* unmanaged[Cdecl]<int, void> Hook(delegate* unmanaged[Cdecl]<int, void> native);
+    }
+
     public enum Side
     {
         Buy,

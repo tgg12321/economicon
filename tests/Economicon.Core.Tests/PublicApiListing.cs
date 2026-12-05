@@ -114,7 +114,8 @@ internal static class PublicApiListing
 
         var kind = field.IsLiteral ? "const " : (field.IsStatic ? "static " : "") + (field.IsInitOnly ? "readonly " : "");
         var value = field.IsLiteral ? " = " + Literal(field.GetRawConstantValue()) : "";
-        var type = TypeName(field.FieldType, field.CustomAttributes, field);
+        // The runtime has no modified type for a constant.
+        var type = TypeName(field.IsLiteral ? field.FieldType : field.GetModifiedFieldType(), field.CustomAttributes, field);
         return $"{access} {kind}{type} {field.Name}{value}{Attributes(field.CustomAttributes)}";
     }
 
@@ -143,7 +144,7 @@ internal static class PublicApiListing
             return null;
         }
 
-        var type = TypeName(property.PropertyType, property.CustomAttributes, property);
+        var type = TypeName(property.GetModifiedPropertyType(), property.CustomAttributes, property);
 
         // An indexer's parameters are read from an accessor: what the compiler wrote once for all of them is there.
         var parameters = (property.GetMethod ?? property.SetMethod)!.GetParameters()[..property.GetIndexParameters().Length];
@@ -171,7 +172,7 @@ internal static class PublicApiListing
             return null;
         }
 
-        var type = TypeName(raised.EventHandlerType!, raised.CustomAttributes, raised);
+        var type = TypeName(add.GetParameters()[0].GetModifiedParameterType(), raised.CustomAttributes, raised);
         return $"{access} {Dispatch(add)}event {type} {raised.Name}{Attributes(raised.CustomAttributes)}";
     }
 
@@ -185,7 +186,7 @@ internal static class PublicApiListing
     private static string PassedType(ParameterInfo parameter)
     {
         var passing = !parameter.ParameterType.IsByRef ? "" : parameter.IsOut ? "out " : parameter.IsIn ? "in " : "ref ";
-        return passing + TypeName(parameter.ParameterType, parameter.CustomAttributes, parameter.Member);
+        return passing + TypeName(parameter.GetModifiedParameterType(), parameter.CustomAttributes, parameter.Member);
     }
 
     private static string Dispatch(MethodInfo method)
@@ -382,7 +383,8 @@ internal static class PublicApiListing
     // compiler wrote on it or, where it wrote none, the one value of the context around it. The runtime's
     // NullabilityInfoContext is not used. It loses its place among the bytes after a pointer or a type
     // parameter that is a value type, and it says whether a value can be null, which an attribute or a type
-    // argument changes, where the listing needs what the source says.
+    // argument changes, where the listing needs what the source says. The type is the member's modified type:
+    // no other holds all of a function pointer.
     private static string TypeName(Type type, IEnumerable<CustomAttributeData> attributes, MemberInfo declaration)
     {
         var declared = FirstArgument(attributes, NullableAttribute) switch
@@ -411,6 +413,11 @@ internal static class PublicApiListing
         var isPlainValueType = type.IsValueType && !type.IsGenericType && !type.IsGenericParameter;
         var hasNoByte = isPlainValueType || Nullable.GetUnderlyingType(type) is not null;
         var annotation = !hasNoByte && nullabilities.MoveNext() && nullabilities.Current == MayBeNull ? "?" : "";
+        if (type.IsFunctionPointer)
+        {
+            return FunctionPointer(type, nullabilities);
+        }
+
         if (type.IsArray)
         {
             return $"{Part(type.GetElementType()!)}[{new string(',', type.GetArrayRank() - 1)}]{annotation}";
@@ -431,6 +438,34 @@ internal static class PublicApiListing
         // The element of an array or a pointer, or a type argument: its bytes follow.
         string Part(Type part) => TypeName(part, nullabilities);
     }
+
+    // A function pointer as C# writes it: how it is called, its parameters, its return type last. Its bytes
+    // are in another order: after its own, the return type's come before the parameters' (Roslyn,
+    // FunctionPointerMethodSymbol.AddNullableTransforms). It has no parameters to hold `in` and `out`, so
+    // they are modifiers of the type, which only a member's modified type has; a type from anywhere else
+    // says no more of how it is called than managed or unmanaged.
+    private static string FunctionPointer(Type pointer, IEnumerator<byte> nullabilities)
+    {
+        var conventions = pointer.GetFunctionPointerCallingConventions();
+        var returnType = pointer.GetFunctionPointerReturnType();
+
+        // Some calling conventions are optional modifiers of the return type, and are written once.
+        var returned = Passed(returnType, returnType.GetOptionalCustomModifiers().Except(conventions));
+        var parameters = pointer.GetFunctionPointerParameterTypes().Select(parameter => Passed(parameter, parameter.GetOptionalCustomModifiers()));
+        var called = !pointer.IsUnmanagedFunctionPointer ? ""
+            : conventions.Length == 0 ? " unmanaged"
+            : $" unmanaged[{string.Join(", ", conventions.Select(convention => convention.FullName))}]";
+        return $"delegate*{called}<{string.Join(", ", [.. parameters, returned])}>";
+
+        string Passed(Type passed, IEnumerable<Type> optionalModifiers) =>
+            (passed.IsByRef ? "ref " : "")
+            + TypeName(passed, nullabilities)
+            + Modifiers("modreq", passed.GetRequiredCustomModifiers())
+            + Modifiers("modopt", optionalModifiers);
+    }
+
+    private static string Modifiers(string kind, IEnumerable<Type> modifiers) =>
+        string.Concat(modifiers.Select(modifier => $" {kind}({modifier.FullName})"));
 
     private static string Literal(object? value) => value switch
     {

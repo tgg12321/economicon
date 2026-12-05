@@ -14,6 +14,8 @@ public class PublicApiListingTests
     private const string Markings = "Economicon.Core.Tests.ApiFixtures+Markings+";
     private const string NamesOf = " [System.Runtime.CompilerServices.TupleElementNamesAttribute";
     private const string Pair = "System.Collections.Generic.KeyValuePair`2";
+    private const string Interop = "System.Runtime.InteropServices.";
+    private const string Compiler = "System.Runtime.CompilerServices.";
     private const string MaybeNullWhenNotFound = " [System.Diagnostics.CodeAnalysis.MaybeNullWhenAttribute((Boolean)False)]";
 
     private static readonly string[] OriginalMembers = [.. PublicApiListing.MembersOf(typeof(AccountFixtures.Original.Account))];
@@ -286,6 +288,61 @@ public class PublicApiListingTests
     public void MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters(Type type, string expectedLine)
     {
         var members = PublicApiListing.MembersOf(type);
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // Each case is one part of a function pointer type; the first is the one the others differ from. A function
+    // pointer has no parameters to hold `in` and `out`, so they are modifiers of the type, and so is every way
+    // of calling it but the four oldest.
+    [TestCase("public static readonly delegate*<System.Int32, System.Int32> Step", TestName = "{m}(parameter and return type)")]
+    [TestCase("public static readonly delegate*<System.Int32, System.Int64> Widen", TestName = "{m}(another return type)")]
+    [TestCase("public static readonly delegate*<System.Int64, System.Int32> Narrow", TestName = "{m}(another parameter type)")]
+    [TestCase("public static readonly delegate*<System.Int32, System.Int32, System.Int32> Add", TestName = "{m}(two parameters)")]
+    [TestCase("public static readonly delegate*<System.Int32> Count", TestName = "{m}(no parameter)")]
+    [TestCase("public static readonly delegate*<ref System.Int32, System.Int32> Advance", TestName = "{m}(parameter passed by reference)")]
+    [TestCase("public static readonly delegate*<ref System.Int32 modreq(" + Interop + "InAttribute), System.Int32> Peek", TestName = "{m}(in)")]
+    [TestCase("public static readonly delegate*<ref System.Int32 modreq(" + Interop + "OutAttribute), System.Int32> Reset", TestName = "{m}(out)")]
+    [TestCase(
+        "public static readonly delegate*<ref System.Int32 modopt(" + Compiler + "RequiresLocationAttribute), System.Int32> Read",
+        TestName = "{m}(ref readonly parameter)")]
+    [TestCase("public static readonly delegate*<System.Int32, ref System.Int32> Locate", TestName = "{m}(returned by reference)")]
+    [TestCase(
+        "public static readonly delegate*<System.Int32, ref System.Int32 modreq(" + Interop + "InAttribute)> Inspect",
+        TestName = "{m}(returned by readonly reference)")]
+    [TestCase("public static readonly delegate* unmanaged<System.Int32, System.Int32> Native", TestName = "{m}(unmanaged)")]
+    [TestCase(
+        "public static readonly delegate* unmanaged[" + Compiler + "CallConvCdecl]<System.Int32, System.Int32> NativeCdecl",
+        TestName = "{m}(calling convention)")]
+    [TestCase(
+        "public static readonly delegate* unmanaged[" + Compiler + "CallConvStdcall]<System.Int32, System.Int32> NativeStdcall",
+        TestName = "{m}(another calling convention)")]
+    [TestCase(
+        "public static readonly delegate* unmanaged[" + Compiler + "CallConvSuppressGCTransition, " + Compiler + "CallConvCdecl]"
+            + "<System.Int32, System.Int32> NativeInline",
+        TestName = "{m}(two calling conventions, which are modifiers of the return type)")]
+    [TestCase("public static readonly delegate*<System.String, System.String> Copy", TestName = "{m}(reference types)")]
+    [TestCase("public static readonly delegate*<System.String?, System.String> Format", TestName = "{m}(nullable parameter)")]
+    [TestCase("public static readonly delegate*<System.String, System.String?> Find", TestName = "{m}(nullable return type)")]
+    [TestCase(
+        "public static readonly delegate*<delegate*<System.String?, System.String>, delegate*<System.String, System.String?>>[]? Chain",
+        TestName = "{m}(function pointers in a function pointer in a nullable array)")]
+    [TestCase("public static readonly delegate*<System.String?, System.String>* Cursor", TestName = "{m}(pointer to a function pointer)")]
+    [TestCase("delegate*<System.String?, System.String> Formatter { public abstract get; }", TestName = "{m}(property)")]
+    [TestCase(
+        "public abstract delegate*<System.String, System.String?> Swap(delegate*<System.String?, System.String> format)",
+        TestName = "{m}(return value and parameter)")]
+    [TestCase(
+        "public abstract delegate* unmanaged[" + Compiler + "CallConvCdecl]<System.Int32, System.Void> Hook("
+            + "delegate* unmanaged[" + Compiler + "CallConvCdecl]<System.Int32, System.Void> native)",
+        TestName = "{m}(calling convention on a return value and a parameter)")]
+    [TestCase(
+        "public abstract event System.EventHandler`1<Economicon.Core.Tests.ApiFixtures+EntryEventArgs`1<"
+            + "delegate* unmanaged[" + Compiler + "CallConvCdecl]<System.Int32, System.Int32>[]>>? Hooked",
+        TestName = "{m}(calling convention inside an event's type)")]
+    public void MembersOf_AType_ShowsEachPartOfAFunctionPointer(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Hooks));
 
         Assert.That(members, Has.Member(expectedLine));
     }
