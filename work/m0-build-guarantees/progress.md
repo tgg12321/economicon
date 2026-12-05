@@ -1359,7 +1359,9 @@ or `plan.json` change in the range. One optional finding:
 
 **Where the time was.** With a stopwatch and the gate's own summary lines printed from `PublicApiGateTests`
 (temporary, never committed), on the owner's PC before the change: each of the six gate runs on the copy took
-7.6 to 8.8 s, of which `build` was 5.5 to 6.0 s, `tests (fast)` 1.6 to 2.3 s and `guard scan` 0.2 s. The copy's
+7.6 to 8.8 s, of which `build` was 5.5 to 6.0 s, `tests (fast)` 1.6 to 2.3 s and `guard scan` 0.2 s. (Read from
+the console of one run of the three cases alone, 47.9 s in all; that output was not kept. The same lines from
+the Linux container were: `tmp/t12/linux-4cpu.log`, the `T12 red` and `T12 green` lines.) The copy's
 build recompiled five projects, each with a compiler and its analyzers started cold. The six runs are one
 after another in one fixture and every other fixture finishes beside them, so they are the whole wall time.
 
@@ -1379,17 +1381,23 @@ after another in one fixture and every other fixture finishes beside them, so th
    600000 milliseconds").
 3. *A compiler server of the tests' own*, through the `SharedCompilationId` property (the SDK's
    `Microsoft.CSharp.Core.targets` passes it to `Csc`). Tried as the way to get a cold server without shutting
-   down the PC's: it works, and each test run then leaves one more server of about 400 MB behind for ten
-   minutes, starts cold on every runner, and shares nothing with the build `check.ps1` has just done.
+   down the PC's: it works, and each test run then leaves one more server behind for ten minutes (`tasklist`
+   showed the shared one at 383 to 409 MB after a test run), starts cold on every runner, and shares nothing
+   with the build `check.ps1` has just done.
 4. *Everything shared*, as the owner runs the gate. T7 measured it: from cold servers the first gate run
    waited out its five-minute timeout on Windows.
 
 **Measured:**
 - Windows, this PC, a cold server (option 3's private name, so no running server could answer): the first gate
   run 7.7 s (`build` 4.7 s), the second 4.2 s (`build` 2.0 s), the other four 3.8 to 3.9 s (`build` 1.6 to
-  1.7 s, `tests (fast)` 1.6 s, `guard scan` 0.2 s). No wait, three cases passed in 28.4 s against 47.9 s.
-- Windows, this PC, the committed code after the shared server had gone idle and exited (`tasklist` showed no
-  `VBCSCompiler.exe`): see *Evidence*.
+  1.7 s, `tests (fast)` 1.6 s, `guard scan` 0.2 s). No run waited: the three cases alone took 28.4 s against
+  the 47.9 s of the run above. (Console output of one run, not kept.)
+- Windows, this PC, the committed code (`70c6b2d`), once the shared server had gone idle and exited (`tasklist`
+  showed no `VBCSCompiler.exe`): `dotnet test tests/Economicon.Quality.Tests -c Release --no-build`, 16 passed,
+  wall 28.0 s against 25.0 s with a server running. The first gate case took 11.42 s (9.05 s warm), the three
+  fixture builds that started with it 3.27 to 3.72 s (1.3 s warm), and one `VBCSCompiler.exe` was running
+  afterwards. TRX in `tmp/t12/cold-win2/`. (`tmp/t12/cold-win/` is the same check made by accident with the
+  test binary of lever 3 below, a copy per case: also 16 passed from no server, 15.7 s.)
 - Linux (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, `docker run --cpuset-cpus=0-3`, so `nproc` is 4), after
   `dotnet build-server shutdown` and with no `VBCSCompiler` in `ps`: all 16 tests of the project pass in 29 s
   (58 s before the change, same container). Afterwards one compiler server is running, as after any build, and
@@ -1415,8 +1423,11 @@ after another in one fixture and every other fixture finishes beside them, so th
 **Chosen:** 2, for every program `Command` starts, fixture builds included: one mechanism, and it is how the
 owner's own gate builds. What it gives up against option 1: a test run on a machine with no compiler server
 running leaves one behind, the same one the next `dotnet build` would start; and a build stopped at its
-timeout takes with it a server it started. `Run_OfABuildThatOutlivesItsTimeout_...` is untouched by this:
-its project compiles nothing.
+timeout takes with it a server it started. That last point was reasoning from how the server is started until
+the reviewer checked it: a server started by a build under a private name had the `dotnet build` process as
+its parent, which is what the tree kill on Windows follows; on Unix a child stays in its parent's process
+group, which is what the group kill reaches (not run). `Run_OfABuildThatOutlivesItsTimeout_...` is untouched
+by this: its project compiles nothing.
 
 ### Decision: the task's two levers, and a copy per gate case (T12, 2026-12-05)
 None of the three is taken. Each was measured against the code with the compiler server already shared.
@@ -1425,7 +1436,8 @@ None of the three is taken. Each was measured against the code with the compiler
    else. Measured in the Linux container at 2 CPUs, three rounds of `check.ps1 -Full` each: `tests (all)`
    41.7, 33.7, 33.2 s with 10 s and 35.3, 33.2, 33.4 s with 5 s (the first figure of each state is its first
    run after the build). So the saving is nothing that shows, and it would be paid for in headroom I cannot
-   measure where it matters: the fixture reaches its script 0.5 s after the build starts on this PC and 0.9 to
+   measure where it matters: the fixture reaches its script 0.5 s after the build starts on this PC (three
+   runs of the test alone, printed by a temporary line, output not kept) and 0.9 to
    1.1 s in the 2-CPU container under the whole slow tier, but a hosted Windows or macOS runner prints no
    such figure and runs everything several times slower.
 2. *`RepoCopyTests` sharing one copy.* Its four tests take 0.54 to 0.66 s each on this PC (0.12 to 0.24 s in
@@ -1461,7 +1473,8 @@ runs (`tmp/t12/linux2.sh`, `linux3.sh`, logs beside them).
 **Evidence**
 - No red step: the change adds no behaviour, so there is no new test. What can fail is the claim that a build
   which has to start the compiler server does not wait on it, and the existing 16 tests are that check when
-  no server is running (the two cold runs under the first decision).
+  no server is running (under the first decision: `tmp/t12/cold-win2/` on Windows, the container run on
+  Linux).
 - Acceptance 1, per test, owner's PC (Windows 11, 32 logical processors), Release, from the TRX of
   `dotnet test Economicon.slnx -c Release --no-build --logger trx`, two runs each. "Before" is `d79b721`,
   whose build-running tests are those of `626eb5c` (the diff between the two under `tests/` is T11's three
