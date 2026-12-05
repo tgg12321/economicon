@@ -333,6 +333,10 @@ public class PublicApiListingTests
         typeof(ApiFixtures.IDepot<>.IBay.IBin),
         "public interface Economicon.Core.Tests.ApiFixtures+IDepot`1+IBay+IBin<TItem (ReferenceTypeConstraint) : class?, System.IDisposable?>")]
     [TestCase(
+        typeof(ApiFixtures.IDepot<>.IBay.ICrate<>),
+        "public interface Economicon.Core.Tests.ApiFixtures+IDepot`1+IBay+ICrate`1<TItem (ReferenceTypeConstraint) : class?, System.IDisposable?,"
+            + " TLabel : notnull>")]
+    [TestCase(
         typeof(ApiFixtures.IYard<>.ILot),
         "public interface Economicon.Core.Tests.ApiFixtures+IYard`1+ILot<TItem (ReferenceTypeConstraint) : System.IDisposable>")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)

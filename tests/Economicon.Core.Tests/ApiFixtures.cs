@@ -145,6 +145,9 @@ public static class ApiFixtures
             public void Stow<TCrate>()
                 where TCrate : notnull;
 
+            public interface ICrate<TLabel>
+                where TLabel : notnull;
+
             public interface IBin
             {
                 public string? Label { get; }
