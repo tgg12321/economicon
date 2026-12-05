@@ -430,6 +430,6 @@ as it did before (task T21). And the listing no longer says whether a value can 
 source says.
 **To change it later:** `PublicApiListing.TypeName(Type, IEnumerable<CustomAttributeData>, MemberInfo)` and
 its four callers; in `PublicApiListingTests`, the first, third and fifth case of
-`MembersOf_AType_ShowsEachNullableAnnotationAsDeclared` and the cases of
+`MembersOf_AType_ShowsEachNullableAnnotationAsDeclared` and the first two cases of
 `MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters` would read as the runtime reports
 them again. The golden file changes only once `Economicon.Core` has a member of one of those shapes.

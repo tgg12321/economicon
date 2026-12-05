@@ -3046,7 +3046,7 @@ against the table.
 
 ## 2026-12-05: T19 — a member's nullable annotations are listed as declared, a nullable generic struct's included
 
-**What changed** (started at `fa2beb4`; code in `b2a9350`, tests added in `33b3f9c`; test project only)
+**What changed** (started at `fa2beb4`; code in `b2a9350`, tests added in `33b3f9c` and `0193b55`; test project only)
 - `tests/Economicon.Core.Tests/PublicApiListing.cs` (49 lines added, 36 removed):
   - The type of a field, a property, an event, a parameter and a return value is no longer read through the
     runtime's `NullabilityInfoContext`. `TypeName(Type, attributes, declaration)` takes the bytes of the
@@ -3062,18 +3062,19 @@ against the table.
     value): the compiler writes what they share once on the accessor, which the property's own
     `GetIndexParameters()` cannot be asked for.
   - The byte walk takes by-reference off a type first; it has no byte of its own.
-- `tests/Economicon.Core.Tests/ApiFixtures.cs` (78 lines added): `Quotes` (a field, a property, a return value
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (91 lines added): `Quotes` (a field, a property, a return value
   and a parameter of type `KeyValuePair<string, string?>?`, each beside one of type
   `KeyValuePair<string, string>?`; `int?`; `KeyValuePair<int, int>?`; an `out` parameter), `ICatalogue` (six
   members the runtime reports otherwise than declared), `IShelves` and `ILabels` (an indexer whose
-  annotations are on its accessor, with a getter and with a setter only), `ILedger.Posted` and
+  annotations are on its accessor, with a getter and with a setter only), `ITags` (an indexer whose own
+  type is left to the type's context while its accessor has another), `ILedger.Posted` and
   `EntryEventArgs<TEntry>` (an event with an attribute of its own).
-- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (62 lines added):
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (64 lines added):
   `MembersOf_AType_ShowsEachNullableAnnotationInsideANullableGenericStruct` (nine cases),
   `MembersOf_AType_ShowsEachNullableAnnotationAsDeclared` (six),
-  `MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters` (two), one case on
+  `MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters` (three), one case on
   `MembersOf_AType_ShowsEachPartOfATypeName`.
-- **Existing cases:** none changed. `git diff fa2beb4 --numstat -- tests` is `78 0`, `49 36`, `62 0`; no line
+- **Existing cases:** none changed. `git diff fa2beb4 --numstat -- tests` is `91 0`, `49 36`, `64 0`; no line
   is removed from the fixtures or the tests. The golden file is unchanged
   (`git diff fa2beb4 --stat -- '*.verified.txt'` prints nothing), so there is no question for the owner.
 
@@ -3164,8 +3165,9 @@ before). No existing expected string and no golden line had one. Recorded as que
 
 **The mutations.** Every changed part of `PublicApiListing`, and each row of T15's to T18's lists whose text
 this task changed, applied alone with T15's script (`tmp/t15/sweep.ps1 -Mutations tmp/t19/mutations.txt`,
-then `rewritten.txt` and `rewritten2.txt`), at `b2a9350` and, for the rewrites, `33b3f9c`: **37 mutations,
-36 killed, 1 survived**. The last column is one test that fails; the full lists are in `tmp/t19/*.json`.
+then `rewritten.txt` and `rewritten2.txt`, and `review.txt` and `review2.txt` after the review), at `b2a9350`,
+for the rewrites `33b3f9c` and for the last two `0193b55`: **39 mutations, 37 killed, 2 survived**. The last
+column is one test that fails; the full lists are in `tmp/t19/*.json`.
 Short names: `...InAStruct` is `MembersOf_AType_ShowsEachNullableAnnotationInsideANullableGenericStruct`,
 `...AsDeclared` is `MembersOf_AType_ShowsEachNullableAnnotationAsDeclared`, `...OfItsParameters` is
 `MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters`, `...OfASignature`,
@@ -3177,8 +3179,10 @@ Short names: `...InAStruct` is `MembersOf_AType_ShowsEachNullableAnnotationInsid
 | Fld-8 | Field: the context of the type that declares it | the type's around it taken | `...OfASignature(nullable constant with no value)` (alone) |
 | Prp-4c | Property: the property's own attribute (T15's Prp-4) | not read | `...InAStruct(property, nullable argument)` |
 | Prp-9 | Property: the context of the type that declares it | the type's around it taken | `...OfATypeName(nullable property)` (alone) |
+| Prp-10 | Property: the context of the type that declares it (the reviewer's) | the accessor's taken | `...OfItsParameters(not nullable, in a nullable indexer)` (alone) |
 | Evt-4c | Event: the event's own attribute (T15's Evt-4) | not read | `...OfATypeName(event with a nullable type argument)` (alone) |
 | Evt-7 | Event: the context of the type that declares it | the type's around it taken | `...OfASignature(event)` |
+| Evt-8 | Event: the context of the type that declares it | the accessor's taken | **none** (survives: the two cannot differ) |
 | Pas-5c | PassedType: the parameter's own attribute (T15's Pas-5) | not read | `...AsDeclared(nullable argument after an array of pointers)` |
 | Pas-6 | PassedType: the context of the method that declares the parameter | the type's taken | `...AsDeclared(nullable type parameter)` |
 | Idx-1 | Property: an indexer's parameters from an accessor | the property's own taken | `...OfItsParameters(getter)` |
@@ -3215,6 +3219,12 @@ Short names: `...InAStruct` is `MembersOf_AType_ShowsEachNullableAnnotationInsid
   with the same annotations, so which of the two is asked cannot show in a listing; the choice is there
   only because a property may lack either. Not a comparer swap, so not under A13: it is a part no public
   API shape can reach, listed here as T15's acceptance asks.
+- **Evt-8 survives for the same kind of reason.** It is Prp-10 for an event, tried because Prp-10 had
+  survived. An event's accessor has one annotated type, its value, which is the event's own type. Where
+  the event has no attribute, its annotation is the type's context, the accessor's value has the same and
+  the compiler writes no other context on the accessor; where the event's annotation differs, it is an
+  attribute on the event and no context is asked. A property is not like that: its accessor also has the
+  index parameters, which is what `ITags` uses.
 - **Ten rows were rewritten after the first run** (`tmp/t19/first.json`: 26 killed, 4 survived, 7 that
   did not build). Idx-4, W2c, W3c (twice) and Mem-6 failed the build on an analyzer (an expression that is
   always false, a return type that could be narrower, an unused parameter); H1c, H2c and C1c on an
@@ -3257,12 +3267,14 @@ Short names: `...InAStruct` is `MembersOf_AType_ShowsEachNullableAnnotationInsid
 - Acceptance 1: the decision record, with both tables. Acceptance 2: the first six cases of `...InAStruct`
   (a field, a property, a return value and a parameter, each pair differing in the one `?`), and its last
   two (`int?`, `KeyValuePair<int, int>?`), which pass before and after; all fast tier. Acceptance 3: the
-  empty golden diff, the numstat with no removed test line, the table, and Idx-3 as the one survivor.
-- `dotnet test tests/Economicon.Core.Tests`: `Passed: 111, Total: 111` (93 before), 60 ms.
+  empty golden diff, the numstat with no removed test line, the table, and Idx-3 and Evt-8 as the two
+  survivors, neither reachable by a public API shape.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 112, Total: 112` (93 before), 59 ms.
 - Fast gate at `33b3f9c`, three runs: `[ok] build 1.2s`, `[ok] tests (fast) 1.5s`, `[ok] guard scan 1.2s`,
   `GREEN in 4.0s`; `GREEN in 3.7s`; `GREEN in 3.7s` (`GREEN in 3.9s` before the task).
 - `pwsh -NoProfile -File scripts/check.ps1 -Full` at `33b3f9c`: `[ok] build 1.3s`, `[ok] tests (all) 26.9s`,
-  `[ok] guard scan 1.2s`, `GREEN in 29.4s`.
+  `[ok] guard scan 1.2s`, `GREEN in 29.4s`; at `0193b55`: `[ok] build 1.4s`, `[ok] tests (all) 30.5s`,
+  `[ok] guard scan 1.5s`, `GREEN in 33.3s`.
 - **Looked at:** the probe run again on the fixed listing (`%TEMP%\econ-t19-probe\after.txt` beside
   `before.txt`): about sixty members of nine types of its own, each read against its declaration. Every
   row of the two tables now lists as column (B), and the rest as declared: the struct in an array, in a
@@ -3292,3 +3304,21 @@ Short names: `...InAStruct` is `MembersOf_AType_ShowsEachNullableAnnotationInsid
   are this task's. All git-ignored, on this PC only, as is `%TEMP%\econ-t19-probe`.
 - Workflow shakedown: nothing misbehaved. A background sweep cannot be left running at the end of a turn
   (the Stop hook would see a mutated file), so the long one was waited for with `Wait-Process`.
+
+**Review, round 1:** `reviewer` on `fa2beb4..5b7b7eb`: CHANGES REQUIRED, one required finding and a nit, its
+own `check.ps1 -Full` `GREEN in 31.2s`. It built the test assembly with the old and the new listing and ran
+about twenty shapes of its own through both (a record and a record struct with their generated members, a
+delegate's methods, an explicit implementation, a setter-only property, `required` and `init`, pointer
+shapes, indexers with default values and an attribute on an index parameter): every line of the new
+listing as declared, the old one different in eight places, each of them the old one wrong or A18's
+change. It put the listing back to `fa2beb4` under the tests (`Failed: 11`, as recorded) and checked the
+table against `tmp/t19/*.json`.
+1. *Required, fixed (`0193b55`).* A mutation of a changed part survived that is neither a comparer swap
+   nor unreachable: the context for a property's own type taken from its accessor (Prp-10 above). In
+   `IShelves` and `ILabels` the compiler wrote the indexer's own annotation on the property, so nothing
+   asked the context. `ITags` is the reviewer's shape as an interface: an indexer `string? this[string
+   shelf, string row]` beside two `string?` properties, where the type has context 2, the indexer no
+   attribute and `get_Item` its own context (checked with the probe: `ITags: NullableContextAttribute(2)`,
+   `Property Item:` nothing). The case passed when added; Prp-10 is where it fails, alone. Its like for an
+   event (Evt-8) was tried too and cannot be observed.
+2. *Nit, taken (`0193b55`).* Two blank lines inside `Quotes`; one now.
