@@ -134,3 +134,26 @@ place and needs none of this: the lister and its 22 fast tests (`PublicApiListin
 I did not use `Verify_SponsorshipLicenseIgnored`: it builds, but its own message says the build is then in
 breach of the package licence.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation of that day, not by the owner himself (he asked that work not halt on a question; he can reverse it). `quality/Packages.props` on `main` now pins `Verify.NUnit` 32.0.1 (commit `06add30`, merged into this branch). Evidence, from a scratch project outside the repo with NUnit 5.0.0, NUnit3TestAdapter 6.4.0 and Microsoft.NET.Test.Sdk 18.12.0 on net10.0: 33.8.0 fails the build with SC021; 32.0.1 builds, a `Verifier.Verify` test fails with no `.verified.txt`, and passes once the received file is accepted; both 32.0.1 nuspecs declare `MIT` and its build files contain no sponsor check. Option 2 was not taken because it is a statement about revenue only the owner can make. Use Verify as goal.md says; do not edit `quality/Packages.props` on this branch.
+
+## A9 (T6, 2026-12-05): assumed
+**Question:** Referencing `Verify.NUnit` 32.0.1 changes three build settings of the test project that
+references it, through the package's own build files. Accept them, or undo them in the project file?
+**Options:** What the package does, read from `~/.nuget/packages/verify/32.0.1/build/Verify.props` and
+`verify.nunit/32.0.1/build/Verify.NUnit.props` and measured with `dotnet msbuild -getProperty` on
+`tests/Economicon.Core.Tests` (against `tests/Economicon.Cli.Tests`, which has no Verify): (1) `Deterministic`
+is `false` (`true` elsewhere) and `DeterministicSourcePaths` is `false`; (2) `NoWarn` gains `CA2255` (module
+initializer in a library); (3) `NUnit.Framework`, `NUnit`, `VerifyNUnit`, `VerifyTests` and static
+`VerifyNUnit.Verifier` become global usings, which made the `using NUnit.Framework;` in every test file an
+IDE0005 build error. (a) Accept 1 and 2, undo only the one using that breaks the build. (b) Also set
+`Deterministic` back to `true` in the project file: one line, but the package's files do not say why it is switched off,
+and nothing here needs a reproducible test binary. (c) Also take `CA2255` back out of `NoWarn`:
+needs a line naming `NoWarn` in a project file, which the guard scan reserves for the owner.
+**Chosen:** (a). `Economicon.Core.Tests.csproj` has `<Using Remove="NUnit.Framework" />`, so test files keep
+naming their usings as the other two test projects do. Settings 1 and 2 reach only the test assembly of a
+project that references Verify; no source project and no sim assembly is touched, and the test project has no
+module initializer for CA2255 to miss. They come with the package the goal chose; flagged here because a
+package is loosening a rule and the guard scan cannot see it.
+**To change it later:** For 1, add `<Deterministic>true</Deterministic>` to each test project that references
+Verify and re-run its golden tests. For 2, the owner removes `CA2255` from `NoWarn` in such a project (or in
+`quality/Economicon.Tests.props`, after the package import). For 3, delete the `Using Remove` line and the
+`using NUnit.Framework;` lines in that project.
