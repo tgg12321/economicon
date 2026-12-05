@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>A one-file class library, written to a scratch folder for a test to build.</summary>
+internal static class FixtureProject
+{
+    /// <summary>Writes the project and returns its path. <paramref name="simTier"/> null means no tier.</summary>
+    public static string Write(ScratchFolder folder, string? simTier, string source)
+    {
+        folder.Write("Fixture.cs", source);
+        var tier = simTier is null ? "" : $"<EconomiconSimTier>{simTier}</EconomiconSimTier>";
+
+        // The tier stamp needs Economicon.Core. It is referenced as the built file beside these tests, so a
+        // fixture build never builds into src/.
+        var core = Path.Combine(AppContext.BaseDirectory, "Economicon.Core.dll");
+        return folder.Write("Fixture.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                {tier}
+              </PropertyGroup>
+              <ItemGroup>
+                <Reference Include="Economicon.Core" HintPath="{core}" />
+              </ItemGroup>
+            </Project>
+            """);
+    }
+}

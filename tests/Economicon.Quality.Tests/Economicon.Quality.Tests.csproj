@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Quality.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The projects these tests build reference the Economicon.Core.dll this puts in the output folder. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+</Project>
