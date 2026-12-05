@@ -112,7 +112,7 @@ internal static class PublicApiListing
 
         var kind = field.IsLiteral ? "const " : (field.IsStatic ? "static " : "") + (field.IsInitOnly ? "readonly " : "");
         var value = field.IsLiteral ? " = " + Literal(field.GetRawConstantValue()) : "";
-        var type = TypeName(field.FieldType, new NullabilityInfoContext().Create(field));
+        var type = TypeName(field.FieldType, field.CustomAttributes, field);
         return $"{access} {kind}{type} {field.Name}{value}{Attributes(field.CustomAttributes)}";
     }
 
@@ -141,10 +141,11 @@ internal static class PublicApiListing
             return null;
         }
 
-        var type = TypeName(property.PropertyType, new NullabilityInfoContext().Create(property));
-        var index = property.GetIndexParameters() is { Length: > 0 } parameters
-            ? "[" + string.Join(", ", parameters.Select(Parameter)) + "]"
-            : "";
+        var type = TypeName(property.PropertyType, property.CustomAttributes, property);
+
+        // An indexer's parameters are read from an accessor: what the compiler wrote once for all of them is there.
+        var parameters = (property.GetMethod ?? property.SetMethod)!.GetParameters()[..property.GetIndexParameters().Length];
+        var index = parameters.Length == 0 ? "" : "[" + string.Join(", ", parameters.Select(Parameter)) + "]";
         return $"{type} {property.Name}{index} {{{accessors} }}{Attributes(property.CustomAttributes)}";
     }
 
@@ -168,7 +169,7 @@ internal static class PublicApiListing
             return null;
         }
 
-        var type = TypeName(raised.EventHandlerType!, new NullabilityInfoContext().Create(raised));
+        var type = TypeName(raised.EventHandlerType!, raised.CustomAttributes, raised);
         return $"{access} {Dispatch(add)}event {type} {raised.Name}{Attributes(raised.CustomAttributes)}";
     }
 
@@ -182,7 +183,7 @@ internal static class PublicApiListing
     private static string PassedType(ParameterInfo parameter)
     {
         var passing = !parameter.ParameterType.IsByRef ? "" : parameter.IsOut ? "out " : parameter.IsIn ? "in " : "ref ";
-        return passing + TypeName(parameter.ParameterType, new NullabilityInfoContext().Create(parameter));
+        return passing + TypeName(parameter.ParameterType, parameter.CustomAttributes, parameter.Member);
     }
 
     private static string Dispatch(MethodInfo method)
@@ -221,7 +222,7 @@ internal static class PublicApiListing
     private static string GenericParameter(Type parameter)
     {
         var written = Written(parameter);
-        var context = Context(parameter);
+        var context = Context(DeclaredBy(parameter));
 
         // `struct` is in metadata as a System.ValueType constraint. No source names it, so the compiler never
         // annotates it and the context says nothing about it.
@@ -249,23 +250,28 @@ internal static class PublicApiListing
     // The compiler writes a type parameter's nullability on the parameter, or leaves it out where it equals
     // the one value it wrote on the nearest method or type around it. Which of the two depends on the other
     // members there, so the listing reads the value, never the attribute.
-    private static byte? Nullability(Type parameter) => FirstArgument(parameter, NullableAttribute) ?? Context(parameter);
+    private static byte? Nullability(Type parameter) =>
+        FirstArgument(parameter.CustomAttributes, NullableAttribute) as byte? ?? Context(DeclaredBy(parameter));
 
-    private static byte? Context(Type parameter)
+    private static MemberInfo DeclaredBy(Type parameter) => (MemberInfo?)parameter.DeclaringMethod ?? parameter.DeclaringType!;
+
+    // The one nullability the compiler wrote for every type a method or a type names with none of its own:
+    // on that declaration, or on the nearest type around it.
+    private static byte? Context(MemberInfo declaration)
     {
         byte? context = null;
-        for (var scope = (MemberInfo?)parameter.DeclaringMethod ?? parameter.DeclaringType; context is null && scope is not null; scope = scope.DeclaringType)
+        for (var scope = declaration; context is null && scope is not null; scope = scope.DeclaringType)
         {
-            context = FirstArgument(scope, NullableContextAttribute);
+            context = FirstArgument(scope.CustomAttributes, NullableContextAttribute) as byte?;
         }
 
         return context;
     }
 
-    private static byte? FirstArgument(MemberInfo member, string attributeName) =>
-        member.CustomAttributes
+    private static object? FirstArgument(IEnumerable<CustomAttributeData> attributes, string attributeName) =>
+        attributes
             .FirstOrDefault(attribute => string.Equals(attribute.AttributeType.FullName, attributeName, StringComparison.Ordinal))
-            ?.ConstructorArguments[0].Value as byte?;
+            ?.ConstructorArguments[0].Value;
 
     // What the compiler wrote for the types a declaration names: the base type and the interfaces of a type,
     // or the constraints of a type parameter. Reflection shows the attributes of the first only; the metadata
@@ -370,43 +376,47 @@ internal static class PublicApiListing
         return TypeName(type, nullabilities) + annotations.TupleElementNames;
     }
 
+    // The type of a member, a parameter or a return value, as it is declared: with the nullabilities the
+    // compiler wrote on it or, where it wrote none, the one value of the context around it. The runtime's
+    // NullabilityInfoContext is not used. It loses its place among the bytes after a pointer or a type
+    // parameter that is a value type, and it says whether a value can be null, which an attribute or a type
+    // argument changes, where the listing needs what the source says.
+    private static string TypeName(Type type, IEnumerable<CustomAttributeData> attributes, MemberInfo declaration)
+    {
+        var declared = FirstArgument(attributes, NullableAttribute) switch
+        {
+            byte throughout => Throughout(throughout),
+            IEnumerable<CustomAttributeTypedArgument> each => each.Select(one => (byte)one.Value!),
+            _ => Throughout(Context(declaration).GetValueOrDefault()),
+        };
+        using var nullabilities = declared.GetEnumerator();
+        return TypeName(type, nullabilities);
+    }
+
     // One nullability for every type in a name, however many there are.
     private static IEnumerable<byte> Throughout(byte nullability) => Enumerable.Repeat(nullability, int.MaxValue);
 
     // The compiler writes one byte for each type in the name, outermost first, but none for a value type with
     // no type arguments or for Nullable<T> itself (Roslyn, docs/features/nullable-metadata.md). A type
-    // parameter always has one, also where its constraint makes it a value type.
+    // parameter always has one, also where its constraint makes it a value type. Passing by reference adds none.
     private static string TypeName(Type type, IEnumerator<byte> nullabilities)
-    {
-        var isPlainValueType = type.IsValueType && !type.IsGenericType && !type.IsGenericParameter;
-        var hasNoByte = isPlainValueType || Nullable.GetUnderlyingType(type) is not null;
-        var annotation = !hasNoByte && nullabilities.MoveNext() && nullabilities.Current == MayBeNull ? "?" : "";
-        return TypeName(type, annotation, (part, _) => TypeName(part, nullabilities));
-    }
-
-    private static string TypeName(Type type, NullabilityInfo? nullability = null)
     {
         if (type.IsByRef)
         {
-            return TypeName(type.GetElementType()!, nullability);
+            return TypeName(type.GetElementType()!, nullabilities);
         }
 
-        var annotation = nullability?.ReadState == NullabilityState.Nullable && !type.IsValueType ? "?" : "";
-        return TypeName(type, annotation, (part, position) =>
-            TypeName(part, type.IsArray ? nullability?.ElementType : nullability?.GenericTypeArguments.ElementAtOrDefault(position)));
-    }
-
-    // A type's name from the names of its parts: the element of an array or a pointer, or the type arguments.
-    private static string TypeName(Type type, string annotation, Func<Type, int, string> partName)
-    {
+        var isPlainValueType = type.IsValueType && !type.IsGenericType && !type.IsGenericParameter;
+        var hasNoByte = isPlainValueType || Nullable.GetUnderlyingType(type) is not null;
+        var annotation = !hasNoByte && nullabilities.MoveNext() && nullabilities.Current == MayBeNull ? "?" : "";
         if (type.IsArray)
         {
-            return $"{partName(type.GetElementType()!, 0)}[{new string(',', type.GetArrayRank() - 1)}]{annotation}";
+            return $"{Part(type.GetElementType()!)}[{new string(',', type.GetArrayRank() - 1)}]{annotation}";
         }
 
         if (type.IsPointer)
         {
-            return partName(type.GetElementType()!, 0) + "*";
+            return Part(type.GetElementType()!) + "*";
         }
 
         if (!type.IsGenericType)
@@ -414,7 +424,10 @@ internal static class PublicApiListing
             return (type.IsGenericParameter ? type.Name : type.FullName) + annotation;
         }
 
-        return $"{type.GetGenericTypeDefinition().FullName}<{string.Join(", ", type.GetGenericArguments().Select(partName))}>{annotation}";
+        return $"{type.GetGenericTypeDefinition().FullName}<{string.Join(", ", type.GetGenericArguments().Select(Part))}>{annotation}";
+
+        // The element of an array or a pointer, or a type argument: its bytes follow.
+        string Part(Type part) => TypeName(part, nullabilities);
     }
 
     private static string Literal(object? value) => value switch

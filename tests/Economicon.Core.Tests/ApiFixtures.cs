@@ -249,6 +249,77 @@ public static class ApiFixtures
         }
     }
 
+    /// <summary>
+    /// Members of each kind whose type is a nullable generic struct, in pairs that differ only in a `?` on one
+    /// of the struct's type arguments, beside two nullable value types that have no such argument.
+    /// </summary>
+    public abstract class Quotes
+    {
+        public static readonly KeyValuePair<string, string?>? Bid;
+
+        public static readonly KeyValuePair<string, string>? Ask;
+
+        public static readonly int? Depth;
+
+        public static readonly KeyValuePair<int, int>? Spread;
+
+        public abstract KeyValuePair<string, string?>? Best { get; }
+
+        public abstract KeyValuePair<string, string>? Last { get; }
+
+        public abstract KeyValuePair<string, string?>? Match(KeyValuePair<string, string>? wanted);
+
+        public abstract KeyValuePair<string, string>? Fill(KeyValuePair<string, string?>? wanted);
+    }
+
+    /// <summary>
+    /// Members whose annotations the runtime's NullabilityInfoContext reports otherwise than they are declared:
+    /// a `?` after a type parameter that is a value type or after a pointer, a type under an attribute that
+    /// says when it is null, and a type parameter that may itself be a nullable type.
+    /// </summary>
+    public interface ICatalogue
+    {
+        public IReadOnlyDictionary<TKey, string?> Keyed<TKey>()
+            where TKey : struct;
+
+        public unsafe IReadOnlyDictionary<int*[], string?> Addressed();
+
+        public bool TryFind([MaybeNullWhen(false)] out string name);
+
+        public bool TryFindOptional([MaybeNullWhen(false)] out string? name);
+
+        public TItem First<TItem>(TItem fallback);
+
+        public TItem? FirstOrDefault<TItem>(TItem? fallback);
+    }
+
+    /// <summary>
+    /// An indexer with nothing but nullable types among members with none, so that the compiler writes the
+    /// indexer's annotations once on its accessor and not on its parameters.
+    /// </summary>
+    public interface IShelves
+    {
+        public string Aisle { get; }
+
+        public string Bay { get; }
+
+        public string Level { get; }
+
+        public string? this[string? shelf, string? row] { get; }
+    }
+
+    /// <summary>The same with a setter only, whose last parameter is the value and not part of the index.</summary>
+    public interface ILabels
+    {
+        public string Printer { get; }
+
+        public string Paper { get; }
+
+        public string Ink { get; }
+
+        public string? this[string? shelf, string? row] { set; }
+    }
+
     public enum Side
     {
         Buy,

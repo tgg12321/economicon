@@ -12,6 +12,8 @@ public class PublicApiListingTests
     private const string PricedPair = "Economicon.Core.Tests.ApiFixtures+IPriced`1<System.ValueTuple`2<System.Int32, System.Int32>>";
     private const string StockOfPairs = "Economicon.Core.Tests.ApiFixtures+Stockroom+Stock`1<System.ValueTuple`2<System.Int32, System.Int32>>";
     private const string NamesOf = " [System.Runtime.CompilerServices.TupleElementNamesAttribute";
+    private const string Pair = "System.Collections.Generic.KeyValuePair`2";
+    private const string MaybeNullWhenNotFound = " [System.Diagnostics.CodeAnalysis.MaybeNullWhenAttribute((Boolean)False)]";
 
     private static readonly string[] OriginalMembers = [.. PublicApiListing.MembersOf(typeof(AccountFixtures.Original.Account))];
 
@@ -223,6 +225,60 @@ public class PublicApiListingTests
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Pricelist.PairStock));
 
         Assert.That(members, Has.Member("System.ValueTuple`2<System.Int32, System.Int32> Unit { public get; }" + NamesOf + "(new String[2] { \"Low\", \"High\" })]"));
+    }
+
+    // Each pair differs only in a `?` on a type argument of the struct inside Nullable<T>, on a field, a
+    // property, a return value and a parameter. The last two have no such argument and no annotation.
+    [TestCase("public static readonly System.Nullable`1<" + Pair + "<System.String, System.String?>> Bid", TestName = "{m}(field, nullable argument)")]
+    [TestCase("public static readonly System.Nullable`1<" + Pair + "<System.String, System.String>> Ask", TestName = "{m}(field)")]
+    [TestCase("System.Nullable`1<" + Pair + "<System.String, System.String?>> Best { public abstract get; }", TestName = "{m}(property, nullable argument)")]
+    [TestCase("System.Nullable`1<" + Pair + "<System.String, System.String>> Last { public abstract get; }", TestName = "{m}(property)")]
+    [TestCase(
+        "public abstract System.Nullable`1<" + Pair + "<System.String, System.String?>> Match(System.Nullable`1<" + Pair + "<System.String, System.String>> wanted)",
+        TestName = "{m}(return value, nullable argument)")]
+    [TestCase(
+        "public abstract System.Nullable`1<" + Pair + "<System.String, System.String>> Fill(System.Nullable`1<" + Pair + "<System.String, System.String?>> wanted)",
+        TestName = "{m}(parameter, nullable argument)")]
+    [TestCase("public static readonly System.Nullable`1<System.Int32> Depth", TestName = "{m}(nullable value type with no type argument)")]
+    [TestCase("public static readonly System.Nullable`1<" + Pair + "<System.Int32, System.Int32>> Spread", TestName = "{m}(no reference type argument)")]
+    public void MembersOf_AType_ShowsEachNullableAnnotationInsideANullableGenericStruct(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Quotes));
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // Each case is a member as it is declared, where the runtime's NullabilityInfoContext says otherwise.
+    [TestCase(
+        "public abstract System.Collections.Generic.IReadOnlyDictionary`2<TKey, System.String?>"
+            + " Keyed<TKey (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType>()",
+        TestName = "{m}(nullable argument after a type parameter that is a value type)")]
+    [TestCase(
+        "public abstract System.Collections.Generic.IReadOnlyDictionary`2<System.Int32*[], System.String?> Addressed()",
+        TestName = "{m}(nullable argument after an array of pointers)")]
+    [TestCase(
+        "public abstract System.Boolean TryFind(out System.String name" + MaybeNullWhenNotFound + ")",
+        TestName = "{m}(not nullable, under an attribute that says when it is null)")]
+    [TestCase(
+        "public abstract System.Boolean TryFindOptional(out System.String? name" + MaybeNullWhenNotFound + ")",
+        TestName = "{m}(nullable, under an attribute that says when it is null)")]
+    [TestCase("public abstract TItem First<TItem>(TItem fallback)", TestName = "{m}(type parameter)")]
+    [TestCase("public abstract TItem? FirstOrDefault<TItem>(TItem? fallback)", TestName = "{m}(nullable type parameter)")]
+    public void MembersOf_AType_ShowsEachNullableAnnotationAsDeclared(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.ICatalogue));
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // The compiler wrote the annotations once, on the indexer's accessor.
+    [TestCase(typeof(ApiFixtures.IShelves), "System.String? Item[System.String? shelf, System.String? row] { public abstract get; }", TestName = "{m}(getter)")]
+    [TestCase(typeof(ApiFixtures.ILabels), "System.String? Item[System.String? shelf, System.String? row] { public abstract set; }", TestName = "{m}(setter only)")]
+    public void MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters(Type type, string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(type);
+
+        Assert.That(members, Has.Member(expectedLine));
     }
 
     // The method's type parameter and the copy of the outer type's are both at position 0.
