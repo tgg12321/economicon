@@ -63,13 +63,15 @@ class Guard:
             return None
         path = Path(os.path.expanduser(raw.strip("'\"")))
         path = (path if path.is_absolute() else self.cwd / path).resolve()
+        root = self.repo
+        if path.is_relative_to(self.repo.parent) and not path.is_relative_to(self.repo):
+            sibling = path.relative_to(self.repo.parent).parts[0]
+            if sibling.lower().startswith(self.sibling_prefix):
+                root = self.repo.parent / sibling
         try:
-            relative = path.relative_to(self.repo).as_posix()
+            relative = path.relative_to(root).as_posix()
         except ValueError:
             if any(path.is_relative_to(ok) for ok in self.allowed_outside):
-                return None
-            sibling = path.relative_to(self.repo.parent).parts[0].lower() if path.is_relative_to(self.repo.parent) else ""
-            if sibling.startswith(self.sibling_prefix):
                 return None
             return f"{path.as_posix()} is outside this repo"
         for pattern, why in self.rules:

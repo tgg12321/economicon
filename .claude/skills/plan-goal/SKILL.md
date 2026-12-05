@@ -8,9 +8,11 @@ argument-hint: <goal-folder-name>
 
 Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 
-1. Read goal.md, CLAUDE.md, the relevant parts of `docs/design/`, and the code the goal touches.
-2. Write down what "done" means for the owner as concrete, checkable outcomes. Every outcome must be provable
-   by a test or a CLI run.
+1. Read goal.md, CLAUDE.md, the relevant parts of `docs/design/`, and the code the goal touches. Only an
+   approved goal is planned (`Status: approved`); an epic is never planned directly, only its child goals.
+2. The outcomes are goal.md's *Done when* items, copied verbatim into `outcomes`. Every task's acceptance
+   criteria trace back to one of them, and together the tasks cover all of them. Follow *Decisions already
+   made* and *Approach*; what goal.md lists under *Owner decides* is never decided by an agent.
 3. Split the work into tasks that each take one focused session or less and leave the repo green and useful:
    vertical slices, not layers. Order them so each builds on finished ones.
 4. Write `work/$ARGUMENTS/plan.json`:
@@ -34,9 +36,11 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 
 5. Create `work/$ARGUMENTS/progress.md` (`# Progress` plus a dated "Planned N tasks" entry) and
    `work/$ARGUMENTS/questions.md` (`# Questions for the owner`).
-6. Anything in the goal that is ambiguous and that a sensible default can't settle: add it to questions.md
+6. Plan the risky parts first: anything under *Risks and unknowns* becomes an early task (a spike) that proves
+   or disproves it.
+7. If something in the goal is still ambiguous and a sensible default can't settle it, add it to questions.md
    (see the work-task skill for the format), make the default choice, note it in the task, and carry on.
-7. Commit: `docs: plan <goal>`.
+8. Commit: `docs: plan <goal>`.
 
 After planning, `plan.json` is a contract: implementing agents may only set `passes` and `blocked_by`, and may
 append new tasks at the end when work is discovered. They never edit or delete existing tasks' acceptance

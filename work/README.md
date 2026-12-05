@@ -4,11 +4,12 @@ Each folder here is one goal: a piece of work the owner hands to agents to compl
 
 ## Starting a goal (owner)
 
-1. Create `work/<goal-name>/goal.md` (lowercase-hyphenated name, e.g. `m0-foundations`). Write what you want and
-   why, what done looks like to you, and anything you already know you don't want. Plain language is fine;
-   agents plan from it but never edit it.
-2. Run `pwsh scripts/autopilot.ps1 <goal-name>`, or open Claude Code in the goal's worktree
-   (`pwsh scripts/worktree.ps1 new <goal-name>`) and say "work the goal <goal-name>".
+1. In Claude Code, run `/new-goal <rough idea>`. It interviews you one question at a time, sizes the goal
+   (tweak, feature or epic), proposes approaches, drafts `goal.md` from `docs/agents/goal-template.md` section
+   by section with you, checks that every "Done when" item is concrete, and writes it only with your approval.
+   Epics are split into child goals, each created the same way.
+2. Run `pwsh scripts/autopilot.ps1 <goal-name>` (only approved, non-epic goals run), or open Claude Code in the
+   goal's worktree (`pwsh scripts/worktree.ps1 new <goal-name>`) and say "work the goal <goal-name>".
 3. Check in whenever you like: `progress.md` says what happened, `questions.md` holds anything waiting on you.
    Answer a question by filling in its **Answer:** line and committing on the goal branch; agents pick it up on
    their next session.

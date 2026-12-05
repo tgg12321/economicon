@@ -1,0 +1,79 @@
+# Goal template
+
+Every goal agents work on is a `work/<goal-name>/goal.md` written from this template with the owner, using the
+`new-goal` skill. The size decides which sections are required. A goal is only worked once its status is
+**approved**, and only the owner can approve writing or changing it.
+
+| Size | Typical scope | Required sections |
+|------|---------------|-------------------|
+| **tweak** | One behavior, a fix, a tuning change; hours of agent work | Why, Done when, Scope |
+| **feature** | A coherent capability; one to a few days of agent work | All sections except Breakdown |
+| **epic** | A milestone or system; too big to verify as one unit | Why, Done when, Scope, Breakdown. Each child is its own feature or tweak goal |
+
+---
+
+```markdown
+# <Title: what will exist or be true when this is done>
+
+- **Status:** draft | approved
+- **Size:** tweak | feature | epic
+- **Created:** <YYYY-MM-DD> with the owner
+- **Parent:** <epic goal name, if this is a child goal>
+- **Repo:** economicon | tradegame-game
+
+## Why
+<The problem or opportunity in two to five sentences: what is missing or wrong today, who or what it serves,
+and why now. Link the design section it implements, if any.>
+
+## Done when
+<A checklist. Every item is observable and checkable by a test, a CLI command, a number, or a screenshot.
+These are the acceptance criteria agents plan against and the adversary judges against.>
+- [ ] <e.g. `econ run scenarios/smoke.json` exits 0 and report.json lists the per-system tick times>
+- [ ] <e.g. the same seed gives the same state hash with 1, 2, 8 and 32 worker threads>
+- [ ] <e.g. a 64-world sweep finishes in under 10 s on the owner's machine>
+
+## Scope
+**In:** <what this goal covers>
+**Out:** <explicitly not part of this goal, including tempting extensions; each one can become a later goal>
+
+## Decisions already made
+<Constraints agents must follow: design doc sections, API shape, determinism tier, data formats, libraries,
+performance budgets. Each with a one-line reason.>
+
+## Approach
+<The approach chosen during brainstorming and why it beat the alternatives (one or two lines each).
+Feature and epic only.>
+
+## Agents decide / owner decides
+**Agents decide (record the choice in progress.md):** <e.g. internal naming, file layout, test structure>
+**Owner decides (park in questions.md):** <e.g. anything that changes the public API listed above>
+
+## Risks and unknowns
+<What might not work, and how the plan should find out early (e.g. "spike: SDL_gpu compute from C#, first
+task"). Feature and epic only.>
+
+## How the owner will check it
+<The commands or steps the owner will run to see it working, e.g. `pwsh scripts/check.ps1 -Full`,
+`econ sweep scenarios/x.json --seeds 1..64`, a screenshot path.>
+
+## Breakdown (epic only)
+<Child goals in order, each one line: name, size, what it delivers, what it depends on. Each child gets its
+own goal.md through the new-goal skill before it is worked.>
+1. `<child-goal-name>` (feature): <delivers ...>; depends on —
+```
+
+---
+
+## What makes a goal concrete enough
+
+The `new-goal` skill checks every goal against these before it can be approved:
+
+1. **Every "Done when" item is checkable** by a test, command, number or artifact. Words like *robust*,
+   *fast*, *clean*, *flexible*, *good*, *better*, *support* need a number or an observable behavior instead.
+2. **Scope has an Out list.** If nothing is excluded, the goal isn't bounded.
+3. **No unresolved decisions hide in the text.** Every "maybe", "TBD", "or" between options, and every open
+   question is either settled, moved to *Owner decides*, or given a default in *Agents decide*.
+4. **It fits its size.** A tweak touches one behavior. A feature can be verified as a whole. Anything with more
+   than about 8 "Done when" items, or several independent capabilities, is an epic and gets a Breakdown.
+5. **The owner can check it** in a few minutes using *How the owner will check it*.
+6. **It is consistent with the design doc** (or says which section it changes, which is an owner decision).

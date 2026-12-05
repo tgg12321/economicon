@@ -4,8 +4,10 @@
 
 The owner hands over goals and expects agents to work for long stretches without checking in.
 
-- Goals live in `work/<goal>/` (see `work/README.md` in the engine repo): `goal.md` (owner), `plan.json`, `progress.md`,
-  `questions.md`, `summary.md`. Skills: `plan-goal` → `work-task` (repeat) → `finish-goal`.
+- Goals live in `work/<goal>/` (see `work/README.md` in the engine repo): `goal.md` (owner), `plan.json`,
+  `progress.md`, `questions.md`, `summary.md`. Skills: `new-goal` (always with the owner) → `plan-goal` →
+  `work-task` (repeat) → `finish-goal`. Never start work the owner hasn't approved as a goal; if the owner asks
+  for something new and non-trivial in conversation, offer to run `new-goal` for it.
 - Every change is test-driven (`tdd` skill): red, green, refactor. Commit at each green step; never commit red.
 - Every task is checked by the `reviewer` agent before it is marked done; every goal by the `adversary` agent
   before it goes to the owner as a pull request.

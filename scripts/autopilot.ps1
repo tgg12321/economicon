@@ -7,8 +7,11 @@
 #   pwsh scripts/autopilot.ps1 <goal>                                       # goal.md must exist (see work/README.md)
 #   pwsh scripts/autopilot.ps1 <goal> -PermissionMode bypassPermissions     # isolated machines only
 #
+# Only goals the owner approved (Status: approved, written with the new-goal skill) are worked; epics are
+# worked through their child goals.
 # Exit codes: 0 finished (pull request opened), 2 every remaining task waits on an owner question,
-# 3 no progress in two sessions in a row, 4 the plan's existing tasks were edited, 5 setup failed.
+# 3 no progress in two sessions in a row, 4 the plan's existing tasks were edited, 5 setup failed or the goal
+# is not approved.
 # Session transcripts go to <worktree>/.autopilot/.
 
 [CmdletBinding()]
@@ -87,6 +90,14 @@ try {
         git -C $worktree add "work/$Goal/goal.md"
         git -C $worktree commit --quiet -m "docs: goal $Goal"
         if ($LASTEXITCODE -ne 0) { Write-Error 'Could not commit goal.md on the goal branch.'; exit 5 }
+    }
+
+    $statement = Get-Content (Join-Path $goalDir 'goal.md') -Raw
+    if ($statement -notmatch '(?im)^\s*-\s*\*\*Status:\*\*\s*approved') {
+        Write-Error "work/$Goal/goal.md is not approved. Create or finish it with the owner first (the new-goal skill)."; exit 5
+    }
+    if ($statement -match '(?im)^\s*-\s*\*\*Size:\*\*\s*epic') {
+        Write-Error "$Goal is an epic. Work its child goals (listed in its Breakdown) one at a time instead."; exit 5
     }
 
     if (-not (Get-Plan)) {
