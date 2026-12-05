@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json.Serialization;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The JSON shapes <c>econ</c> writes, serialized by code generated at build time (design principle 8: no
+/// reflection-based serializers). Every type a verb prints with <c>--json</c> is listed here.
+/// </summary>
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(EngineDescription))]
+internal sealed partial class EconJsonContext : JsonSerializerContext;

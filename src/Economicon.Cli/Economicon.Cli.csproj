@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Economicon.Cli</RootNamespace>
     <AssemblyName>econ</AssemblyName>
+    <IsAotCompatible>true</IsAotCompatible>
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
