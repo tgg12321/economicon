@@ -56,7 +56,7 @@ internal sealed class RepoCopy : IDisposable
         // git writes its objects read-only, and on Windows a read-only file stops Directory.Delete.
         if (OperatingSystem.IsWindows())
         {
-            foreach (var file in Directory.EnumerateFiles(PathOf(".git"), "*", SearchOption.AllDirectories))
+            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
             {
                 File.SetAttributes(file, FileAttributes.Normal);
             }

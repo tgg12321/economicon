@@ -66,9 +66,10 @@ public class PublicApiGateTests
 
     // The golden test's failure, which the gate prints on one line:
     // "... Received: <file> <the listing it got> Verified: <file> <the golden file's listing>".
+    // Output without that failure has no listings, so no member is found in either and every case fails.
     private static (string Received, string Golden) ListingsIn(string gateOutput)
     {
         var golden = gateOutput.LastIndexOf("Verified: ", StringComparison.Ordinal);
-        return golden < 0 ? (gateOutput, "") : (gateOutput[..golden], gateOutput[golden..]);
+        return golden < 0 ? ("", "") : (gateOutput[..golden], gateOutput[golden..]);
     }
 }
