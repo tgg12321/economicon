@@ -3841,3 +3841,167 @@ expected string changed; 141 tests in `Economicon.Core.Tests` (117 before the ta
 killed, the 4 survivors parts no public API shape can reach (Fnp-5, Fnp-28, Mod-3, Mod-4). Fast gate
 `GREEN in 4.2s`; `check.ps1 -Full` at `c1bd04b`: `[ok] build 1.1s`, `[ok] tests (all) 32.2s`,
 `[ok] guard scan 1.4s`, `GREEN in 34.7s`. Next: T22, then T23 and T24.
+
+## 2026-12-05: T22 — a property and a field that are by reference list `ref` before their type
+
+**What changed** (started at `2177791`; code in `c433dbf`; test project only)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (7 lines added, 3 removed): `ByReference(Type)` gives
+  `ref ` for a type that is by reference and nothing for any other. `Field` writes it after the field's
+  other modifiers, `Property` before the property's type, and the function pointer's `Passed` now calls it
+  where it had the same expression of its own (T21). A parameter and a return value are as before
+  (`PassedType`: `in`, `out` or `ref`).
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (10 lines added): `ICounters`, three properties that differ
+  only in whether they return by reference, and how.
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (31 lines added):
+  `MembersOf_AType_ShowsWhichPropertiesReturnByReference` (3 cases) and
+  `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`, whose ref struct is built at run time
+  (assumption A21: the build refuses a visible instance field in source).
+- **Existing cases:** none changed. `git diff 2177791 --numstat -- tests` is `10 0`, `7 3`, `31 0`; no line is
+  removed from the fixtures or the tests. The golden file is unchanged
+  (`git diff 2177791 --stat -- '*.verified.txt'` prints nothing), so there is no question for the owner.
+
+### Decision: how are a by-reference property and a by-reference field written? (T22, 2026-12-05)
+**Options:**
+- (a) *`ref ` before the type*, as a parameter and a return value already have it; `ref readonly` stays the
+  compiler's `IsReadOnlyAttribute` after the member, as it is after a method's return type today
+  (`public abstract ref System.String [...IsReadOnlyAttribute()] TitleOf()`).
+- (b) *A word among the accessors or the field's modifiers:* `{ public abstract ref get; }`. A field's
+  modifiers stand directly before its type, so for a field this is the line of (a).
+- (c) *The runtime's name for the type:* `System.String&`, what `Type.ToString()` gives.
+- (d) *As C# writes it:* `ref readonly` as two words, and the attribute left out.
+
+What each printed. A scratch console project outside the repo (`%TEMP%\econ-t22-probe`, net10.0, SDK
+10.0.404, `Nullable` enabled; 7 types, 26 members by reference), with the real listing called in the built
+test assembly (`before.txt`, `after.txt`); (a) is the real listing after the change, (b) to (d) are written
+by the probe from that line. `[RO]` stands for ` [System.Runtime.CompilerServices.IsReadOnlyAttribute()]`.
+
+| Declared | Before | (a) | (b) | (c) | (d) |
+|---|---|---|---|---|---|
+| `ref string Name { get; }` | `System.String Name { public abstract get; }` | `ref System.String Name { public abstract get; }` | `System.String Name { public abstract ref get; }` | `System.String& Name { public abstract get; }` | as (a) |
+| `ref readonly string Title { get; }` | `System.String Title { public abstract get; }[RO]` | `ref System.String Title { public abstract get; }[RO]` | `System.String Title { public abstract ref get; }[RO]` | `System.String& Title { public abstract get; }[RO]` | `ref readonly System.String Title { public abstract get; }` |
+| `string Plain { get; }` | `System.String Plain { public abstract get; }` | as before | as before | as before | as before |
+| `ref int Position` (in a `ref struct`) | `public System.Int32 Position` | `public ref System.Int32 Position` | as (a) | `public System.Int32& Position` | as (a) |
+| `ref readonly int Start` | `public System.Int32 Start[RO]` | `public ref System.Int32 Start[RO]` | as (a) | `public System.Int32& Start[RO]` | `public ref readonly System.Int32 Start` |
+| `readonly ref int End` | `public readonly System.Int32 End` | `public readonly ref System.Int32 End` | as (a) | `public readonly System.Int32& End` | as (a) |
+| `int Plain` | `public System.Int32 Plain` | as before | as before | as before | as before |
+
+What else the probe showed, which the choice depends on:
+- **What reflection holds.** A property by reference: `PropertyType` is `System.String&`, `IsByRef` true,
+  no attribute, no modifier. `ref readonly`: the same, with `IsReadOnlyAttribute` on the property and on
+  the getter's return value and `modreq(InAttribute)` on the type. A field by reference: `FieldType` is
+  `System.Int32&`; `ref readonly` adds `IsReadOnlyAttribute` on the field and no modifier; `readonly ref`
+  is `IsInitOnly`; `readonly ref readonly` is both.
+- **So `ref readonly` was already told from `ref`** by the attribute at the end, on a property and on a
+  field, and `readonly ref` from `ref` by `readonly`. What no line showed was by reference against by value.
+- **Nothing else moved.** `before.txt` against `after.txt`: the 26 members by reference gained `ref `, and
+  no other line of the seven types differs (the by-value properties and fields, the three methods).
+
+**Sources** (opened this session, through the fetch agent):
+- C# proposal, low-level struct improvements
+  (https://raw.githubusercontent.com/dotnet/csharplang/main/proposals/csharp-11.0/low-level-struct-improvements.md):
+  "A `ref` field will be emitted into metadata using the `ELEMENT_TYPE_BYREF` signature."; "A `readonly ref`
+  will be emitted to metadata using the `initonly` flag, same as any other field."; "A `ref readonly` field
+  will be attributed with `System.Runtime.CompilerServices.IsReadOnlyAttribute`."; "A `readonly ref
+  readonly` will be emitted with both items." The probe's four fields agree.
+- C# proposal, readonly references
+  (https://raw.githubusercontent.com/dotnet/csharplang/main/proposals/csharp-7.2/readonly-ref.md): "When
+  `System.Runtime.CompilerServices.IsReadOnlyAttribute` is applied to the return of a byref returning
+  method, it means that the method returns a readonly reference."; "In addition, the result signature of
+  such methods (and only those methods) must have `modreq[System.Runtime.InteropServices.InAttribute]`."
+  It names methods only; that a property carries the attribute too is from the probe.
+- `Type.IsByRef` (https://learn.microsoft.com/en-us/dotnet/api/system.type.isbyref?view=net-10.0): "Gets a
+  value indicating whether the Type is passed by reference."
+- Roslyn, `SymbolDisplayMemberOptions.IncludeRef`
+  (https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.symboldisplaymemberoptions?view=roslyn-dotnet):
+  "Includes the `ref`, `ref readonly`, `ByRef` keywords for ref-returning methods and properties/indexers."
+  The compiler's own display treats it as one thing for a method and a property.
+- The probe, for what no page says: every row of the table, and what reflection holds for a property.
+
+**Chosen:** (a). It is the word a method's return value and a parameter already have, in the place they
+have it, so a property and the method that does the same read alike, and it costs one expression. (b)
+gives a property a second spelling of what a method writes before its type. (c) is the runtime's notation,
+which no other line of the listing uses for a parameter or a return value. (d) needs `IsReadOnlyAttribute`
+left out, which the listing shows wherever the compiler writes it (`in System.Int32 whole [...]`, a
+method's return value): leaving it out for these two kinds of member would make them read unlike a method,
+and leaving it out everywhere changes existing expected strings, which the task forbids. `ref` comes after
+`readonly` on a field because that is `readonly ref`, the field that cannot be pointed elsewhere; the other
+order is how C# spells the other thing. The field's fixture is in questions.md A21.
+
+**The mutations.** Every changed part of `PublicApiListing`, applied alone with T15's script
+(`tmp/t15/sweep.ps1 -Mutations tmp/t22/mutations.txt`, then `rewritten.txt`), at `c433dbf`:
+**10 mutations, 10 killed, none survived**. The last column is one test that fails; the full lists are in
+`tmp/t22/*.json`. `Properties(x)` is `MembersOf_AType_ShowsWhichPropertiesReturnByReference(x)`, `Fields`
+is `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`, `Pointer(x)` is
+`MembersOf_AType_ShowsEachPartOfAFunctionPointer(x)`.
+
+| Id | Part | Mutation | Test that fails |
+|---|---|---|---|
+| Fld-12 | Field: `ref` before the type of a field by reference | dropped | `Fields` (alone) |
+| Fld-13 | Field: `ref` after the field's other modifiers | before them | `Fields` (alone) |
+| Fld-14 | Field: `ref` before the type | after it | `Fields` (alone) |
+| Prp-12 | Property: `ref` before the type of a property by reference | dropped | `Properties(by reference)` (+1) |
+| Prp-13 | Property: `ref` before the type | after it | `Properties(by reference)` (+1) |
+| Ref-1b | ByReference: `ref` for a type by reference | nothing written | `Properties(by reference)` (+8) |
+| Ref-2b | ByReference: nothing for a type by value | `ref` written | `Properties(by value)` (+50) |
+| Ref-3 | ByReference: which of the two has `ref` | the other | `Properties(by value)` (+52) |
+| Fnp-21c | Passed: `ref` on a function pointer's type passed by reference (T21's Fnp-21b) | dropped | `Pointer(parameter passed by reference)` (+5) |
+| Fnp-22c | Passed: no `ref` on a function pointer's type passed by value (T21's Fnp-22b) | written | `Pointer(parameter and return type)` (+23) |
+
+- **Two rows were rewritten after the first run** (`tmp/t22/mutations.json`: 8 killed, 2 that did not
+  build): Ref-1 and Ref-2 failed the build on MA0140 (both branches the same code).
+- **The earlier lists were run again** on the changed listing (`tmp/t22/earlier.txt`: T21's 312 blocks and
+  its own 46, at `c433dbf`). Three blocks that quote a changed line were put on the present text (Fld-2,
+  Fld-8, Prp-5) and T21's four on the function pointer's `ref` were taken out, since `ByReference` and the
+  rows above replace them: of 354 blocks, 316 killed, 15 survive, 22 do not build, 1 no longer matches. The
+  same ids as in T21's runs in every group (compared against `tmp/t21/earlier.json` and T21's table): the
+  15 are the 8 comparer swaps of A13, T19's two that no public API shape can reach (Idx-3, Evt-8), the
+  badly aimed first Evt-7 and T21's four that no public API shape can reach (Fnp-5, Fnp-28, Mod-3, Mod-4);
+  the 22 are the 19 that T17 to T19 rewrote and three of T21's first run (Fnp-11, Fnp-23, Mod-2), whose
+  rewrites are among the killed; the one that no longer matches is T15's Hdr-1. Nothing that was killed
+  before survives now.
+- Each sweep was waited for; the Stop hook never saw a mutated file.
+
+**Evidence**
+- Red first, at the fixtures and tests only (the final tests on `2177791`'s listing):
+  `Failed: 3, Passed: 142, Total: 145`. `Expected: some item equal to "ref System.Int32 Running { public
+  abstract get; }"`, `But was: ... "System.Int32 Running { public abstract get; }"`; the fields listed
+  `public System.Int32 Running` and `public readonly System.Int32 Closing`.
+- The bugs the tests catch: in `Economicon.Core`, a property that goes between returning by value and by
+  reference, or a field that goes between a value and a reference, with the golden file staying the same.
+  The getter's signature changes with it (`System.String&` against `System.String`), so a compiled caller
+  no longer finds it.
+- Acceptance 1: the decision record, with the table of the seven shapes. Acceptance 2, both fast tier:
+  `Properties(by reference)` against `Properties(by value)`, and in `Fields` the line of `Running` against
+  the line of `Total`. Acceptance 3: the empty golden diff, the numstat with no removed test line, the
+  table with no survivor.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 145, Total: 145` (141 before), 66 ms.
+- Fast gate at `c433dbf`, three runs: `GREEN in 4.4s`, `GREEN in 4.1s`, `GREEN in 4.1s` (`[ok] build 1.1s`,
+  `[ok] tests (fast) 1.7s`, `[ok] guard scan 1.3s`; `GREEN in 4.0s` before the task).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `c433dbf`: `[ok] build 1.3s`, `[ok] tests (all) 31.1s`,
+  `[ok] guard scan 1.3s`, `GREEN in 33.8s`.
+- **Looked at:** the probe run again on the changed listing (`%TEMP%\econ-t22-probe\after.txt` beside
+  `before.txt`), each member read against its declaration. Beside the seven shapes: `ref string?` and
+  `ref readonly string?` (`ref System.String? Optional`), an indexer (`ref System.Int32 Item[System.Int32
+  index]`), a static property, a `ref readonly KeyValuePair<string, string?>?`, a pointer (`ref
+  System.Int32* Address`), a named tuple, a function pointer (`ref delegate* unmanaged[...CallConvCdecl]<ref
+  System.Int32 modreq(...InAttribute), System.Void> Hook`) as a property and as a field, `readonly ref
+  readonly` (`public readonly ref System.Int32 Fixed[RO]`), a struct's `readonly` getter by reference and
+  an interface's properties: all as declared but for the follow-up below. Nothing here is reachable from
+  `econ`: the listing is test code, and `Economicon.Core` has no member by reference.
+
+**Follow-ups**
+- **An attribute on an accessor is not listed** (found by the probe; new task T25). `Accessor` writes an
+  accessor's access, dispatch and verb, and nothing of its attributes or its return value's:
+  `int Old { [Obsolete("Use Plain")] get; set; }` lists `System.Int32 Old { public get; public set; }`, the
+  line of `int Plain { get; set; }` but for the name; `string? Found { [return: NotNull] get; }` lists like
+  `string? Lost { get; }`; and in a struct `readonly int Steady => ...` lists like `int Moving => ...`
+  (`IsReadOnlyAttribute` on the getter). Marking a getter obsolete in `Economicon.Core` would pass the
+  golden test. Older than this task and outside it.
+- **A visible field by reference cannot be written in this repo's source** (A21): CA1051 is an error. So the
+  field half of this task guards against something `Economicon.Core` can only get with an exemption from
+  the owner; the property half is reachable today.
+- `tmp/t22/earlier.txt` is the 354 earlier blocks on the present text; `mutations.txt` and `rewritten.txt`
+  are this task's; `matches.ps1` lists the blocks of a file that no longer match once, without running
+  anything. All git-ignored, on this PC only, as is `%TEMP%\econ-t22-probe`.
+- Workflow shakedown: nothing misbehaved. The 354-block sweep ran as a background command (about nine
+  minutes) and was waited for before anything else touched the test project.

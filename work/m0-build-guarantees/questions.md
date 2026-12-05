@@ -493,3 +493,30 @@ but still no calling convention beyond `unmanaged` and no `in` or `out`: task T2
 expected strings of `MembersOf_AType_ShowsEachPartOfAFunctionPointer`. For the reading, the four callers of
 `TypeName(Type, IEnumerable<CustomAttributeData>, MemberInfo)`. The golden file changes only once
 `Economicon.Core` has a member whose type holds a function pointer.
+
+## A21 (T22, 2026-12-05): assumed
+**Question:** How does the listing write a property and a field that are by reference, and what is the
+field's fixture when the build refuses a visible instance field?
+**Options:** For the writing: (a) `ref ` before the type, as a parameter and a return value already have
+(`ref System.String Name { public abstract get; }`, `public readonly ref System.Int32 End`), with
+`ref readonly` left as the compiler's `IsReadOnlyAttribute` after the member, where it already was. (b) A
+word among the accessors (`{ public abstract ref get; }`): a second spelling of what a method writes before
+its type. (c) The runtime's name (`System.String&`). (d) As C# writes it (`ref readonly System.String
+Title`), which needs `IsReadOnlyAttribute` left out, here only or everywhere; the second changes existing
+expected strings. For the fixture: (e) a ref struct in `ApiFixtures.cs`. Measured: it does not build.
+`public ref struct Counter` with `public ref int Running;` gives `error CA1051: Do not declare visible
+instance fields` on every field (and MA0008 on the struct); a field by reference cannot be static, and a
+struct has no protected members. (f) The same struct built at run time with `System.Reflection.Emit`, as
+two tests of the listing already build their types. (g) Ask the owner to exempt the rule: a suppression.
+**Chosen:** (a) and (f). Full record in progress.md (T22). Two consequences. The same rule holds in
+`Economicon.Core`: a visible field by reference cannot be written there without an exemption from the
+owner, so the field half guards a change only the owner can make possible; a property by reference can be
+written today. And the run-time struct has no `ref readonly` field, which would need the compiler's
+`IsReadOnlyAttribute` put on by hand; that line was read in the probe instead
+(`public ref System.Int32 Start [...IsReadOnlyAttribute()]`), and the attribute's listing on a field has a
+test of its own since T14.
+**To change it later:** For the writing, `PublicApiListing.ByReference` and its three callers; the two
+cases of `MembersOf_AType_ShowsWhichPropertiesReturnByReference` that start with `ref` and the two lines
+with `ref` in `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`. For the fixture, once CA1051
+allows it: a `ref struct` in `ApiFixtures.cs` in place of the built type. The golden file changes only once
+`Economicon.Core` has a property or a field by reference.
