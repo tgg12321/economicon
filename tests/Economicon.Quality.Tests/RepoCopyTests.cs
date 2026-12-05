@@ -23,7 +23,7 @@ public class RepoCopyTests
             Assert.That(copy.Root, Does.Not.StartWith(Worktree.Root));
             Assert.That(copy.PathOf("scripts/check.ps1"), Does.Exist);
             Assert.That(copy.PathOf("tests/Economicon.Quality.Tests/bin"), Does.Not.Exist);
-            Assert.That(status, Is.EqualTo(new CommandResult(0, "")));
+            Assert.That(status, Is.EqualTo(new CommandResult(0, "", "")));
         });
     }
 

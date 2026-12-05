@@ -15,12 +15,13 @@ internal static class Command
     {
         using var process = Process.Start(StartInfoFor(workingDirectory, program, arguments))
             ?? throw new InvalidOperationException($"{program} did not start.");
-        var printed = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+        var standardOutput = process.StandardOutput.ReadToEndAsync();
+        var standardError = process.StandardError.ReadToEndAsync();
         try
         {
             // Reading ends when the last process holding the output has gone, which can be after the program
             // itself, so the timeout covers both.
-            await Task.WhenAll(process.WaitForExitAsync(), printed).WaitAsync(timeout);
+            await Task.WhenAll(process.WaitForExitAsync(), standardOutput, standardError).WaitAsync(timeout);
         }
         catch (TimeoutException stuck)
         {
@@ -28,7 +29,7 @@ internal static class Command
             throw new TimeoutException($"{program} {string.Join(' ', arguments)} was stopped after {timeout}.", stuck);
         }
 
-        return new CommandResult(process.ExitCode, string.Concat(await printed));
+        return new CommandResult(process.ExitCode, await standardOutput, await standardError);
     }
 
     // A build works through child processes, which outlive it if only it is killed.
