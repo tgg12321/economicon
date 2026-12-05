@@ -814,3 +814,86 @@ itself that the publish's `econ.ilc.rsp` holds `--warnaserror`.
 **Review:** `reviewer` on `c73a694..4cd2423`: PASS, no findings, check `GREEN in 13.6s` (`-Full`). It repeated
 the tier `A` mutation and got the same two failure lines, reproduced the timing (11.5 s against 1.4 s, about
 10.1 s added), and confirmed `tmp/quality-tests/` is empty after a run.
+
+## 2026-12-05: T6 — the public API golden test for `Economicon.Core`
+
+**What changed** (resumed at `d0e86b6` after Q1 was answered; code in `15fda9a`; the lister is `66d478e`, above)
+- `tests/Economicon.Core.Tests/PublicApiTests.cs` (new): one fast test,
+  `EconomiconCore_PublicApi_MatchesTheGoldenFile`. It lists every type of the built `Economicon.Core` assembly
+  with `PublicApiListing.Of` and hands the text to Verify, with `DisableDiff()` so a mismatch fails with the
+  diff in its message instead of opening a diff tool.
+- `PublicApiTests.EconomiconCore_PublicApi_MatchesTheGoldenFile.verified.txt` (new, granted): the golden file,
+  11 lines, three types. Written by Verify as the received file and accepted after comparing it with the
+  three source files of `src/Economicon.Core`. UTF-8 with a BOM, LF, no trailing newline (576 bytes).
+- `Economicon.Core.Tests.csproj`: `<PackageReference Include="Verify.NUnit" />` (no version; 32.0.1 comes from
+  `quality/Packages.props`) and `<Using Remove="NUnit.Framework" />`.
+- `.gitignore`: `*.received.*`.
+- `questions.md`: **A9**, the three build settings Verify's package changes in a test project that references
+  it (`Deterministic` off, `CA2255` added to `NoWarn`, global usings). The first two are the package loosening
+  settings where the guard scan cannot see it; accepted for the test assembly and flagged for the owner.
+- No source project, no other owner file and no package version changed. The mechanism decisions for this task
+  (how the API is listed; how Verify is used unattended) are in the T6 entry above; nothing new was chosen.
+
+**Evidence**
+- Red: with no golden file, `VerifyException ... New: - Received: PublicApiTests...received.txt Verified:
+  PublicApiTests...verified.txt`. Green once the received listing was accepted: `Passed: 1`.
+- Before that, the first build with the package failed with four `IDE0005: Using directive is unnecessary`
+  errors, one per test file: the package's global using. Fixed by the `Using Remove` line (A9), not by
+  touching the existing tests.
+- The bug the test catches: any change to what a game or mod compiles against in `Economicon.Core` that
+  nobody approved. Shown by hand through the real gate, with `public const int ProbeConstant = 7;` added to
+  `EngineInfo` and the golden file untouched: `[FAIL] tests (fast)`, the message holding the received and
+  verified listings (`public const System.Int32 ProbeConstant = 7` in the first only), `RED in 4.2s`, exit 1.
+  No diff tool opened; the `.received.txt` it left was git-ignored. Reverted: `GREEN in 4.0s`, exit 0.
+  T7 turns this into a repeatable test for an added, a removed and a changed member.
+- Acceptance 1 (decision record): the T6 entry above, *Decision: how is the public API listed?*
+- Acceptance 2 (golden test, fixed order, every run and OS): the test above; the listing sorts types by full
+  name and members by their text, both ordinal (`Of_TypesInAnyOrder_ListsThemByNameWithABlankLineBetween`,
+  `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder`). The same golden file passes in Debug
+  (fast gate) and Release (`-Full`), and on CI's three OS jobs:
+  https://github.com/tgg12321/economicon/actions/runs/47514917895 on `15fda9a`, `check (ubuntu-latest)`,
+  `check (windows-latest)`, `check (macos-latest)` and `native-aot` all `success`.
+- Acceptance 3 (fixtures): `MembersOf_ATypeWithAnAddedPublicMember_GainsItsLine`,
+  `MembersOf_ATypeWithARemovedPublicMember_LosesItsLine`, `MembersOf_ATypeWithAChangedPublicMember_ReplacesItsLine`,
+  `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` and
+  `Of_Types_ListsOnlyTypesOtherAssembliesCanSee` (non-public members and types never appear).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 1.6s`, `[ok] tests (all) 11.6s`,
+  `[ok] guard scan 1.8s`, `GREEN in 15.0s`. The guard scan accepts the new golden file (granted).
+- Fast gate after the change: `GREEN in 4.0s` and `4.2s` (`tests (fast) 1.6s`); the golden test itself takes
+  56 ms once the test host is warm. The first gate run of this session, before any change, was `GREEN in
+  8.3s` (`build 4.0s`, a cold build server): worth knowing for T9's three timed runs.
+- **Looked at:** the golden file against `EngineInfo.cs`, `SimAssemblyAttribute.cs` and `SimTier.cs` (every
+  public member is there, nothing else); the gate's red output with the probe constant; the file's bytes. No
+  `econ` verb shows the public API, so the golden file is the thing to look at.
+
+**Follow-ups**
+- The golden file is now owner-controlled. A later task that changes `Economicon.Core`'s public API fails the
+  fast gate until the file is updated, and only a goal that grants `tests/**/*.verified.txt` may update it.
+- The guard hook cannot resolve a path held in a shell variable: moving the received file onto the golden
+  file was refused until the command named the path literally.
+- A failed golden test leaves a git-ignored `.received.txt` beside the golden file (I deleted the probe's by
+  hand; whether a later passing run removes it was not checked). T7's scratch copies are removed whole, so it
+  does not matter there.
+- `PublicApiListing` prints `enum` types with their `value__` field and `: System.Enum`. Correct (the
+  underlying type is API), just not how C# writes it.
+- Workflow shakedown: nothing misbehaved in this task.
+
+**Review:** `reviewer` on `998a311..66d478e` and `d0e86b6..4bab87b`: PASS, no required findings, check
+`GREEN in 15.6s` (`-Full`). It repeated the probe (a constant added to `EngineInfo`: `RED in 4.9s`, exit 1,
+the constant named, no diff tool), confirmed the golden file's bytes and the CI run. Its three optional
+findings:
+1. *Three lister branches no fixture reaches* (the state machine attribute exclusion, pointers, `sealed
+   override`). Taken for the one that removes text from the listing: `ApiFixtures.Signatures.Counts()` (an
+   iterator) and one more `[TestCase]` on `MembersOf_AType_ShowsEachPartOfASignature`, commit `6a9689c`.
+   Shown able to fail: with the exclusion narrowed to the base attribute type the line gains
+   `[System.Runtime.CompilerServices.IteratorStateMachineAttribute(typeof(...+<Counts>d__14))]`. The pointer
+   and `sealed override` arms are left as they are, untested: each is a few characters inside an expression,
+   and nothing in `Economicon.Core` uses either yet. Follow-up if the first such member appears.
+2. *`CustomAttributeData.ToString()` formats attribute arguments with the current culture.* Not changed, and
+   I disagree that it can differ here: `quality/Economicon.props` sets `InvariantGlobalization`, and the test
+   project's `Economicon.Core.Tests.runtimeconfig.json` carries `"System.Globalization.Invariant": true`, so
+   the test host has only the invariant culture whatever the machine's locale is.
+3. *The `Verify.NUnit` 32.0.1 pin (Q1) was decided by a Claude session under the owner's delegation, in an
+   owner file on `main`.* Outside this task's range; it belongs in the pull request summary so the owner
+   confirms it. Noted here for `finish-goal`.
+After the added test: `check.ps1 -Full` `GREEN in 14.1s` (`tests (all) 11.6s`), fast gate `GREEN in 4.0s`.

@@ -85,7 +85,7 @@
         "Fast-tier tests on fixture types show that adding a public member, removing one and changing one's signature each change the listing, and that non-public members never appear in it."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4, first half. Owner file granted: the new golden file under tests/**/*.verified.txt. Verify.NUnit is already in quality/Packages.props (reference it from the test project; no version). Keep `*.received.*` files out of git and stop Verify from opening a diff tool in unattended runs. After this task the golden file is owner-controlled: later tasks that change Economicon.Core's public API update it only as the grant allows."
     },
