@@ -4052,3 +4052,81 @@ C# that the engine's API does not use.
   `docs/agents/workflow.md`; one adversary round per session in the finish-goal skill.
 - **The gate now reads a goal's grants in a review worktree** detached at one of the goal's commits, so the
   adversary runs `check.ps1` there without setting any environment variable.
+
+## 2026-12-05: T26 — the build checks `Economicon.Core`'s public API against declared API files; the lister and Verify are gone
+
+**What changed** (started at `1bc320a`; the analyzer and the gate test in `20f8f18`, the removal in `29396a7`)
+- `src/Economicon.Core/Economicon.Core.csproj`: a private package reference to
+  `Microsoft.CodeAnalysis.PublicApiAnalyzers` (5.6.0, from `quality/Packages.props`), with a comment.
+- `src/Economicon.Core/PublicAPI.Shipped.txt` (only `#nullable enable`) and `PublicAPI.Unshipped.txt`
+  (`#nullable enable` and the nine symbols `Economicon.Core` has: three types, two constants, a constructor, a
+  property getter, two enum members). Assumption A22 says why they are in the second file.
+- `tests/Economicon.Quality.Tests/PublicApiGateTests.cs`: the same three changes on the same copy, six gate
+  runs as before; each case now requires the analyzer's error with the symbol in it
+  (`error RS0016: Symbol 'const Economicon.Core.EngineInfo.Probe = 7 -> int'`,
+  `error RS0017: Symbol 'Economicon.Core.SimTier.A = 1 -> Economicon.Core.SimTier'`,
+  `error RS0016: Symbol 'Economicon.Core.SimTier.A = 2 -> Economicon.Core.SimTier'`) where it required the
+  golden test's name and listing. The test is renamed
+  (`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`).
+- **Deleted** (goal.md: the owner approved deleting those tests): `PublicApiListing.cs`,
+  `PublicApiListingTests.cs`, `PublicApiTests.cs`, `ApiFixtures.cs`, `AccountFixtures.cs` and the
+  `.verified.txt` file in `tests/Economicon.Core.Tests` (1,825 lines); the `Verify.NUnit` reference and the
+  `<Using Remove="NUnit.Framework" />` that was only there for it (A9) in `Economicon.Core.Tests.csproj`; the
+  `*.received.*` entry in `.gitignore`. `Economicon.Core.Tests` holds 3 tests (148 before).
+  `git grep -i verify -- src tests` prints nothing.
+- No owner file other than the two declared API files and the deleted golden file is touched;
+  `quality/Economicon.props` is unchanged.
+
+**The spike, before anything was deleted.** With the package reference and no declared API files,
+`dotnet build src/Economicon.Core` failed with nine RS0016 (one per symbol, the text that is now in
+`PublicAPI.Unshipped.txt` but for the `!` on `string`) and one RS0037 ("PublicAPI.txt is missing
+'#nullable enable'"). No other rule of the package fired, so nothing is parked and nothing is suppressed.
+With the two files written the solution builds with no warning.
+
+### Decision: how is the public API analyzer wired? (T26, 2026-12-05)
+**Options:**
+- (a) *A package reference in `Economicon.Core.csproj`*, `PrivateAssets="all"`. The package's own targets add
+  `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` beside the project as `AdditionalFiles` when they
+  exist (read in `~/.nuget/packages/microsoft.codeanalysis.publicapianalyzers/5.6.0/buildTransitive/Microsoft.CodeAnalysis.PublicApiAnalyzers.targets`,
+  its last two item groups), so the project needs the one line and no item for the files. No owner file
+  changes. Measured: see below.
+- (b) *Shared settings in `quality/Economicon.props`*: the same reference under a condition that the project
+  folder holds `PublicAPI.Shipped.txt`. A later public assembly, or a game, would switch the check on by
+  adding the files. Not built: it adds lines to a file every game repo imports for a need one assembly has
+  today, declared API files for any other assembly are out of this goal's scope, and the grant allows it
+  only if this record puts the wiring there.
+- (c) *The reference for every project in `quality/Economicon.props`.* Rejected by measurement: the analyzer
+  is on when the files are missing (the spike: RS0016 for every public symbol), so `econ`, whose `Program`
+  is public, and `tradegame-game` would stop building.
+
+**Sources** (opened this session):
+- https://raw.githubusercontent.com/dotnet/roslyn/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md
+  (the page each diagnostic links to): the `AdditionalFiles` items are written by hand only for "Package
+  version earlier than 3.3.x"; `#nullable enable` goes "at the top of each `PublicAPI.*.txt` file"; a
+  project that should be skipped when its files are missing needs
+  `dotnet_public_api_analyzer.require_api_files = true`, which is not set here, so missing files fail.
+- https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files:
+  `PrivateAssets`: "These assets will be consumed but won't flow to the parent project"; `all` includes
+  `analyzers`.
+- The package's `documentation/Microsoft.CodeAnalysis.PublicApiAnalyzers.md` and
+  `editorconfig/AllRulesDefault/.editorconfig` (in the NuGet cache): RS0016, RS0017, RS0022, RS0024 to
+  RS0027, RS0036, RS0037, RS0041, RS0048 and RS0050 are on, as warnings, which this repo's builds treat as
+  errors; the internal-API rules (RS0051 to RS0061) are off by default.
+
+**Measured** (owner's PC, SDK from `global.json`):
+- *Who gets the analyzer.* `dotnet msbuild <project> -t:ResolveLockFileAnalyzers -getItem:Analyzer`:
+  `Economicon.Core` lists `Microsoft.CodeAnalysis.PublicApiAnalyzers.dll`; `src/Economicon.Cli` and
+  `tests/Economicon.Core.Tests` list the banned-API analyzer and not this one. Both have public types and no
+  declared API files, and build.
+- *The gate test without the wiring* (the red step: test rewritten, reference not yet added):
+  `Failed: 3, Passed: 0`. So removing the reference from the project file turns the slow tier red. With it:
+  `Passed: 3`, 19 s.
+- *By hand, in the worktree:* `public const string? Motto = null;` added to `EngineInfo`, then
+  `pwsh scripts/check.ps1`: `[FAIL] build 0.9s`,
+  `src\Economicon.Core\EngineInfo.cs(10,26): error RS0016: Symbol 'const Economicon.Core.EngineInfo.Motto = null -> string?' is not part of the declared public API`,
+  `RED in 1.0s`, exit 1. Reverted with `git checkout --`: `GREEN in 4.6s`, exit 0.
+
+**Chosen:** (a). It is the documented way to use the package, the smallest change, and it stays in the
+project it checks. What (b) would add, protection against the check being switched off quietly, is already
+there: the declared API files are owner-controlled paths, and `PublicApiGateTests` fails if the reference is
+removed.

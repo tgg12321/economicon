@@ -519,3 +519,19 @@ possible; a property by reference can be written today.
 **To change it later:** For the writing, `PublicApiListing.ByReference` and its three callers; the five
 cases of `MembersOf_AType_ShowsWhatIsByReference` that hold `ref`. The golden file changes only once
 `Economicon.Core` has a property or a field by reference.
+
+## A22 (T26, 2026-12-05): assumed
+**Question:** Which of the two declared API files holds `Economicon.Core`'s public API before the engine has
+had a release?
+**Options:** (a) All of it in `PublicAPI.Unshipped.txt`; `PublicAPI.Shipped.txt` holds only
+`#nullable enable`. It reads as it is: nothing has shipped, and the day there is a release the lines move to
+the shipped file. The analyzer checks the two files together (measured: the build is clean with the nine
+symbols in the unshipped file alone), and its own text for RS0017 treats the unshipped file as the place
+changes go ("put that entry in PublicAPI.Unshipped.txt with '\*REMOVED\*' prefix"). (b) All of it in
+`PublicAPI.Shipped.txt`: one file to read today, but it says the API has shipped, and a later removal would
+then need a `*REMOVED*` line where today the line can simply be deleted. The package's help page does not
+say what belongs in which file, so the file names and that rule text are the evidence.
+**Chosen:** (a). Both files are owner-controlled (`quality/protected-paths.txt`): a later goal that adds or
+changes public API needs them granted, as this one has.
+**To change it later:** Move the nine lines to the other file; nothing else reads them. When and how lines
+move at a release is not decided here.
