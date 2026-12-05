@@ -1,0 +1,15 @@
+# Owner-controlled paths, shared by .claude/hooks/guard.py (blocks edits) and scripts/check.ps1 (detects changes
+# on goal branches). One case-insensitive regex per line, matched against repo-relative paths with forward
+# slashes, then a tab and the reason shown to the agent.
+(^|/)quality/	quality settings
+(^|/)\.editorconfig$	editor settings
+(^|/)directory\.(build|packages)\.(props|targets|rsp)$	build settings
+(^|/)global\.json$	SDK pin
+(^|/)\.claude/	Claude Code configuration (hooks, permissions, agents, skills, rules)
+(^|/)claude(\.local)?\.md$	agent guidance
+(^|/)docs/agents/	agent guidance
+(^|/)scripts/	workflow scripts
+(^|/)\.github/	CI
+(^|/)(license|cla\.md)$	licensing
+\.verified\.[^/]+$	golden files
+(^|/)work/[^/]+/goal\.md$	the owner's goal statement

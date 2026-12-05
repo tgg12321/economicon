@@ -16,6 +16,8 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Package versions come only from quality/Packages.props. -->
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
 
     <EconomiconQualityDir>$(MSBuildThisFileDirectory)</EconomiconQualityDir>
   </PropertyGroup>
