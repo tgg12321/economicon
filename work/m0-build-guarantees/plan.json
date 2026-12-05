@@ -98,7 +98,7 @@
         "The scratch copy is created outside the worktree, every run is bounded by a timeout, the copy is removed afterwards, and the real worktree is never modified by the test."
       ],
       "depends": ["T4", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4, second half. Reuse T4's build harness. `scripts/` is owner-controlled and not granted: test the script as it is. Record the time this adds to `check.ps1 -Full`; together with T5's builds it must stay within 90 s, and if it cannot, park a question instead of loosening the budget. Cleanup follows the recursive-delete rule: resolve the scratch folder to an absolute path and confirm it is the one the test created before deleting it."
     },

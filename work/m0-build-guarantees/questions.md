@@ -157,3 +157,21 @@ package is loosening a rule and the guard scan cannot see it.
 Verify and re-run its golden tests. For 2, the owner removes `CA2255` from `NoWarn` in such a project (or in
 `quality/Economicon.Tests.props`, after the package import). For 3, delete the `Using Remove` line and the
 `using NUnit.Framework;` lines in that project.
+
+## A10 (T7, 2026-12-05): assumed
+**Question:** Which public members does the gate test add, remove and change in its scratch copy, and how
+often does it run the gate?
+**Options:** For the members: (a) add a constant to `EngineInfo` (the task names it), and remove or change
+whatever compiles: only `SimTier.A` is used by no compiled code today (`EngineInfo.Name`,
+`ContractVersion`, the attribute's constructor and `Tier`, and `SimTier.L` are all used by `econ`, the tier
+stamp or a test), so removing anything else fails the copy's build and the gate would be red without the
+golden test ever running; (b) first add a probe member to the source and to the golden file in the copy, then
+remove or change that: independent of what `Economicon.Core` holds, but the test would edit the golden file
+it is meant to leave untouched and need two more gate runs. For the runs: (c) every case runs the gate with
+its change and again after putting it back, six runs, about 39.5 s; (d) only the first case checks the revert,
+four runs, about 26 s, and the other two would rely on test order for their "it was green before".
+**Chosen:** (a) and (c). `SimTier.A` is removed in one case and given the value 2 in another (a constant's
+value is part of what a caller compiles against, and the listing shows it). Each case requires the golden
+test's name in the gate's output, so a red run from a broken build cannot pass.
+**To change it later:** The three `[TestCase]` lines and the four text constants above them in
+`PublicApiGateTests`. Dropping to four runs is the same method without its second `CheckAsync` for two cases.

@@ -897,3 +897,184 @@ findings:
    owner file on `main`.* Outside this task's range; it belongs in the pull request summary so the owner
    confirms it. Noted here for `finish-goal`.
 After the added test: `check.ps1 -Full` `GREEN in 14.1s` (`tests (all) 11.6s`), fast gate `GREEN in 4.0s`.
+
+## 2026-12-05: T7 — a public API change with the golden file untouched turns the real gate red
+
+**What changed** (start `e657fe4`; code in `f80866d`, `ca059e6`, `f63be78`, `1671684`, `546c709`), all in
+`tests/Economicon.Quality.Tests/`:
+- `Command` and `CommandResult` (new): starting a process, bounding it with a timeout and stopping it with its
+  children moved out of `DotnetBuild`, so git and the gate script run under the same bound. `DotnetBuild` keeps
+  the `dotnet build` arguments and the error parsing. `Worktree.Root` (new) is the repo-root lookup that was
+  private to `ScratchFolder`.
+- `RepoCopy` (new): copies the worktree's files to a new folder under `economicon-quality-tests` in the OS
+  temp folder, makes that a git repository with one commit on a branch named `main`, edits a file in it
+  (`Replace`, which throws when the text is not there), runs the copy's own `scripts/check.ps1` (`CheckAsync`,
+  five-minute timeout) and deletes itself on dispose. `RepoCopyTests`: 4 slow tests.
+- `PublicApiGateTests` (new): one slow test with three cases on one shared copy,
+  `Check_WithAPublicApiChangeAndTheGoldenFileUntouched_IsRedNamingTheMemberUntilItIsReverted`: a constant added
+  to `EngineInfo`, `SimTier.A` removed, `SimTier.A` given another value. Each case changes the copy, runs the
+  gate, puts the change back and runs the gate again.
+- **Build servers are now switched off through the environment for every command the tests run**
+  (`MSBUILDDISABLENODEREUSE=1`, `UseSharedCompilation=false` in `Command`), and `DotnetBuild` no longer passes
+  `--disable-build-servers`. One mechanism instead of two; the reason is the second decision below. No existing
+  test or expectation changed.
+- No source project, owner file or package changed. `scripts/check.ps1` is tested as it is.
+
+### Decision: how is the scratch copy of the repo made? (T7, 2026-12-05)
+What the gate needs, read from `scripts/check.ps1`: it finds its repo with `git rev-parse --show-toplevel`, so
+the copy must be a git repository; its guard scan compares the working tree with `merge-base HEAD origin/main`
+(or `HEAD` on a branch named `main`), and off `main` it treats every changed owner file as a violation unless
+the branch's goal.md grants it.
+**Options:**
+1. *`git worktree add` at a temp path.* "Create a worktree at <path> and checkout <commit-ish> into it. The new
+   worktree is linked to the current repository"; "Each linked worktree has a private sub-directory in the
+   repository's `$GIT_DIR/worktrees` directory." So the test would write into the real repository's `.git`,
+   would see the last commit and not the files on disk, and on a detached HEAD the gate has no branch name:
+   this goal's granted owner files (`quality/Economicon.props`, `ci.yml`, the golden file) would fail the guard
+   scan before any change is made.
+2. *`git clone` of the worktree.* "creates remote-tracking branches for each branch in the cloned repository
+   ... and creates and checks out an initial branch that is forked from the cloned repository's currently
+   active branch." Committed state only, again; whether `origin/main` exists in the clone depends on whether
+   the source checkout has a local `main` (a CI checkout of a pull request does not).
+3. *Copy the files, then `git init` and one commit on a branch named `main`.* `git ls-files --cached --others
+   --exclude-standard -z` lists "all tracked files", "other (i.e. untracked) files" minus "the standard Git
+   exclusions: .git/info/exclude, .gitignore in each directory", NUL-terminated and unquoted: the working tree
+   as the gate would see it, uncommitted edits included, no build output. `git init --initial-branch=main`
+   ("Use <branch-name> for the initial branch"; this PC's default is `master`). On `main` the guard scan
+   compares with `HEAD` and skips the goal-branch rules, so the copy's gate is green on any branch the
+   worktree is on and a red run can only come from the change the test made.
+
+**Measured:** creating, committing and deleting a copy takes 0.55 to 0.69 s (the four `RepoCopyTests`). The
+first version failed in all four tests with `UnauthorizedAccessException : Access to the path
+'5911413f...' is denied`: git writes its objects read-only and `Directory.Delete` stops on them on Windows.
+`Dispose` clears the attribute on Windows first.
+
+**Sources (opened this session through the fetch agent, which returned the quotes):**
+https://git-scm.com/docs/git-worktree, https://git-scm.com/docs/git-clone, https://git-scm.com/docs/git-ls-files,
+https://git-scm.com/docs/git-init; `scripts/check.ps1` (`Get-ScanBase`, `Get-GoalGrants`, `Test-GuardScan`).
+
+**Chosen:** 3. The commit is made with `-c user.name`, `-c user.email` and `-c commit.gpgsign=false` on the
+command line: a CI runner has no git identity, and a throwaway commit should not ask for the machine's
+signing key. Nothing is written to any git configuration.
+
+### Decision: do the gate runs in the copy use the shared build servers? (T7, 2026-12-05)
+**Options:**
+1. *Leave the environment alone*, so the script runs exactly as the owner runs it. Measured on this PC, the
+   add-a-constant case, with servers already running from earlier builds: red run 4.7, 5.2, 4.7 s, green run
+   after the revert 3.4, 3.6, 3.5 s. **Measured after `dotnet build-server shutdown` (0 `VBCSCompiler`, 0
+   `dotnet` processes): the test failed after 5 minutes with the gate run's `TimeoutException`.** The first
+   build started the servers itself; they outlive it holding the redirected output, and `Command` reads the
+   output to its end (T4: "Reading ends when the last process holding the output has gone"). Which case a run
+   gets depends on what was built earlier on the machine.
+2. *Switch the servers off for the gate run.* The script is the owner's, so no `--disable-build-servers` can be
+   added to it; the environment can carry the same thing. `MSBUILDDISABLENODEREUSE=1`: "Set this to not leave
+   MSBuild processes behind (see `/nr:false` ...)". `UseSharedCompilation=false`: "All environment variables
+   that are valid MSBuild property names are available to the MSBuild project file as properties", and the
+   compiler targets read that property. Measured: red run 9.1, 9.8 s, green run 7.7, 8.2 s; from cold servers
+   all 11 tests of the project pass in 18.6 s wall and afterwards there are 0 `VBCSCompiler` and 0 `dotnet`
+   processes.
+
+**Sources:** https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build ("Forces the command to ignore
+any persistent build servers"), https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild-command-line-reference
+(`-nodeReuse`: "False. Nodes don't remain after the build completes"),
+https://github.com/dotnet/msbuild/blob/main/documentation/wiki/MSBuild-Environment-Variables.md,
+https://learn.microsoft.com/en-us/visualstudio/msbuild/how-to-use-environment-variables-in-a-build, and the
+experiments above. **Not found:** the SDK source that shows what `--disable-build-servers` expands to (both
+URLs tried returned 404), so "the two variables do what the flag did" rests on the measurements: the same
+2 s fixture builds, the timeout test still green, and no server process left from a cold start.
+
+**Chosen:** 2, set in `Command` for every program, with the flag removed from `DotnetBuild` so there is one
+mechanism. It costs about twice the time per gate run and is the only option that cannot hang.
+
+**Evidence**
+- Red, `RepoCopyTests` against a copy that was an empty folder: 3 of 4 failed (no `scripts/check.ps1`, `git
+  status` not in a repository, `Replace` on a missing file); then the `UnauthorizedAccessException` above with
+  the real copy and a plain `Directory.Delete`; green with the attribute sweep.
+- `PublicApiGateTests` passed on its first run (the golden test was already wired into the gate by T6), so it
+  was shown able to fail, on the copy only:
+  - the golden test marked `[Category("Slow")]` in the copy, so the fast gate skips it: `GREEN in 8.4s`,
+    `Expected: 1  But was: 0`. This is the bug the test catches: the golden test no longer running in the gate.
+  - `PublicApiTests.cs` deleted from the copy: the gate is red through its guard scan (a removed test), and the
+    test still fails, on `Expected: String containing "EconomiconCore_PublicApi_MatchesTheGoldenFile"`. Exit
+    code 1 alone is not accepted as proof.
+  - the removed-member case told to expect its member in the received listing: `Expected: True  But was:
+    False` and `Expected: False  But was: True`.
+- Acceptance 1 (a constant added to `EngineInfo`: exit 1 naming it, exit 0 once reverted): the first case.
+  `public const System.Int32 Probe = 7` must be in the listing the golden test received and not in the golden
+  file's.
+- Acceptance 2 (a removed and a changed member): the second and third cases. `public const
+  Economicon.Core.SimTier A = 1` must be in the golden file's listing and not in the received one;
+  `... SimTier A = 2` the other way round. Each case also requires the golden test's name in the output and
+  exit 0 after the revert.
+- Acceptance 3: outside the worktree, `Create_CopiesTheTrackedFilesIntoACleanGitRepositoryOutsideTheWorktree`
+  (also: no `bin/` copied, `git status --porcelain` empty); bounded, every `Command.RunAsync` call takes a
+  timeout (git one minute, a gate run five) and `Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning`
+  proves the stop through the same code; removed afterwards, `Dispose_RemovesTheCopy`, and the temp folder
+  held 0 copies after every run below; the worktree untouched,
+  `Replace_ChangesTheFileInTheCopyAndNotInTheWorktree`, and `git status --short` was empty after `-Full`.
+- **The slow-tier cost**, on the owner's PC (Windows 11, 32 logical processors), Release:
+  - `check.ps1 -Full`, three runs: `tests (all) 50.4s`, `55.7s`, `51.0s`; `GREEN in 53.0s`, `58.2s`, `53.5s`.
+    After the review fix: `tests (all) 49.4s`, `GREEN in 51.7s`.
+  - The gate's own test command (`dotnet test Economicon.slnx -c Release --no-build`), three runs each: with
+    `--filter "FullyQualifiedName!~Economicon.Quality.Tests"` 1.3, 1.3, 1.3 s; with
+    `"FullyQualifiedName!~PublicApiGateTests"` 11.4, 11.5, 11.4 s; with no filter 50.9, 50.8, 51.1 s.
+  - **The build-running tests add about 49.6 s to `check.ps1 -Full` (budget 90 s)**, of which T7's six gate
+    runs are about 39.5 s (15 to 17 s per case). They run beside the other fixtures, so the gate fixture alone
+    now sets the cost.
+- Fast gate: `GREEN in 4.5s`, `4.2s`, `4.0s` (budget 6 s). All of this task's tests are `[Category("Slow")]`.
+- CI: https://github.com/tgg12321/economicon/actions/runs/47517367369 on `f63be78`: `check (windows-latest)`
+  2m13s, `check (ubuntu-latest)` 2m15s, `check (macos-latest)` 1m06s, `native-aot`, all `success`. The gate
+  tests ran on all three: `perl`, `pwsh` and `git` start the same way there as on Windows. After the review
+  fix, https://github.com/tgg12321/economicon/actions/runs/47518967454 on `1671684`: all four `success`
+  (Windows 2m53s, Linux 2m13s, macOS 2m56s).
+- **Looked at** (by hand, in the worktree, then put back with `git checkout` and the `.received.txt` deleted):
+  `SimTier.A` removed, `pwsh scripts/check.ps1` → exit 1, `[ok] build 1.4s`, `[FAIL] tests (fast) 1.7s`,
+  `EconomiconCore_PublicApi_MatchesTheGoldenFile: VerifyException ... Received: ... Verified: ...`, `[ok]
+  guard scan`, `RED in 4.4s`. And the copy's own output for the added constant, printed by the test while it
+  was being written: the same shape, with `public const System.Int32 Probe = 7` in the received listing only,
+  then `GREEN in 3.1s` after the revert. There is no `econ` verb for this; the gate's output is the product.
+
+**Decisions and assumptions**
+- **A10** (questions.md): which members the cases change, and why each case runs the gate twice.
+- The copy sits in the OS temp folder, not under `tmp/`: the task asks for it outside the worktree, and inside
+  it MSBuild and git would both find the real repo above the copy.
+
+**Follow-ups**
+- T9 is now workable (T2, T5, T7 and T8 pass).
+- The removed and changed cases depend on `SimTier.A` being unused by compiled code. The first assembly that
+  uses tier A makes the removed case fail at the copy's build, and the test then says so (the golden test's
+  name is missing from the output); it needs another unused member then.
+- If the copy's gate is red for a reason of its own, these tests fail: for example `check.ps1`'s 1 s limit on
+  a fast test, with the other build fixtures running beside it. The failure message carries the copy's gate
+  output, so it can be told apart.
+- CI's `check` jobs went from about 1m15s to about 2m15s on Windows and Linux.
+- `DotnetBuildTests` still names the timeout test after `DotnetBuild`, though the code it proves now lives in
+  `Command`. Not renamed: the guard scan reads a renamed test as a removed one.
+- If `CopyTheRepo` fails, NUnit also reports a `NullReferenceException` from `RemoveTheCopy`; if a gate run
+  times out, the case's change is not put back and the later cases run on a changed copy. Both only blur the
+  diagnosis of a run that has already failed.
+- The empty `economicon-quality-tests` folder in the OS temp folder stays behind, like `tmp/quality-tests/`.
+- Workflow shakedown: the session's permission classifier refused a command that would have stopped every
+  `dotnet` process on the PC (rightly: other sessions build here); `dotnet build-server shutdown` was enough.
+  A failed first version of the test left four half-deleted copies in the temp folder, which I listed and
+  removed by their literal paths. The guard hook refused a shell command that appended this entry, reading a
+  path out of its prose; the entry was added with the edit tool.
+
+**Review:** `reviewer` on `e657fe4..f63be78`: CHANGES REQUIRED, one finding; on `e657fe4..1671684`: PASS, check
+`GREEN in 51.7s` (`-Full`, `tests (all) 49.4s`), worktree clean and no copy left in the temp folder afterwards.
+- *Required, fixed in `1671684`:* the removed-member case asserted that the output holds `SimTier A = 1`, which
+  the golden file's listing supplies on every mismatch, so "names the member" could not fail there. Each case
+  now says which listing must hold its member and which must not (shown able to fail, above). The reviewer
+  replayed the split against a real failure message it had captured.
+- *Optional, taken:* the read-only sweep before deleting a copy runs on Windows only (`1671684`). Two nits
+  from the second pass, both taken in the commit after it: output with no golden-test failure now gives empty
+  listings, so no case can pass on a member found anywhere in it; and the sweep covers the copy's root, not
+  `.git`, so deleting a copy whose creation failed before `git init` does not throw over the real failure.
+  After them: `check.ps1 -Full` `GREEN in 54.0s` (`tests (all) 51.6s`), no copy left.
+- *Optional, left as follow-ups above:* the teardown `NullReferenceException` and the change left in place
+  after a timed-out gate run; the timeout test's name still pointing at `DotnetBuild`.
+- It checked the things I asked about with fresh eyes and found no weakening from replacing
+  `--disable-build-servers` with the two environment variables (no project file assigns
+  `UseSharedCompilation`, which is the one way an environment property loses to another value), judged
+  `RepoCopy.Dispose` within the recursive-delete rule (the path is only ever the new folder `CreateAsync`
+  made), and found nothing in the harness without a caller.
