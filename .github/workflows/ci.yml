@@ -21,3 +21,28 @@ jobs:
       - name: Check (full)
         shell: pwsh
         run: ./scripts/check.ps1 -Full
+
+  # The engine must stay AOT-compatible (design section 12). This job publishes econ with NativeAOT, where
+  # trim and AOT warnings are errors, and requires the native binary to print exactly what the
+  # regular-runtime build prints. Releases still ship on the regular runtime: this is only a check.
+  native-aot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build econ for the regular runtime
+        run: dotnet build src/Economicon.Cli -c Release
+      - name: Publish econ with NativeAOT
+        run: dotnet publish src/Economicon.Cli -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/econ-aot"
+      # No pipe after either command: the step must fail on the program's own exit code.
+      - name: Run info --json on both
+        run: |
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll info --json > "$RUNNER_TEMP/jit.json"
+          "$RUNNER_TEMP/econ-aot/econ" info --json > "$RUNNER_TEMP/aot.json"
+          cat "$RUNNER_TEMP/aot.json"
+      - name: The native binary reports the tier
+        run: grep -F '{"name":"Economicon.Core","tier":"L"}' "$RUNNER_TEMP/aot.json"
+      - name: The two outputs are byte-identical
+        run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
