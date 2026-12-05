@@ -110,3 +110,120 @@ every project file already use. Consequences, accepted:
 to failure, the unknown-tier build and the `tradegame-game` commands. Two optional findings: the unknown-tier
 claim has no test in the suite (carried as T10), and this entry said eight added lines where the diff has
 seven (corrected).
+
+## 2026-12-05: T2 — `econ info --json`
+
+**What changed** (start `744a6be`, code in `605bb4a` and `feat: reject arguments econ info does not know`)
+- `src/Economicon.Cli/Program.cs`: `Main` hands its arguments and the console streams to `Program.Run(args,
+  output, error)`, which tests call directly. `info --json` prints the JSON object; `info` (and no arguments)
+  prints the same text as before; any other argument after `info` and any unknown verb exit 2.
+- `src/Economicon.Cli/EngineDescription.cs`, `EngineAssembly.cs`: the two records the object is made of.
+- `src/Economicon.Cli/EconJsonContext.cs`: the source-generated `JsonSerializerContext`.
+- `src/Economicon.Cli/Economicon.Cli.csproj`: `<IsAotCompatible>true</IsAotCompatible>` (principle 8: "every
+  assembly `IsAotCompatible`"; `Economicon.Core` already had it). It switches on the trim and AOT analyzers
+  for `econ`, which is what makes a reflection-based serializer call a build error (measured below).
+- `tests/Economicon.Cli.Tests/` (new, added to `Economicon.slnx`): `InfoCommandTests`, five fast tests.
+
+The output, one line, compact:
+`{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+
+### Decision: how is the JSON written without reflection? (T2, 2026-12-05)
+**Options:**
+1. *Source-generated `System.Text.Json`*: a `JsonSerializerContext` listing the printed types, serialized with
+   `JsonSerializer.Serialize(value, EconJsonContext.Default.EngineDescription)`. The docs mark "Eliminates
+   runtime reflection" for source generation and say "certain reflection APIs can't be used in Native AOT
+   applications, so you must use source generation for those apps". Enum names: "use the
+   JsonStringEnumConverter<TEnum> converter. (The non-generic JsonStringEnumConverter type is not supported by
+   the Native AOT runtime.)", or `UseStringEnumConverter = true` on the context. Property order is the
+   record's declaration order. The design doc already names it: section 11, "System.Text.Json with source
+   generation (defs, reports, JSON Schema export)". Cost: three small files; every later verb's shape is one
+   more `[JsonSerializable]` line, and the same types can be read back or exported as a schema.
+2. *A hand-written `Utf8JsonWriter`*: the docs call it "a high-performance way to write UTF-8 encoded JSON
+   text" and "a low-level type that can be used to build custom serializers". No generator and full control of
+   the bytes, but each verb writes and maintains its own property names by hand, nothing reads the shape back,
+   and it writes UTF-8 bytes where the CLI's seam is a `TextWriter`.
+
+**Sources (opened this session):**
+- https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/reflection-vs-source-generation
+- https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/source-generation
+- https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/use-utf8jsonwriter
+- `docs/design/2026-12-04-engine-design.md`, principle 8 and section 11.
+- Experiments on this PC (SDK 10.0.404):
+  - The generator needs no package: `System.Text.Json.SourceGeneration.dll` is in the SDK's
+    `packs/Microsoft.NETCore.App.Ref/10.0.15/analyzers/dotnet/cs` folder (the docs do not say this; the
+    folder listing does).
+  - With the call changed to the reflection overload `JsonSerializer.Serialize(EngineDescription.OfThisBuild())`
+    the build fails: `Program.cs(28,34): error IL2026: Using member 'System.Text.Json.JsonSerializer.Serialize
+    <TValue>(TValue, JsonSerializerOptions)' which has 'RequiresUnreferencedCodeAttribute' ...` and
+    `error IL3050: ... 'RequiresDynamicCodeAttribute' can break functionality when AOT compiling`. Reverted.
+
+**Chosen:** option 1. It is what the design doc prescribes, it grows by one line per shape, and with
+`IsAotCompatible` on `econ` the build itself rejects a slip back to reflection.
+
+### Decision: how are the engine assemblies and their stamps found so that trimming cannot break it? (T2, 2026-12-05)
+**Options:**
+1. *Name each engine assembly through a type it defines*: `typeof(EngineInfo).Assembly`,
+   `typeof(Program).Assembly`, then `GetName().Name` and `GetCustomAttribute<SimAssemblyAttribute>()`. The
+   compiler sees every assembly and the attribute type referenced, so the trimmer has nothing to guess. The
+   list is in declaration order, the same in every build. Cost: one entry per engine assembly, added when
+   `econ` first references it.
+2. *Discover them at run time* (`AppDomain.GetAssemblies()`, or the entry assembly's references loaded by
+   name, filtered on an `Economicon.` prefix). Nothing to maintain, but the result depends on what happens to
+   be loaded, and the docs warn about exactly this: "Trimming relies on seeing all assemblies at build time,
+   so it knows which code is used and can't be trimmed away"; NativeAOT lists "No dynamic loading, for
+   example, `Assembly.LoadFile`". JIT and NativeAOT could then print different lists, which is the one thing
+   this output must never do.
+
+**Sources (opened this session):**
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/incompatibilities
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/
+- Not found: the trimming pages opened (the two above, `trimming-options`, and
+  https://raw.githubusercontent.com/dotnet/runtime/main/docs/tools/illink/illink-options.md) do not say
+  whether an assembly-level attribute survives trimming, and the NativeAOT reflection page I tried
+  (`src/coreclr/nativeaot/docs/reflection-in-aot-mode.md` in dotnet/runtime) returned 404. So it was measured:
+- Experiment on this PC: `dotnet publish src/Economicon.Cli -c Release -r win-x64 --self-contained
+  -p:PublishTrimmed=true -o` a new temp folder → exit 0, no trim warnings. The published `econ` run with
+  `info --json` → exit 0 and the line above; compared with the JIT build's output with `-ceq`: identical.
+  The temp folder was removed afterwards.
+
+**Chosen:** option 1. **Not proven here:** NativeAOT itself. `vswhere` finds no MSVC build tools on this PC, so
+the native publish could not be run; the trimmed publish above uses the same trimming analysis but not the
+NativeAOT compiler. T3 is that proof, and it will have to run on a CI runner unless the tools get installed.
+
+### Decision: does `econ` get its own test project? (T2, 2026-12-05)
+**Options:** (a) `tests/Economicon.Cli.Tests`, calling `Program.Run` in-process with two `StringWriter`s:
+fast (the five tests take about 50 ms), exact about stdout, stderr and the exit code, and it follows the
+repo layout rule "one NUnit project per source project". (b) Put the tests in `Economicon.Core.Tests`: one
+project fewer, but it would make the Core tests reference the CLI. (c) Start the built `econ` as a process
+from a test: covers `Main` and the real console, but costs a process start per test and belongs in the slow
+tier. **Chosen:** (a). The one line the in-process tests do not run is `Main` passing `Console.Out` and
+`Console.Error` to `Run`; it was run by hand (below) and the NativeAOT job (T3, T8) runs the real binary on
+every push.
+
+**Evidence**
+- Red, cycle 1: `InfoJson_ExitsZero_AndWritesTheEngineAndItsAssembliesAsOneJsonObject` →
+  `Expected string length 126 but was 67 ... But was: "Economicon (contract v0)\r\nRuntime: .NET 10.0.15, 32 logical c..."`.
+- Red, cycle 2: `Info_WithAnArgumentItDoesNotKnow_ExitsTwo_AndNamesIt("info","--jsno")` and
+  `("info","--json","extra")` → `Expected: 2  But was: 0`.
+- Two tests pin behaviour that already existed, so each was shown able to fail by breaking `Program.cs` and
+  restoring it: unknown verb returning 0 → `UnknownVerb_ExitsTwo_AndNamesItOnStandardError` `Expected: 2  But
+  was: 0`; plain `info` returning 2 → `Info_WithoutJson_ExitsZero_AndWritesTextForAPerson` `Expected: 0  But
+  was: 2`.
+- Acceptance 2 (exit 0, exactly one object, name, contract version, `Economicon.Core`: `L`, `econ`: none,
+  nothing machine-dependent): the first test compares the whole of stdout with the expected line. Acceptance
+  3: the unknown-verb test and the plain-`info` test.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 3.1s`. `-Full`: `[ok] build 1.4s`,
+  `[ok] tests (all) 1.7s`, `[ok] guard scan 0.6s`, `GREEN in 3.7s`.
+- **Looked at** (the real binary, `dotnet run --project src/Economicon.Cli -- <args>`):
+  - `info --json` → the line above, exit 0.
+  - `info` and no arguments → `Economicon (contract v0)` / `Runtime: .NET 10.0.15, 32 logical cores`, exit 0.
+  - `frobnicate` → `Unknown command 'frobnicate'. Commands: info`, exit 2.
+  - `info --jsno` → `Usage: econ info [--json]. Got: econ info --jsno`, exit 2.
+
+**Follow-ups**
+- The JSON line ends with the platform's newline (`Console.Out`), so it is byte-identical between two builds
+  on one runner (what T8 compares) but not between Windows and Linux. Nothing in this goal compares across
+  OSes; noted for M1, when hashes are compared across platforms.
+- Workflow shakedown: one research page returned 404 and the docs were silent on attribute trimming; settled
+  with an experiment, as the workflow doc says. The guard hook refused a shell command that appended this
+  entry because the text held a path-like string; the entry was written with the edit tool instead.

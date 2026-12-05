@@ -35,3 +35,25 @@ the `<EconomiconSimTier>` values. (c) An enum with longer names (`Lockstep`, `Au
 **To change it later:** Rename the members or switch to a string in `SimTier.cs`, `SimAssemblyAttribute.cs` and
 the one item in `quality/Economicon.props`; update the two stamp tests, whatever `econ info --json` prints
 (T2) and the API golden file (T6).
+
+## A4 (T2, 2026-12-05): assumed
+**Question:** What does `econ info --json` look like beyond the fields goal.md lists, and how does it show an
+assembly with no tier?
+**Options:** (a) One compact line, camelCase names, `assemblies` an array of `{name, tier}` in a fixed order,
+`"tier": null` for no tier: every entry has the same two keys, so a reader never has to test for a missing
+one. (b) Leave `tier` out when there is none: shorter, but two entry shapes. (c) An object keyed by assembly
+name: no fixed order to rely on once it is parsed. (d) Indented output: easier on the eye, but the visibility
+rule asks for compact output by default.
+**Chosen:** (a): `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`.
+**To change it later:** Rename or reshape the two records in `src/Economicon.Cli` (`EngineDescription`,
+`EngineAssembly`) and the expected line in `InfoCommandTests`. The NativeAOT job compares two outputs with
+each other, not with a stored copy, so it needs no change.
+
+## A5 (T2, 2026-12-05): assumed
+**Question:** What should `econ info` do with an argument it does not know (`econ info --jsno`, `econ info
+--json extra`)? Before this task every extra argument was ignored and it exited 0.
+**Options:** (a) Exit 2 with a usage line on stderr and nothing on stdout: design section 9 calls 2 "usage
+error", and a script that mistypes `--json` finds out at once instead of parsing human text. (b) Keep ignoring
+them: no behaviour change, but a typo silently changes the output format.
+**Chosen:** (a). `econ` with no arguments still prints the `info` text and exits 0, as before.
+**To change it later:** One `case` in `Program.Run` and one test with two cases.
