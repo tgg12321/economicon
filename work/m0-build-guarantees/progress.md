@@ -1138,7 +1138,8 @@ and exits 0; `-- nosuchverb` prints `Unknown command 'nosuchverb'. Commands: inf
   that takes more than 1 s (`scripts/check.ps1`, `$FastTestLimitSeconds = 1.0`), so a test of the category
   would mostly guard the same thing twice. Measured on this PC, the five fixture-build tests take `[2 s]` four
   times and `[1 s]` once (the unknown-tier build, which stops at the compile error; the console logger prints
-  whole seconds), so the margin over that limit is small for the shortest one.
+  whole seconds). The reviewer read the durations the gate itself compares with the limit, from the TRX file:
+  2.17 to 2.29 s for the four, 1.94 s for the unknown-tier build, so the shortest is nearly twice the limit.
 - `tradegame-game` is checked by hand; a CI job that checks it out against the branch would repeat this proof
   on every push. It needs access to a second repository and is outside this goal's scope (questions.md A2).
 
@@ -1147,8 +1148,11 @@ https://github.com/tgg12321/economicon/actions/runs/47519797069, conclusion `suc
 `check (ubuntu-latest)`, `check (windows-latest)`, `check (macos-latest)`, all `success`. The commit after it
 changes only `plan.json` and this file (this section, the reworded follow-ups and the review below).
 
-**Review:** `reviewer` on `0e84a5b..c2ea652`: CHANGES REQUIRED, one finding; its own `check.ps1 -Full` was
-`GREEN in 52.4s` (`tests (all) 50.2s`).
+**Review:** `reviewer` on `0e84a5b..c2ea652`: CHANGES REQUIRED, one required finding and one optional nit; its
+own `check.ps1 -Full` was `GREEN in 52.4s` (`tests (all) 50.2s`). On `0e84a5b..2f2d570`: PASS, with two
+optional wording nits, both taken in the commit after it (this count, and the TRX durations in the first
+follow-up). It confirmed run 47519797069 with `gh` itself and that T9's `passes` is the only change to
+`plan.json`.
 - *Required, fixed in this commit:* the entry pointed at a *CI after this entry* section that did not exist
   yet, so the only run recorded was `0e84a5b`'s. The section above records the run on `c2ea652`, which I read
   with `gh run view` myself after the reviewer reported it.
