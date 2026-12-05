@@ -2780,6 +2780,6 @@ contexts the neighbouring cases rely on, and ran eight mutations of `AsDeclared`
      first; **A9** the position counted from the end; **A10** the last copy taken for the type's own
      (`Of_AType...(IDepot+IBay)` and others). `round3.txt` and `round4.txt` again: A1 to A6 and Gen-3b killed
      as before. Total: **62 mutations, 60 killed, 2 survived** (R2, Hdr-3b).
-   - `git diff 0986a28 --numstat -- tests` is `127 0`, `137 16`, `94 0`, no removed line in the two test
+   - `git diff 0986a28 --numstat -- tests` is `128 0`, `137 16`, `94 0`, no removed line in the two test
      files, no golden file in the diff; `dotnet test tests/Economicon.Core.Tests`: `Passed: 82, Total: 82`;
      fast gate `GREEN in 4.6s`; `check.ps1 -Full` at `68fbc09`: `[ok] tests (all) 29.5s`, `GREEN in 32.4s`.
