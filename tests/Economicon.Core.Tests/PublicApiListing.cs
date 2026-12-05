@@ -301,7 +301,7 @@ internal static class PublicApiListing
                 argument.Offset += AttributeProlog;
                 return constructor.GetParameters()[0].ParameterType.IsArray
                     ? argument.ReadBytes(argument.ReadInt32())
-                    : Enumerable.Repeat(argument.ReadByte(), int.MaxValue);
+                    : Throughout(argument.ReadByte());
             }
         }
 
@@ -312,9 +312,12 @@ internal static class PublicApiListing
     // none, each of them equals the one value of the context.
     private static string TypeName(Type type, Dictionary<Type, IEnumerable<byte>> written, byte? context = null)
     {
-        using var nullabilities = (written.GetValueOrDefault(type) ?? Enumerable.Repeat(context.GetValueOrDefault(), int.MaxValue)).GetEnumerator();
+        using var nullabilities = (written.GetValueOrDefault(type) ?? Throughout(context.GetValueOrDefault())).GetEnumerator();
         return TypeName(type, nullabilities);
     }
+
+    // One nullability for every type in a name, however many there are.
+    private static IEnumerable<byte> Throughout(byte nullability) => Enumerable.Repeat(nullability, int.MaxValue);
 
     // The compiler writes one byte for each type in the name, outermost first, but none for a value type with
     // no type arguments or for Nullable<T> itself (Roslyn, docs/features/nullable-metadata.md).

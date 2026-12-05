@@ -165,6 +165,10 @@ public class PublicApiListingTests
             + "System.Nullable`1<System.Int32>*[], System.String?>>()",
         TestName = "{m}(nullable argument after an array of pointers)")]
     [TestCase(
+        "public abstract System.Void NamedTupleArgument<TUnit : Economicon.Core.Tests.ApiFixtures+IPriced`1<"
+            + "System.ValueTuple`2<System.String?, System.Int32>>>()",
+        TestName = "{m}(nullable tuple element, beside the attribute that holds the tuple's names)")]
+    [TestCase(
         "public abstract System.Void OwnTypeParameter<TUnit (ReferenceTypeConstraint) : System.IEquatable`1<TUnit?>>()",
         TestName = "{m}(the method's own type parameter, nullable)")]
     [TestCase(
