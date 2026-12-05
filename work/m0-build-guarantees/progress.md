@@ -764,3 +764,7 @@ fails loudly: it cannot pass without a native compiler.
 - The job proves Linux x64 only. Windows and macOS NativeAOT, and comparing state hashes, are M1.
 - The guard hook reads shell text for paths: it refused a here-string holding a container path and a `jq`
   filter holding an arrow. Scratch scripts and long notes are easier written with the Write and Edit tools.
+
+**Review:** `reviewer` on `aa77518..940ecfa`: PASS, no findings, check `GREEN in 14.5s` (`-Full`). It re-ran
+`steps.sh` in the container and got the recorded exit codes, opened the CI run and its log, and checked for
+itself that the publish's `econ.ilc.rsp` holds `--warnaserror`.

@@ -111,7 +111,7 @@
         "On the pushed goal branch the new job and the three OS jobs are green; the run URL is recorded in progress.md."
       ],
       "depends": ["T3"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 5 and 7. Owner file granted: .github/workflows/ci.yml, to add the job. The guard scan allows added lines only: no removed or changed existing line, no continue-on-error, no `if: false`. Use the publish command T3 proved."
     },
