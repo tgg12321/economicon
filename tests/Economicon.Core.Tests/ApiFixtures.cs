@@ -59,6 +59,23 @@ public static class ApiFixtures
             where TUnit : notnull, IPriced<int>;
     }
 
+    /// <summary>
+    /// Types with a constraint on their own type parameter, which nothing in them uses. Interfaces, and three
+    /// of them, because of where the compiler then writes the nullability: what two share once on Warehouse,
+    /// the third's on the type itself, none on a parameter.
+    /// </summary>
+    public static class Warehouse
+    {
+        public interface IBin<TItem>
+            where TItem : notnull;
+
+        public interface IRack<TItem>
+            where TItem : class;
+
+        public interface IShelf<TItem>
+            where TItem : class?;
+    }
+
     public enum Side
     {
         Buy,

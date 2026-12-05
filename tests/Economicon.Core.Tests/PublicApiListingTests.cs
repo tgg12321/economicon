@@ -240,6 +240,13 @@ public class PublicApiListingTests
             + " Economicon.Core.Tests.ApiFixtures+IPriced`1<TKey>, System.IEquatable`1<TKey>"
             + " [System.Reflection.DefaultMemberAttribute(\"Item\")]")]
     [TestCase(typeof(ApiFixtures.Till.Drawer), "protected internal class Economicon.Core.Tests.ApiFixtures+Till+Drawer")]
+    [TestCase(typeof(ApiFixtures.Warehouse.IBin<>), "public interface Economicon.Core.Tests.ApiFixtures+Warehouse+IBin`1<TItem : notnull>")]
+    [TestCase(
+        typeof(ApiFixtures.Warehouse.IRack<>),
+        "public interface Economicon.Core.Tests.ApiFixtures+Warehouse+IRack`1<TItem (ReferenceTypeConstraint)>")]
+    [TestCase(
+        typeof(ApiFixtures.Warehouse.IShelf<>),
+        "public interface Economicon.Core.Tests.ApiFixtures+Warehouse+IShelf`1<TItem (ReferenceTypeConstraint) : class?>")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)
     {
         var header = PublicApiListing.Of([type]).Split('\n')[0];
