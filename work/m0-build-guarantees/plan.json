@@ -229,6 +229,32 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Found in T16 by a probe (progress.md, T16, *Follow-ups*): the three pairs print the same through reflection, so such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` has a generic constraint, a base type or an interface with a nullable type argument today, so the golden file should not move; if the fix does change it, park a question. If a pair cannot be read without a package that is not in `quality/Packages.props`, that is the owner's call: park a question with what was measured, do not add the package. T16's sweep list is in `tmp/t16/` on the owner's PC (git-ignored) and runs with `tmp/t15/sweep.ps1 -Mutations`."
+    },
+    {
+      "id": "T18",
+      "title": "The API listing shows the tuple element names reflection hides: on an interface and on a constraint type",
+      "acceptance": [
+        "progress.md holds a decision record for how the names are read and written: at least two options compared (for example the `TupleElementNamesAttribute` on the interface and constraint rows, read through the metadata reader T17 added, written as an attribute as on a base type or as names inside the tuple), with what each printed for the two pairs T17 probed (`: IEquatable<(int Low, int High)>` against `(int Min, int Max)`; `where T : IEquatable<(int Low, int High)>` against `(int Min, int Max)`).",
+        "Fast-tier tests on fixture types show the listing differs within each of the two pairs, and that a tuple with no element names lists as it does today.",
+        "The golden `.verified.txt` file is unchanged; an existing expected string changes only where that fixture's own header or type parameter changed, and the commit message says so; each new part of `PublicApiListing` is mutated as in T15 to T17 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
+      ],
+      "depends": ["T17"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T17 by a probe (progress.md, T17, *Follow-ups*): the compiler writes `TupleElementNamesAttribute` on the interface row and the constraint row, where `System.Reflection` does not show it, so renaming a tuple element there in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. On a base type the attribute is on the type and is already listed. Nothing in `Economicon.Core` has an interface or a constraint with a tuple today, so the golden file should not move; if the fix does change it, park a question. `PublicApiListing.NamedBy` already yields each row's attributes; `IAnnotatedConstraints.NamedTupleArgument` is a fixture with such a row. Check while there whether any other compiler attribute can sit on those rows. T17's sweep lists are in `tmp/t17/` on the owner's PC (git-ignored) and run with `tmp/t15/sweep.ps1 -Mutations`."
+    },
+    {
+      "id": "T19",
+      "title": "A member whose type is a nullable generic struct keeps the nullable annotations of the struct's type arguments",
+      "acceptance": [
+        "progress.md holds a decision record for the fix: at least two options compared (for example walking `NullabilityInfo` the way it is laid out for `Nullable<T>`, against reading the member's `NullableAttribute` bytes with the walk T17 added), with what each printed for a field, a property, a parameter and a return value of type `KeyValuePair<string, string?>?` and of type `KeyValuePair<string, string>?`.",
+        "Fast-tier tests on fixture types show the listing differs between the two types on a field, a property, a parameter and a return value, and that `int?` and a nullable generic struct with no reference-type argument list as they do today.",
+        "The golden `.verified.txt` file is unchanged; an existing expected string changes only if it was wrong in this way, and the commit message says so; each changed part of `PublicApiListing` is mutated as in T15 to T17 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
+      ],
+      "depends": ["T17"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T17 by a probe (progress.md, T17, *Follow-ups*): a field `KeyValuePair<string, string?>?` carries `NullableAttribute({0,1,2})` and lists as `System.Nullable`1<System.Collections.Generic.KeyValuePair`2<System.String, System.String>>`, the same as `KeyValuePair<string, string>?`. `PublicApiListing.TypeName(Type, NullabilityInfo)` walks `Nullable<T>` as a generic type with one argument, where `NullabilityInfo.GenericTypeArguments` holds the struct's own arguments. Such a change in `Economicon.Core` would pass the golden test. Nothing in `Economicon.Core` has a member of such a type today, so the golden file should not move; if the fix does change it, park a question. The same probe did not check a function pointer type, for which `TypeName` has no arm: probe it, and if it lists wrongly, add a task; do not fix it here."
     }
   ]
 }

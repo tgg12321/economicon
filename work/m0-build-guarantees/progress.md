@@ -2400,3 +2400,247 @@ test, not a way round the rule. One optional finding, taken:
 - The scratch probe is in `%TEMP%\econ-t16-probe` and the mutation lists in `tmp/t16/` (git-ignored), on this
   PC only.
 - Workflow shakedown: the Stop hook and a mutation sweep do not mix (above). Nothing else misbehaved.
+
+## 2026-12-05: T17 — the API listing shows a `?` inside a constraint type, a base type and an interface
+
+**What changed** (started at `0986a28`; code in `afa6bc1`, `7388d76`; test project only)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (114 lines added, 15 changed):
+  - `WrittenNullabilities` reads the compiler's `NullableAttribute` from the metadata tables for the types a
+    declaration names: a type's base type (the type's own row) and interfaces (its interface rows), or a type
+    parameter's constraints (its constraint rows). `Metadata` gets the tables from
+    `Assembly.TryGetRawMetadata`; `NamedBy` pairs each row with the `Type` it resolves to; `Nullabilities`
+    reads the attribute's argument, a byte array or one byte that stands for every type in the name.
+  - `TypeName(Type, IEnumerator<byte>)` writes the name with a `?` wherever the byte is 2, by Roslyn's rule
+    for which types have a byte. Where a constraint row has no attribute, every byte is the context's value
+    (the method's, or else the nearest type's), read by `Context`, which is the loop `Nullability` already had.
+  - The shape of a name (array, pointer, plain, generic) moved into `TypeName(Type, string, Func<Type, int, string>)`
+    so that the member path (`NullabilityInfo`) and the new path (bytes) share it and it is tested once.
+  - `Header` and `GenericParameter` name base types, interfaces and constraints through the new path.
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (55 lines added): `IAnnotatedConstraints`, eleven generic
+  methods, one per part of an annotated constraint type; `Stockroom` with `Stock<TItem>`, two classes that
+  derive from `Stock<string>` and `Stock<string?>`, and two interfaces that extend `IPriced<string>` and
+  `IPriced<string?>`.
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (57 lines added):
+  `MembersOf_AType_ShowsEachNullableAnnotationOnAConstraintType` (eleven cases); four `[TestCase]` lines on
+  `Of_AType_StartsWithItsKindNameBaseAndInterfaces`.
+- **Existing cases:** none changed. `git diff 0986a28 --numstat -- tests` is `55 0`, `114 15`, `57 0`, and
+  the diff of the two test files has no removed line. The golden file is unchanged
+  (`git diff 0986a28 --stat -- '*.verified.txt'` prints nothing), so there is no question for the owner.
+
+### Decision: how are the nullable annotations of a constraint type, a base type and an interface read? (T17, 2026-12-05)
+**Options:**
+- (a) *`System.Reflection` alone*: the type's `CustomAttributes` for the base type, `GetInterfaces()` and
+  `GetGenericParameterConstraints()` for the other two, with the custom modifiers and attributes of each
+  returned `Type`.
+- (b) *A `MetadataReader` over a `PEReader` on the file at `Assembly.Location`*: the type's row, its
+  `InterfaceImplementation` rows and the parameter's `GenericParameterConstraint` rows, each with
+  `GetCustomAttributes()`.
+- (c) *The same `MetadataReader` over `Assembly.TryGetRawMetadata`*: the loaded assembly's own metadata, no
+  file.
+- Not tried: `System.Reflection.MetadataLoadContext` and Roslyn symbols. Both are packages that are not in
+  `quality/Packages.props`, and (b) and (c) need none: a scratch project with no package reference compiled
+  against `System.Reflection.Metadata` on net10.0.
+
+What each printed for the three pairs. A scratch console project outside the repo
+(`%TEMP%\econ-t17-probe`, net10.0, SDK 10.0.404, `Nullable` enabled). (b) and (c) printed the same for
+every shape, from the same 13268 bytes of metadata.
+
+| Pair | (a) reflection | (b) and (c): the row's `NullableAttribute` |
+|---|---|---|
+| `where T : IDisposable` | flags `None`, no attribute on the parameter, constraint `System.IDisposable`, no modifiers | constraint row: `(1)` |
+| `where T : IDisposable?` | the same | constraint row: `(2)` |
+| `: IEquatable<string>` | no attribute on the type, `GetInterfaces`: `IEquatable<String>` | interface row: `{0,1}` |
+| `: IEquatable<string?>` | the same | interface row: `{0,2}` |
+| `: List<string>` | `NullableAttribute(new Byte[2] { 0, 1 })` on the type | type row: `{0,1}` |
+| `: List<string?>` | `NullableAttribute(new Byte[2] { 0, 2 })` on the type | type row: `{0,2}` |
+
+So (a) sees the third pair and neither of the other two; (b) and (c) see all three. What else the probe
+showed, which the code depends on:
+- **A row with no attribute takes the context's value.** `void Close<T>(string? first, string? second) where T : IDisposable?`:
+  `NullableContextAttribute(2)` on the method and nothing on the constraint row; with `IDisposable` the row
+  carries `(1)`. In a type whose context is 1, `IComparable<T>` as a constraint has no attribute and
+  `IEquatable<T?>` has `{1,2}`. So, as in T16, the value has to be read, never the attribute's presence.
+- **A base type or interface with no attribute has nothing nullable in it.** Their first byte is always 0
+  (`{0,1}`, `{0,2}`), so the bytes are all the same only when all are 0, and the compiler then writes `(0)`
+  wherever a context is 1 or 2 (seen on `System.Object` as a base in both). The header therefore passes no
+  context.
+- **The row's type resolves to the `Type` reflection returns**: `Module.ResolveType` on the row's handle
+  with the type's and the method's type arguments was `Equals` to an entry of `GetInterfaces()` or
+  `GetGenericParameterConstraints()` for every row probed, generic definitions included. The listing pairs
+  them by that, not by position.
+- **Which types have a byte.** Seen: none for `int`; none for `Nullable<T>` itself and one (0) for the generic
+  struct inside it (`IComparable<KeyValuePair<string, string?>?>`: `{0,0,1,2}`); one for an array, then its
+  element (`string?[]`: `1,2`); one for a type parameter (`IEquatable<T?>`: `{1,2}`); one, 0, for a pointer,
+  which Roslyn's page does not mention (`IEquatable<Dictionary<int?*[], string?>>`: `{0,1,1,0,2}`; my first
+  walker gave the pointer none and put the `?` nowhere); type arguments of the enclosing types first
+  (`Outer<string?>.Inner<string>`: `{0,2,1}`).
+- **The rule against a second reading.** For 18 field types the probe compared a walk over the field's bytes
+  with `NullabilityInfoContext`, which is what the listing uses for members: 17 the same, one different, and
+  there the bytes are right (first follow-up).
+- **A type built at run time**: `TryGetRawMetadata` is `False` and `Location` is empty, so neither (b) nor
+  (c) reads it.
+
+**Sources** (opened this session):
+- Roslyn, `docs/features/nullable-metadata.md`
+  (https://github.com/dotnet/roslyn/blob/main/docs/features/nullable-metadata.md): "Each type reference in
+  metadata may have an associated `NullableAttribute` with a `byte[]`"; "Reference type: the nullability (0,
+  1, or 2), followed by the representation of the type arguments in order including containing types";
+  "Nullable value type: the representation of the type argument only"; "Non-generic value type: skipped";
+  "Generic value type: 0, followed by the representation of the type arguments in order including containing
+  types"; "Array: the nullability (0, 1, or 2), followed by the representation of the element type"; "If all
+  values in the `byte[]` are the same, the `NullableAttribute` is constructed with that single `byte`
+  value."; "The nearest `NullableContextAttribute` in the metadata hierarchy applies." The page names neither
+  base types, interface implementations nor constraint types, and says nothing about pointers; the probe is
+  the evidence for those.
+- `AssemblyExtensions.TryGetRawMetadata`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.metadata.assemblyextensions.trygetrawmetadata?view=net-10.0):
+  "Retrieves the metadata section of the assembly, for use with MetadataReader."; "The metadata might not be
+  available for some assemblies, such as AssemblyBuilder and AOT images."; "The metadata blob pointer will
+  remain valid as long as the assembly is alive."
+- `InterfaceImplementation` and `GenericParameterConstraint`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.metadata.interfaceimplementation?view=net-10.0,
+  https://learn.microsoft.com/en-us/dotnet/api/system.reflection.metadata.genericparameterconstraint?view=net-10.0):
+  `Interface`, "Gets the interface that is implemented (TypeDefinitionHandle, TypeReferenceHandle, or
+  TypeSpecificationHandle)."; `Type`, "Gets a handle ... specifying from which type this generic parameter is
+  constrained to derive, or which interface this generic parameter is constrained to implement."; both have
+  `GetCustomAttributes()`.
+- `Type.GetInterfaces`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.type.getinterfaces?view=net-10.0): "Your code must
+  not depend on the order in which interfaces are returned"; hence the pairing by resolved type.
+- ECMA-335, II.23.3 (https://github.com/stakx/ecma-335/blob/master/docs/ii.23.3-custom-attributes.md):
+  "_CustomAttrib_ starts with a Prolog – an unsigned _int16_, with value 0x0001."; "_NumElem_ is an unsigned
+  _int32_ specifying the number of elements in the `SZARRAY`". `BlobReader.Offset`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.metadata.blobreader.offset?view=net-10.0):
+  "Gets or sets the offset from the start of the blob to the current position."
+
+**Chosen:** (c). It reads all three, needs no package, opens no file and has nothing to dispose; (b) gives
+the same bytes at the price of a file handle per assembly. The base type goes through the same reader as the
+other two although reflection could read it, so that there is one decoder. The attribute's argument is read
+by hand (skip the prolog, then one byte or a counted array, by the constructor's parameter type) in six
+lines; `CustomAttribute.DecodeValue` would need an `ICustomAttributeTypeProvider` implementation for the same
+two shapes. How the annotation is written (a `?` in the name) is questions.md A15.
+
+**The mutations.** Every new part of `PublicApiListing`, and each row of T15's and T16's lists whose text
+changed, applied alone with T15's script (`tmp/t15/sweep.ps1 -Mutations tmp/t17/mutations.txt`, then
+`rewritten.txt` and `gen8.txt`), at `7388d76`: **49 mutations, 47 killed, 2 survived**. Four of the first
+run failed the build on an analyzer (an unused constant, an unused parameter, identical branches, a narrower
+return type) and were rewritten to compile; they are in the table as rewritten. The last column is one test
+that fails and, in brackets, how many others fail too. `...OnAConstraintType` is
+`MembersOf_AType_ShowsEachNullableAnnotationOnAConstraintType`; `...NoSignatureUses` is
+`MembersOf_AType_ShowsEachConstraintOnATypeParameterNoSignatureUses`; `...PartOfATypeName` is
+`MembersOf_AType_ShowsEachPartOfATypeName`; `Of_AType...` is `Of_AType_StartsWithItsKindNameBaseAndInterfaces`.
+
+| Id | Part | Mutation | Test that fails |
+|---|---|---|---|
+| H1 | Header: nullable annotations of an interface | dropped | `Of_AType...(Stockroom+IOptionallyNamed)` |
+| H2 | Header: nullable annotations of the base type | dropped | `Of_AType...(Stockroom+OptionallyNamedStock)` |
+| C1 | GenericParameter: nullable annotations of a constraint type | dropped | `...OnAConstraintType(nullable argument after a value type)` (+8) |
+| C2 | GenericParameter: the context for a constraint with nothing written | not used | `...OnAConstraintType(nullable in a method of nullables)` |
+| C3 | GenericParameter: what is written for a constraint | not used | `...OnAConstraintType(not nullable in a method of nullables)` (+9) |
+| M1 | Metadata: none for a type built at run time | a reader made anyway | `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` |
+| B1 | NamedBy: a constraint resolved with the type's type arguments | not given | `Of_AType...(ILedger)` |
+| B2 | NamedBy: a constraint resolved with the method's type arguments | not given | `...OnAConstraintType(not nullable in a method of nullables)` (+10) |
+| B3 | NamedBy: an interface resolved with the type's type arguments | not given | `Of_AType...(ILedger)` |
+| B4 | NamedBy: the base type's row | dropped | `Of_AType...(Stockroom+OptionallyNamedStock)` |
+| B5 | NamedBy: the interface rows | dropped | `Of_AType...(Stockroom+IOptionallyNamed)` |
+| B6 | NamedBy: the constraint rows | dropped | `...OnAConstraintType(not nullable in a method of nullables)` (+9) |
+| B7 | NamedBy: the type's own attributes, for its base type | none read | `EconomiconCore_PublicApi_MatchesTheGoldenFile` (+10) |
+| R1 | Nullabilities: the attribute found by name | any attribute taken | `...OnAConstraintType(nullable tuple element, beside the attribute that holds the tuple's names)` (+3) |
+| R2 | Nullabilities: attribute names matched ordinally | comparer made culture-sensitive | **none** (survives: A13) |
+| R3 | Nullabilities: the prolog | not skipped | `...OnAConstraintType(not nullable in a method of nullables)` (+15) |
+| R4 | AttributeProlog is two bytes | made one | `...OnAConstraintType(not nullable in a method of nullables)` (+15) |
+| R5 | Nullabilities: the constructor's parameter says which form | the two forms swapped | `...OnAConstraintType(not nullable in a method of nullables)` (+17) |
+| R6 | Nullabilities: an array of bytes | read as one byte for all | `...OnAConstraintType(nullable argument after a value type)` (+10) |
+| R7 | Nullabilities: one byte for all | read as the first type's only | `...OnAConstraintType(nullable type with a nullable argument)` |
+| R8 | Nullabilities: the array's length | one short | `...OnAConstraintType(nullable argument after a value type)` (+7) |
+| R9 | Nullabilities: nothing when the row has no such attribute | read as may be null | `EconomiconCore_PublicApi_MatchesTheGoldenFile` (+7) |
+| X1 | TypeName (written): what is written wins over the context | the context made to win | `...OnAConstraintType(not nullable in a method of nullables)` (+2) |
+| X2 | TypeName (written): the context where nothing is written | not used | `...OnAConstraintType(nullable in a method of nullables)` |
+| X3 | Throughout: for every type in the name | for the first only | `...OnAConstraintType(nullable type with a nullable argument)` |
+| V1 | TypeName (bytes): no byte for a value type with no type arguments | one taken | `...OnAConstraintType(nullable argument after a value type)` (+1) |
+| V2 | TypeName (bytes): a byte for a generic value type | none taken | `...OnAConstraintType(nullable argument inside a nullable generic value type)` (+1) |
+| V3 | TypeName (bytes): no byte for Nullable<T> itself | one taken | `...OnAConstraintType(nullable argument after an array of pointers)` (+1) |
+| V4 | TypeName (bytes): ? for the value 2 | written for 1 | `...NoSignatureUses(notnull before a type constraint)` (+16) |
+| V5 | TypeName (bytes): the ? | dropped | `...OnAConstraintType(nullable argument after a value type)` (+10) |
+| V6 | TypeName (bytes): a type with no byte leaves the bytes where they are | one skipped | `...OnAConstraintType(nullable argument after a value type)` (+2) |
+| V7 | TypeName (bytes): the parts take the bytes that follow | named without them | `...OnAConstraintType(nullable argument after a value type)` (+8) |
+| Hdr-2b | Header: interfaces sorted (T15's Hdr-2 on the new text) | sort dropped | `Of_AType...(ILedger)` |
+| Hdr-3b | Header: interfaces sorted ordinally (T15's Hdr-3 on the new text) | comparer made culture-sensitive | **none** (survives: A13) |
+| Hdr-5b | Header: base type before the interfaces (T15's Hdr-5 on the new text) | moved after | `Of_AType...(Price)` |
+| Hdr-6b | Header: base type (T15's Hdr-6 on the new text) | dropped | `EconomiconCore_PublicApi_MatchesTheGoldenFile` (+6) |
+| Typ-6b | TypeName: nullable annotation of an array's element (T15's Typ-6 on the new text) | dropped | `...PartOfATypeName(array rank, nullable array and nullable element)` |
+| Typ-10b | TypeName: the * of a pointer (T15's Typ-10 on the new text) | dropped | `...OnAConstraintType(nullable argument after an array of pointers)` (+1) |
+| Typ-14b | TypeName: nullable annotation of a generic argument (T15's Typ-14 on the new text) | dropped | `...PartOfATypeName(two generic arguments, nullable generic type and nullable argument)` |
+| Typ-14c | TypeName: each generic argument's own annotation | the first argument's taken for all | `...PartOfATypeName(two generic arguments, nullable generic type and nullable argument)` |
+| Typ-16b | TypeName: separator between generic arguments (T15's Typ-16 on the new text) | dropped | `...OnAConstraintType(nullable argument after a value type)` (+4) |
+| Typ-17b | TypeName: generic arguments (T15's Typ-17 on the new text) | dropped | `...NoSignatureUses(notnull before a type constraint)` (+17) |
+| Typ-19 | TypeName: a by-reference type has no annotation of its own | its element's written a second time | `...PartOfATypeName(nullable value type, and nullable by reference)` |
+| W1c | Nullability: the parameter's own attribute (T16's W1 on the new text) | not read | `Of_AType...(ILedger)` (+1) |
+| W6c | Context: the nearest scope wins (T16's W6 on the new text) | the outermost made to win | `...NoSignatureUses(class?)` (+5) |
+| W7c | Context: the context attribute of a scope (T16's W7 on the new text) | the other attribute read | `...NoSignatureUses(class?)` (+5) |
+| D1c | Context: no value when nothing is written anywhere (T16's D1 on the new text) | read as not null | `...OnAConstraintType(not nullable)` (+8) |
+| D2c | Context: no value when nothing is written anywhere (T16's D2 on the new text) | read as may be null | `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` |
+| Gen-8c | GenericParameter: type constraints (T15's Gen-8 on the new text) | dropped | `...NoSignatureUses(notnull before a type constraint)` (+15) |
+
+- **R2 and Hdr-3b survive for the reason A13 gives**: ordinal comparisons, and under
+  `InvariantGlobalization` a culture comparison is ordinal. Hdr-3b is T15's Hdr-3, one of A13's five.
+- **T15's whole list was run again** on the changed listing (at `afa6bc1`): 169 mutations, 152 killed, 4 of
+  A13's comparer swaps survived, and 13 no longer matched the file's text. Nine are the `b` rows above
+  (Hdr-2, Hdr-3, Hdr-5, Hdr-6, Typ-6, Typ-10, Typ-14, Typ-16, Typ-17); the other four (Par-6, Gen-4, Att-1,
+  Att-2) already had `b` rows in T16's list. **T16's list** (at `7388d76`): 31 mutations, 24 killed, F2
+  survived (A13), 6 no longer matched: W1, W6, W7, D1, D2 are the `c` rows above and Gen-8b is Gen-8c.
+- **One case was added after the code** (`7388d76`): `NamedTupleArgument`, for R1. The compiler puts
+  `TupleElementNamesAttribute` before `NullableAttribute` on that constraint row, so "any attribute taken"
+  reads the names as nullabilities. It passed when added; R1 is where it was seen failing.
+- Each sweep ran in the foreground or was waited for in the foreground, as T16's note asks; the Stop hook
+  never saw a mutated file.
+
+**Evidence**
+- Red first, at the fixtures and tests only: `Failed: 10, Passed: 62, Total: 72`. The eight constraint cases
+  that hold a `?` and the two `Stockroom` cases with one each listed without it (`TUnit : System.IDisposable`
+  for `IDisposable?`; `...+IPriced`1<System.String>` for `IPriced<string?>`; `...+Stock`1<System.String>` for
+  `Stock<string?>`). The four that passed are the controls, which must not change: `Disposable`,
+  `DisposableAmongNullables`, `NamedStock`, `INamed`.
+- The bugs the tests catch: in `Economicon.Core`, a `?` added to or taken from a constraint type, a base
+  type or an interface (or a type argument of one), with the golden file staying the same; a `?` put on the
+  wrong type argument after a value type, a nullable struct, a generic struct or a pointer; a `?` appearing or
+  vanishing in the golden file because other members moved the compiler's attribute to the method; another
+  attribute on the same row read as nullabilities; a constraint that names a type parameter failing to
+  resolve.
+- Acceptance 1: the decision record. Acceptance 2: `...OnAConstraintType(not nullable)` against `(nullable)`;
+  `Of_AType...(Stockroom+INamed)` against `(Stockroom+IOptionallyNamed)`; `(Stockroom+NamedStock)` against
+  `(Stockroom+OptionallyNamedStock)`; all fast tier. Acceptance 3: the empty golden diff and the numstat
+  above, the table, and R2 and Hdr-3b as the survivors.
+- Where the compiler wrote the fixtures' values, read back from the built test assembly with the probe:
+  `(1)` and `(2)` on the two `IDisposable` rows; `{1,2}`, `(2)`, `{1,2}`, `{1,0,1,2}`, `{1,1,0,2}` on the
+  next five; `{1,2}` on `OwnTypeParameter` (method context 1); `(1)` on `DisposableAmongNullables` and
+  nothing on `NullableDisposableAmongNullables` (method context 2 on both); `{0,1}` and `{0,2}` on the two
+  `Stockroom` type rows and on the two interface rows.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 73, Total: 73` (58 before), 55 ms.
+- Fast gate at `7388d76`: `[ok] build 1.3s`, `[ok] tests (fast) 1.6s`, `[ok] guard scan 1.3s`,
+  `GREEN in 4.2s` (`GREEN in 4.0s` at `afa6bc1`, `GREEN in 3.9s` before the task).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `7388d76`: `[ok] build 1.2s`, `[ok] tests (all) 28.4s`,
+  `[ok] guard scan 1.4s`, `GREEN in 31.1s`.
+- **Looked at:** the listing of `IAnnotatedConstraints`, the five `Stockroom` types, `ILedger`, `Price` and
+  `Offer`, printed by the probe calling `PublicApiListing.Of` in the built test assembly. The eleven
+  constraint lines and four headers read as the C# declares them; the `ILedger`, `Price` and `Offer` headers
+  are as before. The same call on `Economicon.Core`'s types printed text equal to the golden file. Nothing
+  here is reachable from `econ`: the listing is test code, and `Economicon.Core` has no generic type, and no
+  base type or interface with a type argument.
+
+**Follow-ups**
+- **Tuple element names on an interface or a constraint are not listed** (found by the probe; new task
+  T18). `interface I : IEquatable<(string? Name, int Count)>` and `where T : IEquatable<(int Low, int High)>`
+  carry `TupleElementNamesAttribute` on the interface and constraint row, where reflection does not show it;
+  on a base type it is on the type and is listed. Renaming an element there would pass the golden test.
+- **A member whose type is a nullable generic struct loses the `?` of the struct's arguments** (found by
+  the probe; new task T19). A field `KeyValuePair<string, string?>?` carries `{0,1,2}`, and the listing's
+  member path writes `System.Nullable`1<...KeyValuePair`2<System.String, System.String>>`: it walks
+  `Nullable<T>` as a generic type with one argument, where `NullabilityInfo` holds the struct's arguments.
+  The new byte path gets it right (`NullableValueTypeArgument`). This is older than T17 and outside it.
+- Not checked: a function pointer type in the listing. The probe saw that it has a byte of its own, then its
+  return type's and its parameters'; `TypeName` has no arm for it on either path.
+- The scratch probe is in `%TEMP%\econ-t17-probe` and the mutation lists and results in `tmp/t17/`
+  (git-ignored), on this PC only.
+- Workflow shakedown: nothing misbehaved. A scripted edit wrote `PublicApiListing.cs` with CRLF once and git
+  warned; the file was put back to LF before the commit.

@@ -333,3 +333,29 @@ that way (`Nullable` is enabled for every project and the guard scan refuses `#n
 the six cases that name `notnull`, `class?` or `IsUnmanagedAttribute` in `PublicApiListingTests`, and of
 `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` if the unannotated case is to read differently. The golden
 file changes only once `Economicon.Core` has a generic type or method with such a constraint.
+
+## A15 (T17, 2026-12-05): assumed
+**Question:** How does the listing write a nullable annotation inside a constraint type, a base type or an
+interface, and what may it read them with?
+**Options:** For the writing: (a) a `?` in the type's name, as member types already have
+(`TUnit : System.IDisposable?`, `: ...+IPriced`1<System.String?>`); every line with no such annotation stays
+as it was. (b) The compiler's bytes as they are (`System.IEquatable`1<System.String> {0, 2}`): no rule of the
+compiler's to follow, but every generic base type and interface in the listing would carry them, and the
+reader of a golden diff would have to know the encoding. For the reading: (c) `MetadataReader` over
+`Assembly.TryGetRawMetadata`: in the shared framework (no package), no file, no handle to dispose; needs one
+`unsafe` method, which the test project already allows. (d) `MetadataReader` over a `PEReader` on
+`Assembly.Location`: the same bytes (measured: 13268 in both, the same output for every probed shape), but a
+file read and a reader to keep open and dispose. (e) Reflection alone: sees the base type's annotation and
+neither of the other two.
+**Chosen:** (a) and (c). Full record in progress.md (T17). Three consequences. A type built at run time has no
+metadata tables, so its base type, interfaces and constraints list with no `?`
+(`Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` runs that path). The rule for which types have
+a byte is Roslyn's and is written down in one method (`TypeName(Type, IEnumerator<byte>)`); a compiler that
+wrote the bytes differently would list a `?` in the wrong place. And the listing now reads the test
+assembly's and `Economicon.Core`'s raw metadata, which `AssemblyExtensions.TryGetRawMetadata` documents as
+not available "for some assemblies, such as AssemblyBuilder and AOT images": the golden test runs on the
+regular runtime only, as it did before.
+**To change it later:** For the writing, `PublicApiListing.TypeName(Type, IEnumerator<byte>)` and the eleven
+expected strings that hold a `?` inside angle brackets or after a constraint in `PublicApiListingTests`. For
+the reading, the one method `PublicApiListing.Metadata`. The golden file changes only once `Economicon.Core`
+has a constraint type, base type or interface with a nullable annotation in it.
