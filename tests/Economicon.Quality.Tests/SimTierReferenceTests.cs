@@ -43,11 +43,14 @@ public class SimTierReferenceTests
         });
     }
 
-    [Test]
-    public async Task Build_OfATierLProjectThatReferencesCore_Succeeds()
+    // Only a tier needs the reference: quality/Economicon.props is shared with every game and mod, and most of
+    // their projects have no tier and no use for Economicon.Core.
+    [TestCase("L", true)]
+    [TestCase(null, false)]
+    public async Task Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds(string? simTier, bool referencesCore)
     {
         using var folder = ScratchFolder.Create();
-        var project = FixtureProject.Write(folder, simTier: "L", BreaksNoRule);
+        var project = FixtureProject.Write(folder, simTier, BreaksNoRule, referencesCore);
 
         var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout);
 
