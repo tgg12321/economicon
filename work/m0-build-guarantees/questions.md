@@ -535,3 +535,28 @@ say what belongs in which file, so the file names and that rule text are the evi
 changes public API needs them granted, as this one has.
 **To change it later:** Move the nine lines to the other file; nothing else reads them. When and how lines
 move at a release is not decided here.
+
+## Q6 (finish, 2026-12-05)
+**Question:** Where should the build-time AOT and trim analysis (`IsAotCompatible`) be switched on, so that
+removing it cannot pass the local gate?
+**Context:** Found by the adversary in round 3 (progress.md, *Adversary round 3*, finding 2). Today it is one
+line, `<IsAotCompatible>true</IsAotCompatible>` in `src/Economicon.Cli/Economicon.Cli.csproj:6`. With it, a
+reflection-based `JsonSerializer.Serialize(new { probe = 1 })` in `Program.Run` fails the build with IL2026
+and IL3050. With the line deleted and the same call added, `check.ps1` is `GREEN in 3.7s`: no test reads the
+property, the guard scan does not look for it, and a `.csproj` under `src/` is not owner-controlled. CI's
+`native-aot` job still publishes with warnings as errors, so the gap is the local gate, not the pull request.
+No *Done when* item fails today. Design section 12 says "`IsAotCompatible` on every library";
+`Economicon.Core.csproj:4` sets it too, by the same kind of unguarded line, and the test projects do not.
+This was the third adversary round, so nothing was built.
+**Options:**
+1. *Recommended: set it in `quality/Economicon.props`*, beside `<Deterministic>true</Deterministic>`, where
+   the guard scan holds it. It matches design section 12. The adversary measured it in its own worktree:
+   `dotnet build Economicon.slnx` and `dotnet build TradeGame.Game.slnx -p:EngineRoot=<that worktree>/` both
+   `0 Error(s)`. Cost: every project built with the engine's settings, game repos and test projects included,
+   gets the trim and AOT analyzers as build errors; goal.md grants that file for the stamp and the analyzer
+   wiring only, so it needs your word.
+2. *A slow-tier test*: a fixture project with a reflection-based serializer built under `econ`'s settings must
+   fail with IL2026 and IL3050 (about 2 s, beside `BannedCallTests`). No owner file changes. Cost: it proves
+   the analysis for a fixture, and `econ`'s own line could still be deleted unless the test reads it.
+3. *Leave it*: the `native-aot` job catches a reflection-based call on every push; the local gate does not.
+**Answer:**

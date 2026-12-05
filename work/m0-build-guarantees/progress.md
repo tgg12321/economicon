@@ -4179,3 +4179,55 @@ follow-ups below.
   it is, that is a question for the owner, not a suppression.
 - No rule says when lines move from `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt` (A22): a decision for
   the first release.
+
+## 2026-12-05: Adversary round 3 — FIX FIRST, two untested behaviours; third round, so no tasks: needs owner
+
+Before the review: every task in plan.json passes (T1 to T22 and T26), and
+`pwsh -NoProfile -File scripts/check.ps1 -Full` was `GREEN in 23.7s` (`build 1.1s`, `tests (all) 21.3s`,
+`guard scan 1.4s`) at `993fa82`, run by me in this worktree.
+
+The `adversary` agent reviewed `993fa82` in its own detached worktree, with no environment variable set for
+the guard scan. Verdict: FIX FIRST. Its own full gate was `GREEN in 24.1s`; its fast gate `GREEN in 3.4s`,
+`3.2s`, `3.3s`. It re-checked all eight *Done when* items and found each met as built, the two outside the
+repo included: `tradegame-game` built (`0 Warning(s) 0 Error(s)`) and tested (`Passed: 1`) against its own
+worktree with `git status` there empty before and after, and CI run `47582980090` on `993fa82` is green
+(`native-aot` 42 s, three `check` jobs). It read goal.md, plan.json and questions.md in full and progress.md
+in part (T13, T26, the closing sections, spot checks).
+
+**Earlier rounds and T26's removal, checked by running:** an added constant and a whole new public type in
+`Economicon.Core` each turn `check.ps1` red with RS0016 naming the symbol, and green again when reverted;
+removing the `PublicApiAnalyzers` package reference leaves the fast gate green and fails `PublicApiGateTests`
+3 of 3 in the slow tier; the tier stamp tests fail when `SimAssemblyAttribute.Tier` or the props stamp is
+mutated; a tier L project that reaches `Economicon.Core` through a `ProjectReference` builds clean. Nothing
+weakened: against the merge-base only `.github/workflows/ci.yml` (one job added), `quality/Economicon.props`
+(19 lines added) and `src/Economicon.Core/PublicAPI.*.txt` changed among owner files; no `#pragma`,
+`SuppressMessage`, `NoWarn`, severity or budget change; `git grep -i verify -- src tests` is empty.
+
+**Findings** (both are mutations that survive the full gate; neither breaks a *Done when* item today):
+1. **Untested: `econ` with no arguments** (`src/Economicon.Cli/Program.cs:23`). A5 decided it still prints
+   the `info` text and exits 0; no test runs it. `case [] or ["info"]:` changed to `case ["info"]:` leaves
+   `check.ps1 -Full` `GREEN in 23.0s`, and the bare command then dies with `IndexOutOfRangeException` at
+   `Program.cs:34`, exit 127. *Agreed.* It is an input the goal's own use reaches (T2 rewrote the dispatch
+   that serves it), so in an earlier round it would have been a task: one `[TestCase(new string[0])]` on an
+   `InfoCommandTests` test. Not built: third round.
+2. **Untested: `<IsAotCompatible>true</IsAotCompatible>`** (`src/Economicon.Cli/Economicon.Cli.csproj:6`) is
+   the only thing that makes a reflection-based serializer in `econ` a build error (IL2026, IL3050), and
+   nothing fails when the line is deleted: with it gone and `JsonSerializer.Serialize(new { probe = 1 })`
+   added to `Program.Run`, the fast gate is `GREEN in 3.7s`. *Agreed that it is true.* The NativeAOT job
+   would still catch it on CI (T3 and T8 record `--warnaserror` in the publish's `econ.ilc.rsp`), so what is
+   unprotected is the local gate. The adversary's fix puts the property in `quality/Economicon.props`, for
+   every project and every game repo; goal.md grants that file for the stamp and the analyzer wiring only, so
+   that is the owner's. Parked as Q6 with the test-only alternative.
+
+**Its risks, carried to summary.md:** it did not publish with NativeAOT itself (no ILCompiler on this PC) and
+so did not see ILC's own warnings fail a publish; `PublicApiGateTests`' removed-member case depends on
+`SimTier.A` being unused (known, T7); three slow-tier runs are too few to rule out a flake where
+`DotnetBuildTests` kills a process tree while other fixtures share the compiler server; the `perl`
+process-group path was not run by it (CI on Linux and macOS is green). Not tested by anyone: the public API
+check and ECON0001 against a package-referenced `Economicon.Core` beyond T13's packed-Core measurement.
+Smaller notes: a third engine assembly costs four one-line edits (`EngineDescription.OfThisBuild`, the two
+whole-output literals in `InfoCommandTests` and `EconProcessTests`, the `grep` in the CI job).
+
+**Outcome:** third round with real findings, so by the finish-goal skill no task is added. summary.md lists
+both with the status "needs owner". The adversary removed its worktree; `git worktree list` shows the main
+checkout and this one.
