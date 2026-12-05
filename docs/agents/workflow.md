@@ -18,9 +18,9 @@ The owner hands over goals and expects agents to work for long stretches without
 ## Escalate to the owner (park a question) when a change would
 
 - weaken, skip or delete a test, or change a golden (`.verified.*`) file;
-- edit owner-controlled files: `quality/`, `Directory.*.props`, `global.json`, `.editorconfig`,
-  `.claude/settings.json`, `.claude/hooks/`, `scripts/check.ps1`, `.github/workflows/`, `LICENSE`, `CLA.md`
-  (the guard hook enforces this);
+- edit an owner-controlled path (listed in the engine's `quality/protected-paths.txt`: quality settings, build
+  props, `.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`, CI, licensing, golden files, goal statements).
+  The guard hook asks the owner; `check.ps1` flags any such change on a goal branch;
 - add a package not already listed in the engine's `quality/Packages.props`;
 - change public API, the determinism contract or a save format in a way the design doesn't cover, or deviate
   from the design doc;
