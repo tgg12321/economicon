@@ -198,7 +198,7 @@ tiered assembly); the first to meet it will be a game or C# mod author (M6).
    nothing now; the confusing message stays until then.
 3. *Leave it as it is.* The build already fails; the comment above the item says a sim assembly must reference
    `Economicon.Core`.
-**Answer:** _(owner)_
+**Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation of that day, not by the owner himself (he asked that work not halt on a question; he can reverse it). It is a technical choice inside a file this goal already grants, and it adds a check without removing one. Conditions: decide "references `Economicon.Core`" from the references the build has resolved (so a project reference, a package reference and a plain assembly reference all count), not from the `ProjectReference` items; the target must not run for a project with no tier; add only lines to `quality/Economicon.props`; and repeat the `tradegame-game` build and test proof afterwards, since that repo shares the file.
 
 ## A11 (T11, 2026-12-05): assumed
 **Question:** Where does the test that starts the built `econ` live, and does it start `econ.dll` through
@@ -253,7 +253,7 @@ a runner or put a test at risk (progress.md, T12, second decision). The task is 
    before it was 169.7 s; a budget that the present code keeps with the swings seen today would be about
    120 s (the build-running tests' share of `tests (all)`). Cost: a second number to maintain, on machines
    whose speed is not ours.
-**Answer:** _(owner)_
+**Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation of that day, not by the owner himself (he asked that work not halt on a question; he can reverse it). The 90 s was written by the same delegated session that wrote goal.md, and it meant the developer loop on the owner's PC, like the 6 s; goal.md names no machine for it by omission. Nothing is loosened: T12 passes as it is. State the hosted-runner figures in summary.md, and list "no limit on how long the CI job takes" there as a follow-up for the owner.
 
 ## Q5 (finish, 2026-12-05)
 **Question:** Is the 6 s fast-gate budget (goal.md, *Performance* and the last *Done when* item) a number for
