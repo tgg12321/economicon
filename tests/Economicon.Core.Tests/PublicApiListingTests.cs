@@ -71,6 +71,12 @@ public class PublicApiListingTests
     [TestCase(
         "public static System.Collections.Generic.IEnumerable`1<System.Int32> Counts()",
         TestName = "{m}(an iterator, without the compiler's state machine attribute)")]
+    [TestCase("public static readonly System.TimeSpan Tick [System.ObsoleteAttribute(\"Use Step\")]", TestName = "{m}(attribute on a field)")]
+    [TestCase(
+        "protected Signatures() [System.ComponentModel.EditorBrowsableAttribute((System.ComponentModel.EditorBrowsableState)1)]",
+        TestName = "{m}(attribute on a constructor)")]
+    [TestCase("System.Int32 Length { public get; } [System.ObsoleteAttribute(\"Use Size\")]", TestName = "{m}(attribute on a property)")]
+    [TestCase("public event System.EventHandler? Altered [System.ObsoleteAttribute(\"Use Changed\")]", TestName = "{m}(attribute on an event)")]
     public void MembersOf_AType_ShowsEachPartOfASignature(string expectedLine)
     {
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Signatures));
