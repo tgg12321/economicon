@@ -8,15 +8,22 @@ argument-hint: <goal-folder-name>
 
 1. Confirm every task in `work/$ARGUMENTS/plan.json` passes and `pwsh -NoProfile -File scripts/check.ps1 -Full`
    is green on `goal/$ARGUMENTS`.
-2. Run the `adversary` agent on the goal. Give it the goal folder name and branch.
+2. Run the `adversary` agent on the goal, in the foreground, and wait for its report. Give it the goal folder
+   name and branch. Record the round in progress.md as `Adversary round <n>` with its verdict and findings.
 3. For each finding:
    - goal gap, bug or untested behavior: add a task to plan.json (acceptance taken from the finding, including
-     its probe test), then do it with the `work-task` procedure.
+     its probe test).
    - extensibility or design finding you agree with: same.
+   - finding only the owner can settle (workflow doc, *Stop for the owner*): park it as a `Q` entry.
    - finding you disagree with: record it and your reasoning in progress.md for the owner.
-4. Repeat from step 2 until the adversary says SHIP, or its remaining findings are all recorded disagreements.
-   If you have run it three times and it still finds new real problems, stop and leave the summary below with
-   status "needs owner".
+4. **One round per session.** If you added tasks and progress.md records fewer than three rounds: commit, push
+   and end the session without a summary. Under the autopilot, the next sessions do those tasks with
+   `work-task` (one task each, fresh context) and then run this skill again. Working with the owner in a
+   conversation, do them with the `work-task` procedure and start again from step 1. Do not do the tasks in
+   this session: a review session that also builds outgrows its context.
+   Go on to step 5 when the adversary says SHIP, when its remaining findings are all recorded disagreements,
+   or when this was the third round. After a third round that still found real problems, add no tasks: list
+   the findings in the summary and give it the status "needs owner".
 5. Write `work/$ARGUMENTS/summary.md` for the owner:
    - what was built, in a few sentences, and how to see it working (commands);
    - the final adversary verdict and any disagreements;
@@ -26,6 +33,8 @@ argument-hint: <goal-folder-name>
    - each owner-controlled file changed under the goal's grant, and what changed in it;
    - questions still parked (the `Q` entries without an answer) and follow-ups;
    - the check summary line.
+   Never end your turn while a subagent or background command you started is still running: an unattended
+   session stops them ten minutes later and their work is lost.
 6. Commit (`docs: finish <goal>`), push the branch, and open a pull request against main with the summary as
    its body: `gh pr create --base main --head goal/$ARGUMENTS --title "<goal title>" --body-file work/$ARGUMENTS/summary.md`.
    The owner merges; never merge it yourself.

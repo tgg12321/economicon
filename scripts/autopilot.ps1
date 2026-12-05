@@ -2,7 +2,8 @@
 #
 # Works a goal from start to finish without the owner: plans it, runs one Claude session per task in the goal's
 # own worktree, runs the full check after every session, and finishes with the adversarial review and a pull
-# request.
+# request. Each adversarial review is one session: it either writes summary.md or adds tasks, which go back to
+# one session per task before the next review.
 #
 #   pwsh scripts/autopilot.ps1 <goal>                                       # goal.md must exist (see work/README.md)
 #   pwsh scripts/autopilot.ps1 <goal> -PermissionMode bypassPermissions     # isolated machines only
@@ -10,7 +11,7 @@
 # Only goals the owner approved (Status: approved, written with the new-goal skill) are worked; epics are
 # worked through their child goals.
 # Exit codes: 0 finished (pull request opened), 2 every remaining task waits on an owner question,
-# 3 no progress in two sessions in a row, 4 the plan's existing tasks were edited, 5 setup failed or the goal
+# 3 no progress in two sessions in a row or no summary after the reviews, 4 the plan's existing tasks were edited, 5 setup failed or the goal
 # is not approved.
 # Session logs go to <worktree>/.autopilot/, with each session's size in sessions.jsonl there.
 
@@ -55,6 +56,7 @@ if ([System.IO.Path]::GetFullPath($worktree) -ne $engineRoot) { $extraDirs = @('
 function Invoke-Session([string]$Prompt) {
     $log = Join-Path $stateDir ('{0:yyyyMMdd-HHmmss-fff}.log' -f (Get-Date))
     Write-Status "session: $Prompt (log: $log)"
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     Push-Location $worktree
     try {
         claude -p $Prompt --permission-mode $PermissionMode --output-format json @extraDirs *> $log
@@ -63,12 +65,14 @@ function Invoke-Session([string]$Prompt) {
     finally {
         Pop-Location
     }
-    Write-SessionSize $Prompt $log
+    Write-SessionSize $Prompt $log $clock.Elapsed.TotalMinutes
 }
 
-function Write-SessionSize([string]$Prompt, [string]$Log) {
+function Write-SessionSize([string]$Prompt, [string]$Log, [double]$Minutes) {
     # Records how large the session grew, so tasks that outgrow one context get planned smaller (plan-goal).
     # The session prints one JSON result line; the log keeps its text and sessions.jsonl keeps its size.
+    # Minutes are measured here: a session that is woken again by its own background work reports only
+    # its last stretch in duration_ms (seen 2026-12-05: 0.7 min reported for a 14 min session).
     $lines = @(Get-Content $Log)
     $resultLine = $lines | Where-Object { $_ -match '^\s*\{.*"type"\s*:\s*"result"' } | Select-Object -Last 1
     if (-not $resultLine) { return }
@@ -79,7 +83,7 @@ function Write-SessionSize([string]$Prompt, [string]$Log) {
         log           = Split-Path $Log -Leaf
         session       = $Prompt
         turns         = $result.num_turns
-        minutes       = [math]::Round($result.duration_ms / 60000, 1)
+        minutes       = [math]::Round($Minutes, 1)
         contextTokens = $finalRequest.input_tokens + $finalRequest.cache_read_input_tokens + $finalRequest.cache_creation_input_tokens
     }
     $size | ConvertTo-Json -Compress | Add-Content (Join-Path $stateDir 'sessions.jsonl')
@@ -143,6 +147,7 @@ try {
     $goalHash = (Get-FileHash -LiteralPath $goalFile).Hash
 
     $idle = 0
+    $reviews = 0
     while ($true) {
         if (-not (Test-Path -LiteralPath $goalFile) -or (Get-FileHash -LiteralPath $goalFile).Hash -ne $goalHash) {
             Write-Status 'goal.md changed during the run (agents never edit it); stopping for the owner.'
@@ -162,7 +167,26 @@ try {
         $workable = @($open | Where-Object { -not $_.blocked_by -and -not (@($_.depends) | Where-Object { $_ -and $_ -notin $passing }) })
         Write-Status ('{0} of {1} tasks pass, {2} open, {3} workable now' -f $passing.Count, $plan.tasks.Count, $open.Count, $workable.Count)
 
-        if ($open.Count -eq 0) { break }
+        if ($open.Count -eq 0) {
+            # Every task passes: one adversary round, which ends in summary.md or in new tasks for the loop above.
+            if ($reviews -ge 4) {
+                Write-Status 'finish-goal ran four times without writing summary.md; stopping for the owner.'
+                exit 3
+            }
+            $reviews++
+            Invoke-Session "/finish-goal $Goal"
+            if (Test-Path (Join-Path $goalDir 'summary.md')) {
+                Write-Status "Finished. Summary: $goalDir/summary.md"
+                exit 0
+            }
+            $reviewed = Get-Plan
+            if ($reviewed -and @($reviewed.tasks | Where-Object { -not $_.passes }).Count -gt 0) {
+                Write-Status 'The adversary round added tasks; working them before the next round.'
+                continue
+            }
+            Write-Status 'finish-goal produced neither summary.md nor new tasks; see the latest log.'
+            exit 3
+        }
         if ($workable.Count -eq 0) {
             Write-Status "Every remaining task waits on the owner: see work/$Goal/questions.md in $worktree"
             exit 2
@@ -181,14 +205,6 @@ try {
             exit 3
         }
     }
-
-    Invoke-Session "/finish-goal $Goal"
-    if (Test-Path (Join-Path $goalDir 'summary.md')) {
-        Write-Status "Finished. Summary: $goalDir/summary.md"
-        exit 0
-    }
-    Write-Status 'finish-goal did not produce summary.md; see the latest log.'
-    exit 3
 }
 finally {
     Remove-Item -Path $lockFile -ErrorAction SilentlyContinue
