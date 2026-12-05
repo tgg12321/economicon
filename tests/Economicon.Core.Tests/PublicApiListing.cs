@@ -320,10 +320,12 @@ internal static class PublicApiListing
     private static IEnumerable<byte> Throughout(byte nullability) => Enumerable.Repeat(nullability, int.MaxValue);
 
     // The compiler writes one byte for each type in the name, outermost first, but none for a value type with
-    // no type arguments or for Nullable<T> itself (Roslyn, docs/features/nullable-metadata.md).
+    // no type arguments or for Nullable<T> itself (Roslyn, docs/features/nullable-metadata.md). A type
+    // parameter always has one, also where its constraint makes it a value type.
     private static string TypeName(Type type, IEnumerator<byte> nullabilities)
     {
-        var hasNoByte = (type.IsValueType && !type.IsGenericType) || Nullable.GetUnderlyingType(type) is not null;
+        var isPlainValueType = type.IsValueType && !type.IsGenericType && !type.IsGenericParameter;
+        var hasNoByte = isPlainValueType || Nullable.GetUnderlyingType(type) is not null;
         var annotation = !hasNoByte && nullabilities.MoveNext() && nullabilities.Current == MayBeNull ? "?" : "";
         return TypeName(type, annotation, (part, _) => TypeName(part, nullabilities));
     }

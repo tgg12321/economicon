@@ -104,6 +104,10 @@ public static class ApiFixtures
         public unsafe void PointerArgument<TUnit>()
             where TUnit : IReadOnlyDictionary<int?*[], string?>;
 
+        public void StructParameterArgument<TKey, TUnit>()
+            where TKey : struct
+            where TUnit : IReadOnlyDictionary<TKey, string?>;
+
         public void NamedTupleArgument<TUnit>()
             where TUnit : IPriced<(string? Name, int Count)>;
 
