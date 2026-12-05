@@ -361,3 +361,21 @@ regular runtime only, as it did before.
 expected strings that hold a `?` inside angle brackets or after a constraint in `PublicApiListingTests`. For
 the reading, the one method `PublicApiListing.Metadata`. The golden file changes only once `Economicon.Core`
 has a constraint type, base type or interface with a nullable annotation in it.
+
+## A16 (T17, 2026-12-05): assumed
+**Question:** A type nested in a generic type has its own copy of each of the outer type's type parameters.
+What does the listing write for a copy?
+**Options:** (a) What the copy's own metadata says, read like any other type parameter. Measured wrong: the
+compiler leaves a copy's nullability (its own and its constraints') out where it equals the context of the
+type that declares the parameter, not the nested type's, so `OuterNullable<T> where T : IDisposable?` with a
+nested class of another context listed `Inner<T : System.IDisposable>`, and `OuterBare<T>.Inner` listed
+`Inner<T : notnull>` (T16's words were wrong there before this task). (b) The entry of the parameter of the
+type that declares it: name, flags, constraints and attributes. In C# they are one type parameter, and the
+declaring type's is the one the compiler annotates consistently. (c) Nothing for a copy, only the nested
+type's own parameters: shorter headers, but every nested header in a generic type would change, and the
+header would no longer show the arity its metadata name carries (`Outer`1+Inner<...>`).
+**Chosen:** (b), in `PublicApiListing.AsDeclared`. Twenty-five nested headers of a probe and about sixty more
+shapes the reviewers compiled read as declared with it. No existing expected string changed: no fixture
+before this task had a type inside a generic type, and `Economicon.Core` has none.
+**To change it later:** `AsDeclared` and its one call in `GenericParameters`; the six header cases on `IDepot`,
+`IYard` and `IPort` in `PublicApiListingTests`.

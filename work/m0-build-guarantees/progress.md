@@ -2783,3 +2783,26 @@ contexts the neighbouring cases rely on, and ran eight mutations of `AsDeclared`
    - `git diff 0986a28 --numstat -- tests` is `128 0`, `137 16`, `94 0`, no removed line in the two test
      files, no golden file in the diff; `dotnet test tests/Economicon.Core.Tests`: `Passed: 82, Total: 82`;
      fast gate `GREEN in 4.6s`; `check.ps1 -Full` at `68fbc09`: `[ok] tests (all) 29.5s`, `GREEN in 32.4s`.
+
+**Review, round 5:** a fresh `reviewer` on `0986a28..b29fc70`: **PASS**, no findings, its own
+`check.ps1 -Full` `GREEN in 29.2s`. It ran seven mutations of `AsDeclared` and `GenericParameters`, the
+fourth review's two rules among them, and all were killed; it reasoned through two more that no compilable
+shape can tell apart (a copy mapped by name; a jump to the outermost generic type), checked
+`A<T1>.B<T2>.C` by hand, and confirmed the range touches only the three test files and the three goal
+files, with no removed line in the two test files and no golden file.
+
+**Done.** T17 passes. Final state at `68fbc09` (code) and `b29fc70` (records): 82 tests in
+`Economicon.Core.Tests` (58 before the task), 62 mutations with 60 killed, golden file unchanged.
+
+**Follow-ups, restated after the reviews**
+- T18 (tuple element names on an interface or constraint row) and T19 (a member of a nullable generic struct
+  type; a function pointer as a member's type) are in plan.json.
+- The nested-type fix (`AsDeclared`) also corrected what T16 wrote for a type inside a generic type; the
+  assumption is questions.md A16.
+- Five review runs for one task, about half a million tokens of review. The first two found wrong output;
+  the next two found a missing test each in the newest fix, each time by writing a wrong rule that the
+  sweep's one-token mutations do not produce. Worth knowing for the autopilot: a fix made in answer to a
+  review needs the same "compile a shape, write the wrong rule" treatment before it goes back, or it costs
+  a round.
+- Scratch on this PC only: `%TEMP%\econ-t17-probe` (mine), `%TEMP%\econ-t17-review`, `econ-t17-rev3`,
+  `econ-t17-rev4` (the reviewers'), and `tmp/t17/` (mutation lists and results, git-ignored).
