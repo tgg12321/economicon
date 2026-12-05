@@ -1518,18 +1518,20 @@ runs (`tmp/t12/linux2.sh`, `linux3.sh`, logs beside them).
   | 47530079597 | `6201d44` (after) | 69.6 s | 51.3 s | 85.2 s |
   | 47531935217 | `2639db0` (after) | 45.2 s | 94.6 s | 82.5 s |
   | 47532250121 | `9a761d3` (after) | 51.3 s | 50.4 s | 88.0 s |
+  | 47532650645 | `6f81a58` (after) | 71.1 s | 80.5 s | 101.2 s |
   | Range before | six runs | 72.9 to 145.2 s | 128.8 to 169.7 s | 45.7 to 156.1 s |
-  | Range after | four runs | 45.2 to 69.6 s | 50.4 to 99.4 s | 53.5 to 88.0 s |
+  | Range after | five runs | 45.2 to 71.1 s | 50.4 to 99.4 s | 53.5 to 101.2 s |
 
-  The three commits after `70c6b2d` change only files under `work/`, so the four "after" runs are the same
-  code. Its spread is 24 s on ubuntu, 49 s on Windows and 35 s on macOS: one run of a hosted runner is not a
+  The four commits after `70c6b2d` change only files under `work/`, so the five "after" runs are the same
+  code. Its spread is 26 s on ubuntu, 49 s on Windows and 48 s on macOS: one run of a hosted runner is not a
   measurement, and neither is the comparison of two. What the ranges do show: the worst run after is better
   than the best run before on ubuntu and Windows; on macOS the one fast run before (45.7 s) is still the
-  fastest of all ten.
-- Acceptance 3: **Windows is still over 90 s in two of the four runs after the change (99.4 and 94.6 s), so
-  Q4 is parked** in questions.md with these numbers and three options, `plan.json` has T12's `blocked_by` set
-  to `Q4` and `passes` left false, and nothing is loosened. ubuntu and macOS were inside 90 s in all four
-  (macOS closest, at 88.0 s, about 85 s without the fast tier).
+  fastest of all eleven. The fifth run was read after this entry was first committed and changed its
+  conclusion for macOS; the run of the commit that added it is not in the table.
+- Acceptance 3: **Windows is still over 90 s in two of the five runs after the change (99.4 and 94.6 s) and
+  macOS in one (101.2 s), so Q4 is parked** in questions.md with these numbers and three options, `plan.json`
+  has T12's `blocked_by` set to `Q4` and `passes` left false, and nothing is loosened. ubuntu was inside 90 s
+  in all five.
 - `pwsh -NoProfile -File scripts/check.ps1 -Full` at the end: `[ok] build 1.6s`, `[ok] tests (all) 26.6s`,
   `[ok] guard scan 0.9s`, `GREEN in 29.1s`. Afterwards `git status --short` showed only this entry's files,
   no copy was left in the temp folder and none under `tmp/quality-tests/`, and
