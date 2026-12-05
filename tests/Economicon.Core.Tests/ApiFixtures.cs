@@ -411,7 +411,7 @@ public static class ApiFixtures
 
         public abstract event EventHandler<EntryEventArgs<delegate* unmanaged[Cdecl]<int, int>[]>>? Hooked;
 
-        public abstract delegate*<string?, string> Formatter { get; }
+        public abstract delegate* unmanaged[Stdcall]<string?, string> Formatter { get; }
 
         public abstract delegate*<string, string?> Swap(delegate*<string?, string> format);
 

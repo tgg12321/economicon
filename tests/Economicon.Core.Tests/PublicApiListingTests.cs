@@ -328,7 +328,9 @@ public class PublicApiListingTests
         "public static readonly delegate*<delegate*<System.String?, System.String>, delegate*<System.String, System.String?>>[]? Chain",
         TestName = "{m}(function pointers in a function pointer in a nullable array)")]
     [TestCase("public static readonly delegate*<System.String?, System.String>* Cursor", TestName = "{m}(pointer to a function pointer)")]
-    [TestCase("delegate*<System.String?, System.String> Formatter { public abstract get; }", TestName = "{m}(property)")]
+    [TestCase(
+        "delegate* unmanaged[" + Compiler + "CallConvStdcall]<System.String?, System.String> Formatter { public abstract get; }",
+        TestName = "{m}(calling convention on a property)")]
     [TestCase(
         "public abstract delegate*<System.String, System.String?> Swap(delegate*<System.String?, System.String> format)",
         TestName = "{m}(return value and parameter)")]
