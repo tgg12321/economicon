@@ -124,6 +124,52 @@ public static class ApiFixtures
             where TUnit : struct;
     }
 
+    /// <summary>
+    /// A type inside a generic type has a copy of that type's parameter. The members give each nested type
+    /// another nullable context than the type around it: the compiler leaves a copy's annotations out by the
+    /// context of the type that declares the parameter.
+    /// </summary>
+    public interface IDepot<TItem>
+        where TItem : class?, IDisposable?
+    {
+        public string? Region { get; }
+
+        public string? District { get; }
+
+        public interface IBay
+        {
+            public string Row { get; }
+
+            public string Level { get; }
+
+            public void Stow<TCrate>()
+                where TCrate : notnull;
+
+            public interface IBin
+            {
+                public string? Label { get; }
+
+                public string? Seal { get; }
+            }
+        }
+    }
+
+    /// <summary>The same the other way round: nothing nullable on the parameter, a nested type full of it.</summary>
+    public interface IYard<TItem>
+        where TItem : class, IDisposable
+    {
+        public string Gate { get; }
+
+        public string Fence { get; }
+
+        public interface ILot
+        {
+            public string? Tenant { get; }
+
+            public string? Notice { get; }
+        }
+    }
+
     /// <summary>Pairs of types that differ only in a `?` inside the base type or the interface they name.</summary>
     public static class Stockroom
     {

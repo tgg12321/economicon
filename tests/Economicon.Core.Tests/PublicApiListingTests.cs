@@ -192,6 +192,15 @@ public class PublicApiListingTests
         Assert.That(members, Has.Member(expectedLine));
     }
 
+    // The method's type parameter and the copy of the outer type's are both at position 0.
+    [Test]
+    public void MembersOf_ATypeInsideAGenericType_ListsAMethodsOwnTypeParameter()
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.IDepot<>.IBay));
+
+        Assert.That(members, Has.Member("public abstract System.Void Stow<TCrate : notnull>()"));
+    }
+
     [Test]
     public void MembersOf_ATypeWithAStaticAbstractMember_WritesStaticBeforeAbstract()
     {
@@ -314,6 +323,18 @@ public class PublicApiListingTests
         typeof(ApiFixtures.Stockroom.IOptionallyNamed),
         "public interface Economicon.Core.Tests.ApiFixtures+Stockroom+IOptionallyNamed :"
             + " Economicon.Core.Tests.ApiFixtures+IPriced`1<System.String?>")]
+    [TestCase(
+        typeof(ApiFixtures.IDepot<>),
+        "public interface Economicon.Core.Tests.ApiFixtures+IDepot`1<TItem (ReferenceTypeConstraint) : class?, System.IDisposable?>")]
+    [TestCase(
+        typeof(ApiFixtures.IDepot<>.IBay),
+        "public interface Economicon.Core.Tests.ApiFixtures+IDepot`1+IBay<TItem (ReferenceTypeConstraint) : class?, System.IDisposable?>")]
+    [TestCase(
+        typeof(ApiFixtures.IDepot<>.IBay.IBin),
+        "public interface Economicon.Core.Tests.ApiFixtures+IDepot`1+IBay+IBin<TItem (ReferenceTypeConstraint) : class?, System.IDisposable?>")]
+    [TestCase(
+        typeof(ApiFixtures.IYard<>.ILot),
+        "public interface Economicon.Core.Tests.ApiFixtures+IYard`1+ILot<TItem (ReferenceTypeConstraint) : System.IDisposable>")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)
     {
         var header = PublicApiListing.Of([type]).Split('\n')[0];

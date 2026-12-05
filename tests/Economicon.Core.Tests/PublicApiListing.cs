@@ -197,7 +197,22 @@ internal static class PublicApiListing
     }
 
     private static string GenericParameters(Type[] parameters) =>
-        parameters.Length == 0 ? "" : "<" + string.Join(", ", parameters.Select(GenericParameter)) + ">";
+        parameters.Length == 0 ? "" : "<" + string.Join(", ", parameters.Select(AsDeclared).Select(GenericParameter)) + ">";
+
+    // A nested type has a copy of each type parameter of the types around it. The compiler leaves a copy's
+    // nullability out where it equals the context of the type that declares the parameter, whatever the
+    // nested type's own context is, so only the declaring type's parameter can be read.
+    private static Type AsDeclared(Type parameter)
+    {
+        while (parameter.DeclaringMethod is null
+            && parameter.DeclaringType!.DeclaringType?.GetGenericArguments() is { } enclosing
+            && parameter.GenericParameterPosition < enclosing.Length)
+        {
+            parameter = enclosing[parameter.GenericParameterPosition];
+        }
+
+        return parameter;
+    }
 
     private static string GenericParameter(Type parameter)
     {
