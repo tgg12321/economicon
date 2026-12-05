@@ -5,6 +5,9 @@ namespace Economicon.Quality.Tests;
 /// <summary>A one-file class library, written to a scratch folder for a test to build.</summary>
 internal static class FixtureProject
 {
+    /// <summary>A fixture build takes about 2 s; a minute means something is stuck.</summary>
+    public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
+
     /// <summary>Writes the project and returns its path. <paramref name="simTier"/> null means no tier.</summary>
     public static string Write(ScratchFolder folder, string? simTier, string source)
     {

@@ -21,9 +21,6 @@ public class SimBannedCallTests
 
         """;
 
-    // These builds take about 2 s; a minute means something is stuck.
-    private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
-
     private static readonly string[] OnlyTheBannedSymbolError = ["RS0030"];
 
     [Test]
@@ -32,7 +29,7 @@ public class SimBannedCallTests
         using var folder = ScratchFolder.Create();
         var project = FixtureProject.Write(folder, simTier: "L", ReadsTheWallClock);
 
-        var build = await DotnetBuild.RunAsync(project, BuildTimeout);
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout);
 
         Assert.Multiple(() =>
         {
@@ -48,7 +45,7 @@ public class SimBannedCallTests
         using var folder = ScratchFolder.Create();
         var project = FixtureProject.Write(folder, simTier: null, ReadsTheWallClock);
 
-        var build = await DotnetBuild.RunAsync(project, BuildTimeout);
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout);
 
         Assert.Multiple(() =>
         {
