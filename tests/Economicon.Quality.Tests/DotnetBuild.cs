@@ -41,8 +41,8 @@ internal static partial class DotnetBuild
         }
 
         // Not Kill(entireProcessTree) here: on Unix it stops each process (SIGSTOP) before killing it, inside
-        // the test host's own process group, and on macOS that hung the whole CI job (progress.md, T4). The
-        // build leads a process group of its own instead (StartInfoFor), and one signal kills the group.
+        // the test host's own process group, and with it the macOS CI job hung (progress.md, T4). The build
+        // leads a process group of its own instead (StartInfoFor), and one signal kills the group.
         using var kill = Process.Start("perl", ["-e", "kill '-KILL', @ARGV", $"{build.Id}"]);
         kill.WaitForExit();
     }
@@ -70,7 +70,7 @@ internal static partial class DotnetBuild
         startInfo.ArgumentList.Add("--verbosity:quiet");
 
         // No shared compiler server and no reused MSBuild node: the build uses only processes it started, so
-        // stopping its tree stops all of it and nothing that serves another build.
+        // stopping it with its children stops all of it and nothing that serves another build.
         startInfo.ArgumentList.Add("--disable-build-servers");
 
         // Error codes are never translated, but the text the tests read after them is.

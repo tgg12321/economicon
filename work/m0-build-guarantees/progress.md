@@ -375,3 +375,167 @@ all three scripts in the container and got the recorded numbers. First pass, CHA
 3. (optional) `spike.sh` printed `tail`'s exit code for the clean publishes and `cmp`; `exitcodes.sh` reads
    them directly and T8 has a follow-up not to pipe after either command.
 Second pass: one nit, an over-long line in this entry, re-wrapped.
+
+## 2026-12-05: T4 — a sim-banned call fails a tier L build and builds with no tier
+
+**For the owner first:** the macOS job of CI run 47508161822 (commit `42c72f7`) is stuck in "Check (full)" and
+will hold a runner until GitHub's six-hour limit. Please cancel it; agents may not (`gh run cancel` is outside
+the guard's allowed set). What happened and the fix are under *The macOS hang* below.
+
+**What changed** (start `68a67ef`; code in `8c51755`, `42c72f7`, `6999b58`)
+- `tests/Economicon.Quality.Tests/` (new project, added to `Economicon.slnx`), all `internal` except the fixtures:
+  - `ScratchFolder`: a new folder under the repo's git-ignored `tmp/quality-tests/`, deleted on dispose.
+  - `FixtureProject`: writes a one-file class library there, with or without `<EconomiconSimTier>`.
+  - `DotnetBuild.RunAsync(project, timeout)`: runs `dotnet build`, returns `BuildResult` (exit code, the
+    `BuildError`s parsed from the output, the output), or stops the build and throws `TimeoutException`.
+  - `SimBannedCallTests` (2 tests) and `DotnetBuildTests` (1 test), all `[Category("Slow")]`.
+- No source project, owner file or package changed.
+
+### Decision: how does a test create, build, inspect and clean up a project? (T4, 2026-12-05)
+**Options (where the project comes from):**
+1. *Checked-in fixture projects.* Readable as files, but: under `tests/` they would get
+   `tests/Directory.Build.props` (test packages and the looser `Tests.globalconfig`), which is not what a sim
+   assembly is built with; inside a test project's folder their `.cs` files are globbed into that project, and
+   the guard scan forbids the `<Compile Remove>` that would stop it; "the same source with and without a tier"
+   needs two project folders sharing one file, and T5 and T10 need more of them.
+2. *Generated in the OS temp folder, with a written `Directory.Build.props` importing the repo's.* This is how
+   `tradegame-game` meets the settings. But the test would then write the wiring it is meant to prove, and
+   outside the repo neither `global.json` (the SDK pin) nor the root `.editorconfig` applies.
+3. *Generated under the repo's git-ignored `tmp/`.* The project is an ordinary project of this repo that is in
+   no solution: MSBuild finds the root `Directory.Build.props` and `Directory.Packages.props` by itself, the
+   SDK pin applies, and the test writes only a `.csproj` and one `.cs` file. Each test gets its own folder, so
+   fixtures run in parallel. Cost: builds write inside the worktree (ignored by git and by the guard scan).
+
+**Options (how the fixture sees `Economicon.Core`, which the tier stamp needs):** a `ProjectReference` to
+`src/Economicon.Core` would build into `src/` from several tests at once; a `Reference` to the
+`Economicon.Core.dll` already in the test output folder builds nothing outside the scratch folder. Chosen: the
+`Reference`.
+
+**Options (how the result is read):**
+1. *The build's console output.* The format is documented and fixed: "Origin : Subcategory Category Code :
+   Text", "The order of these parts is important and should not change", "Code must not be localized". Measured:
+   `Fixture.cs(8,38): error RS0030: The symbol 'DateTime.Now' is banned in this project: Sim time is the tick
+   counter (...) [...Fixture.csproj]`. The line is printed twice (once when it happens, once in the summary;
+   `-clp:NoSummary` did not remove the summary under `dotnet build`), so errors are taken from distinct lines.
+2. *A binary log (`-bl`).* "Serializes all build events to a compressed binary file"; reading one in code means
+   `BinaryLogReplayEventSource` from the MSBuild libraries, which is a package this repo does not have (an
+   owner decision), for information the console line already carries.
+3. *The compiler's SARIF file (`ErrorLog`).* Structured, but "all compiler and analyzer diagnostics" only: an
+   MSBuild or NuGet error would be missing from it, and it is set through a property the fixture does not
+   otherwise need.
+
+**Options (timeout and leftover processes):**
+1. *`Process.Kill(entireProcessTree: true)` after the timeout.* One call, all platforms. The docs warn that
+   "WaitForExit and HasExited will indicate that exiting has completed after the given process exits, even if
+   all descendants have not yet exited", so a test has to look at a descendant, not at the root. Measured on
+   Windows with a build whose target runs a script: with the tree kill the script was gone, with a plain
+   `Kill()` it was still running. **On macOS it hung the CI job** (below).
+2. *A process group of its own per build on Unix, killed with one signal; the tree kill on Windows.* POSIX:
+   a negative pid sends the signal to "all processes ... whose process group ID is equal to the absolute value
+   of pid". .NET cannot start a child in a new group on Unix (`ProcessStartInfo` has no such switch there), so
+   the build is started through `perl -e 'setpgrp(0, 0); exec @ARGV; ...'` ("only `setpgrp(0,0)` is portable";
+   with more than one argument `exec` "calls execvp(3)", no shell, and the process id stays the same) and
+   stopped with `perl -e "kill '-KILL', @ARGV" <pid>` ("`kill '-KILL', $pgrp` ... will send `SIGKILL` to the
+   entire process group"). Cost: the slow tier needs `perl` on Linux and macOS (A8).
+3. *Kill only `dotnet`.* Leaves whatever it started; measured above.
+
+Build servers: by default `dotnet build` uses a compiler server and MSBuild nodes that "remain after the build
+finishes", and `dotnet build-server shutdown` exists to stop them. A server is not a child the build can be
+stopped with, and a tree kill could take down one another build is using. `--disable-build-servers` ("Forces
+the command to ignore any persistent build servers") makes the build use only processes it started. Measured
+on this PC, three runs each of the no-tier fixture with `--no-incremental`: 0.96 to 1.02 s with the servers,
+2.05 s each without. No new `dotnet` or `VBCSCompiler` process was left by either (a compiler server from an
+earlier build was already running and was reused in the first case).
+
+**Sources (opened this session, through the fetch agent, which returned the quotes):**
+- https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build
+- https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild-command-line-reference
+- https://learn.microsoft.com/en-us/visualstudio/msbuild/msbuild-diagnostic-format-for-tasks
+- https://github.com/dotnet/msbuild/blob/main/documentation/wiki/Binary-Log.md
+- https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/errors-warnings
+- https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.kill
+- https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.waitforexit
+- https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build-server
+- https://learn.microsoft.com/en-us/visualstudio/msbuild/exec-task ("calls cmd.exe on Windows, or sh otherwise")
+- https://source.dot.net/System.Diagnostics.Process/System/Diagnostics/Process.Unix.cs.html (main branch)
+- https://perldoc.perl.org/functions/kill, `/setpgrp`, `/exec`
+- https://pubs.opengroup.org/onlinepubs/9699919799/functions/kill.html and `/_exit.html`
+- The experiments in this entry.
+
+**Chosen:** projects generated under `tmp/` (3), referencing the built `Economicon.Core.dll`; errors read from
+the console output (1); every build under one timeout that covers the process and its output, with
+`--disable-build-servers`, stopped by process group on Unix and by tree kill on Windows (2). A timed-out build
+throws `TimeoutException` instead of returning a result, so a test that expects a failing build cannot pass
+because the build was killed. Cleanup: the scratch folder is deleted when the test ends; `ScratchFolder`
+deletes only the folder it created.
+
+### Decision: where do the build tests live? (T4, 2026-12-05)
+**Options:** (a) a new `tests/Economicon.Quality.Tests`, named for what it tests (`quality/`, and the gate in
+T7): the repo's layout rule is one test project per thing under test, and these tests need nothing from
+`Economicon.Core` but its built file. (b) `Economicon.Core.Tests`: no new project, but Core's tests would then
+own the build harness that T5, T7 and T10 reuse for things that are not Core. **Measured cost of (a)** on the
+fast gate, where the project runs no test: three runs before `3.2 s`, after `4.0 s`, `3.6 s`, `3.5 s` (budget
+6 s). **Chosen:** (a). Logged as A7.
+
+### The macOS hang
+- `42c72f7` used option 1 (the tree kill) everywhere. CI run 47508161822: Windows and Linux green, the macOS
+  job stuck in "Check (full)" (still in progress 20 minutes later; a normal run takes under a minute). No log
+  can be read while a job runs, so the cause was not seen directly.
+- What the code allows: every wait in `RunAsync` is under the timeout, so a hang has to come from the kill
+  itself or from what it does to other processes. On Unix the runtime sends SIGSTOP to each process before
+  SIGKILL, and the build's processes share the test host's process group. The runtime's main-branch source now
+  carries this comment: "When a reparented process exits, macOS can orphan the process group without correctly
+  accounting for the reparenting. If the group still has stopped members, the kernel then sends SIGHUP and
+  SIGCONT to every process in it, including unrelated processes that share the group (such as the caller and
+  its ancestors)." POSIX describes the same signal pair for a newly orphaned group with stopped members. That
+  would reach the test host, `dotnet test`, the gate script and possibly the runner.
+- **Not proven:** that this is what happened. What is measured: with the tree kill the macOS job hung; with
+  option 2 (`6999b58`, no SIGSTOP, nothing signalled in the test host's group) run 47509962262 is green on
+  all three OSes, the macOS "Check (full)" step taking 28 s.
+- Before pushing the fix it was run on Linux in a container (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, perl
+  5.38.2, pwsh 7.6.10): 3 passed, and `ps` afterwards showed no process from a fixture build.
+
+**Evidence**
+- Red, cycle 1 (stub runner): `Build_OfATierLProjectCallingASimBannedSymbol_FailsWithOnlyRS0030NamingTheSymbol`
+  → `Expected: not equal to 0  But was: 0`. On the first real build the test failed again, usefully: the
+  fixture's class was not named after its file, and the real settings said so (`error MA0048: File name must
+  match type name`). The fixture was fixed, not the assertion: the tier L build must show RS0030 and nothing else.
+- `Build_OfAProjectWithNoTierAndTheSameSource_Succeeds` passed from the start, so it was shown able to fail:
+  with `using System.Text;` added to the fixture source → `error IDE0005: Using directive is unnecessary`,
+  `Expected: 0`. Restored.
+- Red, cycle 2 (timeout not enforced):
+  `Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning` → `Expected:
+  <System.TimeoutException>  But was: no exception thrown` after 30 s. Red again with only `dotnet` killed:
+  the script the build had started was still running, `Expected: False  But was: True`.
+- Acceptance 2: the two `SimBannedCallTests`. The fixtures are built by the root `Directory.Build.props` (the
+  MA0048 and IDE0005 errors above came from it) and are in no solution. The tier L fixture compiles the
+  `[SimAssembly]` stamp from T1: its only error is RS0030.
+- Acceptance 3: `DotnetBuildTests`. Both `SimBannedCallTests` builds go through the same `RunAsync`, with a
+  one-minute timeout.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.0s`, `GREEN in 3.6s`, `GREEN in 3.5s`. `-Full`:
+  `[ok] build 1.3s`, `[ok] tests (all) 11.5s`, `[ok] guard scan 0.8s`, `GREEN in 13.7s` (3.3 s before this
+  task). Per test: the two fixture builds 2 s each, the timeout test 10 s (its own timeout); the two fixtures
+  run side by side. With `--filter TestCategory!=Slow` the project runs no test.
+- CI: run 47509962262 on `6999b58`, three OS jobs green.
+- **Looked at** (the builds themselves, by hand, before any test existed): a tier L project under `tmp/`
+  with `DateTime.Now` → exit 1 and the RS0030 line above; the same project without the tier → exit 0,
+  `Build succeeded`. A project whose only target runs a script: its process id file appeared 0.7 s after
+  `dotnet build` started. There is no `econ` verb for any of this; the build output is the product here.
+
+**Follow-ups**
+- **Stuck CI job** (top of this entry). Two things would have limited it and both are the owner's files:
+  `check.ps1 -Full` runs the tests with no hang timeout (the fast tier has `--blame-hang-timeout`), and the CI
+  job has no `timeout-minutes`.
+- T5 measures the slow-tier cost properly; so far the build tests add about 10.4 s to `check.ps1 -Full`, and
+  the timeout test alone sets that floor. Its timeout is 10 s because the build must reach the script first
+  (0.7 s here; a slow runner is the unknown) and a miss fails the test.
+- The timeout fixture runs a `pwsh` script from an MSBuild `Exec`, and the Unix path needs `perl`: A8.
+- `tmp/quality-tests/` itself (empty) stays behind after a run; only the per-test folders are removed.
+- `tmp/t4-linux/run.sh` (git-ignored scratch) is the container run:
+  `docker run --rm -v "<worktree>:/src:ro" mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t4-linux/run.sh`.
+- `dotnet build -clp:NoSummary` still prints the summary; `check.ps1` passes the same switch. Harmless there
+  (it sorts the lines uniquely), noted only because it reads as if it worked.
+- Workflow shakedown: an agent cannot cancel a CI run it started, and cannot read a running job's log, so one
+  platform-only hang cost about 25 minutes of diagnosis without data and leaves a job for the owner. The guard
+  also refused a `gh run view --jq` command whose filter held `->`, reading it as a redirect to a path; the
+  filter was rewritten.

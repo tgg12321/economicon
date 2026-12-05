@@ -72,3 +72,28 @@ section 12 says releases ship on the regular runtime, with NativeAOT only a CI c
 `mcr.microsoft.com/dotnet/sdk:10.0-aot` container, which proves Linux x64 only. Full record in progress.md (T3).
 **To change it later:** Add the one property to `Economicon.Cli.csproj` and drop the flag from T8's CI job.
 Installing the "Desktop development with C++" workload would let the same command run on Windows itself.
+
+## A7 (T4, 2026-12-05): assumed
+**Question:** Where do the tests that run builds live, and where do they build?
+**Options:** For the tests: (a) a new project `tests/Economicon.Quality.Tests`, named for what it tests
+(`quality/`, later the gate), costing about 0.4 s on the fast gate (3.2 s before, 3.5 to 4.0 s after, budget
+6 s) although it runs no fast test; (b) inside `Economicon.Core.Tests`, no new project, but Core's tests would
+own a build harness used for things that are not Core. For the builds: (c) projects written under the repo's
+git-ignored `tmp/quality-tests/`, so they get the repo's real settings with no wiring of their own, at the
+price of builds writing inside the worktree; (d) the OS temp folder with a written `Directory.Build.props`,
+which keeps the worktree untouched but has the test write the wiring it should prove and loses `global.json`.
+**Chosen:** (a) and (c). Full record in progress.md (T4).
+**To change it later:** Move the eight files into another test project and drop one line from
+`Economicon.slnx`; or change the one path in `ScratchFolder.Create` and write the two import files there.
+
+## A8 (T4, 2026-12-05): assumed
+**Question:** May the slow tier need `perl` (Linux and macOS only) and `pwsh` to run?
+**Options:** (a) Yes. On Unix a build is started through `perl` so that it leads its own process group, and a
+timed-out build is stopped by killing that group; the timeout test's fixture runs a `pwsh` script. Both are on
+GitHub's Linux and macOS runners, `pwsh` already runs the gate, and nothing changes on Windows. (b) Only .NET:
+`Process.Kill(entireProcessTree: true)` on every platform. That is what hung the macOS CI job (progress.md,
+T4, *The macOS hang*). (c) Kill only the `dotnet` process: needs nothing, leaves the build's children running.
+**Chosen:** (a). A machine without `perl` fails the three build tests with "cannot start perl", not silently.
+**To change it later:** Two places in `DotnetBuild` (`StartInfoFor`, `StopWithItsChildren`). When the engine
+moves to a .NET version whose tree kill is safe on macOS, both can go back to the one-line tree kill; the
+timeout test already proves the result on all three OSes.
