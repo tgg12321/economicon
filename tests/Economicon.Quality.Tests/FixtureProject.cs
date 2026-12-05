@@ -9,7 +9,7 @@ internal static class FixtureProject
     public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
 
     /// <summary>Writes the project and returns its path. <paramref name="simTier"/> null means no tier.</summary>
-    public static string Write(ScratchFolder folder, string? simTier, string source)
+    public static string Write(ScratchFolder folder, string? simTier, string source, bool referencesCore = true)
     {
         folder.Write("Fixture.cs", source);
         var tier = simTier is null ? "" : $"<EconomiconSimTier>{simTier}</EconomiconSimTier>";
@@ -17,13 +17,14 @@ internal static class FixtureProject
         // The tier stamp needs Economicon.Core. It is referenced as the built file beside these tests, so a
         // fixture build never builds into src/.
         var core = Path.Combine(AppContext.BaseDirectory, "Economicon.Core.dll");
+        var reference = referencesCore ? $"""<Reference Include="Economicon.Core" HintPath="{core}" />""" : "";
         return folder.Write("Fixture.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 {tier}
               </PropertyGroup>
               <ItemGroup>
-                <Reference Include="Economicon.Core" HintPath="{core}" />
+                {reference}
               </ItemGroup>
             </Project>
             """);

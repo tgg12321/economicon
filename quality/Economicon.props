@@ -42,4 +42,16 @@
       <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
     </AssemblyAttribute>
   </ItemGroup>
+
+  <!-- Without Economicon.Core the stamp above cannot compile, and the compiler's error points at the generated
+       assembly info and names neither the property nor the reference. Say it here first. ReferencePath holds
+       every reference the build resolved, so a project, a package and a plain assembly reference all count. -->
+  <Target Name="EconomiconSimTierNeedsCore" AfterTargets="ResolveAssemblyReferences"
+          Condition="'$(EconomiconSimTier)' != '' and '$(AssemblyName)' != 'Economicon.Core'">
+    <ItemGroup>
+      <_EconomiconCoreReference Include="@(ReferencePath)" Condition="'%(Filename)' == 'Economicon.Core'" />
+    </ItemGroup>
+    <Error Code="ECON0001" Condition="'@(_EconomiconCoreReference)' == ''"
+           Text="$(MSBuildProjectName) sets EconomiconSimTier to '$(EconomiconSimTier)' but does not reference Economicon.Core, where the tier stamp [SimAssembly] is defined. Reference Economicon.Core, or remove EconomiconSimTier if this is not a simulation assembly." />
+  </Target>
 </Project>
