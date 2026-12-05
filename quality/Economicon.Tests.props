@@ -1,0 +1,15 @@
+<Project>
+  <!-- Shared settings for test projects. Imported by each repo's tests/Directory.Build.props. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(EconomiconQualityDir)Tests.globalconfig" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
+    <Compile Include="$(EconomiconQualityDir)TestAssemblyInfo.cs" Link="TestAssemblyInfo.cs" />
+  </ItemGroup>
+</Project>

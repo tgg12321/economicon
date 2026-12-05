@@ -1,0 +1,39 @@
+---
+paths:
+  - "tests/**"
+---
+
+# Tests
+
+Every behavior is driven by a test written first (see the `tdd` skill). Tests are the specification the owner
+relies on when agents work unattended, so they must be trustworthy.
+
+**What a good test is**
+- It tests observable behavior through the public surface of the unit, not private state or mock interactions.
+- It would fail if the behavior broke. Before you finish, name the bug each new test catches; if you can't,
+  the test is not pulling its weight.
+- One behavior per test, named `Method_Condition_ExpectedResult` (or `Scenario_ExpectedResult` for
+  integration tests). Arrange, act, assert, with no logic (loops, branches) in the test body beyond setup.
+- Prefer real objects. Use fakes only at true boundaries (file system, network, clock); no mocking frameworks.
+- Extend an existing test or `[TestCase]` before adding a near-duplicate test.
+
+**Kinds of tests and when to use them**
+- Unit tests for every behavior.
+- Property tests (CsCheck) for invariants that must hold for all inputs: conservation, round-trips, ordering.
+- Determinism tests for anything that touches simulation state: same seed and commands give the same state
+  hash across runs, thread counts, and record/replay.
+- Golden (snapshot) tests with Verify for serialized formats. A changed `.verified.*` file needs the owner.
+- Benchmarks (BenchmarkDotNet) for hot paths, in a separate project, never in the test suite.
+
+**Speed**
+- Fast tier (default): every test finishes in under 1 s; the whole fast suite stays in seconds. `check.ps1`
+  fails any fast test that takes longer.
+- Mark anything slower `[Category("Slow")]` (large worlds, long soaks, sweeps). Slow tests run in
+  `check.ps1 -Full` and CI, not between TDD steps.
+- Keep slow tests few and purposeful; prefer a small world that exercises the same logic.
+
+**Never weaken a test to get green**
+- Do not delete, skip (`[Ignore]`, `[Explicit]`), loosen (wider tolerance, weaker matcher), or rewrite an
+  existing test's expectation unless the task explicitly changes that behavior; say so in the commit message.
+  `check.ps1` flags removed and skipped tests for the owner.
+- Do not special-case test inputs in production code or detect that code is running under test.

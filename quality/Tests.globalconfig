@@ -1,0 +1,7 @@
+# Extra settings for test projects (applied through quality/Economicon.Tests.props).
+is_global = true
+global_level = 200
+
+dotnet_diagnostic.CA1707.severity = none       # Method_Condition_Result test names
+dotnet_diagnostic.CA1515.severity = none       # NUnit fixtures must be public
+dotnet_diagnostic.MA0051.severity = none       # long scenario tests are allowed; keep them readable

@@ -1,0 +1,17 @@
+<Project>
+  <!-- Approved package versions, shared by every repo (central package management).
+       Adding a package is an owner decision: agents may not edit quality/. -->
+  <ItemGroup>
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
+    <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="NUnit" Version="5.0.0" />
+    <PackageVersion Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
+    <!-- Pre-approved for use when first needed (see .claude/rules/tests.md). -->
+    <PackageVersion Include="CsCheck" Version="5.0.2" />
+    <PackageVersion Include="Verify.NUnit" Version="33.8.0" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+</Project>

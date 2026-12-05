@@ -1,0 +1,20 @@
+// Banned in simulation assemblies (EconomiconSimTier L or A): these break determinism.
+// Owner-controlled file: agents may not edit it.
+P:System.DateTime.Now;Sim time is the tick counter
+P:System.DateTime.UtcNow;Sim time is the tick counter
+P:System.DateTime.Today;Sim time is the tick counter
+P:System.DateTimeOffset.Now;Sim time is the tick counter
+P:System.DateTimeOffset.UtcNow;Sim time is the tick counter
+P:System.Environment.TickCount;Sim time is the tick counter
+P:System.Environment.TickCount64;Sim time is the tick counter
+P:System.Environment.ProcessorCount;Results must not depend on core count
+T:System.Diagnostics.Stopwatch;Wall-clock time is not allowed in the sim
+T:System.Random;Use the engine's seeded RNG
+M:System.Guid.NewGuid;Use the engine's ID allocator
+T:System.Math;Use DMath (deterministic math)
+T:System.MathF;Use DMath (deterministic math)
+T:System.Numerics.Vector`1;Width varies by CPU; use fixed-width Vector128/256 with a tested fallback
+T:System.Threading.Tasks.Parallel;Use the engine job scheduler (fixed partitioning, ordered reduction)
+M:System.Threading.Tasks.Task.Run(System.Action);Use the engine job scheduler
+T:System.Threading.ThreadLocal`1;Per-thread state breaks determinism; keep state in the world
+T:System.Console;No console output from the sim; use the world logger

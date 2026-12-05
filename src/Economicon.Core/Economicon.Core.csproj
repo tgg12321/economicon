@@ -2,5 +2,6 @@
   <PropertyGroup>
     <RootNamespace>Economicon.Core</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
+    <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
 </Project>

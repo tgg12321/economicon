@@ -1,0 +1,36 @@
+<Project>
+  <!-- Shared build and quality settings for the engine and every game repo built on it.
+       Imported by each repo's Directory.Build.props. Owner-controlled: agents may not edit quality/. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Deterministic>true</Deterministic>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- Analysis: pinned level so SDK upgrades never add rules silently; style is enforced at build. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <EconomiconQualityDir>$(MSBuildThisFileDirectory)</EconomiconQualityDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <GlobalAnalyzerConfigFiles Include="$(EconomiconQualityDir)Economicon.globalconfig" />
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
+    <PackageReference Include="Roslynator.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(EconomiconQualityDir)BannedSymbols.txt" />
+    <AdditionalFiles Include="$(EconomiconQualityDir)CodeMetricsConfig.txt" />
+  </ItemGroup>
+
+  <!-- Simulation assemblies (<EconomiconSimTier>L or A</EconomiconSimTier>) get the determinism bans. -->
+  <ItemGroup Condition="'$(EconomiconSimTier)' != ''">
+    <AdditionalFiles Include="$(EconomiconQualityDir)BannedSymbols.Sim.txt" />
+  </ItemGroup>
+</Project>

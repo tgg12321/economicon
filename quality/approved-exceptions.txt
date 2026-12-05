@@ -1,0 +1,3 @@
+# Owner-approved exceptions to the guard scan in scripts/check.ps1. Owner-controlled: agents may not edit it.
+# One per line: <repo-relative path>|<exact trimmed diff line, including its leading + or ->
+# Example: src/Foo/Bar.cs|+#pragma warning disable CA1822 // hot path, measured 2026-12-10

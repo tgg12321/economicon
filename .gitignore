@@ -25,3 +25,8 @@ tmp/
 # OS
 Thumbs.db
 .DS_Store
+
+# Agent workflow (local only)
+CLAUDE.local.md
+.claude/worktrees/
+.autopilot/
