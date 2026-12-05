@@ -2761,3 +2761,25 @@ table.
    - `git diff 0986a28 --numstat -- tests` is `111 0`, `137 16`, `90 0`, no removed line in the two test
      files, no golden file in the diff; `dotnet test tests/Economicon.Core.Tests`: `Passed: 81, Total: 81`;
      fast gate `GREEN in 4.1s`; `check.ps1 -Full` at `08cf271`: `[ok] tests (all) 27.3s`, `GREEN in 29.9s`.
+
+**Review, round 4:** a fresh `reviewer` on `0986a28..4913472`: CHANGES REQUIRED, one finding, again a
+missing test and no wrong output; its own `check.ps1 -Full` `GREEN in 29.6s`, twice. It confirmed round 3's
+finding closed (the wrong rule now fails exactly the `ICrate` case), that `ICrate` did not flatten the
+contexts the neighbouring cases rely on, and ran eight mutations of `AsDeclared`; six were killed.
+1. *Required, agreed and fixed (`68fbc09`).* No fixture had a type inside a generic type with two type
+   parameters, so nothing tested that a copy maps to the enclosing parameter at the same position. Two wrong
+   rules passed all 81 tests: only the first parameter mapped (the second lost its `?` on the reviewer's
+   compiled shape), and every copy mapped to the first (the first parameter listed twice).
+   - `IPort<TShip, TBerth> where TShip : class?, IDisposable? where TBerth : class?` (context 2) with `IQuay`
+     (context 1), and its header case
+     (`...+IPort`2+IQuay<TShip (ReferenceTypeConstraint) : class?, System.IDisposable?, TBerth (ReferenceTypeConstraint) : class?>`).
+     Added after the code and green at once; the commit message says so. Both parameters' values are left
+     out on the copies (read back from the built test assembly), so each copy read as it is would list wrong.
+   - Seen failing under the reviewer's two rules and two more of mine (`tmp/t17/round5.txt`), each failing
+     the new case alone unless noted: **A7** only the first copy mapped; **A8** every copy mapped to the
+     first; **A9** the position counted from the end; **A10** the last copy taken for the type's own
+     (`Of_AType...(IDepot+IBay)` and others). `round3.txt` and `round4.txt` again: A1 to A6 and Gen-3b killed
+     as before. Total: **62 mutations, 60 killed, 2 survived** (R2, Hdr-3b).
+   - `git diff 0986a28 --numstat -- tests` is `127 0`, `137 16`, `94 0`, no removed line in the two test
+     files, no golden file in the diff; `dotnet test tests/Economicon.Core.Tests`: `Passed: 82, Total: 82`;
+     fast gate `GREEN in 4.6s`; `check.ps1 -Full` at `68fbc09`: `[ok] tests (all) 29.5s`, `GREEN in 32.4s`.
