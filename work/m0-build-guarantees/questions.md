@@ -293,7 +293,7 @@ check it* (add a constant, run the gate) is a cold-recompile run. Nothing was lo
 2. *The 6 s holds cold too.* Then about 0.5 s or more has to come out of the cold run in a later goal: the
    guard scan's 0.6 s is in `scripts/check.ps1` (yours), the rest is compile time of test projects.
 3. *A second, larger number for a cold run* (for example 8 s), so that a regression there is still caught.
-**Answer:** _(owner)_
+**Answer:** Option 1, by the owner on 2026-12-05: "The cold time seems fine to me. We dont have to obsess over that level of time, im worried about things that cost us minutes not seconds, unless its regarding framerate." The 6 s is the warm loop; a cold first run is not held to it. Do not park questions or add tasks over a second or two of gate or build time.
 
 ## A13 (T15, 2026-12-05): assumed
 **Question:** The mutation sweep of `PublicApiListing` leaves five mutations alive: `StringComparer.Ordinal`
