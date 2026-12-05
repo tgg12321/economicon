@@ -1869,3 +1869,295 @@ not the path or an item's metadata, because that is all the three kinds of refer
 - `-getTargetResult` is a quicker way than a log to see whether a target ran; the diag console log omits
   condition-skipped targets on SDK 10.0.404.
 - Workflow shakedown: nothing misbehaved. The guard hook let the granted file be edited.
+
+## 2026-12-05: T15 — a mutation sweep of `PublicApiListing`: every part that decides a line now fails a test
+
+**What changed** (started at `f1808ca`; code in `6b553ac`, `43c3f1a`, `e31fe6a`; test-only, 140 lines added, none removed)
+- `tests/Economicon.Core.Tests/ApiFixtures.cs`, three fixtures:
+  - `Signatures` gains four members: the constants `Region` (`string?`, `null`) and `Rate` (`1.5`), `Search()` with
+    two attributes declared out of ordinal order, and `sealed override ToString()`.
+  - `ILedger<TKey, TEntry>` (new): an interface, so no bodies, whose members show each part of a type name
+    (nullable annotations on a property, an array, an array's element, a generic type, a generic argument and
+    a by-reference parameter; `int?`; array rank; two generic arguments; a pointer to a generic type; an
+    attribute on a return value; two index parameters) and whose header has two type parameters, two type
+    constraints and two interfaces declared out of order.
+  - `Till` (new): a class with a private member of every kind (event, property, set accessor, and the static
+    constructor its `static readonly` field brings) beside ones a derived class can reach (`protected` and
+    `protected internal` fields, a `protected set`, a public event, a constructor with a parameter), and the
+    nested `protected internal class Drawer`.
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs`: three `[TestCase]` lines on
+  `MembersOf_AType_ShowsEachPartOfASignature`; `MembersOf_AType_ShowsEachPartOfATypeName` (new, seven cases, on
+  `ILedger`); `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` (new, the whole
+  listing of `Till`); `MembersOf_ATypeUnderACultureWithACommaForDecimals_WritesAConstantWithAPoint` (new); two
+  `[TestCase]` lines on `Of_AType_StartsWithItsKindNameBaseAndInterfaces` (`ILedger`, `Till.Drawer`).
+- `PublicApiListing.cs` and the golden file are unchanged (`git diff f1808ca --stat` of the two prints nothing).
+  No existing test, case or expected string changed: `git diff f1808ca --numstat` is `66 0` and `74 0` for the
+  two files, and the diff has no removed line. No mutation showed the listing to be wrong, so there is no
+  question for the owner.
+
+### Decision: how is the sweep run? (T15, 2026-12-05)
+**Options:** (a) A script that does what T14 did by hand, once per mutation: replace one piece of text in
+`PublicApiListing.cs`, run `dotnet test tests/Economicon.Core.Tests --no-restore`, record the failing tests or
+the build errors, restore the file with `git checkout --`. The list of mutations is written by hand, one or
+more per switch arm, interpolated part and filter. (b) A mutation-testing tool (Stryker.NET): generates the
+mutants itself, but it is a new tool and package, which is the owner's call, and its operators (negate a
+condition, swap an operator) do not include "drop this interpolated part", which is what the task names.
+**Sources:** none opened. The plan's notes fix the method ("tried by hand and reverted with `git checkout --`,
+never committed"); (a) is that loop in a script. The evidence is the run itself.
+**Chosen:** (a). `tmp/t15/sweep.ps1` and `tmp/t15/mutations.txt` (the exact text of each change), both
+git-ignored and never committed; about 3 s per mutation, 8 minutes for all 167. The script refuses to start if
+`PublicApiListing.cs` has uncommitted changes and checks at the end that the file is back as it was.
+
+**The sweep**
+- **What counts as a part:** every switch arm (`Kind`, `Dispatch`, `Literal`), every interpolated part and
+  literal of a line (`Header`, `Field`, `Constructor`, `Method`, `Property`, `Accessor`, `Event`, `Parameter`,
+  `PassedType`, `GenericParameter`, `TypeName`), every filter (the five access filters, `IsVisibleToOtherAssemblies`,
+  `IsPartOfTheApi` and each entry of `ListedAnotherWay`, the accessor set in `MembersOf`, the base type's
+  interfaces in `Header`), each `BindingFlags` value, every separator, and each of the four sorts.
+- **A mutation must build.** The analyzers are part of the gate, so a mutant they reject proves nothing about
+  the tests. Twelve first attempts did not build (RCS1215 "expression is always true", MA0140 "both branches
+  identical", IDE0059 "unnecessary assignment") and were rewritten until they did: a dropped part whose
+  variable would become unused is written as `{part[..0]}`, which prints nothing and still compiles.
+- **Before** (`f1808ca`; the twelve rewritten ones were run against that commit's two test files, checked out
+  for the run and put back): 167 mutations, **130 killed, 37 survived**.
+- **After** (`e31fe6a`): **163 killed, 4 survived**, 0 build errors. The 33 that now fail each fail a
+  fast-tier test on a fixture type. The golden test alone never carries a row: at `f1808ca` one mutation
+  (Ctor-4, a constructor's parameters) failed only the golden file, and only because `SimAssemblyAttribute`
+  takes a parameter; `Till`'s constructor now covers it (`e31fe6a`).
+- **The four that survive cannot be told apart from the original in this repo.** They swap
+  `StringComparer.Ordinal` for `StringComparer.InvariantCulture` in the four sorts. `quality/Economicon.props:11`
+  sets `<InvariantGlobalization>true</InvariantGlobalization>` for every project (the test assembly's
+  `runtimeconfig.json` has `"System.Globalization.Invariant": true`), and in that mode a culture comparer
+  compares ordinally. Measured with `pwsh -NoProfile -Command` on
+  `Compare("System.Int32 Balance", "protected System.Void Close()")`: with ICU, `InvariantCulture: 1  Ordinal: -29`;
+  with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`, `InvariantCulture: -29  Ordinal: -29`. Those two lines are
+  the first two of `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder`, which compares the whole
+  ordered list, so with ICU that test would kill Mem-17; here no input exists on which the two differ. Each
+  sort itself is protected: "sort dropped" is killed for all four (Of-2, Mem-16, Hdr-2, Att-8). Logged as
+  questions.md A13.
+- **The fifth culture mutation is reachable and is tested** (`43c3f1a`): `CultureInfo.InvariantCulture` →
+  `CurrentCulture` in `Literal`. Invariant mode fixes the data of named cultures, not a culture made in code,
+  so the test clones the invariant culture, sets its decimal separator to a comma and makes it current. With
+  the mutation: `Expected: some item equal to "public const System.Double Rate = 1.5"`, and the list holds
+  `"public const System.Double Rate = 1,5"`. NUnit 5.0.0 puts the thread's culture back after the test: a
+  probe test that ran next on the same thread (44) read the separator as `.`; the probe was deleted before the
+  commit.
+- **The two T14 left open:** Typ-9 and Typ-10 (the pointer arm of `TypeName`) and Dsp-4 (`sealed override`).
+  The pointer fixture is `int?* Skip(int?* cursor)`: with the arm removed a plain `int*` prints the same
+  (`Type.FullName` is already `System.Int32*`), so only a pointer to a generic type tells the arm from its
+  absence.
+
+Each row is one mutation applied alone. *At `f1808ca`* is the result before this task; the last column is one
+test that fails now (a new one where the mutation had survived) and, in brackets, how many others fail too.
+
+| Id | Part | Mutation | At `f1808ca` | Test that fails at `e31fe6a` |
+|---|---|---|---|---|
+| Of-1 | Of: filter on types other assemblies can see | dropped | killed | `Of_Types_ListsOnlyTypesOtherAssembliesCanSee` |
+| Of-2 | Of: types sorted by full name | sort dropped | killed | `Of_TypesInAnyOrder_ListsThemByNameWithABlankLineBetween` |
+| Of-3 | Of: types sorted ordinally | comparer made culture-sensitive | **survived** | none (see below) |
+| Of-4 | Of: member indent | dropped | killed | `Of_ATypeWithMembers_IndentsThemUnderItsHeader` (+2) |
+| Of-5 | Of: header first | moved after the members | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+8) |
+| Of-6 | Of: one line per member | newline replaced by a space | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+8) |
+| Of-7 | Of: blank line between types | dropped | killed | `Of_TypesInAnyOrder_ListsThemByNameWithABlankLineBetween` (+1) |
+| Mem-1 | Declared: DeclaredOnly | dropped (inherited members listed) | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+4) |
+| Mem-2 | Declared: Public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+32) |
+| Mem-3 | Declared: NonPublic | dropped (protected members lost) | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
+| Mem-4 | Declared: Instance | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+24) |
+| Mem-5 | Declared: Static | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+11) |
+| Mem-6 | MembersOf: non-public property accessors kept out of the methods | nonPublic: false | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Mem-7 | MembersOf: property accessors kept out of the methods | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
+| Mem-8 | MembersOf: event remove accessor kept out of the methods | dropped | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Mem-9 | MembersOf: event add accessor kept out of the methods | dropped | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Mem-10 | MembersOf: filter that keeps accessors out of the methods | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
+| Mem-11 | MembersOf: fields | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+7) |
+| Mem-12 | MembersOf: constructors | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+3) |
+| Mem-13 | MembersOf: methods | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
+| Mem-14 | MembersOf: properties | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Mem-15 | MembersOf: events | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+2) |
+| Mem-16 | MembersOf: members sorted by their text | sort dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
+| Mem-17 | MembersOf: members sorted ordinally | comparer made culture-sensitive | **survived** | none (see below) |
+| Vis-1 | IsVisibleToOtherAssemblies: the type's own access | dropped | killed | `Of_Types_ListsOnlyTypesOtherAssembliesCanSee` |
+| Vis-2 | IsVisibleToOtherAssemblies: the declaring type's visibility | dropped | killed | `Of_Types_ListsOnlyTypesOtherAssembliesCanSee` |
+| Hdr-1 | Header: interfaces the base type brings are left out | filter dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Side)` (+2) |
+| Hdr-2 | Header: interfaces sorted | sort dropped | **survived** | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` |
+| Hdr-3 | Header: interfaces sorted ordinally | comparer made culture-sensitive | **survived** | none (see below) |
+| Hdr-4 | Header: System.Object is not shown as a base | filter dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ApiFixtures)` (+4) |
+| Hdr-5 | Header: base type before the interfaces | moved after | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Price)` |
+| Hdr-6 | Header: base type | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Offer)` (+4) |
+| Hdr-7 | Header: access | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ApiFixtures)` (+10) |
+| Hdr-8 | Header: kind | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ApiFixtures)` (+10) |
+| Hdr-9 | Header: full name | replaced by the short name | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ApiFixtures)` (+10) |
+| Hdr-10 | Header: generic parameters | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+1) |
+| Hdr-11 | Header: base type and interfaces | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+5) |
+| Hdr-12 | Header: attributes | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+4) |
+| Hdr-13 | Header: separator between base type and interfaces | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+1) |
+| Kind-1 | Kind: interface arm | removed | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+1) |
+| Kind-2 | Kind: enum arm | removed | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Side)` (+2) |
+| Kind-3 | Kind: struct arm | removed | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Price)` (+1) |
+| Kind-4 | Kind: static class arm | removed | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ApiFixtures)` (+2) |
+| Kind-5 | Kind: abstract class arm | removed | killed | `Of_Types_ListsOnlyTypesOtherAssembliesCanSee` |
+| Kind-6 | Kind: sealed class arm | removed | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Offer)` (+1) |
+| Kind-7 | Kind: class arm | emptied | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Till+Drawer)` (+1) |
+| Fld-1 | Field: filter on access | dropped (private fields listed) | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+3) |
+| Fld-2 | Field: access | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+7) |
+| Fld-3 | Field: const | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(constant value)` (+5) |
+| Fld-4 | Field: static | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+2) |
+| Fld-5 | Field: readonly | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+2) |
+| Fld-6 | Field: constant value | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(constant value)` (+5) |
+| Fld-7 | Field: nullable annotation | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfASignature(nullable constant with no value)` |
+| Fld-8 | Field: type | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+7) |
+| Fld-9 | Field: name | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+7) |
+| Fld-10 | Field: attributes | dropped (T14) | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` |
+| Ctor-1 | Constructor: filter on access | dropped (private constructors listed) | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Ctor-2 | Constructor: access | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+3) |
+| Ctor-3 | Constructor: type name | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+3) |
+| Ctor-4 | Constructor: parameters | dropped | killed | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` (+1) |
+| Ctor-5 | Constructor: attributes | dropped (T14) | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a constructor)` |
+| Mth-1 | Method: filter on access | dropped (private and internal methods listed) | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` |
+| Mth-2 | Method: access | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
+| Mth-3 | Method: dispatch modifier | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+12) |
+| Mth-4 | Method: return type | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
+| Mth-5 | Method: attributes on the return value | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(attribute on the return value)` |
+| Mth-6 | Method: name | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
+| Mth-7 | Method: generic parameters | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` |
+| Mth-8 | Method: parameters | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+12) |
+| Mth-9 | Method: attributes | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute)` (+1) |
+| Prp-1 | Property: get accessor | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Prp-2 | Property: set or init accessor | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(init accessor)` (+1) |
+| Prp-3 | Property: filter on a visible accessor | dropped (private properties listed) | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Prp-4 | Property: nullable annotation | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(nullable property)` |
+| Prp-5 | Property: type | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Prp-6 | Property: name | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Prp-7 | Property: index parameters | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(indexer)` (+1) |
+| Prp-8 | Property: brackets round the index parameters | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(indexer)` (+1) |
+| Prp-9 | Property: separator between index parameters | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(two index parameters)` |
+| Prp-10 | Property: accessors | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Prp-11 | Property: attributes | dropped (T14) | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a property)` |
+| Acc-1 | Accessor: filter on access | dropped (private accessors listed) | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Acc-2 | Accessor: init detection | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(init accessor)` |
+| Acc-3 | Accessor: get | written as set | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Acc-4 | Accessor: set | written as another word | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Acc-5 | Accessor: access | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Acc-6 | Accessor: dispatch modifier | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(indexer)` (+3) |
+| Acc-7 | Accessor: verb | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
+| Evt-1 | Event: filter on access | dropped (private events listed) | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Evt-2 | Event: access | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+2) |
+| Evt-3 | Event: dispatch modifier | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(event)` |
+| Evt-4 | Event: nullable annotation | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+2) |
+| Evt-5 | Event: type | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+2) |
+| Evt-6 | Event: name | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+2) |
+| Evt-7 | Event: attributes | dropped (T14) | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` |
+| Evt-8 | Event: the word event | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+2) |
+| Par-1 | Parameters: separator | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` (+3) |
+| Par-2 | Parameter: passing and type | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+15) |
+| Par-3 | Parameter: name | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+15) |
+| Par-4 | Parameter: default value | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(nullable annotation and default value)` (+1) |
+| Par-5 | Parameter: that it has a default | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(nullable annotation and default value)` (+1) |
+| Par-6 | Parameter: attributes | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+1) |
+| Pas-1 | PassedType: only by-reference parameters get a passing word | check dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+20) |
+| Pas-2 | PassedType: out | written as ref | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` (+1) |
+| Pas-3 | PassedType: in | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` |
+| Pas-4 | PassedType: ref | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` |
+| Pas-5 | PassedType: nullable annotation | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(nullable annotation and default value)` (+5) |
+| Dsp-1 | Dispatch: abstract arm | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(event)` (+10) |
+| Dsp-2 | Dispatch: non-virtual arm | removed | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+11) |
+| Dsp-3 | Dispatch: override arm | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(sealed override)` (+1) |
+| Dsp-4 | Dispatch: sealed override | written as override | **survived** | `MembersOf_AType_ShowsEachPartOfASignature(sealed override)` |
+| Dsp-5 | Dispatch: override | written as sealed override | killed | `MembersOf_ATypeThatOverrides_MarksTheOverrides` |
+| Dsp-6 | Dispatch: interface implementation has no modifier | written as virtual (T14) | killed | `MembersOf_ATypeThatImplementsAnInterface_ListsTheImplementationWithNoDispatchModifier` |
+| Dsp-7 | Dispatch: virtual | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` |
+| Dsp-8 | Dispatch: static | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+3) |
+| Gen-1 | GenericParameters: nothing for a non-generic | check dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+25) |
+| Gen-2 | GenericParameters: angle brackets | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+2) |
+| Gen-3 | GenericParameters: separator | dropped | **survived** | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` |
+| Gen-4 | GenericParameter: separator between constraints | dropped | **survived** | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` |
+| Gen-5 | GenericParameter: name | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+2) |
+| Gen-6 | GenericParameter: variance and special constraints | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+2) |
+| Gen-7 | GenericParameter: nothing when there is no variance or special constraint | check dropped | **survived** | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` |
+| Gen-8 | GenericParameter: type constraints | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+1) |
+| Typ-1 | TypeName: no ? on a value type (Nullable<T> is written out) | check dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(nullable value type, and nullable by reference)` |
+| Typ-2 | TypeName: ? on a nullable reference type | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+10) |
+| Typ-3 | TypeName: by-reference arm | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` (+1) |
+| Typ-4 | TypeName: nullable annotation of a by-reference type | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(nullable value type, and nullable by reference)` |
+| Typ-5 | TypeName: array arm | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+1) |
+| Typ-6 | TypeName: nullable annotation of an array's element | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(array rank, nullable array and nullable element)` |
+| Typ-7 | TypeName: array rank | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(array rank, nullable array and nullable element)` |
+| Typ-8 | TypeName: nullable annotation of an array | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(array rank, nullable array and nullable element)` |
+| Typ-9 | TypeName: pointer arm | removed | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(pointer to a generic type)` |
+| Typ-10 | TypeName: the * of a pointer | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(pointer to a generic type)` |
+| Typ-11 | TypeName: a generic parameter by its short name | check dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+1) |
+| Typ-12 | TypeName: full name | replaced by the short name | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+36) |
+| Typ-13 | TypeName: nullable annotation of a plain type | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+10) |
+| Typ-14 | TypeName: nullable annotation of a generic argument | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(two generic arguments, nullable generic type and nullable argument)` |
+| Typ-15 | TypeName: generic type by its definition's name | replaced by the constructed full name | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+5) |
+| Typ-16 | TypeName: separator between generic arguments | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(two generic arguments, nullable generic type and nullable argument)` |
+| Typ-17 | TypeName: generic arguments | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+5) |
+| Typ-18 | TypeName: nullable annotation of a generic type | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(two generic arguments, nullable generic type and nullable argument)` |
+| Lit-1 | Literal: null arm | removed | **survived** | `MembersOf_AType_ShowsEachPartOfASignature(nullable constant with no value)` |
+| Lit-2 | Literal: string arm (quotes) | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(constant value)` (+1) |
+| Lit-3 | Literal: invariant culture | replaced by the current culture | **survived** | `MembersOf_ATypeUnderACultureWithACommaForDecimals_WritesAConstantWithAPoint` |
+| Att-1 | ListedAnotherWay: NullableAttribute | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(constant value)` (+8) |
+| Att-2 | ListedAnotherWay: NullableContextAttribute | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+10) |
+| Att-3 | ListedAnotherWay: InAttribute | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` |
+| Att-4 | ListedAnotherWay: OutAttribute | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` (+1) |
+| Att-5 | ListedAnotherWay: OptionalAttribute | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(nullable annotation and default value)` (+1) |
+| Att-6 | IsPartOfTheApi: state machine attributes left out | filter dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` |
+| Att-7 | Attributes: space before each attribute | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a constructor)` (+13) |
+| Att-8 | Attributes: sorted | sort dropped | **survived** | `MembersOf_AType_ShowsEachPartOfASignature(two attributes, in ordinal order)` |
+| Att-9 | Attributes: sorted ordinally | comparer made culture-sensitive | **survived** | none (see below) |
+| Acs-1 | Access(Type): top-level public | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ApiFixtures)` (+10) |
+| Acs-2 | Access(Type): nested public | dropped | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+8) |
+| Acs-3 | Access(Type): nested protected | dropped | killed | `Of_Types_ListsOnlyTypesOtherAssembliesCanSee` |
+| Acs-4 | Access(Type): nested protected internal | dropped | **survived** | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(Till+Drawer)` |
+| Acs-5 | Access(FieldInfo): public | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+6) |
+| Acs-6 | Access(FieldInfo): protected | dropped | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Acs-7 | Access(FieldInfo): protected internal | dropped | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
+| Acs-8 | Access(MethodBase): public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+26) |
+| Acs-9 | Access(MethodBase): protected | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
+| Acs-10 | Access(MethodBase): protected internal | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` |
+| Acs-11 | Access: the word public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+40) |
+| Acs-12 | Access: the word protected | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+3) |
+| Acs-13 | Access: the words protected internal | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
+| Acs-14 | Access: anything else is not listed | written as private | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+4) |
+
+**Evidence**
+- The bugs the new tests catch, by test:
+  - `...ListsOnlyWhatADerivedClassCanReach` (ten mutations): a private event, property, set accessor or static
+    constructor appearing in the golden file, so that a private change would look like an API change; a
+    protected or public event's `add_`/`remove_` methods or a `protected set` listed a second time as methods;
+    a `protected` or `protected internal` field, or the `set` of a property, missing or misnamed.
+  - `...ShowsEachPartOfATypeName` (seven cases, thirteen mutations): a nullable annotation lost on a property,
+    an array, an array element, a generic type, a generic argument or an `out` parameter; `int?` written with
+    a stray `?`; `int[,]` listed as `int[]`; `IReadOnlyDictionary<string, string?>` with its arguments run
+    together; a pointer listed without its `*` or, to a generic type, under the runtime's assembly-qualified name; an attribute on a
+    return value dropped; two index parameters run together.
+  - `...ShowsEachPartOfASignature`, three cases: a nullable constant listed as non-null or its `null` value
+    as nothing; a member's attributes in declaration order, so that reordering them would change the golden
+    file; `sealed override` listed as `override`, so that sealing a member would go unseen.
+  - `Of_AType_StartsWith...(ILedger)`: type parameters or constraints run together, a plain type parameter
+    printed as `TKey (None)`, interfaces in reflection order. `(Till+Drawer)`: a `protected internal` nested
+    type missing from the listing.
+  - `...WritesAConstantWithAPoint`: a golden file that changes with the culture of the machine.
+- The expected strings were written from the signatures before the fixtures compiled and all passed on the
+  first run (`Passed: 45` at `6b553ac`), then were checked against the printed listing (*Looked at*).
+- Acceptance 1: the table; Typ-9, Typ-10 and Dsp-4 are in it. Acceptance 2: the 33 rows marked **survived**
+  with a test, and the four above with the reason. Acceptance 3: the empty diffs and the numstat above, and
+  the fast gate three times in a row at `e31fe6a`, compiler server warm: `GREEN in 4.2s`, `GREEN in 3.9s`,
+  `GREEN in 3.9s` (each `build 1.0` to `1.2s`, `tests (fast) 1.5` to `1.6s`, `guard scan 1.3s`).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `e31fe6a`: `[ok] build 1.3s`, `[ok] tests (all) 29.0s`,
+  `[ok] guard scan 1.3s`, `GREEN in 31.6s`. `dotnet test tests/Economicon.Core.Tests`: `Passed: 46, Total: 46`
+  (32 before), 53 ms.
+- **Looked at:** the listing of `ILedger`, `Till`, `Till.Drawer` and `Signatures`, printed by a throwaway test
+  that was removed with `git checkout --`. Every line reads as the C# declares it; `Till` shows seven members
+  and none of the private ones. Nothing here is reachable from `econ`: the listing is test code.
+
+**Follow-ups**
+- Read, not run: `GenericParameter` writes a type parameter's flags and type constraints but not its custom
+  attributes, so `where T : unmanaged` (an attribute and a modifier, not a flag) would list like
+  `where T : struct`. Nothing in `Economicon.Core` is generic yet. A fix would be a change to the listing and
+  possibly the golden file, so it is the owner's.
+- The sweep lives in `tmp/t15/` on this PC only. If the owner wants it repeatable (after the next change to
+  `PublicApiListing`), the script and the list need a home; `scripts/` is his.
+- If `InvariantGlobalization` is ever switched off, the four comparer swaps become real mutations and only the
+  member sort has a test that would notice (A13).
+- Workflow shakedown: nothing misbehaved.
