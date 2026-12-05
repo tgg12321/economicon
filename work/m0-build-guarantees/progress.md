@@ -1078,3 +1078,64 @@ mechanism. It costs about twice the time per gate run and is the only option tha
   `UseSharedCompilation`, which is the one way an environment property loses to another value), judged
   `RepoCopy.Dispose` within the recursive-delete rule (the path is only ever the new folder `CreateAsync`
   made), and found nothing in the harness without a caller.
+
+## 2026-12-05: T9 — final proof: fast-gate time, `tradegame-game`, CI on the goal branch
+
+**What changed** (start `0e84a5b`): nothing but this entry and `plan.json`. T9 is recorded command output
+(questions.md A2), all of it run on the owner's PC from this worktree at `0e84a5b`, with a clean working tree.
+
+**The fast gate, three consecutive runs** of `pwsh -NoProfile -File scripts/check.ps1`, each exit 0 (budget 6 s):
+
+| Run | build | tests (fast) | guard scan | Summary line | Wall clock of the whole `pwsh` process |
+|-----|-------|--------------|------------|--------------|----------------------------------------|
+| 1 | 1.1s | 1.6s | 1.3s | `GREEN in 4.0s` | 4.3 s |
+| 2 | 1.1s | 1.5s | 1.3s | `GREEN in 3.9s` | 4.3 s |
+| 3 | 1.0s | 1.6s | 1.3s | `GREEN in 3.9s` | 4.3 s |
+
+The run before them, the first of the session, was `GREEN in 4.3s`. The build servers were warm in all four (the
+developer loop); a cold first run after a reboot was not measured.
+
+**Every test that runs a build is in the slow tier.**
+- Search of `tests/**/*.cs` for `Process.Start`, `ProcessStartInfo`, `DotnetBuild.`, `Command.RunAsync` and
+  `RepoCopy.`: every hit is in `tests/Economicon.Quality.Tests`. `Economicon.Core.Tests` and
+  `Economicon.Cli.Tests` start no process.
+- Every test class in that project carries `[Category("Slow")]` on the class: `BannedCallTests`,
+  `DotnetBuildTests`, `PublicApiGateTests`, `RepoCopyTests`, `SimBannedCallTests`, `UnknownSimTierTests`.
+- With the gate's own filter, `dotnet test tests/Economicon.Quality.Tests --no-build --filter
+  'TestCategory!=Slow'` prints `No test matches the given testcase filter`; with `TestCategory=Slow`,
+  `--list-tests` lists all 13 cases of the project. So the fast gate runs none of them.
+- This holds because each class is marked, not because anything enforces it: a new build-running test without
+  the category would run in the fast tier, and only the gate's per-test time limit for fast tests would catch
+  it (follow-up below).
+
+**`tradegame-game`** (`89dfc51`, in `../tradegame-game`, `EngineRoot=C:/Users/Trenton/source/repos/economicon--m0-build-guarantees/`):
+- `dotnet build TradeGame.Game.slnx -p:EngineRoot=<this worktree>/`: `Build succeeded.`, `0 Warning(s)`,
+  `0 Error(s)`, exit 0.
+- `dotnet test TradeGame.Game.slnx -p:EngineRoot=<this worktree>/`: `Passed!  - Failed: 0, Passed: 1,
+  Skipped: 0, Total: 1` (`Game.Tests.dll`), exit 0. Its output shows `Economicon.Core` built from this
+  worktree's `src/Economicon.Core`, so the game compiled against the finished branch and not another checkout.
+- `git -C ../tradegame-game status --porcelain`: prints nothing.
+
+**CI on the goal branch**, commit `0e84a5b` (the head when T9 started):
+https://github.com/tgg12321/economicon/actions/runs/47519426019, conclusion `success`: `native-aot`,
+`check (ubuntu-latest)`, `check (windows-latest)`, `check (macos-latest)`, all `success`.
+Recording a run makes a new commit, so no entry can hold the run of the commit that contains it. The run of the
+commit that adds this entry is recorded under *CI after this entry* below; the one commit after that changes
+only `plan.json` and this file.
+
+**The full gate:** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 53.2s` (`build 1.1s`,
+`tests (all) 50.9s`, `guard scan 1.3s`). The fast tests take about 1.6 s of that, so the build-running tests add
+about 49 s (budget 90 s).
+
+**What I looked at:** `dotnet run --project src/Economicon.Cli -- info --json` prints
+`{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+and exits 0; `-- nosuchverb` prints `Unknown command 'nosuchverb'. Commands: info` and exits 2.
+
+**Decisions:** none; no mechanism was chosen in this task.
+
+**Follow-ups noticed (not done, no task added: each is outside this goal's scope or the owner's to grant):**
+- Nothing fails when a build-running test is added without `[Category("Slow")]`. A test in
+  `Economicon.Quality.Tests` that requires the category on every test class of that assembly would make the
+  last *Done when* item hold by construction.
+- `tradegame-game` is checked by hand; a CI job that checks it out against the branch would repeat this proof
+  on every push (questions.md A2).
