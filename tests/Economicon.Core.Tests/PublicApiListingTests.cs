@@ -488,6 +488,24 @@ public class PublicApiListingTests
         Assert.That(header, Is.EqualTo("public class Unannotated`2<TKey, TItem (ReferenceTypeConstraint)>"));
     }
 
+    // A type built at run time has no rows that say which interfaces it lists itself. Its header then has the
+    // ones reflection shows on it and not on its base type.
+    [Test]
+    public void Of_ATypeWithNoMetadataTables_ListsTheInterfacesItsBaseTypeDoesNotBring()
+    {
+        var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Tableless"), AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Tableless");
+        var type = module.DefineType(
+            "Tableless",
+            TypeAttributes.Public,
+            typeof(ApiFixtures.Markings.MarkedNamed),
+            [typeof(ApiFixtures.Markings.IMarked<string>)]);
+
+        var header = PublicApiListing.Of([type.CreateType()]).Split('\n')[0];
+
+        Assert.That(header, Is.EqualTo("public class Tableless : " + Markings + "MarkedNamed, " + Markings + "IMarked`1<System.String>"));
+    }
+
     [Test]
     public void Of_ATypeWithMembers_IndentsThemUnderItsHeader()
     {
