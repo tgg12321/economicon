@@ -119,6 +119,7 @@ gate RED "goal.md edited after its first commit" "work/demo/goal.md : owner-cont
 reset
 cp work/demo/goal.md "$T/../goal-demo.md"
 git rm -q work/demo/goal.md && git commit -q -m "chore: tidy"
+mkdir -p work/demo
 sed 's|^- `quality/Packages.props`: add a package|- `quality/Packages.props`: add a package\n- `global.json`: slipped in|' "$T/../goal-demo.md" > work/demo/goal.md
 git add -A && git commit -q -m "docs: goal demo again"
 echo "" >> global.json
