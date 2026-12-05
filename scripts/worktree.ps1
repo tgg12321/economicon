@@ -22,12 +22,17 @@ if ($Action -ne 'list' -and $Goal -notmatch '^[a-z0-9][a-z0-9-]*$') {
 $path = Join-Path (Split-Path $repo -Parent) "$repoName--$Goal"
 $branch = "goal/$Goal"
 
+function Set-ClaudeTrust([string]$Folder) {
+    python3 (Join-Path $PSScriptRoot 'claude_trust.py') $Folder
+}
+
 switch ($Action) {
     'list' {
         git -C $repo worktree list
     }
     'new' {
         if (Test-Path $path) {
+            Set-ClaudeTrust $path
             Write-Output $path
             return
         }
@@ -44,6 +49,7 @@ switch ($Action) {
             $start = if (git -C $repo branch --remotes --list 'origin/main') { 'origin/main' } else { 'main' }
             git -C $repo worktree add --quiet --no-track -b $branch $path $start
         }
+        Set-ClaudeTrust $path
         Write-Output $path
     }
     'remove' {

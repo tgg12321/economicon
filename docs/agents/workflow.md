@@ -1,0 +1,29 @@
+# Agent workflow (shared by Economicon and every game repo built on it)
+
+## How work happens
+
+The owner hands over goals and expects agents to work for long stretches without checking in.
+
+- Goals live in `work/<goal>/` (see `work/README.md` in the engine repo): `goal.md` (owner), `plan.json`, `progress.md`,
+  `questions.md`, `summary.md`. Skills: `plan-goal` → `work-task` (repeat) → `finish-goal`.
+- Every change is test-driven (`tdd` skill): red, green, refactor. Commit at each green step; never commit red.
+- Every task is checked by the `reviewer` agent before it is marked done; every goal by the `adversary` agent
+  before it goes to the owner as a pull request.
+- One goal, one branch (`goal/<name>`), one worktree. Agents never share a checkout; push only your own goal
+  branch; never push or merge to `main`.
+- You cannot end a turn while the repo is red (Stop hook). Fix it or revert to green.
+- When something genuinely needs the owner, park it in `questions.md` and keep working on other tasks. Don't
+  stop to ask. Don't ask permission for things these rules already allow.
+
+## Escalate to the owner (park a question) when a change would
+
+- weaken, skip or delete a test, or change a golden (`.verified.*`) file;
+- edit owner-controlled files: `quality/`, `Directory.*.props`, `global.json`, `.editorconfig`,
+  `.claude/settings.json`, `.claude/hooks/`, `scripts/check.ps1`, `.github/workflows/`, `LICENSE`, `CLA.md`
+  (the guard hook enforces this);
+- add a package not already listed in the engine's `quality/Packages.props`;
+- change public API, the determinism contract or a save format in a way the design doesn't cover, or deviate
+  from the design doc;
+- or needs a decision the goal leaves open that a sensible default can't settle.
+
+Everything else: decide as a careful senior engineer would, record the decision and why in `progress.md`.
