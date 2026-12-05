@@ -20,18 +20,44 @@ The owner hands over goals and expects agents to work for long stretches without
   check and the adversarial review. That is where the serious review happens. An agent pushes to `main` only
   when the owner tells it to in that session.
 - You cannot end a turn while the repo is red (Stop hook). Fix it or revert to green.
-- When something genuinely needs the owner, park it in `questions.md` and keep working on other tasks. Don't
-  stop to ask. Don't ask permission for things these rules already allow.
+- The owner gives a goal and expects to hear back at the end. Technical decisions are yours: make them with
+  evidence, log them and keep working. Stop a task only for the short list under "Stop for the owner". Don't
+  ask permission for things these rules already allow.
 
-## Escalate to the owner (park a question) when a change would
+## Decide with evidence
 
-- weaken, skip or delete a test, or change a golden (`.verified.*`) file;
-- edit an owner-controlled path (listed in the engine's `quality/protected-paths.txt`: quality settings, build
-  props, `.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`, CI, licensing, golden files, goal statements).
-  The guard hook asks the owner; `check.ps1` flags any such change on a goal branch;
-- add a package not already listed in the engine's `quality/Packages.props`;
-- change public API, the determinism contract or a save format in a way the design doesn't cover, or deviate
-  from the design doc;
-- or needs a decision the goal leaves open that a sensible default can't settle.
+Whenever you choose how to build a mechanism (a tick loop, metrics gathering, a serialization format, a data
+layout), research it before you choose. A first instinct from memory is not a decision.
 
-Everything else: decide as a careful senior engineer would, record the decision and why in `progress.md`.
+- Look at how it is actually done: official documentation, the source of established libraries and engines,
+  write-ups and postmortems, published measurements. Run a small experiment yourself when one would settle it.
+- Compare at least two real options against this project's constraints (determinism, zero allocation, AOT,
+  moddability, readability).
+- Write a decision record in `progress.md`: the question, the options, the sources (links), any measurements,
+  the choice and why. Cite only what you opened in this session, never a link from memory. Where no source
+  exists, an experiment you ran and its numbers are the evidence.
+- Prior art is evidence about trade-offs. Never copy another game's mechanics, content or design.
+
+## Log and continue (technical questions)
+
+A technical question the goal leaves open does not stop the work. Choose what the evidence supports, record it
+in `questions.md` as an assumption (the question, the options, what you chose and why, what it would cost to
+change later) and carry on. The owner reads the full list at the end and may reverse any of them.
+
+## Stop for the owner (park the task, keep working on others)
+
+Park a question in `questions.md` and leave the task blocked only when a change would
+
+- make a **game-design or creative decision**: what the game is, its mechanics, content, balance, names, text,
+  look or feel. Never decide or suggest these. Implement what the goal says and ask where it is unclear;
+- **weaken a check**: delete, skip or loosen a test, suppress an analyzer, loosen a performance budget or
+  re-record a baseline, or change an existing golden (`.verified.*`) file the goal does not grant;
+- edit an **owner-controlled file the goal does not grant**. The engine's `quality/protected-paths.txt` lists
+  them (quality settings, build props, `.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`, CI, licensing,
+  golden files, goal statements). A goal.md grants specific ones under *Owner files this goal may change*; the
+  guard hook and `check.ps1` allow exactly those on that goal's branch, and still hold a granted file to the
+  build guards: it may gain package versions, jobs and settings the goal needs, never lose or switch off an
+  existing one. Hooks, scripts, agent guidance, licensing, goal statements and the guard's own two lists
+  (`quality/protected-paths.txt`, `quality/approved-exceptions.txt`) can never be granted;
+- add a package the goal does not grant;
+- change something goal.md lists under *Owner decides*, or depart from the design doc.

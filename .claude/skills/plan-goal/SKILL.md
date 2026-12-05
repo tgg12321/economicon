@@ -40,9 +40,13 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 5. Create `work/$ARGUMENTS/progress.md` (`# Progress` plus a dated "Planned N tasks" entry) and
    `work/$ARGUMENTS/questions.md` (`# Questions for the owner`).
 6. Plan the risky parts first: anything under *Risks and unknowns* becomes an early task (a spike) that proves
-   or disproves it.
-7. If something in the goal is still ambiguous and a sensible default can't settle it, add it to questions.md
-   (see the work-task skill for the format), make the default choice, note it in the task, and carry on.
+   or disproves it. A task that has to choose a mechanism starts with the research: its first acceptance
+   criterion is the decision record (workflow doc, *Decide with evidence*). Tasks touch owner-controlled files
+   only where goal.md grants them (*Owner files this goal may change*); say which in the task.
+7. If something technical is still open, choose what the evidence supports, log it in questions.md as an
+   assumption (see the work-task skill for the format), note it in the task and carry on. If it is the owner's
+   to decide (workflow doc, *Stop for the owner*), park it as a question and set `blocked_by` on the tasks that
+   need the answer.
 8. Commit: `docs: plan <goal>`.
 
 After planning, `plan.json` is a contract: implementing agents may only set `passes` and `blocked_by`, and may

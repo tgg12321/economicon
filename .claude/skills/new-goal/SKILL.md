@@ -31,7 +31,10 @@ Starting idea from the owner (may be empty): $ARGUMENTS
 - Follow up on vague answers until they're observable ("fast" → how fast, measured how; "supports mods" → which
   mod operations).
 - Stop asking when you could fill in every required section yourself. Don't ask about things agents can decide
-  (internal naming, file layout): list those under *Agents decide* instead.
+  (internal naming, file layout, technical choices they can research): list those under *Agents decide*
+  instead. Game-design and creative choices are always the owner's: ask, and never suggest an answer.
+- Work out which owner-controlled files the work must change (`quality/protected-paths.txt`) and list them
+  under *Owner files this goal may change*, so an unattended run does not stall on them.
 
 ## 3. Size it
 - Propose a size (tweak / feature / epic, as defined in the template) with a reason, and confirm it.

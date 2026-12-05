@@ -20,7 +20,11 @@ argument-hint: <goal-folder-name>
 5. Write `work/$ARGUMENTS/summary.md` for the owner:
    - what was built, in a few sentences, and how to see it working (commands);
    - the final adversary verdict and any disagreements;
-   - open questions (from questions.md) and follow-ups;
+   - every assumption made (the `A` entries in questions.md): the question and what was chosen, one line each,
+     so the owner can reverse any of them;
+   - the decision records in progress.md, one line each;
+   - each owner-controlled file changed under the goal's grant, and what changed in it;
+   - questions still parked (the `Q` entries without an answer) and follow-ups;
    - the check summary line.
 6. Commit (`docs: finish <goal>`), push the branch, and open a pull request against main with the summary as
    its body: `gh pr create --base main --head goal/$ARGUMENTS --title "<goal title>" --body-file work/$ARGUMENTS/summary.md`.

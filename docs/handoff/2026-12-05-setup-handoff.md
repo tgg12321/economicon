@@ -70,13 +70,28 @@ when a game needs it; determinism tiers L/A/P; milestones M0–M7.
    the tier stamp, the public API golden file, logging/metrics/profiling skeletons — see design §13). Then run it with
    `pwsh scripts/autopilot.ps1 m0-foundations` and watch the first real autopilot run closely: it is the
    workflow's shakedown. Fix workflow problems it reveals before starting the next goal.
+   **Status 2026-12-05 (later session):** the epic `m0-foundations` is approved (`work/m0-foundations/goal.md`,
+   pull request #1). Its children, in order: `m0-build-guarantees`, then `m0-diagnostics`; each still needs its
+   own `/new-goal` session, and the epic's Breakdown says which owner files each is granted. Before the first
+   child runs, the workflow change on `goal/workflow-autonomy` must be on `main`: a goal.md can grant
+   owner-controlled files to its goal (*Owner files this goal may change*), technical questions are logged as
+   assumptions and work continues, mechanism choices need a researched decision record, and agents never make
+   game-design or creative decisions. It also fixes `check.ps1` crashing on pull request builds (detached
+   HEAD), which is why pull request #1's CI is red until this lands. An independent review of the first version
+   found holes (a granted file could switch analysis off by adding lines; a forged diff header hid changes;
+   loose grant parsing); they are fixed, and `bash scripts/test-gates.sh` reruns the 32 hook and gate scenarios
+   after any change to the gates. Web search was seen working in a real unattended session in auto mode (no permission denials), although the
+   permission allow list names no web tools
+   ; if a run cannot research, adding them there is the fix.
 3. **Game design document** (in `tradegame-game`), when the owner wants to start on the game: an epic worked
    with the owner through `/new-goal`-style sessions. No game systems before it is approved.
 
 4. **After the M0 shakedown: split the generic agent workflow into its own repo** (goal skills, reviewer and
    adversary agents, hooks, autopilot and worktree scripts), probably as a Claude Code plugin both repos enable.
    Engine standards (`quality/`, the rules, `check.ps1`, `CLAUDE.md`) stay here. Check what a plugin can carry
-   before designing it.
+   before designing it. Owner, 2026-12-05: the split also includes our own file-driven agent dashboard and
+   kanban board (current goals, progress, which agents work where, GitHub status), built on the concept of
+   Crucible's Claude module. Project management, not a Claude wrapper. No GitHub Projects board.
 
 ## Open items and known limits
 

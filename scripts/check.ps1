@@ -29,8 +29,18 @@ if (-not $Solution) {
     $Solution = Get-ChildItem -LiteralPath $repo -Filter *.slnx | Select-Object -First 1 -ExpandProperty FullName
 }
 $configuration = if ($Full) { 'Release' } else { 'Debug' }
-$branch = (git -C $repo branch --show-current)
+$branch = "$(git -C $repo branch --show-current)"
 $onMain = $branch -eq 'main'
+# A pull request build checks out a detached merge commit; GitHub names the branch under review. The name is
+# used only to find the goal, never to decide that this is main, and only for a pull request from this repo:
+# a fork chooses its own branch name and goal.md, so it gets no goal and no grants.
+function Get-PullRequestBranch {
+    if (-not $env:GITHUB_HEAD_REF -or -not $env:GITHUB_EVENT_PATH -or -not (Test-Path -LiteralPath $env:GITHUB_EVENT_PATH)) { return '' }
+    try { $head = (Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).pull_request.head }
+    catch { return '' }
+    if ($head.repo.full_name -and $head.repo.full_name -eq $env:GITHUB_REPOSITORY) { $env:GITHUB_HEAD_REF } else { '' }
+}
+if (-not $branch) { $branch = Get-PullRequestBranch }
 
 function Write-Step([string]$Name, [bool]$Ok, [System.Diagnostics.Stopwatch]$Timer) {
     $mark = if ($Ok) { 'ok  ' } else { 'FAIL' }
@@ -134,7 +144,9 @@ $buildGuards = @(
     @{ Pattern = 'NoWarn|WarningsNotAsErrors|TreatWarningsAsErrors|RunAnalyzers|EnforceCodeStyleInBuild|AnalysisLevel|AnalysisMode|GlobalAnalyzerConfigFiles|EconomiconQualityDir|GenerateDocumentationFile|<Nullable'; Why = 'changes analysis settings' }
     @{ Pattern = 'VersionOverride|CentralPackage|PackageVersion'; Why = 'changes package versions' }
     @{ Pattern = '<Compile\s+Remove|<Import\b'; Why = 'changes what gets compiled or imported' }
+    @{ Pattern = 'severity\s*=\s*(none|silent|suggestion)'; Why = 'lowers an analyzer rule' }
 )
+$addingPackages = 'changes package versions'
 
 function Get-ScanBase {
     $base = git -C $repo merge-base HEAD origin/main 2>$null
@@ -146,13 +158,15 @@ function Get-ScanBase {
 
 function Get-AddedAndRemovedLines([string]$Base) {
     # Yields @{ File; Sign; Text } for every added/removed line in watched files, new untracked files included.
-    $watched = @('*.cs', '*.csproj', '*.props', '*.targets', '*.rsp', '*.slnx', '*.globalconfig')
-    $file = ''
-    foreach ($line in Invoke-Git (@('diff', $Base, '--unified=0', '--no-color', '--no-ext-diff', '--') + $watched)) {
-        if ($line -match '^--- a/(.+?)\s*$') { $file = $Matches[1]; continue }
-        if ($line -match '^\+\+\+ b/(.+?)\s*$') { $file = $Matches[1]; continue }
-        if ($line -match '^(\+\+\+|---) ') { continue }
-        if ($line -match '^([+-])(.*)$') { @{ File = $file; Sign = $Matches[1]; Text = $Matches[2] } }
+    $watched = @('*.cs', '*.csproj', '*.props', '*.targets', '*.rsp', '*.slnx', '*.globalconfig', '*.editorconfig', '*.yml', '*.yaml')
+    # One diff per file, so the file name never comes from diff text (a content line can look like a header).
+    foreach ($file in (Invoke-Git (@('diff', '--name-only', '-z', $Base, '--') + $watched)) -split "`0") {
+        if (-not $file) { continue }
+        $inHunk = $false
+        foreach ($line in Invoke-Git @('diff', $Base, '--unified=0', '--no-color', '--no-ext-diff', '--', $file)) {
+            if (-not $inHunk) { $inHunk = $line.StartsWith('@@'); continue }
+            if ($line -match '^([+-])(.*)$') { @{ File = $file; Sign = $Matches[1]; Text = $Matches[2] } }
+        }
     }
     foreach ($new in (Invoke-Git (@('ls-files', '--others', '--exclude-standard', '-z', '--') + $watched)) -split "`0") {
         if (-not $new) { continue }
@@ -175,7 +189,37 @@ function Get-ChangedFiles([string]$Base) {
 function Get-ProtectedRules {
     Get-Content -LiteralPath (Join-Path $engineQuality 'protected-paths.txt') |
         Where-Object { $_ -and -not $_.StartsWith('#') } |
-        ForEach-Object { $parts = $_ -split "`t", 2; @{ Pattern = $parts[0]; Why = $parts[1] } }
+        ForEach-Object { $parts = $_ -split "`t"; @{ Pattern = $parts[0]; Why = "$($parts[1])"; Grantable = "$($parts[2])".Trim() -eq 'grantable' } }
+}
+
+function Get-GoalGrants {
+    # Owner files this goal's approved goal.md lets it change, as regexes. guard.py reads the same section by
+    # the same rules: the status comes from the header above the first section; grants are the top-level
+    # "- `path`" bullets directly under the heading "## Owner files this goal may change", up to the next
+    # heading of any level, ignoring fenced code. A path is literal except `*` (within one folder), `**`
+    # (across folders) and a leading `**/` (any folder, including none).
+    if ($branch -cnotmatch '^goal/([a-z0-9][a-z0-9-]*)$') { return }
+    $statement = Join-Path $repo 'work' $Matches[1] 'goal.md'
+    if (-not (Test-Path -LiteralPath $statement)) { return }
+    $lines = @(Get-Content -LiteralPath $statement)
+    $approved = $false; $inside = $false; $fenced = $false; $sectionSeen = $false
+    foreach ($line in $lines) {
+        if ($line.TrimStart().StartsWith('```')) { $fenced = -not $fenced; continue }
+        if ($fenced) { continue }
+        if ($line -match '^#{1,6}\s') {
+            if ($line.StartsWith('##')) { $sectionSeen = $true }
+            $inside = $line.Trim() -ceq '## Owner files this goal may change'
+            continue
+        }
+        if (-not $sectionSeen -and $line -match '^\s*-\s*\*\*Status:\*\*\s*approved\s*$') { $approved = $true }
+        if ($inside -and $approved -and $line -cmatch '^- `([^`]+)`') {
+            $grant = $Matches[1].Trim().Replace('\', '/')
+            $prefix = ''
+            if ($grant.StartsWith('**/')) { $prefix = '(?:.*/)?'; $grant = $grant.Substring(3) }
+            $body = [regex]::Split($grant, '(\*\*|\*)') | ForEach-Object { if ($_ -eq '**') { '.*' } elseif ($_ -eq '*') { '[^/]*' } else { [regex]::Escape($_) } }
+            "^$prefix$(-join $body)$"
+        }
+    }
 }
 
 function Test-OwnGoalStatement([string]$File, [string]$Base) {
@@ -204,11 +248,32 @@ function Test-GuardScan {
         foreach ($rule in $protectedRules) { if ($File -match "(?i)$($rule.Pattern)") { return $rule } }
         $null
     }
+    $grants = @(Get-GoalGrants)
+    function Test-Granted([string]$File, $Rule) {
+        if (-not $Rule.Grantable) { return $false }
+        foreach ($grant in $grants) { if ($File -match "(?i)$grant") { return $true } }
+        $false
+    }
 
     foreach ($change in Get-AddedAndRemovedLines $base) {
-        # Owner-controlled files are judged as a whole below, not line by line.
-        if (Test-Protected $change.File) { continue }
+        # Owner-controlled files are judged as a whole below, unless the goal grants them. A granted file is
+        # held to the build guards line by line, added and removed (a setting is switched off by adding a
+        # line as easily as by removing one); the one thing a grant adds is new package versions.
+        $rule = Test-Protected $change.File
+        $granted = $rule -and (Test-Granted $change.File $rule)
+        if ($rule -and -not $granted) { continue }
         $key = "$($change.Sign)$($change.Text.Trim())"
+        if ($change.File -match '\.ya?ml$') {
+            # Only CI workflows are scanned: a granted one may gain jobs and steps, never lose or disarm one.
+            if ($change.File -notmatch '(^|/)\.github/') { continue }
+            if ($change.Sign -eq '-' -and $change.Text.Trim()) {
+                Add-Violation $change.File $key "removes a line from a CI workflow: $key"
+            }
+            elseif ($change.Text -match 'continue-on-error|^\s*if:\s*(false|\$\{\{\s*false)') {
+                Add-Violation $change.File $key "lets a CI step fail or skips it: $key"
+            }
+            continue
+        }
         if ($change.File -like '*.cs' -and $change.Sign -eq '+') {
             foreach ($guard in $codeGuards) {
                 if ($change.Text -match $guard.Pattern) { Add-Violation $change.File $key "$($guard.Why): $key" }
@@ -219,6 +284,7 @@ function Test-GuardScan {
         }
         elseif ($change.File -notlike '*.cs') {
             foreach ($guard in $buildGuards) {
+                if ($granted -and $change.Sign -eq '+' -and $guard.Why -eq $addingPackages) { continue }
                 if ($change.Text -match $guard.Pattern) { Add-Violation $change.File $key "$($guard.Why): $key" }
             }
             if ($change.Sign -eq '-' -and $change.Text -match 'EconomiconSimTier') { Add-Violation $change.File $key "removes a determinism tier: $key" }
@@ -235,7 +301,7 @@ function Test-GuardScan {
     foreach ($file in Get-ChangedFiles $base) {
         if ($file -match '\.(g|generated|designer)\.cs$') { Add-Violation $file 'generated' 'generated-code files skip the analyzers' }
         $rule = Test-Protected $file
-        if ($rule -and -not $onMain -and -not (Test-OwnGoalStatement $file $base)) {
+        if ($rule -and -not $onMain -and -not (Test-OwnGoalStatement $file $base) -and -not (Test-Granted $file $rule)) {
             Add-Violation $file 'changed' "owner-controlled file changed ($($rule.Why))"
         }
     }
