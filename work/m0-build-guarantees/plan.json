@@ -359,6 +359,21 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Owner decision of 2026-12-05 (goal.md, Amended): replaces outcome 4's golden file. Granted for this: `src/**/PublicAPI.*.txt`, `tests/**/*.verified.txt` (to delete it), `quality/Economicon.props` (only if the decision record puts the wiring there; add lines, change none). The orchestrating session checked the package in a scratch project on net10.0: RS0016 named an undeclared class, constant, tuple-returning method, function pointer and volatile field; RS0017 named a removed field and a changed tuple element. It was not tried on Economicon.Core or under the repo's analyzer settings. Keep it small: this is a swap, not a new mechanism."
+    },
+    {
+      "id": "T27",
+      "title": "`econ` with no arguments prints the info text and exits 0: a test protects it",
+      "acceptance": [
+        "A test in `InfoCommandTests` (one more case, no new fixture) runs `econ` with no arguments and asserts exit code 0 and the same text `econ info` prints.",
+        "With `case [] or [\"info\"]:` in `src/Economicon.Cli/Program.cs` changed to `case [\"info\"]:` the new test fails; record that in progress.md and restore the line.",
+        "Nothing else changes: this is the adversary's round 3 finding 1 and nothing more."
+      ],
+      "depends": [
+        "T26"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 3, finding 1. Finding 2 (Q6) is answered and done on main: read the Q6 answer. Keep the goal the size it was approved at: no further cases."
     }
   ]
 }

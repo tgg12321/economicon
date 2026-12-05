@@ -559,4 +559,4 @@ This was the third adversary round, so nothing was built.
    fail with IL2026 and IL3050 (about 2 s, beside `BannedCallTests`). No owner file changes. Cost: it proves
    the analysis for a fixture, and `econ`'s own line could still be deleted unless the test reads it.
 3. *Leave it*: the `native-aot` job catches a reflection-based call on every push; the local gate does not.
-**Answer:**
+**Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation, not by the owner himself (he can reverse it). Design principle 8 says every assembly is `IsAotCompatible`, so `quality/Economicon.props` on `main` now sets it for every project (commit `bcbd4a6`, merged here), and the gate's guard scan treats a project line that mentions it as a change to analysis settings. Checked on `main`: `check.ps1 -Full` green, `tradegame-game` builds with 0 warnings and its test passes, and `dotnet msbuild -getProperty` shows `IsAotCompatible` and `EnableTrimAnalyzer` true for a test project. `econ`'s own line was removed on this branch as redundant.
