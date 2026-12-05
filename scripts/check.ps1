@@ -41,6 +41,17 @@ function Get-PullRequestBranch {
     if ($head.repo.full_name -and $head.repo.full_name -eq $env:GITHUB_REPOSITORY) { $env:GITHUB_HEAD_REF } else { '' }
 }
 if (-not $branch) { $branch = Get-PullRequestBranch }
+# A review worktree (the adversary's) is detached at a commit of the goal it reviews. When exactly one goal
+# branch, local or on origin, contains that commit, the checkout is that goal's work and gets its grants. A
+# commit made while detached is on no branch, so it gets none. Never on a CI runner or for a pull request:
+# those name their branch above.
+function Get-ReviewedGoalBranch {
+    if ($env:GITHUB_ACTIONS -or $env:GITHUB_HEAD_REF) { return '' }
+    $names = @(git -C $repo for-each-ref --contains HEAD --format='%(refname)' refs/heads/goal refs/remotes/origin/goal 2>$null |
+        ForEach-Object { $_ -replace '^refs/(heads|remotes/origin)/', '' } | Sort-Object -Unique -CaseSensitive)
+    if ($names.Count -eq 1) { $names[0] } else { '' }
+}
+if (-not $branch) { $branch = Get-ReviewedGoalBranch }
 
 function Write-Step([string]$Name, [bool]$Ok, [System.Diagnostics.Stopwatch]$Timer) {
     $mark = if ($Ok) { 'ok  ' } else { 'FAIL' }

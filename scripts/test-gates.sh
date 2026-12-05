@@ -120,7 +120,18 @@ git add -A && git commit -q -m "test: granted change"
 git checkout -q --detach
 printf '{"pull_request":{"head":{"repo":{"full_name":"owner/repo"}}}}' > "$T/../event-same.json"
 printf '{"pull_request":{"head":{"repo":{"full_name":"stranger/repo"}}}}' > "$T/../event-fork.json"
-gate RED "detached HEAD with no pull request information" "quality/Packages.props : owner-controlled"
+gate GREEN "a review worktree detached at a goal's commit gets that goal's grants"
+hook ALLOW quality/Packages.props
+hook ASK   quality/Economicon.props
+GITHUB_ACTIONS=true gate RED "a detached checkout on a CI runner infers no goal" "quality/Packages.props : owner-controlled"
+git branch -q goal/twin HEAD
+gate RED "a commit two goal branches contain gets no grants" "quality/Packages.props : owner-controlled"
+hook ASK   quality/Packages.props
+git branch -q -D goal/twin
+git commit -q --allow-empty -m "test: made while detached"
+gate RED "a commit made while detached is on no goal branch" "quality/Packages.props : owner-controlled"
+hook ASK   quality/Packages.props
+git checkout -q --detach goal/demo
 GITHUB_HEAD_REF=goal/demo GITHUB_REPOSITORY=owner/repo GITHUB_EVENT_PATH="$T/../event-same.json" gate GREEN "pull request from this repo gets its goal's grants"
 GITHUB_HEAD_REF=goal/demo GITHUB_REPOSITORY=owner/repo GITHUB_EVENT_PATH="$T/../event-fork.json" gate RED "pull request from a fork gets no grants" "quality/Packages.props : owner-controlled"
 GITHUB_HEAD_REF=main GITHUB_REPOSITORY=owner/repo GITHUB_EVENT_PATH="$T/../event-same.json" gate RED "a pull request branch named main is not treated as main" "quality/Packages.props : owner-controlled"
