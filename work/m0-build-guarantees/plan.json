@@ -252,7 +252,7 @@
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only if it was wrong in this way, and the commit message says so; each changed part of `PublicApiListing` is mutated as in T15 to T17 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
       "depends": ["T17"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T17 by a probe (progress.md, T17, *Follow-ups*): a field `KeyValuePair<string, string?>?` carries `NullableAttribute({0,1,2})` and lists as `System.Nullable`1<System.Collections.Generic.KeyValuePair`2<System.String, System.String>>`, the same as `KeyValuePair<string, string>?`. `PublicApiListing.TypeName(Type, NullabilityInfo)` walks `Nullable<T>` as a generic type with one argument, where `NullabilityInfo.GenericTypeArguments` holds the struct's own arguments. Such a change in `Economicon.Core` would pass the golden test. Nothing in `Economicon.Core` has a member of such a type today, so the golden file should not move; if the fix does change it, park a question. The same probe did not check a function pointer type as a member's type, for which `TypeName` has no arm (it cannot be a type argument, so only the member path can meet one): probe it, and if it lists wrongly, add a task; do not fix it here."
     },

@@ -3322,3 +3322,22 @@ table against `tmp/t19/*.json`.
    `Property Item:` nothing). The case passed when added; Prp-10 is where it fails, alone. Its like for an
    event (Evt-8) was tried too and cannot be observed.
 2. *Nit, taken (`0193b55`).* Two blank lines inside `Quotes`; one now.
+
+**Review, round 2:** a fresh `reviewer` on `fa2beb4..c5b6a71`: **PASS**, no findings, its own
+`check.ps1 -Full` `GREEN in 32.3s`. It ran Prp-10, Evt-8 and Idx-3 itself (killed by the `ITags` case alone;
+survived; survived) and agreed that neither survivor can be reached: a getter's and a setter's index
+parameters are the same positions with the same annotations, and an event cannot carry a context, so where
+its bytes differ from the type's they are on the event and no context is asked. It put the listing back to
+`fa2beb4` under the final tests (`Failed: 12, Passed: 100, Total: 112`: the eleven of round 1 and the
+`ITags` case), checked the 39 rows and the 254-block re-run against `tmp/t19/*.json`, and compiled about
+eighteen more shapes against the real listing, all as declared. One of them is worth keeping: for a nested
+type compiled without annotations inside a type with context 2, the compiler writes
+`NullableContextAttribute(0)` on the nested type, so the walk outwards in `Context` does not give it the
+outer type's `?`.
+
+**Done.** T19 passes. Final state at `0193b55`: `git diff fa2beb4 --numstat -- tests` is `91 0`, `49 36`,
+`64 0`, the golden file unchanged, no existing expected string changed; 112 tests in
+`Economicon.Core.Tests` (93 before the task); 39 mutations, 37 killed, the 2 survivors parts no public API
+shape can reach (Idx-3, Evt-8); the 8 survivors of the earlier lists are A13's comparer swaps. Fast gate
+`GREEN in 4.3s`; `check.ps1 -Full`: `[ok] build 1.4s`, `[ok] tests (all) 30.5s`, `[ok] guard scan 1.5s`,
+`GREEN in 33.3s`. Next: T20, then T21 and T22.
