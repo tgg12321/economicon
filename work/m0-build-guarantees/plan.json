@@ -33,7 +33,7 @@
         "A test shows an unknown verb exits 2, and `econ info` without `--json` still exits 0."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3. Exit codes follow design section 9. The output is what the NativeAOT job compares byte for byte with the JIT build, so it carries no runtime description, core count, path or timestamp. No other verb and no `help --json` (out of scope)."
     },

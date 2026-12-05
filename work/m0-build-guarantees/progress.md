@@ -227,3 +227,15 @@ every push.
 - Workflow shakedown: one research page returned 404 and the docs were silent on attribute trimming; settled
   with an experiment, as the workflow doc says. The guard hook refused a shell command that appended this
   entry because the text held a path-like string; the entry was written with the edit tool instead.
+- The list of engine assemblies in `EngineDescription.OfThisBuild` is written by hand (that is what keeps it
+  safe under trimming), so nothing fails if a later engine assembly is referenced by `econ` and not added
+  there. Whoever adds the next engine assembly adds its entry and extends the expected line in
+  `InfoCommandTests` (reviewer finding 2).
+
+**Review:** `reviewer` on `744a6be..23ee64c`: PASS, check `GREEN in 2.9s` (`-Full`). It ran the CLI through
+every case, and repeated the trimmed publish and got byte-identical output. Two optional findings:
+1. `EngineAssembly.cs:18`, the `?? throw` on `GetName().Name` cannot be reached for a loaded assembly. Left as
+   it is: the property is declared nullable, so the choice is a throw that says what was wrong or a `!` that
+   says nothing, and the code-quality rule asks for the first at a boundary.
+2. The hand-written assembly list can fall behind: carried as the follow-up above, not guarded with
+   reflection (the option this task rejected).
