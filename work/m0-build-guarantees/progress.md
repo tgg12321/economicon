@@ -768,3 +768,49 @@ fails loudly: it cannot pass without a native compiler.
 **Review:** `reviewer` on `aa77518..940ecfa`: PASS, no findings, check `GREEN in 14.5s` (`-Full`). It re-ran
 `steps.sh` in the container and got the recorded exit codes, opened the CI run and its log, and checked for
 itself that the publish's `econ.ilc.rsp` holds `--warnaserror`.
+
+## 2026-12-05: T10 — an unknown `<EconomiconSimTier>` fails the build
+
+**What changed** (start `c73a694`; code in `4cd2423`)
+- `tests/Economicon.Quality.Tests/UnknownSimTierTests.cs` (new): one `[Category("Slow")]` test,
+  `Build_OfAProjectWithAnUnknownSimTier_FailsWithOnlyCS0117NamingSimTierAndTheValue`. The fixture breaks no
+  rule and sets `<EconomiconSimTier>X</EconomiconSimTier>`; the test requires CS0117 to be the only error and
+  its text to name `'SimTier'` and `'X'`.
+- No source project, owner file or package changed. No mechanism was chosen: T4's harness (`ScratchFolder`,
+  `FixtureProject`, `DotnetBuild`) is reused as it is, so there is no decision record. A class of its own
+  rather than a `[TestCase]` on T4's or T5's test: those expect RS0030 and a banned symbol's name, this one a
+  different code from a fixture with no banned call.
+
+**Evidence**
+- The test passed from the start (T1's stamp already rejects an unknown tier), so it was shown able to fail.
+  With the fixture's tier switched to `A`: `Expected: not equal to 0  But was: 0` and `Expected is
+  <System.String[1]>, actual is <System.String[0]>`. Restored. The bug it catches: `quality/Economicon.props`
+  emitting the tier as a string instead of an enum member, or the stamp item being dropped; either lets a
+  mistyped tier build and switch on the sim bans under a tier nothing recognises.
+- Acceptance 1: the test above. The fixture references the built `Economicon.Core.dll`, is written under
+  `tmp/quality-tests/` so the root `Directory.Build.props` applies, and is in no solution (`Economicon.slnx`
+  lists its projects one by one).
+- Acceptance 2, the slow-tier cost with this test included, on the owner's PC (Windows 11), Release, six build
+  tests:
+  - `check.ps1 -Full`, three runs: `tests (all) 11.6s`, `11.6s`, `11.7s`; `GREEN in 14.4s`, `14.1s`, `14.1s`.
+  - The gate's own test command (`dotnet test Economicon.slnx -c Release --no-build`), three runs each: with
+    `--filter "FullyQualifiedName!~Economicon.Quality.Tests"` 1.3, 1.3, 1.3 s; without it 11.5, 11.5, 11.5 s.
+  - **The build tests add about 10.2 s to `check.ps1 -Full` (budget 90 s)**, against 10.1 s in T5. The new
+    build takes 2 s and runs beside the 10 s timeout test, which still sets the whole cost.
+- `dotnet test tests/Economicon.Quality.Tests -c Release --no-build --filter "TestCategory!=Slow"` → `No test
+  matches the given testcase filter`. Fast gate: `GREEN in 3.9s`.
+- **Looked at** (the build by hand, a tier `X` project under `tmp/`, since removed): exit 1, `1 Error(s)`,
+  `0 Warning(s)`, `obj\Debug\net10.0\Fixture.AssemblyInfo.cs(13,73): error CS0117: 'SimTier' does not contain a
+  definition for 'X'`. There is no `econ` verb for this; the build output is the product.
+
+**Follow-ups**
+- **No task is workable now.** T6 is parked on Q1 (the `Verify.NUnit` 33.8.0 sponsorship declaration), T7
+  depends on T6 and T9 depends on T7. The goal waits for the owner's answer to Q1 in questions.md.
+- The 90 s budget has about 80 s left for T7's gate runs on a scratch copy.
+- The error points at a generated file in `obj/`, not at the project property. It names `SimTier` and the
+  value, which is what the task asks; a friendlier message would need a target in `quality/Economicon.props`.
+- Workflow shakedown: nothing misbehaved in this task.
+
+**Review:** `reviewer` on `c73a694..4cd2423`: PASS, no findings, check `GREEN in 13.6s` (`-Full`). It repeated
+the tier `A` mutation and got the same two failure lines, reproduced the timing (11.5 s against 1.4 s, about
+10.1 s added), and confirmed `tmp/quality-tests/` is empty after a run.

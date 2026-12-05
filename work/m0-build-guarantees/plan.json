@@ -136,7 +136,7 @@
         "The time the build-running tests add to `check.ps1 -Full` is measured again with this test included and recorded in progress.md, and is at most 90 s."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T1: quality/Economicon.props emits the tier as an enum literal so that a mistyped tier cannot build, and nothing in the suite proves it (measured by hand in T1's progress entry). Reuse T4's build harness; prefer a [TestCase] or a fixture beside T4's over new machinery. If the 90 s budget cannot hold, park a question; never loosen it."
     }
