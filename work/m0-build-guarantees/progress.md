@@ -1300,7 +1300,8 @@ writes. Logged as A11.
 - Linux, in a container (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, SDK 10.0.404, perl 5.38.2), from a copy of
   the worktree: 3 passed in each of three runs (63 to 75 ms, 30 to 33 ms, 29 to 30 ms).
 - CI run 47522793541 on `d1aff5b`: the three OS jobs and `native-aot` green
-  (https://github.com/tgg12321/economicon/actions/runs/47522793541). So `econ.dll` is found and started in
+  (https://github.com/tgg12321/economicon/actions/runs/47522793541); run 47523372262 on `4b63cc7` (this entry,
+  no code change) green on the same four. So `econ.dll` is found and started in
   Release on Windows, Linux and macOS, and in Debug on Windows (the test run above). **Not run:** Debug on
   Linux and macOS; the lookup is the same line in both configurations.
 - **Looked at** (the real binary, by hand): `dotnet econ.dll frobnicate` with the streams sent to two files →
@@ -1308,17 +1309,39 @@ writes. Logged as A11.
   in the container, `econ info --json` → the JSON line, exit 0.
 
 **Follow-ups**
-- **For T12: the hosted runners' times swing far more than this task could add.** `tests (all)` in the four
-  latest runs of this branch (ubuntu, windows, macos): `626eb5c` 73.9, 128.8, 131.8 s; `dc13ba1` 72.9, 169.7,
-  122.8 s; `a4e6ebf` (the harness change only, no new test) 102.7, 164.2, 45.7 s; `d1aff5b` 145.2, 165.8,
-  140.5 s. macOS ran the same tests in 45.7 s and in 131.8 s. The ubuntu figure doubled across the two commits
-  of this task; the new tests take about 0.13 s on Linux (above), so I do not put it down to them, but
-  **I cannot show what it was**: the gate prints no per-test time and the log holds only the summary lines.
-  One CI run is not a measurement of the 90 s budget on a runner; T12 needs several.
+- **For T12 and the owner: the ubuntu runner's time doubled across this task's commits, and I could not
+  reproduce it or find its cause.** `tests (all)` in the five latest runs of this branch (ubuntu, windows,
+  macos): `626eb5c` 73.9, 128.8, 131.8 s; `dc13ba1` 72.9, 169.7, 122.8 s; `a4e6ebf` (the harness change only,
+  no new test) 102.7, 164.2, 45.7 s; `d1aff5b` 145.2, 165.8, 140.5 s; `4b63cc7` 137.4, 168.0, 156.1 s.
+  - What speaks against the code: the whole slow tier in a Linux container held to 4 CPUs
+    (`docker run --cpus 4`, `mcr.microsoft.com/dotnet/sdk:10.0-aot`), built from `git archive dc13ba1` and
+    from `git archive 4b63cc7`, two rounds, alternating: 65 s and 62 s before (13 tests), 65 s and 63 s after
+    (16 tests), every test passing, the three new ones 23 to 62 ms each. Windows did not move between
+    `dc13ba1` and `4b63cc7` (169.7, 168.0 s). macOS ran the same tests in 45.7 s and in 131.8 s.
+  - What I could not do: re-run CI on `dc13ba1` as a control (`gh run rerun` is outside the guard's allowed
+    set), or read a per-test time from a runner (the gate prints only its summary lines). A container on this
+    PC is not a hosted runner.
+  - So: two ubuntu runs before at 73 s, two after at about 140 s, a local experiment that shows no
+    difference, and no explanation. T12 measures on the runners and will see whether it stays.
 - No test starts the launcher (`econ.exe`, `econ`). It is in the test output folder, so that is a one-line
   change in `RunEconAsync` if the owner wants what a user types tested instead (A11).
 - `Command` sets the MSBuild environment variables for every program it starts, `econ` included. Harmless
   (it reads none), and splitting the harness for it would be structure with no caller that needs it.
-- `tmp/t11-linux/run.sh` (git-ignored scratch) is the container run:
-  `docker run --rm -v "<worktree>:/src:ro" mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t11-linux/run.sh`.
-- Workflow shakedown: nothing misbehaved in this task.
+- `tmp/t11-linux/` (git-ignored scratch) holds the two container runs: `run.sh` (the three tests) and
+  `slow-tier.sh` (the before and after comparison, which reads `before.tar` and `after.tar` made with
+  `git archive`; the two archives were deleted afterwards). Both start with
+  `docker run --rm -v "<worktree>:/src:ro" mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t11-linux/<script>`.
+- Workflow shakedown: an agent cannot re-run a CI run, so a runner-side change in timing cannot be told from
+  a change in the code without a local stand-in for the runner.
+
+**Review:** `reviewer` on `dc13ba1..4b63cc7`: PASS, check `GREEN in 53.4s` (`-Full`), fast gate `GREEN in
+3.7s`. It applied the stream swap itself: `EconProcessTests` 3 failed, while `Economicon.Cli.Tests` still
+passed all 5 under the same mutation; it restored the file. It judged the rewritten `RepoCopyTests`
+expectation equivalent (the old `Output` was already the two streams joined) and found no owner file, package
+or `plan.json` change in the range. One optional finding:
+1. `EconProcessTests.cs:27-33` writes the expected JSON line a second time (it is also in
+   `InfoCommandTests.cs:23-29`); the process's stdout could instead be compared with what `Program.Run`
+   writes in-process. Not taken: I weighed that shape before writing the test. The acceptance asks the test
+   to show "exactly the one JSON line", and a comparison with `Program.Run` shows only that the two agree, so
+   a reader has to open a second file to learn what the binary prints. The price is the one the reviewer
+   names: a change to the JSON shape turns two tests red.
