@@ -294,6 +294,32 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Found in T19 by a probe (progress.md, T19, *Follow-ups*): `ref string Name { get; }` lists `System.String Name { public abstract get; }`, the line a `string` property has, and `ref readonly` differs from it only by an `IsReadOnlyAttribute` at the end; in a `ref struct`, `public ref int Position;` lists `public System.Int32 Position`, like `public int Plain;`. The walk in `PublicApiListing.TypeName` takes by-reference off a type, and only `PassedType` (a parameter, a return value) writes `ref`, `in` or `out`. Changing a property between by value and by reference in `Economicon.Core` breaks callers and would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` has such a property or a `ref struct` today, so the golden file should not move; if the fix does change it, park a question. T19's probe is in `%TEMP%\\econ-t19-probe` (classes `Refs` and `Cursor`)."
+    },
+    {
+      "id": "T23",
+      "title": "A function pointer where no modified type can be asked for keeps how it is called and how its parameters are passed: in a base type, an interface, a constraint type and a constant's type",
+      "acceptance": [
+        "progress.md holds a decision record for how such a function pointer is read: at least two options compared (for example the signature blob of the interface row, the base type, the constraint and the constant, read through the metadata reader T17 added and decoded only for the function pointers in it, against naming every type from the blob), with what each printed for `IHolds<delegate* unmanaged[Cdecl]<int, void>[]>` against `IHolds<delegate* unmanaged[Stdcall]<int, void>[]>` and for `IHolds<delegate*<in int, void>[]>` against `IHolds<delegate*<ref int, void>[]>`, as an interface, a base type, a constraint type and a constant's type.",
+        "Fast-tier tests on fixture types show the listing differs within each of the two pairs in each of the four places.",
+        "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T21 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
+      ],
+      "depends": ["T21"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T21 by its probe (progress.md, T21, *Follow-ups*; questions.md A20). T21 reads a member's type from its modified type, which is the only type in `System.Reflection` that holds a function pointer's calling convention and the modifiers that `in`, `out` and `ref readonly` are there. No modified type can be asked for a base type, an interface, a constraint type or a constant (`FieldInfo.GetModifiedFieldType` throws for a literal field), and a function pointer reaches all four as the element of an array: `class HoldsCdecl : IHolds<delegate* unmanaged[Cdecl]<int, void>[]>` and the same with `[Stdcall]` both list `: ...IHolds`1<delegate* unmanaged<System.Int32, System.Void>[]>`, `IHolds<delegate*<in int, void>[]>` lists `ref System.Int32` like `ref int`, and `const List<delegate* unmanaged[Cdecl]<in int, string?>[]>? Constant = null` lists `unmanaged<ref System.Int32, System.String?>`. Reflection gives the two interfaces as one `Type` (measured). Such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. The signature blobs hold it: the probe's column S reads `IHolds`1<delegate*[CDecl]<Int32, Void>[]>` and `delegate*[Default]<ref Int32 modreq(InAttribute), Void>` from the interface row with `SignatureDecoder` and a provider of its own. Nothing in `Economicon.Core` has a function pointer today, so the golden file should not move; if the fix does change it, park a question. T21's probe is in `%TEMP%\\econ-t21-probe` (class `Headers`, method `Constrained`, field `Constant`) and its sweep lists in `tmp/t21/` on the owner's PC (git-ignored); they run with `tmp/t15/sweep.ps1 -Mutations`."
+    },
+    {
+      "id": "T24",
+      "title": "A volatile field lists as such",
+      "acceptance": [
+        "progress.md holds a decision record for how a volatile field is written: at least two options compared (for example the word `volatile` among the field's modifiers, as `readonly` is, against the required modifier after the type, as the parts of a function pointer have theirs), with what each printed for `public volatile int Count;`, `public static volatile string? Name;` and `public int Plain;`; it also lists every other custom modifier a probe finds on the type of a field, a property, a parameter or a return value, and where the listing already shows what it stands for.",
+        "Fast-tier tests on fixture types show the listing differs between a volatile field and one that is not, the two differing in nothing else.",
+        "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T21 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
+      ],
+      "depends": ["T21"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T21 by its probe (progress.md, T21, *Follow-ups*): `public volatile int Volatile;` lists `public System.Int32 Volatile`, the line `public int NotVolatile;` has but for the name. `volatile` is a required modifier of the field's type in metadata (the signature blob reads `Int32 modreq(IsVolatile)`), no attribute and no flag, so nothing the listing reads shows it; making a field volatile or not in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Since T21 the listing already has the field's modified type in hand, and `GetRequiredCustomModifiers()` on it gives `System.Runtime.CompilerServices.IsVolatile` (measured). A modifier a member's own type carries is otherwise shown through something else today (`in` through the parameter's flag, `init` through the accessor, `ref readonly` through `IsReadOnlyAttribute`); the task checks that list by probe instead of trusting it. Nothing in `Economicon.Core` is volatile today, so the golden file should not move; if the fix does change it, park a question. T21's probe is in `%TEMP%\\econ-t21-probe` (fields `Volatile` and `NotVolatile`)."
     }
   ]
 }

@@ -462,3 +462,34 @@ its header is as before (every interface reflection shows on it and not on its b
 `MarkedRenamed` and `MarkedOptional` cases of `Of_AType_StartsWithItsKindNameBaseAndInterfaces`. Option (b)
 would add a search for the base type's row with its type arguments substituted, across assemblies. The
 golden file changes only once a type in `Economicon.Core` lists again an interface its base type brings.
+
+## A20 (T21, 2026-12-05): assumed
+**Question:** How does the listing write a function pointer type, and which type does it read it from?
+**Options:** For the reading: (a) the member's *modified type* (`FieldInfo.GetModifiedFieldType`,
+`PropertyInfo.GetModifiedPropertyType`, `ParameterInfo.GetModifiedParameterType`), walked like any other
+type: measured right on every shape of a probe (about fifty members). (b) The member's plain type
+(`FieldType` and the like): measured, it says managed or unmanaged and nothing else of how the pointer is
+called, and `in`, `out` and `ref readonly` are all `ref` (the docs: the calling conventions are "an empty
+array ... if the current function pointer Type is not a modified Type"). (c) The signature blob through the
+metadata reader: holds everything, also where no modified type can be asked for, but names types from the
+tables, so the whole type-name walk would be written a second time on it. For the writing: (d) as the
+metadata has it: `delegate*`, `unmanaged` and the calling conventions by their type names in brackets, the
+parameters, the return type last, `ref` before a type passed by reference and each custom modifier after
+its type (`ref System.Int32 modreq(System.Runtime.InteropServices.InAttribute)`); no rule of the compiler's
+to follow. (e) As C# writes it (`in`, `out`, `ref readonly`, `unmanaged[Cdecl]`): reads better, and needs
+the compiler's rules for which modifier means what where (`InAttribute` is `in` on a parameter and
+`ref readonly` on a return type; a `ref readonly` parameter is an optional `RequiresLocationAttribute`).
+(f) The runtime's own text (`System.String(System.String)`): no calling convention, no modifier, no `?`.
+**Chosen:** (a) and (d). Full record in progress.md (T21). Four consequences. Every member's type is now
+read from its modified type, not only a function pointer's; the runtime has none for a constant, which
+keeps its plain type. An event's type is read from the handler its add accessor takes, since an event has
+no modified type of its own. The calling conventions and the modifiers are written in the order the
+metadata has them (`unmanaged[Cdecl, SuppressGCTransition]` lists `CallConvSuppressGCTransition,
+CallConvCdecl`): the order is part of the signature a caller binds to. And a function pointer where no
+modified type can be asked for (inside a base type, an interface, a constraint type or a constant's type,
+which it can reach as the element of an array) now lists its return type, its parameters and their `?`,
+but still no calling convention beyond `unmanaged` and no `in` or `out`: task T23.
+**To change it later:** For the writing, `PublicApiListing.FunctionPointer` and `Modifiers`, and the
+expected strings of `MembersOf_AType_ShowsEachPartOfAFunctionPointer`. For the reading, the four callers of
+`TypeName(Type, IEnumerable<CustomAttributeData>, MemberInfo)`. The golden file changes only once
+`Economicon.Core` has a member whose type holds a function pointer.

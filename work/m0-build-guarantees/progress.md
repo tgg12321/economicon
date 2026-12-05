@@ -3536,3 +3536,283 @@ to stop for the owner applies, and it is logged as A19.
 `Economicon.Core.Tests` (112 before the task); 6 mutations, 6 killed. Fast gate `GREEN in 4.1s`;
 `check.ps1 -Full`: `[ok] build 1.4s`, `[ok] tests (all) 30.9s`, `[ok] guard scan 1.4s`, `GREEN in 33.7s`.
 Next: T21, then T22.
+
+## 2026-12-05: T21 — a member's function pointer type is listed: return type, parameters, how it is called, each `?`
+
+**What changed** (started at `c828cd0`; code in `c062470`, a fixture changed in `5b889ed`; test project only)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (40 lines added, 5 removed):
+  - `TypeName(Type, IEnumerator<byte>)` has an arm for a function pointer, `FunctionPointer`: `delegate*`,
+    then ` unmanaged` and the calling conventions by their type names in brackets, then the parameters and
+    the return type last, each with `ref` before it when it is by reference and its custom modifiers after
+    it (`Modifiers`). The pointer has a byte of its own like any pointer; the return type's bytes are read
+    before the parameters'.
+  - A member's type is read from its *modified type*: `Field` (`GetModifiedFieldType`, but a constant's
+    plain type, since the runtime has no modified type for one), `Property` (`GetModifiedPropertyType`),
+    `PassedType` (`GetModifiedParameterType`) and `Event` (the modified type of the handler its add accessor
+    takes; an event has none of its own).
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (56 lines added): `Hooks`, twenty fields that each differ in
+  one part of a function pointer from `Step` or from the field before, an event, a property and two methods.
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (59 lines added):
+  `MembersOf_AType_ShowsEachPartOfAFunctionPointer` (24 cases) and two constants for namespace names.
+- **Existing cases:** none changed. `git diff c828cd0 --numstat -- tests` is `56 0`, `40 5`, `59 0`; no line is
+  removed from the fixtures or the tests. The golden file is unchanged
+  (`git diff c828cd0 --stat -- '*.verified.txt'` prints nothing), so there is no question for the owner.
+
+### Decision: how is a function pointer type read and written? (T21, 2026-12-05)
+**Options, for the reading:**
+- (U) *The member's plain type* (`FieldType`, `PropertyType`, `ParameterType`) with `IsFunctionPointer`,
+  `GetFunctionPointerReturnType`, `GetFunctionPointerParameterTypes`, `IsUnmanagedFunctionPointer`.
+- (R) *The member's modified type* (`GetModifiedFieldType`, `GetModifiedPropertyType`,
+  `GetModifiedParameterType`) with the same calls and `GetFunctionPointerCallingConventions`,
+  `GetRequiredCustomModifiers`, `GetOptionalCustomModifiers`.
+- (S) *The signature blob* of the field, method or property through the metadata reader T17 added
+  (`SignatureDecoder` with an `ISignatureTypeProvider`).
+
+**For the writing:**
+- (d) *As the metadata has it:* `ref` before a type passed by reference, each custom modifier after its
+  type, the calling conventions by their type names. No rule of the compiler's to follow.
+- (e) *As C# writes it:* `in`, `out`, `ref readonly`, `unmanaged[Cdecl]`. Needs the compiler's rules for
+  which modifier means what where (sources below: `InAttribute` is `in` on a parameter and `ref readonly`
+  on a return type; the probe: a `ref readonly` parameter is an optional `RequiresLocationAttribute`).
+- (f) *The runtime's own text*, `Type.ToString()`.
+
+What each printed. A scratch console project outside the repo (`%TEMP%\econ-t21-probe`, net10.0, SDK
+10.0.404, `Nullable` enabled; about fifty members and eleven types for the headers), with the walk copied in and the
+real listing called in the built test assembly (`before.txt`, `after.txt`). The task's three shapes, each
+the same as a field, a parameter and a return value (`Convert` and `ConvertOf`, `Find` and `FindOf`, `Cdecl`
+and `CdeclOf`; a property too); (U) and (R) are written as (d), (S) is the blob as the probe's provider
+names it, and `CallConv...` stands for `System.Runtime.CompilerServices.CallConv...`:
+
+| Type | Bytes | Before | (U) | (R) | (S) | (f) |
+|---|---|---|---|---|---|---|
+| `delegate*<string?, string>` | `{0,1,2}` | nothing (`public  Convert`, `ConvertOf( convert)`) | `delegate*<System.String?, System.String>` | as (U) | `delegate*[Default]<String, String>` | `System.String(System.String)` |
+| `delegate*<string, string?>` | `{0,2,1}` | nothing | `delegate*<System.String, System.String?>` | as (U) | `delegate*[Default]<String, String>` | `System.String(System.String)` |
+| `delegate* unmanaged[Cdecl]<int, void>` | none | nothing | `delegate* unmanaged<System.Int32, System.Void>` | `delegate* unmanaged[CallConvCdecl]<System.Int32, System.Void>` | `delegate*[CDecl]<Int32, Void>` | `System.Void(System.Int32)` |
+
+Where the three part, on the probe's other shapes (fields; `Int32` and `Void` shortened):
+
+| Type | (U) | (R) | (S) |
+|---|---|---|---|
+| `delegate* unmanaged<int, void>` | `delegate* unmanaged<Int32, Void>` | as (U) | `delegate*[Unmanaged]<Int32, Void>` |
+| `delegate* unmanaged[Stdcall]<int, void>` (and `Thiscall`, `Fastcall`) | `delegate* unmanaged<Int32, Void>` | `delegate* unmanaged[CallConvStdcall]<Int32, Void>` | `delegate*[StdCall]<Int32, Void>` |
+| `delegate* unmanaged[SuppressGCTransition]<int, void>` (and `MemberFunction`) | `delegate* unmanaged<Int32, Void>` | `delegate* unmanaged[CallConvSuppressGCTransition]<Int32, Void>` | `delegate*[Unmanaged]<Int32, Void modopt(CallConvSuppressGCTransition)>` |
+| `delegate* unmanaged[Cdecl, SuppressGCTransition]<int, void>` | `delegate* unmanaged<Int32, Void>` | `delegate* unmanaged[CallConvSuppressGCTransition, CallConvCdecl]<Int32, Void>` | `delegate*[Unmanaged]<Int32, Void modopt(CallConvSuppressGCTransition) modopt(CallConvCdecl)>` |
+| `delegate*<ref int, void>` | `delegate*<ref Int32, Void>` | as (U) | `delegate*[Default]<ref Int32, Void>` |
+| `delegate*<in int, void>` | `delegate*<ref Int32, Void>` | `delegate*<ref Int32 modreq(...InAttribute), Void>` | `delegate*[Default]<ref Int32 modreq(InAttribute), Void>` |
+| `delegate*<out int, void>` | `delegate*<ref Int32, Void>` | `delegate*<ref Int32 modreq(...OutAttribute), Void>` | `delegate*[Default]<ref Int32 modreq(OutAttribute), Void>` |
+| `delegate*<ref readonly int, void>` | `delegate*<ref Int32, Void>` | `delegate*<ref Int32 modopt(...RequiresLocationAttribute), Void>` | `delegate*[Default]<ref Int32 modopt(RequiresLocationAttribute), Void>` |
+| `delegate*<ref readonly int>` (the return type) | `delegate*<ref Int32>` | `delegate*<ref Int32 modreq(...InAttribute)>` | `delegate*[Default]<ref Int32 modreq(InAttribute)>` |
+
+What else the probe showed, which the code depends on:
+- **The plain types are one `Type`** where the pointers differ only in the calling convention or in `in`,
+  `out` and `ref`: `Cdecl == Stdcall`, `Cdecl == Unmanaged`, `In == ByRef`, `Out == ByRef` are all true;
+  `Unmanaged == ByValue` is false. So nothing built on the plain type can tell them apart.
+- **The bytes:** one for the pointer itself (always 0), then the return type's, then each parameter's, with
+  the rules every other type has. `delegate*<delegate*<string?, string>, delegate*<string, string?>>` is
+  `{0,0,2,1,0,1,2}`; `delegate*<string?, string>[]?` is `{2,0,1,2}`; a pointer to one `{0,0,1,2}`;
+  `delegate*<in string?, out string, ref readonly string?>` is `{0,2,2,1}` (by reference adds none);
+  `delegate*<(int Low, int High), (string? Name, int Count)>` is `{0,0,2,0}`; `delegate*<TItem, TItem?>`
+  is `{0,2,1}`. (R) and (U) name all of them as declared with the listing's walk.
+- **A modified type answers everything the walk asks** (`IsByRef`, `IsArray`, `IsPointer`, `IsValueType`,
+  `IsGenericType`, `IsGenericParameter`, `FullName`, `Name`, `GetElementType`, `GetGenericArguments`,
+  `GetGenericTypeDefinition`, and `Nullable.GetUnderlyingType` on it). It does not support `Equals`
+  ("Modified types do not support this member"); the member path compares no types.
+- **A constant has no modified type:** `GetModifiedFieldType` throws `NotSupportedException` for a literal
+  field (the first attempt failed every test that lists a type with a constant on it). `typeof(int).GetField("MaxValue")` and an enum's
+  members are `MdFieldInfo`; `value__` and `string.Empty` are `RtFieldInfo`.
+- **An event's handler type** read from its add accessor's parameter is the same type with the modifiers:
+  `event Handler<delegate* unmanaged[Cdecl]<in int, string?>[]>?` names
+  `...Handler`1<TItem, delegate* unmanaged[CallConvCdecl]<ref Int32 modreq(...InAttribute), String?>[]>?`,
+  where `EventHandlerType` gives `unmanaged<ref Int32, String?>`.
+- **The members that are not function pointers list as before:** T19's probe (about sixty members) run
+  again on the new listing differs from its `after.txt` in four lines, its own four function pointers;
+  T20's probe (38 types) in none.
+
+**Sources** (opened this session, through the fetch agent):
+- `Type.GetFunctionPointerCallingConventions`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.type.getfunctionpointercallingconventions?view=net-10.0):
+  "An empty array of type Type, if the current function pointer Type is not a modified Type. A modified
+  Type is obtained from GetModifiedFieldType(), GetModifiedPropertyType(), or GetModifiedParameterType()."
+- `FieldInfo.GetModifiedFieldType`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.fieldinfo.getmodifiedfieldtype?view=net-10.0):
+  "A modified type supports GetOptionalCustomModifiers, GetRequiredCustomModifiers, and
+  GetFunctionPointerCallingConventions, which are used to obtain custom modifiers from a function pointer."
+  "To obtain the normal, unmodified type from a modified type, use UnderlyingSystemType." The pages for a
+  parameter and a property say the same. None lists an exception.
+- .NET 10 runtime, `ModifiedType.cs` and `ModifiedFunctionPointerType.cs`
+  (https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Reflection/ModifiedType.cs,
+  `.../ModifiedFunctionPointerType.cs`): `FullName`, `Name`, `IsValueTypeImpl`, `IsGenericType`,
+  `IsGenericParameter`, `GetGenericTypeDefinition`, `IsByRefImpl`, `IsArrayImpl`, `IsPointerImpl` and
+  `IsFunctionPointer` all go to `_unmodifiedType`; `Equals` and `GetHashCode` throw ("Modified types do not
+  support Equals. That would need to include custom modifiers and any parameterized types recursively.").
+  The calling conventions: "Normalize the calling conventions by manufacturing a type." `Cdecl`, `StdCall`,
+  `ThisCall` and `FastCall` in the signature give `CallConvCdecl` and so on; for `Unmanaged` it takes each
+  optional modifier of the return type whose full name starts with
+  "System.Runtime.CompilerServices.CallConv". That is why the listing leaves those out of the return
+  type's modifiers: they are in the brackets already.
+- .NET 10 runtime, `FieldInfo.cs`, `RtFieldInfo.cs`, `MdFieldInfo.cs`
+  (https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Reflection/FieldInfo.cs,
+  https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/System.Private.CoreLib/src/System/Reflection/RtFieldInfo.cs,
+  `.../MdFieldInfo.cs`): `public virtual Type GetModifiedFieldType() => throw new NotSupportedException();`;
+  `RtFieldInfo` overrides it with `ModifiedType.Create(FieldType, GetSignature())`; `MdFieldInfo` has no
+  override. The files do not say which fields are `MdFieldInfo`; the probe does (constants).
+- Roslyn, `FunctionPointerMethodSymbol.cs` and `FunctionPointerTypeSymbol.cs`
+  (https://raw.githubusercontent.com/dotnet/roslyn/main/src/Compilers/CSharp/Portable/Symbols/FunctionPointers/FunctionPointerMethodSymbol.cs,
+  `.../FunctionPointerTypeSymbol.cs`), `AddNullableTransforms`:
+  `ReturnTypeWithAnnotations.AddNullableTransforms(transforms);` and then
+  `foreach (var param in Parameters) { param.TypeWithAnnotations.AddNullableTransforms(transforms); }`: the
+  return type first. `TypeWithAnnotations.cs` (same folder, `.../Symbols/TypeWithAnnotations.cs`): a type
+  gets a byte unless `IsNonGenericValueType`, and the byte is 0 "if (annotation.IsOblivious() ||
+  type.IsValueType)"; the pointer's own byte is from there.
+- Roslyn, `docs/features/nullable-metadata.md`
+  (https://raw.githubusercontent.com/dotnet/roslyn/main/docs/features/nullable-metadata.md): no mention of
+  function pointers, as T19 found.
+- C# proposal, function pointers
+  (https://raw.githubusercontent.com/dotnet/csharplang/main/proposals/csharp-9.0/function-pointers.md):
+  "Calling conventions are encoded in a method signature in metadata by a combination of the `CallKind`
+  flag in the signature" "and zero or more `modopt`s at the start of the signature."; "We reuse
+  `System.Runtime.InteropServices.InAttribute`, applied as a `modreq` to the ref specifier"; "If applied to
+  the return type ref specifier, the return type is treated as `ref readonly`."; "We use
+  `System.Runtime.InteropServices.OutAttribute`, applied as a `modreq` to the ref specifier on a parameter
+  type,"; "Function pointer signatures have no parameter flags location, so we must encode whether
+  parameters and the return type are" (in, out or ref readonly in the type).
+- `ISignatureTypeProvider<TType,TGenericContext>`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.metadata.isignaturetypeprovider-2?view=net-10.0):
+  fifteen members, among them `GetFunctionPointerType(MethodSignature<TType>)` and `GetModifiedType`.
+- The probe, for what no page says: every table row above, type identity, the bytes, the constant.
+
+**Chosen:** (R), written as (d). (U) cannot work: the plain types are the same object. (S) has everything,
+and at every place, but it names types from the metadata tables, so the listing's type-name walk (generic
+arguments, arrays, nesting, the bytes) would have to be written a second time on a provider of fifteen
+members and kept in step with the first; (R) is four changed calls and one arm, on the walk that T17 to
+T20 already hold to. (d) over (e) for the reason T18 gave for tuple names: nothing of the compiler's has to
+be re-derived, and a modifier a later compiler adds is listed without a change here. (f) shows neither the
+calling convention nor a modifier nor a `?`. What (R) costs is in questions.md A20: every member's type
+now comes from its modified type; a constant keeps its plain type; and where no modified type exists (a
+base type, an interface, a constraint type, a constant) a function pointer lists without its calling
+convention and its modifiers. That last one is task T23. Calling conventions and modifiers are not sorted:
+their order is in the signature a caller binds to.
+
+**The mutations.** Every changed part of `PublicApiListing`, applied alone with T15's script
+(`tmp/t15/sweep.ps1 -Mutations tmp/t21/mutations.txt`, then `rewritten.txt`), at `c062470` with the tests
+of `5b889ed`: **41 mutations, 37 killed, 4 survived**. The last column is one test that fails; the full
+lists are in `tmp/t21/*.json`. `...(x)` is `MembersOf_AType_ShowsEachPartOfAFunctionPointer(x)`.
+
+| Id | Part | Mutation | Test that fails |
+|---|---|---|---|
+| Fld-9 | Field: the field's modified type | the plain type taken | `...(calling convention)` |
+| Fld-10 | Field: a constant's plain type | its modified type asked for | `MembersOf_AType_ShowsEachPartOfASignature(constant value)` |
+| Fld-11 | Field: which of the two has the plain type | the other fields | `...(calling convention)` |
+| Prp-11 | Property: the property's modified type | the plain type taken | `...(calling convention on a property)` (alone) |
+| Evt-9 | Event: the modified type of the handler the add accessor takes | the event's plain type taken | `...(calling convention inside an event's type)` (alone) |
+| Evt-10 | Event: the same | the handler's plain type taken | `...(calling convention inside an event's type)` (alone) |
+| Pas-7 | PassedType: the modified type of a parameter or a return value | the plain type taken | `...(calling convention on a return value and a parameter)` (alone) |
+| Typ-20 | TypeName: a function pointer has its own arm | never taken | all 24 cases |
+| Typ-21 | TypeName: a function pointer has a byte of its own | none taken | `...(nullable parameter)` |
+| Fnp-1 | FunctionPointer: the pointer's calling conventions | none read | `...(calling convention)` |
+| Fnp-2 | FunctionPointer: the return type | the first parameter's type taken | `...(another return type)` |
+| Fnp-3 | FunctionPointer: the return type's bytes before the parameters' | the parameters' first | `...(nullable parameter)` |
+| Fnp-4 | FunctionPointer: a convention among the return type's modifiers is written once | written again as a modifier | `...(two calling conventions, which are modifiers of the return type)` (alone) |
+| Fnp-5 | FunctionPointer: the return type's other optional modifiers | none written | **none** (survives, see below) |
+| Fnp-6 | FunctionPointer: every parameter | the first only | `...(two parameters)` (alone) |
+| Fnp-7 | FunctionPointer: a parameter's optional modifiers | none written | `...(ref readonly parameter)` (alone) |
+| Fnp-8 | FunctionPointer: nothing about the call on a managed pointer | `unmanaged` written | `...(parameter and return type)` |
+| Fnp-9 | FunctionPointer: `unmanaged` on an unmanaged pointer | nothing written | `...(unmanaged)` |
+| Fnp-10 | FunctionPointer: `unmanaged` alone where no convention is named | empty brackets | `...(unmanaged)` (alone) |
+| Fnp-11b | FunctionPointer: the conventions in brackets | left out | `...(calling convention)` |
+| Fnp-12 | FunctionPointer: a convention by its full name | by its short name | `...(calling convention)` |
+| Fnp-13 | FunctionPointer: every convention | the first only | `...(two calling conventions, ...)` (alone) |
+| Fnp-14 | FunctionPointer: the conventions in the metadata's order | sorted | `...(two calling conventions, ...)` (alone) |
+| Fnp-15 | FunctionPointer: separator between conventions | dropped | `...(two calling conventions, ...)` (alone) |
+| Fnp-16 | FunctionPointer: how the pointer is called | left out of the name | `...(unmanaged)` |
+| Fnp-17 | FunctionPointer: the return type last | written first | `...(another return type)` |
+| Fnp-18 | FunctionPointer: the parameters | left out | `...(parameter and return type)` |
+| Fnp-19 | FunctionPointer: the return type | left out | `...(no parameter)` |
+| Fnp-20 | FunctionPointer: separator between the parameters and the return type | dropped | `...(parameter and return type)` |
+| Fnp-21b | Passed: `ref` on a type passed by reference | dropped | `...(parameter passed by reference)` |
+| Fnp-22b | Passed: no `ref` on a type passed by value | written | `...(parameter and return type)` |
+| Fnp-23b | Passed: the bytes that follow | each part starts again | `...(nullable parameter)` |
+| Fnp-24 | Passed: the required modifiers | dropped | `...(in)` |
+| Fnp-25 | Passed: required modifiers called `modreq` | called `modopt` | `...(in)` |
+| Fnp-26 | Passed: the optional modifiers | dropped | `...(ref readonly parameter)` (alone) |
+| Fnp-27 | Passed: optional modifiers called `modopt` | called `modreq` | `...(ref readonly parameter)` (alone) |
+| Fnp-28 | Passed: required modifiers before optional ones | after them | **none** (survives, see below) |
+| Mod-1 | Modifiers: a modifier by its full name | by its short name | `...(in)` |
+| Mod-2b | Modifiers: the kind of modifier | left out | `...(in)` |
+| Mod-3 | Modifiers: every modifier | the first only | **none** (survives, see below) |
+| Mod-4 | Modifiers: the modifiers in the metadata's order | sorted | **none** (survives, see below) |
+
+- **The four survivors are parts no public API shape can reach,** for one reason: no C# source gives one
+  type of a function pointer more than one custom modifier besides the calling conventions. `in` and `out`
+  are one required modifier each, `ref readonly` is one required modifier on a return type and one
+  optional modifier on a parameter (the probe's `PassedStrings`, `RefReadonly`, `RefReadonlyReturn`), and
+  the only optional modifiers the compiler writes on a return type are calling conventions, which the
+  runtime takes into the brackets (the proposal and `ModifiedFunctionPointerType.cs` above). So Fnp-5
+  (a return type's optional modifier that is no calling convention), Fnp-28 (a required and an optional
+  modifier on one type), Mod-3 and Mod-4 (two modifiers of one kind on one type) have no fixture that
+  could be compiled, and a function pointer type cannot be built at run time the way T16's and T20's
+  tableless types are. The code is kept as it is so that such a modifier, from another compiler or a later
+  one, is listed and not dropped. Not comparer swaps, so not under A13.
+- **Five rows were rewritten after the first run** (`tmp/t21/first.json`: 32 killed, 4 survived, 5 that did
+  not build): Fnp-11, Fnp-21, Fnp-22, Fnp-23 and Mod-2 failed the build on an analyzer (an expression that
+  is always true, two branches with the same code, an unused parameter).
+- **One fixture was changed after the code** (`5b889ed`), before the sweep: the property `Formatter` was a
+  `delegate*<string?, string>`, which the plain type names just as well, so Prp-11 could not have failed
+  on it. It is now `delegate* unmanaged[Stdcall]<string?, string>`.
+- **The earlier lists were run again** on the changed listing (`tmp/t21/earlier.txt`: T20's 306 blocks and
+  its own 6, with the four changed calls put into the blocks that quote them, at `5b889ed`): of 312 blocks,
+  281 killed, 11 survive, 19 do not build, 1 no longer matches. The same ids as in T20's run in every
+  group (compared against `tmp/t20/earlier.json`): the 11 are the 8 comparer swaps of A13 (Of-3, Mem-17,
+  Att-9, Att-10, Hdr-3b, N3, R2b, F2b), T19's two that no public API shape can reach (Idx-3, Evt-8) and
+  the first, badly aimed Evt-7, whose rewrite is among the killed; the 19 are the ones T17 to T19 rewrote
+  to compile; the one that no longer matches is T15's Hdr-1, replaced by T20's A1 and A3. Nothing that was
+  killed before survives now.
+- Each sweep was waited for; the Stop hook never saw a mutated file.
+
+**Evidence**
+- Red first, at the fixtures and tests only (the final tests on `c828cd0`'s listing):
+  `Failed: 24, Passed: 117, Total: 141`. Every member of `Hooks` listed with nothing where the function
+  pointer is: `public static readonly  Step`, ` Formatter { public abstract get; }`,
+  `public abstract  Swap( format)`, `...EntryEventArgs`1<[]>>? Hooked`.
+- The bugs the tests catch: in `Economicon.Core`, a function pointer on a field, a property, a parameter, a
+  return value or inside an event's type whose return type or a parameter's type changes, that gains or
+  loses a parameter, whose parameter or return value goes between by value, `ref`, `in`, `out` and
+  `ref readonly`, that goes between managed, unmanaged and a named calling convention or gains a second
+  one, or that gains or loses a `?`, with the golden file staying the same.
+- Acceptance 1: the decision record, with both tables. Acceptance 2, all fast tier, each against
+  `...(parameter and return type)`: `(another return type)`; `(another parameter type)`;
+  `(parameter passed by reference)`, `(in)`, `(out)`, `(ref readonly parameter)`; `(unmanaged)`,
+  `(calling convention)`, `(another calling convention)`; and `(nullable parameter)` and
+  `(nullable return type)` against `(reference types)`. Acceptance 3: the empty golden diff, the numstat
+  with no removed test line, the table, and the four survivors, none reachable by a public API shape.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 141, Total: 141` (117 before), 63 ms.
+- Fast gate at `5b889ed`, three runs: `[ok] build 1.3s`, `[ok] tests (fast) 1.8s`, `[ok] guard scan 1.4s`,
+  `GREEN in 4.6s`; `GREEN in 4.1s`; `GREEN in 4.2s` (`GREEN in 4.1s` before the task).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `5b889ed`: `[ok] build 1.3s`, `[ok] tests (all) 30.8s`,
+  `[ok] guard scan 1.3s`, `GREEN in 33.4s`.
+- **Looked at:** the probe run again on the fixed listing (`%TEMP%\econ-t21-probe\after.txt` beside
+  `before.txt`): each of its members read against its declaration. Every row of the two tables lists as
+  column (R), and the rest as declared: a pointer in an array, in a nullable array, behind a pointer, in a
+  `List<>` of arrays and by reference (`ref delegate*<System.String?, System.String> RefTo()`); pointers
+  in a pointer; a generic type, a nullable generic struct, a type parameter, tuples (the names stay in the
+  attribute after the member), `dynamic`, arrays and a pointer among the parameters; a pointer passed
+  `in`, `out` and `ref` to a method, which keeps the method's own `in` and `out`. What is not as declared
+  is the two follow-ups below. Nothing here is reachable from `econ`: the listing is test code, and
+  `Economicon.Core` has no function pointer.
+
+**Follow-ups**
+- **A function pointer where no modified type exists lists without its calling convention and its
+  modifiers** (found by the probe; new task T23): inside a base type, an interface, a constraint type or a
+  constant's type, which it reaches as the element of an array.
+  `class HoldsCdecl : IHolds<delegate* unmanaged[Cdecl]<int, void>[]>` and the same with `[Stdcall]` both
+  list `: ...IHolds`1<delegate* unmanaged<System.Int32, System.Void>[]>`, and `in int` lists like
+  `ref int`. Before this task they listed `IHolds`1<[]>`, so it is better than it was and not yet right.
+  The signature blob has it (column S); that is option (S), for those four places only.
+- **A volatile field lists like one that is not** (found by the probe; new task T24):
+  `public volatile int Volatile;` lists `public System.Int32 Volatile`. `volatile` is a required modifier
+  of the field's type (`Int32 modreq(IsVolatile)`), which the modified type the listing now reads has.
+  Older than this task and outside it.
+- `tmp/t21/earlier.txt` is the 312 earlier blocks on the present text; `mutations.txt` and `rewritten.txt`
+  are this task's. All git-ignored, on this PC only, as is `%TEMP%\econ-t21-probe`.
+- Workflow shakedown: nothing misbehaved. The 312-block sweep ran as a background command (under ten
+  minutes) and was waited for with `Wait-Process` before anything else touched the test project.
