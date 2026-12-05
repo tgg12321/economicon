@@ -1743,7 +1743,7 @@ deletes it on Windows, not seen in any run: for summary.md's risks, no change he
 ## 2026-12-05: T13 — a tier without an `Economicon.Core` reference fails with ECON0001
 
 **What changed** (started at `d23d06d`; code in `315ba37`)
-- `quality/Economicon.props:46-56` (granted file, eleven added lines, none changed or removed): the target
+- `quality/Economicon.props:45-56` (granted file, twelve added lines, one of them blank, none changed or removed): the target
   `EconomiconSimTierNeedsCore`. It runs after `ResolveAssemblyReferences` when `<EconomiconSimTier>` is set
   and the assembly is not `Economicon.Core`, and raises `ECON0001` unless `@(ReferencePath)` holds a file
   named `Economicon.Core`. The message names the project, the property, its value and the missing reference.
@@ -1828,7 +1828,7 @@ not the path or an item's metadata, because that is all the three kinds of refer
     build-running tests still add about 25 s (budget 90 s).**
 - Q3's conditions: resolved references, not `ProjectReference` items (the decision above, with all three kinds
   tried); not run with no tier (`Skipped`); only added lines (`git diff d23d06d -- quality/Economicon.props`
-  shows eleven `+` lines and no `-`); the `tradegame-game` proof repeated (above).
+  shows twelve `+` lines, one blank, and no `-`); the `tradegame-game` proof repeated (above).
 - Fast gate at `315ba37`: `[ok] build 1.3s`, `[ok] tests (fast) 1.6s`, `[ok] guard scan 1.3s`, `GREEN in 4.2s`.
 - **Looked at** (the build by hand; there is no `econ` verb for this, the build output is the product):
   `quality\Economicon.props(54,5): error ECON0001: Fixture sets EconomiconSimTier to 'L' but does not
