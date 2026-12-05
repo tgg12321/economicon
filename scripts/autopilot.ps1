@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Works a goal from start to finish without the owner: plans it, runs one Claude session per task in the goal's
-# own worktree, verifies between sessions, and finishes with the adversarial review and a pull request.
+# own worktree, runs the full check after every session, and finishes with the adversarial review and a pull
+# request.
 #
 #   pwsh scripts/autopilot.ps1 <goal>                                       # goal.md must exist (see work/README.md)
-#   pwsh scripts/autopilot.ps1 <goal> -PermissionMode bypassPermissions     # isolated machines only (the VPS)
+#   pwsh scripts/autopilot.ps1 <goal> -PermissionMode bypassPermissions     # isolated machines only
 #
-# Stops when the goal is finished, when every remaining task is blocked on an owner question, or when two
-# sessions in a row make no progress. Session transcripts go to <worktree>/.autopilot/.
+# Exit codes: 0 finished (pull request opened), 2 every remaining task waits on an owner question,
+# 3 no progress in two sessions in a row, 4 the plan's existing tasks were edited, 5 setup failed.
+# Session transcripts go to <worktree>/.autopilot/.
 
 [CmdletBinding()]
 param(
@@ -18,31 +20,47 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (git rev-parse --show-toplevel).Trim()
 $worktree = & (Join-Path $PSScriptRoot 'worktree.ps1') new $Goal
+if ($LASTEXITCODE -ne 0 -or -not $worktree) { Write-Error 'Could not create the goal worktree.'; exit 5 }
 $goalDir = Join-Path $worktree 'work' $Goal
-$logDir = Join-Path $worktree '.autopilot'
-New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$planFile = Join-Path $goalDir 'plan.json'
+$stateDir = Join-Path $worktree '.autopilot'
+New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 
 function Write-Status([string]$Message) {
     Write-Host ('[{0:HH:mm:ss}] {1}' -f (Get-Date), $Message)
 }
 
-# The owner's goal statement may have been written in the main checkout; bring it onto the goal branch.
-if (-not (Test-Path (Join-Path $goalDir 'goal.md'))) {
-    $source = Join-Path $repo 'work' $Goal 'goal.md'
-    if (-not (Test-Path $source)) { throw "Write work/$Goal/goal.md first (see work/README.md)." }
-    New-Item -ItemType Directory -Force -Path $goalDir | Out-Null
-    Copy-Item $source $goalDir
-    git -C $worktree add "work/$Goal/goal.md"
-    git -C $worktree commit --quiet -m "docs: goal $Goal"
+# One autopilot per goal: a second one would share the checkout.
+$lockFile = Join-Path $stateDir 'lock'
+if (Test-Path $lockFile) {
+    $owner = Get-Content $lockFile
+    if (Get-Process -Id $owner -ErrorAction SilentlyContinue) { Write-Error "Autopilot $owner is already running this goal."; exit 5 }
 }
+Set-Content -Path $lockFile -Value $PID
+
+# A game repo's sessions also need to read the engine checkout beside it.
+$engineRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$extraDirs = @()
+if ([System.IO.Path]::GetFullPath($worktree) -ne $engineRoot) { $extraDirs = @('--add-dir', $engineRoot) }
 
 function Invoke-Session([string]$Prompt) {
-    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $log = Join-Path $logDir "$stamp.log"
+    $log = Join-Path $stateDir ('{0:yyyyMMdd-HHmmss-fff}.log' -f (Get-Date))
     Write-Status "session: $Prompt (log: $log)"
     Push-Location $worktree
     try {
-        claude -p $Prompt --permission-mode $PermissionMode *> $log
+        claude -p $Prompt --permission-mode $PermissionMode @extraDirs *> $log
+        if ($LASTEXITCODE -ne 0) { Write-Status "session exited with code $LASTEXITCODE; see the log" }
+    }
+    finally {
+        Pop-Location
+    }
+}
+
+function Test-Green {
+    Push-Location $worktree
+    try {
+        pwsh -NoProfile -File (Join-Path 'scripts' 'check.ps1') -Full | Out-Null
+        $LASTEXITCODE -eq 0
     }
     finally {
         Pop-Location
@@ -50,45 +68,79 @@ function Invoke-Session([string]$Prompt) {
 }
 
 function Get-Plan {
-    Get-Content (Join-Path $goalDir 'plan.json') -Raw | ConvertFrom-Json
+    try { Get-Content $planFile -Raw | ConvertFrom-Json }
+    catch { $null }
 }
 
-function Get-ProgressMarker {
-    # Anything that counts as progress: new commits, tasks passing, questions parked.
-    $plan = Get-Plan
-    $passed = @($plan.tasks | Where-Object passes).Count
-    $blocked = @($plan.tasks | Where-Object blocked_by).Count
-    "$(git -C $worktree rev-parse HEAD)|$passed|$blocked"
+function Get-TaskContract($Plan) {
+    # What agents may not change once planned: each task's id, title, acceptance criteria and dependencies.
+    $Plan.tasks | ForEach-Object { $_ | Select-Object id, title, acceptance, depends } | ConvertTo-Json -Depth 10 -Compress
 }
 
-if (-not (Test-Path (Join-Path $goalDir 'plan.json'))) {
-    Invoke-Session "/plan-goal $Goal"
-    if (-not (Test-Path (Join-Path $goalDir 'plan.json'))) { throw 'Planning produced no plan.json; see the log.' }
-}
-
-$idle = 0
-while ($true) {
-    $plan = Get-Plan
-    $open = @($plan.tasks | Where-Object { -not $_.passes })
-    $workable = @($open | Where-Object { -not $_.blocked_by })
-    Write-Status ("{0} of {1} tasks pass, {2} blocked on questions" -f
-        ($plan.tasks.Count - $open.Count), $plan.tasks.Count, ($open.Count - $workable.Count))
-
-    if ($open.Count -eq 0) { break }
-    if ($workable.Count -eq 0) {
-        Write-Status "Every remaining task waits on the owner: see work/$Goal/questions.md in $worktree"
-        exit 2
+try {
+    # The owner's goal statement may have been written in the main checkout; bring it onto the goal branch.
+    if (-not (Test-Path (Join-Path $goalDir 'goal.md'))) {
+        $source = Join-Path $repo 'work' $Goal 'goal.md'
+        if (-not (Test-Path $source)) { Write-Error "Write work/$Goal/goal.md first (see work/README.md)."; exit 5 }
+        New-Item -ItemType Directory -Force -Path $goalDir | Out-Null
+        Copy-Item $source $goalDir
+        git -C $worktree add "work/$Goal/goal.md"
+        git -C $worktree commit --quiet -m "docs: goal $Goal"
+        if ($LASTEXITCODE -ne 0) { Write-Error 'Could not commit goal.md on the goal branch.'; exit 5 }
     }
 
-    $before = Get-ProgressMarker
-    Invoke-Session "/work-task $Goal"
-    $after = Get-ProgressMarker
-    $idle = if ($after -eq $before) { $idle + 1 } else { 0 }
-    if ($idle -ge 2) {
-        Write-Status 'Two sessions in a row made no progress; stopping for the owner. See the latest logs.'
-        exit 3
+    if (-not (Get-Plan)) {
+        Invoke-Session "/plan-goal $Goal"
+        if (-not (Get-Plan)) { Write-Error 'Planning produced no readable plan.json; see the log.'; exit 5 }
     }
-}
+    $contractFile = Join-Path $stateDir 'plan-contract.json'
+    if (-not (Test-Path $contractFile)) { Get-TaskContract (Get-Plan) | Set-Content $contractFile }
+    $contract = Get-Content $contractFile -Raw
 
-Invoke-Session "/finish-goal $Goal"
-Write-Status "Finished. Summary: $goalDir/summary.md"
+    $idle = 0
+    while ($true) {
+        $plan = Get-Plan
+        if (-not $plan) { Write-Status 'plan.json is no longer valid JSON; stopping for the owner.'; exit 4 }
+        $planned = $contract | ConvertFrom-Json
+        $current = (Get-TaskContract $plan | ConvertFrom-Json) | Select-Object -First $planned.Count
+        if (($current | ConvertTo-Json -Depth 10 -Compress) -ne ($planned | ConvertTo-Json -Depth 10 -Compress)) {
+            Write-Status 'Existing tasks in plan.json were edited (only passes/blocked_by may change); stopping for the owner.'
+            exit 4
+        }
+
+        $passing = @($plan.tasks | Where-Object passes | ForEach-Object id)
+        $open = @($plan.tasks | Where-Object { -not $_.passes })
+        $workable = @($open | Where-Object { -not $_.blocked_by -and -not (@($_.depends) | Where-Object { $_ -and $_ -notin $passing }) })
+        Write-Status ('{0} of {1} tasks pass, {2} open, {3} workable now' -f $passing.Count, $plan.tasks.Count, $open.Count, $workable.Count)
+
+        if ($open.Count -eq 0) { break }
+        if ($workable.Count -eq 0) {
+            Write-Status "Every remaining task waits on the owner: see work/$Goal/questions.md in $worktree"
+            exit 2
+        }
+
+        $before = '{0}|{1}' -f $passing.Count, @($plan.tasks | Where-Object blocked_by).Count
+        Invoke-Session "/work-task $Goal"
+        $after = Get-Plan
+        $green = Test-Green
+        $progress = $after -and $green -and ('{0}|{1}' -f @($after.tasks | Where-Object passes).Count,
+            @($after.tasks | Where-Object blocked_by).Count) -ne $before
+        if (-not $green) { Write-Status 'The repo is red after the session; the next session starts by fixing it.' }
+        $idle = if ($progress) { 0 } else { $idle + 1 }
+        if ($idle -ge 2) {
+            Write-Status 'Two sessions in a row made no progress; stopping for the owner. See the latest logs.'
+            exit 3
+        }
+    }
+
+    Invoke-Session "/finish-goal $Goal"
+    if (Test-Path (Join-Path $goalDir 'summary.md')) {
+        Write-Status "Finished. Summary: $goalDir/summary.md"
+        exit 0
+    }
+    Write-Status 'finish-goal did not produce summary.md; see the latest log.'
+    exit 3
+}
+finally {
+    Remove-Item -Path $lockFile -ErrorAction SilentlyContinue
+}

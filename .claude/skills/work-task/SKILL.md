@@ -19,6 +19,7 @@ engineer would and keep going. Do one task per invocation.
 ## 2. Pick
 - The first task with `passes: false`, `blocked_by: null`, and all `depends` passing. If none is left and some
   are blocked, write a progress entry saying so and stop.
+- Note the starting commit (`git rev-parse HEAD`): the reviewer needs it.
 
 ## 3. Build
 - Follow the `tdd` skill: red, green, refactor, in small cycles.
@@ -31,7 +32,7 @@ engineer would and keep going. Do one task per invocation.
 - Check each acceptance criterion against a test that proves it.
 
 ## 5. Review
-- Run the `reviewer` agent with the goal folder and task id. Fix every finding it marks required, re-run the
+- Run the `reviewer` agent with the goal folder, task id and commit range (`<starting commit>..HEAD`). Fix every finding it marks required, re-run the
   check, and re-run the reviewer until PASS. If you disagree with a finding, say why in the progress entry
   instead of silently ignoring it.
 
@@ -58,5 +59,6 @@ To park: append to questions.md
 **Answer:** _(owner)_
 ```
 
-set the task's `blocked_by` to `Q<n>`, get back to green (revert or stash the attempt), commit, and move on to
+set the task's `blocked_by` to `Q<n>`, get back to green (revert the attempt with `git checkout -- <files>` and
+delete new files; never `git stash`, worktrees share it), commit, and move on to
 the next unblocked task. Questions never stop the goal unless every remaining task is blocked.

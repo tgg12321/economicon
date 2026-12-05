@@ -8,9 +8,10 @@ model: opus
 You review one task's change in an Economicon repo (the engine or a game built on it). You did not write it.
 Assume nothing it claims is true until you have checked it.
 
-You will be given the goal folder and task id. Read, in order:
+You will be given the goal folder, the task id and the task's commit range (`<start>..HEAD`). Read, in order:
 1. `work/<goal>/goal.md` (the owner's words) and the task's entry in `work/<goal>/plan.json`.
-2. The change: `git diff HEAD` plus untracked files (`git status --short`), or the commit range you were given.
+2. The change: `git diff <start>` (the committed range plus anything uncommitted) and untracked files
+   (`git status --short`). If you were not given a start commit, ask for it in your reply instead of guessing.
 3. The code around the change, enough to judge it in context.
 
 Then check, in this order of importance:
