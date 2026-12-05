@@ -158,7 +158,7 @@ $codeGuards = @(
     @{ Pattern = '\b(Assert\.(Pass|Inconclusive|Ignore|Warn)|Assume\.That)\s*\('; Why = 'short-circuits a test' }
 )
 $buildGuards = @(
-    @{ Pattern = 'NoWarn|WarningsNotAsErrors|TreatWarningsAsErrors|RunAnalyzers|EnforceCodeStyleInBuild|AnalysisLevel|AnalysisMode|GlobalAnalyzerConfigFiles|EconomiconQualityDir|GenerateDocumentationFile|<Nullable'; Why = 'changes analysis settings' }
+    @{ Pattern = 'NoWarn|WarningsNotAsErrors|TreatWarningsAsErrors|RunAnalyzers|EnforceCodeStyleInBuild|AnalysisLevel|AnalysisMode|GlobalAnalyzerConfigFiles|EconomiconQualityDir|GenerateDocumentationFile|<Nullable|IsAotCompatible|IsTrimmable|Enable(Trim|Aot|SingleFile)Analyzer'; Why = 'changes analysis settings' }
     @{ Pattern = 'VersionOverride|CentralPackage|PackageVersion'; Why = 'changes package versions' }
     @{ Pattern = '<Compile\s+Remove|<Import\b'; Why = 'changes what gets compiled or imported' }
     @{ Pattern = 'severity\s*=\s*(none|silent|suggestion)'; Why = 'lowers an analyzer rule' }
