@@ -3844,19 +3844,19 @@ killed, the 4 survivors parts no public API shape can reach (Fnp-5, Fnp-28, Mod-
 
 ## 2026-12-05: T22 — a property and a field that are by reference list `ref` before their type
 
-**What changed** (started at `2177791`; code in `c433dbf`; test project only)
+**What changed** (started at `2177791`; code in `c433dbf`, the fields' fixture in `6ef0c62`; test project only)
 - `tests/Economicon.Core.Tests/PublicApiListing.cs` (7 lines added, 3 removed): `ByReference(Type)` gives
   `ref ` for a type that is by reference and nothing for any other. `Field` writes it after the field's
   other modifiers, `Property` before the property's type, and the function pointer's `Passed` now calls it
   where it had the same expression of its own (T21). A parameter and a return value are as before
   (`PassedType`: `in`, `out` or `ref`).
-- `tests/Economicon.Core.Tests/ApiFixtures.cs` (10 lines added): `ICounters`, three properties that differ
-  only in whether they return by reference, and how.
-- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (31 lines added):
-  `MembersOf_AType_ShowsWhichPropertiesReturnByReference` (3 cases) and
-  `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`, whose ref struct is built at run time
-  (assumption A21: the build refuses a visible instance field in source).
-- **Existing cases:** none changed. `git diff 2177791 --numstat -- tests` is `10 0`, `7 3`, `31 0`; no line is
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (27 lines added): `ICounters`, three properties that differ
+  only in whether they return by reference, and how; `Counter`, an internal ref struct with the same as
+  fields and a `readonly ref` (assumption A21: the build refuses a visible instance field on a type other
+  assemblies can see, and `MembersOf` lists a type's members whoever can see the type).
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (22 lines added):
+  `MembersOf_AType_ShowsWhatIsByReference` (7 cases).
+- **Existing cases:** none changed. `git diff 2177791 --numstat -- tests` is `27 0`, `7 3`, `22 0`; no line is
   removed from the fixtures or the tests. The golden file is unchanged
   (`git diff 2177791 --stat -- '*.verified.txt'` prints nothing), so there is no question for the owner.
 
@@ -3928,27 +3928,27 @@ and leaving it out everywhere changes existing expected strings, which the task 
 order is how C# spells the other thing. The field's fixture is in questions.md A21.
 
 **The mutations.** Every changed part of `PublicApiListing`, applied alone with T15's script
-(`tmp/t15/sweep.ps1 -Mutations tmp/t22/mutations.txt`, then `rewritten.txt`), at `c433dbf`:
-**10 mutations, 10 killed, none survived**. The last column is one test that fails; the full lists are in
-`tmp/t22/*.json`. `Properties(x)` is `MembersOf_AType_ShowsWhichPropertiesReturnByReference(x)`, `Fields`
-is `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`, `Pointer(x)` is
+(`tmp/t15/sweep.ps1 -Mutations tmp/t22/final.txt`), at `6ef0c62`:
+**10 mutations, 10 killed, none survived**. The last column is one test that fails; the full list is in
+`tmp/t22/final.json`. `ByRef(x)` is `MembersOf_AType_ShowsWhatIsByReference(x)`, `Pointer(x)` is
 `MembersOf_AType_ShowsEachPartOfAFunctionPointer(x)`.
 
 | Id | Part | Mutation | Test that fails |
 |---|---|---|---|
-| Fld-12 | Field: `ref` before the type of a field by reference | dropped | `Fields` (alone) |
-| Fld-13 | Field: `ref` after the field's other modifiers | before them | `Fields` (alone) |
-| Fld-14 | Field: `ref` before the type | after it | `Fields` (alone) |
-| Prp-12 | Property: `ref` before the type of a property by reference | dropped | `Properties(by reference)` (+1) |
-| Prp-13 | Property: `ref` before the type | after it | `Properties(by reference)` (+1) |
-| Ref-1b | ByReference: `ref` for a type by reference | nothing written | `Properties(by reference)` (+8) |
-| Ref-2b | ByReference: nothing for a type by value | `ref` written | `Properties(by value)` (+50) |
-| Ref-3 | ByReference: which of the two has `ref` | the other | `Properties(by value)` (+52) |
+| Fld-12 | Field: `ref` before the type of a field by reference | dropped | `ByRef(field by reference)` (+2) |
+| Fld-13 | Field: `ref` after the field's other modifiers | before them | `ByRef(readonly field by reference)` (alone) |
+| Fld-14 | Field: `ref` before the type | after it | `ByRef(field by reference)` (+2) |
+| Prp-12 | Property: `ref` before the type of a property by reference | dropped | `ByRef(property by reference)` (+1) |
+| Prp-13 | Property: `ref` before the type | after it | `ByRef(property by reference)` (+1) |
+| Ref-1b | ByReference: `ref` for a type by reference | nothing written | `ByRef(property by reference)` (+10) |
+| Ref-2b | ByReference: nothing for a type by value | `ref` written | `ByRef(property by value)` (+50) |
+| Ref-3 | ByReference: which of the two has `ref` | the other | `ByRef(property by value)` (+55) |
 | Fnp-21c | Passed: `ref` on a function pointer's type passed by reference (T21's Fnp-21b) | dropped | `Pointer(parameter passed by reference)` (+5) |
 | Fnp-22c | Passed: no `ref` on a function pointer's type passed by value (T21's Fnp-22b) | written | `Pointer(parameter and return type)` (+23) |
 
-- **Two rows were rewritten after the first run** (`tmp/t22/mutations.json`: 8 killed, 2 that did not
-  build): Ref-1 and Ref-2 failed the build on MA0140 (both branches the same code).
+- **Two rows were rewritten after the first run** (`tmp/t22/mutations.json`, at `c433dbf`: 8 killed, 2 that
+  did not build): Ref-1 and Ref-2 failed the build on MA0140 (both branches the same code). `final.txt` is
+  the eight and the two rewrites, run again after the review changed the fields' fixture.
 - **The earlier lists were run again** on the changed listing (`tmp/t22/earlier.txt`: T21's 312 blocks and
   its own 46, at `c433dbf`). Three blocks that quote a changed line were put on the present text (Fld-2,
   Fld-8, Prp-5) and T21's four on the function pointer's `ref` were taken out, since `ByReference` and the
@@ -3958,27 +3958,29 @@ is `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`, `Pointer(x)`
   badly aimed first Evt-7 and T21's four that no public API shape can reach (Fnp-5, Fnp-28, Mod-3, Mod-4);
   the 22 are the 19 that T17 to T19 rewrote and three of T21's first run (Fnp-11, Fnp-23, Mod-2), whose
   rewrites are among the killed; the one that no longer matches is T15's Hdr-1. Nothing that was killed
-  before survives now.
+  before survives now. It was not run a third time after `6ef0c62`, which changes no line of the listing
+  and takes no test away that existed when those blocks were first killed.
 - Each sweep was waited for; the Stop hook never saw a mutated file.
 
 **Evidence**
-- Red first, at the fixtures and tests only (the final tests on `2177791`'s listing):
+- Red first, at the fixtures and tests only (the first tests on `2177791`'s listing):
   `Failed: 3, Passed: 142, Total: 145`. `Expected: some item equal to "ref System.Int32 Running { public
   abstract get; }"`, `But was: ... "System.Int32 Running { public abstract get; }"`; the fields listed
-  `public System.Int32 Running` and `public readonly System.Int32 Closing`.
+  `public System.Int32 Running` and `public readonly System.Int32 Closing`. The final tests on the old
+  listing are rows Fld-12 and Prp-12 together: the five cases that start with `ref` fail.
 - The bugs the tests catch: in `Economicon.Core`, a property that goes between returning by value and by
   reference, or a field that goes between a value and a reference, with the golden file staying the same.
   The getter's signature changes with it (`System.String&` against `System.String`), so a compiled caller
   no longer finds it.
-- Acceptance 1: the decision record, with the table of the seven shapes. Acceptance 2, both fast tier:
-  `Properties(by reference)` against `Properties(by value)`, and in `Fields` the line of `Running` against
-  the line of `Total`. Acceptance 3: the empty golden diff, the numstat with no removed test line, the
+- Acceptance 1: the decision record, with the table of the seven shapes. Acceptance 2, all fast tier:
+  `ByRef(property by reference)` against `ByRef(property by value)`, and `ByRef(field by reference)`
+  against `ByRef(field)`. Acceptance 3: the empty golden diff, the numstat with no removed test line, the
   table with no survivor.
-- `dotnet test tests/Economicon.Core.Tests`: `Passed: 145, Total: 145` (141 before), 66 ms.
-- Fast gate at `c433dbf`, three runs: `GREEN in 4.4s`, `GREEN in 4.1s`, `GREEN in 4.1s` (`[ok] build 1.1s`,
-  `[ok] tests (fast) 1.7s`, `[ok] guard scan 1.3s`; `GREEN in 4.0s` before the task).
-- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `c433dbf`: `[ok] build 1.3s`, `[ok] tests (all) 31.1s`,
-  `[ok] guard scan 1.3s`, `GREEN in 33.8s`.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 148, Total: 148` (141 before), 60 ms.
+- Fast gate at `6ef0c62`, three runs: `GREEN in 4.5s`, `GREEN in 4.2s`, `GREEN in 4.2s` (`GREEN in 4.0s`
+  before the task).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `6ef0c62`: `[ok] build 1.3s`, `[ok] tests (all) 29.4s`,
+  `[ok] guard scan 1.4s`, `GREEN in 32.1s`.
 - **Looked at:** the probe run again on the changed listing (`%TEMP%\econ-t22-probe\after.txt` beside
   `before.txt`), each member read against its declaration. Beside the seven shapes: `ref string?` and
   `ref readonly string?` (`ref System.String? Optional`), an indexer (`ref System.Int32 Item[System.Int32
@@ -3997,11 +3999,27 @@ is `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`, `Pointer(x)`
   `string? Lost { get; }`; and in a struct `readonly int Steady => ...` lists like `int Moving => ...`
   (`IsReadOnlyAttribute` on the getter). Marking a getter obsolete in `Economicon.Core` would pass the
   golden test. Older than this task and outside it.
-- **A visible field by reference cannot be written in this repo's source** (A21): CA1051 is an error. So the
-  field half of this task guards against something `Economicon.Core` can only get with an exemption from
-  the owner; the property half is reachable today.
-- `tmp/t22/earlier.txt` is the 354 earlier blocks on the present text; `mutations.txt` and `rewritten.txt`
-  are this task's; `matches.ps1` lists the blocks of a file that no longer match once, without running
+- **A field by reference that other assemblies can see cannot be written in this repo's source** (A21):
+  CA1051 is an error on a visible instance field of a visible type. So the field half of this task guards
+  against something `Economicon.Core` can only get with an exemption from the owner; the property half is
+  reachable today.
+- `tmp/t22/earlier.txt` is the 354 earlier blocks on the present text; `final.txt` is this task's ten
+  (`mutations.txt` and `rewritten.txt` are its first run); `matches.ps1` lists the blocks of a file that no longer match once, without running
   anything. All git-ignored, on this PC only, as is `%TEMP%\econ-t22-probe`.
 - Workflow shakedown: nothing misbehaved. The 354-block sweep ran as a background command (about nine
   minutes) and was waited for before anything else touched the test project.
+
+**Review, round 1:** `reviewer` on `2177791..75c66d2`: CHANGES REQUIRED, one required finding, its own
+`check.ps1 -Full` `GREEN in 31.0s`. It applied four of the mutations itself (Fld-12, Prp-12, Ref-3,
+Fnp-21c: killed, by the tests recorded), checked that `ByReference` is reached only from `Field`,
+`Property` and the function pointer's `Passed`, and reproduced column (a) of the table.
+1. *Required, fixed (`6ef0c62`).* The fields' fixture was a ref struct built at run time with
+   `System.Reflection.Emit`, because A21 said no source fixture builds. That was measured on a `public ref
+   struct` only: CA1051 fires on a type other assemblies can see, and the reviewer built an `internal ref
+   struct` under the repo's settings with no error, whose members `MembersOf` lists all the same. The
+   source fixture is metadata the compiler wrote, where the built type proved the listing against bytes
+   the test chose, and it has the `ref readonly` field the built type could not. `Counter` is now that
+   struct in `ApiFixtures.cs` (with `[StructLayout]` for MA0008 and a constructor that points the three
+   fields somewhere), the two tests are one with seven cases, and A21 and this entry say what CA1051
+   covers. Only tests this task added changed. I had stopped at the first failing build instead of asking
+   which part of the fixture the rule objects to.

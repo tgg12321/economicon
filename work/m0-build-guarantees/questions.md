@@ -503,20 +503,19 @@ field's fixture when the build refuses a visible instance field?
 word among the accessors (`{ public abstract ref get; }`): a second spelling of what a method writes before
 its type. (c) The runtime's name (`System.String&`). (d) As C# writes it (`ref readonly System.String
 Title`), which needs `IsReadOnlyAttribute` left out, here only or everywhere; the second changes existing
-expected strings. For the fixture: (e) a ref struct in `ApiFixtures.cs`. Measured: it does not build.
-`public ref struct Counter` with `public ref int Running;` gives `error CA1051: Do not declare visible
-instance fields` on every field (and MA0008 on the struct); a field by reference cannot be static, and a
-struct has no protected members. (f) The same struct built at run time with `System.Reflection.Emit`, as
-two tests of the listing already build their types. (g) Ask the owner to exempt the rule: a suppression.
-**Chosen:** (a) and (f). Full record in progress.md (T22). Two consequences. The same rule holds in
-`Economicon.Core`: a visible field by reference cannot be written there without an exemption from the
-owner, so the field half guards a change only the owner can make possible; a property by reference can be
-written today. And the run-time struct has no `ref readonly` field, which would need the compiler's
-`IsReadOnlyAttribute` put on by hand; that line was read in the probe instead
-(`public ref System.Int32 Start [...IsReadOnlyAttribute()]`), and the attribute's listing on a field has a
-test of its own since T14.
-**To change it later:** For the writing, `PublicApiListing.ByReference` and its three callers; the two
-cases of `MembersOf_AType_ShowsWhichPropertiesReturnByReference` that start with `ref` and the two lines
-with `ref` in `MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType`. For the fixture, once CA1051
-allows it: a `ref struct` in `ApiFixtures.cs` in place of the built type. The golden file changes only once
+expected strings. For the fixture: (e) a public ref struct in `ApiFixtures.cs`. Measured: it does not
+build. `public ref struct Counter` with `public ref int Running;` gives `error CA1051: Do not declare
+visible instance fields` on every field; a field by reference cannot be static, and a struct has no
+protected members. (f) The same struct, internal: it builds (the reviewer measured it), and
+`PublicApiListing.MembersOf` lists a type's public members whoever can see the type; only
+`PublicApiListing.Of` leaves a type out. (g) A struct built at run time with `System.Reflection.Emit`: my
+first choice, before (f) was tried; it proves the listing against metadata the test wrote, and has no
+`ref readonly` field without the compiler's attribute put on by hand. (h) Ask the owner to exempt the
+rule: a suppression.
+**Chosen:** (a) and (f). Full record in progress.md (T22). One consequence: CA1051 holds in
+`Economicon.Core` too, so a field by reference that other assemblies can see cannot be written there
+without an exemption from the owner. The field half of the task guards a change only the owner can make
+possible; a property by reference can be written today.
+**To change it later:** For the writing, `PublicApiListing.ByReference` and its three callers; the five
+cases of `MembersOf_AType_ShowsWhatIsByReference` that hold `ref`. The golden file changes only once
 `Economicon.Core` has a property or a field by reference.
