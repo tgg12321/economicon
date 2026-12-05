@@ -1872,7 +1872,7 @@ not the path or an item's metadata, because that is all the three kinds of refer
 
 ## 2026-12-05: T15 — a mutation sweep of `PublicApiListing`: every part that decides a line now fails a test
 
-**What changed** (started at `f1808ca`; code in `6b553ac`, `43c3f1a`, `e31fe6a`; test-only, 140 lines added, none removed)
+**What changed** (started at `f1808ca`; code in `6b553ac`, `43c3f1a`, `e31fe6a`, `bc072ee`; test-only, 150 lines added, none removed)
 - `tests/Economicon.Core.Tests/ApiFixtures.cs`, three fixtures:
   - `Signatures` gains four members: the constants `Region` (`string?`, `null`) and `Rate` (`1.5`), `Search()` with
     two attributes declared out of ordinal order, and `sealed override ToString()`.
@@ -1880,7 +1880,8 @@ not the path or an item's metadata, because that is all the three kinds of refer
     (nullable annotations on a property, an array, an array's element, a generic type, a generic argument and
     a by-reference parameter; `int?`; array rank; two generic arguments; a pointer to a generic type; an
     attribute on a return value; two index parameters) and whose header has two type parameters, two type
-    constraints and two interfaces declared out of order.
+    constraints and two interfaces declared out of order. It also has a `static abstract` member, the only
+    shape in which `static` and a dispatch modifier meet (added after the review, `bc072ee`).
   - `Till` (new): a class with a private member of every kind (event, property, set accessor, and the static
     constructor its `static readonly` field brings) beside ones a derived class can reach (`protected` and
     `protected internal` fields, a `protected set`, a public event, a constructor with a parameter), and the
@@ -1888,10 +1889,11 @@ not the path or an item's metadata, because that is all the three kinds of refer
 - `tests/Economicon.Core.Tests/PublicApiListingTests.cs`: three `[TestCase]` lines on
   `MembersOf_AType_ShowsEachPartOfASignature`; `MembersOf_AType_ShowsEachPartOfATypeName` (new, seven cases, on
   `ILedger`); `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` (new, the whole
-  listing of `Till`); `MembersOf_ATypeUnderACultureWithACommaForDecimals_WritesAConstantWithAPoint` (new); two
+  listing of `Till`); `MembersOf_ATypeUnderACultureWithACommaForDecimals_WritesAConstantWithAPoint` (new);
+  `MembersOf_ATypeWithAStaticAbstractMember_WritesStaticBeforeAbstract` (new, after the review); two
   `[TestCase]` lines on `Of_AType_StartsWithItsKindNameBaseAndInterfaces` (`ILedger`, `Till.Drawer`).
 - `PublicApiListing.cs` and the golden file are unchanged (`git diff f1808ca --stat` of the two prints nothing).
-  No existing test, case or expected string changed: `git diff f1808ca --numstat` is `66 0` and `74 0` for the
+  No existing test, case or expected string changed: `git diff f1808ca --numstat` is `68 0` and `82 0` for the
   two files, and the diff has no removed line. No mutation showed the listing to be wrong, so there is no
   question for the owner.
 
@@ -1899,13 +1901,13 @@ not the path or an item's metadata, because that is all the three kinds of refer
 **Options:** (a) A script that does what T14 did by hand, once per mutation: replace one piece of text in
 `PublicApiListing.cs`, run `dotnet test tests/Economicon.Core.Tests --no-restore`, record the failing tests or
 the build errors, restore the file with `git checkout --`. The list of mutations is written by hand, one or
-more per switch arm, interpolated part and filter. (b) A mutation-testing tool (Stryker.NET): generates the
-mutants itself, but it is a new tool and package, which is the owner's call, and its operators (negate a
-condition, swap an operator) do not include "drop this interpolated part", which is what the task names.
+more per switch arm, interpolated part and filter. (b) A mutation-testing tool that generates
+the mutants itself: a new tool or package, which is the owner's call (goal.md, *Owner decides*), so it was not
+looked into further.
 **Sources:** none opened. The plan's notes fix the method ("tried by hand and reverted with `git checkout --`,
 never committed"); (a) is that loop in a script. The evidence is the run itself.
 **Chosen:** (a). `tmp/t15/sweep.ps1` and `tmp/t15/mutations.txt` (the exact text of each change), both
-git-ignored and never committed; about 3 s per mutation, 8 minutes for all 167. The script refuses to start if
+git-ignored and never committed; about 3 s per mutation, 8 minutes for all 169. The script refuses to start if
 `PublicApiListing.cs` has uncommitted changes and checks at the end that the file is back as it was.
 
 **The sweep**
@@ -1913,19 +1915,22 @@ git-ignored and never committed; about 3 s per mutation, 8 minutes for all 167. 
   literal of a line (`Header`, `Field`, `Constructor`, `Method`, `Property`, `Accessor`, `Event`, `Parameter`,
   `PassedType`, `GenericParameter`, `TypeName`), every filter (the five access filters, `IsVisibleToOtherAssemblies`,
   `IsPartOfTheApi` and each entry of `ListedAnotherWay`, the accessor set in `MembersOf`, the base type's
-  interfaces in `Header`), each `BindingFlags` value, every separator, and each of the four sorts.
+  interfaces in `Header`), each `BindingFlags` value, every separator, each of the four sorts and each of the
+  five ordinal comparers.
 - **A mutation must build.** The analyzers are part of the gate, so a mutant they reject proves nothing about
   the tests. Twelve first attempts did not build (RCS1215 "expression is always true", MA0140 "both branches
   identical", IDE0059 "unnecessary assignment") and were rewritten until they did: a dropped part whose
   variable would become unused is written as `{part[..0]}`, which prints nothing and still compiles.
 - **Before** (`f1808ca`; the twelve rewritten ones were run against that commit's two test files, checked out
-  for the run and put back): 167 mutations, **130 killed, 37 survived**.
-- **After** (`e31fe6a`): **163 killed, 4 survived**, 0 build errors. The 33 that now fail each fail a
+  for the run and put back, as were the two mutations the review added): 169 mutations, **130 killed, 39
+  survived**.
+- **After** (`bc072ee`): **164 killed, 5 survived**, 0 build errors. The 34 that now fail each fail a
   fast-tier test on a fixture type. The golden test alone never carries a row: at `f1808ca` one mutation
   (Ctor-4, a constructor's parameters) failed only the golden file, and only because `SimAssemblyAttribute`
   takes a parameter; `Till`'s constructor now covers it (`e31fe6a`).
-- **The four that survive cannot be told apart from the original in this repo.** They swap
-  `StringComparer.Ordinal` for `StringComparer.InvariantCulture` in the four sorts. `quality/Economicon.props:11`
+- **The five that survive cannot be told apart from the original in this repo.** They swap
+  `StringComparer.Ordinal` for `StringComparer.InvariantCulture` in the four sorts and in the lookup of
+  `ListedAnotherWay` (Att-10, added after the review). `quality/Economicon.props:11`
   sets `<InvariantGlobalization>true</InvariantGlobalization>` for every project (the test assembly's
   `runtimeconfig.json` has `"System.Globalization.Invariant": true`), and in that mode a culture comparer
   compares ordinally. Measured with `pwsh -NoProfile -Command` on
@@ -1933,8 +1938,8 @@ git-ignored and never committed; about 3 s per mutation, 8 minutes for all 167. 
   with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`, `InvariantCulture: -29  Ordinal: -29`. Those two lines are
   the first two of `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder`, which compares the whole
   ordered list, so with ICU that test would kill Mem-17; here no input exists on which the two differ. Each
-  sort itself is protected: "sort dropped" is killed for all four (Of-2, Mem-16, Hdr-2, Att-8). Logged as
-  questions.md A13.
+  sort itself is protected: "sort dropped" is killed for all four (Of-2, Mem-16, Hdr-2, Att-8), and so is
+  each entry of `ListedAnotherWay` (Att-1 to Att-5). Logged as questions.md A13.
 - **The fifth culture mutation is reachable and is tested** (`43c3f1a`): `CultureInfo.InvariantCulture` →
   `CurrentCulture` in `Literal`. Invariant mode fixes the data of named cultures, not a culture made in code,
   so the test clones the invariant culture, sets its decimal separator to a comma and makes it current. With
@@ -1950,7 +1955,7 @@ git-ignored and never committed; about 3 s per mutation, 8 minutes for all 167. 
 Each row is one mutation applied alone. *At `f1808ca`* is the result before this task; the last column is one
 test that fails now (a new one where the mutation had survived) and, in brackets, how many others fail too.
 
-| Id | Part | Mutation | At `f1808ca` | Test that fails at `e31fe6a` |
+| Id | Part | Mutation | At `f1808ca` | Test that fails at `bc072ee` |
 |---|---|---|---|---|
 | Of-1 | Of: filter on types other assemblies can see | dropped | killed | `Of_Types_ListsOnlyTypesOtherAssembliesCanSee` |
 | Of-2 | Of: types sorted by full name | sort dropped | killed | `Of_TypesInAnyOrder_ListsThemByNameWithABlankLineBetween` |
@@ -1960,10 +1965,10 @@ test that fails now (a new one where the mutation had survived) and, in brackets
 | Of-6 | Of: one line per member | newline replaced by a space | killed | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` (+8) |
 | Of-7 | Of: blank line between types | dropped | killed | `Of_TypesInAnyOrder_ListsThemByNameWithABlankLineBetween` (+1) |
 | Mem-1 | Declared: DeclaredOnly | dropped (inherited members listed) | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+4) |
-| Mem-2 | Declared: Public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+32) |
+| Mem-2 | Declared: Public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+33) |
 | Mem-3 | Declared: NonPublic | dropped (protected members lost) | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
 | Mem-4 | Declared: Instance | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+24) |
-| Mem-5 | Declared: Static | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+11) |
+| Mem-5 | Declared: Static | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+12) |
 | Mem-6 | MembersOf: non-public property accessors kept out of the methods | nonPublic: false | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
 | Mem-7 | MembersOf: property accessors kept out of the methods | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
 | Mem-8 | MembersOf: event remove accessor kept out of the methods | dropped | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
@@ -1971,7 +1976,7 @@ test that fails now (a new one where the mutation had survived) and, in brackets
 | Mem-10 | MembersOf: filter that keeps accessors out of the methods | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
 | Mem-11 | MembersOf: fields | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+7) |
 | Mem-12 | MembersOf: constructors | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+3) |
-| Mem-13 | MembersOf: methods | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
+| Mem-13 | MembersOf: methods | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+18) |
 | Mem-14 | MembersOf: properties | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+8) |
 | Mem-15 | MembersOf: events | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+2) |
 | Mem-16 | MembersOf: members sorted by their text | sort dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
@@ -2014,11 +2019,11 @@ test that fails now (a new one where the mutation had survived) and, in brackets
 | Ctor-4 | Constructor: parameters | dropped | killed | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` (+1) |
 | Ctor-5 | Constructor: attributes | dropped (T14) | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a constructor)` |
 | Mth-1 | Method: filter on access | dropped (private and internal methods listed) | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` |
-| Mth-2 | Method: access | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
-| Mth-3 | Method: dispatch modifier | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+12) |
-| Mth-4 | Method: return type | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
+| Mth-2 | Method: access | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+18) |
+| Mth-3 | Method: dispatch modifier | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+13) |
+| Mth-4 | Method: return type | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+18) |
 | Mth-5 | Method: attributes on the return value | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(attribute on the return value)` |
-| Mth-6 | Method: name | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+17) |
+| Mth-6 | Method: name | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+18) |
 | Mth-7 | Method: generic parameters | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` |
 | Mth-8 | Method: parameters | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+12) |
 | Mth-9 | Method: attributes | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute)` (+1) |
@@ -2054,20 +2059,20 @@ test that fails now (a new one where the mutation had survived) and, in brackets
 | Par-4 | Parameter: default value | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(nullable annotation and default value)` (+1) |
 | Par-5 | Parameter: that it has a default | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(nullable annotation and default value)` (+1) |
 | Par-6 | Parameter: attributes | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+1) |
-| Pas-1 | PassedType: only by-reference parameters get a passing word | check dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+20) |
+| Pas-1 | PassedType: only by-reference parameters get a passing word | check dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+21) |
 | Pas-2 | PassedType: out | written as ref | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` (+1) |
 | Pas-3 | PassedType: in | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` |
 | Pas-4 | PassedType: ref | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(in, ref and out, and a parameter attribute)` |
 | Pas-5 | PassedType: nullable annotation | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(nullable annotation and default value)` (+5) |
-| Dsp-1 | Dispatch: abstract arm | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(event)` (+10) |
+| Dsp-1 | Dispatch: abstract arm | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(event)` (+11) |
 | Dsp-2 | Dispatch: non-virtual arm | removed | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+11) |
 | Dsp-3 | Dispatch: override arm | removed | killed | `MembersOf_AType_ShowsEachPartOfASignature(sealed override)` (+1) |
 | Dsp-4 | Dispatch: sealed override | written as override | **survived** | `MembersOf_AType_ShowsEachPartOfASignature(sealed override)` |
 | Dsp-5 | Dispatch: override | written as sealed override | killed | `MembersOf_ATypeThatOverrides_MarksTheOverrides` |
 | Dsp-6 | Dispatch: interface implementation has no modifier | written as virtual (T14) | killed | `MembersOf_ATypeThatImplementsAnInterface_ListsTheImplementationWithNoDispatchModifier` |
 | Dsp-7 | Dispatch: virtual | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` |
-| Dsp-8 | Dispatch: static | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+3) |
-| Gen-1 | GenericParameters: nothing for a non-generic | check dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+25) |
+| Dsp-8 | Dispatch: static | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+4) |
+| Gen-1 | GenericParameters: nothing for a non-generic | check dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+26) |
 | Gen-2 | GenericParameters: angle brackets | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+2) |
 | Gen-3 | GenericParameters: separator | dropped | **survived** | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` |
 | Gen-4 | GenericParameter: separator between constraints | dropped | **survived** | `Of_AType_StartsWithItsKindNameBaseAndInterfaces(ILedger)` |
@@ -2086,7 +2091,7 @@ test that fails now (a new one where the mutation had survived) and, in brackets
 | Typ-9 | TypeName: pointer arm | removed | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(pointer to a generic type)` |
 | Typ-10 | TypeName: the * of a pointer | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(pointer to a generic type)` |
 | Typ-11 | TypeName: a generic parameter by its short name | check dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+1) |
-| Typ-12 | TypeName: full name | replaced by the short name | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+36) |
+| Typ-12 | TypeName: full name | replaced by the short name | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+37) |
 | Typ-13 | TypeName: nullable annotation of a plain type | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on an event)` (+10) |
 | Typ-14 | TypeName: nullable annotation of a generic argument | dropped | **survived** | `MembersOf_AType_ShowsEachPartOfATypeName(two generic arguments, nullable generic type and nullable argument)` |
 | Typ-15 | TypeName: generic type by its definition's name | replaced by the constructed full name | killed | `MembersOf_AType_ShowsEachPartOfASignature(an iterator, without the compiler's state machine attribute)` (+5) |
@@ -2112,13 +2117,15 @@ test that fails now (a new one where the mutation had survived) and, in brackets
 | Acs-5 | Access(FieldInfo): public | dropped | killed | `MembersOf_AType_ShowsEachPartOfASignature(attribute on a field)` (+6) |
 | Acs-6 | Access(FieldInfo): protected | dropped | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
 | Acs-7 | Access(FieldInfo): protected internal | dropped | **survived** | `MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach` |
-| Acs-8 | Access(MethodBase): public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+26) |
+| Acs-8 | Access(MethodBase): public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+27) |
 | Acs-9 | Access(MethodBase): protected | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
 | Acs-10 | Access(MethodBase): protected internal | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` |
-| Acs-11 | Access: the word public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+40) |
+| Acs-11 | Access: the word public | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+41) |
 | Acs-12 | Access: the word protected | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+3) |
 | Acs-13 | Access: the words protected internal | dropped | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+2) |
 | Acs-14 | Access: anything else is not listed | written as private | killed | `MembersOf_AType_ListsPublicAndProtectedMembersOnlyInOrdinalOrder` (+4) |
+| Dsp-9 | Dispatch: static before the dispatch modifier | moved after | **survived** | `MembersOf_ATypeWithAStaticAbstractMember_WritesStaticBeforeAbstract` |
+| Att-10 | IsPartOfTheApi: attribute names matched ordinally | comparer made culture-sensitive | **survived** | none (see below) |
 
 **Evidence**
 - The bugs the new tests catch, by test:
@@ -2138,26 +2145,48 @@ test that fails now (a new one where the mutation had survived) and, in brackets
     printed as `TKey (None)`, interfaces in reflection order. `(Till+Drawer)`: a `protected internal` nested
     type missing from the listing.
   - `...WritesAConstantWithAPoint`: a golden file that changes with the culture of the machine.
+  - `...WritesStaticBeforeAbstract` (Dsp-9): `abstract static` where C# writes `static abstract`; before it,
+    no line of any fixture held both words.
 - The expected strings were written from the signatures before the fixtures compiled and all passed on the
   first run (`Passed: 45` at `6b553ac`), then were checked against the printed listing (*Looked at*).
-- Acceptance 1: the table; Typ-9, Typ-10 and Dsp-4 are in it. Acceptance 2: the 33 rows marked **survived**
-  with a test, and the four above with the reason. Acceptance 3: the empty diffs and the numstat above, and
-  the fast gate three times in a row at `e31fe6a`, compiler server warm: `GREEN in 4.2s`, `GREEN in 3.9s`,
+- Acceptance 1: the table; Typ-9, Typ-10 and Dsp-4 are in it. Acceptance 2: the 34 rows marked **survived**
+  with a test, and the five above with the reason. Acceptance 3: the empty diffs and the numstat above, and
+  the fast gate three times in a row at `bc072ee`, compiler server warm: `GREEN in 4.2s`, `GREEN in 3.9s`,
   `GREEN in 3.9s` (each `build 1.0` to `1.2s`, `tests (fast) 1.5` to `1.6s`, `guard scan 1.3s`).
-- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `e31fe6a`: `[ok] build 1.3s`, `[ok] tests (all) 29.0s`,
-  `[ok] guard scan 1.3s`, `GREEN in 31.6s`. `dotnet test tests/Economicon.Core.Tests`: `Passed: 46, Total: 46`
-  (32 before), 53 ms.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `bc072ee`: `[ok] build 1.3s`, `[ok] tests (all) 29.5s`,
+  `[ok] guard scan 1.3s`, `GREEN in 32.2s`. `dotnet test tests/Economicon.Core.Tests`: `Passed: 47, Total: 47`
+  (32 before), 52 ms.
 - **Looked at:** the listing of `ILedger`, `Till`, `Till.Drawer` and `Signatures`, printed by a throwaway test
   that was removed with `git checkout --`. Every line reads as the C# declares it; `Till` shows seven members
   and none of the private ones. Nothing here is reachable from `econ`: the listing is test code.
 
+**Review:** `reviewer` on `f1808ca..19a08f7`: PASS, no required findings, its own `check.ps1 -Full`
+`GREEN in 28.6s`. It re-ran 13 rows (all reproduced, the two T14 follow-ups among them), checked all 167 rows
+against the sweep's result files, read every mutation's text, and ran 13 mutations of its own that were not on
+the list: 10 killed, 1 did not build, 2 survived. Its optional findings, all taken except the last:
+1. `static ` moved after the dispatch modifier survived, because no fixture member was both static and
+   abstract or virtual. *Agreed.* `ILedger.Tare()` and its test (`bc072ee`); row Dsp-9.
+2. The lookup in `IsPartOfTheApi` is a fifth ordinal comparer with no row. *Agreed.* Row Att-10; it survives
+   for the reason the four sorts' do, and A13 now names five places.
+3. The decision record rejected a mutation-testing tool partly on a claim about its operators that no source
+   backed. *Agreed*; the claim is gone, and the reason that stands is that a new tool is the owner's call.
+4. The `unmanaged` gap belongs in front of the owner, not only in a follow-up. *Agreed, and it is now a task:*
+   see the first follow-up and T16.
+5. `e31fe6a`'s subject line is 80 characters against the 72 of CLAUDE.md. *Not fixed:* the commit is pushed,
+   and rewriting a pushed branch is worse than a long line. Later subjects are within 72.
+After those changes the whole sweep was run again at `bc072ee` (the table above) and both gates repeated.
+
 **Follow-ups**
-- Read, not run: `GenericParameter` writes a type parameter's flags and type constraints but not its custom
-  attributes, so `where T : unmanaged` (an attribute and a modifier, not a flag) would list like
-  `where T : struct`. Nothing in `Economicon.Core` is generic yet. A fix would be a change to the listing and
-  possibly the golden file, so it is the owner's.
+- **The listing cannot see three constraint changes** (found by a probe, not by a mutation; new task T16). A
+  throwaway interface with one generic method per constraint, removed with `git checkout --`, printed:
+  `ProbeStruct<TUnit (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType>` and
+  exactly the same for `where TUnit : unmanaged`; `ProbeNotNull<TUnit>` and `ProbePlain<TUnit>`;
+  `ProbeClass<TUnit (ReferenceTypeConstraint)>` and the same for `class?`. `notnull` and `class?` do show
+  where a signature uses the parameter (`TUnit unit` against `TUnit? unit`), so they are hidden only on a
+  parameter no member uses; `unmanaged` is hidden always. Nothing in `Economicon.Core` is generic yet, so the
+  golden file is not wrong today. The fix changes `PublicApiListing`, which this task had to leave alone.
 - The sweep lives in `tmp/t15/` on this PC only. If the owner wants it repeatable (after the next change to
   `PublicApiListing`), the script and the list need a home; `scripts/` is his.
-- If `InvariantGlobalization` is ever switched off, the four comparer swaps become real mutations and only the
+- If `InvariantGlobalization` is ever switched off, the five comparer swaps become real mutations and only the
   member sort has a test that would notice (A13).
 - Workflow shakedown: nothing misbehaved.

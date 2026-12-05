@@ -296,16 +296,17 @@ check it* (add a constant, run the gate) is a cold-recompile run. Nothing was lo
 **Answer:** _(owner)_
 
 ## A13 (T15, 2026-12-05): assumed
-**Question:** The mutation sweep of `PublicApiListing` leaves four mutations alive: `StringComparer.Ordinal`
+**Question:** The mutation sweep of `PublicApiListing` leaves five mutations alive: `StringComparer.Ordinal`
 swapped for `StringComparer.InvariantCulture` in each of its four sorts (types, members, a header's
-interfaces, a member's attributes). Do they need a test?
+interfaces, a member's attributes) and in the lookup of attributes that are listed another way. Do they need
+a test?
 **Options:** (a) List them as not reachable, with the reason: every project built with
 `quality/Economicon.props` runs with `InvariantGlobalization`, where a culture comparer compares ordinally
 (measured: `InvariantCulture: -29  Ordinal: -29` on two listing lines that give `1` and `-29` with ICU), so no
 test in this repo can tell the two apart. (b) Give the test project its own setting that switches
 `InvariantGlobalization` off so that a test can: a build setting in a project file that makes the tests run
 unlike everything else, for a difference the shipped configuration cannot show.
-**Chosen:** (a). Each sort is still protected against being dropped (four mutations, all killed). Full record
-in progress.md (T15).
+**Chosen:** (a). Each sort is still protected against being dropped (four mutations, all killed), and so is
+each of the five attribute names the lookup holds. Full record in progress.md (T15).
 **To change it later:** If `InvariantGlobalization` is ever switched off, add fixture names that differ in
 case at their first difference for types, interfaces and attributes; the member sort already has such a test.
