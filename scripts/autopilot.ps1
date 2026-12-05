@@ -55,6 +55,7 @@ if ([System.IO.Path]::GetFullPath($worktree) -ne $engineRoot) { $extraDirs = @('
 function Invoke-Session([string]$Prompt) {
     $log = Join-Path $stateDir ('{0:yyyyMMdd-HHmmss-fff}.log' -f (Get-Date))
     Write-Status "session: $Prompt (log: $log)"
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     Push-Location $worktree
     try {
         claude -p $Prompt --permission-mode $PermissionMode --output-format json @extraDirs *> $log
@@ -63,12 +64,14 @@ function Invoke-Session([string]$Prompt) {
     finally {
         Pop-Location
     }
-    Write-SessionSize $Prompt $log
+    Write-SessionSize $Prompt $log $clock.Elapsed.TotalMinutes
 }
 
-function Write-SessionSize([string]$Prompt, [string]$Log) {
+function Write-SessionSize([string]$Prompt, [string]$Log, [double]$Minutes) {
     # Records how large the session grew, so tasks that outgrow one context get planned smaller (plan-goal).
     # The session prints one JSON result line; the log keeps its text and sessions.jsonl keeps its size.
+    # Minutes are measured here: a session that is woken again by its own background work reports only
+    # its last stretch in duration_ms (seen 2026-12-05: 0.7 min reported for a 14 min session).
     $lines = @(Get-Content $Log)
     $resultLine = $lines | Where-Object { $_ -match '^\s*\{.*"type"\s*:\s*"result"' } | Select-Object -Last 1
     if (-not $resultLine) { return }
@@ -79,7 +82,7 @@ function Write-SessionSize([string]$Prompt, [string]$Log) {
         log           = Split-Path $Log -Leaf
         session       = $Prompt
         turns         = $result.num_turns
-        minutes       = [math]::Round($result.duration_ms / 60000, 1)
+        minutes       = [math]::Round($Minutes, 1)
         contextTokens = $finalRequest.input_tokens + $finalRequest.cache_read_input_tokens + $finalRequest.cache_creation_input_tokens
     }
     $size | ConvertTo-Json -Compress | Add-Content (Join-Path $stateDir 'sessions.jsonl')
