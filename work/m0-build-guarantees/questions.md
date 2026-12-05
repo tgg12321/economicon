@@ -310,3 +310,26 @@ unlike everything else, for a difference the shipped configuration cannot show.
 each of the five attribute names the lookup holds. Full record in progress.md (T15).
 **To change it later:** If `InvariantGlobalization` is ever switched off, add fixture names that differ in
 case at their first difference for types, interfaces and attributes; the member sort already has such a test.
+
+## A14 (T16, 2026-12-05): assumed
+**Question:** How does the listing write `unmanaged`, `notnull` and `class?` on a type parameter, and does it
+tell a type parameter compiled without nullable annotations from one compiled with them?
+**Options:** (a) Add only what the line lacks today: `notnull` or `class?` as the first entry of the
+parameter's constraints (`TUnit : notnull`, `TUnit (ReferenceTypeConstraint) : class?`), and the parameter's
+attributes at the end of its entry, which is where the compiler writes `unmanaged`
+(`... : System.ValueType [System.Runtime.CompilerServices.IsUnmanagedAttribute()]`). Every line that was
+correct before stays as it was. (b) Write the nullable value on every type parameter (for example `TUnit?`
+for one that may be null): uniform, but every generic line changes (an unconstrained `T` in annotated code
+may be null), and it reads unlike C#. (c) Write `unmanaged` as a word and hide the attribute: a special case
+and another hidden attribute, where the listing already shows `in`, `params` and `readonly struct` as the
+compiler's attributes.
+**Chosen:** (a). Full record in progress.md (T16). Two consequences. Any attribute on a type parameter is now
+listed, not only the compiler's. And a type parameter compiled with nullable annotations off (value 0) lists
+like `class` or an unconstrained one in annotated code, which is what the listing already does for member
+types: it writes `?` for a nullable type and nothing for the other two states. No fixture can be compiled
+that way (`Nullable` is enabled for every project and the guard scan refuses `#nullable disable`,
+`scripts/check.ps1:139`), so the one test of it builds a type at run time with no nullable metadata at all.
+**To change it later:** The switch in `PublicApiListing.NullabilityConstraint` and the expected strings of
+the six cases that name `notnull`, `class?` or `IsUnmanagedAttribute` in `PublicApiListingTests`, and of
+`Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` if the unannotated case is to read differently. The golden
+file changes only once `Economicon.Core` has a generic type or method with such a constraint.

@@ -2190,3 +2190,202 @@ After those changes the whole sweep was run again at `bc072ee` (the table above)
 - If `InvariantGlobalization` is ever switched off, the five comparer swaps become real mutations and only the
   member sort has a test that would notice (A13).
 - Workflow shakedown: nothing misbehaved.
+
+## 2026-12-05: T16 — the API listing shows `unmanaged`, `notnull` and `class?` on a type parameter
+
+**What changed** (started at `8aa46fd`; code in `5e5e274`, `4e01769`, `3e72aab`; test project only)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (46 lines added, 5 changed): a type parameter's entry is now
+  `Name (flags) : constraints attributes`.
+  - `GenericParameter` appends `Attributes(parameter.CustomAttributes)`. The compiler writes `unmanaged` as
+    `IsUnmanagedAttribute` on the parameter, so it lists as
+    `TUnit (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType [System.Runtime.CompilerServices.IsUnmanagedAttribute()]`.
+    Any other attribute on a type parameter is listed too.
+  - `NullabilityConstraint` puts `notnull` or `class?` first among the constraints: `class?` when the parameter
+    has the reference-type flag and its nullable value is 2, `notnull` when it has no such flag and the value is
+    1, nothing otherwise.
+  - `Nullability` reads that value from `NullableAttribute` on the parameter, or else from the nearest
+    `NullableContextAttribute` on the declaring method, the declaring type and the types around it.
+  - The two attribute names became constants (they were two strings in `ListedAnotherWay`); the list's comment
+    names `notnull`.
+- `tests/Economicon.Core.Tests/ApiFixtures.cs` (41 lines added): `IConstrained`, seven generic methods with no
+  parameters, one per constraint (`Unconstrained`, `Struct`, `Unmanaged`, `NotNull`, `Reference`,
+  `NullableReference`, `NotNullPriced`); `Warehouse` with three empty generic interfaces (`IBin` `notnull`,
+  `IRack` `class`, `IShelf` `class?`).
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (47 lines added):
+  `MembersOf_AType_ShowsEachConstraintOnATypeParameterNoSignatureUses` (seven cases); three `[TestCase]` lines
+  on `Of_AType_StartsWithItsKindNameBaseAndInterfaces` (the `Warehouse` types);
+  `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint`.
+- **Existing cases:** none changed. `git diff 8aa46fd --numstat -- tests` is `41 0`, `46 5`, `47 0`, and the
+  diff of the two test files has no removed line. The three existing generic lines (`IPriced<TUnit (Covariant)>`,
+  `ILedger<TKey, TEntry (ReferenceTypeConstraint) : ...>`, `Pick<TChoice (...) : System.ValueType>`) list as
+  before: an unconstrained parameter, `class` and `struct` gain nothing. The golden file is unchanged
+  (`git diff 8aa46fd --stat -- 'tests/Economicon.Core.Tests/*.verified.txt'` prints nothing), so there is no
+  question for the owner.
+
+### Decision: how are a type parameter's `unmanaged`, `notnull` and `class?` read by reflection? (T16, 2026-12-05)
+**Options:**
+- (a) *The type parameter's custom attributes, as written.* Sees `unmanaged` always. Sees the other two only
+  sometimes: the attribute is on the parameter in one place and missing in the next (table and second list).
+- (b) *The constraint's required modifiers, and `NullabilityInfoContext`.* `GetRequiredCustomModifiers()` and
+  `GetOptionalCustomModifiers()` on the `System.ValueType` constraint are empty for `struct` and for
+  `unmanaged` alike. `NullabilityInfoContext.Create` has four overloads (`EventInfo`, `FieldInfo`,
+  `ParameterInfo`, `PropertyInfo`) and none takes a type parameter, so it answers only through a member that
+  uses the parameter: it cannot tell `unmanaged` from `struct` at all, and the other two only where T15
+  already saw them.
+- (c) *(a) for `unmanaged`, and for the other two the nullable value: the parameter's `NullableAttribute`, or
+  else the nearest `NullableContextAttribute` going outwards.* The same answer wherever the compiler put it.
+
+What each printed for the six shapes. A scratch console project outside the repo
+(`%TEMP%\econ-t16-probe`, net10.0, SDK 10.0.404, `Nullable` enabled), one generic method per shape on an
+interface, the type parameter used by no signature; the last column is the same constraint on a method that
+takes `T value`.
+
+| Shape | Flags | Attributes on the parameter | Context on the method | Modifiers on the constraint | `NullabilityInfoContext` on `T value` |
+|---|---|---|---|---|---|
+| no constraint | `None` | none | 2 | no constraint type | `Nullable` |
+| `struct` | `NotNullableValueTypeConstraint, DefaultConstructorConstraint` | none | none | none | `NotNull` |
+| `unmanaged` | the same two | `IsUnmanagedAttribute()` | none | none | `NotNull` |
+| `notnull` | `None` | none | 1 | no constraint type | `NotNull` |
+| `class` | `ReferenceTypeConstraint` | none | 1 | no constraint type | `NotNull` |
+| `class?` | `ReferenceTypeConstraint` | none | 2 | no constraint type | `Nullable` |
+
+Where the value of one and the same constraint sat, in the same probe:
+- `notnull` alone on a method: `NullableContextAttribute(1)` on the method, nothing on the parameter.
+- `notnull` on a method with two `string?` parameters: `NullableAttribute(1)` on the parameter (the method's
+  context is 2).
+- `notnull` on a method with two `string` parameters, in a type whose context is 1: nothing on the parameter
+  or the method.
+- `notnull` on a type's own parameter: on the type; and once the enclosing class held enough members with
+  value 1, on that class, with nothing on the parameter or its type.
+- `struct` or a type constraint inside a scope whose context is 1: an explicit `NullableAttribute(0)` on the
+  parameter, so reading outwards never mistakes it for `notnull`.
+
+So with (a) a line would change when an unrelated member is added beside it, which is what a golden file must
+not do, and (b) cannot see the three at all.
+
+**Sources** (opened this session):
+- Roslyn, `docs/features/nullable-metadata.md`
+  (https://github.com/dotnet/roslyn/blob/main/docs/features/nullable-metadata.md), *Type parameters*:
+  "`notnull` constraint: `NullableAttribute(1)`", "`class` constraint in `#nullable enable` context:
+  `NullableAttribute(1)`", "`class?` constraint: `NullableAttribute(2)`", "No `notnull`, `class`, `struct`,
+  `unmanaged`, or type constraints in `#nullable enable` context (equivalent to an `object?` constraint):
+  `NullableAttribute(2)`". On the context attribute: "`NullableContextAttribute` is valid in metadata on type
+  and method declarations.", "The nearest `NullableContextAttribute` in the metadata hierarchy applies.", "If
+  there are no `NullableContextAttribute` attributes in the hierarchy, missing `NullableAttribute` attributes
+  are treated as `NullableAttribute(0)`." The page gives no value for `struct`, `unmanaged` or a type
+  constraint, and does not say in so many words that a type parameter definition takes its value from the
+  context; the probe shows both (0, and yes).
+- C# 7.3 proposal `blittable.md`
+  (https://github.com/dotnet/csharplang/blob/main/proposals/csharp-7.3/blittable.md): "The `unmanaged`
+  constraint is not enforced by CLR, only by the language." and "A new attribute will need to be chosen for
+  this constraint." It does not name the attribute that shipped; the probe does.
+- `NullabilityInfoContext.Create`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.reflection.nullabilityinfocontext.create?view=net-10.0):
+  the four overloads above.
+- `Type.GetGenericParameterConstraints`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.type.getgenericparameterconstraints?view=net-10.0):
+  "Each constraint on a generic type parameter is expressed as a `Type` object."; nothing about modifiers.
+- Not tried: reading the metadata tables directly. It is not needed for these three shapes; it is the likely
+  way to the ones in the first follow-up.
+
+**Chosen:** (c). How the three are written (words in the constraint list, the attribute as it is) is
+questions.md A14.
+
+**The mutations.** The new parts of `PublicApiListing` and the four of T15's rows whose text changed, each
+applied alone with T15's script (`tmp/t15/sweep.ps1 -Mutations tmp/t16/all.txt`), at `3e72aab`: **31 mutations,
+30 killed, 1 survived**, 0 build errors. The last column is one test that fails and, in brackets, how many
+others fail too. `...NoSignatureUses` is `MembersOf_AType_ShowsEachConstraintOnATypeParameterNoSignatureUses`;
+`Of_AType...` is `Of_AType_StartsWithItsKindNameBaseAndInterfaces`.
+
+| Id | Part | Mutation | Test that fails |
+|---|---|---|---|
+| G1 | GenericParameter: attributes on the type parameter | dropped | `...NoSignatureUses(unmanaged)` |
+| G2 | GenericParameter: nullability constraint before the type constraints | moved after | `...NoSignatureUses(notnull before a type constraint)` |
+| G3 | GenericParameter: nullability constraint | dropped | `...NoSignatureUses(class?)` (+4) |
+| G4 | GenericParameter: attributes after the constraints | moved before | `...NoSignatureUses(unmanaged)` |
+| G5 | GenericParameter: no entry when there is no nullability constraint | filter dropped | `...NoSignatureUses(struct)` (+3) |
+| N1 | NullabilityConstraint: `class?` arm | emptied | `...NoSignatureUses(class?)` (+1) |
+| N2 | NullabilityConstraint: `notnull` arm | emptied | `...NoSignatureUses(notnull before a type constraint)` (+2) |
+| N3 | NullabilityConstraint: `class?` only with the reference-type flag | flag ignored | `...NoSignatureUses(no constraint)` (+2) |
+| N4 | NullabilityConstraint: `notnull` only without the reference-type flag | flag ignored | `...NoSignatureUses(class)` (+2) |
+| N5 | `MayBeNull` is 2 | made 1 (`class?` written for `class`) | `...NoSignatureUses(class?)` (+4) |
+| N6 | `NotNull` is 1 | made 2 (`notnull` written for no constraint) | `...NoSignatureUses(no constraint)` (+5) |
+| N7 | NullabilityConstraint: the word `class?` | written as `class` | `...NoSignatureUses(class?)` (+1) |
+| N8 | NullabilityConstraint: the word `notnull` | written as another word | `...NoSignatureUses(notnull before a type constraint)` (+2) |
+| N9 | NullabilityConstraint: the reference-type flag | another flag read | `...NoSignatureUses(class?)` (+4) |
+| N10 | `NotNull` and `MayBeNull` | values swapped | `...NoSignatureUses(class?)` (+9) |
+| W1 | Nullability: the parameter's own attribute | not read | `Of_AType...(ILedger)` (+1) |
+| W2 | Nullability: the declaring method's context | skipped | `...NoSignatureUses(class?)` (+3) |
+| W3 | Nullability: the declaring type's context for a type's own parameter | skipped | `Of_AType...(Warehouse+IBin)` (+1) |
+| W4 | Nullability: scopes after the first | not read | `...NoSignatureUses(notnull before a type constraint)` (+2) |
+| W5 | Nullability: types around the declaring type | not read | `Of_AType...(Warehouse+IBin)` |
+| W6 | Nullability: the nearest scope wins | the outermost made to win | `...NoSignatureUses(class?)` (+4) |
+| W7 | Nullability: the context attribute of a scope | the other attribute read | `...NoSignatureUses(class?)` (+4) |
+| D1 | Nullability: no value when nothing is written anywhere | read as not null | `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` |
+| D2 | Nullability: no value when nothing is written anywhere | read as may be null | `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` |
+| F1 | FirstArgument: the attribute found by name | any attribute taken | `...NoSignatureUses(class?)` (+6) |
+| F2 | FirstArgument: attribute names matched ordinally | comparer made culture-sensitive | **none** (survives: A13) |
+| Gen-4b | GenericParameter: separator between constraints (T15's Gen-4) | dropped | `...NoSignatureUses(notnull before a type constraint)` (+1) |
+| Gen-8b | GenericParameter: type constraints (T15's Gen-8) | dropped | `...NoSignatureUses(notnull before a type constraint)` (+4) |
+| Att-1b | ListedAnotherWay: NullableAttribute (T15's Att-1) | removed | `EconomiconCore_PublicApi_MatchesTheGoldenFile` (+10) |
+| Att-2b | ListedAnotherWay: NullableContextAttribute (T15's Att-2) | removed | `...NoSignatureUses(class?)` (+15) |
+| Par-6b | Parameter: attributes (T15's Par-6) | dropped | `MembersOf_AType_ShowsEachPartOfASignature(generic constraint and params)` (+1) |
+
+- **F2 survives for the reason A13 gives**: it is a sixth ordinal comparison, and under
+  `InvariantGlobalization` a culture comparison is ordinal. The lookup itself is protected (F1).
+- **Three sweeps, two rounds of fixtures.** At `5e5e274` W3 and W5 survived: `IConstrained` has only method
+  type parameters, and the compiler had written every value on the method or on `IConstrained`. The first
+  `Warehouse` held three sealed classes and killed neither: for a class the compiler wrote
+  `NullableAttribute` on the parameter itself. As interfaces (`4e01769`) the value of `IBin` and `IRack` is on
+  `Warehouse` and that of `IShelf` on `IShelf` (read back from the built test assembly with the probe). D1 and
+  D2 were added afterwards, survived, and are killed by the run-time type (`3e72aab`).
+- **Why a type built at run time.** "Nothing written anywhere" is what a type compiled without nullable
+  annotations holds. A fixture cannot be compiled that way: the guard scan refuses the directive
+  (`scripts/check.ps1:139`), and it also refused my first comment for quoting it. `AssemblyBuilder` makes a
+  generic class with two bare type parameters, one with the reference-type flag; with D1 its header reads
+  `TKey : notnull`, with D2 `TItem (ReferenceTypeConstraint) : class?`.
+- **T15's whole list was run again** on the changed listing (at `4e01769`): 169 mutations, 160 killed, the
+  same 5 comparer swaps survived, and 4 no longer matched the file's text (Gen-4, Att-1, Att-2: their lines
+  changed; Par-6: its text now occurs twice). Those four are the `b` rows above; Gen-8 is there twice because
+  I rewrote it before seeing that the old text still matched.
+- **The Stop hook ran the gate in the middle of that sweep** (I had ended a turn to wait for it) and reported
+  red: the working tree held the mutation "property type dropped" at that moment. Nothing was committed in
+  that state, the sweep's row for it reads `killed` as before, and the file was restored by the script. Next
+  time: wait in the foreground for a sweep, do not end the turn.
+
+**Evidence**
+- Red first, at the fixture and test only: `Failed: 4, Passed: 3, Total: 7` on the new test. The `unmanaged`
+  case listed `Unmanaged<TUnit (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType>()`,
+  the same as `Struct`; `NotNull<TUnit>()` the same as `Unconstrained<TUnit>()`;
+  `NullableReference<TUnit (ReferenceTypeConstraint)>()` the same as `Reference`. The three that passed are
+  the `struct`, unconstrained and `class` lines, which must not change.
+- The bugs the tests catch: in `Economicon.Core`, `where T : struct` tightened to `unmanaged` (or loosened), a
+  `notnull` added or removed, or `class` changed to `class?`, on a type parameter no signature uses, with the
+  golden file staying the same; an attribute put on a type parameter; `notnull` or `class?` appearing or
+  vanishing in the golden file because an unrelated member moved the compiler's attribute; an unannotated
+  type parameter listed as `notnull` or `class?`.
+- Acceptance 1: the decision record. Acceptance 2: the six `...NoSignatureUses` cases in three pairs
+  (`struct`/`unmanaged`, no constraint/`notnull`, `class`/`class?`), fast tier, on `IConstrained`, whose
+  methods take no parameters and return `void`. Acceptance 3: the empty golden diff and the numstat above,
+  the table, and F2 as the one survivor.
+- `dotnet test tests/Economicon.Core.Tests`: `Passed: 58, Total: 58` (47 before), 54 ms.
+- Fast gate three times in a row at `3e72aab`, compiler server warm: `GREEN in 4.2s`, `GREEN in 3.9s`,
+  `GREEN in 3.9s` (each `build 1.0` to `1.3s`, `tests (fast) 1.5` to `1.6s`, `guard scan 1.3s`).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `3e72aab`: `[ok] build 1.3s`, `[ok] tests (all) 29.0s`,
+  `[ok] guard scan 1.3s`, `GREEN in 31.7s`.
+- **Looked at:** the listing of `IConstrained`, the three `Warehouse` interfaces, `ILedger` and `IPriced`,
+  printed by a throwaway test file that was deleted afterwards. The seven `IConstrained` lines and three
+  headers read as the C# declares them; the `ILedger` and `IPriced` headers are as before. Nothing here is
+  reachable from `econ`: the listing is test code, and `Economicon.Core` has no generic type or method.
+
+**Follow-ups**
+- **Three more annotations the listing cannot see** (found by the probe; new task T17). Through reflection
+  these pairs print the same: `where T : IDisposable?` and `where T : IDisposable` (flags `None`, no
+  attribute on the parameter, the same constraint type); `interface I : IEquatable<string?>` and
+  `: IEquatable<string>` (no attribute on the type, `GetInterfaces()` the same). A base type's annotation is
+  written (`class C : List<string?>` carries `NullableAttribute(new Byte[2] { 0, 2 })`, `List<string>`
+  `{ 0, 1 }`), but the header does not read it. Nothing in `Economicon.Core` has such a constraint, base type
+  or interface today.
+- The scratch probe is in `%TEMP%\econ-t16-probe` and the mutation lists in `tmp/t16/` (git-ignored), on this
+  PC only.
+- Workflow shakedown: the Stop hook and a mutation sweep do not mix (above). Nothing else misbehaved.
