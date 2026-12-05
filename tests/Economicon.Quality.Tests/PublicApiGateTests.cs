@@ -37,27 +37,38 @@ public class PublicApiGateTests
     [OneTimeTearDown]
     public void RemoveTheCopy() => _repo.Dispose();
 
-    // The gate prints the listing the golden test received and the golden file's, so it names the member
-    // whichever of the two holds it.
-    [TestCase(EngineInfo, NameConstant, ProbeAndNameConstants, "public const System.Int32 Probe = 7",
+    // The gate prints the listing the golden test received and then the golden file's. A member the change
+    // adds is named in the first only; one it removes, in the second only.
+    [TestCase(EngineInfo, NameConstant, ProbeAndNameConstants, "public const System.Int32 Probe = 7", false,
         TestName = "{m}(a constant added to EngineInfo)")]
-    [TestCase(SimTier, TiersLAndA, TierL, "public const Economicon.Core.SimTier A = 1",
+    [TestCase(SimTier, TiersLAndA, TierL, "public const Economicon.Core.SimTier A = 1", true,
         TestName = "{m}(SimTier.A removed)")]
-    [TestCase(SimTier, TierA, TierAWithAnotherValue, "public const Economicon.Core.SimTier A = 2",
+    [TestCase(SimTier, TierA, TierAWithAnotherValue, "public const Economicon.Core.SimTier A = 2", false,
         TestName = "{m}(SimTier.A given another value)")]
     public async Task Check_WithAPublicApiChangeAndTheGoldenFileUntouched_IsRedNamingTheMemberUntilItIsReverted(
-        string file, string original, string changed, string member)
+        string file, string original, string changed, string member, bool removed)
     {
         _repo.Replace(file, original, changed);
         var withTheChange = await _repo.CheckAsync();
         _repo.Replace(file, changed, original);
         var reverted = await _repo.CheckAsync();
 
+        var (received, golden) = ListingsIn(withTheChange.Output);
         Assert.Multiple(() =>
         {
             Assert.That(withTheChange.ExitCode, Is.EqualTo(1), withTheChange.Output);
-            Assert.That(withTheChange.Output, Does.Contain(GoldenTest).And.Contain(member));
+            Assert.That(withTheChange.Output, Does.Contain(GoldenTest));
+            Assert.That(received.Contains(member, StringComparison.Ordinal), Is.EqualTo(!removed), withTheChange.Output);
+            Assert.That(golden.Contains(member, StringComparison.Ordinal), Is.EqualTo(removed), withTheChange.Output);
             Assert.That(reverted.ExitCode, Is.Zero, reverted.Output);
         });
+    }
+
+    // The golden test's failure, which the gate prints on one line:
+    // "... Received: <file> <the listing it got> Verified: <file> <the golden file's listing>".
+    private static (string Received, string Golden) ListingsIn(string gateOutput)
+    {
+        var golden = gateOutput.LastIndexOf("Verified: ", StringComparison.Ordinal);
+        return golden < 0 ? (gateOutput, "") : (gateOutput[..golden], gateOutput[golden..]);
     }
 }
