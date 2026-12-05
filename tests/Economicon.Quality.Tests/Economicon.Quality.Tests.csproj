@@ -5,5 +5,7 @@
   <ItemGroup>
     <!-- The projects these tests build reference the Economicon.Core.dll this puts in the output folder. -->
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <!-- EconProcessTests starts the econ this puts in the output folder, built in the same configuration. -->
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
   </ItemGroup>
 </Project>
