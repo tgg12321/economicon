@@ -214,3 +214,43 @@ runtime through a global install or `DOTNET_ROOT`, not through the path.
 record in progress.md (T11).
 **To change it later:** For the place, move `EconProcessTests.cs` and share the harness (three files). For the
 start, one line in `EconProcessTests.RunEconAsync`: the launcher is already in the same folder.
+
+## Q4 (T12, 2026-12-05)
+**Question:** Does the 90 s the build-running tests may add to `check.ps1 -Full` (goal.md, *Performance*) hold
+on GitHub's hosted runners too, or on your PC only, as the 6 s does?
+**Context:** goal.md:74-77 says "The budget is the developer loop", names "the owner's PC" for the 6 s and no
+machine for the 90 s. T12 cut the cost without removing or loosening anything: the tests' builds now use the
+compiler server (`tests/Economicon.Quality.Tests/Command.cs:76-82`, commit `70c6b2d`). On your PC the
+build-running tests add about 25 s (`tests (all)` 26.0 to 27.4 s; about 49 s before). On the hosted runners,
+`tests (all)` of `check.ps1 -Full`, of which the fast tier is about 2 to 3 s (`main` before this goal: 2.0 to
+3.1 s):
+
+| Runner | Before, six runs (`626eb5c` to `d79b721`) | After, the runs of `70c6b2d` and later |
+|--------|-------------------------------------------|----------------------------------------|
+| ubuntu-latest | 72.9 to 145.2 s | 45.2 to 69.6 s |
+| windows-latest | 128.8 to 169.7 s | 51.3 to 99.4 s |
+| macos-latest | 45.7 to 156.1 s | 53.5 to 85.2 s |
+
+So ubuntu and macOS were inside 90 s in every run after the change and Windows was over it in two of the
+first three (99.4, 51.3, 94.6 s). The same commit swings by tens of seconds from run to run on every runner
+(the per-run table with run URLs is in progress.md, T12), so no single run settles it. What is left is the
+gate itself: `PublicApiGateTests` runs `check.ps1` six times on a copy of the repo, one after another
+(`tests/Economicon.Quality.Tests/PublicApiGateTests.cs:42-54`), and that is the whole wall time; the other
+fixtures finish beside it. Three more ways to cut it were measured and not taken because they save nothing on
+a runner or put a test at risk (progress.md, T12, second decision). The task is parked with nothing loosened.
+**Options:**
+1. *Recommended: the 90 s is the developer loop on your PC, like the 6 s.* It is what the sentence in goal.md
+   calls it, it is met with room (about 25 s), and a hosted runner is not a place a fixed number can be held:
+   the same code gave 99.4 s and 51.3 s on Windows half an hour apart. Nothing changes in the code; T12 passes as
+   it is and summary.md states the runner figures. Cost: no limit at all on how long the CI job takes.
+2. *`PublicApiGateTests` drops from six gate runs to four* (A10, option d): only the first case checks that
+   the gate is green again once the change is put back. On your PC that saves two gate runs of 3.8 s each,
+   about 7.5 s of the 25 s. On the runners I could not measure it; by the same share it would be about three
+   tenths, which would put the Windows runs seen so far at roughly 36 to 70 s. What it removes: the assertion
+   `reverted.ExitCode` is zero for the removed-member and the changed-member case, which would then rely on
+   the order the cases run in for their "the gate was green before this change".
+3. *A separate, larger budget for hosted runners.* The worst run after the change is 99.4 s and the worst
+   before it was 169.7 s; a budget that the present code keeps with the swings seen today would be about
+   120 s (the build-running tests' share of `tests (all)`). Cost: a second number to maintain, on machines
+   whose speed is not ours.
+**Answer:** _(owner)_
