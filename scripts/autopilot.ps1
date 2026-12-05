@@ -21,23 +21,29 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repo = (git rev-parse --show-toplevel).Trim()
-$worktree = & (Join-Path $PSScriptRoot 'worktree.ps1') new $Goal
-if ($LASTEXITCODE -ne 0 -or -not $worktree) { Write-Error 'Could not create the goal worktree.'; exit 5 }
-$goalDir = Join-Path $worktree 'work' $Goal
-$planFile = Join-Path $goalDir 'plan.json'
-$stateDir = Join-Path $worktree '.autopilot'
-New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
 
 function Write-Status([string]$Message) {
     Write-Host ('[{0:HH:mm:ss}] {1}' -f (Get-Date), $Message)
 }
 
+function Stop-Autopilot([int]$Code, [string]$Message) {
+    Write-Status $Message
+    exit $Code
+}
+
+$repo = (git rev-parse --show-toplevel).Trim()
+$worktree = & (Join-Path $PSScriptRoot 'worktree.ps1') new $Goal
+if ($LASTEXITCODE -ne 0 -or -not $worktree) { Stop-Autopilot 5 'Could not create the goal worktree.' }
+$goalDir = Join-Path $worktree 'work' $Goal
+$planFile = Join-Path $goalDir 'plan.json'
+$stateDir = Join-Path $worktree '.autopilot'
+New-Item -ItemType Directory -Force -Path $stateDir | Out-Null
+
 # One autopilot per goal: a second one would share the checkout.
 $lockFile = Join-Path $stateDir 'lock'
 if (Test-Path $lockFile) {
     $owner = Get-Content $lockFile
-    if (Get-Process -Id $owner -ErrorAction SilentlyContinue) { Write-Error "Autopilot $owner is already running this goal."; exit 5 }
+    if (Get-Process -Id $owner -ErrorAction SilentlyContinue) { Stop-Autopilot 5 "Autopilot $owner is already running this goal." }
 }
 Set-Content -Path $lockFile -Value $PID
 
@@ -84,25 +90,25 @@ try {
     # The owner's goal statement may have been written in the main checkout; bring it onto the goal branch.
     if (-not (Test-Path (Join-Path $goalDir 'goal.md'))) {
         $source = Join-Path $repo 'work' $Goal 'goal.md'
-        if (-not (Test-Path $source)) { Write-Error "Write work/$Goal/goal.md first (see work/README.md)."; exit 5 }
+        if (-not (Test-Path $source)) { Stop-Autopilot 5 "Write work/$Goal/goal.md first (see work/README.md)." }
         New-Item -ItemType Directory -Force -Path $goalDir | Out-Null
         Copy-Item $source $goalDir
         git -C $worktree add "work/$Goal/goal.md"
         git -C $worktree commit --quiet -m "docs: goal $Goal"
-        if ($LASTEXITCODE -ne 0) { Write-Error 'Could not commit goal.md on the goal branch.'; exit 5 }
+        if ($LASTEXITCODE -ne 0) { Stop-Autopilot 5 'Could not commit goal.md on the goal branch.' }
     }
 
     $statement = Get-Content (Join-Path $goalDir 'goal.md') -Raw
-    if ($statement -notmatch '(?im)^\s*-\s*\*\*Status:\*\*\s*approved') {
-        Write-Error "work/$Goal/goal.md is not approved. Create or finish it with the owner first (the new-goal skill)."; exit 5
+    if ($statement -notmatch '(?im)^\s*-\s*\*\*Status:\*\*\s*approved') {
+        Stop-Autopilot 5 "work/$Goal/goal.md is not approved. Create or finish it with the owner first (the new-goal skill)."
     }
-    if ($statement -match '(?im)^\s*-\s*\*\*Size:\*\*\s*epic') {
-        Write-Error "$Goal is an epic. Work its child goals (listed in its Breakdown) one at a time instead."; exit 5
+    if ($statement -match '(?im)^\s*-\s*\*\*Size:\*\*\s*epic') {
+        Stop-Autopilot 5 "$Goal is an epic. Work its child goals (listed in its Breakdown) one at a time instead."
     }
 
     if (-not (Get-Plan)) {
         Invoke-Session "/plan-goal $Goal"
-        if (-not (Get-Plan)) { Write-Error 'Planning produced no readable plan.json; see the log.'; exit 5 }
+        if (-not (Get-Plan)) { Stop-Autopilot 5 'Planning produced no readable plan.json; see the log.' }
     }
     $contractFile = Join-Path $stateDir 'plan-contract.json'
     if (-not (Test-Path $contractFile)) { Get-TaskContract (Get-Plan) | Set-Content $contractFile }
