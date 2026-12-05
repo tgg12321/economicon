@@ -10,15 +10,25 @@ internal static partial class DotnetBuild
 {
     private const int MatchTimeoutMilliseconds = 1000;
 
-    public static async Task<BuildResult> RunAsync(string projectFile)
+    public static async Task<BuildResult> RunAsync(string projectFile, TimeSpan timeout)
     {
         using var process = Process.Start(StartInfoFor(projectFile))
             ?? throw new InvalidOperationException("dotnet did not start.");
-        var standardOutput = process.StandardOutput.ReadToEndAsync();
-        var standardError = process.StandardError.ReadToEndAsync();
+        var printed = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+        try
+        {
+            // Reading ends when the last process holding the output has gone, which can be after dotnet
+            // itself, so the timeout covers both.
+            await Task.WhenAll(process.WaitForExitAsync(), printed).WaitAsync(timeout);
+        }
+        catch (TimeoutException stuck)
+        {
+            // The whole tree: dotnet build works through child processes that outlive it if only it is killed.
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"dotnet build {projectFile} was stopped after {timeout}.", stuck);
+        }
 
-        await process.WaitForExitAsync();
-        var output = await standardOutput + await standardError;
+        var output = string.Concat(await printed);
         return new BuildResult(process.ExitCode, ErrorsIn(output), output);
     }
 
@@ -35,6 +45,10 @@ internal static partial class DotnetBuild
         startInfo.ArgumentList.Add(projectFile);
         startInfo.ArgumentList.Add("--nologo");
         startInfo.ArgumentList.Add("--verbosity:quiet");
+
+        // No shared compiler server and no reused MSBuild node: the build uses only processes it started, so
+        // stopping its tree stops all of it and nothing that serves another build.
+        startInfo.ArgumentList.Add("--disable-build-servers");
 
         // Error codes are never translated, but the text the tests read after them is.
         startInfo.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
