@@ -37,6 +37,24 @@ layout), research it before you choose. A first instinct from memory is not a de
   the choice and why. Cite only what you opened in this session, never a link from memory. Where no source
   exists, an experiment you ran and its numbers are the evidence.
 - Prior art is evidence about trade-offs. Never copy another game's mechanics, content or design.
+- **Build or adopt.** When an established package is the usual way to do a job and building it here is more
+  than a small, closed piece of work (roughly: over 150 lines, or inputs you cannot list, such as every C#
+  construct or every file a user might write), do not build it only because a package needs the owner. Park
+  the package as a question with your recommendation and the evidence, and work on other tasks meanwhile.
+
+## Keep the goal the size it was approved at
+
+Work discovered on the way becomes a new task only when a *Done when* item is not met without it, or when
+what the goal built is wrong for an input the goal's own use reaches. Everything else (a case nothing in the
+repo reaches, a nicer design, more coverage of a helper) is a follow-up: one line in `progress.md`, listed in
+the summary for the owner.
+
+- A mechanism whose inputs cannot all be listed gets a boundary, not completeness: handle what the repo uses
+  and fail with a clear message on anything else, with a test for that failure.
+- When a goal has grown by more than half the tasks it was planned with, say so in `progress.md`. From then
+  on only a *Done when* item that is not met earns a new task.
+- Seconds of build, gate or test time are not worth a task or a question; minutes are. Frame, tick and
+  allocation budgets stay exact.
 
 ## Log and continue (technical questions)
 

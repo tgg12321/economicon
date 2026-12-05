@@ -11,8 +11,10 @@ argument-hint: <goal-folder-name>
 2. Run the `adversary` agent on the goal, in the foreground, and wait for its report. Give it the goal folder
    name and branch. Record the round in progress.md as `Adversary round <n>` with its verdict and findings.
 3. For each finding:
-   - goal gap, bug or untested behavior: add a task to plan.json (acceptance taken from the finding, including
-     its probe test).
+   - goal gap, bug or untested behavior that a *Done when* item or the goal's own use depends on: add a task
+     to plan.json (acceptance taken from the finding, including its probe test).
+   - anything else that is true but that the goal's own use does not reach: a follow-up line in progress.md
+     and the summary, not a task (workflow doc, *Keep the goal the size it was approved at*).
    - extensibility or design finding you agree with: same.
    - finding only the owner can settle (workflow doc, *Stop for the owner*): park it as a `Q` entry.
    - finding you disagree with: record it and your reasoning in progress.md for the owner.

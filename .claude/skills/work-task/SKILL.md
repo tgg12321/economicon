@@ -44,7 +44,8 @@ engineer would and keep going. Do one task per invocation.
 
 ## 6. Finish
 - Set the task's `passes` to true in plan.json (nothing else in existing tasks changes). Append newly
-  discovered work as new tasks at the end.
+  discovered work as a new task at the end only when it earns one (workflow doc, *Keep the goal the size it
+  was approved at*); otherwise write it down as a follow-up.
 - Append to progress.md: date, task id, what changed, the evidence (check summary line, key test names), any
   decisions made and why, follow-ups noticed.
 - Commit, then `git push -u origin goal/$ARGUMENTS`.
