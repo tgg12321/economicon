@@ -2193,7 +2193,7 @@ After those changes the whole sweep was run again at `bc072ee` (the table above)
 
 ## 2026-12-05: T16 — the API listing shows `unmanaged`, `notnull` and `class?` on a type parameter
 
-**What changed** (started at `8aa46fd`; code in `5e5e274`, `4e01769`, `3e72aab`; test project only)
+**What changed** (started at `8aa46fd`; code in `5e5e274`, `4e01769`, `3e72aab`, `2017e92`; test project only)
 - `tests/Economicon.Core.Tests/PublicApiListing.cs` (46 lines added, 5 changed): a type parameter's entry is now
   `Name (flags) : constraints attributes`.
   - `GenericParameter` appends `Attributes(parameter.CustomAttributes)`. The compiler writes `unmanaged` as
@@ -2211,11 +2211,11 @@ After those changes the whole sweep was run again at `bc072ee` (the table above)
   parameters, one per constraint (`Unconstrained`, `Struct`, `Unmanaged`, `NotNull`, `Reference`,
   `NullableReference`, `NotNullPriced`); `Warehouse` with three empty generic interfaces (`IBin` `notnull`,
   `IRack` `class`, `IShelf` `class?`).
-- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (47 lines added):
+- `tests/Economicon.Core.Tests/PublicApiListingTests.cs` (48 lines added):
   `MembersOf_AType_ShowsEachConstraintOnATypeParameterNoSignatureUses` (seven cases); three `[TestCase]` lines
   on `Of_AType_StartsWithItsKindNameBaseAndInterfaces` (the `Warehouse` types);
   `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint`.
-- **Existing cases:** none changed. `git diff 8aa46fd --numstat -- tests` is `41 0`, `46 5`, `47 0`, and the
+- **Existing cases:** none changed. `git diff 8aa46fd --numstat -- tests` is `41 0`, `46 5`, `48 0`, and the
   diff of the two test files has no removed line. The three existing generic lines (`IPriced<TUnit (Covariant)>`,
   `ILedger<TKey, TEntry (ReferenceTypeConstraint) : ...>`, `Pick<TChoice (...) : System.ValueType>`) list as
   before: an unconstrained parameter, `class` and `struct` gain nothing. The golden file is unchanged
@@ -2377,6 +2377,17 @@ others fail too. `...NoSignatureUses` is `MembersOf_AType_ShowsEachConstraintOnA
   printed by a throwaway test file that was deleted afterwards. The seven `IConstrained` lines and three
   headers read as the C# declares them; the `ILedger` and `IPriced` headers are as before. Nothing here is
   reachable from `econ`: the listing is test code, and `Economicon.Core` has no generic type or method.
+**Review:** `reviewer` on `8aa46fd..b720965`: PASS, no required findings, its own `check.ps1 -Full`
+`GREEN in 28.9s`. With a probe of its own it tried shapes the fixtures do not have (`struct`, `unmanaged` and
+type constraints inside a type whose context is 1 and 2: each carries a written 0, so reading outwards never
+takes them for `notnull`; stacked contexts; a parameter whose value is two types out; a generic struct, class
+and delegate) and found no `NullableContextAttribute` on an assembly or module, so the walk is complete. It
+ran two mutations that are not in the table (the parameter's own attribute read under the other name; a
+written 0 treated as absent), both killed, and put `PublicApiListing.cs` back to `8aa46fd` under the new
+tests: `Failed: 6`, the six gap cases and none of the three controls. It judged the run-time type a fair
+test, not a way round the rule. One optional finding, taken:
+1. The new test wrote three `System.Reflection` names in full. *Agreed*: the file imports the namespace now
+   (`2017e92`); fast gate `GREEN in 4.2s`, and `check.ps1 -Full` at `2017e92`: `tests (all) 27.1s`, `GREEN in 29.8s`.
 
 **Follow-ups**
 - **Three more annotations the listing cannot see** (found by the probe; new task T17). Through reflection

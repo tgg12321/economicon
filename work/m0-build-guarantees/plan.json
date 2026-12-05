@@ -213,7 +213,7 @@
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only where the listing of that fixture's own type parameter changed, and the commit message says so; each new part of `PublicApiListing` is mutated as in T15 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
       "depends": ["T15"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T15 by a probe (progress.md, T15, *Follow-ups*): `where T : unmanaged` lists exactly like `where T : struct`, and `notnull` and `class?` show only where a member signature uses the parameter. A change to such a constraint in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` is generic today, so the golden file should not move; if the fix does change it, park a question. `ListedAnotherWay` filters `NullableAttribute`, which is where `notnull` and `class?` live on a type parameter, so the fix is more than calling `Attributes(...)`. T15's sweep script and mutation list are in `tmp/t15/` on the owner's PC (git-ignored); if they are gone, mutate the new parts by hand as T14 did."
     },
