@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Engine.Core/Engine.Core.csproj" />
+    <Project Path="src/Engine.WorldSim/Engine.WorldSim.csproj" />
+    <Project Path="src/Engine.Cli/Engine.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Engine.Core.Tests/Engine.Core.Tests.csproj" />
+    <Project Path="tests/Engine.WorldSim.Tests/Engine.WorldSim.Tests.csproj" />
+  </Folder>
+</Solution>
