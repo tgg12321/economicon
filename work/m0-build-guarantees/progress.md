@@ -2676,3 +2676,65 @@ that fails and, in brackets, how many others fail too. `...OnAConstraintType` is
    pointer arrays, interfaces that come through another interface), the context for constraints and none
    for base types and interfaces, the hand-read attribute value, and that the `TypeName` refactor changed no
    output.
+
+**Review, round 2:** a fresh `reviewer` on `0986a28..2fd57c8`: CHANGES REQUIRED, one finding, its own
+`check.ps1 -Full` `GREEN in 28.9s`. It compiled about fifty shapes of its own against the real listing
+(`%TEMP%\econ-t17-review`) and found the byte rule right on all of them after round 1's fix.
+1. *Required, agreed and fixed (`c010652`).* `where T : struct` is in metadata as a `System.ValueType`
+   constraint row that the compiler never annotates. The listing took a missing attribute for "equal to the
+   context", so in a method whose context is 2 it wrote
+   `Struct<T (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType?>`; the same
+   for `unmanaged` and `struct, Enum`. My own read-back of `StructParameterArgument` had printed that row
+   with no attribute, and I did not ask what the context would make of it.
+   - Red first: `StructAmongNullables` added to `IAnnotatedConstraints` with its case, `Failed: 1, Passed: 74,
+     Total: 75`. Green with the context withheld from a `System.ValueType` constraint; no source can name
+     that type as a constraint (the compiler refuses it), so the row is always the `struct` one.
+2. *Found by my own probe after that, fixed (`8e43a07`).* Asking the same question of every other row the
+   compiler makes up, I added shapes to the reviewer's probe: records, overrides, delegates, `unmanaged`,
+   `Enum?`, `Delegate?`, and types nested in a generic type. All listed as declared except the last. A nested
+   type has a copy of the enclosing type's parameter, and the compiler leaves a copy's nullability (its own
+   and its constraint rows') out where it equals the context of the type that **declares** the parameter,
+   whatever the nested type's context is. Measured: `OuterNullable<T> where T : IDisposable?` (context 2) with
+   an empty nested class (context 0): no attribute on the copy's row, so the nested header read
+   `Inner<T : System.IDisposable>`. The same quirk was already wrong for T16's words:
+   `OuterBare<T>.Inner` (context 1 inside 2) listed `Inner<T : notnull>`, `OuterClass<T>.Inner` listed
+   `class?`, and `OuterNotNull<T>.Inner` and `OuterClassQ<T>.Inner` lost theirs. No fixture had a type inside
+   a generic type, and neither T16's two reviews nor this task's first two met one.
+   - Red first: `IDepot<TItem>` (`class?, IDisposable?`, context 2) with `IBay` (context 1) and `IBay.IBin`
+     (context 2), and `IYard<TItem>` (`class, IDisposable`, context 1) with `ILot` (context 2); four header
+     cases, `Failed: 2, Passed: 77, Total: 79`: `IBay` lost `class?` and the `?`, `ILot` gained both. Green
+     with `AsDeclared`: a type's parameter that is a copy lists as the parameter of the type that declares
+     it. Contexts and the missing attributes read back from the built test assembly as designed.
+   - `MembersOf_ATypeInsideAGenericType_ListsAMethodsOwnTypeParameter` (`IBay.Stow<TCrate>`) was added after
+     the code, for mutation A3; it was seen failing there.
+   - The probe's twenty-five nested headers (`OuterNullable`, `OuterPlain`, `OuterStruct`, `OuterArg`,
+     `OuterNotNull` two levels deep, `OuterClassQ`, `OuterClass`, `OuterBare`, each with nested types of
+     other contexts) all read as declared after the fix.
+- **Mutations after both fixes**, at `8e43a07`, every T17 list run again (`mutations.txt`, `rewritten.txt`,
+  `review.txt`, `round2.txt`, `round3.txt`, `gen2.txt`): the table's rows give the same result, with C1, C2,
+  C3, Gen-8c and T15's Gen-2 and Gen-3 rewritten on the new text (all killed), and seven new ones, all killed:
+
+  | Id | Part | Mutation | Test that fails |
+  |---|---|---|---|
+  | S1 | GenericParameter: no context for the `System.ValueType` of a struct constraint | the context taken | `...OnAConstraintType(struct in a method of nullables)` |
+  | S2 | GenericParameter: the context for every other constraint | taken for `System.ValueType` only | `...OnAConstraintType(nullable in a method of nullables)` (+1) |
+  | A1 | AsDeclared: a nested type's copy read from the declaring type's parameter | read as it is | `Of_AType...(IDepot+IBay)` (+1) |
+  | A2 | AsDeclared: up to the type that declares the parameter | one type up only | `Of_AType...(IDepot+IBay+IBin)` |
+  | A3 | AsDeclared: a method's type parameter is its own | taken for a copy | `MembersOf_ATypeInsideAGenericType_ListsAMethodsOwnTypeParameter` |
+  | A4 | AsDeclared: a nested type's own type parameter is its own | taken for a copy | `Of_AType...(IDepot)` (+ every header of a type nested in `ApiFixtures`) |
+  | A5 | GenericParameters: each parameter as declared | the copies listed | `Of_AType...(IDepot+IBay)` (+1) |
+
+  With round 1's V8 the total is **57 mutations, 55 killed, 2 survived** (R2 and Hdr-3b, A13). T16's list
+  again: 31, 24 killed, F2 survived, the same 6 no longer match. T15's `Hdr` and `Gen` rows again: 21, 14
+  killed, 7 no longer match (Hdr-2, Hdr-3, Hdr-5, Hdr-6, Gen-4 as before; Gen-2 and Gen-3 are the `b` rows).
+- After the fixes: `git diff 0986a28 --numstat -- tests` is `108 0`, `137 16`, `86 0`, still no removed line
+  in the two test files and no golden file in the diff; `dotnet test tests/Economicon.Core.Tests`:
+  `Passed: 80, Total: 80`; fast gate `GREEN in 3.9s`; `check.ps1 -Full` at `8e43a07`: `[ok] tests (all) 27.7s`,
+  `GREEN in 30.3s`.
+- **What both rounds have in common**, for whoever touches this next: a mutation sweep proves that every
+  line is tested, not that the rule is the compiler's. Each of the three defects was a shape nobody had
+  compiled (a value-type type parameter as an argument; a row the compiler makes up; a copy of a type
+  parameter). The check that found them is compiling the shape and reading the listing against the
+  declaration.
+- The reviewer's note, taken into T19: a function pointer cannot be a type argument, so the byte path never
+  meets one; the open question is the member path only.
