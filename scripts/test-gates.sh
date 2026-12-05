@@ -68,6 +68,7 @@ hook ASK   work/demo/goal.md
 hook ASK   scripts/check.ps1
 hook ALLOW src/Economicon.Core/EngineInfo.cs
 hook ASK   tests/x.verified.json
+hook ASK   src/Economicon.Core/PublicAPI.Unshipped.txt
 printf '(^|/)onecolumn/\n' >> quality/protected-paths.txt
 hook ALLOW src/Economicon.Core/EngineInfo.cs
 hook ASK   onecolumn/file.txt
@@ -101,6 +102,9 @@ reset
 echo "# x" >> .claude/hooks/guard.py
 gate RED "hook listed in goal.md is never grantable" ".claude/hooks/guard.py : owner-controlled"
 reset
+echo "#nullable enable" > src/Economicon.Core/PublicAPI.Unshipped.txt
+gate RED "a declared public API file needs a grant" "src/Economicon.Core/PublicAPI.Unshipped.txt : owner-controlled"
+reset
 sed -i 's|        run: ./scripts/check.ps1 -Full||' .github/workflows/ci.yml
 gate RED "granted CI workflow loses a line" "removes a line from a CI workflow"
 reset
@@ -113,6 +117,15 @@ reset
 sed -i 's/approved/draft/' work/demo/goal.md
 gate RED "goal.md edited after its first commit" "work/demo/goal.md : owner-controlled"
 reset
+cp work/demo/goal.md "$T/../goal-demo.md"
+git rm -q work/demo/goal.md && git commit -q -m "chore: tidy"
+mkdir -p work/demo
+sed 's|^- `quality/Packages.props`: add a package|- `quality/Packages.props`: add a package\n- `global.json`: slipped in|' "$T/../goal-demo.md" > work/demo/goal.md
+git add -A && git commit -q -m "docs: goal demo again"
+echo "" >> global.json
+gate RED "goal.md deleted and written again with a wider grant" "work/demo/goal.md : owner-controlled"
+reset
+git reset -q --hard HEAD~2
 
 echo "== pull request builds"
 sed -i 's|    <PackageVersion Include="CsCheck"|    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />\n    <PackageVersion Include="CsCheck"|' quality/Packages.props
@@ -120,7 +133,44 @@ git add -A && git commit -q -m "test: granted change"
 git checkout -q --detach
 printf '{"pull_request":{"head":{"repo":{"full_name":"owner/repo"}}}}' > "$T/../event-same.json"
 printf '{"pull_request":{"head":{"repo":{"full_name":"stranger/repo"}}}}' > "$T/../event-fork.json"
-gate RED "detached HEAD with no pull request information" "quality/Packages.props : owner-controlled"
+gate GREEN "a review worktree detached at a goal's commit gets that goal's grants"
+hook ALLOW quality/Packages.props
+hook ASK   quality/Economicon.props
+GITHUB_ACTIONS=true gate RED "a detached checkout on a CI runner infers no goal" "quality/Packages.props : owner-controlled"
+GITHUB_ACTIONS=true hook ASK quality/Packages.props
+GITHUB_HEAD_REF=goal/demo hook ASK quality/Packages.props
+tip=$(git rev-parse HEAD)
+git update-ref refs/remotes/origin/goal/demo "$tip"
+gate GREEN "a goal that is local and on origin counts once"
+hook ALLOW quality/Packages.props
+git branch -q -m goal/demo keep/demo
+gate GREEN "a goal known only from origin"
+hook ALLOW quality/Packages.props
+git branch -q -m keep/demo goal/demo
+git update-ref -d refs/remotes/origin/goal/demo
+git checkout -q --detach HEAD~1
+echo "" >> .github/workflows/ci.yml
+gate GREEN "a commit behind the goal's tip is still that goal's work"
+hook ALLOW .github/workflows/ci.yml
+reset
+git checkout -q --detach origin/main
+mkdir -p work/demo && cp "$T/../goal-demo.md" work/demo/goal.md
+echo "" >> .github/workflows/ci.yml
+gate RED "a detached checkout of a main commit infers no goal" ".github/workflows/ci.yml : owner-controlled"
+hook ASK   .github/workflows/ci.yml
+reset
+rm -f work/demo/goal.md
+git checkout -q --detach "$tip"
+git branch -q goal/twin HEAD
+gate RED "a commit two goal branches contain gets no grants" "quality/Packages.props : owner-controlled"
+mkdir -p work/twin && cp work/demo/goal.md work/twin/goal.md
+hook ASK   quality/Packages.props
+rm -f work/twin/goal.md
+git branch -q -D goal/twin
+git commit -q --allow-empty -m "test: made while detached"
+gate RED "a commit made while detached is on no goal branch" "quality/Packages.props : owner-controlled"
+hook ASK   quality/Packages.props
+git checkout -q --detach goal/demo
 GITHUB_HEAD_REF=goal/demo GITHUB_REPOSITORY=owner/repo GITHUB_EVENT_PATH="$T/../event-same.json" gate GREEN "pull request from this repo gets its goal's grants"
 GITHUB_HEAD_REF=goal/demo GITHUB_REPOSITORY=owner/repo GITHUB_EVENT_PATH="$T/../event-fork.json" gate RED "pull request from a fork gets no grants" "quality/Packages.props : owner-controlled"
 GITHUB_HEAD_REF=main GITHUB_REPOSITORY=owner/repo GITHUB_EVENT_PATH="$T/../event-same.json" gate RED "a pull request branch named main is not treated as main" "quality/Packages.props : owner-controlled"

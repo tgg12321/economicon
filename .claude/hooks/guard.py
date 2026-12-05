@@ -44,6 +44,28 @@ def load_protected_rules():
     return rules
 
 
+def goal_branch(root):
+    """The branch whose goal this checkout works on (empty if in doubt). check.ps1 decides it the same way.
+
+    A review worktree is detached at a commit of the goal it reviews: when exactly one goal branch, local or on
+    origin, contains that commit, it is that goal's work. A commit that is already part of main is nobody's
+    goal work. Never on a CI runner or for a pull request.
+    """
+    def run(*arguments):
+        return subprocess.run(["git", "-C", str(root), *arguments],
+                              capture_output=True, text=True, timeout=5, check=False)
+
+    branch = run("branch", "--show-current").stdout.strip()
+    if branch or os.environ.get("GITHUB_ACTIONS") or os.environ.get("GITHUB_HEAD_REF"):
+        return branch
+    if any(run("merge-base", "--is-ancestor", "HEAD", main).returncode == 0 for main in ("origin/main", "main")):
+        return ""
+    containing = run("for-each-ref", "--contains", "HEAD", "--format=%(refname)",
+                     "refs/heads/goal", "refs/remotes/origin/goal").stdout.split("\n")
+    names = {re.sub(r"^refs/(heads|remotes/origin)/", "", name) for name in containing if name}
+    return names.pop() if len(names) == 1 else ""
+
+
 def load_grants(root):
     """Owner files the approved goal.md of this worktree's goal branch lets that goal change (none if in doubt).
 
@@ -51,8 +73,7 @@ def load_grants(root):
     section; grants are the top-level "- `path`" bullets directly under the grant heading, up to the next
     heading of any level, ignoring fenced code.
     """
-    branch = subprocess.run(["git", "-C", str(root), "branch", "--show-current"],
-                            capture_output=True, text=True, timeout=5, check=False).stdout.strip()
+    branch = goal_branch(root)
     goal = re.fullmatch(r"goal/([a-z0-9][a-z0-9-]*)", branch)
     statement = root / "work" / goal.group(1) / "goal.md" if goal else None
     if not statement or not statement.is_file():

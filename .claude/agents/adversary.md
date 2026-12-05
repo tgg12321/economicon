@@ -77,3 +77,9 @@ RISKS (at most three; things you could not prove but the owner should know)
 
 FIX FIRST if any finding is a goal gap, a bug, or important untested behavior. Probe tests that exposed real
 bugs should be copied into the finding so the implementers can add them to the suite.
+
+Keep the goal the size it was approved at (the workflow doc). A finding earns FIX FIRST only when a *Done
+when* item is not met or what the goal built is wrong for an input the goal's own use reaches. Something true
+that nothing in the repo reaches goes under RISKS as a follow-up. If a mechanism keeps needing more cases, the
+finding is its missing boundary (a clear failure on what it does not handle) or the established package the
+decision record passed over, not the next case.

@@ -3,6 +3,7 @@
 - **Status:** approved
 - **Size:** epic
 - **Created:** 2026-12-05 with the owner
+- **Amended:** 2026-12-05 by the owner: the public API check is Microsoft's public-API analyzer with declared API files, not a golden file written with Verify
 - **Repo:** economicon
 
 ## Why
@@ -20,8 +21,8 @@ child is also the first real run of the autopilot, so it doubles as the workflow
 - [ ] Every assembly built with `<EconomiconSimTier>` carries `[SimAssembly]` with its tier: a test reads
       `L` from `Economicon.Core` and finds no stamp on an assembly without the property, and
       `econ info --json` lists each engine assembly with its tier.
-- [ ] With a public type or member added to, removed from or changed in `Economicon.Core` and the golden
-      file untouched, `check.ps1` exits 1 and names the difference; with the change reverted it exits 0.
+- [ ] With a public type or member added to, removed from or changed in `Economicon.Core` and the declared
+      API files untouched, `check.ps1` exits 1 and names the difference; with the change reverted it exits 0.
 - [ ] CI has a job that publishes `econ` with NativeAOT (trim and AOT warnings are errors), runs the
       diagnostics verb, and fails unless its `log.jsonl` and metric values are byte-identical to the JIT
       build's.
@@ -44,7 +45,7 @@ child is also the first real run of the autopilot, so it doubles as the workflow
 - The `[SimAssembly]` stamp, generated from `<EconomiconSimTier>`, readable at run time and shown by
   `econ info --json`.
 - Tests that prove both banned-symbol lists fail the build where they apply.
-- The public API golden test for `Economicon.Core`.
+- The declared public API of `Economicon.Core`, checked by the build.
 - The NativeAOT publish job in CI.
 - Logging through the `Microsoft.Extensions.Logging` API into our own JSONL sink with `world`, `tick` and
   `system` context.
@@ -76,8 +77,8 @@ child is also the first real run of the autopilot, so it doubles as the workflow
 - **JIT and NativeAOT are compared on diagnostics output**, not state hashes, because there is no
   simulation state until M1 (narrows design §12 for M0 only).
 - **The tier comes from `<EconomiconSimTier>`** and the build stamps it (design §5).
-- **The API golden test** writes every public type and member to a `.verified` file with Verify (design
-  §12).
+- **The public API check is `Microsoft.CodeAnalysis.PublicApiAnalyzers`** with `PublicAPI.Shipped.txt` and
+  `PublicAPI.Unshipped.txt` next to the project (design §12 as amended by the owner on 2026-12-05).
 - **Logging uses the `Microsoft.Extensions.Logging` API with source-generated log methods and our own
   sinks; metrics use `System.Diagnostics.Metrics`; traces are Chrome-trace JSON** (design §9, §11).
 - **`Economicon.Core` stays tier L with no exception to `BannedSymbols.Sim.txt`.** It never reads a wall
@@ -108,7 +109,7 @@ mod reaches is the same public API the engine's own code uses:
 - **Logging:** a mod logs under its own category through the standard logging API, and its lines carry
   the same context fields.
 - **Profiling:** a mod opens zones by name, and they appear in the trace.
-- The public API golden file is the surface mods compile against, so every change to it is a visible diff.
+- The declared public API files are the surface mods compile against, so every change to it is a visible diff.
 - No hooks, callbacks or options are added for modders.
 Proof: the Done-when item where a test assembly that references only the public API (no access to
 internals) adds its own metric, log category and zone. It stands in for a test pack until packs exist.
@@ -147,12 +148,12 @@ any departure from the design beyond the two listed above.
 ## Breakdown
 Before the first child: the workflow change listed under *Out* is merged to `main`.
 1. `m0-build-guarantees` (feature): the `[SimAssembly]` stamp and tiers in `econ info --json`; build tests
-   for both banned-symbol lists; the public API golden test for `Economicon.Core`; a NativeAOT CI job that
+   for both banned-symbol lists; the declared public API of `Economicon.Core`; a NativeAOT CI job that
    publishes `econ` and runs `econ info --json`; `tradegame-game`'s gate still green. Granted owner files:
-   `quality/Economicon.props`, `.github/workflows/ci.yml`, the new API golden file. Depends on the
+   `quality/Economicon.props`, `.github/workflows/ci.yml`, the declared API files. Depends on the
    workflow change.
 2. `m0-diagnostics` (feature): logging, metrics and profiler zones; the `econ` verb and its run folder;
    allocation tests and the `diag-load` benchmark; the public-API-only mod test; the three decision
    records; the NativeAOT job extended to compare diagnostics output with the JIT build. Granted owner
    files: `quality/Packages.props` (a logging package, if the research picks one that is not already
-   listed), `.github/workflows/ci.yml`, the API golden file. Depends on `m0-build-guarantees`.
+   listed), `.github/workflows/ci.yml`, the declared API files. Depends on `m0-build-guarantees`.

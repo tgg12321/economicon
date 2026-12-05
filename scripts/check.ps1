@@ -41,6 +41,23 @@ function Get-PullRequestBranch {
     if ($head.repo.full_name -and $head.repo.full_name -eq $env:GITHUB_REPOSITORY) { $env:GITHUB_HEAD_REF } else { '' }
 }
 if (-not $branch) { $branch = Get-PullRequestBranch }
+# A review worktree (the adversary's) is detached at a commit of the goal it reviews. When exactly one goal
+# branch, local or on origin, contains that commit, the checkout is that goal's work and gets its grants. A
+# commit made while detached is on no branch, so it gets none, and a commit that is already part of main is
+# nobody's goal work. Never on a CI runner or for a pull request: those name their branch above.
+function Get-ReviewedGoalBranch {
+    if ($env:GITHUB_ACTIONS -or $env:GITHUB_HEAD_REF) { return '' }
+    foreach ($main in 'origin/main', 'main') {
+        git -C $repo merge-base --is-ancestor HEAD $main 2>$null
+        if ($LASTEXITCODE -eq 0) { return '' }
+    }
+    # Names are compared byte for byte, as guard.py does: a culture-aware sort would merge look-alike names.
+    $names = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    git -C $repo for-each-ref --contains HEAD --format='%(refname)' refs/heads/goal refs/remotes/origin/goal 2>$null |
+        ForEach-Object { [void]$names.Add(($_ -replace '^refs/(heads|remotes/origin)/', '')) }
+    if ($names.Count -eq 1) { @($names)[0] } else { '' }
+}
+if (-not $branch) { $branch = Get-ReviewedGoalBranch }
 
 function Write-Step([string]$Name, [bool]$Ok, [System.Diagnostics.Stopwatch]$Timer) {
     $mark = if ($Ok) { 'ok  ' } else { 'FAIL' }
@@ -223,11 +240,14 @@ function Get-GoalGrants {
 }
 
 function Test-OwnGoalStatement([string]$File, [string]$Base) {
-    # The autopilot commits the owner's goal.md onto goal/<name> once; it must never change after that.
+    # The autopilot commits the owner's goal.md onto goal/<name> once; it must never change after that. So at
+    # most one commit of the goal touches it, and that commit adds it: an edit, or a delete followed by a new
+    # file, is a change.
     if ($branch -notmatch '^goal/(.+)$' -or $File -ne "work/$($Matches[1])/goal.md") { return $false }
-    $modified = Invoke-Git @('log', '--format=%H', '--diff-filter=M', "$Base..HEAD", '--', $File)
+    $touching = @(Invoke-Git @('log', '--format=%H', "$Base..HEAD", '--', $File))
+    $adding = @(Invoke-Git @('log', '--format=%H', '--diff-filter=A', "$Base..HEAD", '--', $File))
     $uncommitted = Invoke-Git @('diff', '--name-only', 'HEAD', '--', $File)
-    -not $modified -and -not $uncommitted
+    $touching.Count -le 1 -and $touching.Count -eq $adding.Count -and -not $uncommitted
 }
 
 function Test-GuardScan {

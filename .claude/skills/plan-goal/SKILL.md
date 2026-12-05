@@ -50,5 +50,6 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 8. Commit: `docs: plan <goal>`.
 
 After planning, `plan.json` is a contract: implementing agents may only set `passes` and `blocked_by`, and may
-append new tasks at the end when work is discovered. They never edit or delete existing tasks' acceptance
+append new tasks at the end when discovered work earns one (workflow doc, *Keep the goal the size it was
+approved at*). They never edit or delete existing tasks' acceptance
 criteria; if a criterion is wrong, that is a question for the owner.

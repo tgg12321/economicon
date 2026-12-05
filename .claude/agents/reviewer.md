@@ -49,6 +49,13 @@ Then check, in this order of importance:
 Do not report formatting or style the analyzers already enforce. Do not invent problems: "no findings" is a
 valid result, and a review padded with weak findings makes the code worse.
 
+Keep the goal the size it was approved at (the workflow doc). A gap in a case that no *Done when* item and no
+use in the repo reaches is a follow-up: report it marked `(follow-up)`, it does not change a PASS verdict and
+it is not fixed in this task. For a mechanism whose inputs cannot all be listed, ask for a clear failure on
+what it does not handle, not for more cases. Flag (as `decision`) a mechanism built here where the decision
+record shows an established package was the usual choice and it was passed over only because a package needs
+the owner.
+
 Reply in this format and nothing else:
 
 ```
@@ -63,4 +70,5 @@ ACCEPTANCE
 ```
 
 CHANGES REQUIRED means at least one finding must be fixed before commit. Readability-only nits that you would
-not block on go under FINDINGS marked `(nit)` and do not change a PASS verdict.
+not block on go under FINDINGS marked `(nit)`, and follow-ups marked `(follow-up)`; neither changes a PASS
+verdict.

@@ -1,8 +1,9 @@
-# The build proves its own guarantees: tier stamp, banned-call tests, API golden file, NativeAOT job
+# The build proves its own guarantees: tier stamp, banned-call tests, declared public API, NativeAOT job
 
 - **Status:** approved
 - **Size:** feature
 - **Created:** 2026-12-05 by Claude from the approved epic, under the owner's delegation of that day (he stepped away and asked for the work to continue without him)
+- **Amended:** 2026-12-05 by the owner: the public API check is Microsoft's public-API analyzer with declared API files, not a golden file written with Verify
 - **Parent:** m0-foundations
 - **Repo:** economicon
 
@@ -22,8 +23,9 @@ run of the autopilot.
       from `Economicon.Core` and finds no stamp on an assembly built without the property.
 - [ ] `econ info --json` exits 0 and prints one JSON object with the engine name, the contract version and each
       engine assembly with its tier (`Economicon.Core`: `L`; `econ`: none). An unknown verb still exits 2.
-- [ ] With a public type or member added to, removed from or changed in `Economicon.Core` and the golden file
-      untouched, `check.ps1` exits 1 and names the difference; with the change reverted it exits 0.
+- [ ] With a public type or member added to, removed from or changed in `Economicon.Core` and the declared
+      API files (`PublicAPI.*.txt`) untouched, `check.ps1` exits 1 and names the symbol; with the change
+      reverted it exits 0.
 - [ ] CI has a job that publishes `econ` with NativeAOT (trim and AOT warnings are errors), runs
       `info --json` on the published binary, and fails unless the output is byte-identical to the JIT build's
       on the same runner.
@@ -36,7 +38,7 @@ run of the autopilot.
 
 ## Scope
 **In:** the `[SimAssembly]` attribute and its stamp; `econ info --json`; the banned-symbol build tests; the
-public API golden test for `Economicon.Core`; the NativeAOT publish job; keeping `tradegame-game` building.
+declared public API of `Economicon.Core`, checked by the build; the NativeAOT publish job; keeping `tradegame-game` building.
 
 **Out:**
 - Logging, metrics, profiling and the diagnostics verb (`m0-diagnostics`).
@@ -44,14 +46,17 @@ public API golden test for `Economicon.Core`; the NativeAOT publish job; keeping
 - Comparing state hashes between JIT and NativeAOT or across platforms (M1).
 - Any other `econ` verb, including `help --json` (M2).
 - Changing what the banned-symbol lists contain.
-- A public API golden file for `econ` or any assembly other than `Economicon.Core`.
+- Declared public API files for `econ` or any assembly other than `Economicon.Core`.
 - Any commit in `tradegame-game`.
 
 ## Decisions already made
 - **The tier comes from `<EconomiconSimTier>` and the build stamps it** as an assembly attribute the engine
   can read at run time (design §5). The attribute is a public type in `Economicon.Core`.
-- **The API golden test** writes every public type and member to a `.verified` file with Verify (design §12;
-  `Verify.NUnit` is already in `quality/Packages.props`).
+- **The public API check is `Microsoft.CodeAnalysis.PublicApiAnalyzers`** (owner, 2026-12-05; design §12 is
+  amended; the package is in `quality/Packages.props`). `Economicon.Core` declares its public API in
+  `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`, and an undeclared, removed or changed public member
+  is a build error. The hand-written lister, its tests, the `.verified.txt` file and the `Verify.NUnit`
+  reference are removed; the owner approved deleting those tests. No rule of the analyzer is suppressed.
 - **No `Economicon.Analyzers` project**: the banned-API rules stay in the `BannedApiAnalyzers` package and the
   two `quality/` lists (owner, in the epic).
 - **JIT and NativeAOT are compared on `info --json` output**, so that output carries nothing that differs
@@ -62,7 +67,7 @@ public API golden test for `Economicon.Core`; the NativeAOT publish job; keeping
 - **JSON is written without reflection** (source-generated `System.Text.Json` or a hand-written writer;
   principle 8). Exit codes follow design §9: 0 ok, 2 usage error.
 - **Implementation choices are researched** (workflow doc, *Decide with evidence*): at least how the stamp is
-  generated, how a test runs and inspects a build, and how the public API is listed each get a decision record.
+  generated, how a test runs and inspects a build, and how the public API analyzer is wired each get a decision record.
 
 ## Approach
 Prove each guarantee from the outside, the way CI or a mod author would meet it: real builds of small projects
@@ -88,9 +93,10 @@ listed; which runner the NativeAOT job uses; whether `econ` gets its own test pr
 line in a granted file; a new package; anything that weakens a check; a departure from the design doc.
 
 ## Owner files this goal may change
-- `quality/Economicon.props`: generate the `[SimAssembly]` stamp from `<EconomiconSimTier>`
+- `quality/Economicon.props`: generate the `[SimAssembly]` stamp from `<EconomiconSimTier>`; wire the public API analyzer, if the decision record puts it there
 - `.github/workflows/ci.yml`: add the NativeAOT publish job
-- `tests/**/*.verified.txt`: the new public API golden file
+- `tests/**/*.verified.txt`: the public API golden file (now removed)
+- `src/**/PublicAPI.*.txt`: declare the public API of `Economicon.Core`
 
 ## Risks and unknowns
 - First real autopilot run: if the workflow itself misbehaves, say so in progress.md instead of working
@@ -100,6 +106,8 @@ line in a granted file; a new package; anything that weakens a check; a departur
 - A granted file is still held to the build guards: an added line in `quality/Economicon.props` that mentions
   an analysis setting, an `<Import>` or `EconomiconQualityDir` turns the gate red. Generate the stamp without
   them, or park the question.
+- The analyzer package carries more rules than the two that report an undeclared or removed API. If one fires
+  on existing code and cannot be met by changing the code, park it; do not suppress it.
 - Building a project inside a test can be slow or leave processes behind: bound every build with a timeout.
 - `tradegame-game` shares the engine's build settings: check it before the stamp is finished, not after.
 
