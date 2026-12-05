@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
@@ -134,6 +135,20 @@ public class PublicApiListingTests
             "public event System.EventHandler? Emptied",
         ];
         Assert.That(members, Is.EqualTo(visibleToOtherAssemblies));
+    }
+
+    // The golden file must not depend on the culture of the machine that runs the gate. The repo's builds run
+    // culture-invariant, so the test makes a culture of its own; NUnit puts the thread's culture back afterwards.
+    [Test]
+    public void MembersOf_ATypeUnderACultureWithACommaForDecimals_WritesAConstantWithAPoint()
+    {
+        var commaForDecimals = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        commaForDecimals.NumberFormat.NumberDecimalSeparator = ",";
+        CultureInfo.CurrentCulture = commaForDecimals;
+
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Signatures));
+
+        Assert.That(members, Has.Member("public const System.Double Rate = 1.5"));
     }
 
     [Test]

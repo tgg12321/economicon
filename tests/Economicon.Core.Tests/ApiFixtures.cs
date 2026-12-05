@@ -65,6 +65,8 @@ public static class ApiFixtures
 
         public const string? Region = null;
 
+        public const double Rate = 1.5;
+
         public static readonly TimeSpan Step = TimeSpan.FromSeconds(1);
 
         [Obsolete("Use Step")]
