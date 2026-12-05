@@ -11,7 +11,10 @@
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
     <!-- Pre-approved for use when first needed (see .claude/rules/tests.md). -->
     <PackageVersion Include="CsCheck" Version="5.0.2" />
-    <PackageVersion Include="Verify.NUnit" Version="33.8.0" />
+    <!-- 32.0.1 is the last release before Verify's maintenance fee. 33.x fails every build with SC021 until the
+         repo declares a sponsorship or a revenue exemption, which only the owner can state
+         (work/m0-build-guarantees/questions.md, Q1). -->
+    <PackageVersion Include="Verify.NUnit" Version="32.0.1" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
 </Project>
