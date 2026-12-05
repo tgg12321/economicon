@@ -1,0 +1,10 @@
+#nullable enable
+const Economicon.Core.EngineInfo.ContractVersion = 0 -> int
+const Economicon.Core.EngineInfo.Name = "Economicon" -> string!
+Economicon.Core.EngineInfo
+Economicon.Core.SimAssemblyAttribute
+Economicon.Core.SimAssemblyAttribute.SimAssemblyAttribute(Economicon.Core.SimTier tier) -> void
+Economicon.Core.SimAssemblyAttribute.Tier.get -> Economicon.Core.SimTier
+Economicon.Core.SimTier
+Economicon.Core.SimTier.A = 1 -> Economicon.Core.SimTier
+Economicon.Core.SimTier.L = 0 -> Economicon.Core.SimTier
