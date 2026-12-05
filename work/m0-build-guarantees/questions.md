@@ -199,3 +199,18 @@ tiered assembly); the first to meet it will be a game or C# mod author (M6).
 3. *Leave it as it is.* The build already fails; the comment above the item says a sim assembly must reference
    `Economicon.Core`.
 **Answer:** _(owner)_
+
+## A11 (T11, 2026-12-05): assumed
+**Question:** Where does the test that starts the built `econ` live, and does it start `econ.dll` through
+`dotnet` or the launcher (`econ.exe`, `econ`) the build puts beside it?
+**Options:** For the place: (a) `tests/Economicon.Quality.Tests`, beside the process harness, which now
+references `Economicon.Cli` so the build copies `econ` into the test output folder; (b)
+`tests/Economicon.Cli.Tests`, where the layout rule would put a CLI test, but the harness (timeout, process
+group on Unix) would have to be compiled into a second project, moved to a third, or written twice. For the
+start: (c) `dotnet econ.dll`, which needs only the `dotnet` the suite already runs and is how CI's NativeAOT
+job starts the JIT build; (d) the launcher, which the .NET docs recommend for users and which finds the
+runtime through a global install or `DOTNET_ROOT`, not through the path.
+**Chosen:** (a) and (c). Both starts print the same and take the same time on this PC (66 to 85 ms). Full
+record in progress.md (T11).
+**To change it later:** For the place, move `EconProcessTests.cs` and share the harness (three files). For the
+start, one line in `EconProcessTests.RunEconAsync`: the launcher is already in the same folder.

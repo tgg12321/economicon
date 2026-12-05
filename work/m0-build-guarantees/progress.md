@@ -1197,3 +1197,128 @@ Its risks, carried to summary.md as follow-ups: the copy's gate holds fast tests
 could turn `PublicApiGateTests` red for a reason of its own; `settings.DisableDiff()` in `PublicApiTests` is
 guarded by no test; `EngineDescription.OfThisBuild` lists the engine assemblies by hand and nothing fails when
 one is missing.
+
+## 2026-12-05: T11 — the built `econ` is started as a process: stdout, stderr and exit code
+
+**What changed** (start `dc13ba1`; code in `a4e6ebf`, `d1aff5b`)
+- `tests/Economicon.Quality.Tests/EconProcessTests.cs` (new), `[Category("Slow")]`, three tests that start
+  `dotnet econ.dll <args>` through `Command.RunAsync` with a 30 s timeout:
+  - `InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_AndNothingOnStandardError`: the whole result is
+    compared (exit 0, stdout exactly the JSON line and a newline, stderr empty).
+  - `Info_ExitsZero_WithItsTextOnStandardOutput_AndNothingOnStandardError`: exit 0, stdout starts with
+    `Economicon (contract v0)`, stderr empty. Only the start is compared: the second line names the runtime and
+    the core count.
+  - `UnknownVerb_ExitsTwo_WithTheUsageMessageOnStandardError_AndNothingOnStandardOutput`: the whole result
+    (exit 2, stdout empty, stderr exactly `Unknown command 'frobnicate'. Commands: info` and a newline).
+- `tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj`: a `ProjectReference` to `Economicon.Cli`,
+  so the build copies `econ` beside the tests.
+- `CommandResult` is now `(ExitCode, StandardOutput, StandardError)`; `Output` stays as the two joined, in
+  the order it had, so the build tests read what they read before. `Command.RunAsync` already read the two
+  streams apart and joined them; it now returns them apart.
+- **One existing expectation was rewritten, not loosened:** `RepoCopyTests` line 26 expected
+  `new CommandResult(0, "")` and now expects `new CommandResult(0, "", "")`. Before: exit 0 and nothing
+  printed. After: exit 0 and nothing on either stream. Said in the commit message of `a4e6ebf`.
+- No source file, owner file or package changed. `src/Economicon.Cli/Program.cs` is byte for byte what it was
+  (`git diff dc13ba1 -- src` prints nothing).
+
+### Decision: where does the process test live, and how does it find and start `econ`? (T11, 2026-12-05)
+**Options (where it lives):**
+1. *`tests/Economicon.Quality.Tests`, beside the harness.* The project already holds everything that starts a
+   process (builds, the gate), and `Command` carries the timeout and the Unix process group that T4 paid for.
+   Cost: a CLI test outside `Economicon.Cli.Tests`, and the Quality tests now reference the CLI.
+2. *`tests/Economicon.Cli.Tests`*, which the layout rule (one test project per source project) points to. It
+   already has `econ` in its output folder. But the harness is `internal` to the Quality tests: it would be
+   compiled into both projects through a linked file, moved to a third project made for two callers, or
+   written a second time.
+
+**Options (how the binary is found):**
+1. *A `ProjectReference`*: the build copies the referenced program into the test output folder, in the
+   configuration being built. Measured after the fast gate (Debug) and after `-Full` (Release): `econ.dll`,
+   `econ.runtimeconfig.json`, `econ.deps.json` and the launcher (`econ.exe`; `econ` in the Linux container)
+   are in `tests/Economicon.Quality.Tests/bin/<configuration>/net10.0/`. `Economicon.Cli.Tests` gets them the
+   same way.
+2. *Work the path out*: `src/Economicon.Cli/bin/<configuration>/net10.0/` under `Worktree.Root`, with the
+   configuration taken from the test's own folder name. No reference, but the test would then encode the
+   output layout, which the docs say a repo can change ("you can opt in to a simplified output path and folder
+   structure for all build outputs").
+3. *Build it in the test* (`dotnet build`, `dotnet run --project`): always finds it, costs a build (about 2 s
+   with the servers off, T4), and the task rules it out when the built file can be found.
+
+**Options (how it is started):**
+1. *`dotnet econ.dll`.* Needs only the `dotnet` on the path, which every build test already needs, and it is
+   how CI's NativeAOT job starts the JIT build (`.github/workflows/ci.yml`, "Run info --json on both").
+2. *The launcher.* The docs: "There are two ways to run framework-dependent apps: through the
+   platform-specific executable ("apphost") and via `dotnet myapp.dll`", "Whenever possible, it's recommended
+   to use the apphost"; and it finds the runtime differently: "By default, the apphost discovers and uses a
+   globally installed .NET runtime", while `DOTNET_ROOT` "Specifies the location of the .NET runtimes, if
+   they are not installed in the default location" and is "used only when running apps via generated
+   executables (apphosts)". So on a machine whose .NET is only on the path, the launcher can fail where
+   `dotnet econ.dll` runs.
+
+**Sources (opened this session):**
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/ (the page `deploy-with-cli` now leads to)
+- https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables
+- Experiments on this PC (Windows 11, SDK 10.0.404), in `tests/Economicon.Quality.Tests/bin/Debug/net10.0/`:
+  - `econ.exe info --json` and `dotnet econ.dll info --json`: the same line, exit 0. Five runs each:
+    79, 69, 70, 80, 70 ms against 85, 68, 69, 66, 69 ms.
+  - **Not reproduced:** the launcher failing. With `DOTNET_ROOT` set to a folder that does not exist,
+    `econ.exe` still ran (this PC has a global install to fall back on). The case in option 2 rests on the
+    docs, not on a failure seen here.
+
+**Chosen:** the Quality tests, a `ProjectReference`, `dotnet econ.dll`. What this repo owns is all run either
+way: `Main`, the real console streams and the exit code. What is not run is the launcher, which the SDK
+writes. Logged as A11.
+
+**Evidence**
+- **The adversary's mutation, tried and reverted.** The tests pin behaviour that already existed, so the red
+  step was the bug itself. With `Main` changed to `Run(args, Console.Error, Console.Out)`:
+  `Failed!  - Failed:     3, Passed:     0, Skipped:     0, Total:     3`. The JSON test: `Expected:
+  <CommandResult { ExitCode = 0, StandardOutput = {"engine":"Economicon",...} ..., StandardError = , ...
+  But was:  <CommandResult { ExitCode = 0, StandardOutput = , StandardError = {"engine":"Economicon",...}`.
+  The `info` test: `Expected: String starting with "Economicon (contract v0)"  But was:  <string.Empty>`. The
+  unknown-verb test: `But was:  <CommandResult { ExitCode = 2, StandardOutput = Unknown command 'frobnicate'.
+  Commands: info ..., StandardError = , ...`.
+- A second mutation, for the exit code: with `Main` calling `Run` and returning 0, the unknown-verb test
+  failed with `Expected: <CommandResult { ExitCode = 2, ...  But was:  <CommandResult { ExitCode = 0, ...`
+  (1 failed, 2 passed).
+- `Program.cs` was put back with `git checkout`, never committed changed, and the three tests passed:
+  `Passed InfoJson_... [101 ms]`, `Passed Info_... [69 ms]`, `Passed UnknownVerb_... [62 ms]`, `Total tests: 3`.
+- Acceptance 1: the three tests. Acceptance 2: the two points above. The bugs they catch: the console streams
+  swapped or both sent to one, the exit code dropped on the way out of `Main`, and anything the process prints
+  that `Program.Run` does not (a banner, a warning from the host).
+- Acceptance 3, the time added to `check.ps1 -Full`, owner's PC (Windows 11, 32 cores), Release:
+  - The three tests alone (`dotnet test tests/Economicon.Quality.Tests -c Release --no-build --filter
+    "FullyQualifiedName~EconProcessTests"`), three runs: 76 + 48 + 47 ms, 74 + 48 + 48 ms, 82 + 50 + 47 ms.
+  - The gate's own test command (`dotnet test Economicon.slnx -c Release --no-build`), two rounds, with
+    `--filter "FullyQualifiedName!~EconProcessTests"` and without: 52.0 s against 51.5 s, 51.8 s against 52.0 s.
+  - `check.ps1 -Full` before the task: `tests (all) 49.1s`, `GREEN in 51.7s`. After: `tests (all) 50.6s`,
+    `GREEN in 53.2s`.
+  - **The tests add about 0.2 s of test time, and nothing that can be told from one run to the next** (the
+    same code gave 51.7 s and 54.5 s). The fixture runs beside the build fixtures, which set the total.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 3.9s`, `4.1s`, `3.8s` (budget 6 s). With
+  `--filter TestCategory!=Slow` the project still runs no test.
+- Linux, in a container (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, SDK 10.0.404, perl 5.38.2), from a copy of
+  the worktree: 3 passed in each of three runs (63 to 75 ms, 30 to 33 ms, 29 to 30 ms).
+- CI run 47522793541 on `d1aff5b`: the three OS jobs and `native-aot` green
+  (https://github.com/tgg12321/economicon/actions/runs/47522793541). So `econ.dll` is found and started in
+  Release on Windows, Linux and macOS, and in Debug on Windows (the test run above). **Not run:** Debug on
+  Linux and macOS; the lookup is the same line in both configurations.
+- **Looked at** (the real binary, by hand): `dotnet econ.dll frobnicate` with the streams sent to two files →
+  exit 2, stdout 0 bytes, stderr `Unknown command 'frobnicate'. Commands: info`. `econ.exe info --json` and,
+  in the container, `econ info --json` → the JSON line, exit 0.
+
+**Follow-ups**
+- **For T12: the hosted runners' times swing far more than this task could add.** `tests (all)` in the four
+  latest runs of this branch (ubuntu, windows, macos): `626eb5c` 73.9, 128.8, 131.8 s; `dc13ba1` 72.9, 169.7,
+  122.8 s; `a4e6ebf` (the harness change only, no new test) 102.7, 164.2, 45.7 s; `d1aff5b` 145.2, 165.8,
+  140.5 s. macOS ran the same tests in 45.7 s and in 131.8 s. The ubuntu figure doubled across the two commits
+  of this task; the new tests take about 0.13 s on Linux (above), so I do not put it down to them, but
+  **I cannot show what it was**: the gate prints no per-test time and the log holds only the summary lines.
+  One CI run is not a measurement of the 90 s budget on a runner; T12 needs several.
+- No test starts the launcher (`econ.exe`, `econ`). It is in the test output folder, so that is a one-line
+  change in `RunEconAsync` if the owner wants what a user types tested instead (A11).
+- `Command` sets the MSBuild environment variables for every program it starts, `econ` included. Harmless
+  (it reads none), and splitting the harness for it would be structure with no caller that needs it.
+- `tmp/t11-linux/run.sh` (git-ignored scratch) is the container run:
+  `docker run --rm -v "<worktree>:/src:ro" mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t11-linux/run.sh`.
+- Workflow shakedown: nothing misbehaved in this task.
