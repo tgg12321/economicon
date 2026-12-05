@@ -1,8 +1,8 @@
 # Economicon
 
 A deterministic, headless-first C# / .NET 10 engine for simulationist strategy games: deep economies,
-grand strategy, colony and world simulation. Multiplayer-ready (deterministic lockstep), NativeAOT, and
-built to be driven, tested and debugged entirely from the command line.
+grand strategy, colony and world simulation. Multiplayer-ready (deterministic lockstep), deeply moddable,
+and built to be driven, tested and debugged entirely from the command line. For PC: Windows, Linux and macOS.
 
 Early development. Design: [`docs/design/2026-12-04-engine-design.md`](docs/design/2026-12-04-engine-design.md).
 
