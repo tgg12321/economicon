@@ -3816,3 +3816,28 @@ lists are in `tmp/t21/*.json`. `...(x)` is `MembersOf_AType_ShowsEachPartOfAFunc
   are this task's. All git-ignored, on this PC only, as is `%TEMP%\econ-t21-probe`.
 - Workflow shakedown: nothing misbehaved. The 312-block sweep ran as a background command (under ten
   minutes) and was waited for with `Wait-Process` before anything else touched the test project.
+
+**Review:** `reviewer` on `c828cd0..8856daa`: **PASS**, one optional finding and a nit, its own
+`check.ps1 -Full` `GREEN in 30.7s`. It built the test assembly at `c828cd0` and at the branch's head and ran
+13 types of its own and one built at run time through both listings: every function pointer line as
+declared (also `delegate*<int, int>[,]`, a `Dictionary<string, delegate*<int, int>[]>?`, a pointer in a
+pointer, `unmanaged[Cdecl, SuppressGCTransition]<ref readonly int>`, a type parameter of a generic method),
+and nothing else changed between the two: constants, enum members, a record, a delegate, an indexer,
+events, generic methods, `dynamic`, a `volatile` field, a `ref struct`, and a run-time type with a literal
+field. In a copy of the tree it applied Fld-10, Fnp-3, Fnp-14 and Evt-9 (killed, by the tests recorded) and
+the four survivors (survive), and agreed that no C# source puts more than one custom modifier that is no
+calling convention on one type of a function pointer, and that the code those four pass through is the one
+path the parameters need, so there is nothing speculative to delete. It reproduced both follow-ups.
+1. *Optional, not taken here.* A constant is a member too, and
+   `const List<delegate* unmanaged[Cdecl]<in int, string?>[]>? X = null` still lists without `Cdecl` and
+   `in`: the runtime has no modified type for a constant, so it needs the signature blob. That is T23,
+   which names the constant's type among its four places, and A20 says so.
+2. *Nit, taken (`c1bd04b`).* The function pointer arm does not use the `?` computed above it, only the
+   byte that computing it reads; a comment at the arm now says so, so that nobody moves the arm up.
+
+**Done.** T21 passes. Final state at `c1bd04b` (a comment more than `5b889ed`):
+`git diff c828cd0 --numstat -- tests` is `56 0`, `41 5`, `59 0`, the golden file unchanged, no existing
+expected string changed; 141 tests in `Economicon.Core.Tests` (117 before the task); 41 mutations, 37
+killed, the 4 survivors parts no public API shape can reach (Fnp-5, Fnp-28, Mod-3, Mod-4). Fast gate
+`GREEN in 4.2s`; `check.ps1 -Full` at `c1bd04b`: `[ok] build 1.1s`, `[ok] tests (all) 32.2s`,
+`[ok] guard scan 1.4s`, `GREEN in 34.7s`. Next: T22, then T23 and T24.
