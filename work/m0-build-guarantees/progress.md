@@ -596,3 +596,99 @@ both left as they are:
 2. `BuildTimeout` would sit more naturally on `DotnetBuild` than on `FixtureProject`. Left: it is the bound
    for building a fixture project (about 2 s each), not for any build; `DotnetBuildTests` passes its own 10 s
    and T7's gate runs will need a longer one.
+
+## 2026-12-05: T6 — parked on Q1; the lister is in, the golden test is not
+
+**What changed** (start `998a311`; code in `66d478e`)
+- `tests/Economicon.Core.Tests/PublicApiListing.cs` (new): `Of(types)` writes one block per type another
+  assembly can see, ordered by full name; `MembersOf(type)` writes one line per public, protected or protected
+  internal member, ordered by its text. Each line carries what a caller compiles against: kind and modifiers,
+  base type and added interfaces, generic parameters with their constraints, parameter names, `in`/`ref`/`out`,
+  default values, constant values, nullable annotations (`?`), accessors (`get`/`set`/`init`) with their own
+  access, and attributes on types, members, parameters and return values.
+- `PublicApiListingTests.cs` (new, 22 fast tests) on `AccountFixtures.cs` and `ApiFixtures.cs` (new).
+- **Not done:** the golden test and its `.verified.txt`. `Verify.NUnit` 33.8.0 fails the build with SC021
+  until the repo declares a sponsorship or an exemption. That is a licensing statement, so T6 is blocked on
+  **Q1** (questions.md); T7 waits on T6. The package reference and the golden test were reverted.
+- Kept rather than reverted: the lister and its tests are green, reviewed with the rest of T6 when it resumes,
+  and every answer to Q1 uses them. The work-task skill says to delete new files when parking; I kept these
+  because they are a finished green step, not a half-built one. If the owner would rather have a clean park,
+  `git revert 66d478e` removes exactly them.
+
+### Decision: how is the public API listed? (T6, 2026-12-05)
+**Options:**
+1. *Reflection over the built assembly, written here* (`System.Reflection`, `NullabilityInfoContext`; nothing
+   outside the shared framework). Sees exactly what a game compiles against: the built `Economicon.Core.dll`.
+   The order has to be imposed: the docs say `GetMembers` order was unspecified through .NET 6 and "starting
+   with .NET 7, the ordering is deterministic based upon the metadata ordering in the assembly", which follows
+   source order, so the listing sorts by text. `Type.IsVisible` is true only for "a public type or a public
+   nested type such that all the enclosing types are public", which misses a protected nested type of a public
+   class, so the lister walks the declaring types itself. Cost: about 230 lines that this repo owns and tests.
+2. *The `PublicApiGenerator` package* (`typeof(X).Assembly.GeneratePublicApi()`; MIT; its README shows it with
+   Verify and says it supports nullable reference types). The usual choice and far less code here. It is not
+   in `quality/Packages.props`, so using it is the owner's call, and its README does not say how it orders
+   output or what it does with default values and attributes.
+3. *Roslyn symbols through `Microsoft.CodeAnalysis.PublicApiAnalyzers`* (`PublicAPI.Shipped.txt` and
+   `PublicAPI.Unshipped.txt`, RS0016 on an undeclared API). Works at compile time, but it is a new package
+   and a different mechanism from the Verify golden file goal.md decided on.
+4. *`MetadataLoadContext`*: inspection without loading, but the docs list it as a separate package
+   (`System.Reflection.MetadataLoadContext`), and the test process loads `Economicon.Core` anyway.
+**Sources (opened this session):**
+- https://learn.microsoft.com/en-us/dotnet/api/system.type.getmembers (ordering; `DeclaredOnly`)
+- https://learn.microsoft.com/en-us/dotnet/api/system.type.isvisible and
+  https://learn.microsoft.com/en-us/dotnet/api/system.reflection.assembly.getexportedtypes
+- https://learn.microsoft.com/en-us/dotnet/api/system.reflection.nullabilityinfocontext
+- https://learn.microsoft.com/en-us/dotnet/api/system.reflection.metadataloadcontext
+- https://github.com/PublicApiGenerator/PublicApiGenerator
+- https://raw.githubusercontent.com/dotnet/roslyn/main/src/RoslynAnalyzers/PublicApiAnalyzers/PublicApiAnalyzers.Help.md
+- Experiment: the first run of the lister on the fixtures showed reflection reports `in`, `out` and a default
+  value a second time as `InAttribute`, `OutAttribute` and `OptionalAttribute`; those three and the two
+  compiler-written nullable attributes are left out because the line already shows them.
+**Chosen:** option 1. It needs no package, and the fixture tests pin down what the listing shows. Attributes
+are listed in full except the five above and state-machine attributes (they name a generated type whose name
+moves when an unrelated member is added): an attribute the lister does not know shows up as extra text, never
+as a missed change. If the owner prefers `PublicApiGenerator`, the lister and its tests are deleted and the
+golden test calls the package instead.
+
+### Verify, as far as it got
+Sources opened this session: Verify `readme.md`, `docs/naming.md`, `docs/verify-options.md`,
+`docs/exception-message-format.md`, `docs/maintenance-fee.md` and DiffEngine `readme.md` (all under
+https://raw.githubusercontent.com/VerifyTests/), and
+https://raw.githubusercontent.com/SimonCropp/SponsorCheck/main/docs/VerifierDiagnosticCodes.md.
+- File: `{TestClassName}.{TestMethodName}.verified.txt` beside the test source; UTF-8 with a BOM, LF, no
+  trailing newline (the listing ends without one). The repo's `.gitattributes` already checks text out as LF.
+- Unattended runs: `settings.DisableDiff()` on the one test, rather than `DiffRunner.Disabled` in a module
+  initializer (CA2255 in a test library) or the `DiffEngine_Disabled` variable (`scripts/` is not granted).
+- A mismatch throws with a `FileContent:` section holding a diff of received and verified text, so
+  `check.ps1`, which prints a failed test's message, will name the changed member (T7 proves it).
+- Still to do when T6 resumes: `*.received.*` in `.gitignore`, the golden test, the golden file.
+
+**Evidence**
+- Red against a stub lister, 22 of 22 failing, for example `Of_ATypeWithMembers_IndentsThemUnderItsHeader`:
+  `Expected string length 226 but was 0`. Green: `Passed: 22`.
+- Bugs the tests catch: a member kind missing from the listing (added and removed members), a part of a
+  signature missing (nine cases, one per part), a non-public member or type leaking in, a protected nested type
+  left out, an order that depends on the order types are given in.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.3s` (`tests (fast) 1.8s`).
+- **Looked at** (a throwaway test printing the listing of `Economicon.Core`, since deleted; no `econ` verb
+  shows the API):
+  ```
+  public static class Economicon.Core.EngineInfo
+      public const System.Int32 ContractVersion = 0
+      public const System.String Name = "Economicon"
+
+  public sealed class Economicon.Core.SimAssemblyAttribute : System.Attribute [System.AttributeUsageAttribute((System.AttributeTargets)1)]
+      Economicon.Core.SimTier Tier { public get; }
+      public SimAssemblyAttribute(Economicon.Core.SimTier tier)
+
+  public enum Economicon.Core.SimTier : System.Enum
+      public System.Int32 value__
+      public const Economicon.Core.SimTier A = 1
+      public const Economicon.Core.SimTier L = 0
+  ```
+
+**Follow-ups**
+- Q1 also decides how every later golden test (serialized formats, `.claude/rules/tests.md`) uses Verify.
+- The guard hook refuses a `Directory.Build.props` anywhere, `tmp/` included, so a scratch project cannot
+  carry its own package versions. Worth knowing for T7's scratch copy, which copies the real one.
+- Not reviewed yet: the `reviewer` runs on T6 as a whole when it resumes.

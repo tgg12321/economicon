@@ -97,3 +97,40 @@ T4, *The macOS hang*). (c) Kill only the `dotnet` process: needs nothing, leaves
 **To change it later:** Two places in `DotnetBuild` (`StartInfoFor`, `StopWithItsChildren`). When the engine
 moves to a .NET version whose tree kill is safe on macOS, both can go back to the one-line tree kill; the
 timeout test already proves the result on all three OSes.
+
+## Q1 (T6, 2026-12-05)
+**Question:** `Verify.NUnit` 33.8.0 (the version in `quality/Packages.props`) fails every build that references
+it with `SponsorCheck error SC021: No license specified` until the repo declares a sponsorship or an exemption.
+Which declaration applies to Economicon, or should the golden test not use that version?
+**Context:** Adding `<PackageReference Include="Verify.NUnit" />` to
+`tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj` gave SC021 from
+`~/.nuget/packages/verify/33.8.0/buildTransitive/Verify.targets(188,5)`; the reference was reverted. Verify's
+`docs/maintenance-fee.md` (opened this session): "Every version released after 1 September 2026 is covered";
+organisations using it "in revenue-generating activities, with an annual gross revenue of at least US$10,000"
+pay (US$5 a month under 40 employees); exempt are individuals, "Open source projects that do not generate
+revenue" and organisations under US$10,000. "A build that references a Verify package needs exactly one of the
+declarations below; without one it fails with SC021." An exemption carries an end month at most 12 months
+out, and "Once the month has passed, the build fails until the claim is renewed." The page tells a repo to set
+the property once in its own `Directory.Build.props`; it does not say an engine's declaration covers a game
+repo, so each game repo would declare for itself, and a game that is sold is revenue. The package itself is
+still MIT. On NuGet the last stable release before the fee is `Verify.NUnit` 32.0.1 (33.0.0-beta.3 was
+published 2026-08-31, beta.4 on 2026-09-02). Not tried: 32.0.1 under .NET 10 and NUnit 5.0.0 (the guard hook
+refused the scratch `Directory.Build.props` a probe needs, and I did not work around it). What is already in
+place and needs none of this: the lister and its 22 fast tests (`PublicApiListing`, commit `66d478e`).
+**Options:**
+1. *Recommended: pin `Verify.NUnit` to 32.0.1 in `quality/Packages.props`* (one changed line in an owner file
+   this goal does not grant). Keeps goal.md's decision and the tests rule as written, makes no claim about
+   revenue, and has no date on which every repo's gate turns red. Cost: no Verify updates until this is
+   revisited, and it has to be shown to work with NUnit 5 and .NET 10.
+2. *Declare what applies*, for example `<Verify_SponsorshipExemption>OpenSource</Verify_SponsorshipExemption>`
+   with `<Verify_SponsorshipExemptionUntil>2027-11</Verify_SponsorshipExemptionUntil>`, or a sponsor account,
+   in `Directory.Build.props` or `quality/Economicon.props` (owner files, not granted). Stays on current
+   Verify. Cost: it is a statement about the project's revenue only you can make, it must be renewed at least
+   yearly or the build fails, and each game repo needs its own.
+3. *Do not use Verify for this golden file*: the test compares the listing with the committed
+   `.verified.txt` itself and writes a `.received.txt` on a mismatch (about 30 lines, no package). The file
+   stays a guarded golden file. Cost: departs from goal.md (*Decisions already made*) and
+   `.claude/rules/tests.md`, and the question returns with the first serialized-format golden test.
+I did not use `Verify_SponsorshipLicenseIgnored`: it builds, but its own message says the build is then in
+breach of the package licence.
+**Answer:** _(owner)_
