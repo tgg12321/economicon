@@ -3023,3 +3023,23 @@ short names are T17's.
   (mutation lists and results, git-ignored).
 - Workflow shakedown: the guard hook refused one shell command that appended to the goal files, reading a
   backtick in the text as a path outside the repo; the records were written with the edit tool instead.
+
+**Review:** `reviewer` on `755c9f1..fa2a871`: **PASS**, one optional finding, its own `check.ps1 -Full`
+`GREEN in 29.9s`. It compiled shapes of its own against the real listing (a struct and a readonly struct
+with named interfaces, where `System.ValueType` is the base type; names on the base type and an interface
+at once; a half-named tuple on a field, a property and a return value, whose text from reflection equals
+the row's; open and nested generic types; a closed type over an open interface; a delegate), all as
+declared. It put the listing back to `755c9f1` under the new tests (`Failed: 9`, the two controls and the
+member test green), ran L1 itself (one test fails, the member test), and checked the sweep's result files
+against the table.
+1. *Optional, taken (`b2ace2e`).* `if (Argument(...) is not var (constructor, argument))` reads like a
+   guard that can never fire, since a `var` pattern matches anything; it is right only because the
+   parentheses make it a deconstruction of a nullable tuple. Both places now say `is not { } found`. No
+   output changes: `Passed: 93, Total: 93`; the three mutations whose text it changed (N6, N13, R9b,
+   `tmp/t18/review.txt`) are killed as before, by 29, 36 and 16 tests. Not sent back for a second review:
+   it is the reviewer's own suggested form and changes no behaviour.
+
+**Done.** T18 passes. Final state at `b2ace2e`: `git diff 755c9f1 --numstat -- tests` is `45 0`, `65 25`,
+`49 1`, the golden file unchanged; 93 tests in `Economicon.Core.Tests` (82 before the task); 25 mutations,
+22 killed, the 3 survivors comparer swaps (A13). Fast gate `GREEN in 4.1s`; `check.ps1 -Full`:
+`[ok] build 1.2s`, `[ok] tests (all) 27.9s`, `[ok] guard scan 1.3s`, `GREEN in 30.5s`. Next: T19, then T20.

@@ -239,7 +239,7 @@
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only where that fixture's own header or type parameter changed, and the commit message says so; each new part of `PublicApiListing` is mutated as in T15 to T17 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
       "depends": ["T17"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found in T17 by a probe (progress.md, T17, *Follow-ups*): the compiler writes `TupleElementNamesAttribute` on the interface row and the constraint row, where `System.Reflection` does not show it, so renaming a tuple element there in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. On a base type the attribute is on the type and is already listed. Nothing in `Economicon.Core` has an interface or a constraint with a tuple today, so the golden file should not move; if the fix does change it, park a question. `PublicApiListing.NamedBy` already yields each row's attributes; `IAnnotatedConstraints.NamedTupleArgument` is a fixture with such a row. Check while there whether any other compiler attribute can sit on those rows. T17's sweep lists are in `tmp/t17/` on the owner's PC (git-ignored) and run with `tmp/t15/sweep.ps1 -Mutations`."
     },
