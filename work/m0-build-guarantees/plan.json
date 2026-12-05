@@ -190,6 +190,19 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 2 (progress.md, *Adversary round 2*): with all five mutations applied at once the suite stayed at 27 of 27 passed. Add attributes to fixture members in tests/Economicon.Core.Tests/ApiFixtures.cs and cases to `MembersOf_AType_ShowsEachPartOfASignature`; a changed fixture changes the expected strings of existing cases only where the fixture member itself changed. If a mutation shows the listing is wrong (not just untested), fixing `PublicApiListing` is part of the task, and if that changes the golden file, park a question: the golden file is granted only as the new file."
+    },
+    {
+      "id": "T15",
+      "title": "Sweep PublicApiListing for output no test protects",
+      "acceptance": [
+        "Every part of `PublicApiListing` that decides what a listing line says (each switch arm, each interpolated part, each filter) is mutated one at a time, and progress.md holds the table: the part, the mutation, and the test that fails. It includes the pointer arm of `TypeName` and `sealed override` in `Dispatch`, which T14 left as a follow-up.",
+        "Every mutation that survived at the start of the task has a fast-tier test on a fixture type that it now fails; a part that cannot be reached by any public API shape is listed as such with the reason, not tested.",
+        "`PublicApiListing` and the golden `.verified.txt` file are unchanged, no existing test or case is changed, and the fast gate's three summary lines after the change are recorded in progress.md."
+      ],
+      "depends": ["T14"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T14 (and in T6's review): the adversary found five unprotected parts by mutation in round 2, and two more are known. Close the class, not the two. Mutations are tried by hand and reverted with `git checkout --`, never committed. If a mutation shows the listing is wrong and fixing it changes the golden file, park a question."
     }
   ]
 }
