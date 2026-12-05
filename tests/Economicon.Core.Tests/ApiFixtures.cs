@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Economicon.Core.Tests;
 
@@ -10,6 +11,26 @@ public static class ApiFixtures
     public interface IPriced<out TUnit>
     {
         public TUnit Unit { get; }
+    }
+
+    /// <summary>Members showing each part of a type name, and a header with more than one of everything.</summary>
+    public interface ILedger<TKey, TEntry> : IEquatable<TKey>, IPriced<TKey>
+        where TEntry : class, IPriced<int>, IEquatable<TEntry>
+    {
+        public int this[int row, int column] { get; }
+
+        public string? Note { get; }
+
+        public int[,]? Grid(string?[] names);
+
+        public IReadOnlyDictionary<string, string?>? Index();
+
+        public bool TryFind(int? id, out string? name);
+
+        public unsafe int?* Skip(int?* cursor);
+
+        [return: NotNullIfNotNull(nameof(name))]
+        public string? Trim(string? name);
     }
 
     public enum Side
@@ -41,6 +62,8 @@ public static class ApiFixtures
     public abstract class Signatures
     {
         public const string Currency = "coin";
+
+        public const string? Region = null;
 
         public static readonly TimeSpan Step = TimeSpan.FromSeconds(1);
 
@@ -78,6 +101,15 @@ public static class ApiFixtures
         {
         }
 
+        // Declared out of order: the listing sorts a member's attributes.
+        [Obsolete("Use Find")]
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static void Search()
+        {
+        }
+
+        public sealed override string ToString() => Currency;
+
         public virtual TChoice Pick<TChoice>(params TChoice[] choices)
             where TChoice : struct
             => choices[0];
@@ -90,6 +122,36 @@ public static class ApiFixtures
         protected class Inherited;
 
         internal sealed class Hidden;
+    }
+
+    /// <summary>Members a derived class can reach, beside private ones of every kind.</summary>
+    public class Till
+    {
+        protected internal const int Capacity = 100;
+
+        protected static readonly TimeSpan Shift = TimeSpan.FromHours(8);
+
+        public event EventHandler? Emptied;
+
+        private event EventHandler? Counted;
+
+        public int Coins { get; private set; } = Capacity;
+
+        public int Notes { get; protected set; }
+
+        private bool IsEmpty => Coins == 0;
+
+        public void Take(int coins)
+        {
+            Coins -= coins;
+            Counted?.Invoke(this, EventArgs.Empty);
+            if (IsEmpty)
+            {
+                Emptied?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        protected internal class Drawer;
     }
 
     internal sealed class HiddenNested

@@ -77,11 +77,63 @@ public class PublicApiListingTests
         TestName = "{m}(attribute on a constructor)")]
     [TestCase("System.Int32 Length { public get; } [System.ObsoleteAttribute(\"Use Size\")]", TestName = "{m}(attribute on a property)")]
     [TestCase("public event System.EventHandler? Altered [System.ObsoleteAttribute(\"Use Changed\")]", TestName = "{m}(attribute on an event)")]
+    [TestCase("public const System.String? Region = null", TestName = "{m}(nullable constant with no value)")]
+    [TestCase(
+        "public static System.Void Search() [System.ComponentModel.EditorBrowsableAttribute((System.ComponentModel.EditorBrowsableState)1)]"
+            + " [System.ObsoleteAttribute(\"Use Find\")]",
+        TestName = "{m}(two attributes, in ordinal order)")]
+    [TestCase("public sealed override System.String ToString()", TestName = "{m}(sealed override)")]
     public void MembersOf_AType_ShowsEachPartOfASignature(string expectedLine)
     {
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Signatures));
 
         Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // Each case is one part of a type's name: nullable annotations at every depth, array rank, generic
+    // arguments, pointers.
+    [TestCase("System.Int32 Item[System.Int32 row, System.Int32 column] { public abstract get; }", TestName = "{m}(two index parameters)")]
+    [TestCase("System.String? Note { public abstract get; }", TestName = "{m}(nullable property)")]
+    [TestCase(
+        "public abstract System.Int32[,]? Grid(System.String?[] names)",
+        TestName = "{m}(array rank, nullable array and nullable element)")]
+    [TestCase(
+        "public abstract System.Collections.Generic.IReadOnlyDictionary`2<System.String, System.String?>? Index()",
+        TestName = "{m}(two generic arguments, nullable generic type and nullable argument)")]
+    [TestCase(
+        "public abstract System.Boolean TryFind(System.Nullable`1<System.Int32> id, out System.String? name)",
+        TestName = "{m}(nullable value type, and nullable by reference)")]
+    [TestCase(
+        "public abstract System.Nullable`1<System.Int32>* Skip(System.Nullable`1<System.Int32>* cursor)",
+        TestName = "{m}(pointer to a generic type)")]
+    [TestCase(
+        "public abstract System.String? [System.Diagnostics.CodeAnalysis.NotNullIfNotNullAttribute(\"name\")] Trim(System.String? name)",
+        TestName = "{m}(attribute on the return value)")]
+    public void MembersOf_AType_ShowsEachPartOfATypeName(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.ILedger<,>));
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // Private members of every kind sit beside the visible ones in the fixture, and an accessor is never
+    // listed a second time as a method.
+    [Test]
+    public void MembersOf_ATypeWithPrivateMembersOfEveryKind_ListsOnlyWhatADerivedClassCanReach()
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Till));
+
+        string[] visibleToOtherAssemblies =
+        [
+            "System.Int32 Coins { public get; }",
+            "System.Int32 Notes { public get; protected set; }",
+            "protected internal const System.Int32 Capacity = 100",
+            "protected static readonly System.TimeSpan Shift",
+            "public System.Void Take(System.Int32 coins)",
+            "public Till()",
+            "public event System.EventHandler? Emptied",
+        ];
+        Assert.That(members, Is.EqualTo(visibleToOtherAssemblies));
     }
 
     [Test]
@@ -135,6 +187,13 @@ public class PublicApiListingTests
         typeof(ApiFixtures.Offer),
         "public sealed class Economicon.Core.Tests.ApiFixtures+Offer : Economicon.Core.Tests.ApiFixtures+Signatures"
             + " [System.Reflection.DefaultMemberAttribute(\"Item\")]")]
+    [TestCase(
+        typeof(ApiFixtures.ILedger<,>),
+        "public interface Economicon.Core.Tests.ApiFixtures+ILedger`2<TKey, TEntry (ReferenceTypeConstraint) :"
+            + " Economicon.Core.Tests.ApiFixtures+IPriced`1<System.Int32>, System.IEquatable`1<TEntry>> :"
+            + " Economicon.Core.Tests.ApiFixtures+IPriced`1<TKey>, System.IEquatable`1<TKey>"
+            + " [System.Reflection.DefaultMemberAttribute(\"Item\")]")]
+    [TestCase(typeof(ApiFixtures.Till.Drawer), "protected internal class Economicon.Core.Tests.ApiFixtures+Till+Drawer")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)
     {
         var header = PublicApiListing.Of([type]).Split('\n')[0];
