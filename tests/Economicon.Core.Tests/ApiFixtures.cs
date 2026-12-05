@@ -31,6 +31,8 @@ public static class ApiFixtures
 
         [return: NotNullIfNotNull(nameof(name))]
         public string? Trim(string? name);
+
+        public static abstract int Tare();
     }
 
     public enum Side

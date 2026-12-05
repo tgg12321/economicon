@@ -117,6 +117,14 @@ public class PublicApiListingTests
         Assert.That(members, Has.Member(expectedLine));
     }
 
+    [Test]
+    public void MembersOf_ATypeWithAStaticAbstractMember_WritesStaticBeforeAbstract()
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.ILedger<,>));
+
+        Assert.That(members, Has.Member("public static abstract System.Int32 Tare()"));
+    }
+
     // Private members of every kind sit beside the visible ones in the fixture, and an accessor is never
     // listed a second time as a method.
     [Test]
