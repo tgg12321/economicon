@@ -1739,3 +1739,110 @@ deletes it on Windows, not seen in any run: for summary.md's risks, no change he
   45.2 to 71.1 s, Windows 50.4 to 99.4 s, macOS 53.5 to 101.2 s for `tests (all)`) and lists "no limit on how
   long the CI job takes" as a follow-up for the owner; and the reviewer's risk (2) above.
 - Next workable tasks: T13 (Q3 answered, with conditions), then T15.
+
+## 2026-12-05: T13 — a tier without an `Economicon.Core` reference fails with ECON0001
+
+**What changed** (started at `d23d06d`; code in `315ba37`)
+- `quality/Economicon.props:46-56` (granted file, eleven added lines, none changed or removed): the target
+  `EconomiconSimTierNeedsCore`. It runs after `ResolveAssemblyReferences` when `<EconomiconSimTier>` is set
+  and the assembly is not `Economicon.Core`, and raises `ECON0001` unless `@(ReferencePath)` holds a file
+  named `Economicon.Core`. The message names the project, the property, its value and the missing reference.
+- `tests/Economicon.Quality.Tests/SimTierReferenceTests.cs` (new), two `[Category("Slow")]` tests:
+  `Build_OfATierLProjectThatDoesNotReferenceCore_FailsWithOnlyAnErrorNamingThePropertyAndCore` and
+  `Build_OfATierLProjectThatReferencesCore_Succeeds`.
+- `tests/Economicon.Quality.Tests/FixtureProject.cs`: `Write` gains `referencesCore = true`; the new failing
+  case is its one caller that passes `false`. No existing test, case or assertion changed.
+- No package and no other owner file changed. The error code is an assumption: questions.md A12.
+
+### Decision: how does the build find out that a tiered project lacks `Economicon.Core`? (T13, 2026-12-05)
+**Options:**
+- (a) *A target after `ResolveAssemblyReferences` that looks in `@(ReferencePath)` for a file named
+  `Economicon.Core`.* The SDK's own description of that target: `[IN] @(Reference)`, `@(_ResolvedProjectReferencePaths)`;
+  `[OUT] @(ReferencePath) - Paths to resolved primary files`. Project references arrive as
+  `AssemblyFiles="@(_ResolvedProjectReferencePaths);..."`, and a package's compile assets are turned into
+  `Reference` items before it (`<Reference Include="@(ResolvedCompileFileDefinitionsToAdd)" />`), so one list
+  holds all three kinds. This is what Q3's answer asks for. It reports at the first moment the answer is known.
+- (b) *A target before `CoreCompile` that reads `@(ReferencePathWithRefAssemblies)`.* The same list one step
+  later (`FindReferenceAssembliesForReferences`, which `DependsOnTargets="ResolveReferences"`), with the paths
+  swapped for reference assemblies where a project produces them. Nothing gained: the file name is the same,
+  and the check would depend on a second target for no reason.
+- (c) *A condition on the `ProjectReference`, `Reference` and `PackageReference` items, with no target.*
+  `quality/Economicon.props` is imported by `Directory.Build.props`, before the project file's own items
+  exist, so an evaluation-time condition there cannot see them; a target reading the three item types would
+  still miss a transitive project reference and has to know each kind. Ruled out by Q3's answer.
+**Sources:** opened this session, the installed SDK 10.0.404: `Microsoft.Common.CurrentVersion.targets` lines
+2344-2371 (the `ResolveAssemblyReferences` header), 2455 and 2499-2502 (its inputs and the `ReferencePath`
+output), 2534-2535 (`FindReferenceAssembliesForReferences`);
+`Sdks/Microsoft.NET.Sdk/targets/Microsoft.PackageDependencyResolution.targets` lines 461-476. Experiments, all
+on the owner's PC, since removed:
+- Under the repo's real settings, in `tmp/t13-probe/`: tier L with no reference → exit 1, one error, the
+  line under *Looked at*. Tier L with a `ProjectReference` to `src/Economicon.Core` → `Build succeeded`,
+  `0 Warning(s)`, `0 Error(s)`. No tier → `Build succeeded`.
+- `dotnet msbuild <project> -t:Build -getTargetResult:EconomiconSimTierNeedsCore`: `"Result": "Skipped"` for
+  the project with no tier and for `src/Economicon.Core`; `"Result": "Success"` for the project reference.
+  (The console logger at `-v:diag` prints nothing for a target skipped by its condition in this SDK, so the
+  log could not show it.)
+- A package reference cannot be tried under the repo's settings (a version would have to go into
+  `quality/Packages.props`). Outside the repo, in the OS temp folder: `dotnet pack src/Economicon.Core` into a
+  folder feed, and a project holding the target and the stamp item copied from `quality/Economicon.props` by
+  script (their `OuterXml`), `<EconomiconSimTier>L`, a `PackageReference` to `Economicon.Core` 1.0.0 and its
+  own packages folder. → `Build succeeded`; `-getItem:_EconomiconCoreReference` showed
+  `...\packages\economicon.core\1.0.0\lib\net10.0\Economicon.Core.dll` with `NuGetPackageId` `Economicon.Core`.
+  With the package reference taken out: `error ECON0001`, `1 Error(s)`.
+- The plain assembly reference is what the fixtures use (`<Reference Include="Economicon.Core" HintPath=...>`):
+  the second new test and the three older tier L fixture tests.
+**Chosen:** (a). The exemption is `'$(AssemblyName)' != 'Economicon.Core'`: the stamp resolves against the
+assembly being compiled, so that is the one project that needs no reference. The match is on the file name,
+not the path or an item's metadata, because that is all the three kinds of reference have in common.
+
+**Evidence**
+- Red, before the target: `Expected: "ECON0001"  But was: "CS0246"`, and for the message `Expected: all items
+  String containing "EconomiconSimTier" and all items containing "Economicon.Core"  But was: < "The type or
+  namespace name 'Economicon' could not be found ...", "The name 'Economicon' does not exist in the current
+  context ..." >`. Green with the target: `Passed: 2, Total: 2`.
+- The second test passed from the start, so it was shown able to fail: with the target's match changed to
+  `'Economicon.Cor'`, `Build_OfATierLProjectThatReferencesCore_Succeeds` fails (`Expected: 0  But was: 1`,
+  `BuildError { Code = ECON0001, ...`), and so does the older
+  `Build_OfATierLProjectCallingASimBannedSymbol_FailsWithOnlyRS0030NamingTheSymbol` (`Expected: "RS0030"  But
+  was: "ECON0001"`). Restored with `git checkout --`, never committed.
+- The bugs the tests catch. First test: the target dropped or its condition broken, so a mod or game author
+  who forgets the reference is sent to a generated file in `obj/` again; or the message losing the property or
+  the assembly name. Second test: the check firing on a project that does reference `Economicon.Core`, which
+  would make every sim assembly outside Core unbuildable. It is also the suite's only tier L fixture that
+  builds, so it shows the stamp compiles in a referencing project.
+- Acceptance 1: the first test. The fixture is written under `tmp/quality-tests/`, so the root
+  `Directory.Build.props` applies, and is in no solution.
+- Acceptance 2:
+  - `Economicon.Core` itself: the gate's build, and `"Result": "Skipped"` above.
+  - A tier L project that references it: the second test.
+  - `../tradegame-game` at `89dfc51`, from that folder, with `<this worktree>` =
+    `C:\Users\Trenton\source\repos\economicon--m0-build-guarantees`:
+    `dotnet build TradeGame.Game.slnx -p:EngineRoot=<this worktree>/ --nologo` → `Build succeeded.`
+    `0 Warning(s)` `0 Error(s)`, exit 0; `dotnet test TradeGame.Game.slnx -p:EngineRoot=<this worktree>/
+    --nologo` → `Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 3 ms - Game.Tests.dll
+    (net10.0)`, exit 0; `git -C ../tradegame-game status --porcelain` printed nothing.
+  - Time added to `check.ps1 -Full`, owner's PC, Release: the two new tests take 979 ms and 1 s and run beside
+    the other fixtures, under `PublicApiGateTests`' six gate runs, which are the whole wall time. Two runs at
+    `315ba37`: `tests (all) 27.2s`, `GREEN in 29.8s`; `tests (all) 26.9s`, `GREEN in 29.3s`. Before (T12's
+    entry, `d5d8c1e` and `31547b9`): `tests (all) 27.0s` and `26.9s`. **Nothing measurable added; the
+    build-running tests still add about 25 s (budget 90 s).**
+- Q3's conditions: resolved references, not `ProjectReference` items (the decision above, with all three kinds
+  tried); not run with no tier (`Skipped`); only added lines (`git diff d23d06d -- quality/Economicon.props`
+  shows eleven `+` lines and no `-`); the `tradegame-game` proof repeated (above).
+- Fast gate at `315ba37`: `[ok] build 1.3s`, `[ok] tests (fast) 1.6s`, `[ok] guard scan 1.3s`, `GREEN in 4.2s`.
+- **Looked at** (the build by hand; there is no `econ` verb for this, the build output is the product):
+  `quality\Economicon.props(54,5): error ECON0001: Fixture sets EconomiconSimTier to 'L' but does not
+  reference Economicon.Core, where the tier stamp [SimAssembly] is defined. Reference Economicon.Core, or
+  remove EconomiconSimTier if this is not a simulation assembly. [...\tmp\t13-probe\nocore\Fixture.csproj]`,
+  then `0 Warning(s)`, `1 Error(s)`. The compiler never runs, so CS0246 and CS0103 are gone.
+
+**Follow-ups**
+- The error's origin is `quality\Economicon.props(54,5)`, not the project file; the project is named in the
+  text and in MSBuild's `[...]` suffix. Pointing the origin at the project needs the `File` parameter of
+  `<Error>`; not done, since nothing asked for it.
+- A project that reaches `Economicon.Core` only through a plain `<Reference>` to another assembly (not a
+  project or package reference) still gets ECON0001, and rightly: the compiler would not see the attribute
+  either. Not tested in the suite.
+- `-getTargetResult` is a quicker way than a log to see whether a target ran; the diag console log omits
+  condition-skipped targets on SDK 10.0.404.
+- Workflow shakedown: nothing misbehaved. The guard hook let the granted file be edited.

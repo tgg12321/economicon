@@ -255,6 +255,18 @@ a runner or put a test at risk (progress.md, T12, second decision). The task is 
    whose speed is not ours.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation of that day, not by the owner himself (he asked that work not halt on a question; he can reverse it). The 90 s was written by the same delegated session that wrote goal.md, and it meant the developer loop on the owner's PC, like the 6 s; goal.md names no machine for it by omission. Nothing is loosened: T12 passes as it is. State the hosted-runner figures in summary.md, and list "no limit on how long the CI job takes" there as a follow-up for the owner.
 
+## A12 (T13, 2026-12-05): assumed
+**Question:** Does the engine's own build error carry a code, and which?
+**Options:** (a) `Code="ECON0001"` on the `<Error>`: the line reads `error ECON0001: ...`, in MSBuild's
+"Origin : Category Code : Text" form, so it can be searched for and a test can require that it is the only
+error (the build harness reads errors by their code). (b) No code: the line reads `error : ...`; the harness's
+error pattern does not match it, so the test would have to match on text alone or the harness would change.
+**Chosen:** (a). It is the engine's first build error of its own, so there is no scheme to follow; the design
+doc names none. `ECON` plus four digits leaves the numbering to whoever adds the second. The custom analyzers
+planned for M1 will need diagnostic IDs too and may want this prefix or a different one.
+**To change it later:** The `Code` attribute in `quality/Economicon.props` and one constant in
+`tests/Economicon.Quality.Tests/SimTierReferenceTests.cs`.
+
 ## Q5 (finish, 2026-12-05)
 **Question:** Is the 6 s fast-gate budget (goal.md, *Performance* and the last *Done when* item) a number for
 the warm developer loop, or must the first run after a code change or an idle pause hold it too?
