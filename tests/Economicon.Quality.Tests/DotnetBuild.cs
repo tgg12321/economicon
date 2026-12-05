@@ -23,8 +23,7 @@ internal static partial class DotnetBuild
         }
         catch (TimeoutException stuck)
         {
-            // The whole tree: dotnet build works through child processes that outlive it if only it is killed.
-            process.Kill(entireProcessTree: true);
+            StopWithItsChildren(process);
             throw new TimeoutException($"dotnet build {projectFile} was stopped after {timeout}.", stuck);
         }
 
@@ -32,15 +31,39 @@ internal static partial class DotnetBuild
         return new BuildResult(process.ExitCode, ErrorsIn(output), output);
     }
 
+    // dotnet build works through child processes, which outlive it if only it is killed.
+    private static void StopWithItsChildren(Process build)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            build.Kill(entireProcessTree: true);
+            return;
+        }
+
+        // Not Kill(entireProcessTree) here: on Unix it stops each process (SIGSTOP) before killing it, inside
+        // the test host's own process group, and on macOS that hung the whole CI job (progress.md, T4). The
+        // build leads a process group of its own instead (StartInfoFor), and one signal kills the group.
+        using var kill = Process.Start("perl", ["-e", "kill '-KILL', @ARGV", $"{build.Id}"]);
+        kill.WaitForExit();
+    }
+
     private static ProcessStartInfo StartInfoFor(string projectFile)
     {
-        var startInfo = new ProcessStartInfo("dotnet")
+        var startInfo = new ProcessStartInfo(OperatingSystem.IsWindows() ? "dotnet" : "perl")
         {
             WorkingDirectory = Path.GetDirectoryName(projectFile),
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        if (!OperatingSystem.IsWindows())
+        {
+            // perl makes itself the leader of a new process group, then becomes dotnet (same process id).
+            startInfo.ArgumentList.Add("-e");
+            startInfo.ArgumentList.Add("setpgrp(0, 0); exec @ARGV; die qq(cannot start @ARGV: $!)");
+            startInfo.ArgumentList.Add("dotnet");
+        }
+
         startInfo.ArgumentList.Add("build");
         startInfo.ArgumentList.Add(projectFile);
         startInfo.ArgumentList.Add("--nologo");
