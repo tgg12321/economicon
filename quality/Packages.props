@@ -1,6 +1,6 @@
 <Project>
   <!-- Approved package versions, shared by every repo (central package management).
-       Adding a package is an owner decision: agents may not edit quality/. -->
+       Adding a package is an owner decision: agents may not edit quality/ unless their goal.md grants the file. -->
   <ItemGroup>
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
     <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1" />

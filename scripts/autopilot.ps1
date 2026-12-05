@@ -121,10 +121,12 @@ try {
     }
 
     $statement = Get-Content (Join-Path $goalDir 'goal.md') -Raw
-    if ($statement -notmatch '(?im)^\s*-\s*\*\*Status:\*\*\s*approved') {
+    # Status and size are read from the header above the first section, so text further down cannot set them.
+    $header = ($statement -split '(?m)^##\s', 2)[0]
+    if ($header -notmatch '(?im)^\s*-\s*\*\*Status:\*\*\s*approved\s*$') {
         Stop-Autopilot 5 "work/$Goal/goal.md is not approved. Create or finish it with the owner first (the new-goal skill)."
     }
-    if ($statement -match '(?im)^\s*-\s*\*\*Size:\*\*\s*epic') {
+    if ($header -match '(?im)^\s*-\s*\*\*Size:\*\*\s*epic') {
         Stop-Autopilot 5 "$Goal is an epic. Work its child goals (listed in its Breakdown) one at a time instead."
     }
 
@@ -136,8 +138,16 @@ try {
     if (-not (Test-Path $contractFile)) { Get-TaskContract (Get-Plan) | Set-Content $contractFile }
     $contract = Get-Content $contractFile -Raw
 
+    # The goal statement, and with it the owner files it grants, must stay exactly as it was approved.
+    $goalFile = Join-Path $goalDir 'goal.md'
+    $goalHash = (Get-FileHash -LiteralPath $goalFile).Hash
+
     $idle = 0
     while ($true) {
+        if (-not (Test-Path -LiteralPath $goalFile) -or (Get-FileHash -LiteralPath $goalFile).Hash -ne $goalHash) {
+            Write-Status 'goal.md changed during the run (agents never edit it); stopping for the owner.'
+            exit 4
+        }
         $plan = Get-Plan
         if (-not $plan) { Write-Status 'plan.json is no longer valid JSON; stopping for the owner.'; exit 4 }
         $planned = $contract | ConvertFrom-Json

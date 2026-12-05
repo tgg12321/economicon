@@ -37,31 +37,54 @@ def load_protected_rules():
     rules = []
     for line in (ENGINE_ROOT / "quality" / "protected-paths.txt").read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
-            pattern, why, *flags = line.split("\t")
-            rules.append((re.compile(pattern, re.IGNORECASE), why, "grantable" in flags))
+            parts = line.split("\t")
+            why = parts[1] if len(parts) > 1 else ""
+            grantable = len(parts) > 2 and parts[2].strip().lower() == "grantable"
+            rules.append((re.compile(parts[0], re.IGNORECASE), why, grantable))
     return rules
 
 
 def load_grants(root):
-    """Owner files the approved goal.md of this worktree's goal branch lets that goal change (none if in doubt)."""
+    """Owner files the approved goal.md of this worktree's goal branch lets that goal change (none if in doubt).
+
+    check.ps1 reads the same section by the same rules: the status comes from the header above the first
+    section; grants are the top-level "- `path`" bullets directly under the grant heading, up to the next
+    heading of any level, ignoring fenced code.
+    """
     branch = subprocess.run(["git", "-C", str(root), "branch", "--show-current"],
                             capture_output=True, text=True, timeout=5, check=False).stdout.strip()
     goal = re.fullmatch(r"goal/([a-z0-9][a-z0-9-]*)", branch)
     statement = root / "work" / goal.group(1) / "goal.md" if goal else None
     if not statement or not statement.is_file():
         return []
-    text = statement.read_text(encoding="utf-8")
-    if not re.search(r"(?im)^\s*-\s*\*\*Status:\*\*\s*approved", text):
-        return []
-    section = text.partition(GRANT_HEADING)[2].partition("\n## ")[0]
-    return [grant_pattern(grant) for grant in re.findall(r"(?m)^\s*-\s*`([^`]+)`", section)]
+    grants, approved, inside, fenced, section_seen = [], False, False, False, False
+    for line in statement.read_text(encoding="utf-8").splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if re.match(r"#{1,6}\s", line):
+            section_seen = section_seen or line.startswith("##")
+            inside = line.strip() == GRANT_HEADING
+            continue
+        if not section_seen and re.match(r"\s*-\s*\*\*Status:\*\*\s*approved\s*$", line, re.IGNORECASE):
+            approved = True
+        grant = re.match(r"- `([^`]+)`", line) if inside and approved else None
+        if grant:
+            grants.append(grant_pattern(grant.group(1)))
+    return grants
 
 
 def grant_pattern(grant):
-    """A granted path is literal except `*` (within one folder) and `**` (across folders)."""
-    parts = re.split(r"(\*\*|\*)", grant.strip().replace("\\", "/"))
-    return re.compile("".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
-                              for part in parts), re.IGNORECASE)
+    """A granted path is literal except `*` (within one folder), `**` (across folders) and a leading `**/`
+    (any folder, including none)."""
+    grant = grant.strip().replace("\\", "/")
+    prefix = ""
+    if grant.startswith("**/"):
+        prefix, grant = "(?:.*/)?", grant[3:]
+    return re.compile(prefix + "".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
+                                       for part in re.split(r"(\*\*|\*)", grant)), re.IGNORECASE)
 
 
 def respond(decision, reason):

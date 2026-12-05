@@ -69,7 +69,7 @@ The workflow doc has the rules (*Decide with evidence*, *Log and continue*, *Sto
 ```
 ### Decision: <the question> (<task id>, <date>)
 **Options:** <at least two, each with what the sources and measurements say>
-**Sources:** <links>
+**Sources:** <links you opened in this session, or the experiment you ran and its numbers; never from memory>
 **Chosen:** <the option and why it fits this project>
 ```
 

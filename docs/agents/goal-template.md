@@ -63,9 +63,12 @@ Feature and epic only.>
 ## Owner files this goal may change
 <The owner-controlled files (the engine's `quality/protected-paths.txt`) agents may edit for this goal, one per
 line with the purpose. The guard hook and `check.ps1` allow exactly these on this goal's branch; any other
-owner-controlled file is parked as a question. `*` matches within one folder, `**` across folders. Hooks,
-scripts, agent guidance, licensing and goal statements cannot be granted. Leave the section out if the goal
-needs none. An epic grants nothing itself: its children do.>
+owner-controlled file is parked as a question. `*` matches within one folder, `**` across folders, and a
+leading `**/` any folder including none. Only top-level bullets directly under this heading count. Hooks,
+scripts, agent guidance, licensing, goal statements and the guard's own two lists
+(`quality/protected-paths.txt`, `quality/approved-exceptions.txt`) cannot be granted, even by a wider pattern
+such as `quality/**`. A granted file may gain lines the goal needs; removing or switching off an existing
+setting, package version or CI step still needs the owner. Leave the section out if the goal needs none. An epic grants nothing itself: its children do.>
 - `<e.g. quality/Packages.props>`: <e.g. add the logging package the research picks>
 - `<e.g. tests/Economicon.Core.Tests/*.verified.txt>`: <e.g. record the new public API>
 

@@ -34,7 +34,8 @@ layout), research it before you choose. A first instinct from memory is not a de
 - Compare at least two real options against this project's constraints (determinism, zero allocation, AOT,
   moddability, readability).
 - Write a decision record in `progress.md`: the question, the options, the sources (links), any measurements,
-  the choice and why.
+  the choice and why. Cite only what you opened in this session, never a link from memory. Where no source
+  exists, an experiment you ran and its numbers are the evidence.
 - Prior art is evidence about trade-offs. Never copy another game's mechanics, content or design.
 
 ## Log and continue (technical questions)
@@ -54,7 +55,9 @@ Park a question in `questions.md` and leave the task blocked only when a change 
 - edit an **owner-controlled file the goal does not grant**. The engine's `quality/protected-paths.txt` lists
   them (quality settings, build props, `.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`, CI, licensing,
   golden files, goal statements). A goal.md grants specific ones under *Owner files this goal may change*; the
-  guard hook and `check.ps1` allow exactly those on that goal's branch. Hooks, scripts, agent guidance,
-  licensing and goal statements can never be granted;
+  guard hook and `check.ps1` allow exactly those on that goal's branch, and still hold a granted file to the
+  build guards: it may gain package versions, jobs and settings the goal needs, never lose or switch off an
+  existing one. Hooks, scripts, agent guidance, licensing, goal statements and the guard's own two lists
+  (`quality/protected-paths.txt`, `quality/approved-exceptions.txt`) can never be granted;
 - add a package the goal does not grant;
 - change something goal.md lists under *Owner decides*, or depart from the design doc.
