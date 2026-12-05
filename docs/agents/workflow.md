@@ -74,7 +74,8 @@ Park a question in `questions.md` and leave the task blocked only when a change 
 - edit an **owner-controlled file the goal does not grant**. The engine's `quality/protected-paths.txt` lists
   them (quality settings, build props, `.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`, CI, licensing,
   golden files, declared public API files, goal statements). A goal.md grants specific ones under *Owner files this goal may change*; the
-  guard hook and `check.ps1` allow exactly those on that goal's branch, and still hold a granted file to the
+  guard hook and `check.ps1` allow exactly those on that goal's branch (and in a review worktree detached at
+  one of its commits), and still hold a granted file to the
   build guards: it may gain package versions, jobs and settings the goal needs, never lose or switch off an
   existing one. Hooks, scripts, agent guidance, licensing, goal statements and the guard's own two lists
   (`quality/protected-paths.txt`, `quality/approved-exceptions.txt`) can never be granted;

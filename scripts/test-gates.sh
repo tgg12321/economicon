@@ -117,6 +117,14 @@ reset
 sed -i 's/approved/draft/' work/demo/goal.md
 gate RED "goal.md edited after its first commit" "work/demo/goal.md : owner-controlled"
 reset
+cp work/demo/goal.md "$T/../goal-demo.md"
+git rm -q work/demo/goal.md && git commit -q -m "chore: tidy"
+sed 's|^- `quality/Packages.props`: add a package|- `quality/Packages.props`: add a package\n- `global.json`: slipped in|' "$T/../goal-demo.md" > work/demo/goal.md
+git add -A && git commit -q -m "docs: goal demo again"
+echo "" >> global.json
+gate RED "goal.md deleted and written again with a wider grant" "work/demo/goal.md : owner-controlled"
+reset
+git reset -q --hard HEAD~2
 
 echo "== pull request builds"
 sed -i 's|    <PackageVersion Include="CsCheck"|    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />\n    <PackageVersion Include="CsCheck"|' quality/Packages.props
@@ -128,9 +136,35 @@ gate GREEN "a review worktree detached at a goal's commit gets that goal's grant
 hook ALLOW quality/Packages.props
 hook ASK   quality/Economicon.props
 GITHUB_ACTIONS=true gate RED "a detached checkout on a CI runner infers no goal" "quality/Packages.props : owner-controlled"
+GITHUB_ACTIONS=true hook ASK quality/Packages.props
+GITHUB_HEAD_REF=goal/demo hook ASK quality/Packages.props
+tip=$(git rev-parse HEAD)
+git update-ref refs/remotes/origin/goal/demo "$tip"
+gate GREEN "a goal that is local and on origin counts once"
+hook ALLOW quality/Packages.props
+git branch -q -m goal/demo keep/demo
+gate GREEN "a goal known only from origin"
+hook ALLOW quality/Packages.props
+git branch -q -m keep/demo goal/demo
+git update-ref -d refs/remotes/origin/goal/demo
+git checkout -q --detach HEAD~1
+echo "" >> .github/workflows/ci.yml
+gate GREEN "a commit behind the goal's tip is still that goal's work"
+hook ALLOW .github/workflows/ci.yml
+reset
+git checkout -q --detach origin/main
+mkdir -p work/demo && cp "$T/../goal-demo.md" work/demo/goal.md
+echo "" >> .github/workflows/ci.yml
+gate RED "a detached checkout of a main commit infers no goal" ".github/workflows/ci.yml : owner-controlled"
+hook ASK   .github/workflows/ci.yml
+reset
+rm -f work/demo/goal.md
+git checkout -q --detach "$tip"
 git branch -q goal/twin HEAD
 gate RED "a commit two goal branches contain gets no grants" "quality/Packages.props : owner-controlled"
+mkdir -p work/twin && cp work/demo/goal.md work/twin/goal.md
 hook ASK   quality/Packages.props
+rm -f work/twin/goal.md
 git branch -q -D goal/twin
 git commit -q --allow-empty -m "test: made while detached"
 gate RED "a commit made while detached is on no goal branch" "quality/Packages.props : owner-controlled"
