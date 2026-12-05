@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
+using System.Reflection;
 using System.Reflection.Emit;
 using NUnit.Framework;
 
@@ -260,11 +261,11 @@ public class PublicApiListingTests
     [Test]
     public void Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint()
     {
-        var module = AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("Unannotated"), AssemblyBuilderAccess.Run)
+        var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Unannotated"), AssemblyBuilderAccess.Run)
             .DefineDynamicModule("Unannotated");
-        var type = module.DefineType("Unannotated`2", System.Reflection.TypeAttributes.Public);
+        var type = module.DefineType("Unannotated`2", TypeAttributes.Public);
         var item = type.DefineGenericParameters("TKey", "TItem")[1];
-        item.SetGenericParameterAttributes(System.Reflection.GenericParameterAttributes.ReferenceTypeConstraint);
+        item.SetGenericParameterAttributes(GenericParameterAttributes.ReferenceTypeConstraint);
 
         var header = PublicApiListing.Of([type.CreateType()]).Split('\n')[0];
 
