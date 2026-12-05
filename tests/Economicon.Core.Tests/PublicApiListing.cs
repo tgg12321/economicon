@@ -116,7 +116,7 @@ internal static class PublicApiListing
         var value = field.IsLiteral ? " = " + Literal(field.GetRawConstantValue()) : "";
         // The runtime has no modified type for a constant.
         var type = TypeName(field.IsLiteral ? field.FieldType : field.GetModifiedFieldType(), field.CustomAttributes, field);
-        return $"{access} {kind}{type} {field.Name}{value}{Attributes(field.CustomAttributes)}";
+        return $"{access} {kind}{ByReference(field.FieldType)}{type} {field.Name}{value}{Attributes(field.CustomAttributes)}";
     }
 
     private static string? Constructor(ConstructorInfo constructor) =>
@@ -149,7 +149,7 @@ internal static class PublicApiListing
         // An indexer's parameters are read from an accessor: what the compiler wrote once for all of them is there.
         var parameters = (property.GetMethod ?? property.SetMethod)!.GetParameters()[..property.GetIndexParameters().Length];
         var index = parameters.Length == 0 ? "" : "[" + string.Join(", ", parameters.Select(Parameter)) + "]";
-        return $"{type} {property.Name}{index} {{{accessors} }}{Attributes(property.CustomAttributes)}";
+        return $"{ByReference(property.PropertyType)}{type} {property.Name}{index} {{{accessors} }}{Attributes(property.CustomAttributes)}";
     }
 
     private static string Accessor(MethodInfo? accessor)
@@ -459,11 +459,15 @@ internal static class PublicApiListing
         return $"delegate*{called}<{string.Join(", ", [.. parameters, returned])}>";
 
         string Passed(Type passed, IEnumerable<Type> optionalModifiers) =>
-            (passed.IsByRef ? "ref " : "")
+            ByReference(passed)
             + TypeName(passed, nullabilities)
             + Modifiers("modreq", passed.GetRequiredCustomModifiers())
             + Modifiers("modopt", optionalModifiers);
     }
+
+    // A type's name leaves out that it is by reference: what stands before it says how, and a parameter and
+    // a return value have `in` and `out` beside `ref`.
+    private static string ByReference(Type type) => type.IsByRef ? "ref " : "";
 
     private static string Modifiers(string kind, IEnumerable<Type> modifiers) =>
         string.Concat(modifiers.Select(modifier => $" {kind}({modifier.FullName})"));

@@ -418,6 +418,16 @@ public static class ApiFixtures
         public abstract delegate* unmanaged[Cdecl]<int, void> Hook(delegate* unmanaged[Cdecl]<int, void> native);
     }
 
+    /// <summary>Properties that differ only in whether they return by reference, and in how.</summary>
+    public interface ICounters
+    {
+        public int Total { get; }
+
+        public ref int Running { get; }
+
+        public ref readonly int Opening { get; }
+    }
+
     public enum Side
     {
         Buy,

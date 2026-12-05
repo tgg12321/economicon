@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
@@ -347,6 +348,36 @@ public class PublicApiListingTests
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Hooks));
 
         Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // The first case is the one the others differ from. `ref readonly` is the compiler's attribute on the property.
+    [TestCase("System.Int32 Total { public abstract get; }", TestName = "{m}(by value)")]
+    [TestCase("ref System.Int32 Running { public abstract get; }", TestName = "{m}(by reference)")]
+    [TestCase("ref System.Int32 Opening { public abstract get; } [" + Compiler + "IsReadOnlyAttribute()]", TestName = "{m}(by readonly reference)")]
+    public void MembersOf_AType_ShowsWhichPropertiesReturnByReference(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.ICounters));
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // Only a ref struct can have a field by reference, and the build refuses a visible instance field (CA1051),
+    // so the type is built here. `readonly ref` is a field that cannot be pointed elsewhere.
+    [Test]
+    public void MembersOf_ATypeWithFieldsByReference_WritesRefBeforeTheirType()
+    {
+        var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Counters"), AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Counters");
+        var type = module.DefineType("Counter", TypeAttributes.Public | TypeAttributes.Sealed, typeof(ValueType));
+        type.SetCustomAttribute(new CustomAttributeBuilder(typeof(IsByRefLikeAttribute).GetConstructor([])!, []));
+        type.DefineField("Total", typeof(int), FieldAttributes.Public);
+        type.DefineField("Running", typeof(int).MakeByRefType(), FieldAttributes.Public);
+        type.DefineField("Closing", typeof(int).MakeByRefType(), FieldAttributes.Public | FieldAttributes.InitOnly);
+
+        var members = PublicApiListing.MembersOf(type.CreateType());
+
+        string[] fields = ["public System.Int32 Total", "public readonly ref System.Int32 Closing", "public ref System.Int32 Running"];
+        Assert.That(members, Is.EqualTo(fields));
     }
 
     // The method's type parameter and the copy of the outer type's are both at position 0.
