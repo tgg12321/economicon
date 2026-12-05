@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 using TradeGame.Engine.Core;
 using TradeGame.Engine.WorldSim;
 

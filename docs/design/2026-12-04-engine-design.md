@@ -269,6 +269,8 @@ Every dependency must pass a NativeAOT publish with trim warnings as errors befo
 - **CI (GitHub Actions)**: build + tests on Windows, Linux, macOS-ARM64; NativeAOT publish + determinism scenario on
   each; cross-platform hash comparison job; benchmark job with regression budget (nightly).
 - Warnings are errors; nullable on; `IsAotCompatible` on every library.
+- **License:** AGPL-3.0-only with a CLA for outside contributions (owner keeps the right to dual-license and to
+  ship closed/console builds). Dependencies must be AGPL-compatible.
 - The existing `Engine.WorldSim` placeholder becomes the optional module **Engine.Planet** when the V3 port begins
   (after the core milestones), so the core stays game-agnostic.
 

@@ -13,5 +13,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Missing XML docs are not errors; public API docs are encouraged, not forced. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <Authors>Trenton Goins</Authors>
   </PropertyGroup>
 </Project>

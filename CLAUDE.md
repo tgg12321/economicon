@@ -64,3 +64,11 @@ Always build and run the tests yourself before reporting work as done. Warnings 
 Solo project, `main` is primary; short-lived `feature/…` / `fix/…` branches for risky work.
 Commit format: `<type>: <summary>` (feat, fix, refactor, perf, test, chore, docs), imperative, under 72 chars.
 Confirm before pushing, force operations, history rewrites or deleting branches.
+
+## License
+
+AGPL-3.0-only, with a CLA for outside contributions (`CLA.md`, `CONTRIBUTING.md`). Every `.cs` file starts with
+`// SPDX-License-Identifier: AGPL-3.0-only`. **Never merge outside code without a signed CLA** — the owner's
+closed-source games and console ports depend on owning every line. Only add dependencies whose licenses are
+AGPL-compatible (MIT, BSD, zlib, Apache-2.0, LGPL); never copy code from incompatible or unlicensed sources.
+This repo is public: no secrets, no console SDK material (NDA; console backends live in private repos).

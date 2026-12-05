@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 namespace TradeGame.Engine.WorldSim;
 
 /// <summary>Placeholder for the world simulation (port of the Unity V3 WorldSim, planned separately).</summary>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 namespace TradeGame.Engine.Core;
 
 /// <summary>Identity of the engine build. Placeholder until the first real subsystem lands.</summary>
