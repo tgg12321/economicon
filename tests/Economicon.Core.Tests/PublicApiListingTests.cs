@@ -92,6 +92,16 @@ public class PublicApiListingTests
         Assert.That(members, Has.Member("public override System.String? Find(System.String name, System.Int32 limit = 10)"));
     }
 
+    // The runtime calls an implicit implementation virtual and final; a caller cannot override it, and C#
+    // writes no modifier.
+    [Test]
+    public void MembersOf_ATypeThatImplementsAnInterface_ListsTheImplementationWithNoDispatchModifier()
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.Price));
+
+        Assert.That(members, Has.Member("System.Int32 Unit { public get; }"));
+    }
+
     [Test]
     public void Of_Types_ListsOnlyTypesOtherAssembliesCanSee()
     {
