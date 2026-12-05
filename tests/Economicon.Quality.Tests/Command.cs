@@ -71,6 +71,13 @@ internal static class Command
 
         // Error codes are never translated, but the text the tests read after them is.
         startInfo.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+
+        // No reused MSBuild node and no shared compiler server, for any build the program runs. A server the
+        // program starts outlives it holding its output open, so the run would wait out its whole timeout
+        // (measured: progress.md, T7); and without one, stopping the program with its children stops all of
+        // the build and nothing that serves another.
+        startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        startInfo.Environment["UseSharedCompilation"] = "false";
         return startInfo;
     }
 }

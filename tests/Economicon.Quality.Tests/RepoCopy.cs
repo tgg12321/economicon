@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// A copy of the worktree's files in a git repository of its own, in the OS temp folder, removed on dispose.
+/// A test changes the copy and runs the real gate on it, so the worktree it runs in is never touched.
+/// </summary>
+internal sealed class RepoCopy : IDisposable
+{
+    private static readonly TimeSpan GitTimeout = TimeSpan.FromMinutes(1);
+
+    private static readonly TimeSpan CheckTimeout = TimeSpan.FromMinutes(5);
+
+    private RepoCopy(string root) => Root = root;
+
+    public string Root { get; }
+
+    public static async Task<RepoCopy> CreateAsync()
+    {
+        var copy = new RepoCopy(Path.Combine(Path.GetTempPath(), "economicon-quality-tests", Guid.NewGuid().ToString("N")));
+        Directory.CreateDirectory(copy.Root);
+        try
+        {
+            await copy.CopyTheWorktreeAsync();
+            await copy.CommitAsync();
+            return copy;
+        }
+        catch
+        {
+            copy.Dispose();
+            throw;
+        }
+    }
+
+    public string PathOf(string file) => Path.Combine(Root, file);
+
+    /// <summary>Runs the copy's own gate, fast tier, the way a developer runs it in the worktree.</summary>
+    public Task<CommandResult> CheckAsync() =>
+        Command.RunAsync(Root, CheckTimeout, "pwsh", "-NoProfile", "-File", PathOf("scripts/check.ps1"));
+
+    public void Replace(string file, string text, string replacement)
+    {
+        var content = File.ReadAllText(PathOf(file));
+        if (!content.Contains(text, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"{file} does not hold the text to replace: {text}");
+        }
+
+        File.WriteAllText(PathOf(file), content.Replace(text, replacement, StringComparison.Ordinal));
+    }
+
+    // Root is only ever the absolute path CreateAsync made under a new name, so this deletes nothing else.
+    public void Dispose()
+    {
+        // git writes its objects read-only, and on Windows a read-only file stops Directory.Delete.
+        foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(Root, recursive: true);
+    }
+
+    // The files git tracks or would track, as they are on disk: what the gate would check in the worktree,
+    // uncommitted edits included, with no build output.
+    private async Task CopyTheWorktreeAsync()
+    {
+        var files = await GitAsync(Worktree.Root, "ls-files", "--cached", "--others", "--exclude-standard", "-z");
+        foreach (var file in files.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // A tracked file deleted in the worktree is still listed.
+            var source = Path.Combine(Worktree.Root, file);
+            if (File.Exists(source))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PathOf(file)) ?? Root);
+                File.Copy(source, PathOf(file));
+            }
+        }
+    }
+
+    // The gate finds its repo with git and scans what changed since a commit. On a branch named main it scans
+    // against HEAD and skips the goal-branch rules, so the copy's gate does not depend on the branch the
+    // worktree is on.
+    private async Task CommitAsync()
+    {
+        await GitAsync(Root, "init", "--quiet", "--initial-branch=main");
+        await GitAsync(Root, "add", "--all");
+
+        // The copy is thrown away: it borrows no identity or signing key from the machine, which CI lacks.
+        await GitAsync(
+            Root,
+            "-c", "user.name=Economicon tests", "-c", "user.email=tests@economicon.invalid", "-c", "commit.gpgsign=false",
+            "commit", "--quiet", "--message", "The worktree as the test found it");
+    }
+
+    private static async Task<string> GitAsync(string folder, params string[] arguments)
+    {
+        var git = await Command.RunAsync(folder, GitTimeout, "git", arguments);
+        return git.ExitCode == 0
+            ? git.Output
+            : throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed in {folder}: {git.Output}");
+    }
+}

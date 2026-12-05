@@ -11,13 +11,10 @@ internal static partial class DotnetBuild
 
     public static async Task<BuildResult> RunAsync(string projectFile, TimeSpan timeout)
     {
-        // --disable-build-servers: no shared compiler server and no reused MSBuild node. The build uses only
-        // processes it started, so stopping it with its children stops all of it and nothing that serves
-        // another build.
         var build = await Command.RunAsync(
             Path.GetDirectoryName(projectFile) ?? "",
             timeout,
-            "dotnet", "build", projectFile, "--nologo", "--verbosity:quiet", "--disable-build-servers");
+            "dotnet", "build", projectFile, "--nologo", "--verbosity:quiet");
         return new BuildResult(build.ExitCode, ErrorsIn(build.Output), build.Output);
     }
 

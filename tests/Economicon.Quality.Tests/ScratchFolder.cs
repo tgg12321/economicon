@@ -14,7 +14,7 @@ internal sealed class ScratchFolder : IDisposable
 
     public static ScratchFolder Create()
     {
-        var path = Path.Combine(FindRepoRoot(), "tmp", "quality-tests", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(Worktree.Root, "tmp", "quality-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         return new ScratchFolder(path);
     }
@@ -29,16 +29,4 @@ internal sealed class ScratchFolder : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_path, recursive: true);
-
-    private static string FindRepoRoot()
-    {
-        var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "Economicon.slnx")))
-        {
-            folder = folder.Parent;
-        }
-
-        return folder?.FullName
-            ?? throw new InvalidOperationException($"No Economicon.slnx above {AppContext.BaseDirectory}.");
-    }
 }
