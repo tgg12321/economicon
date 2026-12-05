@@ -32,7 +32,9 @@
         "A test shows `econ info --json` exits 0 and writes exactly one JSON object to stdout holding the engine name, the contract version and each engine assembly with its tier (`Economicon.Core`: `L`; `econ`: none), with nothing that depends on the runtime, the machine or the time.",
         "A test shows an unknown verb exits 2, and `econ info` without `--json` still exits 0."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3. Exit codes follow design section 9. The output is what the NativeAOT job compares byte for byte with the JIT build, so it carries no runtime description, core count, path or timestamp. No other verb and no `help --json` (out of scope)."
@@ -45,7 +47,9 @@
         "A deliberately trim- or AOT-unsafe call added to `econ` makes the same publish command fail, then is reverted: this proves the warnings really are errors.",
         "progress.md records the exact publish command, where the publish ran, the outputs compared, and every project or code change the publish needed."
       ],
-      "depends": ["T2"],
+      "depends": [
+        "T2"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Risk spike for outcome 5 (the stamp under NativeAOT). Run it on the owner's PC if the native toolchain is installed; otherwise run it on a CI runner from the goal branch (`.github/workflows/ci.yml` is granted for the NativeAOT job, added lines only). Do not add TreatWarningsAsErrors, NoWarn or other analysis settings to a project file: the guard scan flags them."
@@ -58,7 +62,9 @@
         "A slow-tier test builds a tier L project containing a call listed in `quality/BannedSymbols.Sim.txt` and the build fails with RS0030 naming the symbol; the same source in a project with no tier builds. Both projects use the repo's real quality settings and neither is in `Economicon.slnx`.",
         "Every build the tests start is bounded by a timeout: a test shows a build that exceeds its timeout is stopped and reported as a failure, with no build process left running."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1, first half. The fixture source must be clean apart from the banned call, so the tier L failure is RS0030 and nothing else; the no-tier build proves that. A tier L fixture gets the stamp from T1, so it must be able to resolve the attribute. Do not change what the banned-symbol lists contain."
@@ -71,7 +77,9 @@
         "Every test that runs a build is `[Category(\"Slow\")]`: `check.ps1` without `-Full` runs none of them.",
         "The time the build-running tests add to `check.ps1 -Full` is measured and recorded in progress.md, and is at most 90 s."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1, second half, and the slow-tier budget in goal.md Performance. If the builds cannot fit 90 s, that budget is the owner's: park a question, do not loosen it."
@@ -84,7 +92,9 @@
         "A fast-tier test writes every public type and member of `Economicon.Core` to a `.verified.txt` file with Verify and passes against the committed golden file; the listing is in a fixed order and identical on every run and OS.",
         "Fast-tier tests on fixture types show that adding a public member, removing one and changing one's signature each change the listing, and that non-public members never appear in it."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4, first half. Owner file granted: the new golden file under tests/**/*.verified.txt. Verify.NUnit is already in quality/Packages.props (reference it from the test project; no version). Keep `*.received.*` files out of git and stop Verify from opening a diff tool in unattended runs. After this task the golden file is owner-controlled: later tasks that change Economicon.Core's public API update it only as the grant allows."
@@ -97,7 +107,10 @@
         "The same test setup shows a removed public member and a changed public member each make `check.ps1` exit 1 and name the member.",
         "The scratch copy is created outside the worktree, every run is bounded by a timeout, the copy is removed afterwards, and the real worktree is never modified by the test."
       ],
-      "depends": ["T4", "T6"],
+      "depends": [
+        "T4",
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4, second half. Reuse T4's build harness. `scripts/` is owner-controlled and not granted: test the script as it is. Record the time this adds to `check.ps1 -Full`; together with T5's builds it must stay within 90 s, and if it cannot, park a question instead of loosening the budget. Cleanup follows the recursive-delete rule: resolve the scratch folder to an absolute path and confirm it is the one the test created before deleting it."
@@ -110,7 +123,9 @@
         "The job's comparison step is shown to fail on a one-byte difference (the same command run on two differing files, recorded in progress.md).",
         "On the pushed goal branch the new job and the three OS jobs are green; the run URL is recorded in progress.md."
       ],
-      "depends": ["T3"],
+      "depends": [
+        "T3"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 5 and 7. Owner file granted: .github/workflows/ci.yml, to add the job. The guard scan allows added lines only: no removed or changed existing line, no continue-on-error, no `if: false`. Use the publish command T3 proved."
@@ -123,7 +138,12 @@
         "In `../tradegame-game`, `dotnet build TradeGame.Game.slnx -p:EngineRoot=<this worktree>/` and `dotnet test TradeGame.Game.slnx -p:EngineRoot=<this worktree>/` succeed with the finished branch, and `git -C ../tradegame-game status --porcelain` prints nothing; recorded in progress.md.",
         "CI on the goal branch's latest commit is green on the three OS jobs and the NativeAOT job; the run URL is recorded in progress.md."
       ],
-      "depends": ["T2", "T5", "T7", "T8"],
+      "depends": [
+        "T2",
+        "T5",
+        "T7",
+        "T8"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6, 7 and 8. These depend on a sibling repo, GitHub and the owner's PC, so the proof is the recorded command output, not a test in the suite. If the fast gate is over 6 s, the budget is the owner's: find what is slow and fix it, or park a question; never loosen it."
@@ -135,7 +155,9 @@
         "A slow-tier test builds a project that references `Economicon.Core` and sets `<EconomiconSimTier>` to a value other than `L` or `A`, under the repo's real quality settings, and the build fails with CS0117 naming `SimTier` and the value; the project is not in `Economicon.slnx`.",
         "The time the build-running tests add to `check.ps1 -Full` is measured again with this test included and recorded in progress.md, and is at most 90 s."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T1: quality/Economicon.props emits the tier as an enum literal so that a mistyped tier cannot build, and nothing in the suite proves it (measured by hand in T1's progress entry). Reuse T4's build harness; prefer a [TestCase] or a fixture beside T4's over new machinery. If the 90 s budget cannot hold, park a question; never loosen it."
@@ -148,7 +170,10 @@
         "The adversary's mutation is recorded in progress.md as tried and reverted: with `Main` changed to `Run(args, Console.Error, Console.Out)` the new test fails; with `Main` restored it passes.",
         "The time the test adds to `check.ps1 -Full` is measured and recorded in progress.md."
       ],
-      "depends": ["T2", "T4"],
+      "depends": [
+        "T2",
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 2 (progress.md, *Adversary round 1*): nothing in the suite runs the built binary, so swapping stdout and stderr in `Main` survives `check.ps1 -Full`. Reuse the existing process harness (`Command.RunAsync` in tests/Economicon.Quality.Tests) with a timeout; do not start a build inside the test if the binary the solution build already produced can be found. No new package. The mutation is tried by hand and reverted, never committed."
@@ -161,7 +186,9 @@
         "progress.md records, from a real CI run of the goal branch after the change, the time the build-running tests add to `check.ps1 -Full` on each of the three runners (`tests (all)` minus the fast tier), with the run URL, beside the figures of run 47520555649.",
         "If any runner is still over 90 s, a question is parked in questions.md with the measured numbers and the options (the budget applies to the owner's PC only; the gate test drops from six gate runs to four; the budget is raised for hosted runners), this task's `blocked_by` names it, and nothing is loosened."
       ],
-      "depends": ["T11"],
+      "depends": [
+        "T11"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1. goal.md *Performance* says the build-running tests add at most 90 s to `check.ps1 -Full` and names no machine; progress.md measured 49 s on the owner's 32-core PC, and CI run 47520555649 shows `tests (all)` 73.9 s on ubuntu, 128.8 s on windows and 131.8 s on macos. The budget and any loosened test are the owner's. Levers that loosen nothing: a shorter timeout in `DotnetBuildTests`' outlived-timeout case (keep it reliable on a slow 2-core runner: the fixture must still reach its script before the timeout); `RepoCopyTests` sharing a copy instead of making its own. Dropping gate runs from six to four (questions.md A10, option d) removes assertions, so it is an option in the question, not a lever."
@@ -173,7 +200,9 @@
         "A slow-tier test builds a project that sets `<EconomiconSimTier>` and does not reference `Economicon.Core`, under the repo's real quality settings, and the build fails with an error whose text names `EconomiconSimTier` and `Economicon.Core`.",
         "`Economicon.Core` itself, a tier L project that references it, and `../tradegame-game` still build; the time added to `check.ps1 -Full` is recorded in progress.md."
       ],
-      "depends": ["T4"],
+      "depends": [
+        "T4"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 4. Today that build fails with CS0246 and CS0103 pointing at the generated assembly info in obj/, naming neither the property nor the missing reference. The fix is a new target in quality/Economicon.props, which goal.md grants only to generate the stamp: parked as Q3."
@@ -186,7 +215,9 @@
         "Each of the adversary's five mutations of `PublicApiListing` (dropping `Attributes(...)` for fields, constructors, properties and events; `{ IsFinal: true } => \"virtual \"` in `Dispatch`) is tried one at a time and turns `dotnet test tests/Economicon.Core.Tests` red; the failing test name for each is recorded in progress.md, and every mutation is reverted.",
         "`PublicApiListing` and the golden `.verified.txt` file are unchanged, and the fast gate's three summary lines after the change are recorded in progress.md."
       ],
-      "depends": ["T6"],
+      "depends": [
+        "T6"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 2 (progress.md, *Adversary round 2*): with all five mutations applied at once the suite stayed at 27 of 27 passed. Add attributes to fixture members in tests/Economicon.Core.Tests/ApiFixtures.cs and cases to `MembersOf_AType_ShowsEachPartOfASignature`; a changed fixture changes the expected strings of existing cases only where the fixture member itself changed. If a mutation shows the listing is wrong (not just untested), fixing `PublicApiListing` is part of the task, and if that changes the golden file, park a question: the golden file is granted only as the new file."
@@ -199,7 +230,9 @@
         "Every mutation that survived at the start of the task has a fast-tier test on a fixture type that it now fails; a part that cannot be reached by any public API shape is listed as such with the reason, not tested.",
         "`PublicApiListing` and the golden `.verified.txt` file are unchanged, no existing test or case is changed, and the fast gate's three summary lines after the change are recorded in progress.md."
       ],
-      "depends": ["T14"],
+      "depends": [
+        "T14"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T14 (and in T6's review): the adversary found five unprotected parts by mutation in round 2, and two more are known. Close the class, not the two. Mutations are tried by hand and reverted with `git checkout --`, never committed. If a mutation shows the listing is wrong and fixing it changes the golden file, park a question."
@@ -212,7 +245,9 @@
         "Fast-tier tests on fixture types show the listing differs between `where T : unmanaged` and `where T : struct`, between `where T : notnull` and no constraint, and between `where T : class?` and `where T : class`, each on a type parameter that no member signature uses.",
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only where the listing of that fixture's own type parameter changed, and the commit message says so; each new part of `PublicApiListing` is mutated as in T15 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
-      "depends": ["T15"],
+      "depends": [
+        "T15"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T15 by a probe (progress.md, T15, *Follow-ups*): `where T : unmanaged` lists exactly like `where T : struct`, and `notnull` and `class?` show only where a member signature uses the parameter. A change to such a constraint in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` is generic today, so the golden file should not move; if the fix does change it, park a question. `ListedAnotherWay` filters `NullableAttribute`, which is where `notnull` and `class?` live on a type parameter, so the fix is more than calling `Attributes(...)`. T15's sweep script and mutation list are in `tmp/t15/` on the owner's PC (git-ignored); if they are gone, mutate the new parts by hand as T14 did."
@@ -225,7 +260,9 @@
         "Fast-tier tests on fixture types show the listing differs within each of the three pairs.",
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only where that fixture's own header or type parameter changed, and the commit message says so; each new part of `PublicApiListing` is mutated as in T15 and T16 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
-      "depends": ["T16"],
+      "depends": [
+        "T16"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T16 by a probe (progress.md, T16, *Follow-ups*): the three pairs print the same through reflection, so such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` has a generic constraint, a base type or an interface with a nullable type argument today, so the golden file should not move; if the fix does change it, park a question. If a pair cannot be read without a package that is not in `quality/Packages.props`, that is the owner's call: park a question with what was measured, do not add the package. T16's sweep list is in `tmp/t16/` on the owner's PC (git-ignored) and runs with `tmp/t15/sweep.ps1 -Mutations`."
@@ -238,7 +275,9 @@
         "Fast-tier tests on fixture types show the listing differs within each of the two pairs, and that a tuple with no element names lists as it does today.",
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only where that fixture's own header or type parameter changed, and the commit message says so; each new part of `PublicApiListing` is mutated as in T15 to T17 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
-      "depends": ["T17"],
+      "depends": [
+        "T17"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T17 by a probe (progress.md, T17, *Follow-ups*): the compiler writes `TupleElementNamesAttribute` on the interface row and the constraint row, where `System.Reflection` does not show it, so renaming a tuple element there in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. On a base type the attribute is on the type and is already listed. Nothing in `Economicon.Core` has an interface or a constraint with a tuple today, so the golden file should not move; if the fix does change it, park a question. `PublicApiListing.NamedBy` already yields each row's attributes; `IAnnotatedConstraints.NamedTupleArgument` is a fixture with such a row. Check while there whether any other compiler attribute can sit on those rows. T17's sweep lists are in `tmp/t17/` on the owner's PC (git-ignored) and run with `tmp/t15/sweep.ps1 -Mutations`."
@@ -251,7 +290,9 @@
         "Fast-tier tests on fixture types show the listing differs between the two types on a field, a property, a parameter and a return value, and that `int?` and a nullable generic struct with no reference-type argument list as they do today.",
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only if it was wrong in this way, and the commit message says so; each changed part of `PublicApiListing` is mutated as in T15 to T17 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
-      "depends": ["T17"],
+      "depends": [
+        "T17"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T17 by a probe (progress.md, T17, *Follow-ups*): a field `KeyValuePair<string, string?>?` carries `NullableAttribute({0,1,2})` and lists as `System.Nullable`1<System.Collections.Generic.KeyValuePair`2<System.String, System.String>>`, the same as `KeyValuePair<string, string>?`. `PublicApiListing.TypeName(Type, NullabilityInfo)` walks `Nullable<T>` as a generic type with one argument, where `NullabilityInfo.GenericTypeArguments` holds the struct's own arguments. Such a change in `Economicon.Core` would pass the golden test. Nothing in `Economicon.Core` has a member of such a type today, so the golden file should not move; if the fix does change it, park a question. The same probe did not check a function pointer type as a member's type, for which `TypeName` has no arm (it cannot be a type argument, so only the member path can meet one): probe it, and if it lists wrongly, add a task; do not fix it here."
@@ -264,7 +305,9 @@
         "Fast-tier tests on fixture types show the listing differs between a derived type that lists the interface again with other tuple element names and one that does not list it, and the same for a nullable annotation.",
         "The golden `.verified.txt` file is unchanged; an existing expected string changes only where that fixture's own header changed, and the commit message says so; each changed part of `PublicApiListing` is mutated as in T15 to T18 and none survives, apart from comparer swaps of the kind questions.md A13 covers."
       ],
-      "depends": ["T18"],
+      "depends": [
+        "T18"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T18 by a probe (progress.md, T18, *Follow-ups*): the header leaves out every interface the base type already brings (`Header`, a rule from T6), also when the type lists it again with other names or another `?`. Both compile when the interface has no member that uses the type argument (with one: CS8141 for names), and the derived type then has an interface row of its own (`{A,B}`; `{0,2}`) that the listing never reads, so such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` implements a generic interface today, so the golden file should not move; if the fix does change it, or changes the header of a type that does not list an interface again, park a question. `PublicApiListing.NamedBy` already yields the type's own interface rows; reflection's `GetInterfaces()` cannot tell a listed interface from an inherited one. T18's sweep lists are in `tmp/t18/` on the owner's PC (git-ignored) and run with `tmp/t15/sweep.ps1 -Mutations`."
@@ -277,7 +320,9 @@
         "Fast-tier tests on fixture types show the listing differs between two function pointers that differ only in the return type, only in a parameter's type, only in how a parameter is passed, only in the calling convention, and only in a `?` on the return type or on a parameter.",
         "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T19 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
       ],
-      "depends": ["T19"],
+      "depends": [
+        "T19"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T19 by the probe its note asked for (progress.md, T19, *Follow-ups*): `public delegate*<string?, string> Convert;` lists `public  Convert` and `delegate*<string?, int> Parse(delegate*<int, string?> format)` lists `public abstract  Parse( format)`. `Type.FullName` is null for a function pointer and `PublicApiListing.TypeName` has no arm for one, so any two function pointers list the same and such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. The compiler's bytes are there: `{0,1,2}` for `delegate*<string?, string>` and `{0,2,1}` for `delegate*<string, string?>` (its own byte, the return type's, then the parameters'); Roslyn's nullable-metadata.md says nothing about them, so the probe is the evidence. A function pointer cannot be a type argument, but it can be the element of an array or a pointer. Nothing in `Economicon.Core` has a function pointer today, so the golden file should not move; if the fix does change it, park a question. T19's probe is in `%TEMP%\\econ-t19-probe` (class `Pointers`) and its sweep lists in `tmp/t19/` on the owner's PC (git-ignored); they run with `tmp/t15/sweep.ps1 -Mutations`."
@@ -290,49 +335,30 @@
         "Fast-tier tests on fixture types show the listing differs between a property that returns by reference and one that returns by value, and between a `ref` field and a plain one, each pair differing in nothing else.",
         "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T19 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
       ],
-      "depends": ["T19"],
+      "depends": [
+        "T19"
+      ],
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T19 by a probe (progress.md, T19, *Follow-ups*): `ref string Name { get; }` lists `System.String Name { public abstract get; }`, the line a `string` property has, and `ref readonly` differs from it only by an `IsReadOnlyAttribute` at the end; in a `ref struct`, `public ref int Position;` lists `public System.Int32 Position`, like `public int Plain;`. The walk in `PublicApiListing.TypeName` takes by-reference off a type, and only `PassedType` (a parameter, a return value) writes `ref`, `in` or `out`. Changing a property between by value and by reference in `Economicon.Core` breaks callers and would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Nothing in `Economicon.Core` has such a property or a `ref struct` today, so the golden file should not move; if the fix does change it, park a question. T19's probe is in `%TEMP%\\econ-t19-probe` (classes `Refs` and `Cursor`)."
     },
     {
-      "id": "T23",
-      "title": "A function pointer where no modified type can be asked for keeps how it is called and how its parameters are passed: in a base type, an interface, a constraint type and a constant's type",
+      "id": "T26",
+      "title": "Check Economicon.Core's public API with Microsoft.CodeAnalysis.PublicApiAnalyzers; remove the hand-written lister and Verify",
       "acceptance": [
-        "progress.md holds a decision record for how such a function pointer is read: at least two options compared (for example the signature blob of the interface row, the base type, the constraint and the constant, read through the metadata reader T17 added and decoded only for the function pointers in it, against naming every type from the blob), with what each printed for `IHolds<delegate* unmanaged[Cdecl]<int, void>[]>` against `IHolds<delegate* unmanaged[Stdcall]<int, void>[]>` and for `IHolds<delegate*<in int, void>[]>` against `IHolds<delegate*<ref int, void>[]>`, as an interface, a base type, a constraint type and a constant's type.",
-        "Fast-tier tests on fixture types show the listing differs within each of the two pairs in each of the four places.",
-        "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T21 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
+        "`Economicon.Core` builds under the repo's real settings with `Microsoft.CodeAnalysis.PublicApiAnalyzers` (already in `quality/Packages.props`) and declares exactly its public API in `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` next to the project, each starting with `#nullable enable`. Prove this first, as a spike, before deleting anything: if a rule of the package other than the undeclared-API and removed-API rules fires on existing code and cannot be met by changing the code, park it as a question; no rule is suppressed or lowered.",
+        "The slow-tier gate test (today `PublicApiGateTests`) runs the real `scripts/check.ps1` on a scratch copy with a public member added, one removed and one changed, the declared API files untouched: each time it exits 1 and its output names the symbol; with the change reverted it exits 0. The fast gate needs no test for this: the build itself fails.",
+        "`PublicApiListing`, `PublicApiListingTests`, `PublicApiTests`, their fixtures, the `.verified.txt` file and the `Verify.NUnit` package reference are deleted (goal.md: the owner approved deleting those tests), together with any build setting that was only there for Verify. `git grep -i verify -- src tests` finds nothing that refers to the package.",
+        "The analyzer applies to `Economicon.Core` only and is not passed on to projects that reference it: `econ`, the test projects and `../tradegame-game` build without declared API files. Repeat the `tradegame-game` build and test proof from goal.md and record it.",
+        "progress.md holds a decision record for how the analyzer is wired (for example a package reference in the project, against shared build settings keyed on the presence of the declared API files), with the documentation opened and what was measured; questions.md gains an assumption for anything the goal leaves open (for example which of the two files holds the API before a first release).",
+        "`check.ps1 -Full` is green, CI on the branch is green on the three OS jobs and the NativeAOT job, and progress.md records the slow tier's time before and after."
       ],
-      "depends": ["T21"],
+      "depends": [
+        "T22"
+      ],
       "passes": false,
       "blocked_by": null,
-      "notes": "Found in T21 by its probe (progress.md, T21, *Follow-ups*; questions.md A20). T21 reads a member's type from its modified type, which is the only type in `System.Reflection` that holds a function pointer's calling convention and the modifiers that `in`, `out` and `ref readonly` are there. No modified type can be asked for a base type, an interface, a constraint type or a constant (`FieldInfo.GetModifiedFieldType` throws for a literal field), and a function pointer reaches all four as the element of an array: `class HoldsCdecl : IHolds<delegate* unmanaged[Cdecl]<int, void>[]>` and the same with `[Stdcall]` both list `: ...IHolds`1<delegate* unmanaged<System.Int32, System.Void>[]>`, `IHolds<delegate*<in int, void>[]>` lists `ref System.Int32` like `ref int`, and `const List<delegate* unmanaged[Cdecl]<in int, string?>[]>? Constant = null` lists `unmanaged<ref System.Int32, System.String?>`. Reflection gives the two interfaces as one `Type` (measured). Such a change in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. The signature blobs hold it: the probe's column S reads `IHolds`1<delegate*[CDecl]<Int32, Void>[]>` and `delegate*[Default]<ref Int32 modreq(InAttribute), Void>` from the interface row with `SignatureDecoder` and a provider of its own. Nothing in `Economicon.Core` has a function pointer today, so the golden file should not move; if the fix does change it, park a question. T21's probe is in `%TEMP%\\econ-t21-probe` (class `Headers`, method `Constrained`, field `Constant`) and its sweep lists in `tmp/t21/` on the owner's PC (git-ignored); they run with `tmp/t15/sweep.ps1 -Mutations`."
-    },
-    {
-      "id": "T24",
-      "title": "A volatile field lists as such",
-      "acceptance": [
-        "progress.md holds a decision record for how a volatile field is written: at least two options compared (for example the word `volatile` among the field's modifiers, as `readonly` is, against the required modifier after the type, as the parts of a function pointer have theirs), with what each printed for `public volatile int Count;`, `public static volatile string? Name;` and `public int Plain;`; it also lists every other custom modifier a probe finds on the type of a field, a property, a parameter or a return value, and where the listing already shows what it stands for.",
-        "Fast-tier tests on fixture types show the listing differs between a volatile field and one that is not, the two differing in nothing else.",
-        "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T21 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
-      ],
-      "depends": ["T21"],
-      "passes": false,
-      "blocked_by": null,
-      "notes": "Found in T21 by its probe (progress.md, T21, *Follow-ups*): `public volatile int Volatile;` lists `public System.Int32 Volatile`, the line `public int NotVolatile;` has but for the name. `volatile` is a required modifier of the field's type in metadata (the signature blob reads `Int32 modreq(IsVolatile)`), no attribute and no flag, so nothing the listing reads shows it; making a field volatile or not in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. Since T21 the listing already has the field's modified type in hand, and `GetRequiredCustomModifiers()` on it gives `System.Runtime.CompilerServices.IsVolatile` (measured). A modifier a member's own type carries is otherwise shown through something else today (`in` through the parameter's flag, `init` through the accessor, `ref readonly` through `IsReadOnlyAttribute`); the task checks that list by probe instead of trusting it. Nothing in `Economicon.Core` is volatile today, so the golden file should not move; if the fix does change it, park a question. T21's probe is in `%TEMP%\\econ-t21-probe` (fields `Volatile` and `NotVolatile`)."
-    },
-    {
-      "id": "T25",
-      "title": "An attribute on a property's or an event's accessor, or on the accessor's return value, is listed",
-      "acceptance": [
-        "progress.md holds a decision record for where an accessor's attributes are written: at least two options compared (for example after the accessor inside the braces, as a member has its attributes after it, against at the end of the property's line with the accessor named), with what each printed for `int Old { [Obsolete(\"Use Plain\")] get; set; }` against `int Plain { get; set; }`, for `string? Found { [return: NotNull] get; }` against `string? Lost { get; }`, for a struct's `readonly int Steady => ...` against `int Moving => ...`, and for an event with `[method: Obsolete]` on its add accessor; it lists every attribute a probe finds the compiler writing on an accessor and says which of them the listing leaves out and why.",
-        "Fast-tier tests on fixture types show the listing differs between an accessor with an attribute and one without, and between a getter whose return value has an attribute and one whose has none, each pair differing in nothing else.",
-        "The golden `.verified.txt` file is unchanged; no existing expected string changes; each changed part of `PublicApiListing` is mutated as in T15 to T22 and none survives, apart from comparer swaps of the kind questions.md A13 covers and a part no public API shape can reach, listed with the reason."
-      ],
-      "depends": ["T22"],
-      "passes": false,
-      "blocked_by": null,
-      "notes": "Found in T22 by its probe (progress.md, T22, *Follow-ups*): `PublicApiListing.Accessor` writes an accessor's access, dispatch and verb and nothing of its attributes or its return value's. `int Old { [Obsolete(\"Use Plain\")] get; set; }` lists `System.Int32 Old { public get; public set; }`, the line `int Plain { get; set; }` has but for the name; `[return: NotNull] get` lists like a plain `get`; a struct's `readonly` getter (`IsReadOnlyAttribute` on the accessor) lists like one that is not. Marking a getter obsolete in `Economicon.Core` would pass the golden test, which goal.md's fourth *Done when* promises it cannot. The compiler writes `CompilerGeneratedAttribute` on both accessors of an auto-property (measured), and `SimAssemblyAttribute.Tier` in `Economicon.Core` is one: listing that attribute would change the golden file and would show only whether a property is an auto-property, which no caller compiles against. If the fix changes the golden file, park a question. A setter's `value` parameter can carry attributes too (`[param: ...]`); probe it. T22's probe is in `%TEMP%\\econ-t22-probe` (classes `Accessors` and `Dial`) and its sweep lists in `tmp/t22/` on the owner's PC (git-ignored); they run with `tmp/t15/sweep.ps1 -Mutations`."
+      "notes": "Owner decision of 2026-12-05 (goal.md, Amended): replaces outcome 4's golden file. Granted for this: `src/**/PublicAPI.*.txt`, `tests/**/*.verified.txt` (to delete it), `quality/Economicon.props` (only if the decision record puts the wiring there; add lines, change none). The orchestrating session checked the package in a scratch project on net10.0: RS0016 named an undeclared class, constant, tuple-returning method, function pointer and volatile field; RS0017 named a removed field and a changed tuple element. It was not tried on Economicon.Core or under the repo's analyzer settings. Keep it small: this is a swap, not a new mechanism."
     }
   ]
 }

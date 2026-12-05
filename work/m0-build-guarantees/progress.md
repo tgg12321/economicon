@@ -4036,3 +4036,19 @@ what it measured.
 expected string changed; 148 tests in `Economicon.Core.Tests` (141 before the task); 10 mutations, all
 killed. Fast gate `GREEN in 4.2s`; `check.ps1 -Full`: `[ok] build 1.3s`, `[ok] tests (all) 29.4s`,
 `[ok] guard scan 1.4s`, `GREEN in 32.1s`. Next: T23, T24, then T25.
+
+## 2026-12-05: The owner changed the public API check; T23 to T25 dropped, T26 added (orchestrating session)
+
+The run was stopped by the orchestrating Claude session at T23. Fourteen of the goal's 25 tasks were about the
+hand-written API lister, and the last three (function pointers, volatile fields, accessor attributes) covered
+C# that the engine's API does not use.
+
+- **Owner decision:** the public API check is `Microsoft.CodeAnalysis.PublicApiAnalyzers` with declared API
+  files, not a golden file written with Verify. goal.md, the epic, design sections 11, 12, 13 and 16 and
+  `.claude/rules/tests.md` are amended on `main` and merged here. Read goal.md again before working.
+- **Plan:** T23, T24 and T25 are removed (they extended the lister T26 deletes). T26 makes the swap.
+- **Q5 is answered** by the owner (the 6 s is the warm loop; seconds of gate time are not worth a task).
+- **New workflow rules, merged here:** *Keep the goal the size it was approved at* and *Build or adopt* in
+  `docs/agents/workflow.md`; one adversary round per session in the finish-goal skill.
+- **The gate now reads a goal's grants in a review worktree** detached at one of the goal's commits, so the
+  adversary runs `check.ps1` there without setting any environment variable.
