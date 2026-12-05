@@ -413,6 +413,7 @@ internal static class PublicApiListing
         var isPlainValueType = type.IsValueType && !type.IsGenericType && !type.IsGenericParameter;
         var hasNoByte = isPlainValueType || Nullable.GetUnderlyingType(type) is not null;
         var annotation = !hasNoByte && nullabilities.MoveNext() && nullabilities.Current == MayBeNull ? "?" : "";
+        // Neither kind of pointer can be nullable, but each has a byte, which is read above.
         if (type.IsFunctionPointer)
         {
             return FunctionPointer(type, nullabilities);
