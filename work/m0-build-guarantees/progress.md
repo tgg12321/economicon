@@ -1500,3 +1500,86 @@ runs (`tmp/t12/linux2.sh`, `linux3.sh`, logs beside them).
   `tests (all)` 61.2, 60.1, 59.3 s against 26.4, 25.8, 24.5 s; at 2 CPUs 82.0, 82.6, 82.0 s against 41.7,
   33.7, 33.2 s.
 - Fast gate after the change: `GREEN in 3.8s`, `3.5s`, `3.4s` (budget 6 s).
+- Acceptance 2, the hosted runners. `tests (all)` of `check.ps1 -Full` per run, read with
+  `gh run view <id> --log`; all four jobs of every run below are green. The fast tier's share is about 2 to
+  3 s (`main` before the goal, runs 47514585740 and 47514658170: `tests (all)` 2.0 to 3.1 s), so what the
+  build-running tests add is each figure less that. Every run is
+  `https://github.com/tgg12321/economicon/actions/runs/<id>`.
+
+  | Run | Commit | ubuntu-latest | windows-latest | macos-latest |
+  |-----|--------|---------------|----------------|--------------|
+  | 47520555649 | `626eb5c` (before) | 73.9 s | 128.8 s | 131.8 s |
+  | 47522197903 | `dc13ba1` (before) | 72.9 s | 169.7 s | 122.8 s |
+  | 47522790630 | `a4e6ebf` (before) | 102.7 s | 164.2 s | 45.7 s |
+  | 47522793541 | `d1aff5b` (before) | 145.2 s | 165.8 s | 140.5 s |
+  | 47523372262 | `4b63cc7` (before) | 137.4 s | 168.0 s | 156.1 s |
+  | 47524405785 | `d79b721` (before) | 113.7 s | 148.7 s | 118.7 s |
+  | 47527686376 | `70c6b2d` (the change) | 66.9 s | 99.4 s | 53.5 s |
+  | 47530079597 | `6201d44` (after) | 69.6 s | 51.3 s | 85.2 s |
+  | 47531935217 | `2639db0` (after) | 45.2 s | 94.6 s | 82.5 s |
+  | 47532250121 | `9a761d3` (after) | 51.3 s | 50.4 s | 88.0 s |
+  | Range before | six runs | 72.9 to 145.2 s | 128.8 to 169.7 s | 45.7 to 156.1 s |
+  | Range after | four runs | 45.2 to 69.6 s | 50.4 to 99.4 s | 53.5 to 88.0 s |
+
+  The three commits after `70c6b2d` change only files under `work/`, so the four "after" runs are the same
+  code. Its spread is 24 s on ubuntu, 49 s on Windows and 35 s on macOS: one run of a hosted runner is not a
+  measurement, and neither is the comparison of two. What the ranges do show: the worst run after is better
+  than the best run before on ubuntu and Windows; on macOS the one fast run before (45.7 s) is still the
+  fastest of all ten.
+- Acceptance 3: **Windows is still over 90 s in two of the four runs after the change (99.4 and 94.6 s), so
+  Q4 is parked** in questions.md with these numbers and three options, `plan.json` has T12's `blocked_by` set
+  to `Q4` and `passes` left false, and nothing is loosened. ubuntu and macOS were inside 90 s in all four
+  (macOS closest, at 88.0 s, about 85 s without the fast tier).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at the end: `[ok] build 1.6s`, `[ok] tests (all) 26.6s`,
+  `[ok] guard scan 0.9s`, `GREEN in 29.1s`. Afterwards `git status --short` showed only this entry's files,
+  no copy was left in the temp folder and none under `tmp/quality-tests/`, and
+  `git -C ../tradegame-game status --porcelain` printed nothing.
+- **Looked at:** there is no `econ` verb for this; the product is the gate's own output and the processes it
+  leaves. The gate's summary lines from inside the copy, before and after (above); `tasklist` before and
+  after a test run from no compiler server (none, then one `VBCSCompiler.exe`); `ps` in the container (one
+  compiler server, no MSBuild node).
+
+**Not verified**
+- Per-test or per-gate-run times on a hosted runner: the gate prints only its summary there, and neither
+  `ci.yml` nor `scripts/` is this task's to change. Where a runner's time goes is inferred from this PC and
+  the container, where a gate run on the copy is now about 3.8 s (`build` 1.7 s, `tests (fast)` 1.6 s).
+- Why a hosted runner takes two to four times as long as the 4-CPU container (24.5 to 26.4 s) and why the
+  same code swings by tens of seconds there.
+- That the compiler server holds nothing open when a test's build has to start it on macOS: on a runner the
+  gate's own build has always started one before the tests run. The bound on every run would turn a hang
+  into a failed test.
+- Whether six gate runs to four saves the three tenths on a runner that it saves here (Q4, option 2).
+
+**Follow-ups**
+- T12 stays blocked on Q4. If the answer is option 1, the task passes as it stands.
+- `check.ps1` without `-Full` read `GREEN in 6.1s` twice in this session: once as the first Debug build
+  after the code change (`build 3.6s`), once after a pause of over ten minutes, long enough for the compiler
+  server to have exited (its lines were not captured). The three runs after each were 3.4 to 4.0 s. Not
+  looked into: it is the gate's own build, which this task does not touch, but it is over the 6 s the goal
+  allows for the fast gate, so the first run after a change or a pause is worth the owner's eye.
+- A copy per gate case would take the test run on the owner's PC from 25.0 s to 12.3 s; the second
+  decision says why it is not in. It is the owner's to ask for.
+- The reviewer's residual risk, not seen in any run: a compiler server still holding a file under a scratch
+  folder when the test deletes it on Windows.
+- `tmp/t12/` (git-ignored scratch) holds the scripts, container logs, TRX folders and seven tar archives of
+  the worktree (about 0.5 MB each) the measurements used. Left in place, like the earlier tasks' folders.
+- Workflow shakedown: the guard hook refused two shell commands for paths it read out of their text (a
+  heredoc that mentioned a log path in the container; a PowerShell line that would have stopped the one
+  compiler server this task started under a private name). The script was written with the file tool
+  instead, and that server was left to exit by itself, which it did.
+
+**Review:** `reviewer` on `d79b721..6201d44`: PASS, check `GREEN in 28.7s` (`-Full`, `tests (all) 26.4s`),
+fast gate `GREEN in 3.9s`. It found exactly two files in the range, no removed or weakened test, case,
+assertion, timeout or category, six gate runs still, and the per-test table and container figures exact
+against the TRX files and logs. It checked the one statement of the new comment that I had only reasoned (a
+compiler server a build starts is that build's child, so stopping the build stops it) by starting one under
+a private name, and removed it again. It agreed with each of the three levers not taken and found none
+missed. Three optional findings, all about this entry, all taken in `2639db0`:
+1. The Windows run of the committed code from no compiler server was mentioned twice and its numbers nowhere:
+   it now has its line under the first decision (16 passed, 28.0 s, `tmp/t12/cold-win2/`).
+2. The per-gate-run figures on this PC and "28.4 s against 47.9 s" came from console output that was not
+   kept: the entry now says so and points to the same lines from the container, which were.
+3. "Stopping a program stops a compiler server it started" was stated as fact: the entry now says it was
+   reasoning until the reviewer checked it on Windows, and that the Unix half was not run.
+Acceptance 2 and 3 were written after the review (the table, Q4 and the block above); the commits that hold
+them change only `work/`.

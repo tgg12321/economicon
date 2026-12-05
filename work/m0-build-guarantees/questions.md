@@ -225,14 +225,14 @@ build-running tests add about 25 s (`tests (all)` 26.0 to 27.4 s; about 49 s bef
 `tests (all)` of `check.ps1 -Full`, of which the fast tier is about 2 to 3 s (`main` before this goal: 2.0 to
 3.1 s):
 
-| Runner | Before, six runs (`626eb5c` to `d79b721`) | After, the runs of `70c6b2d` and later |
+| Runner | Before, six runs (`626eb5c` to `d79b721`) | After, four runs (`70c6b2d` to `9a761d3`) |
 |--------|-------------------------------------------|----------------------------------------|
 | ubuntu-latest | 72.9 to 145.2 s | 45.2 to 69.6 s |
-| windows-latest | 128.8 to 169.7 s | 51.3 to 99.4 s |
-| macos-latest | 45.7 to 156.1 s | 53.5 to 85.2 s |
+| windows-latest | 128.8 to 169.7 s | 50.4 to 99.4 s |
+| macos-latest | 45.7 to 156.1 s | 53.5 to 88.0 s |
 
-So ubuntu and macOS were inside 90 s in every run after the change and Windows was over it in two of the
-first three (99.4, 51.3, 94.6 s). The same commit swings by tens of seconds from run to run on every runner
+So ubuntu and macOS were inside 90 s in every run after the change (macOS closest, at 88.0 s) and Windows
+was over it in two of the four (99.4, 51.3, 94.6, 50.4 s). The same commit swings by tens of seconds from run to run on every runner
 (the per-run table with run URLs is in progress.md, T12), so no single run settles it. What is left is the
 gate itself: `PublicApiGateTests` runs `check.ps1` six times on a copy of the repo, one after another
 (`tests/Economicon.Quality.Tests/PublicApiGateTests.cs:42-54`), and that is the whole wall time; the other
@@ -246,7 +246,7 @@ a runner or put a test at risk (progress.md, T12, second decision). The task is 
 2. *`PublicApiGateTests` drops from six gate runs to four* (A10, option d): only the first case checks that
    the gate is green again once the change is put back. On your PC that saves two gate runs of 3.8 s each,
    about 7.5 s of the 25 s. On the runners I could not measure it; by the same share it would be about three
-   tenths, which would put the Windows runs seen so far at roughly 36 to 70 s. What it removes: the assertion
+   tenths, which would put the Windows runs seen so far at roughly 35 to 70 s. What it removes: the assertion
    `reverted.ExitCode` is zero for the removed-member and the changed-member case, which would then rely on
    the order the cases run in for their "the gate was green before this change".
 3. *A separate, larger budget for hosted runners.* The worst run after the change is 99.4 s and the worst
