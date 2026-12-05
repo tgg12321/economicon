@@ -337,6 +337,10 @@ public class PublicApiListingTests
         "public interface Economicon.Core.Tests.ApiFixtures+IDepot`1+IBay+ICrate`1<TItem (ReferenceTypeConstraint) : class?, System.IDisposable?,"
             + " TLabel : notnull>")]
     [TestCase(
+        typeof(ApiFixtures.IPort<,>.IQuay),
+        "public interface Economicon.Core.Tests.ApiFixtures+IPort`2+IQuay<TShip (ReferenceTypeConstraint) : class?, System.IDisposable?,"
+            + " TBerth (ReferenceTypeConstraint) : class?>")]
+    [TestCase(
         typeof(ApiFixtures.IYard<>.ILot),
         "public interface Economicon.Core.Tests.ApiFixtures+IYard`1+ILot<TItem (ReferenceTypeConstraint) : System.IDisposable>")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)

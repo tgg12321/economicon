@@ -173,6 +173,23 @@ public static class ApiFixtures
         }
     }
 
+    /// <summary>Two type parameters that annotate differently, so that a nested type's copies can be told apart.</summary>
+    public interface IPort<TShip, TBerth>
+        where TShip : class?, IDisposable?
+        where TBerth : class?
+    {
+        public string? Harbour { get; }
+
+        public string? Pilot { get; }
+
+        public interface IQuay
+        {
+            public string Mooring { get; }
+
+            public string Crane { get; }
+        }
+    }
+
     /// <summary>Pairs of types that differ only in a `?` inside the base type or the interface they name.</summary>
     public static class Stockroom
     {
