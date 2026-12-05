@@ -4130,3 +4130,52 @@ With the two files written the solution builds with no warning.
 project it checks. What (b) would add, protection against the check being switched off quietly, is already
 there: the declared API files are owner-controlled paths, and `PublicApiGateTests` fails if the reference is
 removed.
+
+**`tradegame-game`** (at `89dfc51`, after `29396a7`; this change edits the project that repo references), with
+`-p:EngineRoot=C:/Users/Trenton/source/repos/economicon--m0-build-guarantees/`:
+- `dotnet build TradeGame.Game.slnx`: `0 Warning(s)`, `0 Error(s)`, exit 0.
+- `dotnet test TradeGame.Game.slnx`: `Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1`, exit 0.
+- `git -C ../tradegame-game status --porcelain` printed nothing before and after; that repo has no declared
+  API files. The reviewer repeated all three with the same result.
+
+**Evidence**
+- `pwsh scripts/check.ps1`: `[ok] build 1.1s`, `[ok] tests (fast) 1.7s`, `[ok] guard scan 0.8s`,
+  `GREEN in 3.7s`.
+- `pwsh scripts/check.ps1 -Full`: `[ok] build 1.5s`, `[ok] tests (all) 21.4s`, `[ok] guard scan 1.4s`,
+  `GREEN in 24.2s` (the reviewer's run: `GREEN in 23.5s`).
+- **The slow tier, before and after** (`tests (all)` of `check.ps1 -Full`). The gate test still runs the gate
+  six times; what went is the 145 lister tests and, in each of the three red gate runs, the test step (the
+  build now fails first: `RED in 1.0s` by hand, where a red run took about 4 s).
+
+  | | Before | After |
+  |---|---|---|
+  | Owner's PC | 29.4 s (T22's entry) | 21.4 s |
+  | ubuntu-latest | 47.1 s | 32.1 s |
+  | windows-latest | 100.9 s | 50.4 s |
+  | macos-latest | 52.0 s | 41.9 s |
+
+  The runner figures are one run each (before: run 47581775078 at `1bc320a`; after: run 47582256214 at
+  `29396a7`), and T12 saw the same commit swing by tens of seconds between runs.
+- **CI:** https://github.com/tgg12321/economicon/actions/runs/47582256214 (`29396a7`, the last code commit)
+  and https://github.com/tgg12321/economicon/actions/runs/47582433616 (`ccbaa4d`): `check (ubuntu-latest)`,
+  `check (windows-latest)`, `check (macos-latest)` and `native-aot` all `success` in both.
+- **Looked at:** the gate's own output for an undeclared constant, by hand (above), and
+  `dotnet run --project src/Economicon.Cli -- info --json`:
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`.
+
+**Review:** the `reviewer` agent on `1bc320a..ccbaa4d`: no code finding. One required finding, a gap in this
+entry (the `tradegame-game` proof was run and not written down), now recorded above; one optional, the
+follow-ups below.
+
+**Follow-ups** (for the owner; none is a task)
+- `quality/Packages.props:15-18` still pins `Verify.NUnit` 32.0.1, with its comment. Nothing references the
+  package any more. The file is the owner's and this goal does not grant it.
+- questions.md Q1 (Verify's licence check), A9 (the build settings Verify changed) and A13 to A21 (how the
+  lister wrote things) describe code this task deleted. They are history; nothing in them needs an answer.
+  A10 still holds for the gate test but for its last sentence: each case now requires the analyzer's error,
+  not the golden test's name.
+- With the package on, its other rules are build errors in `Economicon.Core` as well (RS0022, RS0026,
+  RS0027, RS0041 and the file-format rules). None fires today. If one ever fires on code that should stay as
+  it is, that is a question for the owner, not a suppression.
+- No rule says when lines move from `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt` (A22): a decision for
+  the first release.

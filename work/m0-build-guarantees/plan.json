@@ -356,7 +356,7 @@
       "depends": [
         "T22"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Owner decision of 2026-12-05 (goal.md, Amended): replaces outcome 4's golden file. Granted for this: `src/**/PublicAPI.*.txt`, `tests/**/*.verified.txt` (to delete it), `quality/Economicon.props` (only if the decision record puts the wiring there; add lines, change none). The orchestrating session checked the package in a scratch project on net10.0: RS0016 named an undeclared class, constant, tuple-returning method, function pointer and volatile field; RS0017 named a removed field and a changed tuple element. It was not tried on Economicon.Core or under the repo's analyzer settings. Keep it small: this is a swap, not a new mechanism."
     }
