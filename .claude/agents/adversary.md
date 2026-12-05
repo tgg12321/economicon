@@ -50,6 +50,11 @@ Work through these and stop early on none of them:
    claim.
 7. **Logic and design.** Responsibilities in the wrong place, state that can become inconsistent, names that
    mislead, a simpler design that does the same job with less code (show it).
+8. **Decisions.** Read the decision records in progress.md and the assumptions in questions.md. Open the
+   sources of the choices that matter most and check they say what the record claims. Findings: a choice its
+   own evidence does not support, a better option the record missed (show it), a mechanism chosen with no
+   record, a game-design or creative decision the agents made themselves, an owner-controlled file changed
+   beyond what goal.md grants (`git diff` each granted file and compare it with the grant's stated purpose).
 
 ## Report
 
@@ -60,7 +65,7 @@ VERDICT: SHIP | FIX FIRST
 CHECK: <summary line from check.ps1 -Full>
 
 FINDINGS (most severe first)
-1. [goal|bug|untested|performance|extensibility|moddability|design] path:line
+1. [goal|bug|untested|performance|extensibility|moddability|design|decision] path:line
    Claim: what is wrong.
    Evidence: the probe test or command you ran and its output, or the surviving mutation.
    Fix: what would resolve it.

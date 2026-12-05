@@ -29,8 +29,11 @@ if (-not $Solution) {
     $Solution = Get-ChildItem -LiteralPath $repo -Filter *.slnx | Select-Object -First 1 -ExpandProperty FullName
 }
 $configuration = if ($Full) { 'Release' } else { 'Debug' }
-$branch = (git -C $repo branch --show-current)
+$branch = "$(git -C $repo branch --show-current)"
 $onMain = $branch -eq 'main'
+# A pull request build checks out a detached merge commit; GitHub names the branch under review. It is used
+# only to find the goal, never to decide that this is main.
+if (-not $branch -and $env:GITHUB_HEAD_REF) { $branch = $env:GITHUB_HEAD_REF }
 
 function Write-Step([string]$Name, [bool]$Ok, [System.Diagnostics.Stopwatch]$Timer) {
     $mark = if ($Ok) { 'ok  ' } else { 'FAIL' }
@@ -175,7 +178,24 @@ function Get-ChangedFiles([string]$Base) {
 function Get-ProtectedRules {
     Get-Content -LiteralPath (Join-Path $engineQuality 'protected-paths.txt') |
         Where-Object { $_ -and -not $_.StartsWith('#') } |
-        ForEach-Object { $parts = $_ -split "`t", 2; @{ Pattern = $parts[0]; Why = $parts[1] } }
+        ForEach-Object { $parts = $_ -split "`t"; @{ Pattern = $parts[0]; Why = $parts[1]; Grantable = $parts[2] -eq 'grantable' } }
+}
+
+function Get-GoalGrants {
+    # Owner files this goal's approved goal.md lets it change, as regexes. A granted path is literal except
+    # `*` (within one folder) and `**` (across folders). guard.py reads the same section.
+    if ($branch -notmatch '^goal/([a-z0-9][a-z0-9-]*)$') { return }
+    $statement = Join-Path $repo 'work' $Matches[1] 'goal.md'
+    if (-not (Test-Path -LiteralPath $statement)) { return }
+    $text = Get-Content -LiteralPath $statement -Raw
+    if ($text -notmatch '(?im)^\s*-\s*\*\*Status:\*\*\s*approved') { return }
+    $section = ($text -split [regex]::Escape('## Owner files this goal may change'), 2)[1]
+    if (-not $section) { return }
+    foreach ($grant in [regex]::Matches(($section -split "`n## ", 2)[0], '(?m)^\s*-\s*`([^`]+)`')) {
+        $parts = [regex]::Split($grant.Groups[1].Value.Trim().Replace('\', '/'), '(\*\*|\*)')
+        $body = $parts | ForEach-Object { if ($_ -eq '**') { '.*' } elseif ($_ -eq '*') { '[^/]*' } else { [regex]::Escape($_) } }
+        "^$(-join $body)$"
+    }
 }
 
 function Test-OwnGoalStatement([string]$File, [string]$Base) {
@@ -204,10 +224,18 @@ function Test-GuardScan {
         foreach ($rule in $protectedRules) { if ($File -match "(?i)$($rule.Pattern)") { return $rule } }
         $null
     }
+    $grants = @(Get-GoalGrants)
+    function Test-Granted([string]$File, $Rule) {
+        if (-not $Rule.Grantable) { return $false }
+        foreach ($grant in $grants) { if ($File -match "(?i)$grant") { return $true } }
+        $false
+    }
 
     foreach ($change in Get-AddedAndRemovedLines $base) {
-        # Owner-controlled files are judged as a whole below, not line by line.
-        if (Test-Protected $change.File) { continue }
+        # Owner-controlled files are judged as a whole below. One the goal grants may gain lines, but a line it
+        # loses is still held to the build guards, so a grant cannot be used to switch a setting off.
+        $rule = Test-Protected $change.File
+        if ($rule -and -not ($change.Sign -eq '-' -and (Test-Granted $change.File $rule))) { continue }
         $key = "$($change.Sign)$($change.Text.Trim())"
         if ($change.File -like '*.cs' -and $change.Sign -eq '+') {
             foreach ($guard in $codeGuards) {
@@ -235,7 +263,7 @@ function Test-GuardScan {
     foreach ($file in Get-ChangedFiles $base) {
         if ($file -match '\.(g|generated|designer)\.cs$') { Add-Violation $file 'generated' 'generated-code files skip the analyzers' }
         $rule = Test-Protected $file
-        if ($rule -and -not $onMain -and -not (Test-OwnGoalStatement $file $base)) {
+        if ($rule -and -not $onMain -and -not (Test-OwnGoalStatement $file $base) -and -not (Test-Granted $file $rule)) {
             Add-Violation $file 'changed' "owner-controlled file changed ($($rule.Why))"
         }
     }

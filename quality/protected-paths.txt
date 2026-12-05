@@ -1,15 +1,18 @@
 # Owner-controlled paths, shared by .claude/hooks/guard.py (blocks edits) and scripts/check.ps1 (detects changes
 # on goal branches). One case-insensitive regex per line, matched against repo-relative paths with forward
-# slashes, then a tab and the reason shown to the agent.
-(^|/)quality/	quality settings
-(^|/)\.editorconfig$	editor settings
-(^|/)directory\.(build|packages)\.(props|targets|rsp)$	build settings
-(^|/)global\.json$	SDK pin
+# slashes, then a tab and the reason shown to the agent. A third column "grantable" marks paths a goal.md may
+# grant to its own goal (section "Owner files this goal may change"); the rest can never be granted. The first
+# matching line decides.
+(^|/)quality/(protected-paths|approved-exceptions)\.txt$	the guard's own lists
+(^|/)quality/	quality settings	grantable
+(^|/)\.editorconfig$	editor settings	grantable
+(^|/)directory\.(build|packages)\.(props|targets|rsp)$	build settings	grantable
+(^|/)global\.json$	SDK pin	grantable
 (^|/)\.claude/	Claude Code configuration (hooks, permissions, agents, skills, rules)
 (^|/)claude(\.local)?\.md$	agent guidance
 (^|/)docs/agents/	agent guidance
 (^|/)scripts/	workflow scripts
-(^|/)\.github/	CI
+(^|/)\.github/	CI	grantable
 (^|/)(license|cla\.md)$	licensing
-\.verified\.[^/]+$	golden files
+\.verified\.[^/]+$	golden files	grantable
 (^|/)work/[^/]+/goal\.md$	the owner's goal statement

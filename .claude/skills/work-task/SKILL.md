@@ -25,8 +25,10 @@ engineer would and keep going. Do one task per invocation.
 - Follow the `tdd` skill: red, green, refactor, in small cycles.
 - Commit at each green step that is a meaningful unit (`feat:`/`fix:`/`refactor:`/`test:`), and push right after
   each commit (`git push -u origin goal/$ARGUMENTS`) so the work is never only local. Never commit red.
+- Owner-controlled files: edit only the ones goal.md lists under *Owner files this goal may change*, and only
+  for the purpose it gives.
 - If you are stuck after two genuinely different approaches, or the task needs something only the owner can
-  decide (see Escalate), park it.
+  decide (see *Decide, assume or park*), park it.
 
 ## 4. Verify
 - `pwsh -NoProfile -File scripts/check.ps1 -Full` must be green.
@@ -59,19 +61,39 @@ task.)
   reviewer itself, run the reviewer on its commit range and send the findings back to that subagent.
 - Stop when no task is workable, and tell the owner what passed and what is parked in questions.md.
 
-## Escalate (park, don't stop)
-Park instead of guessing when the task would need: weakening/skipping/deleting a test or changing a golden
-file; editing an owner-controlled file (quality/, build props, hooks, CI); a new package; a public API or
-determinism or save-format change the design doesn't cover; a deviation from docs/design; or a decision the
-goal leaves open that a sensible default can't settle.
+## Decide, assume or park
+The workflow doc has the rules (*Decide with evidence*, *Log and continue*, *Stop for the owner*). In a task:
 
-To park: append to questions.md
+**Choosing a mechanism:** research it first and append a decision record to progress.md:
+
+```
+### Decision: <the question> (<task id>, <date>)
+**Options:** <at least two, each with what the sources and measurements say>
+**Sources:** <links>
+**Chosen:** <the option and why it fits this project>
+```
+
+**A technical question the goal leaves open:** choose what the evidence supports, append to questions.md, and
+keep going. The task is not blocked.
+
+```
+## A<n> (<task id>, <date>): assumed
+**Question:** <one specific question>
+**Options:** <the choices and the evidence for each>
+**Chosen:** <what you did and why>
+**To change it later:** <what would have to be redone>
+```
+
+**A question only the owner can answer** (a game-design or creative decision, weakening a check, an
+owner-controlled file or a package goal.md does not grant, something under *Owner decides*, a departure from
+docs/design): park it. Append to questions.md
 
 ```
 ## Q<n> (<task id>, <date>)
 **Question:** <one specific question>
 **Context:** <what you found, with file:line references>
-**Options:** <the choices, with your recommendation first and why>
+**Options:** <the choices, with your recommendation first and why; for a creative question, the choices
+only, with no recommendation>
 **Answer:** _(owner)_
 ```
 

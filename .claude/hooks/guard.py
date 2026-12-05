@@ -2,7 +2,8 @@
 """PreToolUse hook: owner-controlled files and dangerous commands.
 
 - Writes to owner-controlled paths (quality/protected-paths.txt) or outside the repo go to the owner ("ask"):
-  approved interactively, refused in unattended runs.
+  approved interactively, refused in unattended runs. A goal's approved goal.md can grant its own goal branch
+  specific grantable paths ("Owner files this goal may change"); those writes pass.
 - History-destroying git (force push, pushing to or deleting main, hard reset, git clean, force-deleting
   branches) and merging pull requests are denied outright; other gh commands outside a read/PR-create
   allowlist go to the owner.
@@ -14,6 +15,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -28,15 +30,38 @@ GH_ALLOWED = {("pr", "create"), ("pr", "view"), ("pr", "list"), ("pr", "diff"), 
               ("run", "list"), ("run", "view"), ("run", "watch"), ("issue", "view"), ("issue", "list"),
               ("repo", "view"), ("auth", "status")}
 NULL_TARGETS = {"/dev/null", "nul", "$null"}
+GRANT_HEADING = "## Owner files this goal may change"
 
 
 def load_protected_rules():
     rules = []
     for line in (ENGINE_ROOT / "quality" / "protected-paths.txt").read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
-            pattern, _, why = line.partition("\t")
-            rules.append((re.compile(pattern, re.IGNORECASE), why))
+            pattern, why, *flags = line.split("\t")
+            rules.append((re.compile(pattern, re.IGNORECASE), why, "grantable" in flags))
     return rules
+
+
+def load_grants(root):
+    """Owner files the approved goal.md of this worktree's goal branch lets that goal change (none if in doubt)."""
+    branch = subprocess.run(["git", "-C", str(root), "branch", "--show-current"],
+                            capture_output=True, text=True, timeout=5, check=False).stdout.strip()
+    goal = re.fullmatch(r"goal/([a-z0-9][a-z0-9-]*)", branch)
+    statement = root / "work" / goal.group(1) / "goal.md" if goal else None
+    if not statement or not statement.is_file():
+        return []
+    text = statement.read_text(encoding="utf-8")
+    if not re.search(r"(?im)^\s*-\s*\*\*Status:\*\*\s*approved", text):
+        return []
+    section = text.partition(GRANT_HEADING)[2].partition("\n## ")[0]
+    return [grant_pattern(grant) for grant in re.findall(r"(?m)^\s*-\s*`([^`]+)`", section)]
+
+
+def grant_pattern(grant):
+    """A granted path is literal except `*` (within one folder) and `**` (across folders)."""
+    parts = re.split(r"(\*\*|\*)", grant.strip().replace("\\", "/"))
+    return re.compile("".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
+                              for part in parts), re.IGNORECASE)
 
 
 def respond(decision, reason):
@@ -56,6 +81,7 @@ class Guard:
         self.allowed_outside = [Path(tempfile.gettempdir()).resolve(), Path.home() / ".claude" / "projects"]
         # Sibling worktrees of the same repo (<repo>--<goal>, <repo>--<goal>--adversary) are this repo's own.
         self.sibling_prefix = self.repo.name.split("--")[0].lower() + "--"
+        self.grants = {}
 
     def check_path(self, raw):
         """Returns a reason string if writing to this path needs the owner, else None."""
@@ -74,10 +100,17 @@ class Guard:
             if any(path.is_relative_to(ok) for ok in self.allowed_outside):
                 return None
             return f"{path.as_posix()} is outside this repo"
-        for pattern, why in self.rules:
+        for pattern, why, grantable in self.rules:
             if pattern.search(relative):
+                if grantable and self.is_granted(root, relative):
+                    return None
                 return f"{relative} is owner-controlled ({why})"
         return None
+
+    def is_granted(self, root, relative):
+        if root not in self.grants:
+            self.grants[root] = load_grants(root)
+        return any(grant.fullmatch(relative) for grant in self.grants[root])
 
     def check_command(self, command):
         for segment in re.split(r"\|\||&&|[;|\n]", command):
@@ -183,8 +216,8 @@ def main():
     if tool in FILE_TOOLS:
         reason = guard.check_path(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
         if reason:
-            respond("ask", f"{reason}. Needs the owner's approval; in an unattended run, park the question in the "
-                           "goal's questions.md instead.")
+            respond("ask", f"{reason} and the goal's goal.md does not grant it. Needs the owner's approval; in an "
+                           "unattended run, park the question in the goal's questions.md instead.")
     elif tool in SHELL_TOOLS:
         verdict = guard.check_command(str(tool_input.get("command") or ""))
         if verdict:

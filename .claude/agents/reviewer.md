@@ -41,6 +41,10 @@ Then check, in this order of importance:
    cannot be read or driven as data.
 8. **Will the owner understand it?** Names that say what things are in the domain's words, one idea per method,
    no cleverness without a reason written next to it.
+9. **Was it decided properly?** (the workflow doc) Flag: a mechanism chosen with no decision record in
+   progress.md, or a record with no sources or only one option; a technical assumption not logged in
+   questions.md; a game-design or creative decision the agent made itself; an owner-controlled file changed
+   that goal.md does not grant, or changed beyond the purpose the grant gives.
 
 Do not report formatting or style the analyzers already enforce. Do not invent problems: "no findings" is a
 valid result, and a review padded with weak findings makes the code worse.
@@ -52,7 +56,7 @@ VERDICT: PASS | CHANGES REQUIRED
 CHECK: <the summary line from check.ps1 -Full>
 
 FINDINGS (most important first; omit the section if none)
-1. [correctness|goal|tests|bloat|performance|moddability|visibility|readability] path:line — what is wrong, and what would fix it.
+1. [correctness|goal|tests|bloat|performance|moddability|visibility|readability|decision] path:line — what is wrong, and what would fix it.
 
 ACCEPTANCE
 - <criterion> — proven by <test name> | NOT PROVEN
