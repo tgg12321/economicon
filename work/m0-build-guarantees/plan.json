@@ -20,7 +20,7 @@
         "In `../tradegame-game`, `dotnet build TradeGame.Game.slnx -p:EngineRoot=<this worktree>/` and `dotnet test TradeGame.Game.slnx -p:EngineRoot=<this worktree>/` succeed and `git -C ../tradegame-game status --porcelain` prints nothing; the commands and their result lines are recorded in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2 and 6 (early check). Owner file granted: quality/Economicon.props, only to generate the stamp. Added lines there must not mention an analysis setting, an <Import> or EconomiconQualityDir (the guard scan turns red); if the stamp cannot be generated without them, park a question. A tiered assembly must be able to see the attribute type, which lives in Economicon.Core."
     },
@@ -127,6 +127,18 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 6, 7 and 8. These depend on a sibling repo, GitHub and the owner's PC, so the proof is the recorded command output, not a test in the suite. If the fast gate is over 6 s, the budget is the owner's: find what is slow and fix it, or park a question; never loosen it."
+    },
+    {
+      "id": "T10",
+      "title": "Build test: an unknown <EconomiconSimTier> value fails the build",
+      "acceptance": [
+        "A slow-tier test builds a project that references `Economicon.Core` and sets `<EconomiconSimTier>` to a value other than `L` or `A`, under the repo's real quality settings, and the build fails with CS0117 naming `SimTier` and the value; the project is not in `Economicon.slnx`.",
+        "The time the build-running tests add to `check.ps1 -Full` is measured again with this test included and recorded in progress.md, and is at most 90 s."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found in T1: quality/Economicon.props emits the tier as an enum literal so that a mistyped tier cannot build, and nothing in the suite proves it (measured by hand in T1's progress entry). Reuse T4's build harness; prefer a [TestCase] or a fixture beside T4's over new machinery. If the 90 s budget cannot hold, park a question; never loosen it."
     }
   ]
 }

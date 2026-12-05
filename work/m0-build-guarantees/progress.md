@@ -27,7 +27,7 @@ two source projects and `../tradegame-game`'s build files.
 **What changed** (start `c1c7499`, code in `9fd08a2`)
 - `src/Economicon.Core/SimTier.cs`: public enum `SimTier { L, A }`.
 - `src/Economicon.Core/SimAssemblyAttribute.cs`: public sealed assembly attribute with one `Tier` property.
-- `quality/Economicon.props` (granted): eight added lines inside the existing
+- `quality/Economicon.props` (granted): seven added lines inside the existing
   `Condition="'$(EconomiconSimTier)' != ''"` item group, an `<AssemblyAttribute>` item. No existing line changed.
 - `tests/Economicon.Core.Tests/SimAssemblyAttributeTests.cs`: two fast tests.
 
@@ -105,3 +105,8 @@ every project file already use. Consequences, accepted:
 - PowerShell 7 here runs on .NET 9 and cannot reflect over the net10 assemblies; inspecting a build from a
   script needs `dotnet`, not `pwsh` reflection. Relevant to T4's "inspect a build" decision.
 - Workflow shakedown: nothing misbehaved in this task.
+
+**Review:** `reviewer` on `c1c7499..8cfc41e`: PASS, check `GREEN in 2.4s` (`-Full`). It re-ran both stamp tests
+to failure, the unknown-tier build and the `tradegame-game` commands. Two optional findings: the unknown-tier
+claim has no test in the suite (carried as T10), and this entry said eight added lines where the diff has
+seven (corrected).
