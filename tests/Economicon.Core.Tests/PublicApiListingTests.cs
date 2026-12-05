@@ -9,6 +9,10 @@ namespace Economicon.Core.Tests;
 
 public class PublicApiListingTests
 {
+    private const string PricedPair = "Economicon.Core.Tests.ApiFixtures+IPriced`1<System.ValueTuple`2<System.Int32, System.Int32>>";
+    private const string StockOfPairs = "Economicon.Core.Tests.ApiFixtures+Stockroom+Stock`1<System.ValueTuple`2<System.Int32, System.Int32>>";
+    private const string NamesOf = " [System.Runtime.CompilerServices.TupleElementNamesAttribute";
+
     private static readonly string[] OriginalMembers = [.. PublicApiListing.MembersOf(typeof(AccountFixtures.Original.Account))];
 
     [Test]
@@ -170,7 +174,7 @@ public class PublicApiListingTests
         TestName = "{m}(nullable argument after a type parameter that is a value type)")]
     [TestCase(
         "public abstract System.Void NamedTupleArgument<TUnit : Economicon.Core.Tests.ApiFixtures+IPriced`1<"
-            + "System.ValueTuple`2<System.String?, System.Int32>>>()",
+            + "System.ValueTuple`2<System.String?, System.Int32>>" + NamesOf + "(new String[2] { \"Name\", \"Count\" })]>()",
         TestName = "{m}(nullable tuple element, beside the attribute that holds the tuple's names)")]
     [TestCase(
         "public abstract System.Void OwnTypeParameter<TUnit (ReferenceTypeConstraint) : System.IEquatable`1<TUnit?>>()",
@@ -188,6 +192,25 @@ public class PublicApiListingTests
     public void MembersOf_AType_ShowsEachNullableAnnotationOnAConstraintType(string expectedLine)
     {
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.IAnnotatedConstraints));
+
+        Assert.That(members, Has.Member(expectedLine));
+    }
+
+    // Each case is one shape of tuple element names on a constraint type, which reflection does not show. The
+    // first two differ only in the names; the last has two constraints that are the same type but for them.
+    [TestCase("public abstract System.Void Range<TUnit : " + PricedPair + NamesOf + "(new String[2] { \"Low\", \"High\" })]>()", TestName = "{m}(names)")]
+    [TestCase("public abstract System.Void Bounds<TUnit : " + PricedPair + NamesOf + "(new String[2] { \"Min\", \"Max\" })]>()", TestName = "{m}(other names)")]
+    [TestCase("public abstract System.Void Pair<TUnit : " + PricedPair + ">()", TestName = "{m}(no names)")]
+    [TestCase(
+        "public abstract System.Void HalfNamed<TUnit : " + PricedPair + NamesOf + "(new String[2] { \"Low\", null })]>()",
+        TestName = "{m}(one element with no name)")]
+    [TestCase(
+        "public abstract System.Void RangeAndBounds<TUnit : " + PricedPair + NamesOf + "(new String[2] { \"Low\", \"High\" })],"
+            + " System.IEquatable`1<System.ValueTuple`2<System.Int32, System.Int32>>" + NamesOf + "(new String[2] { \"Min\", \"Max\" })]>()",
+        TestName = "{m}(two constraints, each with its own names)")]
+    public void MembersOf_AType_ShowsTheTupleElementNamesOnAConstraintType(string expectedLine)
+    {
+        var members = PublicApiListing.MembersOf(typeof(ApiFixtures.INamedConstraints));
 
         Assert.That(members, Has.Member(expectedLine));
     }
@@ -343,6 +366,21 @@ public class PublicApiListingTests
     [TestCase(
         typeof(ApiFixtures.IYard<>.ILot),
         "public interface Economicon.Core.Tests.ApiFixtures+IYard`1+ILot<TItem (ReferenceTypeConstraint) : System.IDisposable>")]
+    [TestCase(
+        typeof(ApiFixtures.Pricelist.IRange),
+        "public interface Economicon.Core.Tests.ApiFixtures+Pricelist+IRange : " + PricedPair + NamesOf + "(new String[2] { \"Low\", \"High\" })]")]
+    [TestCase(
+        typeof(ApiFixtures.Pricelist.IBounds),
+        "public interface Economicon.Core.Tests.ApiFixtures+Pricelist+IBounds : " + PricedPair + NamesOf + "(new String[2] { \"Min\", \"Max\" })]")]
+    [TestCase(typeof(ApiFixtures.Pricelist.IPair), "public interface Economicon.Core.Tests.ApiFixtures+Pricelist+IPair : " + PricedPair)]
+    [TestCase(
+        typeof(ApiFixtures.Pricelist.RangeStock),
+        "public sealed class Economicon.Core.Tests.ApiFixtures+Pricelist+RangeStock : " + StockOfPairs
+            + NamesOf + "(new String[2] { \"Low\", \"High\" })], " + PricedPair)]
+    [TestCase(
+        typeof(ApiFixtures.Pricelist.PairStock),
+        "public sealed class Economicon.Core.Tests.ApiFixtures+Pricelist+PairStock : " + StockOfPairs
+            + ", " + PricedPair + NamesOf + "(new String[2] { \"Low\", \"High\" })]")]
     public void Of_AType_StartsWithItsKindNameBaseAndInterfaces(Type type, string expectedHeader)
     {
         var header = PublicApiListing.Of([type]).Split('\n')[0];

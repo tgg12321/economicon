@@ -204,6 +204,51 @@ public static class ApiFixtures
         public interface IOptionallyNamed : IPriced<string?>;
     }
 
+    /// <summary>
+    /// One method per shape of tuple element names on a constraint type, each on a type parameter that no
+    /// signature uses. The first two differ only in the names.
+    /// </summary>
+    public interface INamedConstraints
+    {
+        public void Range<TUnit>()
+            where TUnit : IPriced<(int Low, int High)>;
+
+        public void Bounds<TUnit>()
+            where TUnit : IPriced<(int Min, int Max)>;
+
+        public void Pair<TUnit>()
+            where TUnit : IPriced<(int, int)>;
+
+        public void HalfNamed<TUnit>()
+            where TUnit : IPriced<(int Low, int)>;
+
+        public void RangeAndBounds<TUnit>()
+            where TUnit : IPriced<(int Low, int High)>, IEquatable<(int Min, int Max)>;
+    }
+
+    /// <summary>
+    /// Types that differ only in the names of a tuple's elements inside the interface they name, or in which
+    /// of the base type and the interface has the names.
+    /// </summary>
+    public static class Pricelist
+    {
+        public interface IRange : IPriced<(int Low, int High)>;
+
+        public interface IBounds : IPriced<(int Min, int Max)>;
+
+        public interface IPair : IPriced<(int, int)>;
+
+        public sealed class RangeStock : Stockroom.Stock<(int Low, int High)>, IPriced<(int, int)>
+        {
+            public (int, int) Unit => (0, 0);
+        }
+
+        public sealed class PairStock : Stockroom.Stock<(int, int)>, IPriced<(int Low, int High)>
+        {
+            public (int Low, int High) Unit => (0, 0);
+        }
+    }
+
     public enum Side
     {
         Buy,

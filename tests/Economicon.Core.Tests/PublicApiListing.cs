@@ -19,6 +19,7 @@ internal static class PublicApiListing
 
     private const string NullableAttribute = "System.Runtime.CompilerServices.NullableAttribute";
     private const string NullableContextAttribute = "System.Runtime.CompilerServices.NullableContextAttribute";
+    private const string TupleElementNamesAttribute = "System.Runtime.CompilerServices.TupleElementNamesAttribute";
 
     // The two values of those attributes that a constraint is written from; any other says nothing about null
     // (Roslyn, docs/features/nullable-metadata.md, "Type parameters").
@@ -71,7 +72,7 @@ internal static class PublicApiListing
 
     private static string Header(Type type)
     {
-        var written = WrittenNullabilities(type);
+        var written = Written(type);
 
         // Interfaces the base type already brings are the base type's API, not this type's.
         IEnumerable<string> inherited = type.GetInterfaces().Except(type.BaseType?.GetInterfaces() ?? [])
@@ -82,10 +83,13 @@ internal static class PublicApiListing
             inherited = inherited.Prepend(TypeName(parent, written));
         }
 
+        // The names of the tuples in the base type are on the type itself, and are written after the base type.
+        var own = type.CustomAttributes
+            .Where(attribute => !string.Equals(attribute.AttributeType.FullName, TupleElementNamesAttribute, StringComparison.Ordinal));
         var parents = string.Join(", ", inherited);
         return $"{Access(type)} {Kind(type)} {type.FullName}{GenericParameters(type.GetGenericArguments())}"
             + (parents.Length == 0 ? "" : " : " + parents)
-            + Attributes(type.CustomAttributes);
+            + Attributes(own);
     }
 
     private static string Kind(Type type) => type switch
@@ -216,7 +220,7 @@ internal static class PublicApiListing
 
     private static string GenericParameter(Type parameter)
     {
-        var written = WrittenNullabilities(parameter);
+        var written = Written(parameter);
         var context = Context(parameter);
 
         // `struct` is in metadata as a System.ValueType constraint. No source names it, so the compiler never
@@ -263,20 +267,18 @@ internal static class PublicApiListing
             .FirstOrDefault(attribute => string.Equals(attribute.AttributeType.FullName, attributeName, StringComparison.Ordinal))
             ?.ConstructorArguments[0].Value as byte?;
 
-    // The nullable annotations the compiler wrote for the types a declaration names: the base type and the
-    // interfaces of a type, or the constraints of a type parameter. Reflection shows the attribute of the
-    // first only; the metadata tables hold all three. A type built at run time has no tables to read.
-    private static Dictionary<Type, IEnumerable<byte>> WrittenNullabilities(Type declaration)
+    // What the compiler wrote for the types a declaration names: the base type and the interfaces of a type,
+    // or the constraints of a type parameter. Reflection shows the attributes of the first only; the metadata
+    // tables hold all three. A type built at run time has no tables to read.
+    private static Dictionary<Type, Annotations> Written(Type declaration)
     {
-        var written = new Dictionary<Type, IEnumerable<byte>>();
+        var written = new Dictionary<Type, Annotations>();
         if (Metadata(declaration.Assembly) is { } metadata)
         {
             foreach (var (named, attributes) in NamedBy(declaration, metadata))
             {
-                if (Nullabilities(attributes, metadata, declaration.Module) is { } nullabilities)
-                {
-                    written[named] = nullabilities;
-                }
+                var row = new Row(attributes, metadata, declaration.Module);
+                written[named] = new(Nullabilities(row), TupleElementNames(row));
             }
         }
 
@@ -310,30 +312,60 @@ internal static class PublicApiListing
 
     // The argument of the compiler's NullableAttribute among a row's attributes: one byte for each type in a
     // type's name, or a single byte that stands for all of them (Roslyn, docs/features/nullable-metadata.md).
-    private static IEnumerable<byte>? Nullabilities(CustomAttributeHandleCollection attributes, MetadataReader metadata, Module module)
+    private static IEnumerable<byte>? Nullabilities(Row row)
     {
-        foreach (var attribute in attributes.Select(metadata.GetCustomAttribute))
+        if (Argument(row, NullableAttribute) is not var (constructor, argument))
         {
-            var constructor = module.ResolveMethod(MetadataTokens.GetToken(attribute.Constructor))!;
-            if (string.Equals(constructor.DeclaringType!.FullName, NullableAttribute, StringComparison.Ordinal))
+            return null;
+        }
+
+        return constructor.GetParameters()[0].ParameterType.IsArray
+            ? argument.ReadBytes(argument.ReadInt32())
+            : Throughout(argument.ReadByte());
+    }
+
+    // The compiler's TupleElementNamesAttribute among a row's attributes, written as reflection writes the
+    // attribute where it shows it, on a member or a type: the names of the tuples in a type's name.
+    private static string? TupleElementNames(Row row)
+    {
+        if (Argument(row, TupleElementNamesAttribute) is not var (_, argument))
+        {
+            return null;
+        }
+
+        var names = new string?[argument.ReadInt32()];
+        for (var element = 0; element < names.Length; element++)
+        {
+            names[element] = argument.ReadSerializedString();
+        }
+
+        return $" [{TupleElementNamesAttribute}(new String[{names.Length}] {{ {string.Join(", ", names.Select(Literal))} }})]";
+    }
+
+    // The argument of the attribute of that name among a row's attributes, and the constructor it is passed to.
+    private static (MethodBase Constructor, BlobReader Argument)? Argument(Row row, string attributeName)
+    {
+        foreach (var attribute in row.Attributes.Select(row.Metadata.GetCustomAttribute))
+        {
+            var constructor = row.Module.ResolveMethod(MetadataTokens.GetToken(attribute.Constructor))!;
+            if (string.Equals(constructor.DeclaringType!.FullName, attributeName, StringComparison.Ordinal))
             {
-                var argument = metadata.GetBlobReader(attribute.Value);
+                var argument = row.Metadata.GetBlobReader(attribute.Value);
                 argument.Offset += AttributeProlog;
-                return constructor.GetParameters()[0].ParameterType.IsArray
-                    ? argument.ReadBytes(argument.ReadInt32())
-                    : Throughout(argument.ReadByte());
+                return (constructor, argument);
             }
         }
 
         return null;
     }
 
-    // A type named by a declaration, with the nullabilities written for it there. Where the compiler wrote
-    // none, each of them equals the one value of the context.
-    private static string TypeName(Type type, Dictionary<Type, IEnumerable<byte>> written, byte? context = null)
+    // A type named by a declaration, with what is written for it there. Where the compiler wrote no
+    // nullabilities, each of them equals the one value of the context.
+    private static string TypeName(Type type, Dictionary<Type, Annotations> written, byte? context = null)
     {
-        using var nullabilities = (written.GetValueOrDefault(type) ?? Throughout(context.GetValueOrDefault())).GetEnumerator();
-        return TypeName(type, nullabilities);
+        var annotations = written.GetValueOrDefault(type);
+        using var nullabilities = (annotations.Nullabilities ?? Throughout(context.GetValueOrDefault())).GetEnumerator();
+        return TypeName(type, nullabilities) + annotations.TupleElementNames;
     }
 
     // One nullability for every type in a name, however many there are.
@@ -408,4 +440,10 @@ internal static class PublicApiListing
 
     private static string? Access(bool isPublic, bool isProtected, bool isProtectedInternal) =>
         isPublic ? "public" : isProtected ? "protected" : isProtectedInternal ? "protected internal" : null;
+
+    // The attributes of one row of the metadata tables, and what it takes to read them.
+    private readonly record struct Row(CustomAttributeHandleCollection Attributes, MetadataReader Metadata, Module Module);
+
+    // What the compiler wrote on a row for the type the row names.
+    private readonly record struct Annotations(IEnumerable<byte>? Nullabilities, string? TupleElementNames);
 }
