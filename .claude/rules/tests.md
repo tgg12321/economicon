@@ -23,7 +23,10 @@ relies on when agents work unattended, so they must be trustworthy.
 - Determinism tests for anything that touches simulation state: same seed and commands give the same state
   hash across runs, thread counts, and record/replay.
 - Golden (snapshot) tests with Verify for serialized formats. A changed `.verified.*` file needs the owner.
-- Benchmarks (BenchmarkDotNet) for hot paths, in a separate project, never in the test suite.
+- Allocation tests for every per-tick or per-frame path: run it repeatedly after warm-up and assert zero bytes
+  allocated (see the performance rule). Exact and fast, so they live in the fast tier.
+- Benchmarks (BenchmarkDotNet, and `econ bench` scenarios once it exists) for hot paths, in a separate project,
+  never in the test suite. They compare against stored baselines; only the owner re-records a baseline.
 
 **Speed**
 - Fast tier (default): every test finishes in under 1 s; the whole fast suite stays in seconds. `check.ps1`

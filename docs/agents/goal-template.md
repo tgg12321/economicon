@@ -8,7 +8,7 @@ Every goal agents work on is a `work/<goal-name>/goal.md` written from this temp
 |------|---------------|-------------------|
 | **tweak** | One behavior, a fix, a tuning change; hours of agent work | Why, Done when, Scope |
 | **feature** | A coherent capability; one to a few days of agent work | All sections except Breakdown |
-| **epic** | A milestone or system; too big to verify as one unit | Why, Done when, Scope, Breakdown. Each child is its own feature or tweak goal |
+| **epic** | A milestone or system; too big to verify as one unit | Why, Done when, Scope, Performance, Moddability, Breakdown. Each child is its own feature or tweak goal |
 
 ---
 
@@ -44,6 +44,18 @@ performance budgets. Each with a one-line reason.>
 <The approach chosen during brainstorming and why it beat the alternatives (one or two lines each).
 Feature and epic only.>
 
+## Performance
+<The budget for what this goal adds, as numbers on a named scenario: tick or frame time (median, 99th
+percentile, maximum), zero allocations per tick or frame, load or save time, and the world size they hold at.
+At least one "Done when" item proves it. If the goal touches nothing that runs per tick, per frame, or at load
+or save, write "Not applicable: <reason>". Feature and epic only.>
+
+## Moddability
+<How a mod reaches what this goal adds: which parts are data (defs, tunables, content files), which IDs and
+registries they use, and what a mod can add, patch, replace or remove. At least one "Done when" item proves it
+with a test pack. If nothing here is moddable (build, CI, internal tooling), write "Not applicable: <reason>".
+Feature and epic only.>
+
 ## Agents decide / owner decides
 **Agents decide (record the choice in progress.md):** <e.g. internal naming, file layout, test structure>
 **Owner decides (park in questions.md):** <e.g. anything that changes the public API listed above>
@@ -77,3 +89,8 @@ The `new-goal` skill checks every goal against these before it can be approved:
    than about 8 "Done when" items, or several independent capabilities, is an epic and gets a Breakdown.
 5. **The owner can check it** in a few minutes using *How the owner will check it*.
 6. **It is consistent with the design doc** (or says which section it changes, which is an owner decision).
+7. **It states its performance budget** (feature and epic): the Performance section gives numbers on a named
+   scenario and world size, and a "Done when" item proves them; or it says why the goal has no budget.
+8. **It says how a mod reaches it** (feature and epic): the Moddability section names the data, IDs and mod
+   operations, and a "Done when" item proves them with a test pack; or it says why nothing in the goal is
+   moddable.

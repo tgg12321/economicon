@@ -38,7 +38,17 @@ Work through these and stop early on none of them:
 4. **Extensibility.** Name the next two or three changes this code will most plausibly need, given the goal and
    the engine design (docs/design). Sketch each against the code. Report only concrete friction: the specific
    place that would have to be rewritten, and why. "Could be more flexible" is not a finding.
-5. **Logic and design.** Responsibilities in the wrong place, state that can become inconsistent, names that
+5. **Performance.** Run what the goal added at several times the size its authors tested and report the
+   numbers: median, 99th percentile and maximum tick or frame time, and bytes allocated per tick or frame.
+   Findings: a budget in goal.md that does not hold, cost that grows faster than the world does, a maximum far
+   above the median (a hitch), any steady-state allocation, anything that can block the frame. Run the
+   benchmark scenarios against their baselines and report regressions.
+6. **Moddability.** Act as a modder with no access to the source. Through content packs and the public module
+   API only, try to add one thing, patch one thing and remove one thing this goal introduced, and to change its
+   numbers. Whatever you could not do, or could do only by editing C#, is a finding; so is content the base game
+   loads by a path a mod cannot use. Skip only if goal.md says moddability is not applicable, and check that
+   claim.
+7. **Logic and design.** Responsibilities in the wrong place, state that can become inconsistent, names that
    mislead, a simpler design that does the same job with less code (show it).
 
 ## Report
@@ -50,7 +60,7 @@ VERDICT: SHIP | FIX FIRST
 CHECK: <summary line from check.ps1 -Full>
 
 FINDINGS (most severe first)
-1. [goal|bug|untested|extensibility|design] path:line
+1. [goal|bug|untested|performance|extensibility|moddability|design] path:line
    Claim: what is wrong.
    Evidence: the probe test or command you ran and its output, or the surviving mutation.
    Fix: what would resolve it.

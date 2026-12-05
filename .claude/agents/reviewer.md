@@ -28,7 +28,18 @@ Then check, in this order of importance:
    or options, wrappers that only forward, defensive checks the type system already guarantees, catch-all
    exception handling, comments that narrate the code, duplicated helpers (grep for an existing one), leftover
    dead code, changes outside the task's scope.
-5. **Will the owner understand it?** Names that say what things are in the domain's words, one idea per method,
+5. **Is it fast, and is that proven?** (the performance rule) Flag: a per-tick or per-frame path with no
+   allocation test, allocation or LINQ in such a path, anything that can block the frame (I/O, waiting on the
+   sim), cost that grows faster than linearly with world size, a new hot path with no benchmark scenario, a
+   performance claim in progress.md with no number, a loosened budget or re-recorded baseline.
+6. **Can a mod reach it?** (the moddability rule) Flag: content or balance numbers hard-coded in C#, an `enum`
+   or `switch` over things a mod could add, a loading path the base game uses that a mod could not, IDs that are
+   not stable `pack:name` strings, new content or behavior with no mod test. Do not ask for hooks nobody uses:
+   that is bloat under check 4.
+7. **Can an agent see it?** (the visibility rule) Flag: new state with no way to query it from the CLI or the
+   control API, results visible only in a window, output that is not JSON or has no limit, a new screen that
+   cannot be read or driven as data.
+8. **Will the owner understand it?** Names that say what things are in the domain's words, one idea per method,
    no cleverness without a reason written next to it.
 
 Do not report formatting or style the analyzers already enforce. Do not invent problems: "no findings" is a
@@ -41,7 +52,7 @@ VERDICT: PASS | CHANGES REQUIRED
 CHECK: <the summary line from check.ps1 -Full>
 
 FINDINGS (most important first; omit the section if none)
-1. [correctness|goal|tests|bloat|readability] path:line — what is wrong, and what would fix it.
+1. [correctness|goal|tests|bloat|performance|moddability|visibility|readability] path:line — what is wrong, and what would fix it.
 
 ACCEPTANCE
 - <criterion> — proven by <test name> | NOT PROVEN

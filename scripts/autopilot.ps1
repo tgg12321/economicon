@@ -12,7 +12,7 @@
 # Exit codes: 0 finished (pull request opened), 2 every remaining task waits on an owner question,
 # 3 no progress in two sessions in a row, 4 the plan's existing tasks were edited, 5 setup failed or the goal
 # is not approved.
-# Session transcripts go to <worktree>/.autopilot/.
+# Session logs go to <worktree>/.autopilot/, with each session's size in sessions.jsonl there.
 
 [CmdletBinding()]
 param(
@@ -57,12 +57,34 @@ function Invoke-Session([string]$Prompt) {
     Write-Status "session: $Prompt (log: $log)"
     Push-Location $worktree
     try {
-        claude -p $Prompt --permission-mode $PermissionMode @extraDirs *> $log
+        claude -p $Prompt --permission-mode $PermissionMode --output-format json @extraDirs *> $log
         if ($LASTEXITCODE -ne 0) { Write-Status "session exited with code $LASTEXITCODE; see the log" }
     }
     finally {
         Pop-Location
     }
+    Write-SessionSize $Prompt $log
+}
+
+function Write-SessionSize([string]$Prompt, [string]$Log) {
+    # Records how large the session grew, so tasks that outgrow one context get planned smaller (plan-goal).
+    # The session prints one JSON result line; the log keeps its text and sessions.jsonl keeps its size.
+    $lines = @(Get-Content $Log)
+    $resultLine = $lines | Where-Object { $_ -match '^\s*\{.*"type"\s*:\s*"result"' } | Select-Object -Last 1
+    if (-not $resultLine) { return }
+    try { $result = $resultLine | ConvertFrom-Json } catch { return }
+
+    $finalRequest = @($result.usage.iterations) | Select-Object -Last 1
+    $size = [ordered]@{
+        log           = Split-Path $Log -Leaf
+        session       = $Prompt
+        turns         = $result.num_turns
+        minutes       = [math]::Round($result.duration_ms / 60000, 1)
+        contextTokens = $finalRequest.input_tokens + $finalRequest.cache_read_input_tokens + $finalRequest.cache_creation_input_tokens
+    }
+    $size | ConvertTo-Json -Compress | Add-Content (Join-Path $stateDir 'sessions.jsonl')
+    @($lines | Where-Object { $_ -ne $resultLine }) + $result.result | Set-Content $Log
+    Write-Status ('session size: {0} turns, {1} min, {2:N0} context tokens at the end' -f $size.turns, $size.minutes, $size.contextTokens)
 }
 
 function Test-Green {

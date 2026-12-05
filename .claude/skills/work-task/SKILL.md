@@ -23,13 +23,17 @@ engineer would and keep going. Do one task per invocation.
 
 ## 3. Build
 - Follow the `tdd` skill: red, green, refactor, in small cycles.
-- Commit at each green step that is a meaningful unit (`feat:`/`fix:`/`refactor:`/`test:`). Never commit red.
+- Commit at each green step that is a meaningful unit (`feat:`/`fix:`/`refactor:`/`test:`), and push right after
+  each commit (`git push -u origin goal/$ARGUMENTS`) so the work is never only local. Never commit red.
 - If you are stuck after two genuinely different approaches, or the task needs something only the owner can
   decide (see Escalate), park it.
 
 ## 4. Verify
 - `pwsh -NoProfile -File scripts/check.ps1 -Full` must be green.
 - Check each acceptance criterion against a test that proves it.
+- Look at what you built, not only at the tests: run it through the `econ` CLI or the control API (a scenario,
+  a state query, a field image, a screenshot, the UI tree) and confirm it is what goal.md describes. Note what
+  you looked at in the progress entry.
 
 ## 5. Review
 - Run the `reviewer` agent with the goal folder, task id and commit range (`<starting commit>..HEAD`). Fix every finding it marks required, re-run the
@@ -42,6 +46,18 @@ engineer would and keep going. Do one task per invocation.
 - Append to progress.md: date, task id, what changed, the evidence (check summary line, key test names), any
   decisions made and why, follow-ups noticed.
 - Commit, then `git push -u origin goal/$ARGUMENTS`.
+
+## Several tasks in one interactive session
+When the owner asks a live session to continue a goal, that session only orchestrates, so its context stays
+small however long the goal runs. (Unattended, `scripts/autopilot.ps1` does the same with a fresh session per
+task.)
+- For each task, start a fresh general-purpose subagent in the goal's worktree and tell it to follow this skill
+  for `$ARGUMENTS` and do exactly one task. Run them one at a time: they share the checkout.
+- Keep only its report: the task id, passed or parked, and the check summary line. Confirm it against
+  plan.json, then start the next one.
+- Don't read the task's code or build anything in the orchestrating session. If a subagent could not start the
+  reviewer itself, run the reviewer on its commit range and send the findings back to that subagent.
+- Stop when no task is workable, and tell the owner what passed and what is parked in questions.md.
 
 ## Escalate (park, don't stop)
 Park instead of guessing when the task would need: weakening/skipping/deleting a test or changing a golden

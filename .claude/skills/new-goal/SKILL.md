@@ -25,7 +25,9 @@ Starting idea from the owner (may be empty): $ARGUMENTS
 - Ask **one question per message**. Prefer multiple choice (AskUserQuestion) with your recommendation first and
   a one-line reason; use open questions only when the options aren't knowable.
 - Work through, in roughly this order: the purpose (what problem, for whom, why now); what done looks like to
-  the owner (what they will run or see); constraints and decisions already made; what is out of scope.
+  the owner (what they will run or see); constraints and decisions already made; the performance budget (what
+  must stay fast, at what world size, measured how); how a mod will reach what the goal adds (which parts are
+  data, what a mod can add, patch, replace or remove); what is out of scope.
 - Follow up on vague answers until they're observable ("fast" → how fast, measured how; "supports mods" → which
   mod operations).
 - Stop asking when you could fill in every required section yourself. Don't ask about things agents can decide
@@ -47,7 +49,7 @@ Starting idea from the owner (may be empty): $ARGUMENTS
 - *Done when* gets the most care: every item checkable, each one something the adversary could try to falsify.
 
 ## 6. Check it
-- Run the six concreteness checks from the template against the full draft and show the owner the result (one
+- Run the concreteness checks from the template against the full draft and show the owner the result (one
   line per check). Fix every failure with the owner before going on.
 - Show the complete goal.md once more and ask for explicit approval. On approval, set **Status: approved**.
 

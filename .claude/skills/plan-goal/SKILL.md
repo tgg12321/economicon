@@ -13,8 +13,11 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 2. The outcomes are goal.md's *Done when* items, copied verbatim into `outcomes`. Every task's acceptance
    criteria trace back to one of them, and together the tasks cover all of them. Follow *Decisions already
    made* and *Approach*; what goal.md lists under *Owner decides* is never decided by an agent.
-3. Split the work into tasks that each take one focused session or less and leave the repo green and useful:
-   vertical slices, not layers. Order them so each builds on finished ones.
+3. Split the work into tasks of a fixed small size: one behavior slice, at most three acceptance criteria, a
+   handful of files. Each task is worked by a fresh session that starts from plan.json and progress.md, so many
+   small tasks cost nothing, while one large task fills its session's context and gets worse as it goes. When
+   in doubt, split further. Each task leaves the repo green and useful: vertical slices, not layers. Order them
+   so each builds on finished ones.
 4. Write `work/$ARGUMENTS/plan.json`:
 
 ```json
