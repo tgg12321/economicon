@@ -202,7 +202,12 @@ internal static class PublicApiListing
     private static string GenericParameter(Type parameter)
     {
         var written = WrittenNullabilities(parameter);
-        var types = parameter.GetGenericParameterConstraints().Select(constraint => TypeName(constraint, written, Context(parameter)));
+        var context = Context(parameter);
+
+        // `struct` is in metadata as a System.ValueType constraint. No source names it, so the compiler never
+        // annotates it and the context says nothing about it.
+        var types = parameter.GetGenericParameterConstraints()
+            .Select(constraint => TypeName(constraint, written, constraint == typeof(ValueType) ? null : context));
         var constraints = string.Join(", ", types.Prepend(NullabilityConstraint(parameter)).OfType<string>());
         return parameter.Name
             + (parameter.GenericParameterAttributes == GenericParameterAttributes.None ? "" : $" ({parameter.GenericParameterAttributes})")

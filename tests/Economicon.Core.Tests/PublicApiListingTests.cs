@@ -181,6 +181,10 @@ public class PublicApiListingTests
     [TestCase(
         "public abstract System.Void NullableDisposableAmongNullables<TUnit : System.IDisposable?>(System.String? first, System.String? second)",
         TestName = "{m}(nullable in a method of nullables)")]
+    [TestCase(
+        "public abstract System.Void StructAmongNullables<TUnit (NotNullableValueTypeConstraint, DefaultConstructorConstraint) : System.ValueType>"
+            + "(System.String? first, System.String? second)",
+        TestName = "{m}(struct in a method of nullables)")]
     public void MembersOf_AType_ShowsEachNullableAnnotationOnAConstraintType(string expectedLine)
     {
         var members = PublicApiListing.MembersOf(typeof(ApiFixtures.IAnnotatedConstraints));

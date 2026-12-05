@@ -119,6 +119,9 @@ public static class ApiFixtures
 
         public void NullableDisposableAmongNullables<TUnit>(string? first, string? second)
             where TUnit : IDisposable?;
+
+        public void StructAmongNullables<TUnit>(string? first, string? second)
+            where TUnit : struct;
     }
 
     /// <summary>Pairs of types that differ only in a `?` inside the base type or the interface they name.</summary>
