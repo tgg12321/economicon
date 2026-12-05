@@ -175,3 +175,27 @@ value is part of what a caller compiles against, and the listing shows it). Each
 test's name in the gate's output, so a red run from a broken build cannot pass.
 **To change it later:** The three `[TestCase]` lines and the four text constants above them in
 `PublicApiGateTests`. Dropping to four runs is the same method without its second `CheckAsync` for two cases.
+
+## Q3 (T13, 2026-12-05)
+**Question:** May `quality/Economicon.props` gain a target that fails the build with a clear message when a
+project sets `<EconomiconSimTier>` and does not reference `Economicon.Core`?
+**Context:** Found by the adversary (progress.md, *Adversary round 1*, finding 4), which built such a project
+under the repo's real settings: it fails with
+`obj\Debug\net10.0\Fixture.AssemblyInfo.cs(13,12): error CS0246: The type or namespace name 'Economicon' could not be found`
+and `(13,49): error CS0103: The name 'Economicon' does not exist in the current context`. The build does fail,
+so no untiered or unstamped sim assembly can result; the message names neither the property nor the missing
+reference and points at a generated file. The stamp is the `AssemblyAttribute` item at
+`quality/Economicon.props:40-43`. goal.md grants that file to "generate the `[SimAssembly]` stamp from
+`<EconomiconSimTier>`"; a target that reports an error is more than generating the stamp, and the file is
+shared with every game repo, so I did not add it. No project hits this today (`Economicon.Core` is the only
+tiered assembly); the first to meet it will be a game or C# mod author (M6).
+**Options:**
+1. *Recommended: allow it in this goal.* A target in the same file, run before compile when the tier is set,
+   with an `<Error>` naming `EconomiconSimTier` and `Economicon.Core` unless the project is `Economicon.Core`
+   or references it; one slow-tier fixture test beside `UnknownSimTierTests` (about 2 s). Task T13 holds the
+   acceptance.
+2. *Leave it for the goal that brings the first tiered assembly outside Core* (M1, or M6 for mods). Costs
+   nothing now; the confusing message stays until then.
+3. *Leave it as it is.* The build already fails; the comment above the item says a sim assembly must reference
+   `Economicon.Core`.
+**Answer:** _(owner)_

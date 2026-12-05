@@ -139,6 +139,44 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Found in T1: quality/Economicon.props emits the tier as an enum literal so that a mistyped tier cannot build, and nothing in the suite proves it (measured by hand in T1's progress entry). Reuse T4's build harness; prefer a [TestCase] or a fixture beside T4's over new machinery. If the 90 s budget cannot hold, park a question; never loosen it."
+    },
+    {
+      "id": "T11",
+      "title": "Test the built econ binary: stdout, stderr and exit code of the real process",
+      "acceptance": [
+        "A slow-tier test starts the built `econ` as a process and shows `info --json` exits 0 with exactly the one JSON line on stdout and nothing on stderr, `info` exits 0 with its text on stdout, and an unknown verb exits 2 with the usage message on stderr and nothing on stdout.",
+        "The adversary's mutation is recorded in progress.md as tried and reverted: with `Main` changed to `Run(args, Console.Error, Console.Out)` the new test fails; with `Main` restored it passes.",
+        "The time the test adds to `check.ps1 -Full` is measured and recorded in progress.md."
+      ],
+      "depends": ["T2", "T4"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2 (progress.md, *Adversary round 1*): nothing in the suite runs the built binary, so swapping stdout and stderr in `Main` survives `check.ps1 -Full`. Reuse the existing process harness (`Command.RunAsync` in tests/Economicon.Quality.Tests) with a timeout; do not start a build inside the test if the binary the solution build already produced can be found. No new package. The mutation is tried by hand and reverted, never committed."
+    },
+    {
+      "id": "T12",
+      "title": "Cut the slow tier's cost without loosening a test, and measure it on the CI runners",
+      "acceptance": [
+        "The build-running tests take less time than at commit `626eb5c` with every existing assertion kept: no test, case or assertion is removed or skipped, and no gate run is dropped from `PublicApiGateTests`. progress.md records what was changed and the before and after per-test durations on the owner's PC.",
+        "progress.md records, from a real CI run of the goal branch after the change, the time the build-running tests add to `check.ps1 -Full` on each of the three runners (`tests (all)` minus the fast tier), with the run URL, beside the figures of run 47520555649.",
+        "If any runner is still over 90 s, a question is parked in questions.md with the measured numbers and the options (the budget applies to the owner's PC only; the gate test drops from six gate runs to four; the budget is raised for hosted runners), this task's `blocked_by` names it, and nothing is loosened."
+      ],
+      "depends": ["T11"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1. goal.md *Performance* says the build-running tests add at most 90 s to `check.ps1 -Full` and names no machine; progress.md measured 49 s on the owner's 32-core PC, and CI run 47520555649 shows `tests (all)` 73.9 s on ubuntu, 128.8 s on windows and 131.8 s on macos. The budget and any loosened test are the owner's. Levers that loosen nothing: a shorter timeout in `DotnetBuildTests`' outlived-timeout case (keep it reliable on a slow 2-core runner: the fixture must still reach its script before the timeout); `RepoCopyTests` sharing a copy instead of making its own. Dropping gate runs from six to four (questions.md A10, option d) removes assertions, so it is an option in the question, not a lever."
+    },
+    {
+      "id": "T13",
+      "title": "A tier set on a project that does not reference Economicon.Core fails with an error naming the property",
+      "acceptance": [
+        "A slow-tier test builds a project that sets `<EconomiconSimTier>` and does not reference `Economicon.Core`, under the repo's real quality settings, and the build fails with an error whose text names `EconomiconSimTier` and `Economicon.Core`.",
+        "`Economicon.Core` itself, a tier L project that references it, and `../tradegame-game` still build; the time added to `check.ps1 -Full` is recorded in progress.md."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": "Q3",
+      "notes": "Adversary round 1, finding 4. Today that build fails with CS0246 and CS0103 pointing at the generated assembly info in obj/, naming neither the property nor the missing reference. The fix is a new target in quality/Economicon.props, which goal.md grants only to generate the stamp: parked as Q3."
     }
   ]
 }

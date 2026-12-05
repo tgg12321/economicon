@@ -1163,3 +1163,37 @@ follow-up). It confirmed run 47519797069 with `gh` itself and that T9's `passes`
   `tradegame-game` commands with nothing changed in that repo, `econ info --json` and the unknown verb. It
   also read the `native-aot` log of run 47519426019: the job publishes with `-p:PublishAot=true`, prints the
   JSON with `"tier":"L"` and compares the two outputs with `cmp`.
+
+## 2026-12-05: Adversary round 1 — FIX FIRST, four findings
+
+Before the review: every task in plan.json passed and `pwsh -NoProfile -File scripts/check.ps1 -Full` was
+`GREEN in 54.5s` (`build 1.1s`, `tests (all) 52.1s`, `guard scan 1.3s`) at `626eb5c`.
+
+The `adversary` agent reviewed `goal/m0-build-guarantees` at `626eb5c` in its own worktree. Verdict: FIX FIRST.
+It confirmed CI run 47520555649 green on all four jobs and left this worktree and `../tradegame-game` clean.
+
+1. **Performance: the 90 s slow-tier budget does not hold on the hosted runners.** I checked its numbers with
+   `gh run view 47520555649 --log`: `tests (all)` is 73.9 s on ubuntu, 128.8 s on windows and 131.8 s on macos
+   (on `main` before the goal: 2.2 s, 3.1 s, 2.8 s). progress.md's 49 s is the owner's 32-core PC, where the
+   fixtures run in parallel; the adversary's TRX sum of test durations is 82.1 s. *Partly agreed.* goal.md
+   names no machine for the 90 s (it does for the 6 s) and calls both "the developer loop", so whether it binds
+   on a hosted runner is the owner's reading to give; no question was parked when the CI figure went over it,
+   and one should have been. Task T12: cut the cost without loosening a test, measure on the three runners,
+   and park the question if any is still over 90 s. Not taken as a lever: dropping `PublicApiGateTests` from
+   six gate runs to four (questions.md A10, option d). That removes two assertions, which is the owner's call.
+2. **Untested: nothing runs the built `econ`.** With `Main` changed to `Run(args, Console.Error, Console.Out)`
+   the full gate stayed green and the binary printed its JSON on stderr. *Agreed.* Task T11.
+3. **Decision: `quality/Packages.props` was changed on `main` (`06add30`, `Verify.NUnit` 33.8.0 to 32.0.1) by
+   the orchestrating session, not the owner,** and the package switches off `Deterministic` and adds `CA2255`
+   to `NoWarn` in the test project that references it (questions.md Q1 and A9). *Agreed that the owner must see
+   it; nothing to build.* The pin is already on `main`, this branch only merged it, and reverting it is not
+   this goal's to do. summary.md puts Q1 and A9 in front of the owner as a decision to confirm or reverse
+   before merging, with the two other options from Q1.
+4. **Design: a tier on a project that does not reference `Economicon.Core` fails with CS0246 in a generated
+   file.** *Agreed on the problem; the fix is outside the grant.* It needs a new target in
+   `quality/Economicon.props`, granted only to generate the stamp. Parked as Q3; task T13 is blocked on it.
+
+Its risks, carried to summary.md as follow-ups: the copy's gate holds fast tests to 1 s, so a loaded runner
+could turn `PublicApiGateTests` red for a reason of its own; `settings.DisableDiff()` in `PublicApiTests` is
+guarded by no test; `EngineDescription.OfThisBuild` lists the engine assemblies by hand and nothing fails when
+one is missing.
