@@ -1133,9 +1133,29 @@ and exits 0; `-- nosuchverb` prints `Unknown command 'nosuchverb'. Commands: inf
 
 **Decisions:** none; no mechanism was chosen in this task.
 
-**Follow-ups noticed (not done, no task added: each is outside this goal's scope or the owner's to grant):**
-- Nothing fails when a build-running test is added without `[Category("Slow")]`. A test in
-  `Economicon.Quality.Tests` that requires the category on every test class of that assembly would make the
-  last *Done when* item hold by construction.
+**Follow-ups noticed (not done, no task added):**
+- No test requires `[Category("Slow")]` on a build-running test. Not added: the gate already fails a fast test
+  that takes more than 1 s (`scripts/check.ps1`, `$FastTestLimitSeconds = 1.0`), so a test of the category
+  would mostly guard the same thing twice. Measured on this PC, the five fixture-build tests take `[2 s]` four
+  times and `[1 s]` once (the unknown-tier build, which stops at the compile error; the console logger prints
+  whole seconds), so the margin over that limit is small for the shortest one.
 - `tradegame-game` is checked by hand; a CI job that checks it out against the branch would repeat this proof
-  on every push (questions.md A2).
+  on every push. It needs access to a second repository and is outside this goal's scope (questions.md A2).
+
+**CI after this entry:** commit `c2ea652`, which added the entry above:
+https://github.com/tgg12321/economicon/actions/runs/47519797069, conclusion `success`: `native-aot`,
+`check (ubuntu-latest)`, `check (windows-latest)`, `check (macos-latest)`, all `success`. The commit after it
+changes only `plan.json` and this file (this section, the reworded follow-ups and the review below).
+
+**Review:** `reviewer` on `0e84a5b..c2ea652`: CHANGES REQUIRED, one finding; its own `check.ps1 -Full` was
+`GREEN in 52.4s` (`tests (all) 50.2s`).
+- *Required, fixed in this commit:* the entry pointed at a *CI after this entry* section that did not exist
+  yet, so the only run recorded was `0e84a5b`'s. The section above records the run on `c2ea652`, which I read
+  with `gh run view` myself after the reviewer reported it.
+- *Optional, taken:* the reason given for leaving the category test un-tasked did not fit it; reworded to the
+  real one (the 1 s limit on fast tests).
+- It re-ran everything recorded here and got the same results: the fast gate three times (`GREEN in 4.0s`,
+  `3.5s`, `3.5s`), the search and both test filters (13 slow cases, none in the fast filter), both
+  `tradegame-game` commands with nothing changed in that repo, `econ info --json` and the unknown verb. It
+  also read the `native-aot` log of run 47519426019: the job publishes with `-p:PublishAot=true`, prints the
+  JSON with `"tier":"L"` and compares the two outputs with `cmp`.

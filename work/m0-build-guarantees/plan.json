@@ -124,7 +124,7 @@
         "CI on the goal branch's latest commit is green on the three OS jobs and the NativeAOT job; the run URL is recorded in progress.md."
       ],
       "depends": ["T2", "T5", "T7", "T8"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6, 7 and 8. These depend on a sibling repo, GitHub and the owner's PC, so the proof is the recorded command output, not a test in the suite. If the fast gate is over 6 s, the budget is the owner's: find what is slow and fix it, or park a question; never loosen it."
     },
