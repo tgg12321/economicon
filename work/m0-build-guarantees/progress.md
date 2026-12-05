@@ -1751,8 +1751,8 @@ deletes it on Windows, not seen in any run: for summary.md's risks, no change he
   `Build_OfATierLProjectThatDoesNotReferenceCore_FailsWithOnlyAnErrorNamingThePropertyAndCore` and
   `Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds` with two cases, `("L", true)` (tier L, references
   Core) and `(null, false)` (no tier, no reference; added in `9c3aab2` after the review).
-- `tests/Economicon.Quality.Tests/FixtureProject.cs`: `Write` gains `referencesCore = true`; the new failing
-  case is its one caller that passes `false`. No existing test, case or assertion changed.
+- `tests/Economicon.Quality.Tests/FixtureProject.cs`: `Write` gains `referencesCore = true`; two callers pass `false`, the
+  failing test and the `(null, false)` case. No test, case or assertion from before this task changed.
 - No package and no other owner file changed. The error code is an assumption: questions.md A12.
 
 ### Decision: how does the build find out that a tiered project lacks `Economicon.Core`? (T13, 2026-12-05)
@@ -1843,6 +1843,21 @@ not the path or an item's metadata, because that is all the three kinds of refer
   reference Economicon.Core, where the tier stamp [SimAssembly] is defined. Reference Economicon.Core, or
   remove EconomiconSimTier if this is not a simulation assembly. [...\tmp\t13-probe\nocore\Fixture.csproj]`,
   then `0 Warning(s)`, `1 Error(s)`. The compiler never runs, so CS0246 and CS0103 are gone.
+
+**Review:** `reviewer`, two rounds.
+- Round 1 on `d23d06d..95d6669`: CHANGES REQUIRED, one required finding, its own `check.ps1 -Full`
+  `GREEN in 28.5s`. Q3's condition that the target must not run without a tier had no test: with
+  `'$(EconomiconSimTier)' != ''` dropped from the target's condition the whole gate stayed green, because every
+  project in the repo resolves `Economicon.Core` and no fixture had neither a tier nor the reference. *Agreed.*
+  Fixed in `9c3aab2`: the succeeding test became `Build_OfAProjectWithTheReferenceItsTierNeeds_Succeeds`
+  (renamed from `Build_OfATierLProjectThatReferencesCore_Succeeds`, same body) with the `(null, false)` case
+  beside `("L", true)`. It also built a tier L project that reaches Core only through a transitive
+  `ProjectReference` (clean, also on an up-to-date second build) and repeated the `tradegame-game` proof.
+- Round 2 on `d23d06d..8053502`: PASS, no required findings, its own `check.ps1 -Full` `GREEN in 28.3s`
+  (`tests (all) 26.1s`). It repeated the mutation: `Failed: 1, Passed: 2`, the `(null,False)` case, with
+  ECON0001. Its one optional note, a stale sentence in this entry about `FixtureProject`'s callers, is fixed.
+- Not taken (optional, both rounds): `BreaksNoRule` is the same ten lines here and in `UnknownSimTierTests`.
+  Sharing it means editing an existing passing test's fixture; each copy's comment says what it is for.
 
 **Follow-ups**
 - The error's origin is `quality\Economicon.props(54,5)`, not the project file; the project is named in the

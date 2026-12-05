@@ -174,7 +174,7 @@
         "`Economicon.Core` itself, a tier L project that references it, and `../tradegame-game` still build; the time added to `check.ps1 -Full` is recorded in progress.md."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 4. Today that build fails with CS0246 and CS0103 pointing at the generated assembly info in obj/, naming neither the property nor the missing reference. The fix is a new target in quality/Economicon.props, which goal.md grants only to generate the stamp: parked as Q3."
     },
