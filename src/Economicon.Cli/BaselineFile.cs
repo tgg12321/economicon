@@ -35,7 +35,15 @@ public sealed class BaselineFile
         var lines = File.ReadAllLines(path);
         for (var line = 0; line < lines.Length; line++)
         {
-            file._entries.Add(Read(path, line + 1, lines[line]));
+            var entry = Read(path, line + 1, lines[line]);
+            if (file.Find(entry.Machine, entry.Scenario) is not null)
+            {
+                throw new InvalidOperationException(
+                    $"Cannot read '{path}' as baselines: line {line + 1} and an earlier line both hold a "
+                    + $"baseline for '{entry.Scenario}' on {entry.Machine}.");
+            }
+
+            file._entries.Add(entry);
         }
 
         return file;
@@ -45,8 +53,20 @@ public sealed class BaselineFile
     public ScenarioBaseline? Of(Machine machine, string scenario) => Find(machine, scenario)?.Baseline;
 
     /// <summary>Stores a baseline for a machine and scenario that has none, and writes the file.</summary>
+    /// <exception cref="InvalidOperationException">A baseline is already stored for them.</exception>
     public void Record(Machine machine, string scenario, ScenarioBaseline baseline)
     {
+        ArgumentNullException.ThrowIfNull(machine);
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(baseline);
+
+        if (Find(machine, scenario) is not null)
+        {
+            throw new InvalidOperationException(
+                $"A baseline for '{scenario}' on {machine} is already stored in '{_path}'. A stored baseline "
+                + "is never written over: the owner removes the entry and records it again.");
+        }
+
         _entries.Add(new Entry(machine, scenario, baseline));
         File.WriteAllText(_path, Lines(), Utf8WithoutByteOrderMark);
     }
