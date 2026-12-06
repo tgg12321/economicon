@@ -54,3 +54,221 @@ were made exact), and `../tradegame-game`'s build files.
 - **plan.json has a `notes` field per task** (the outcome it serves, granted owner files, traps), as in the
   M0 goals; it is guidance, not part of the contract.
 - Four planning assumptions are logged in questions.md (A1 to A4). Nothing is parked for the owner.
+
+## 2026-12-06: T1 (spike): how far `diag-load`'s numbers move from run to run, and how a baseline is taken
+
+No code changed; the prototype is throwaway under git-ignored `tmp/t1/` (A3). Start commit `e800b6e`.
+
+**What was run.** The old benchmark program, Release, copied to `tmp/t1/bench-bin/` so a build beside it could
+not lock or replace it, one new process per run (`tmp/t1/bench-bin/Economicon.Benchmarks.exe`). Owner's PC:
+Ryzen 9 9950X3D (16 cores, 32 logical), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, code at `e800b6e`.
+Each run was paired with one run of a probe (`tmp/t1/probe`: the same loop as `DiagLoadBenchmark.Run`, same
+runtime settings, built against the same DLLs) that also reads things about itself over the measured ticks.
+The probe's numbers agree with the old program's (quiet: median 54.5 to 57.5 µs, 99th percentile 134.5 to
+146.1 µs in q1 and q2), so its readings describe the same kind of run. Scripts: `tmp/t1/run.ps1` (a set),
+`disturbed.ps1` (a set beside a load), `analyze.py` (spread), `replay.py` (the replays below).
+
+**The sets** (old program; µs; spread = (highest − lowest) / lowest). Every run allocated 0 B on the tick's
+thread.
+
+| set | runs | beside it | median | 99th percentile | maximum | exit codes |
+|---|---|---|---|---|---|---|
+| q1, 05:20 | 60 | nothing started | 54.4 to 57.2 (5.1 %) | 136.4 to 150.0 (10.0 %) | 463.3 to 815.0 (75.9 %) | all 0 |
+| q2, 05:27 | 60 | nothing started | 54.9 to 57.8 (5.3 %) | 138.0 to 143.9 (4.3 %) | 449.7 to 779.3 (73.3 %) | all 0 |
+| q3, 05:32 | 30 | nothing started | 54.6 to 56.8 (4.0 %) | 136.9 to 155.5 (13.6 %) | 449.7 to 677.2 (50.6 %) | all 0 |
+| **quiet, all** | **150** | | **54.4 to 57.8 (6.2 %)** | **136.4 to 155.5 (14.0 %)** | **449.7 to 815.0 (81.2 %)** | all 0 |
+| d1-check, 05:22 | 30 | `check.ps1 -Full` in a loop (3 passes, all GREEN, 23.7 to 24.2 s) | 56.3 to 64.9 (15.3 %) | 142.9 to 198.8 (39.1 %) | 488.3 to 9,576.5 (1,861 %) | 28 × 0, 2 × 1 |
+| d2-rebuild, 05:24 | 30 | `dotnet build Economicon.slnx -c Release --no-incremental` in a loop (35 builds) | 56.7 to 60.3 (6.3 %) | 144.5 to 193.9 (34.2 %) | 490.4 to 19,934.2 (3,965 %) | 11 × 0, 19 × 1 |
+| d3-burn32, 05:25 | 24 | 32 threads spinning (`tmp/t1/burn`) | 76.4 to 81.6 (6.8 %) | 214.1 to 259.0 (21.0 %) | 10,542.7 to 29,044.3 (175 %) | all 1 |
+| d4-burn16, 05:26 | 24 | 16 threads spinning | 56.4 to 57.5 (2.0 %) | 142.0 to 198.9 (40.1 %) | 394.9 to 1,812.3 (359 %) | all 0 |
+
+"Nothing started" is not an idle PC. During the quiet sets `javaw` used 0.6 to 0.85 of a processor
+throughout, and Steam's web helpers, Chrome, Scapewatch, Discord, Docker Desktop and two Claude sessions
+were open; the machine as a whole was 5.0 to 12.5 % busy in 149 of the 150 quiet runs (one q2 run: 21.8 %;
+`msedgewebview2` used 6.6 processor-seconds during that set; the run still passed, and another q2 run
+changed processor 185 times at 10.0 % busy).
+The numbers match M0's on its final code (median 54.7 to 55.6 µs, 99th percentile 139.0 to 141.4 µs,
+`work/m0-diagnostics/summary.md`, committed 2026-12-06; when those runs were taken was not checked), on
+other code.
+
+A disturbed run is slower in every number, and the maximum is hit hardest: beside a rebuild 19 of 30 runs
+broke the 2 ms maximum budget, beside the full gate 2 of 30. Against a quiet baseline (below) the regression
+rule failed 5 of 30 beside the full gate (3 by the median, 3 by the 99th percentile), 9 of 30 beside the
+rebuild, 3 of 24 beside 16 busy threads and all 24 beside 32.
+
+**Each run** (old program, in run order; median/99th percentile/maximum in µs):
+
+```
+q1
+  55.2/139.2/468.3  54.6/139.5/592.6  55.0/142.1/532.0  54.6/141.0/583.3  54.5/139.4/485.4  54.6/138.8/475.1
+  54.6/141.8/592.6  55.0/140.2/481.5  54.6/140.5/645.3  55.5/141.8/582.7  56.9/141.3/697.0  57.1/144.3/534.2
+  56.8/142.8/637.6  57.1/144.6/669.2  56.6/145.1/614.4  57.2/142.0/573.5  57.2/143.8/596.8  55.5/143.9/649.4
+  54.6/138.6/815.0  55.1/141.6/594.1  54.7/140.2/631.2  54.9/141.5/583.8  54.6/146.8/591.2  54.5/139.9/467.0
+  54.9/141.4/542.8  54.8/142.6/539.6  55.1/150.0/665.3  54.6/136.9/620.0  54.6/139.8/463.3  54.7/140.0/559.5
+  55.1/137.3/616.0  54.7/139.2/563.8  54.6/139.5/599.2  54.6/139.7/464.0  55.3/140.5/706.2  54.6/138.5/580.2
+  55.3/139.5/655.6  54.6/140.4/625.4  54.9/139.9/545.6  55.0/138.9/486.4  54.9/141.1/491.9  54.7/138.9/516.5
+  54.6/138.0/739.4  55.3/139.5/633.6  55.0/136.4/639.6  55.1/140.3/569.3  54.7/139.4/603.2  56.5/141.4/601.9
+  54.6/140.4/484.7  55.3/140.9/621.1  56.2/139.3/652.8  56.2/144.1/483.4  54.7/138.5/793.5  55.0/139.0/614.3
+  54.7/140.1/580.8  54.4/140.1/571.2  54.8/140.4/653.6  55.1/138.6/707.5  55.3/137.0/560.4  54.9/139.0/635.2
+q2
+  55.6/140.6/551.7  55.6/141.7/674.6  56.0/143.1/459.1  56.8/143.4/624.0  55.6/142.2/607.8  55.9/141.3/476.9
+  55.7/140.7/484.1  55.9/141.7/653.3  55.5/138.7/676.0  55.5/143.0/471.8  55.5/143.9/597.9  55.6/142.3/451.1
+  55.6/139.7/487.7  55.4/142.0/537.5  55.3/140.6/545.5  55.5/142.3/624.5  55.5/142.5/608.7  55.1/140.0/616.3
+  55.6/141.8/640.9  55.5/140.0/620.6  55.4/142.1/588.1  55.8/141.3/467.0  55.3/138.0/580.4  55.2/141.5/605.1
+  55.4/141.6/478.6  55.9/141.4/614.9  55.2/142.1/648.1  55.5/141.8/465.4  55.3/140.5/487.5  55.7/140.7/600.8
+  55.6/140.3/657.3  55.6/141.8/595.8  55.4/139.4/675.8  55.5/140.4/449.7  55.6/141.5/641.0  55.3/140.6/600.4
+  55.3/141.6/699.3  55.1/140.9/481.2  55.8/140.8/606.5  55.5/139.3/624.5  55.6/140.4/471.4  56.5/140.2/602.4
+  56.4/141.5/661.1  55.4/140.0/490.6  55.2/139.8/583.3  56.8/141.4/481.4  55.1/140.6/611.0  57.8/141.2/572.2
+  55.4/141.3/649.0  55.1/138.4/622.2  55.2/140.4/599.3  55.0/141.4/486.4  56.0/141.7/779.3  56.3/143.4/581.3
+  55.0/140.8/647.5  55.2/140.7/596.9  55.0/140.1/598.2  54.9/139.1/605.3  55.3/138.1/493.1  55.9/142.0/459.9
+q3
+  55.1/138.4/472.8  54.8/140.4/622.1  55.0/139.8/523.0  54.8/139.9/449.7  54.9/139.7/576.2  54.8/139.5/464.0
+  55.6/139.2/649.4  55.3/141.2/453.3  55.1/140.7/609.6  54.6/139.7/670.9  54.9/140.2/480.9  55.1/140.6/647.3
+  54.6/138.3/592.5  55.2/145.9/469.1  54.9/141.1/651.4  55.0/140.8/612.3  55.2/139.9/677.2  54.9/139.9/558.3
+  55.0/139.6/477.2  54.9/142.1/511.6  55.0/155.5/649.2  55.2/140.4/502.2  55.1/139.8/467.4  55.4/140.3/460.7
+  56.8/140.6/627.6  54.9/136.9/598.7  55.0/140.3/461.6  54.8/140.6/603.2  55.2/139.5/611.3  55.3/139.8/656.3
+d1-check
+  58.5/161.9/620.4  64.9/157.1/9576.5  58.3/150.6/588.1  59.5/145.3/488.3  58.4/150.8/716.4  57.3/151.3/624.1
+  57.7/150.4/540.3  58.4/155.1/502.6  57.2/143.7/558.8  56.7/145.8/678.6  56.3/168.4/514.2  57.4/152.5/617.1
+  57.0/143.2/788.8  57.2/143.5/665.7  59.4/151.7/503.3  59.7/198.8/1095.8  58.2/165.8/548.7  58.8/169.6/532.2
+  57.6/149.0/600.8  58.3/151.6/676.6  58.2/150.9/632.0  58.7/161.4/650.7  56.9/142.9/673.5  58.2/143.2/666.8
+  57.0/143.9/524.7  57.9/145.6/636.6  56.6/143.3/534.6  62.2/193.1/677.4  60.3/156.0/613.4  59.8/181.3/4512.6
+d2-rebuild
+  58.7/157.0/564.9  57.4/148.5/584.0  56.7/147.9/655.6  57.0/147.0/692.5  57.4/146.9/663.1  57.9/155.6/3368.1
+  57.5/155.0/5557.0  57.8/190.9/7017.4  58.8/179.9/9871.8  58.8/169.6/19934.2  57.6/167.9/4828.6  57.4/153.4/7865.9
+  57.0/144.5/618.4  57.2/149.4/1014.0  58.4/150.9/4527.0  58.0/163.4/9140.5  59.3/192.4/11582.4  59.5/182.8/19002.2
+  60.3/178.5/14698.0  57.4/193.9/14815.2  58.6/176.3/13944.2  57.8/158.1/7195.1  56.8/152.7/612.0  57.4/145.7/638.6
+  57.2/145.4/597.5  57.7/177.3/490.4  57.4/151.6/5582.7  59.1/151.8/12851.7  60.0/157.3/6441.7  59.5/190.6/14431.5
+d3-burn32
+  78.3/251.5/16616.6  78.8/259.0/17262.3  79.0/246.9/16373.5  77.9/222.0/17384.2  77.1/239.4/13847.3  79.3/251.5/25896.0
+  78.3/231.4/16735.2  79.4/214.9/17183.6  78.8/254.1/21045.3  78.7/247.1/29044.3  77.3/247.1/23161.0  80.0/246.3/16245.7
+  81.6/246.0/16113.8  76.6/214.1/16247.9  76.4/238.5/14760.0  76.7/224.7/15150.2  76.5/229.3/11881.3  76.5/231.6/13831.9
+  76.6/228.0/10592.6  76.6/233.2/12817.7  78.2/229.4/10542.7  77.0/225.3/13882.8  79.4/248.8/16945.6  77.1/233.0/13859.8
+d4-burn16
+  57.2/144.6/445.0  57.5/157.6/530.6  56.7/150.1/559.5  57.1/147.4/420.9  57.2/152.9/528.4  57.1/145.8/491.9
+  57.1/146.1/553.0  57.4/158.0/442.6  56.9/144.3/517.7  57.0/152.3/526.1  56.9/150.2/595.0  57.2/144.5/501.4
+  56.4/148.6/394.9  57.1/189.0/482.3  57.0/198.9/609.2  56.9/142.0/563.7  57.1/193.6/1812.3  57.1/151.3/488.8
+  57.0/157.2/541.0  56.5/161.4/417.6  57.1/145.7/701.3  57.0/148.0/474.1  57.0/156.3/459.9  56.9/145.2/470.4
+```
+
+**Can a run tell that it was disturbed?** The probe read, over its measured ticks: the tick thread's
+processor time against the elapsed time (`GetThreadTimes`), the thread's processor cycles per elapsed
+millisecond (`QueryThreadCycleTime`, the same share at fine grain), the whole process's processor time
+against the elapsed time (`Environment.CpuUsage`), how often the thread changed processor, and the share of
+the whole machine's processor time that was busy (`GetSystemTimes`). Ranges per set:
+
+| reading | quiet (150) | d1-check | d2-rebuild | d3-burn32 | d4-burn16 |
+|---|---|---|---|---|---|
+| thread processor time / elapsed | 0.969 to 1.021 | 0.953 to 1.018 | 0.899 to 1.008 | 0.771 to 0.970 | 0.967 to 1.017 |
+| thread cycles per ms (thousands) | 4,271 to 4,295 | 4,217 to 4,294 | 3,942 to 4,289 | 3,369 to 4,103 | 4,220 to 4,294 |
+| process processor time / elapsed | 1.014 to 1.107 | 1.014 to 1.089 | 0.957 to 1.072 | 0.798 to 1.017 | 1.006 to 1.103 |
+| moves between processors | 0 to 8 (one run: 185) | 0 to 202 | 29 to 223 | 35 to 79 | 0 to 66 |
+| machine busy, % | 5.0 to 12.5 (one run: 21.8) | 12.9 to 53.7 | 18.0 to 50.5 | 100 | 55.1 to 59.2 |
+
+Taking q1's worst value as the limit for each reading, and counting the probe's own runs that failed
+(regression rule against a quiet baseline, or over the 2 ms maximum; 8 of 30 in d1, 24 of 30 in d2, 24 of
+24 in d3, 1 of 24 in d4):
+
+| reading | q2 runs wrongly flagged | failing runs flagged: d1 | d2 | d3 | d4 |
+|---|---|---|---|---|---|
+| thread processor time / elapsed | 0 of 60 | 1 of 8 | 13 of 24 | 23 of 24 | 0 of 1 |
+| thread cycles per ms | 0 of 60 | 5 of 8 | 23 of 24 | 24 of 24 | 0 of 1 |
+| process processor time / elapsed | 0 of 60 | 0 of 8 | 11 of 24 | 23 of 24 | 0 of 1 |
+| moves between processors | 1 of 60 | 8 of 8 | 24 of 24 | 24 of 24 | 0 of 1 |
+| machine busy | 1 of 60 (the 21.8 % run) | 8 of 8 | 24 of 24 | 24 of 24 | 1 of 1 |
+
+So: **nothing the tick thread reads about its own scheduling tells a disturbed run from a quiet one**
+unless the machine is saturated. With 32 logical processors a build beside the run almost never takes the
+tick's processor away (the thread still gets 95 to 100 % of the elapsed time beside the full gate); the
+harm arrives through shared hardware (the other thread of the core, caches, clock speed), and a slower tick
+from that looks exactly like slower code. Only the machine-wide reading separates the sets: every one of
+the 108 disturbed runs was above every quiet run but one. It also flags the disturbed runs that passed (51
+of 51), so it says "the PC was busy", never "this run was hurt", and the gap is thin (12.5 % against
+12.9 %) and particular to this PC (one processor is 3.1 % of it; `javaw` was always running).
+
+### Decision: how a baseline is taken from noisy runs (T1, 2026-12-06)
+**Options**, each replayed over the 150 quiet runs in order: every window of k consecutive runs is a
+baseline, every other quiet run is judged against it by "median more than 10 % over, or 99th percentile
+more than 25 % over". "Tightest" is the smallest tolerance pair with no quiet run failed for any window.
+"Always caught from" is the slowdown a run is sure to fail at, whichever window was the baseline and
+however fast the run would have been (highest baseline × tolerance against the lowest quiet run).
+
+| way | baselines | quiet runs failed | tightest median / 99th | always caught from: median / 99th |
+|---|---|---|---|---|
+| one run | 150 | 0 of 22,350 | 6.2 % / 14.0 % | 16.9 % / 42.5 % |
+| median of 3 runs' numbers | 148 | 0 of 21,756 | 5.9 % / 12.7 % | 15.7 % / 32.5 % |
+| **median of 5** | 146 | 0 of 21,170 | 5.9 % / 12.0 % | 15.5 % / 32.2 % |
+| median of 10 | 141 | 0 of 19,740 | 5.9 % / 11.7 % | 15.0 % / 31.3 % |
+| median of 20 | 131 | 0 of 17,030 | 5.7 % / 11.5 % | 12.4 % / 30.0 % |
+| lowest of 5 | 146 | 0 of 21,170 | 6.2 % / 14.0 % | 14.4 % / 30.1 % |
+| lowest of 20 | 131 | 0 of 17,030 | 6.2 % / 14.0 % | 11.4 % / 27.7 % |
+| highest of 5 | 146 | 0 of 21,170 | 5.3 % / 11.2 % | 16.9 % / 42.5 % |
+
+In time order (the real use): the median of q1's first 5 runs is 54.6 / 139.5 / 532.0 µs; the 145 runs
+after it all pass, the highest being 5.9 % over on the median and 11.5 % over on the 99th percentile.
+Taken while the PC was busy, one run gives a baseline median anywhere from 56.3 to 64.9 µs (d1) and a 99th
+percentile from 142.9 to 198.8 µs; the median of 5 narrows that to 57.0 to 59.8 µs and 143.3 to 165.8 µs.
+- *One run*: no false alarm today either, but it is the widest (a 99th percentile baseline anywhere from
+  136.4 to 155.5 µs), and one unlucky run sets the baseline for good, since only the owner re-records.
+- *Lowest of several*: the most sensitive, but it is an extreme: it needs the widest tolerance to stay
+  quiet and one unusually fast run would fail every later run until the owner re-records.
+- *Median of several*: the middle of the runs; up to two odd runs of five do not move it. More runs help
+  little: from 5 to 10 the tightest tolerance moves by 0.3 points, from 5 to 20 the sure-catch on the
+  median moves from 15.5 % to 12.4 %, for four times the recording time on every scenario.
+- *A statistical test over all samples of both sides* (what Criterion and benchstat do): not an option
+  here. goal.md fixes what a baseline stores (median, 99th percentile, maximum) and the rule (a percent
+  over the baseline, design §9).
+**Sources:** the experiment above (`tmp/t1/replay.py` over `tmp/t1/data/*.csv`). Opened this session:
+Criterion.rs, *Analysis Process* (https://bheisler.github.io/criterion.rs/book/analysis.html): compares
+with a t-test and bootstrapped mean and median differences over many samples, has a configurable noise
+threshold, flags outliers without dropping them, and says "It is best to benchmark on a quiet computer".
+Go's benchstat (https://pkg.go.dev/golang.org/x/perf/cmd/benchstat): "median for summaries, and the
+Mann-Whitney U-test for A/B comparisons", "at least 10, ideally 20" runs, on "an otherwise idle machine".
+BenchmarkDotNet, *Baselines* and *How it works* (https://benchmarkdotnet.org/articles/features/baselines.html,
+https://benchmarkdotnet.org/articles/guides/how-it-works.html): the ratio is a mean over iterations with
+outliers removed, one process launch by default. None of the three keeps a single run or a minimum, and
+none detects a busy machine: they tell the user to use a quiet one.
+**Chosen:** a baseline is the **median of 5 runs**, each of the three numbers taken on its own (the median
+of the five medians, of the five 99th percentiles, of the five maxima), recorded on a quiet PC. It is the
+centre benchstat also summarises with, it survives two odd runs of five, and it costs five runs per
+scenario once. The evidence is for runs in a new process each; whether the verb's five recording runs are
+five processes or five repeats in one is T7's question, and T17 builds it. T19 records the first baseline
+with nothing else started and says what was running.
+
+### Decision: the regression tolerances (T1, 2026-12-06)
+**Options:** (a) keep goal.md's provisional 10 % (median) and 25 % (99th percentile); (b) tighten to what
+today's runs would bear (about 6 % and 12 %).
+**Sources:** the replay above. With a median-of-5 baseline, 0 of 21,170 quiet judgements fail at 10 % and
+25 %; in time order 145 runs in a row pass (the criterion asks for 20). The furthest any quiet run sat
+above any median-of-5 baseline is 5.9 % and 12.0 %.
+**Chosen:** (a), **10 % and 25 % stand**. (b) is measured in one sitting of twelve minutes on one day; the
+spread across a reboot, another day, a driver or runtime update is not measured, the 99th percentile's
+quiet range grew from 10.0 % to 14.0 % just by adding the third set, and a false alarm stops an unattended
+agent. The price is sensitivity: a slowdown is sure to be caught only from 15.5 % on the median and 32.2 %
+on the 99th percentile; smaller ones are caught some of the time. The `diag-load` budget and the zero-byte
+rule are untouched. T19's 20 runs test this again on the new harness.
+
+### Decision: what the verb reports about a disturbed run (T1, 2026-12-06)
+**Options:** (a) nothing; (b) a reading of the tick thread or the process (processor time against elapsed
+time); (c) the share of the machine's processor time that was busy during the measured ticks, as
+information beside the numbers, never part of pass or fail.
+**Sources:** the readings table above. (b) flags 1 of 8 failing runs beside the full gate (5 of 8 with the
+Windows-only cycle counter), so it would mostly say "undisturbed" about a disturbed run. (c) flags all 108
+disturbed runs and 1 of 150 quiet ones.
+**Chosen:** (c) is the only reading worth reporting, and **this goal does not build it** (A6 in
+questions.md). It needs a third per-OS read (`GetSystemTimes`, `/proc/stat`, a Mach call on macOS) that no
+*Done when* item asks for, and it cannot excuse a failure anyway: a run that fails on a busy PC must be run
+again on a quiet one. The JSON report can gain the field later without a change to the others. Until then
+a failing run is checked by hand: read the machine's load, run again with nothing beside it.
+
+**Not measured:** the spread across a reboot or another day (only M0's numbers on other code hint that it
+is small); another PC; the new harness (T7, T19).
+
+**Noticed for later tasks** (not tasks): about 9.6 % of a quiet run's ticks take more than twice the
+median (90th percentile about 105 to 110 µs), so the 99th percentile sits in the tail of a second, slower
+kind of tick and is the noisier number by nature (T7). All 150 quiet runs started on logical processors
+18, 20 or 22. Within q1 seven runs in a row sat at 56.6 to 57.2 µs before dropping back to 54.6: the
+median drifts by about 4 % over tens of seconds on an untouched PC.
+
+**Evidence.** `check.ps1` before the task: `GREEN in 3.3s`. Looked at: the raw lines of the old program
+and the probe, the per-set CSV files, and the replay's output, not only its totals.

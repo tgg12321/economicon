@@ -49,3 +49,30 @@ time judged on a shared runner, and the 10 % rule cannot be tested exactly.
 **Chosen:** (a), in T9 and T12 to T18.
 **To change it later:** A slow-tier test that runs the built `econ` against the committed file could be
 added for the owner's PC only; it would need a way to skip elsewhere, which is the owner's to allow.
+
+## A5 (T1, 2026-12-06): assumed
+**Question:** How is a baseline taken from runs that differ, and do the provisional tolerances (median 10 %
+over the baseline, 99th percentile 25 % over) hold?
+**Options:** One run; the median of several runs' numbers; the lowest of several. Replayed over 150 quiet
+runs of the old benchmark on your PC, none of them fails any quiet run at 10 % and 25 %. One run and the
+lowest are the widest and the most fragile; the median of 5 is steady and costs five runs once (20 runs
+would catch a 12.4 % slowdown for certain where 5 catch 15.5 %). The tolerances could be as tight as about
+6 % and 12 % on today's runs, measured in one sitting only (progress.md, *T1*).
+**Chosen:** A baseline is the median of 5 runs, each number on its own, recorded on a quiet PC. The
+tolerances stay at 10 % and 25 %. So a slowdown is certain to be caught only from about 15 % on the median
+and 32 % on the 99th percentile.
+**To change it later:** Two constants (the tolerances) and one (the number of runs); a tighter tolerance
+wants spread measured across days first. Committed baselines stay valid.
+
+## A6 (T1, 2026-12-06): assumed
+**Question:** goal.md asks that the report say when a run was disturbed "if that can be known". Can it,
+and does this goal build it?
+**Options:** (a) Report nothing. (b) Report the tick thread's or process's processor time against elapsed
+time: measured, it misses 7 of 8 failing runs beside the full gate, because on 32 processors a build
+rarely takes the tick's processor away. (c) Report the machine-wide busy share during the measured ticks:
+it flagged all 108 disturbed runs and 1 of 150 quiet ones, but needs a separate read per OS, no *Done
+when* item asks for it, and it can only inform, never excuse a failure.
+**Chosen:** (a) for this goal; (c) is written down as the follow-up worth building. A run that fails on a
+busy PC is run again on a quiet one.
+**To change it later:** One per-OS read beside the machine identity (T10's boundary), one field in the
+text and JSON reports.
