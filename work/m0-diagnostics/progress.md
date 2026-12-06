@@ -3100,3 +3100,134 @@ ran the same mutation and got the same 38 of 40, then restored the file. Back at
 
 ### Next
 All 18 tasks pass. `finish-goal` again (adversary round 2).
+
+## 2026-12-06: Adversary round 2
+
+Before the round: all 18 tasks pass; `pwsh -NoProfile -File scripts/check.ps1 -Full` on `9acf99b`:
+`GREEN in 24.1s` (`build 1.0s`, `tests (all) 21.8s`, `guard scan 1.3s`).
+
+**Verdict: FIX FIRST.** The `adversary` agent worked in a worktree of its own, detached at `9acf99b`, and
+removed it afterwards (`git worktree list` shows only the main checkout and this one); the goal worktree and
+the branch were not touched. Its own check: full gate `GREEN in 24.1s` (an earlier run `25.4s`), three warm
+fast gates `4.3s`, `4.1s`, `4.2s`, CI run 47635848080 on `9acf99b` green on all four jobs. Three findings and
+three risks. Findings 1 and 3 became one task (T19); finding 2 is a follow-up. The verdict rests on finding 1
+alone, a test-only change. No finding needs the owner and none is disputed. The goal was planned with 15
+tasks and now has 19.
+
+### Finding 1 (untested): nothing tests that the system is cleared before each workload → T19
+`src/Economicon.Cli/DiagRun.cs:57`: T17 put `log.System = ""` inside the `foreach` over the workloads, and
+the comment says why ("never the one the workload before it left behind"). Every test hands the verb exactly
+one workload, which always runs first after the reset, so clearing once per tick passes them all. A10 in
+questions.md names `Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem` as
+the test of that choice; it is not one. Confirmed here by reading the loop and A10. Affects outcome 1 (every
+line carries `world`, `tick`, `system`) and outcome 5 with goal.md *Moddability* ("its lines carry the same
+context fields"). The shipped code is correct.
+
+The surviving mutation (in the adversary's worktree): `dotnet test tests/Economicon.Cli.Tests` gives
+`Passed! - Failed: 0, Passed: 34`, and `tests/Economicon.Core.Tests` 135 of 135.
+```csharp
+log.Tick = tick;
+log.System = "";          // hoisted out of the foreach
+foreach (var runTick in started)
+{
+    runTick(tick);
+}
+```
+The adversary's probe (green on `9acf99b`, `Passed: 1`; red under the mutation):
+```csharp
+[Test]
+public void Diag_WithAWorkloadAfterOneThatNamedItsSystem_WritesItsLinesWithNoSystem()
+{
+    using var runs = RunsFolder.Create();
+    using var output = new StringWriter();
+    using var error = new StringWriter();
+
+    var exitCode = Program.Run(
+        ["diag", "--runs", runs.Path],
+        output,
+        error,
+        new FakeClock(Now),
+        static (_, _, log) =>
+        {
+            var logger = log.CreateLogger("loudmod");
+            return _ =>
+            {
+                log.System = "loud";
+                logger.Write(LogLevel.Information, "Loud");
+            };
+        },
+        static (_, _, log) =>
+        {
+            var logger = log.CreateLogger("quietmod");
+            return _ => logger.Write(LogLevel.Information, "Quiet");
+        });
+
+    var lines = File.ReadAllLines(Path.Combine(runs.Runs().Single(), "log.jsonl"));
+    Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
+    Assert.That(
+        lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)).Take(2),
+        Is.EqualTo(ExpectedQuietLines));   // static readonly string[] (CA1861)
+}
+```
+`ExpectedQuietLines`:
+```
+{"world":1,"tick":0,"system":"","level":"info","category":"quietmod","message":"Quiet"}
+{"world":1,"tick":1,"system":"","level":"info","category":"quietmod","message":"Quiet"}
+```
+Under the mutation: `Expected string length 87 but was 91. Strings differ at index 30. But was:
+"{"world":1,"tick":0,"system":"loud",...`.
+
+### Finding 3 (design; agreed): `DiagWorkload`'s summary and the built-in load disagree about the tick → T19
+`src/Economicon.Cli/DiagWorkload.cs:11-13` says a workload "leaves the tick alone";
+`src/Economicon.Cli/DiagLoad.cs:62` sets `_log.Tick = tick` on the first line of `RunTick` (and closes the
+metric samples at its end, the driver's job by the same reading). T17's record kept the assignment so that no
+existing test changed. Confirmed here by reading `DiagWorkload.cs`. A task criterion and not a follow-up
+because T17's second acceptance made that summary the statement of what a workload may set, it is the
+mod-facing contract of outcome 5, and the goal's own built-in workload is the example that contradicts it.
+The comment-only form (the summary says a workload may set the tick to the one it was handed) is one
+sentence; T19 chooses between that and moving the assignment to `RunTick`'s direct callers, and records why.
+
+### Follow-ups (true, not reached by the goal's own use; no task)
+- Finding 2 (design; agreed): when a workload throws, `DiagRun.Write` flushes nothing and writes neither
+  other file, so the failed run's folder holds a 0-byte `log.jsonl` and no `metrics.json` or `trace.json`:
+  up to 64 KB of lines already written are dropped with the `FileStream`. The adversary's probe (a workload
+  that throws at tick 5): `files: log.jsonl`, `log.jsonl bytes: 0`. The built-in load cannot throw and the
+  repo's one mod does not. Same place and same change as round 1's finding 4 (no error path, exit code 3):
+  `try`/`finally` around the tick loop that flushes the log and writes the other two files, then the catch
+  that names the path and returns 3. The adversary says it does not drive the verdict.
+- Risk 1 (round 1's risk 2, restated): a meter made with `new Meter(...)` or an `IMeterFactory` is silently
+  not sampled. The adversary agrees it stays a risk (filtering by name was rejected in T2's record; a
+  listener-wide warning would fire on third-party meters) and places the loud boundary at the mod loader
+  handing each pack its sampler (M6).
+- Risk 2 (T18's follow-up, restated): the log's file write runs on the tick's thread, about every six
+  `diag-load` ticks. Measured maximum 476 to 630 µs on an idle NVMe, inside the 2 ms budget; a slow or
+  contended disk is not bounded. Moving the write off the tick stays a follow-up.
+- Risk 3 (A7, round 1's risk 3, restated): the 2 ms maximum rests on
+  `TieredCompilationQuickJitForLoops=false` in each host's project; only `econ` and the benchmark have it. A
+  game's host needs the line, or `quality/Economicon.props` does (the owner's file). The adversary says this
+  is worth the owner's attention now and not in M1: the summary puts it first among the follow-ups, beside
+  A7. Not parked as a `Q`: no *Done when* item waits on it and A7 already states the choice and what
+  changing it costs.
+
+### Round 1's follow-ups, judged again
+The adversary agrees findings 3 (quadratic `HasSeries`) and 6 (per-thread `tid`, the one mutable
+`Tick`/`System` pair, downsampling) are correctly not tasks: no *Done when* item depends on either. Finding 4
+is not a *Done when* gap; finding 2 above is the part of it to fix in the same change. Risks 1 to 3 stand.
+
+### What held (the adversary's probes, in short)
+T18's mutation again (`LongestNumber = 1`: 38 of 40 red, the same two survivors); T17 again (`Workshop` sets
+no tick, `TestModTests` still asserts ticks 0 to 9; `log.jsonl` 108,500 bytes `ff52d5c12bd44f8a...`,
+`metrics.json` 7,342 bytes `2e3011e152ba89f8...`, T15's hashes); twenty further mutations killed (two
+survivors are equivalent mutants, `<` against `<=` where both branches give the same value); eight
+concurrent in-process runs into one folder, all logs and metric files identical; five out-of-process runs
+identical, one with `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`; `trace.json` 10,000 complete events in order
+with no partial overlap; the benchmark three times (median 54.8 to 55.4 µs, 99th percentile 139.8 to
+142.6 µs, maximum 468.1 to 480.9 µs, 0 B), 200,000 ticks with no drift (median 54.7 µs, maximum 514.1 µs),
+ten times the work per tick linear (median 545.0 µs, 0 B); outcome 8 on the head (the game repo's full gate
+against this engine `GREEN in 3.3s`, its checkout clean before and after); the three granted owner files
+gained lines only (`ci.yml` +12, `quality/Packages.props` +2, `PublicAPI.Unshipped.txt` +57); every
+mechanism has a decision record and no game-design decision was made; `--runs` with no value exits 2, and
+names with quotes, backslashes and control characters still give one JSON object per line.
+
+### Next
+T19 with `work-task`; then `finish-goal` again (round 3, the last).
