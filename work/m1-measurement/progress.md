@@ -2437,3 +2437,128 @@ T13's note allows changed and that the commit says so, that the three decision r
 two real options, and that the regression budget is still unreachable from outside
 (`MedianPercentOfBaseline` and `Percentile99PercentOfBaseline` stay private to `ScenarioJudgement`), so the
 moddability rule holds. Its three findings are a nit and two follow-ups, handled above. T13 passes.
+
+## 2026-12-06 — T14: `diag-load` is the first scenario of the engine's suite
+
+### Decision: the name `diag-load` takes in `pack:name`, and the name of the suite that holds it (T14, 2026-12-06)
+**Options:**
+- (a) `engine:diag-load`, suite `engine`. The pack is what the scenario comes from, and this one comes from
+  the engine itself; `econ bench engine` reads as "benchmark the engine". A game's or a mod's scenarios are
+  `tradegame:...` and `testmod:workshop` beside it, so the suite says whose scenarios ran and nothing else
+  has to be invented to tell them apart.
+- (b) `diag:diag-load`, suite `diag`. The load's metric series are already `diag:system0.series0` since M0, so
+  the pack would match the metrics. But the suite is a home for every later scenario of the engine (a world's
+  tick, the schedule, jobs in `m1-jobs`), and none of those is a diagnostic: they would either be misfiled
+  under `diag` or need a second engine suite. `diag` also reads as the verb `econ diag`, which is a different
+  thing, and the name stutters.
+- (c) `econ:diag-load`, suite `econ`. `econ` is the program that runs a suite, not a pack anything comes from;
+  a mod's scenario would then look like it belonged to the CLI.
+**Sources:** `docs/design/2026-12-04-engine-design.md` line 424 (`econ bench <suite>`); goal.md,
+*Decisions already made* ("Scenario names are namespaced `pack:name`, as metric names have been since M0")
+and *Moddability* (`testmod:workshop` is a mod's scenario name); `.claude/rules/moddability.md`
+(*Stable, namespaced identity*); T13's `Program.SuiteOf`, which already makes a suite the pack part of a
+scenario's name, so choosing the name chooses the suite; the metric names in `src/Economicon.Cli/DiagLoad.cs`
+(`SeriesName`).
+**Chosen:** (a). `engine:diag-load`, suite `engine`, run as `econ bench engine`. The scenario keeps the name
+`diag-load` the owner's goal and M0 use; only the pack in front of it is new.
+
+### Decision: how a pass's parts are kept, and how a test counts the ticks that really ran (T14, 2026-12-06)
+**Options:**
+- (a) The suite keeps what the latest pass made (its profiler and its metric sampler) and the ticks are read
+  as `Profiler.ZonesClosed / DiagLoad.ZonesPerTick`. Exact, adds nothing to the measured tick (the thousand
+  zones a tick opens are counted anyway), and gives the sampler somewhere to be disposed: the runtime holds a
+  sampler's meters in a process-wide list until it is (`MetricSampler`, its own comment), and the old
+  benchmark program disposes its sampler for that reason.
+- (b) The log's stream handed in by the caller (`Stream.Null` for the verb, a `LineCountingStream` for a
+  test) and the ticks read as the lines divided by the hundred each tick writes. Measured against the code:
+  `LineBuffer.Capacity` is 64 KB and a benchmark pass never flushes (nothing calls `JsonLinesLog.Flush`, as
+  in the old benchmark program), so the last partial buffer — up to about 590 lines of this load — never
+  reaches the stream and the count is short by an unknown number of ticks. Not exact, so not a count a test
+  can assert.
+- (c) A tick counter wrapped around `DiagLoad.RunTick`. Exact, but then the scenario's tick is a wrapper and
+  not `DiagLoad.RunTick`, which this task's own criterion and T19's comparison of the two harnesses rest on,
+  and it puts work inside the measured region for a test's sake.
+**Sources:** `src/Economicon.Core/LineBuffer.cs` (`Capacity = 64 * 1024`, `Flush` only on a full buffer or an
+explicit flush), `src/Economicon.Core/MetricSampler.cs` (the meter list and `Dispose`),
+`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs` (`using var metrics`), `src/Economicon.Core/Profiler.cs`
+(`ZonesClosed`), and the real runs below.
+**Chosen:** (a). `EngineSuite` is the suite and holds its latest pass, so `DiagLoadTicksRun` is an exact count
+read after the run and the pass's sampler is disposed with the suite. The verb disposes the suite after the
+pass (`Program.BenchTheEnginesSuite`), and starting a scenario a second time disposes the pass before it.
+
+### What was built
+`src/Economicon.Cli/EngineSuite.cs` (new, 66 lines): the suite `engine`, its one scenario
+`engine:diag-load` — 10,000 measured ticks after 100 warm-up ticks (A9: the warm-up stays at M0's 100), the
+owner's budget of median 200 µs, 99th percentile 400 µs, maximum 2 ms, handed in with the scenario — and
+`DiagLoadTicksRun`. The scenario's tick is `DiagLoad.RunTick` itself, started on a profiler and a metric
+sampler with rings of 4,096 and a log that writes to `Stream.Null`, the three the old benchmark program uses,
+so the two harnesses measure the same tick. `Program`'s `bench` arm now hands the verb
+`new EngineSuite().Scenarios()` through `BenchTheEnginesSuite` (where `Machine.OfThisProcess()` is still read,
+A12), and disposes the suite after the pass. `EngineSuite` is public for the same reason `DiagLoad` is: the
+tests run it. `Economicon.Cli` declares no public API file, so no owner file changed.
+
+**Tests** (`tests/Economicon.Cli.Tests/EngineSuiteTests.cs`, 2 cases, and `StandingClock.cs`, a clock whose
+every timestamp is the same):
+- `Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget` (fast tier, 2 ms): the suite holds exactly
+  `engine:diag-load`, at 100 warm-up and 10,000 measured ticks, with that budget on the scenario.
+- `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` (`[Category("Slow")]`,
+  0.9 s in a Debug build here): the verb, in-process, on the engine's suite with a standing clock and a
+  baseline file of its own. The report holds
+  `ok      engine:diag-load: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0`,
+  `DiagLoadTicksRun` is 10,100 and the exit code is 0. The standing clock is what keeps the test off the
+  runner's speed: every tick reads as no time at all and the stored baseline is the same nothing, so what the
+  test asserts is that every tick of the pass ran, that the pass allocated nothing, and that the verb reported
+  the scenario.
+- The bugs they catch: a scenario at the wrong size or budget, or under another name (the fast case); a tick
+  that is not the load's, a pass that stops early, a warm-up that is not run, and a tick that allocates (the
+  slow case, through the count and the report line).
+
+**Evidence.** `check.ps1`: `GREEN in 4.5s`. `check.ps1 -Full`: `GREEN in 28.2s` (27.6s before T14: the slow
+case adds about 0.9 s and the gate's own figure moved by less than a second).
+`benchmarks/Economicon.Benchmarks` and its tests are untouched and green in both.
+
+**Looked at, not only the tests.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine` on
+this PC (AMD Ryzen 9 9950X3D, Windows, 32 logical processors), which is the owner's check step 2 without a
+baseline yet:
+
+```
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: C:\...\economicon--m1-measurement\benchmarks\baselines.jsonl
+
+FAILED  engine:diag-load: median 56000 ns, 99th percentile 140500 ns, maximum 539700 ns, hitches 0, bytes 0
+        engine:diag-load: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+
+1 scenario: 0 passed, 1 failed.
+exit code: 1
+```
+
+Every number is inside the owner's budget (200 µs / 400 µs / 2 ms), nothing allocated, no hitch, and the only
+failure is the missing baseline, which T17 records and T19 commits. No file was written: `git status` was
+clean after the run.
+
+**The two harnesses, back to back, three times each** (Release, this PC; the old program first, then the verb):
+
+| | old program | `econ bench engine` |
+|---|---|---|
+| median | 55.7, 55.7, 55.8 µs | 55.7, 56.1, 55.4 µs |
+| 99th percentile | 144.1, 143.4, 141.3 µs | 144.4, 144.5, 145.1 µs |
+| maximum | 757.5, 623.3, 495.4 µs | 815.0, 545.5, 525.7 µs |
+| bytes on the tick's thread | 0 | 0 |
+
+The medians differ by at most 0.7 % and the 99th percentiles by at most 2.7 %, far inside the provisional
+10 % of goal.md; the maximum swings as M0 said it does, which is why it is held to the budget and not to a
+baseline. This is T19's *Done when* item in miniature, taken here because it is the one thing that says the
+new harness measures the same tick as the trusted one; T19 does it properly with its 20 runs.
+
+**Follow-ups noticed** (none earns a task):
+- `src/Economicon.Cli/Economicon.Cli.csproj` sets `<ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>`,
+  so the real `econ bench` measures with background collection on — the very setting T2 and T4 found can add
+  up to 8 KB nobody allocated to a thread's byte count, and which `Allocation.Measure` refuses outright
+  (progress.md, T2 experiment 2, and T4). `ScenarioMeasurement` reads the counter without that check, so a
+  zero-byte judgement in the verb could in principle fail for nothing. Six real passes above read exactly 0
+  bytes, and a pass of `diag-load` allocates nothing itself, so nothing in it provokes a collection. T19's 20
+  runs in a row are where this would show; if it ever does, the question is the owner's, because turning
+  background collection off in `econ` changes how the shipped CLI collects.
+- `EngineSuite.DiagLoadTicksRun` is the suite's only window on a pass, and it is named for one scenario. When
+  the engine's suite holds more than one (the later M1 children), that is the moment to let a pass be read by
+  scenario instead of by name.
