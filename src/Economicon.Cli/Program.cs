@@ -38,9 +38,7 @@ public static class Program
         switch (args)
         {
             case ["bench", .. var options]:
-                // The machine is read here and not where the program starts, so econ info and econ diag still
-                // run on a machine whose CPU model cannot be read (questions.md, A12).
-                return Bench(options, output, error, time, Machine.OfThisProcess(), scenarios: default);
+                return BenchTheEnginesSuite(options, output, error, time);
             case [] or ["info"]:
                 output.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
@@ -70,6 +68,15 @@ public static class Program
         args is ["bench", .. var options]
             ? Bench(options, output, error, time, machine, scenarios)
             : Run(args, output, error, time);
+
+    // The machine is read here and not where the program starts, so econ info and econ diag still run on a
+    // machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass: it
+    // holds what the pass made.
+    private static int BenchTheEnginesSuite(string[] options, TextWriter output, TextWriter error, TimeProvider time)
+    {
+        using var engine = new EngineSuite();
+        return Bench(options, output, error, time, Machine.OfThisProcess(), engine.Scenarios());
+    }
 
     private static int Bench(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, Machine machine,
