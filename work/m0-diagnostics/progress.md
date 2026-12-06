@@ -2378,24 +2378,33 @@ local number: the owner's PC, AMD Ryzen 9 9950X3D (16 cores, 32 threads), Window
 | 2 | 1.0s | 1.7s | 1.1s | `GREEN in 3.8s` |
 | 3 | 1.0s | 1.7s | 1.1s | `GREEN in 3.7s` |
 
-  At most 3.8 s against the 6 s limit (baseline 2.5 s; the guard scan went from 0.2 s to 1.1 s on this branch
-  because it now checks the granted owner files' added lines).
+  At most 3.8 s against the 6 s limit (baseline 2.5 s, of which the guard scan was 0.2 s; it is 1.1 s now,
+  cause not measured).
 
 ### tradegame-game against this worktree (acceptance 2)
 With the environment variable `EngineRoot` set to `C:/Users/Trenton/source/repos/economicon--m0-diagnostics/`
-(T6 showed the gate takes it that way), in `../tradegame-game` (`main`, `89dfc51`):
+(T6 showed the gate takes it that way), with the working directory in `../tradegame-game` (`main`, `89dfc51`;
+its script forwards to the engine's, which gates the repo of the working directory, so run from here it
+would gate this repo instead):
 `pwsh -NoProfile -File scripts/check.ps1 -Full` gave `build 1.0s`, `tests (all) 1.5s`, `guard scan 0.1s`,
 `GREEN in 2.7s`, exit 0. `git -C ../tradegame-game status --porcelain` printed nothing, before and after.
 That it was this worktree's engine: the `Economicon.Core.dll` in its `src/Game/bin/Release/net10.0` contains
 `JsonLinesLog` (main's Core is 5,120 bytes and has no logging), and beside it is
 `Microsoft.Extensions.Logging.Abstractions.dll` 10.0.15.
 
-### CI (acceptance 3)
-https://github.com/tgg12321/economicon/actions/runs/47621724370 on `0616734`, the branch's head when this
-task began: success; `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and
-`native-aot` each success. The commits of this task change only files under `work/`; the run on this entry's
-own commit is added below once it has finished. T16's intermittent allocation failure is still open: four of
-the branch's runs so far were red on it (T12's and T13's entries), none of the last five.
+### CI (acceptance 3): not met on the latest commit
+- https://github.com/tgg12321/economicon/actions/runs/47621724370 on `0616734`, the branch's head when this
+  task began: success; `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and
+  `native-aot` each success.
+- https://github.com/tgg12321/economicon/actions/runs/47622135977 on `a26e01e`, this entry's first commit
+  (it changes only this file): **failure**. `check (macos-latest)` is red; the other two OS jobs and
+  `native-aot` are green. It is T16's failure again, inside the nested gate of `PublicApiGateTests`:
+  `RunTick_AfterWarmUp_AllocatesNothing ... Expected: 0 But was: 12360` (`DiagLoadTests.cs:95`), `RED in 76.1s`
+  for the job. That is the fifth red run of the branch on an allocation test and the second on macOS, with
+  the code of the green run before it.
+
+So "CI on the goal branch's latest commit is green" does not hold, and it cannot be relied on to hold on any
+commit while T16 is open. **T15 is not marked passed** (see *Outcome* below).
 
 ### The decision records and the benchmark runs (acceptance 3)
 Read again, each holds what goal.md asks:
@@ -2444,5 +2453,28 @@ median 53.3 us, 99th percentile 136.2 us, maximum 470.9 us; allocated 0 B on the
   happens against main (not new in this goal) and the gate is green either way, but a game's Release numbers
   (frame and tick budgets) would be measured on an unoptimised engine. The fix is in the game repo's solution
   or the shared build settings, both the owner's; nothing was changed. Not verified beyond the two builds
-  above (the MSBuild rule itself was not looked up).
+  above (the MSBuild rule itself was not looked up). The hashes are those of the builds at `0616734`: the dll
+  carries the commit's SHA, so they differ on every commit while the Debug-against-Release match stays.
 - T11's to T14's follow-ups stand.
+
+### Review
+The `reviewer` agent read `0616734..a26e01e` and repeated the proof: full gate `GREEN in 22.6s`
+(`tests (all) 20.1s`), three warm fast gates `4.2s`, `3.7s`, `3.7s`, the `tradegame-game` gate `GREEN in 2.3s`
+with a clean status, the benchmark (`median 52.7 us, 99th percentile 136.3 us, maximum 572.4 us`, 0 B, met),
+the verb twice (the same sizes and hashes as above) and the three decision records. Verdict: changes
+required. (1) The CI run on `a26e01e` finished red while it was reviewing: recorded above. (2) The reason
+this entry first gave for the guard scan's 1.1 s was not measured (it counted 50 watched files changed
+against main, two `git` calls each, and 22 `.cs` files in `src` against 7): cut to the numbers. Its nits
+are applied: the working directory for the `tradegame-game` gate, and that the dll hashes are per commit. It
+agreed the Debug engine in a game's Release build is a follow-up, not a task.
+
+Where I did not follow it: it proposed marking T15 passed on the green run of `0616734` and carrying the
+latest-commit proof to T16. An acceptance criterion that failed on the latest commit is not passed, and T16
+may change a mechanism's code, after which the gate times, the benchmark and the `tradegame-game` gate
+would be proof of the code before the last change.
+
+### Outcome: T15 waits for T16 (A8 in questions.md)
+`plan.json`: T15 stays `passes: false` and now depends on T16 as well, so the next task picked is T16 and
+the final proof is taken once, after the last code change. Nothing else in T15 changed. What this entry
+proved (acceptance 1 and 2, the decision records, the benchmark, the verb's files) is repeated then; it
+takes a few minutes.

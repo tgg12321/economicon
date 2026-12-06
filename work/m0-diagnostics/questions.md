@@ -157,3 +157,20 @@ test). Only `econ` is covered: a game's own program needs the same line, which i
 `Econ_CompilesAMethodThatLoopsOnce_WhenItIsFirstCalled`; the benchmark then says whether the budget still
 holds. To give every program on the engine the setting, the line would go into `quality/Economicon.props`
 (the owner's file).
+
+## A8 (T15, 2026-12-06): assumed
+**Question:** T15 (the final proof) asks for CI green on the branch's latest commit. Everything else in it
+was proven, and CI was green on `0616734`, but the run on T15's own commit (`a26e01e`, a change to
+progress.md only) was red on `check (macos-latest)` with T16's intermittent allocation failure
+(`Expected: 0 But was: 12360`). T16 was appended after T15, and its note allows either order ("If T15 has
+passed before this task, its CI proof is taken again on this task's last commit"). Does T15 pass now?
+**Options:** (a) T15 does not pass and depends on T16: the final proof is taken once, after the last code
+change, and no task is marked passed with a criterion that failed. Cost: T15's commands are run again after
+T16 (minutes). (b) Mark T15 passed on the green run of `0616734` and let T16 retake the CI proof (the
+reviewer's proposal, and what T16's note foresaw): T15 would be passed with its latest commit red, and if
+T16 changes a mechanism the recorded gate times, benchmark runs and `tradegame-game` gate would be those of
+the code before it. (c) Re-run the red job, or push again, until a run is green: that is a retry around the
+very failure T16 is there to remove.
+**Chosen:** (a). `plan.json`: `T16` added to T15's `depends`; nothing else in T15 changed.
+**To change it later:** Remove `T16` from T15's `depends` and set `passes` on the evidence in progress.md
+(*T15*).
