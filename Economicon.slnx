@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Economicon.Core/Economicon.Core.csproj" />
     <Project Path="src/Economicon.Cli/Economicon.Cli.csproj" />
+    <Project Path="src/Economicon.Testing/Economicon.Testing.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
@@ -14,5 +15,6 @@
     <Project Path="tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj" />
     <Project Path="tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj" />
     <Project Path="tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj" />
+    <Project Path="tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,0 +1,3 @@
+#nullable enable
+Economicon.Testing.Allocation
+static Economicon.Testing.Allocation.Measure(int warmUpRuns, int measuredRuns, System.Action<int>! run) -> long
