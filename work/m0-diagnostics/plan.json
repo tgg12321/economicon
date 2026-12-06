@@ -296,7 +296,7 @@
       "depends": [
         "T17"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Added by adversary round 2, findings 1 and 3 (progress.md, *Adversary round 2*, with the probe's source, the surviving mutation and its output). Finding 1, outcomes 1 and 5 with goal.md *Moddability* ('its lines carry the same context fields'): T17 put `log.System = \"\"` inside the workload loop so that a workload never gets the system the one before it left behind, but every test passes exactly one workload, which always runs first after the reset; hoisting the assignment out of the `foreach` brings round 1's finding 1 back for the second and later workloads and all 34 `Economicon.Cli.Tests` stay green. The shipped code is correct: this criterion is test-only. Finding 3: T17's own second acceptance made `DiagWorkload`'s summary the statement of what the driver sets and what a workload may set, it now says a workload 'leaves the tick alone', and `DiagLoad.RunTick`, the built-in load a mod author reads as the example, sets it on its first line. Folded into this task and not a follow-up because the summary is the mod-facing contract of outcome 5 and the goal's own built-in workload contradicts it; the comment-only form is one sentence. Not this task: flushing the log and writing the other two files when a workload throws (round 2 finding 2, a follow-up with round 1's finding 4)."
     }

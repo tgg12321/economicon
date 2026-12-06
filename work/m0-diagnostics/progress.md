@@ -3231,3 +3231,75 @@ names with quotes, backslashes and control characters still give one JSON object
 
 ### Next
 T19 with `work-task`; then `finish-goal` again (round 3, the last).
+
+## 2026-12-06: T19, a test for clearing the system before each workload; `DiagWorkload`'s summary and the tick
+
+Commits `b6c8c60..8cd555e` (`0a6c6ec` the test, `4686484` and `8cd555e` the summary and A10). Adversary round
+2, findings 1 and 3.
+
+### What changed
+- `tests/Economicon.Cli.Tests/DiagCommandTests.cs`: a new fast-tier test,
+  `Diag_WithAWorkloadAfterOneThatNamedItsSystem_WritesItsLinesWithTheRunningTickAndNoSystem`. `Program.Run`
+  gets two workloads: `loudmod` sets `JsonLinesLog.System = "loud"` and logs a line each tick; `quietmod` logs
+  a line each tick and sets nothing. It asserts that `loudmod`'s ten lines carry `"system":"loud"` (so the
+  premise cannot hold with nothing named) and that `quietmod`'s ten lines are exactly
+  `{"world":1,"tick":<n>,"system":"","level":"info","category":"quietmod","message":"Ran in tick <n>"}` for
+  ticks 0 to 9. The quiet workload and its expected lines became shared members (`QuietMod`, `QuietModLines`)
+  that T17's test uses too; T17's test expects the same lines as before.
+- `src/Economicon.Cli/DiagWorkload.cs`: the summary only (decision below).
+- `work/m0-diagnostics/questions.md`: A10 names both tests and what each protects.
+- No production code, public member, owner file, assertion, budget or baseline changed. The benchmark's code
+  is unchanged, so it was not run again.
+
+### Shown to be able to fail (acceptance 1)
+With `log.System = "";` moved out of the `foreach` in `DiagRun.Write`, to the line after `log.Tick = tick;`
+(not committed; restored with `git checkout -- src/Economicon.Cli/DiagRun.cs`), `dotnet test
+tests/Economicon.Cli.Tests`: `Failed: 1, Passed: 34, Total: 35`.
+```
+Failed Diag_WithAWorkloadAfterOneThatNamedItsSystem_WritesItsLinesWithTheRunningTickAndNoSystem [31 ms]
+   Assert.That(lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)), Is.EqualTo(QuietModLines))
+Values differ at index [0]
+Expected string length 95 but was 99. Strings differ at index 30.
+Expected: "{"world":1,"tick":0,"system":"","level":"info","category":"qu..."
+But was:  "{"world":1,"tick":0,"system":"loud","level":"info","category"..."
+```
+T17's test stays green under that mutation, which is the adversary's finding. The reviewer ran the same
+mutation and got the same 1 of 35, then restored the file. With the assignment back in the loop: 35 of 35.
+
+### Decision: how `DiagWorkload`'s summary and `DiagLoad.RunTick` come to agree about the tick (T19, 2026-12-06)
+**Options:** (a) Comment only: the summary says a workload may set the tick only to the one it was handed,
+which changes nothing in a run, and that the built-in load sets it because the benchmark and its tests call
+it with no run around it. `DiagLoad.RunTick` is untouched. (b) `DiagLoad.RunTick` stops setting the tick and
+its direct callers set it: the benchmark's two loops (`DiagLoadBenchmark.cs:31,39`) and four call sites in
+`DiagLoadTests`. That puts a statement into the benchmark's timed loop (three runs to take again) and changes
+four tests' setup, and `RunTick` would still end with `_metrics.Sample(tick)`, the driver's job by the same
+reading (T17's follow-up), so the built-in load would be half moved and still not the pure example.
+**Sources:** the code (the call sites above; `DiagRun.Write` hands each workload the tick it just set, so the
+assignment in `DiagLoad.RunTick` writes the value already there). No outside source applies.
+**Chosen:** (a). The summary now states what the code does, in the place T17 made the contract; nothing
+measured moves. M1's schedule replaces both the loop and `DiagLoad`'s own driving of a tick.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.4s`. `-Full` on `8cd555e`: `GREEN in 24.7s`
+  (`build 1.5s`, `tests (all) 21.9s`, `guard scan 1.3s`); on `4686484` `GREEN in 24.6s`, the reviewer's own
+  run `GREEN in 24.9s`.
+- Looked at: `dotnet run --project src/Economicon.Cli -- diag --json` twice (runs `20261206-102041-399332`
+  and `20261206-102043-178852`): `log.jsonl` 108,500 bytes, SHA-256 `FF52D5C12BD44F8A...` in both;
+  `metrics.json` 7,342 bytes, `2E3011E152BA89F8...` in both; no `\r` in either: T15's values. `trace.json`
+  differs between the two (859,689 and 859,888 bytes). The log's first and last lines read as before
+  (`"tick":0,"system":"system0"` ... `"tick":9,"system":"system9"`). The reviewer's two runs gave the same
+  hashes.
+- CI on `8cd555e`, the task's last commit outside `work/`:
+  https://github.com/tgg12321/economicon/actions/runs/47638245498, green on `check (ubuntu-latest)`,
+  `check (windows-latest)`, `check (macos-latest)` and `native-aot`. (`4686484`, run 47637935181: green on
+  the same four.)
+- Reviewer: PASS on `b6c8c60..4686484`, two optional wording nits (the summary's sentence split in two; A10's
+  "that test's" now "those tests'"). Both taken in `8cd555e`, which changes a comment and `questions.md` only
+  and was not sent back for a second review.
+
+### Follow-ups
+- None new. Round 2's follow-ups stand as listed (finding 2 with round 1's finding 4; risks 1 to 3, risk 3
+  first for the owner).
+
+### Next
+All 19 tasks pass. `finish-goal` again (adversary round 3, the last).
