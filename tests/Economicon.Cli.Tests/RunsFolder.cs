@@ -17,7 +17,7 @@ internal sealed class RunsFolder : IDisposable
     public static RunsFolder Create()
     {
         var path = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(), "economicon-cli-tests", Guid.NewGuid().ToString("N"));
+            System.IO.Path.GetTempPath(), $"economicon-cli-tests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(path);
         return new RunsFolder(path);
     }

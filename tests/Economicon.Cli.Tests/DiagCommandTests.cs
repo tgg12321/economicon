@@ -15,7 +15,7 @@ public class DiagCommandTests
     private const int LinesPerTick = 100;
     private const int ZonesPerTick = 1_000;
 
-    private static readonly DateTimeOffset Now = new(2026, 12, 6, 9, 5, 7, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
     [Test]
     public void Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage()
@@ -92,14 +92,16 @@ public class DiagCommandTests
         });
     }
 
-    [Test]
-    public void DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles()
+    [TestCase("--json", "--runs", "<folder>")]
+    [TestCase("--runs", "<folder>", "--json")]
+    public void DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles(params string[] options)
     {
         using var runs = RunsFolder.Create();
         using var output = new StringWriter();
         using var error = new StringWriter();
+        string[] args = ["diag", .. options.Select(option => option.Replace("<folder>", runs.Path, StringComparison.Ordinal))];
 
-        var exitCode = Program.Run(["diag", "--json", "--runs", runs.Path], output, error, new FakeClock(Now));
+        var exitCode = Program.Run(args, output, error, new FakeClock(Now));
 
         var run = runs.Runs().Single();
         var lines = output.ToString().Split(output.NewLine);
@@ -110,7 +112,7 @@ public class DiagCommandTests
             Assert.That(error.ToString(), Is.Empty);
             Assert.That(lines, Has.Length.EqualTo(2));
             Assert.That(lines[1], Is.Empty);
-            Assert.That(Path.GetFileName(run), Does.Match("^20261206-090507-[0-9a-f]{6}$"));
+            Assert.That(Path.GetFileName(run), Does.Match("^20261206-210507-[0-9a-f]{6}$"));
             Assert.That(
                 summary.RootElement.EnumerateObject().Select(field => (field.Name, field.Value.GetString())),
                 Is.EqualTo(new[]

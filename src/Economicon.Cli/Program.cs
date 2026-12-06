@@ -39,33 +39,48 @@ public static class Program
             case ["info", ..]:
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
                 return UsageError;
-            case ["diag"]:
-                WriteDiagText(DiagRun.Write(DefaultRunsFolder, time), output);
-                return Ok;
-            case ["diag", "--runs", var runsFolder]:
-                WriteDiagText(DiagRun.Write(runsFolder, time), output);
-                return Ok;
-            case ["diag", "--json"]:
-                WriteDiagJson(DiagRun.Write(DefaultRunsFolder, time), output);
-                return Ok;
-            case ["diag", "--json", "--runs", var runsFolder]:
-                WriteDiagJson(DiagRun.Write(runsFolder, time), output);
-                return Ok;
-            case ["diag", ..]:
-                error.WriteLine($"Usage: econ diag [--json] [--runs <folder>]. Got: econ {string.Join(' ', args)}");
-                return UsageError;
+            case ["diag", .. var options]:
+                return Diag(options, output, error, time);
             default:
                 error.WriteLine($"Unknown command '{args[0]}'. Commands: diag, info");
                 return UsageError;
         }
     }
 
-    private static void WriteDiagText(DiagRun run, TextWriter output)
+    private static int Diag(string[] options, TextWriter output, TextWriter error, TimeProvider time)
     {
-        output.WriteLine($"Run {run.RunId} written to {Path.GetDirectoryName(run.Log)}");
-        output.WriteLine($"Files: {Path.GetFileName(run.Log)}, {Path.GetFileName(run.Metrics)}, {Path.GetFileName(run.Trace)}");
-    }
+        var json = false;
+        var runsFolder = DefaultRunsFolder;
+        var rest = options.AsSpan();
+        while (rest.Length > 0)
+        {
+            switch (rest)
+            {
+                case ["--json", ..]:
+                    json = true;
+                    rest = rest[1..];
+                    break;
+                case ["--runs", var folder, ..]:
+                    runsFolder = folder;
+                    rest = rest[2..];
+                    break;
+                default:
+                    error.WriteLine($"Usage: econ diag [--json] [--runs <folder>]. Got: econ diag {string.Join(' ', options)}");
+                    return UsageError;
+            }
+        }
 
-    private static void WriteDiagJson(DiagRun run, TextWriter output) =>
-        output.WriteLine(JsonSerializer.Serialize(run, EconJsonContext.Default.DiagRun));
+        var run = DiagRun.Write(runsFolder, time);
+        if (json)
+        {
+            output.WriteLine(JsonSerializer.Serialize(run, EconJsonContext.Default.DiagRun));
+        }
+        else
+        {
+            output.WriteLine($"Run {run.RunId} written to {Path.GetDirectoryName(run.Log)}");
+            output.WriteLine($"Files: {Path.GetFileName(run.Log)}, {Path.GetFileName(run.Metrics)}, {Path.GetFileName(run.Trace)}");
+        }
+
+        return Ok;
+    }
 }
