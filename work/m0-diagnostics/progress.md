@@ -1799,3 +1799,168 @@ the owner's four numbers, the program judges the maximum of all 10,000 measured 
 build said `NOT MET` at about 260 µs, which did not reproduce (corrected above from three runs), and a blank
 line was missing before A6 in questions.md. Its third point, that the output should name the build
 configuration, stays the follow-up it already was. After the nits, `check.ps1 -Full`: `build 1.1s`, `tests (all) 23.0s`, `guard scan 1.2s`, `GREEN in 25.3s`.
+
+## 2026-12-06: T11, the econ verb: run the built-in workload and write runs/<id>/
+
+Commits `b238b1f` (the verb), `efb1d8b` (options in any order) and this entry. Starting commit `1528226`.
+Throwaway script and output are under git-ignored `tmp/t11/` (not committed).
+
+### Decision: the verb's name, its arguments, the run id, where runs/ is rooted, the workload (T11, 2026-12-06)
+Each is an agents' decision in goal.md.
+
+**The name: `econ diag`.** Options: `diag`; `diagnostics`; `run diag-load`. `econ run <scenario>` is design
+section 9's verb for scenarios with content, a seed and assertions, and goal.md puts it out of scope ("Any
+other `econ` verb"), so the verb must not take its name or its shape. `diag` is the word the goal already
+uses for the scenario (`diag-load`) and the metric pack (`diag:`), and it is short to type.
+
+**The arguments: `econ diag [--json] [--runs <folder>]`, in any order.** `--json` is goal.md's. `--runs` is
+there because something must say where the run folders go when the current directory is not the place: the
+tests run the verb in-process, in parallel fixtures, and may not change the process's current directory, and
+T12's process test and T14's CI steps need folders of their own. Options: (a) an argument (chosen); (b) a
+parameter of the in-process entry only, which the built binary's users (T12, T14, an agent) could not reach;
+(c) an environment variable, which is hidden state. Nothing else is an argument: the workload is fixed
+(goal.md), so there is no tick count, world or seed to pass. Anything else exits 2 with the usage line and
+the command line it got, and runs nothing. The first build took the two options only in the order of the
+usage line; `econ diag --runs x --json`, tried by hand, was a usage error, so they are now read in any order
+(`DiagJson_...("--runs","<folder>","--json")`, red first: exit code 2).
+
+**Where `runs/` is rooted: the current directory, unless `--runs` names a folder.** Options: (a) the current
+directory (chosen): `dotnet run --project src/Economicon.Cli -- diag` from the repo root writes the repo's
+git-ignored `runs/`, as design section 9 names it, and a game repo gets its own; (b) the repo root, found by
+walking up: `econ` is used from game repos and as a published binary with no repo around it; (c) beside the
+binary: a published binary's folder may be read-only, and `dotnet run` would write into `bin/`.
+
+**The run id: the UTC second the run started and six random hex digits, `20261206-061948-dd708e`.**
+- *Options.* (a) the timestamp alone; (b) the timestamp and a counter when the folder is taken (`-2`); (c)
+  the timestamp and random digits (chosen); (d) a sequence number (`0001`); (e) a GUID.
+- *What the sources say.* TensorBoard's guide names a run's folder
+  `"logs/fit/" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")`: "Place the logs in a timestamped
+  subdirectory to allow easy selection of different training runs." Hydra's default is
+  `./outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}`. Both are to the second, and neither page says what happens
+  when two runs start in one second. (The Weights & Biases and MLflow pages opened say nothing on how their
+  run folders are named, so they are not cited for it.)
+- *What was tried.* A run takes a few milliseconds in-process, so two runs in one second is the usual case
+  here, not the rare one: `Diag_TwoRunsInTheSameSecond_AreWrittenSideBySide` with the random digits replaced
+  by `000000` fails with `IOException: The file '...\20261206-210507-000000\log.jsonl' already exists`. So
+  (a) is out. (b) and (d) choose a name by looking at what exists, which two processes started together do at
+  the same moment; .NET has no call that makes a folder only if it is new, so they would need a lock file.
+  (c) needs no look and nothing shared: two runs in the same second collide once in 16.7 million (16^6), and
+  then the second fails on its first file (`FileMode.CreateNew`) rather than writing into the other's.
+  (e) is unique too, but run folders then do not sort by time and nobody can say one aloud.
+- *The clock.* `econ` has no tier; the id's second comes from the same `TimeProvider` the verb hands the
+  profiler (`TimeProvider.System` in `Main`). The id is in the folder's name and the `--json` summary only,
+  never in `log.jsonl` or `metrics.json`, so those stay equal between runs (below). UTC, so an id means the
+  same on the owner's PC and a CI runner.
+- **Sources** (opened in this session): https://www.tensorflow.org/tensorboard/get_started ,
+  https://hydra.cc/docs/configure_hydra/workdir/ . The experiment: mutation M4 below.
+
+**The built-in workload: ten ticks (0 to 9) of the `diag-load` scenario, world 1.** Options: (a) T7's
+`DiagLoad` tick (chosen): one idea of a tick for the allocation test, the benchmark and the verb, no new
+code, and what the owner reads in the files is what the budget was measured on; (b) a smaller workload
+written for the verb, easier to read, but a second scenario to keep and nothing the benchmark proves about
+it. Ten ticks because the files are for reading: `log.jsonl` is 1,000 lines (108,500 bytes), `metrics.json`
+100 series of ten values (7,342 bytes), `trace.json` 10,000 events (about 860 KB), and the run takes a few
+milliseconds, so the tests stay in the fast tier. The profiler's ring is sized to hold every zone of the run
+(`Ticks * DiagLoad.ZonesPerTick`) and the sampler's to hold every tick, so nothing is overwritten. The log
+is written to the file on the tick's thread through `FileStream`'s own buffer and flushed after the last
+tick: T8's note stands, the verb's ticks are not what the budget times.
+
+**The `--json` summary:** `{"runId":"...","log":"...","metrics":"...","trace":"..."}`, one line, written by
+the source-generated `EconJsonContext`; the paths are absolute, so they mean the same whatever directory the
+reader is in. Without `--json`: two lines for a person, the run id with its folder and the three file names.
+
+### What was built
+- `DiagRun` (`src/Economicon.Cli/DiagRun.cs`, internal record, 66 lines): `DiagRun.Write(runsFolder, time)`
+  makes the run folder, runs the ten ticks with the three mechanisms through Core's public API (the profiler
+  on the host's `TimeProvider`), writes the three files and returns the id and paths; the record is also the
+  `--json` shape.
+- `Program`: `Run(args, output, error, TimeProvider time)` beside the existing three-argument `Run`, which
+  passes `TimeProvider.System`; the `diag` case and its option loop; the unknown-verb message now reads
+  `Commands: diag, info`.
+- `DiagLoad.ZonesPerTick` (public const), so the verb can size the profiler without repeating the scenario's
+  counts. `EconJsonContext` lists `DiagRun`.
+- Tests: `tests/Economicon.Cli.Tests/DiagCommandTests.cs` (11 cases, fast tier), `FakeClock.cs` (a
+  `TimeProvider` whose date stands still and whose timestamp moves a microsecond a reading, so the run id and
+  the trace's times are known), `RunsFolder.cs` (a new folder under the machine's temporary folder; on
+  dispose it lists everything in it, throws if anything is not a run folder or one of the three files, and
+  only then deletes that absolute path).
+- No owner file changed, no package, nothing in `Economicon.Core`.
+
+**Tests** (acceptance 2 and 3).
+- `Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage` (1,000 lines, each parsed:
+  world 1, ticks 0 to 9, systems `system0` to `system9`, level `info`, first and last message);
+- `Diag_WritesTheWorkloadsSeriesWithASampleForEveryTick` (ticks 0 to 9, 100 series, first and last by name
+  with their ten values);
+- `Diag_WritesEveryZoneOfTheWorkloadAsAChromeTraceEvent` (10,000 `"ph":"X"` events, first and last name,
+  the second zone's `ts` 2 and `dur` 1 from the fake clock);
+- `DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles` (two orders of the
+  options; exactly one line; the four fields in order; the id matches `^20261206-210507-[0-9a-f]{6}$`; the
+  paths are the three files in the one run folder);
+- `Diag_WithoutJson_ExitsZero_AndWritesTextForAPersonNamingTheRunFolder`;
+- `Diag_TwoRunsInTheSameSecond_AreWrittenSideBySide`;
+- `Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing` (`--jsno`; `--json extra`; `--runs`
+  with no folder);
+- `UnknownVerb_ListsTheCommands` (the whole message).
+- The existing `info` tests are unchanged. `EconProcessTests.UnknownVerb_...` expects
+  `Commands: diag, info` where it expected `Commands: info`, as the plan's note said it would (said in the
+  commit message of `b238b1f`); `InfoCommandTests` needed no change (it looks for the verb's name only).
+
+**Red seen.** The first run: `CS1501: No overload for method 'Run' takes 4 arguments`. The verb was then
+written in one step and all ten cases passed, so each was turned red by a mutation of the committed code
+(`tmp/t11/mutate.ps1`; each reverted with `git checkout`, none committed):
+
+| mutation | test that failed | message |
+|---|---|---|
+| M1: no `diag` usage case | `Diag_WithAnArgumentItDoesNotKnow...` (3 cases) | `Expected: String containing "--jsno" But was: "Unknown command 'diag'...` |
+| M2: no `log.Flush()` | `Diag_WritesEveryLogLine...` | `Expected: property Length equal to 1000 But was: 604` |
+| M3: the profiler holds one tick | `Diag_WritesEveryZone...` | `Expected: property Length equal to 10000 But was: 1000` |
+| M4: the id without random digits | `Diag_TwoRunsInTheSameSecond...` | `IOException: The file '...-000000\log.jsonl' already exists` |
+| M5: the metric ring one tick short | `Diag_WritesTheWorkloadsSeries...` | `Expected: 0 But was: 1` (the first tick held) |
+| M6: `--json` prints the text | `DiagJson_...` | `JsonReaderException: 'R' is an invalid start of a value` |
+| M7: `Commands: info` | `UnknownVerb_ListsTheCommands` | `Expected: "...Commands: diag, info\r\n" But was: "...Commands: info\r\n"` |
+| M8: `hh` for `HH` in the id | `DiagJson_...` | `Expected: String matching "^20261206-210507-[0-9a-f]{6}$" But was: "20261206-090507-0b80da"` |
+| M9: the text without the folder | `Diag_WithoutJson...` | `Expected: String containing "C:\...\20261206-210507-c4eea6" ... But was: "Run 20261206-210507-c4eea6 written` |
+
+The eleventh case (options in the other order) was written before its code and failed with exit code 2.
+
+**What was looked at.** The verb as the owner will run it, from the worktree's root:
+`dotnet run --project src/Economicon.Cli -- diag --json`, twice, then without `--json`, then with
+`--runs tmp/t11/runs`, then with `--json --bogus`.
+- Exit 0 and one line: `{"runId":"20261206-061948-dd708e","log":"C:\\...\\runs\\20261206-061948-dd708e\\log.jsonl","metrics":"...\\metrics.json","trace":"...\\trace.json"}`.
+- The folder: `log.jsonl` 108,500 bytes, `metrics.json` 7,342, `trace.json` 860,162. The log's first lines
+  `{"world":1,"tick":0,"system":"system0","level":"info","category":"diag.load","message":"Step reached"}`
+  and `...,"message":"Step 10 of system0 done"}`, its last `"tick":9,"system":"system9",...,"Step 90 of
+  system9 done"`. The metrics: `{"ticks":[0,1,2,3,4,5,6,7,8,9],"series":[{"name":"diag:system0.series0",
+  "values":[10,10,10,10,10,10,10,10,10,10]},...`. The trace: `{"traceEvents":[{"name":"system0","cat":"zone",
+  "ph":"X","pid":1,"tid":1,"ts":472942807545.6,"dur":6391.7},{"name":"system0",...,"dur":20.2},...` (the
+  first zone holds the JIT's work on the step, 6.4 ms; the next is 20 µs).
+- The two runs (ids `...061948-dd708e` and `...061949-b24a31`): `log.jsonl` and `metrics.json` have equal
+  SHA-256 each, `trace.json` differs, and neither `log.jsonl` nor `metrics.json` holds a `\r` (on Windows).
+  That is T12's to prove with tests.
+- Without `--json`: `Run 20261206-061951-02b5fc written to C:\...\runs\20261206-061951-02b5fc` and
+  `Files: log.jsonl, metrics.json, trace.json`. With `--json --bogus`: exit 2,
+  `Usage: econ diag [--json] [--runs <folder>]. Got: econ diag --json --bogus`.
+- `trace.json` was not opened in ui.perfetto.dev (no browser in this session); it parses, and T9 read the
+  format's documentation.
+The three run folders this left in the worktree's `runs/` were listed and removed.
+
+**Evidence.** `check.ps1`: `build 1.5s`, `tests (fast) 2.1s`, `guard scan 1.3s`, `GREEN in 5.0s`.
+`check.ps1 -Full`: `build 1.8s`, `tests (all) 26.1s`, `guard scan 1.4s`, `GREEN in 29.3s` (T8's was 23.0 to
+27.1 s for the tests; the eleven new cases are fast-tier, 0.24 s together).
+
+**Follow-ups noticed.**
+- *For T12:* no test here runs the verb without `--runs` (the current directory is the process's, and the
+  fixtures run in parallel), and none hands it a relative folder, so the default `runs` and the printed
+  paths being absolute are proven only by the hand run above. The process test starts `econ` in a folder of
+  its own and can assert both.
+- *For T13:* `DiagRun.Write` makes the three mechanisms itself and hands them to `DiagLoad`; a stand-in that
+  takes part needs them handed to it the same way, which is that task's decision.
+- *For T14:* two runs side by side need no `jq`: give each build its own `--runs` folder and compare
+  `<folder>/*/log.jsonl`.
+- The run id's collision case (the same second and the same six digits) fails with an unhandled
+  `IOException`, exit code neither 0 nor 2. Design section 9's code 3 (engine error) has no handler in `econ`
+  yet; no test reaches it (it would need the random digits handed in).
+- An `econ` that dies mid-run leaves a run folder with a partial `log.jsonl` and no other file.
+- `trace.json`'s first zone of a run carries the JIT's compile of the step (6.4 ms here). True, and
+  misleading at a glance; a warm-up tick before the recorded ones would hide it and is the owner's call on
+  what the workload shows.
