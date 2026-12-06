@@ -2751,3 +2751,58 @@ Its two nits, neither applied:
   host without background collection. Nothing there is judged on time (zero bytes and the order of median,
   99th percentile and maximum), and the comment is about the benchmark program, whose settings did not
   change. Left as it is; said here so the two are not read as a contradiction.
+
+## 2026-12-06: T15 again, the final proof on the code after T16
+
+T16 passed (`98617d1`), so T15's dependencies pass and its proof is taken again, as A8 said. Starting commit
+`98617d1`. This entry only; no code, test, package or owner file changed. Same machine as the first T15 entry
+(the owner's PC, Ryzen 9 9950X3D, Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, runtime 10.0.15). What the
+first entry says of the three decision records, T8's runs and the Debug-engine follow-up stands and is not
+repeated.
+
+### Both gates here (acceptance 1)
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.5s`, `tests (all) 21.3s`, `guard scan 1.3s`,
+  `GREEN in 24.1s`, exit 0. Against the planning baseline (`tests (all) 17.5s`) the slow tier grew by 3.8 s
+  of the 60 s allowed.
+- `pwsh -NoProfile -File scripts/check.ps1`, three consecutive runs straight after it, each exit 0:
+
+| run | build | tests (fast) | guard scan | total |
+|---|---|---|---|---|
+| 1 | 1.4s | 1.9s | 1.3s | `GREEN in 4.6s` |
+| 2 | 1.0s | 1.8s | 1.3s | `GREEN in 4.1s` |
+| 3 | 1.0s | 1.8s | 1.3s | `GREEN in 4.1s` |
+
+  At most 4.6 s against the 6 s limit (3.8 s before T16, whose allocation fixtures no longer run beside
+  others).
+
+### tradegame-game against this worktree (acceptance 2)
+Environment variable `EngineRoot` = `C:/Users/Trenton/source/repos/economicon--m0-diagnostics/`, working
+directory `../tradegame-game` (`main`, `89dfc51`): `pwsh -NoProfile -File scripts/check.ps1 -Full` gave
+`build 1.1s`, `tests (all) 1.6s`, `guard scan 0.1s`, `GREEN in 2.8s`, exit 0.
+`git -C ../tradegame-game status --porcelain` printed nothing before and after. The `Economicon.Core.dll` in
+its `src/Game/bin/Release/net10.0` contains `JsonLinesLog`, so it is this worktree's engine.
+
+### CI (acceptance 3)
+https://github.com/tgg12321/economicon/actions/runs/47630934830 on `98617d1`, the branch's head: success;
+`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` each success. So
+are the two runs before it, on T16's fix `9112295` (47629095369) and its entry `f084b35` (47630287064): three
+runs in a row since the fix, all four jobs green each time. The last commit that changes anything outside
+`work/` is `9112295`. The run on this entry's own commit is recorded under *Outcome* below.
+
+### The benchmark on the final code (outcome 4)
+`dotnet build benchmarks/Economicon.Benchmarks -c Release`, then
+`benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.exe` three times:
+```
+median 55.6 us, 99th percentile 139.0 us, maximum 781.4 us; allocated 0 B on the tick's thread, 0 B in the whole process
+median 55.5 us, 99th percentile 141.4 us, maximum 479.5 us; allocated 0 B on the tick's thread, 0 B in the whole process
+median 55.3 us, 99th percentile 140.1 us, maximum 831.3 us; allocated 0 B on the tick's thread, 0 B in the whole process
+```
+each `budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met`, exit
+code 0. (T16 changed no code under `src/` or `benchmarks/`.)
+
+### What was looked at
+`dotnet run --project src/Economicon.Cli -- diag --json` twice (runs `20261206-090552-b870d6` and
+`20261206-090554-07ae6c`): each exit 0 and one line of JSON; `log.jsonl` 108,500 bytes, SHA-256
+`FF52D5C12BD44F8A...` in both; `metrics.json` 7,342 bytes, `2E3011E152BA89F8...` in both; no `\r` in either;
+`trace.json` 859,816 and 859,922 bytes. The same bytes as in the first T15 entry, where the three files'
+contents are described.
