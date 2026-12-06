@@ -2103,3 +2103,20 @@ verb to look through yet; `econ bench` arrives in T13 and this store is what it 
 - `Record` does not make the folder of the path it writes. `benchmarks/` exists, so nothing in this goal
   reaches it; a game repo recording its first baseline into a folder it has not made yet would get the
   runtime's `DirectoryNotFoundException` instead of a message of ours.
+- A `BaselineFile` rewrites the whole file from the entries it read, so one read before another process
+  wrote to the same path would drop the lines added meanwhile (the reviewer's finding 1). Nothing reaches it:
+  one process records, only the owner records, and a dropped line shows as a removal in the diff. Re-reading
+  and re-checking immediately before the write would close it.
+
+**Review (T11).** Range `d2be875..0caab42`: PASS on the first pass, no required finding. The reviewer re-ran
+the full gate (`GREEN in 27.2s`), reproduced the decision record's table from `tmp/t11/shapes.py` (1,317 /
+1,995 / 621 bytes and 1 / 12 / 1 added lines), opened all four cited pages and found the asv quote verbatim
+and the 404 as stated, and mutated the production code nine ways (the sort, `Environment.NewLine` for the
+line end, both duplicate checks, skipping malformed lines instead of throwing, the two number bounds, the
+empty-text check, the processor count out of the machine key), each caught by the test meant to catch it; one
+mutant survived (comparing scenario names by length, which the test data happens not to separate) and it
+judged that not worth a test. Its nits: the "generated code against hand-written JSON" axis is dismissed in a
+clause rather than weighed (it checked the clause against `ChromeTrace`, `MetricJson` and `EconJsonContext`
+and read criterion 1 as met), and ten of the sixteen cases were written after the code they cover, which the
+record already discloses; the next task writes its tests first.
+T11 passes.

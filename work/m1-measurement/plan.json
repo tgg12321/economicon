@@ -165,7 +165,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4. goal.md: formats are held by tests that parse them, no golden file is granted; a baseline is never re-recorded by an agent (the owner re-records by removing the stored entry and recording again), which is why no call overwrites. The committed file is not an owner-controlled path in this goal (goal.md *Out*). This task builds the store, not the verb's arguments (T13, T17) and not the recording procedure (T17). Tests remove the temporary folders they made by the recursive-delete rule: resolve the folder to an absolute path, list it, confirm it is the one the test created, then delete that path (the pattern of `tests/Economicon.Cli.Tests/RunsFolder.cs`). No owner file is expected to change."
     },
