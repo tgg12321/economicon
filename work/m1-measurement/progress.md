@@ -1853,3 +1853,124 @@ fixed order, one pass per process); the scenario's name inside the `pack:name` s
 
 
 **Follow-ups noticed** (not tasks): none beyond the two listed above.
+## 2026-12-06: T10: the machine's identity, read from hardware and system facts on every OS
+
+Start commit `c64f037`. T8 had already chosen what identifies a machine, how each fact is read on Windows,
+Linux and macOS ARM64, and what happens when one cannot be read; this task builds exactly that and nothing
+else, so it holds no new decision record.
+
+**What T10 holds.**
+- `src/Economicon.Cli/Machine.cs`: the four facts a baseline is stored under — `Cpu`, `Architecture`, `Os`,
+  `LogicalProcessors` — as a record, `OfThisProcess()` for the real machine, and the one seam `Of(...)` the
+  tests feed recorded input through. `ToString()` is the one line T8's record fixed:
+  `AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors`.
+- `src/Economicon.Cli/CpuModel.cs`: the only fact with a choice of source. `FromCpuId` assembles the brand
+  string from leaves 0x80000002 to 0x80000004 (four registers each, little-endian, cut at the first zero byte
+  if there is one, ASCII, then leading, trailing and repeated spaces removed, an empty result unreadable);
+  `FromSysctlLine` normalises what `sysctl` printed the same way; `PrintedBySysctl` starts
+  `sysctl -n machdep.cpu.brand_string` and takes its first line on exit code 0. No package.
+- `tests/Economicon.Cli.Tests/MachineTests.cs`: 12 tests, 14 cases.
+- No owner file changed. `Economicon.Cli` declares no public API file, so the new public `Machine` needs no
+  entry, as `ScenarioMeasurement` needed none in T9.
+
+**Choices inside T8's boundaries** (none re-opens a decision):
+- *Where it lives.* `Economicon.Cli`, beside `ScenarioMeasurement`: a mod never reads the machine, `econ` is
+  what reads it (T8: "the identity is read once, only when `bench` runs"), and `Economicon.Core` would have
+  gained public API for nothing.
+- *The seam.* T8's record asks for the two raw reads to be handed in so every case is tested on every runner.
+  They are two delegates — a CPUID leaf answering four registers, and the line `sysctl` printed — each none on
+  a machine that cannot answer it, so a test on this PC reads a Mac's identity and an ARM64 Linux machine's
+  refusal. Everything past them is pure.
+- *The architecture name* is the runtime's own (`ProcessArchitecture`) in lower case, so `x64` and `arm64`
+  read as T8 writes them with nothing to keep in step.
+- *One fact more than the CPU model can fail.* T8 says only the CPU model can fail, because the other three
+  come from the runtime; but the OS family comes from it as one of three names, and a fourth family has no
+  name to be written under. It is refused with its own message (`Of_AnOperatingSystemNoBaselineIsKeptFor_...`)
+  rather than written into a baseline as nothing: the boundary the workflow asks for, not completeness.
+- *A `sysctl` that cannot be started* throws `Win32Exception` out of `Process.Start` instead of becoming the
+  chosen message. It is loud, not silent, and T15's host boundary turns an exception into exit code 3; closing
+  it properly is a follow-up below.
+
+**The identity as `econ`'s code reads it.** No verb prints it yet (T13 and T16), so a throwaway Release
+console program under git-ignored `tmp/t10/Look` calls the committed `Machine.OfThisProcess()` and prints the
+four facts, whether the line holds `Environment.MachineName` or `Environment.UserName`, and whether a second
+read is equal (`tmp/t10/data/windows-runs.txt`, `linux-runs.txt`; A3, not committed).
+
+| where | identity | machine name | user name | second read equal |
+|---|---|---|---|---|
+| Windows, plain | `AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors` | False | False | True |
+| Windows, `cmd /c start /affinity F` | `..., x64, windows, 4 logical processors` | False | False | True |
+| Windows, `DOTNET_PROCESSOR_COUNT=8` | `..., x64, windows, 8 logical processors` | False | False | True |
+| Linux container, no limit | `AMD Ryzen 9 9950X3D 16-Core Processor, x64, linux, 16 logical processors` | False | False | True |
+| Linux container, `--cpus 4` | `..., x64, linux, 4 logical processors` | False | False | True |
+| Linux container, `DOTNET_PROCESSOR_COUNT=8` | `..., x64, linux, 8 logical processors` | False | False | True |
+
+The regular build and the NativeAOT publish printed the same four facts in every container. That is exactly
+what T8's record predicted for this PC, and it confirms the two things the identity is for: this PC under
+Windows and under Linux are two machines, and a run under an affinity mask, a CPU limit or
+`DOTNET_PROCESSOR_COUNT` is a third, which will read as "baseline missing" with the count beside it.
+
+The commands: `dotnet build tmp/t10/Look -c Release` and the executable, three times on Windows; then
+`docker run` of `mcr.microsoft.com/dotnet/sdk:10.0-aot` with the worktree mounted read-only at `/src` and
+`tmp/t10/Look`'s output folder mounted writable, running `tmp/t10/build.sh`, which copies the repo's
+`Directory.Build.props`, `Directory.Packages.props`, `global.json`, `.editorconfig`, `quality/`,
+`src/Economicon.Core`, `src/Economicon.Cli` and the look program and builds it twice (`dotnet build -c Release`
+and `dotnet publish -c Release -r linux-x64 -p:PublishAot=true`, both `0 Warning(s), 0 Error(s)`, a 2.78 MB
+native `Look`); then `tmp/t10/run.sh` in each of the three containers, which runs both builds. The NativeAOT
+publish is the proof that this code passes AOT and trim analysis where they are errors. The identity's one
+call in a process costs, over the nine runs: 4.2 to 5.1 ms on Windows, 4.4 to 5.0 ms as the container's
+NativeAOT binary, and 7.9 to 11.2 ms as the container's regular build, where the first call being compiled
+dominates (T8 measured the CPUID read itself at 1.8 to 2.0 ms compiled and 4 to 5 us ahead of time). It is
+read before any scenario and never inside a measured region.
+
+**macOS.** The `sysctl` path ran for real for the first time on `macos-latest` in CI:
+https://github.com/tgg12321/economicon/actions/runs/47688364339 on `c0097eb` —
+`check (macos-latest)`, `check (windows-latest)`, `check (ubuntu-latest)` and `native-aot` all `success`. That
+runner is the arm64 machine GitHub documents for `macos-latest` ("3 (M1)", arm64, in the page T8's record
+cites), so the path the green job ran is `sysctl` and not CPUID: the key `machdep.cpu.brand_string` answers a
+non-empty name on Apple silicon, and the family reads `macos`. That is what T8 left unproven and what the
+read needed. **What the string
+says there is still unknown:** the gate runs `dotnet test -v q` and reports only failures, so a passing
+test's output never reaches the CI log, and `.github/workflows/ci.yml` is owner-controlled, so nothing in
+this task could print it. It will be read the first time a macOS run fails (the assertion message carries
+the identity) or the first time `econ bench --json` runs there (T16); until then no baseline exists for a Mac.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1` before the task: `GREEN in 4.0s`.
+- Tests that can fail, all fast tier:
+  `Of_TheBrandStringThisPcsProcessorReports_ReadsItsModelWithoutThePadding` (three paddings: this PC's 10
+  trailing spaces and a zero, a leading space as `/proc/cpuinfo` has it, repeated spaces inside),
+  `Of_ABrandStringFillingEveryByteOfTheLeaves_ReadsAllOfIt` (48 bytes, nothing to cut at),
+  `Of_WhatSysctlPrintsOnAnArm64Mac_ReadsItsModel`,
+  `Of_AProcessorWhoseLeavesStopBelowTheBrandString_ThrowsNamingTheCpuModel`,
+  `Of_ABrandStringOfNothingButPadding_ThrowsNamingTheCpuModel`,
+  `Of_SysctlPrintingNoLine_ThrowsNamingTheCpuModel`,
+  `Of_AMachineWithNeitherCpuIdNorSysctl_ThrowsNamingTheCpuModel`,
+  `Of_AnOperatingSystemNoBaselineIsKeptFor_ThrowsNamingTheOperatingSystemFamily`,
+  `OfThisProcess_OnThisMachine_HoldsTheFourFactsABaselineIsKeptUnder`,
+  `OfThisProcess_TwoReadsInOneProcess_AreEqual`,
+  `OfThisProcess_OnThisMachine_HoldsNeitherTheMachineNorTheUserName`,
+  `ToString_AMachine_ReadsAsTheOneLineAReportShows`.
+- Mutation-checked before the review: dropping the highest-extended-leaf guard, keeping a name of nothing but
+  spaces, guessing `unknown` where neither source answers, leaving the architecture in upper case and putting
+  the machine name in the line each fail the tests that pass today (three and three failures).
+
+**Review (T10).** Range `c64f037..c0097eb`: CHANGES REQUIRED, then PASS. The reviewer re-ran the full gate
+(`GREEN in 29.8s`), re-ran the look program on this PC and got the same identity, re-derived the four facts
+from the code, grepped `src/`, `tests/`, `benchmarks/` and `testmods/` for a host name, user name, OS version,
+memory or serial number (none), verified the CI run and its four green jobs, and mutated the production code
+five ways (the zero-byte cut, the highest-leaf guard, `Trim()` instead of collapsing spaces, swapped EAX and
+EBX, the OS guard removed), each time failing the tests meant to catch it. Its one required finding was that
+this record did not exist yet, so it was written: both identities, the commands, the CI URL and the
+still-unknown macOS string. On the second pass it checked the record against the evidence files row by row
+and required one more correction, taken above: the read's cost was given as 4.5 to 7.9 ms, which was an
+earlier pair of runs and not the nine in `tmp/t10/data/`, whose spread is 4.2 to 11.2 ms and splits by build;
+and the macOS paragraph now leans on GitHub's own page for the runner's architecture instead of leaving it
+open. It judged the extra OS-family guard in boundary, not scope creep.
+
+**Follow-ups noticed** (neither is a task):
+- `CpuModel.PrintedBySysctl` lets a `Win32Exception` out of `Process.Start` when `sysctl` is not on `PATH`
+  instead of giving T8's chosen message; catching that one exception and carrying its text into what came
+  back would close the last case of "a program that cannot be started". Nothing in the repo or CI reaches it
+  (`sysctl` ships with macOS), and it is loud either way.
+- What `machdep.cpu.brand_string` says on a GitHub macOS runner is still unread, above.

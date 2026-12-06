@@ -150,7 +150,7 @@
       "depends": [
         "T8"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 ('the machine it ran on') and 4 ('per machine'). Build what T8 chose. The code passes AOT and trim analysis (build errors under the shared settings); the NativeAOT job in CI publishes it. The verb's tests hand in a machine of their own (A4), so only this task's tests read the real one. Nothing is printed by a verb yet; that is T13 and T16. No owner file is expected to change."
     },
