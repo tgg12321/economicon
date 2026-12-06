@@ -49,7 +49,7 @@
         "T1",
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7 (logging record) and goal.md's third, fourth and fifth risks. Owner file granted: `quality/Packages.props`, to add the one version line of the package chosen, so the prototype builds under the repo's settings and T6 can reference it (added line only; nothing existing changes). Exactly one package: if the choice needs a second (for example a logger factory from another package), that is the owner's, so park it. From the planner's memory, unverified: the formatter a log call hands the sink returns a string, and reading a log state's values as key-value pairs boxes integers, so a parameterised message may allocate unless the sink avoids both; read the generated code of the version picked instead of assuming. NativeAOT cannot be published on this Windows PC (no C++ workload); m0-build-guarantees T3 did it in Docker with image `mcr.microsoft.com/dotnet/sdk:10.0-aot` and the command `dotnet publish <project> -c Release -r linux-x64 -p:PublishAot=true -o <folder>` (its progress.md, T3). Prototype under git-ignored `tmp/t3/`, not committed."
     },

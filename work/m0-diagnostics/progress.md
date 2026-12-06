@@ -525,8 +525,9 @@ of sink per process). Messages: none = no parameters, int = an integer and a str
 
 A message below the enabled level costs 0 in every row. Sources: `bytes-alone.txt` (Debug), `bytes-optimised.txt`
 (Release with `DOTNET_TieredCompilation=0`, and the native binary), `aot/run-output.txt`. The timed load
-agrees with the optimised column: in all 15 later passes the formatter path allocates 3,990 bytes a tick (50
-strings), the cast path 1,200 (50 boxed integers) and the typed call 0. (The is-pattern path reads 4,400
+agrees with the optimised column: the formatter path allocates 3,990 bytes a tick (50 strings) in 10 of the
+15 later passes and 4,661 to 5,190 in the first one or two of each run, while the JIT is still settling; the
+cast path 1,200 (50 boxed integers) and the typed call 0 in all 15. (The is-pattern path reads 4,400
 there, 24 more per fixed message than with tiering off; it is rejected either way.)
 
 **The first attempt measured the wrong code** (`bytes-release.txt`, kept; found by the reviewer): it ran the
@@ -729,9 +730,12 @@ now say 24 bytes per value-type parameter in optimised code, nothing free with a
 `Utf8JsonWriter` sentence quoted the emoji instead of its escapes. Its notes are applied: the list of slow
 file writes is given as a range, the container's odd JIT readings are all named, and ZLogger being
 unmeasured is a follow-up. It confirmed the timings, the NativeAOT run and the quotations against the raw
-files, and that parking Q1 is the right call.
+files, and that parking Q1 is the right call. Its second pass (`8c436d0..f79ad8a`) was PASS: it reproduced
+the corrected bytes rows itself. Its three notes are applied: the formatter path's bytes per tick are given
+for the settled passes and the others, Q1 names the cast-at-each-use path its numbers come from, and Q1's
+fifth option says its zero rests on the compilers' escape analysis, not on the API.
 
 **Evidence.** `check.ps1`: `build 2.4s`, `tests (fast) 2.2s`, `guard scan 0.5s`, `GREEN in 5.1s` (the first
 build after the package line). `check.ps1 -Full`: `build 1.7s`, `tests (all) 23.0s`, `guard scan 0.4s`,
-`GREEN in 25.1s`. A spike adds no test; what was looked at is the prototype's output: the self-check on
+`GREEN in 25.1s`; after the review fixes `build 1.2s`, `tests (all) 23.4s`, `guard scan 0.4s`, `GREEN in 25.0s`. A spike adds no test; what was looked at is the prototype's output: the self-check on
 Windows and in the native binary, the two byte tables, the three timing files and the container run.

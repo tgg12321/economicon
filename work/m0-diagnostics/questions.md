@@ -46,7 +46,8 @@ gives way?
 **Context:** Measured in T3 (progress.md, *T3*, the table "Bytes allocated per log call"; bytes per call,
 message without parameters / with an integer and a string / with one string):
 - generated method, sink calls the formatter: 0 / 80 / 48 in every build (the message string);
-- generated method, sink reads the values as key-value pairs: 0 / 24 / 0 in optimised code (JIT and
+- generated method, sink reads the values as key-value pairs with the state cast at each use (the cheapest
+  way to read them): 0 / 24 / 0 in optimised code (JIT and
   NativeAOT; 24 is the boxed integer), 48 / 184 / 96 in a Debug build, and in a Release build until the JIT
   has optimised the sink;
 - a typed call that writes the values straight into the sink's buffer: 0 / 0 in every build, at the same
@@ -89,5 +90,7 @@ and T10 do not and go on.
 5. **Only fixed messages and string parameters on tick paths, and the allocation tests for logging run in
    Release only** (slow tier or the full gate): zero bytes with the package's generated methods on the
    key-value path in optimised code. A line can then carry a number only as a string its caller already
-   holds, and the fast gate no longer shows the zero.
+   holds, and the fast gate no longer shows the zero. The zero rests on the JIT's and the NativeAOT
+   compiler's escape analysis removing a box, not on anything the logging API promises; the Release test
+   would be the only guard if a runtime update changed it.
 **Answer:** _(owner)_
