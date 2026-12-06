@@ -1729,9 +1729,10 @@ mod for `testmod:workshop`, "run, reported and compared with its own baseline ex
   scenario with no new reference and both tests stay as they are. `Economicon.Core` must still read no clock
   (M0 epic; goal.md *Decisions already made*): the scenario therefore only *carries* the clock through to
   the code it starts, exactly as `Profiler` has since M0 (`src/Economicon.Core/Profiler.cs`: "The host hands
-  in the time source, so this assembly reads no clock itself"). Measured: `grep -rn "GetTimestamp\|TimestampFrequency" src/Economicon.Core`
-  prints four lines, three in `Profiler.cs` and one in `ChromeTrace.cs` that reads the profiler's frequency
-  and not a clock. `BenchmarkScenario` is in none of them; and `Economicon.Core` is sim
+  in the time source, so this assembly reads no clock itself"). Measured:
+  `grep -rn "GetTimestamp\|TimestampFrequency" src/Economicon.Core --include=*.cs` prints four lines, three
+  in `Profiler.cs` and one in `ChromeTrace.cs` that reads the profiler's frequency and not a clock.
+  `BenchmarkScenario` is in none of them; and `Economicon.Core` is sim
   tier `L`, so the build already fails it on `System.Diagnostics.Stopwatch`, `DateTime.UtcNow` and the rest
   (`quality/BannedSymbols.Sim.txt`). Cost: two more public types in the engine's API surface, which the
   owner-granted `PublicAPI.Unshipped.txt` lines declare.
@@ -1820,7 +1821,8 @@ benchmark a clock, because neither has a determinism ban to keep.
 - **Looked at, not only the tests.** No verb exists yet (T13), so a throwaway Release console program under
   git-ignored `tmp/t9/Look` ran the *committed* `BenchmarkScenario` and `ScenarioMeasurement` against the
   Release engine DLLs in `tmp/t9/bin`, with `TimeProvider.System` and `econ`'s runtime settings, one process
-  per run. `econ:diag-load` at its M0 size (100 warm-up, 10,000 measured ticks, rings of 4,096, lines to
+  per run (the folder was deleted after the review; the program is 45 lines and re-creatable from this
+  record, A3). `econ:diag-load` at its M0 size (100 warm-up, 10,000 measured ticks, rings of 4,096, lines to
   `Stream.Null`), five runs: median 55.6 to 56.7 µs, 99th percentile 140.2 to 145.9 µs, maximum 497.3 to
   851.5 µs, 0 hitches, 0 B. That is T7's prototype range (54.6 to 56.6 / 137.8 to 143.0 / 469.8 to 740.2
   µs) and inside the goal's budget (200 / 400 / 2,000 µs). `testmod:workshop`, three runs: median 0.4 µs,
@@ -1831,9 +1833,23 @@ benchmark a clock, because neither has a determinism ban to keep.
   tick's thread in every run. The clock is 10,000,000 Hz, the process `Look.exe` (an SDK host, as `econ.exe`
   is; A10).
 
+**Review (T9).** Range `63a3c62..6b4e853`: PASS, nothing required and no nit. The reviewer re-derived the
+record's claims rather than taking them (the grep over Core's sources, the two assertions the TestMod
+experiment turns on, `Economicon.Testing`'s non-private NUnit reference against both current
+`econ.deps.json` files, the four external quotes verbatim), re-ran the look-at program (`diag-load` median
+56.5 µs, 99th percentile 141.8 µs, maximum 492.3 µs, 0 B; `workshop` 0.4 / 0.4 / 21.5 µs, 0 B), and
+mutation-checked the tests: `>` to `>=` in `CountLongerThan`, nearest rank to truncation, the array
+allocated after the first counter read, and the counter read before the warm-up each fail tests that pass
+today. It also confirmed `[StructLayout(LayoutKind.Auto)]` on `TickBudget` is required (`MA0008` without
+it) and ran both gates (`GREEN in 5.3s`, `GREEN in 29.1s`). T9 passes.
+
 **Follow-ups** (none is a task): none new. T13 and T14 take the two rules T7's record left for them (the
 fixed order, one pass per process); the scenario's name inside the `pack:name` scheme is T14's to settle
 (`econ:diag-load` is what the look-at program used, not a decision).
+
+**Full gate on the record's commit:** `build 1.4s`, `tests (all) 26.7s`, `guard scan 0.8s`,
+`GREEN in 28.9s`. On the finishing commit: `build 1.4s`, `tests (all) 24.4s`, `guard scan 0.8s`,
+`GREEN in 26.6s`.
 
 
 **Follow-ups noticed** (not tasks): none beyond the two listed above.

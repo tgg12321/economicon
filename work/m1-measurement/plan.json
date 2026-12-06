@@ -136,7 +136,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 and 7; goal.md *Moddability*: 'Budgets are handed in by whoever adds the scenario, not fixed inside the verb', 'No hooks, callbacks or options are added for modders'. Build what T7 chose for timing. Owner file granted: the `PublicAPI.Unshipped.txt` of an existing public assembly, if the API lives there (goal.md: 'any new public member the scenario API needs in an existing assembly'; added lines only). `Economicon.Cli` has no declared API files. Today a mod's code reaches `econ diag` as a `DiagWorkload` delegate defined in `Economicon.Cli`, which TestMod never references: the test builds the delegate (`TestModTests.RunDiagWithTestMod`). goal.md asks more of a scenario: TestMod itself 'adds its own scenario' with its own name and budget. The byte count here is exact only under the helper's host conditions (the fixture apart, no background collection; `Economicon.Cli.Tests` already has both). `econ` does not load `Economicon.Testing`, so the verb counts its own bytes around the measured ticks, as the old benchmark does. No static mutable state; nothing reflection-based."
     },
