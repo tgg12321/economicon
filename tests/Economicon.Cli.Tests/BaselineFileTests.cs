@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text;
+using System.Text.Json;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -13,6 +15,9 @@ public class BaselineFileTests
     private const string FileName = "baselines.jsonl";
 
     private static readonly Machine ThisPc = new("AMD Ryzen 9 9950X3D 16-Core Processor", "x64", "windows", 32);
+    private static readonly Machine ARunner = new("AMD EPYC 7763 64-Core Processor", "x64", "linux", 4);
+
+    private static readonly ScenarioBaseline DiagLoad = new(54_600, 139_500, 532_000);
 
     [Test]
     public void Record_ABaselineForAMachineAndScenario_ReadsItBackEqual()
@@ -59,5 +64,163 @@ public class BaselineFileTests
         var unreadable = Assert.Throws<InvalidOperationException>(() => BaselineFile.ReadFrom(path));
 
         Assert.That(unreadable!.Message, Does.Contain(path).And.Contains("economicon:diag-load"));
+    }
+
+    [Test]
+    public void Record_ABaselineForAMachineAndScenario_WritesOneLineHoldingTheMachineTheScenarioAndTheThreeTimes()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+
+        BaselineFile.ReadFrom(path).Record(ThisPc, "economicon:diag-load", DiagLoad);
+
+        var lines = File.ReadAllLines(path);
+        Assert.That(lines, Has.Length.EqualTo(1));
+        using var entry = JsonDocument.Parse(lines[0]);
+        var fields = entry.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(fields.GetProperty("scenario").GetString(), Is.EqualTo("economicon:diag-load"));
+            Assert.That(fields.GetProperty("cpu").GetString(), Is.EqualTo(ThisPc.Cpu));
+            Assert.That(fields.GetProperty("architecture").GetString(), Is.EqualTo("x64"));
+            Assert.That(fields.GetProperty("os").GetString(), Is.EqualTo("windows"));
+            Assert.That(fields.GetProperty("logicalProcessors").GetInt32(), Is.EqualTo(32));
+            Assert.That(fields.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(54_600));
+            Assert.That(fields.GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(139_500));
+            Assert.That(fields.GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(532_000));
+        });
+    }
+
+    [Test]
+    public void Of_AMachineOrScenarioWithNoEntry_IsNone()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(ThisPc, "economicon:diag-load", DiagLoad);
+
+        var stored = BaselineFile.ReadFrom(path);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored.Of(ARunner, "economicon:diag-load"), Is.Null);
+            Assert.That(stored.Of(ThisPc, "testmod:workshop"), Is.Null);
+            Assert.That(stored.Of(ThisPc with { LogicalProcessors = 16 }, "economicon:diag-load"), Is.Null);
+        });
+    }
+
+    [Test]
+    public void ReadFrom_NoFileYet_HasNoBaselineAndTakesTheFirstOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+
+        var stored = BaselineFile.ReadFrom(path);
+
+        Assert.That(stored.Of(ThisPc, "economicon:diag-load"), Is.Null);
+        stored.Record(ThisPc, "economicon:diag-load", DiagLoad);
+        Assert.That(BaselineFile.ReadFrom(path).Of(ThisPc, "economicon:diag-load"), Is.EqualTo(DiagLoad));
+    }
+
+    [Test]
+    public void Record_ANewEntry_LeavesEveryOtherEntryAsItWas()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var workshop = new ScenarioBaseline(800, 1_900, 4_100);
+        var onARunner = new ScenarioBaseline(91_200, 240_000, 980_000);
+        var stored = BaselineFile.ReadFrom(path);
+        stored.Record(ThisPc, "economicon:diag-load", DiagLoad);
+        stored.Record(ARunner, "economicon:diag-load", onARunner);
+
+        BaselineFile.ReadFrom(path).Record(ThisPc, "testmod:workshop", workshop);
+
+        var afterwards = BaselineFile.ReadFrom(path);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterwards.Of(ThisPc, "economicon:diag-load"), Is.EqualTo(DiagLoad));
+            Assert.That(afterwards.Of(ARunner, "economicon:diag-load"), Is.EqualTo(onARunner));
+            Assert.That(afterwards.Of(ThisPc, "testmod:workshop"), Is.EqualTo(workshop));
+        });
+    }
+
+    // The file is committed: the same entries are the same bytes, so a recorded baseline is one added line in
+    // the diff and a re-written file is no diff at all.
+    [Test]
+    public void Record_TheSameEntriesInEitherOrder_WritesTheSameBytesWithLineFeedEnds()
+    {
+        using var folder = BaselinesFolder.Create();
+        var oneOrder = folder.FilePath("one-order.jsonl");
+        var theOther = folder.FilePath("the-other-order.jsonl");
+        var workshop = new ScenarioBaseline(800, 1_900, 4_100);
+
+        var first = BaselineFile.ReadFrom(oneOrder);
+        first.Record(ThisPc, "testmod:workshop", workshop);
+        first.Record(ARunner, "economicon:diag-load", DiagLoad);
+        var second = BaselineFile.ReadFrom(theOther);
+        second.Record(ARunner, "economicon:diag-load", DiagLoad);
+        second.Record(ThisPc, "testmod:workshop", workshop);
+
+        var bytes = File.ReadAllBytes(oneOrder);
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.ReadAllBytes(theOther), Is.EqualTo(bytes));
+            Assert.That(Encoding.UTF8.GetString(bytes), Does.EndWith("}\n").And.Not.Contains("\r"));
+        });
+    }
+
+    // Nothing says a CPU model holds no tab: CpuModel takes the spaces out of what the processor reported and
+    // leaves the rest, so the format has to carry whatever came back.
+    [Test]
+    public void Record_ACpuModelHoldingATab_ReadsItBackUnchanged()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var odd = new Machine("Imaginary\tTabbed Processor", "arm64", "macos", 8);
+
+        BaselineFile.ReadFrom(path).Record(odd, "economicon:diag-load", DiagLoad);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.ReadAllLines(path), Has.Length.EqualTo(1));
+            Assert.That(BaselineFile.ReadFrom(path).Of(odd, "economicon:diag-load"), Is.EqualTo(DiagLoad));
+        });
+    }
+
+    // A file that cannot be read is an error naming the file, never an empty set of baselines: an empty set
+    // would read as "no baseline yet" and let a recording write over the entries the file still holds.
+    [TestCase("not json at all", TestName = "ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile")]
+    [TestCase("[1,2,3]", TestName = "ReadFrom_ALineThatIsNotAnObject_ThrowsNamingTheFile")]
+    [TestCase("{}", TestName = "ReadFrom_ALineWithoutTheFields_ThrowsNamingTheFile")]
+    [TestCase(
+        "{\"scenario\":\"economicon:diag-load\",\"cpu\":\"A Processor\",\"architecture\":\"x64\","
+        + "\"os\":\"windows\",\"logicalProcessors\":32,\"percentile99Nanoseconds\":139500,"
+        + "\"maximumNanoseconds\":532000}",
+        TestName = "ReadFrom_AnEntryMissingATime_ThrowsNamingTheFile")]
+    [TestCase(
+        "{\"scenario\":\"economicon:diag-load\",\"cpu\":\"\",\"architecture\":\"x64\","
+        + "\"os\":\"windows\",\"logicalProcessors\":32,\"medianNanoseconds\":54600,"
+        + "\"percentile99Nanoseconds\":139500,\"maximumNanoseconds\":532000}",
+        TestName = "ReadFrom_AnEntryWithoutACpuModel_ThrowsNamingTheFile")]
+    [TestCase(
+        "{\"scenario\":\"economicon:diag-load\",\"cpu\":\"A Processor\",\"architecture\":\"x64\","
+        + "\"os\":\"windows\",\"logicalProcessors\":0,\"medianNanoseconds\":54600,"
+        + "\"percentile99Nanoseconds\":139500,\"maximumNanoseconds\":532000}",
+        TestName = "ReadFrom_AnEntryOnAMachineWithNoProcessor_ThrowsNamingTheFile")]
+    [TestCase(
+        "{\"scenario\":\"economicon:diag-load\",\"cpu\":\"A Processor\",\"architecture\":\"x64\","
+        + "\"os\":\"windows\",\"logicalProcessors\":32,\"medianNanoseconds\":-1,"
+        + "\"percentile99Nanoseconds\":139500,\"maximumNanoseconds\":532000}",
+        TestName = "ReadFrom_AnEntryWithATimeBelowZero_ThrowsNamingTheFile")]
+    public void ReadFrom_AFileThatIsNotTheFormat_ThrowsNamingTheFileAndTheLine(string line)
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var good = BaselineFile.ReadFrom(path);
+        good.Record(ARunner, "economicon:diag-load", DiagLoad);
+        File.AppendAllText(path, line + "\n");
+
+        var unreadable = Assert.Throws<InvalidOperationException>(() => BaselineFile.ReadFrom(path));
+
+        Assert.That(unreadable!.Message, Does.Contain(path).And.Contains("line 2"));
     }
 }

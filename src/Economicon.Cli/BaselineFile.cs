@@ -107,7 +107,7 @@ public sealed class BaselineFile
         entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
         && value.GetString() is { Length: > 0 } text
             ? text
-            : throw new JsonException($"'{name}' is missing or is not a word");
+            : throw new JsonException($"'{name}' is missing or is not text");
 
     private static long Number(JsonElement entry, string name, long least, long most) =>
         entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
@@ -124,7 +124,13 @@ public sealed class BaselineFile
     private string Lines()
     {
         var lines = new StringBuilder();
-        foreach (var entry in _entries.OrderBy(entry => entry.SortKey, StringComparer.Ordinal))
+        var inFileOrder = _entries
+            .OrderBy(entry => entry.Machine.Cpu, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Machine.Architecture, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Machine.Os, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Machine.LogicalProcessors)
+            .ThenBy(entry => entry.Scenario, StringComparer.Ordinal);
+        foreach (var entry in inFileOrder)
         {
             lines.Append(entry.Json()).Append('\n');
         }
@@ -134,9 +140,6 @@ public sealed class BaselineFile
 
     private sealed record Entry(Machine Machine, string Scenario, ScenarioBaseline Baseline)
     {
-        public string SortKey =>
-            $"{Machine.Cpu}\u0000{Machine.Architecture}\u0000{Machine.Os}\u0000{Machine.LogicalProcessors:D10}\u0000{Scenario}";
-
         public string Json()
         {
             var json = new ArrayBufferWriter<byte>();

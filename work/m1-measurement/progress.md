@@ -1974,3 +1974,132 @@ open. It judged the extra OS-family guard in boundary, not scope creep.
   back would close the last case of "a program that cannot be started". Nothing in the repo or CI reaches it
   (`sysctl` ships with macOS), and it is loud either way.
 - What `machdep.cpu.brand_string` says on a GitHub macOS runner is still unread, above.
+
+## 2026-12-06: T11: the baseline file, one entry per machine and scenario
+
+`BaselineFile` (`src/Economicon.Cli/BaselineFile.cs`) is the store the verb reads and records through:
+`ReadFrom(path)` (no file yet means no baselines), `Of(machine, scenario)` (none when there is no entry) and
+`Record(machine, scenario, baseline)`, which refuses a machine and scenario that already has one and
+otherwise writes the whole file. `ScenarioBaseline` holds the three stored times in nanoseconds, the units
+`ScenarioMeasurement` already reports in. Both are public because `Economicon.Cli` has no
+`InternalsVisibleTo` and its tests reach only its public types, as `Machine` and `ScenarioMeasurement` are
+(T9, T10). `Economicon.Cli` declares no public API file, so no owner file changed.
+
+### Decision: where the baseline file lives and what format it has (T11, 2026-12-06)
+**Options for the format**, each written out with the same six entries (two machines, three scenarios) and
+diffed against the same six plus one recorded entry (`tmp/t11/shapes.py`, `git diff --numstat`):
+
+| format | bytes for six entries | lines changed by one recorded baseline |
+|---|---|---|
+| **JSON Lines, one flat object per line** | 1,317 | 1 added, 0 removed |
+| one indented JSON document, an array of entries with a nested machine | 1,995 | 12 added, 0 removed |
+| line-based text, tab-separated with a header row | 621 | 1 added, 0 removed |
+
+- *JSON Lines* costs twice the bytes of the tab-separated file because every line repeats the machine's four
+  facts, and that is also what makes a line readable on its own and `git grep`-able by scenario or by CPU.
+  A field added later (the machine-wide busy share, A6) is one more key on new lines and leaves every reader
+  of the other lines alone. The repo already writes and parses this shape (`Economicon.Core/JsonLinesLog.cs`,
+  `JsonLinesLogTests`), and `Utf8JsonWriter` escapes whatever the processor reported.
+- *One indented JSON document* reads best when a person opens the file whole, and worst in a diff: the
+  recorded entry is twelve added lines because the array element and its nested machine object each take
+  braces of their own, so a reviewer cannot see at a glance that nothing else moved.
+- *Tab-separated text* is the smallest and diffs as well, but it has no escaping of its own.
+  `CpuModel.Normalised` (`src/Economicon.Cli/CpuModel.cs`) splits the brand string on `' '` only, so a tab or
+  a control byte the processor reported reaches the CPU model unchanged and would silently split or break a
+  line. Inventing quoting rules for a format JSON already specifies buys 700 bytes.
+- *Reflection-based serialization* is out (goal.md, design principle 8). JSON Lines is written with
+  `Utf8JsonWriter` by hand and read with `JsonDocument`, like `ChromeTrace` and `MetricJson`; no type is added
+  to `EconJsonContext`, which holds what a verb prints.
+
+**Options for where it lives:** (a) one file for the repo, `benchmarks/baselines.jsonl`; (b) one file per
+machine, `benchmarks/baselines/<machine>.jsonl`; (c) one file per suite.
+- (a) is one path for the verb to default to and one file in review. Entries are written sorted by machine
+  and then scenario, so a machine's baselines sit together and a recording is one added line wherever it
+  lands. Two machines recording at once would touch one file, but only the owner records, and a line each
+  merges.
+- (b) is what asv does ("Putting results from different machines in separate directories makes the results
+  trivial to merge"), and it would have to turn the machine's four facts into a file name: the CPU model
+  carries spaces and whatever else the processor reported (above), which is a second escaping problem on a
+  path, on an OS whose file names reject characters Linux allows.
+- (c) splits the engine's suite from a game's, which the suite's own repo already does: a game repo has its
+  own file.
+- **Finding it:** the file is a path the verb takes, defaulting to `benchmarks/baselines.jsonl` relative to
+  the current directory; nothing searches parent folders. Measured this session: `dotnet run --project
+  src/Economicon.Cli -- diag` from the repo root wrote its run folder to
+  `C:\Users\Trenton\source\repos\economicon--m1-measurement\runs\...`, so a relative path resolves
+  against the shell's directory, not the project's. The owner's check step 2 runs from the repo root and
+  finds the engine's file; a game or mod repo run from its own root finds its own; a published `econ` with no
+  repo around it has no surprise parent to search. The verb's argument is T13's and T17's.
+
+**Sources** (opened this session): asv, *Using airspeed velocity*
+(https://asv.readthedocs.io/en/stable/using.html) and *Developer docs*
+(https://asv.readthedocs.io/en/stable/dev.html): results are JSON under `results/$MACHINE`, one file per
+commit and environment, with the machine's own facts in each file's `params` and the machine list in
+`~/.asv-machine.json` outside the repo; it says results "may grow quite large" and suggests separate
+repositories or submodules per machine. pytest-benchmark, *Usage*
+(https://pytest-benchmark.readthedocs.io/en/stable/usage.html): one JSON file per saved run under a storage
+path, default `file://./.benchmarks`, named `counter_NAME.json`; neither page says whether the files are
+committed, and neither documents how the path is resolved from another directory. Google Benchmark,
+*Benchmark Tools* (https://google.github.io/benchmark/tools.html): `compare.py` takes two files the user
+names, with no stored layout at all. (https://iai-callgrind.github.io/iai-callgrind/latest/html/ answered
+404, so its named baselines are unread.) None of the three keeps one small committed file per repo, because
+none of them is comparing against a baseline a person reviews in a diff; what they share is that the machine
+is part of the key and the numbers are JSON.
+**Chosen:** **one file, `benchmarks/baselines.jsonl`, JSON Lines, one flat object per line**
+(`scenario`, `cpu`, `architecture`, `os`, `logicalProcessors`, `medianNanoseconds`,
+`percentile99Nanoseconds`, `maximumNanoseconds`), sorted by machine then scenario, `'\n'` ends, UTF-8
+without a byte-order mark. A recorded baseline is one added line; the same entries are the same bytes
+whatever order they were recorded in, so a re-written file is no diff.
+
+**Tests** (`tests/Economicon.Cli.Tests/BaselineFileTests.cs`, 16 cases, fast tier). Round trip:
+`Record_ABaselineForAMachineAndScenario_ReadsItBackEqual`,
+`Record_ABaselineForAMachineAndScenario_WritesOneLineHoldingTheMachineTheScenarioAndTheThreeTimes` (the test
+parses the line itself and asserts all eight fields, so the format is held by a test and not a golden file),
+`ReadFrom_NoFileYet_HasNoBaselineAndTakesTheFirstOne`, `Of_AMachineOrScenarioWithNoEntry_IsNone` (another
+machine, another scenario, and the same PC with another processor count),
+`Record_ANewEntry_LeavesEveryOtherEntryAsItWas`,
+`Record_TheSameEntriesInEitherOrder_WritesTheSameBytesWithLineFeedEnds`,
+`Record_ACpuModelHoldingATab_ReadsItBackUnchanged` (the escaping the format was chosen for). Refusals:
+`Record_AnEntryThatIsAlreadyStored_ThrowsNamingTheMachineAndScenarioAndChangesNoByte`,
+`ReadFrom_AFileHoldingTwoEntriesForOneMachineAndScenario_ThrowsNamingTheFile`, and
+`ReadFrom_AFileThatIsNotTheFormat_ThrowsNamingTheFileAndTheLine` over seven bad lines (not JSON, not an
+object, no fields, a missing time, an empty CPU model, no processor, a time below zero), each naming the file
+and `line 2`. A file that cannot be read raises `InvalidOperationException`, never an empty set of baselines:
+an empty set would read as "no baseline yet" and let a recording write over entries the file still holds.
+The red steps: the round trip failed with `Expected: <ScenarioBaseline { MedianNanoseconds = 54600, ... }>
+But was: null` before the file was parsed, and both refusals failed with `Expected:
+<System.InvalidOperationException> But was: null`. The other ten cases were written after the code they
+cover and passed first run; mutation checked instead: with the sort taken out of `Lines()`,
+`Record_TheSameEntriesInEitherOrder_...` fails (`Failed: 1, Passed: 15`).
+
+**Decided inside the task, and why:** a stored scenario name is not checked against the `pack:name` shape.
+`PackName` is internal to `Economicon.Core`, and making it public for this reads past the goal's grant
+(*Owner files this goal may change* covers the scenario API, not a name check); a name that matches no
+scenario shows up as a missing baseline, which T12 fails on, so nothing is quietly accepted. A duplicate
+entry *is* refused, because `Of` would otherwise answer with whichever line came first.
+
+**Evidence.** `check.ps1` before the task: `GREEN in 4.5s`. After: `GREEN in 4.7s` fast,
+`check.ps1 -Full`: `build 1.6s`, `tests (all) 25.4s`, `guard scan 0.9s`, `GREEN in 27.9s`.
+**Looked at**, not only the tests: a scratch program against the real store (`tmp/t11/Look`) on this PC,
+which recorded three entries under `Machine.OfThisProcess()` and printed the file:
+
+```
+{"scenario":"economicon:diag-load","cpu":"AMD EPYC 7763 64-Core Processor","architecture":"x64","os":"linux","logicalProcessors":4,"medianNanoseconds":91200,"percentile99Nanoseconds":240000,"maximumNanoseconds":980000}
+{"scenario":"economicon:diag-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":54600,"percentile99Nanoseconds":139500,"maximumNanoseconds":532000}
+{"scenario":"testmod:workshop","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":800,"percentile99Nanoseconds":1900,"maximumNanoseconds":4100}
+```
+
+read the Ryzen's `diag-load` entry back, answered `none` for the runner's `testmod:workshop`, refused a
+second recording with "A baseline for 'economicon:diag-load' on AMD Ryzen 9 9950X3D 16-Core Processor, x64,
+windows, 32 logical processors is already stored in '...'. A stored baseline is never written over: the owner
+removes the entry and records it again.", and, with `{"scenario":"economicon:broken"}` appended, said
+"Cannot read '...' as baselines: line 4 is not a baseline ('cpu' is missing or is not text)." There is no
+verb to look through yet; `econ bench` arrives in T13 and this store is what it reads.
+
+**Follow-ups noticed** (neither is a task):
+- `BaselinesFolder` (the test's temporary folder, which deletes only files ending in `.jsonl` it finds
+  directly inside the folder it made) repeats the shape of `RunsFolder`. If a third one appears, the three
+  want one helper that takes the names it is allowed to delete.
+- `Record` does not make the folder of the path it writes. `benchmarks/` exists, so nothing in this goal
+  reaches it; a game repo recording its first baseline into a folder it has not made yet would get the
+  runtime's `DirectoryNotFoundException` instead of a message of ours.
