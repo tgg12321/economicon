@@ -22,7 +22,8 @@ public class TestModTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
-    // Core, the two libraries Core's public API speaks in (logging, metrics) and the runtime.
+    // Core, the two libraries Core's public API speaks in (logging, metrics) and the runtime. A runtime library
+    // the stand-in comes to use is added here; an engine assembly never is.
     private static readonly string[] WhatAModReferences =
     [
         "Economicon.Core",
@@ -42,6 +43,22 @@ public class TestModTests
             .Select(reference => metadata.GetString(metadata.GetAssemblyReference(reference).Name));
 
         Assert.That(references, Is.EquivalentTo(WhatAModReferences));
+    }
+
+    [Test]
+    public void TestMod_DeclaresAReferenceToEconomiconCoreAlone()
+    {
+        // What the build resolved for each project the tests run against: a project's own references, those
+        // its code never uses included.
+        using var resolved = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Economicon.Cli.Tests.deps.json")));
+
+        var testMod = resolved.RootElement.GetProperty("targets").EnumerateObject().Single().Value.EnumerateObject()
+            .Single(library => library.Name.StartsWith("TestMod/", StringComparison.Ordinal));
+
+        Assert.That(
+            string.Join(", ", testMod.Value.GetProperty("dependencies").EnumerateObject().Select(reference => reference.Name)),
+            Is.EqualTo("Economicon.Core"));
     }
 
     [Test]
