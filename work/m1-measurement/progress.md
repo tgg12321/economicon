@@ -735,3 +735,130 @@ goes negative, no measured run happens and `Measure` returns 0, the passing answ
 `measuredRuns` exists to prevent. The call sites use 100 to 10,000 runs and no *Done when* item reaches it,
 so it stays a follow-up; the fix when it matters is a `long` bound or a refusal of counts whose sum does not
 fit, with a test. T3 passes.
+
+## 2026-12-06: T4: the helper refuses a host that collects in the background, and a worker that runs fixtures in parallel
+
+Start commit `9bb7432`. Owner's PC (Ryzen 9 9950X3D, Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, runtime
+10.0.15, NUnit 5.0.0).
+
+**What changed.**
+- `Allocation.Measure` makes T2's two checks after its argument checks and before it runs anything. Each
+  throws `InvalidOperationException`; no public member was added, so the declared API files are untouched.
+  - *The collector:* unless `GCSettings.LatencyMode` is `Batch`: "Allocation cannot be measured exactly in a
+    test host that collects in the background: a background collection adds up to 8 KB that nobody allocated
+    to the thread's byte count. Set `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the
+    test project file, and leave the environment variable DOTNET_gcConcurrent unset or 0 (the collector's
+    latency mode is Interactive, not Batch)." The clause on the environment variable is the follow-up from
+    T2's review (a host whose project file is already right).
+  - *The worker:* when `TestExecutionContext.CurrentContext.TestWorker?.WorkQueue.IsParallelQueue` is true:
+    "Allocation cannot be measured exactly while other fixtures run beside this one: the runtime charges
+    memory it shares between threads to whichever thread is calling. Mark the fixture [NonParallelizable]."
+- `src/Economicon.Testing` references NUnit (T2's record, A7): approved in `quality/Packages.props`, in every
+  test project already. No package was added.
+- New test project `tests/Economicon.Testing.BackgroundCollection.Tests` (an added line in `Economicon.slnx`),
+  one test, with `<ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>`.
+- `tests/Economicon.Testing.Tests` gains a second fixture, `AllocationBesideOtherFixturesTests`, without
+  `[NonParallelizable]` on purpose, with two tests.
+- The documentation comment of `Measure` states both conditions and what is not checked (below).
+
+### Decision: where a test gets a host that collects in the background (T4, 2026-12-06)
+The helper's other tests need a host where background collection is off, and the setting is read once, when
+the collector starts (the docs: these settings "are only read by the runtime when the GC is initialized").
+**Options:**
+- *(a) A second small test project with the setting on.* One project file and one test; it runs in the
+  gate like any other project, on all three CI jobs. Measured: the test takes 10 to 25 ms; the fast gate
+  went from `GREEN in 3.4s` before the task to 3.5, 3.5 and 3.6 s (three runs), the full gate from 25.1 s
+  (T3) to 25.6 s.
+- *(b) A child process started with `DOTNET_gcConcurrent=1`.* Measured with T2's prototype
+  (`tmp/t2/Void/bin/Debug/net10.0/Void.exe 1 checked`): refused, exit 1, 44 to 54 ms per start (median 45,
+  20 starts), so it fits the fast tier. But the child has to be a program that calls the helper, and none
+  exists: it needs a new project as well (a console program, not a test), and the test needs the plumbing
+  to find the built program, start it and read its output. More parts for the same proof.
+- *(c) Set `GCSettings.LatencyMode = Interactive` inside the existing test host.* Not a host that collects in
+  the background, only one that says so: it would prove the comparison and nothing about a real host, and
+  it changes a process-wide setting under the other fixtures.
+- *(d) Run the existing test project a second time with the environment variable set.* That is a change to
+  `scripts/check.ps1` and the CI workflow, both the owner's.
+**Sources:** the measurements above, and the three runs under *Looked at*. Opened in this session:
+https://raw.githubusercontent.com/dotnet/docs/main/docs/core/runtime-config/garbage-collector.md
+(*Background GC*: `System.GC.Concurrent` in `runtimeconfig.json`, the MSBuild property
+`ConcurrentGarbageCollection`, the environment variable `DOTNET_gcConcurrent`; "Default: Use background GC.
+This is equivalent to setting the value to `true`.") and
+https://raw.githubusercontent.com/dotnet/docs/main/docs/core/runtime-config/index.md ("Starting in .NET 9,
+environment variables take precedence over both MSBuild properties and *runtimeconfig.json* settings").
+**Chosen:** (a), `tests/Economicon.Testing.BackgroundCollection.Tests`. It is the fewest parts, and the host
+is a real test host of the kind an agent would make by forgetting the setting. The project **states** the
+setting `true` and does not leave it at the default, for two measured reasons: with it stated, the test
+still passes with `DOTNET_gcConcurrent=0` in the environment (4 of 4 runs); left at the default, the same
+environment turns the test red ("But was: no exception thrown"). And a shared default set later in
+`quality/Economicon.Tests.props` (goal.md, *Out*: the owner's to do) cannot quietly turn this host into the
+other kind. Its fixture is `[NonParallelizable]`, so the background collection is the one condition broken.
+The docs' precedence sentence and the first of those two measurements do not agree (the environment's 0 did
+not win over the project's `true`; T2 saw the environment's 1 win over the project's `false`). Why was not
+looked into; the test holds either way the runtime resolves it today.
+
+**Red, then green.**
+- `Measure_InAHostThatCollectsInTheBackground_RefusesNamingTheSettingAndRunsNothing` (new project, the host's
+  `runtimeconfig.json` reading `"System.GC.Concurrent": true`), before the check existed: `Expected:
+  <System.InvalidOperationException> and property Message containing
+  "<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>"  But was:  no exception thrown`. Green
+  with the collector check. It also asserts the code ran 0 times (it fails without measuring) and that the
+  message names `DOTNET_gcConcurrent`; that second part was added after green and shown to fail with the
+  variable's name taken out of the message (`But was: "... leave the environment variable the collector
+  switch unset or 0 ..."`), never committed.
+- In a host where background collection is off the same call measures and returns: the 12 tests of T3 in
+  `Economicon.Testing.Tests` (project setting `false`) pass unchanged with the check in place.
+- `Measure_InAFixtureThatRunsBesideOthers_RefusesNamingNonParallelizableAndRunsNothing`: `Expected:
+  <System.InvalidOperationException> and property Message containing "[NonParallelizable]"  But was:  no
+  exception thrown`. Green with the worker check.
+- `Measure_OnAThreadNUnitDidNotStart_RunsTheCode` (the same fixture; the call is made on a pool thread that
+  NUnit's context does not flow to) passed when written, so it was shown to fail two ways, neither
+  committed: with the context flowing to the thread, the call is refused like the test's own worker
+  (`System.InvalidOperationException : Allocation cannot be measured exactly while other fixtures run beside
+  this one ...`), which shows the thread really has no worker; and with the helper refusing whenever the
+  queue is not known to be non-parallel (`!= false`), `Failed: 1, Passed: 13`.
+
+**The runtime's shared table (acceptance 3): a check, with one gap that is a rule.** The check is built and
+tested as above. It cannot cover code NUnit did not start (a thread the test made, another test framework,
+`NUnit.NumberOfTestWorkers=0`): there is no worker to ask, and nothing else a thread can read says whether
+other threads are making generic calls beside it (T2: the table's size is private to the runtime, and its
+growth is usually charged to another thread). There the helper measures without the check, and the
+documentation comment says so: "Code that NUnit did not start is not checked for the second: keep other
+threads from running beside it yourself." With zero workers NUnit runs everything on one thread, so nothing
+runs beside the test anyway.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `eb760d9`, clean tree: `build 1.1s`, `tests (all) 23.9s`,
+  `guard scan 0.5s`, `GREEN in 25.6s`. The fast gate: `build 1.1s`, `tests (fast) 1.9s`, `guard scan 0.5s`,
+  `GREEN in 3.5s`.
+- 40 runs in a row of each of the two projects (Debug, `dotnet test <project> --no-build`): 40 x `Passed: 14`
+  and 40 x `Passed: 1`, no failure. Release: `Passed: 14` and `Passed: 1`.
+- CI on `eb760d9`: https://github.com/tgg12321/economicon/actions/runs/47650574355, `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`. This is the first time
+  both checks ran on macOS, which T2 left unproven: the latency mode reads `Interactive` in a background
+  host and `Batch` in the others there, and NUnit's worker reads the same way.
+
+**Looked at** (the helper is a library for tests; no verb reaches it):
+- `Economicon.Testing.Tests` (project setting `false`) run with `DOTNET_gcConcurrent=1`: `Failed: 9, Passed:
+  5`. The nine are every test that reaches the checks, each with the collector's message naming the setting
+  and the variable; the five that pass are the argument tests, which throw before the checks. So the
+  message's second clause is the one that helps in that host.
+- The same project with `DOTNET_gcConcurrent=0`: `Passed: 14`.
+- The built `Economicon.Testing.dll` (Release) references `System.Runtime` and `nunit.framework 5.0.0.0`
+  and nothing else. `PublicAPI.Unshipped.txt` is as T3 left it (`git diff 9bb7432..HEAD` shows no API file).
+- `econ info --json` (Release) is unchanged: `Economicon.Core` and `econ`, exit 0.
+
+**A mistake caught on the way:** after the mutation runs I first ran the 40 repeats with `--no-build` on
+binaries still built from a mutation, and got 80 failures that meant nothing. Rebuilt, then ran everything
+above again; the numbers here are all from the committed code.
+
+**Follow-ups noticed** (not tasks):
+- CI on the docs-only commit `76bddfa` (T3) failed on `check (windows-latest)`, in an M0 test this goal does
+  not touch: `Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning: System.IO.IOException:
+  The process cannot access the file '...\tmp\quality-tests\4ce0...' because it is being used by another
+  process`, at `ScratchFolder.Dispose()` (`tests/Economicon.Quality.Tests/ScratchFolder.cs:31`). The next
+  three runs were green. Not an allocation test; T20's CI proof may meet it again.
+- With both checks in the helper, the three `TestHostTests` assert what the helper now enforces at every
+  call (removing a test is the owner's; said in T2 as well).
+- Why `DOTNET_gcConcurrent=0` does not win over `"System.GC.Concurrent": true` in `runtimeconfig.json`,
+  against the docs' sentence, was not looked into.
