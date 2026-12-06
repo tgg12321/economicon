@@ -48,7 +48,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1, and an early check of outcome 8 (goal.md's risk: 'Economicon.Testing is the first engine assembly that is not Core or the CLI'). Build what T2 chose; if the build shows the choice is wrong, say so in progress.md with the evidence and amend the record there. Owner files granted: `src/Economicon.Testing/PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` (new files; the analyzer is `Microsoft.CodeAnalysis.PublicApiAnalyzers`, referenced as `src/Economicon.Core/Economicon.Core.csproj` does). The project must sit under `src/` for the grant `src/**/PublicAPI.*.txt` to cover it. The guard scan reads new `.csproj` lines: no `NoWarn`, `IsAotCompatible`, `<Import` or the like in the new project files. The helper's own test project needs the host conditions T2 chose (today: the fixture apart, background collection off in the project file). How `tradegame-game` is built against a worktree is in `work/m0-diagnostics/progress.md` (*T6*, *T15*): the environment variable `EngineRoot`, or `-p:EngineRoot=<this worktree>/`. `econ info --json` does not list the new assembly (goal.md's default: `econ` does not load it), so `InfoCommandTests` and `EconProcessTests` stay as they are."
     },

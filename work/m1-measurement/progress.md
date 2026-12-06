@@ -724,3 +724,14 @@ when AOT compiling` (AOT).
   in the game's solution, so `-c Release` does not reach it). It was so before this goal; seen in the file
   sizes above.
 - `warmUpRuns + measuredRuns` above `int.MaxValue` would wrap; nothing in the repo comes near it.
+
+**Review (T3).** Range `4ddb10d..76bddfa`: PASS, no required finding. The reviewer ran the full gate itself
+(`GREEN in 25.1s`) and `tradegame-game`'s against this worktree (`GREEN in 2.5s`, exit 0, that repo's status
+empty, still `89dfc51`), and repeated the three reds in the worktree, undoing each: RS0016 for both symbols
+with the declared API emptied, IL3050 and IL2057 with the two refused calls put into `Measure`, and
+`Failed: 3, Passed: 9` with the measured loop boxing each run's number. Its one finding, marked a follow-up:
+the wrap above is worse than "would wrap". With `warmUpRuns: 1, measuredRuns: int.MaxValue` the loop's bound
+goes negative, no measured run happens and `Measure` returns 0, the passing answer the check on
+`measuredRuns` exists to prevent. The call sites use 100 to 10,000 runs and no *Done when* item reaches it,
+so it stays a follow-up; the fix when it matters is a `long` bound or a refusal of counts whose sum does not
+fit, with a test. T3 passes.
