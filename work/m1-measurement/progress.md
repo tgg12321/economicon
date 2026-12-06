@@ -1461,16 +1461,16 @@ smaller machine. The OS description in a container is the image's, not the kerne
 | `DOTNET_PROCESSOR_COUNT=4` (the count alone) | 54.6 to 55.0 | 137.5 to 141.9 | 439.4 to 628.4 |
 
 The count alone changes nothing for this single-threaded scenario. Four real processors leave the median
-within 1.5 % and lift the top of the 99th percentile by 17 % (163.2 against 139.9 µs), still inside the
+within 2.4 % (55.8 against 54.5 µs at the widest) and lift the top of the 99th percentile by 17 % (163.2 against 139.9 µs), still inside the
 25 % tolerance. So for `diag-load` the count is not needed to keep a comparison honest; what it is for is
 below.
 
-**Windows against Linux on this PC** (T7, above): `diag` alone in the Linux container's regular build read
-49.8 to 52.0 µs median and 123.3 to 125.6 µs 99th percentile, against 54.6 to 56.6 and 137.8 to 143.0 µs
-under Windows. The Windows medians are 5 to 14 % over the Linux ones, so against a baseline recorded under
-Linux a Windows run can fail the 10 % rule on unchanged code, and against one recorded under Windows a
-Linux run starts 5 to 12 % under the baseline and could slow by that much, on top of the 10 %, and still
-pass.
+**Windows against Linux on this PC** (T7, above; the first pass of `diag` twice in one process, the only
+condition T7 ran in both): the Linux container's regular build read 49.8 to 52.0 µs median and 123.3 to
+125.6 µs 99th percentile, against 54.6 to 55.9 and 136.5 to 142.7 µs under Windows. The Windows medians are
+5 to 12 % over the Linux ones, so against a baseline recorded under Linux a Windows run can fail the 10 %
+rule on unchanged code, and against one recorded under Windows a Linux run starts 5 to 11 % under the
+baseline and could slow by that much, on top of the 10 %, and still pass.
 
 ### Decision: what identifies a machine (T8, 2026-12-06)
 **The three tests:** two different PCs must not share a baseline; a system update must not orphan one; the
@@ -1519,7 +1519,7 @@ on them, so there is no prior art for the choice itself.
 
 Two machines are the same when all four are equal, compared ordinally. **This PC under Windows and under
 Linux is two machines**, each with its own baseline. Nothing else is read: no host name, no user name, no
-OS version, no memory, no serial number (the probe checks its identity line against
+OS version, no memory, no serial number (the probe checks the CPU model it read, the only free text of the four, against
 `Environment.MachineName` and `Environment.UserName`: `False`, `False` in all 14 runs).
 **How it is written.** In the baseline file and the JSON report: the four facts by name, in plain text, so
 a person reads which machine it is (`cpu`, `architecture`, `os`, `logicalProcessors`; the file's format is
@@ -1683,3 +1683,18 @@ the process's name).
 **Evidence.** `check.ps1` before the task: `GREEN in 3.7s`. Looked at: the full output of all 14 probe
 runs, not only the filtered lines; the 30 lines of `count.txt`. No verb exists yet, so there is nothing to
 look at through `econ`.
+
+**Review (T8).** Range `9b657d8..0d3cbf4`: PASS, nothing required. The reviewer re-derived every table
+from `tmp/t8/data/`, found both output blocks byte-identical to the recorded files, rebuilt the probe on
+Windows and in the container (the same `0 Warning(s)`, `0 Error(s)` and artifact sizes), reproduced the
+CA1416 finding in a minimal case, opened each cited source and found the quotes, confirmed the two "not
+found" claims, and ran the full gate (`GREEN in 26.0s`). Four nits, all taken: the Windows-against-Linux
+comparison now names its condition and reads 5 to 12 % (it compared a container pass with a different
+Windows row and said 14 %); the median under four processors is given as its widest pair, 2.4 %; the
+host- and user-name check is described as what it was, a check of the CPU model string; A12 says which
+processor counts were measured under which condition. T8 passes.
+
+**Full gate on the record's commit:** `build 1.2s`, `tests (all) 23.8s`, `guard scan 0.7s`,
+`GREEN in 25.6s`.
+
+**Follow-ups noticed** (not tasks): none beyond the two listed above.

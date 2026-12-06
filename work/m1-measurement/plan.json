@@ -121,7 +121,7 @@
         "The record says what the verb does when a fact cannot be read (for example exit code 3 with a message naming it), and how the implementing task's tests cover macOS, which is reached only through CI."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 and 4; goal.md's risk 'Identifying a machine' and the decision record *Scope* asks for. NativeAOT cannot be published on this Windows PC (no C++ workload); M0 did it in Docker with image `mcr.microsoft.com/dotnet/sdk:10.0-aot` and `dotnet publish <project> -c Release -r linux-x64 -p:PublishAot=true -o <folder>` (`work/m0-build-guarantees/progress.md`, *T3*). A container on this PC sees the host's CPU, so it stands in for 'the same PC under Linux'; a GitHub runner is the 'different machine' the committed baseline must not match. `Environment.ProcessorCount` is banned only in simulation assemblies; `econ` has no tier. Prototype under `tmp/t8/`, not committed (A3). No owner file is touched."
     },
