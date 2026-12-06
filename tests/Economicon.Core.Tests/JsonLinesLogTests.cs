@@ -255,6 +255,52 @@ public class JsonLinesLogTests
         Assert.That(line.RootElement.GetProperty("message").GetString(), Is.EqualTo("Note: " + longText));
     }
 
+    // A number goes into the buffer whole, so one that starts where fewer than its twenty bytes are free has to
+    // wait for the buffer to go to the stream: 65,517 is the first such place in 64 KB, 65,536 a full buffer.
+    [Test]
+    public void Write_NumberInAMessageWhereTheBufferEnds_IsWrittenWhole([Range(65_517, 65_536)] int offset)
+    {
+        var padding = new string('p', offset - MessageStart.Length);
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(LogLevel.Information, "{Padding}{Number}", padding, long.MinValue);
+        log.Flush();
+
+        var text = TextOf(output);
+        using var line = JsonDocument.Parse(text);
+        Assert.That(line.RootElement.GetProperty("tick").GetInt64(), Is.EqualTo(42));
+        Assert.That(line.RootElement.GetProperty("message").GetString(), Is.EqualTo(padding + LongestNumber));
+        Assert.That(text.IndexOf(LongestNumber, StringComparison.Ordinal), Is.EqualTo(offset));
+    }
+
+    [Test]
+    public void Write_TickWhereTheBufferEnds_IsWrittenWhole([Range(65_517, 65_536)] int offset)
+    {
+        const string TickStart = "{\"world\":7,\"tick\":";
+        const string LineEnd = "\"}\n";
+        var padding = new string('p', offset - MessageStart.Length - LineEnd.Length - TickStart.Length);
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(LogLevel.Information, "{Padding}", padding);
+        log.Tick = long.MinValue;
+        logger.Write(LogLevel.Information, "Market cleared");
+        log.Flush();
+
+        var text = TextOf(output);
+        var lines = text.Split('\n');
+        using var first = JsonDocument.Parse(lines[0]);
+        using var second = JsonDocument.Parse(lines[1]);
+        Assert.That(first.RootElement.GetProperty("tick").GetInt64(), Is.EqualTo(42));
+        Assert.That(first.RootElement.GetProperty("message").GetString(), Is.EqualTo(padding));
+        Assert.That(second.RootElement.GetProperty("tick").GetInt64(), Is.EqualTo(long.MinValue));
+        Assert.That(second.RootElement.GetProperty("message").GetString(), Is.EqualTo("Market cleared"));
+        Assert.That(text.IndexOf(LongestNumber, StringComparison.Ordinal), Is.EqualTo(offset));
+    }
+
     [Test]
     public void Write_LoneSurrogate_WritesTheReplacementCharacterSoTheLineIsValidUtf8()
     {
@@ -359,6 +405,13 @@ public class JsonLinesLogTests
             () => logger.Write(LogLevel.Information, null!),
             Throws.ArgumentNullException.With.Property("ParamName").EqualTo("template"));
     }
+
+    /// <summary>What a line of world 7, tick 42, system <c>market</c> and category <c>testmod.trade</c> holds before its message.</summary>
+    private const string MessageStart =
+        "{\"world\":7,\"tick\":42,\"system\":\"market\",\"level\":\"info\",\"category\":\"testmod.trade\",\"message\":\"";
+
+    /// <summary><see cref="long.MinValue"/> as a line carries it: no other number takes as many bytes.</summary>
+    private const string LongestNumber = "-9223372036854775808";
 
     /// <summary>The bytes of the line <see cref="LogMarketCleared"/> writes, its line feed included.</summary>
     private const int MarketClearedLineBytes = 109;
