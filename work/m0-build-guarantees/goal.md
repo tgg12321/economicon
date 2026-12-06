@@ -93,7 +93,7 @@ listed; which runner the NativeAOT job uses; whether `econ` gets its own test pr
 line in a granted file; a new package; anything that weakens a check; a departure from the design doc.
 
 ## Owner files this goal may change
-- `quality/Economicon.props`: generate the `[SimAssembly]` stamp from `<EconomiconSimTier>`; wire the public API analyzer, if the decision record puts it there
+- `quality/Economicon.props`: generate the `[SimAssembly]` stamp from `<EconomiconSimTier>`; wire the public API analyzer, if the decision record puts it there; fail the build with `ECON0001` when a project sets a sim tier without referencing `Economicon.Core` (ratified by the owner on 2026-12-05)
 - `.github/workflows/ci.yml`: add the NativeAOT publish job
 - `tests/**/*.verified.txt`: the public API golden file (now removed)
 - `src/**/PublicAPI.*.txt`: declare the public API of `Economicon.Core`
