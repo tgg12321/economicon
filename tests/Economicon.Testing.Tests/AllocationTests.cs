@@ -22,6 +22,35 @@ public class AllocationTests
         Assert.That(runs, Is.EqualTo(Enumerable.Range(0, 5)));
     }
 
+    // With no measured run the answer would be 0, the passing one, for code that was never run.
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void Measure_NoMeasuredRun_ThrowsNamingMeasuredRuns(int measuredRuns)
+    {
+        Assert.That(
+            () => Allocation.Measure(warmUpRuns: 1, measuredRuns, static _ => { }),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("measuredRuns"));
+    }
+
+    // With no warm-up run the one-off work of a first run (a type's static fields, say) reads as an
+    // allocation of the measured code: 88 B in work/m1-measurement/progress.md, T2.
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void Measure_NoWarmUpRun_ThrowsNamingWarmUpRuns(int warmUpRuns)
+    {
+        Assert.That(
+            () => Allocation.Measure(warmUpRuns, measuredRuns: 1, static _ => { }),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("warmUpRuns"));
+    }
+
+    [Test]
+    public void Measure_NoCode_ThrowsNamingRun()
+    {
+        Assert.That(
+            () => Allocation.Measure(warmUpRuns: 1, measuredRuns: 1, run: null!),
+            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("run"));
+    }
+
     [Test]
     public void Measure_AnEmptyPieceOfCode_ReturnsExactlyZero()
     {

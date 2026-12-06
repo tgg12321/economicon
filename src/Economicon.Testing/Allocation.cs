@@ -12,6 +12,12 @@ public static class Allocation
     /// </summary>
     public static long Measure(int warmUpRuns, int measuredRuns, Action<int> run)
     {
+        // A first run's one-off work (a type's static fields, say) would read as an allocation of the code,
+        // and with no measured run the answer would be 0 for code that never ran.
+        ArgumentOutOfRangeException.ThrowIfLessThan(warmUpRuns, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(measuredRuns, 1);
+        ArgumentNullException.ThrowIfNull(run);
+
         for (var number = 0; number < warmUpRuns; number++)
         {
             run(number);
