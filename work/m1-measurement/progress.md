@@ -313,8 +313,8 @@ returns the difference. Nothing else is between the two readings.
 ### Experiment 1: the ways to count and the shapes of the call (`tmp/t2/Count`)
 1,000 warm-up runs and 10,000 measured, in a Debug and a Release build, 4 processes each, no background
 collection. "Allocates nothing" is the profiler test's code (two nested zones opened and closed). "One
-object" is `new object()` in measured run 5,000 and in no other. All 8 processes gave the same numbers,
-but for the last row:
+object" is `new object()` in measured run 5,000 and in no other. Each row of the table read the same in all
+8 processes, but for the last:
 
 | counted with, code handed over as | empty | allocates nothing | one object in one of 10,000 runs |
 |---|---|---|---|
@@ -329,9 +329,12 @@ but for the last row:
 - A lambda written in the call that captures two locals: 0 B in 8 of 8. Its closure and its delegate are
   made before the helper is entered, so they are never between the two readings.
 - **With no warm-up the first run's one-off work is on the count:** a type first used inside the first
-  measured run (a static field given `new int[16]`) read 88 B with 0 warm-up runs and 0 B with 1, in a Debug
-  and a Release process. (The first three processes of each build used a `static readonly` array and read
-  0 both ways: the runtime keeps such an object off the counted heap. That version proved nothing.)
+  measured run (a static field, not readonly, given `new int[16]`) read 88 B with 0 warm-up runs, and a
+  second type of the same form read 0 B with 1, in 2 Debug and 2 Release processes (`count-*-5.txt`,
+  `count-*-6.txt`). The 8 processes before those proved nothing here: in the first three of each build both
+  types held a `static readonly` array and read 0 both ways (the runtime keeps such an object off the
+  counted heap), and in the fourth only the 0-warm-up type had been changed (88 and 0, the 0 from the
+  readonly form). The reviewer found that and measured the pair on one form itself; the same numbers.
 - **The runtime's allocation events** (an `EventListener` on `Microsoft-Windows-DotNETRuntime`, the GC and
   the allocation-sampling keywords, verbose): around one object in 10,000 runs, 0 events in 8 of 8; around
   an object in every run (240,000 B on the counter), 1 to 4 `AllocationSampled` events; around a 1,000-byte
@@ -616,3 +619,17 @@ Debug --no-build` with `SHIFT_OUT`, `SHIFT_FIRST`, `SHIFT_MEASURE_MS` and `SHIFT
 `-p:FixturesInParallel=false`, or run with `-- NUnit.NumberOfTestWorkers=0`, for the table's last two rows).
 Looked at: every output file's lines, not only the tallies (the one 12,360 in a test host was found that
 way).
+
+**Review (T2).** Range `d9c9d7c..0b6e38c`: PASS, no required finding. The reviewer re-derived every tally
+from `tmp/t2/out/`, checked each cited line and quotation against the downloaded sources, and ran the rows
+that were not saved itself: the `runtimeconfig.json` host 0 of 2,000, and 105 off with the environment
+variable over it (108 here); the server collector 2 of 200 off (1 here); Release 96 off (114, 109 here);
+`Grow` beside, 12,360 B in 1 of 3 processes; the `Shift` suite refused in the fixture with no attribute and
+0 B in the other two. Its nit, fixed after the review: the warm-up comparison had measured its two legs on
+two different forms of static field (the bullet under experiment 1 now says so, with four new processes on
+one form: 88 B and 0 B). `check.ps1 -Full` before the commit: `build 1.1s`, `tests (all) 21.9s`,
+`guard scan 0.3s`, `GREEN in 23.3s` (the reviewer's own run: `GREEN in 23.7s`). T2 passes.
+**Follow-up from the review, for T4 (not a task):** where the project setting is already `false` and
+`DOTNET_gcConcurrent=1` in the environment turns background collection back on, the prototype's message
+points at a project file that is already right. T4 words the message; a clause naming the environment
+variable covers that host.
