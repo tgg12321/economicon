@@ -2209,3 +2209,198 @@ the right tests fail, recomputed both regression limits by hand from the fixture
 against T1's record, and confirmed `Economicon.Core`'s declared public API lists no tolerance member. Its one nit
 is the duplicated nanosecond conversion above.
 T12 passes.
+
+## 2026-12-06 — T13: the verb `econ bench <suite>`, every scenario of the suite run and reported
+
+Start commit `08b1fc7`. A session was interrupted part-way through this task: commit `060fbca` ("feat: econ
+bench <suite> runs a suite and reports every scenario") held the verb and its ten tests, and one line was
+left in the working tree — mutant 1 of `tmp/t13/mutate.py` (the suite's scenarios sorted by name), whose
+`finally` restore never ran. It is a mutant, not a change: T7's rule 1 is that a suite's scenarios run in a
+fixed order, the engine's as its suite lists them and then the ones handed in, in the order they were handed
+in, because a baseline belongs to a scenario at its place in its suite (A8). The test
+`Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_...` hands two scenarios in the other way round
+and asserts that order, and it is the test that failed with the line in. Reverted with
+`git checkout -- src/Economicon.Cli/Program.cs`, and the whole mutation run repeated below.
+
+### Decision: the suite names and how a suite gets its scenarios (T13, 2026-12-06)
+**Options:**
+- (a) *A suite is a pack*: the part of a scenario's `pack:name` before the colon. `econ bench economicon`
+  runs the scenarios the engine brings, `econ bench testmod` a mod's. Nothing is declared and nothing is
+  registered: the names already carry the grouping, and `BenchmarkScenario` has already refused a name that
+  is not `pack:name` (T9). A mod cannot add to the engine's suite by accident, because its scenario's name
+  carries its own pack, which is M0's reason for namespacing metric names.
+- (b) *A suite is an object of its own* that lists scenario names, so one scenario can be in several suites
+  (BenchmarkDotNet's categories, `dotnet test --filter`). It buys grouping nothing in this goal asks for —
+  the engine has one suite and a mod has one — at the price of a second public type a modder must reach and
+  of a way for a mod to add to a suite it does not own. goal.md: "No hooks, callbacks or options are added
+  for modders."
+- (c) *No suites*: `econ bench` runs every scenario there is. goal.md's verb is `econ bench <suite>`, and
+  with a game, the engine and a mod all handing scenarios in, one run would mix three sets of numbers and
+  one slow mod scenario would be in the way of every engine run.
+**Sources:** goal.md (*Decisions already made*: "Scenario names are namespaced `pack:name`, as metric names
+have been since M0"; the verb is `econ bench <suite>`); T7's record, rules 1 and 4, and A8; `PackName`
+(`src/Economicon.Core/PackName.cs`), the check `BenchmarkScenario` already makes. No new source was needed:
+this is the goal's own naming, not a mechanism with prior art to weigh.
+**Chosen:** (a). The suite is the pack, read as `Name[..Name.IndexOf(':')]`, and a run keeps the scenarios
+of that pack alone (`Bench_ASuite_RunsTheScenariosOfThatPackAlone`). **How a suite gets its scenarios:**
+those the engine brings first, in the order the engine lists them (T14 adds the first of them,
+`economicon:diag-load`; today the engine brings none), then those handed in-process to the new `Program.Run`
+overload, in the order they were handed in, as a mod's workload is handed to `econ diag` today. A pack no
+scenario belongs to is an unknown suite: exit 2, naming the suites there are, nothing measured and no file
+written.
+
+### Decision: how the in-process entry is handed the clock, the machine and the baseline file's place (T13, 2026-12-06)
+**Options, the entry:** (a) a new `Program.Run(args, output, error, time, machine, params
+ReadOnlySpan<BenchmarkScenario> scenarios)` beside the existing `Run(..., params ReadOnlySpan<DiagWorkload>
+mods)`, falling through to it for every command but `bench`; (b) one overload taking both mods and scenarios:
+two `params` are not allowed, so the mods of every `diag` test would become an explicit array and T13's note
+("the existing `Program.Run` overloads and every `diag` test stay as they are") would be broken; (c) a
+`BenchOptions` object: a type whose only caller is a test.
+**Options, the machine:** (d) read it where the program starts and hand it to every command, as T7's record
+(d) has the not-optimised fact read; (e) read it in the `bench` arm alone. `Machine.OfThisProcess` throws
+`InvalidOperationException` where a fact cannot be read (A12), so (d) would stop `econ info` and `econ diag`
+on a machine whose CPU model is unreadable, for a fact neither of them uses.
+**Options, the baseline file's place:** (f) a command-line argument, `--baselines <file>`, defaulting to
+`benchmarks/baselines.jsonl` relative to the current directory (T11's record: "The verb's argument is T13's
+and T17's"); (g) a parameter of the `Run` overload: then the tests would reach a path the owner's command
+line cannot, and T17's recording would still need an argument; (h) an environment variable: static mutable
+state (principle 4) that parallel fixtures would share.
+**Sources:** `src/Economicon.Cli/Program.cs` as it stood (the `diag` overload and `DiagWorkload`), T7's
+record (the clock is the `TimeProvider` the host hands in, read around each tick), T11's record (the file is
+a path the verb takes, nothing searches parent folders), A4 (the verb's tests hand in a fake clock, a machine
+of their own and a baseline file in a temporary folder), A12 (the four facts, and that a fact may not be
+readable).
+**Chosen:** (a), (e), (f). The clock stays the `TimeProvider` the host hands in — `Main` hands
+`TimeProvider.System`, a test its `FakeClock` — so the measured times are exact on every machine and nothing
+in `Economicon.Core` reads a clock. The machine is read in the `bench` arm, where a run that needs it fails
+with its own message. The baseline file is `--baselines <file>`, so the tests go through the same argument
+parsing the owner's command does, and a game or mod repo run from its own root finds its own file.
+
+### Decision: the layout of the text report (T13, 2026-12-06)
+**Options:**
+- (a) *A header, a line per scenario, the reasons indented under it, a footer.* The header is the command,
+  the machine and the full path of the baseline file; each scenario is `ok` or `FAILED` in a fixed
+  eight-column field, its name, then median, 99th percentile, maximum, hitches and bytes; each reason the
+  judgement gave is a line indented by that same eight columns, so it sits under the name; the footer counts
+  the scenarios, passed and failed. One scenario is one line, so two scenarios' numbers line up for the eye
+  without any width pass, `FAILED` is at a line's start for a search, and the five numbers are in the order
+  goal.md lists them.
+- (b) *A table with a column per number, widths measured over the results first.* It has to hold every
+  result before printing the first line, which is the opposite of printing a scenario as soon as it is
+  measured (a run of the engine's suite takes seconds a scenario), and a mod's long `pack:name` widens every
+  column.
+- (c) *A block per scenario, a number a line.* Six lines a scenario: nothing lines up, and the owner's check
+  step 2 stops fitting on a screen.
+**Sources:** goal.md, *Done when* ("prints, per scenario: median, 99th percentile and maximum tick time,
+the hitch count, and the bytes allocated on the tick's thread") and *How the owner will check it* step 2 and
+step 4 (exit 1 "naming `diag-load` and `median`"); the failure lines are `ScenarioJudgement`'s own, written
+in T12 and not re-worded here; `econ diag`'s two-line report (`Program.Diag`), the only report in the repo
+to be consistent with.
+**Chosen:** (a). Times are nanoseconds throughout — the clock's own integer units converted once, in whole
+numbers (T7) — and the unit is on every number, because a bare number with the unit in a header is the kind
+of thing that gets read as microseconds. Nothing in the line is culture-dependent: `InvariantGlobalization`
+is `true` for every project (`quality/Economicon.props`), and the numbers are plain `long`s with no
+grouping. `--json` is T16's and prints the same numbers.
+
+### What was built
+`econ bench <suite> [--baselines <file>]` in `src/Economicon.Cli/Program.cs` (+118 lines, no new file): the
+`bench` arm of `Run`, the new `Run` overload above, `Bench` (the arguments), `RunSuite` (the pass over the
+suite), `Report` (a scenario's line and its reasons), `SuiteOf` and `SuiteNames`. One `econ bench` is one new
+process and one pass over the suite, each scenario made new for its pass and run through T9's
+`ScenarioMeasurement.Of` and judged by T12's `ScenarioJudgement.Of` — the verb itself holds no measuring, no
+judging and no tolerance of its own. A failed scenario does not stop the pass: every scenario of the suite is
+run and reported, and the exit code is 0 when all passed and 1 when one did not. The unknown-command message
+now lists `bench`, so the expectation in `DiagCommandTests.UnknownVerb_ListsTheCommands` and in
+`EconProcessTests.UnknownVerb_ExitsTwo_...` changed with it (T13's note allows exactly that; no other
+existing test moved, and no owner file was touched).
+
+**Ahead of T15, on purpose:** `Bench` cannot parse `<suite>` without deciding what an argument it does not
+know does, and `RunSuite` cannot run a suite without deciding what a suite nothing belongs to does; both are
+exit 2 here, with tests. T15 keeps the rest of its criteria: a baseline file that cannot be read (exit 3) and
+a build that is not optimised.
+
+**Tests** (`tests/Economicon.Cli.Tests/BenchCommandTests.cs`, 254 lines, 10 cases, fast tier, 110 ms). A fake
+clock, a machine of the test's own (`Fake CPU 1 GHz, x64, linux, 4 logical processors`) and a baseline file in
+a temporary folder the fixture deletes (A4; `BaselinesFolder`, T11):
+`Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachOnesNumbers_AndExitsZero` (the whole
+report, line for line, with the two scenarios handed in the other way round so the order rule is held to),
+`Bench_AScenarioWithNoBaselineForThisMachine_PrintsItsNumbers_SaysTheBaselineIsMissing_AndExitsOne`,
+`Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_NamingTheScenarioAndItsMedian` (and the second
+scenario of the suite still reported `ok` against its own baseline),
+`Bench_AScenarioOverItsOwnBudget_ExitsOne_NamingIt_AndCountsItsLongTicksAsHitches`,
+`Bench_AScenarioThatAllocates_ExitsOne_NamingItAndTheBytes`,
+`Bench_ASuite_RunsTheScenariosOfThatPackAlone`, `Bench_ASuiteNoScenarioBelongsTo_ExitsTwo_...` and
+`Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_...` (three cases). The scenarios are built from the fake clock:
+100 ticks of 50 µs, and 99 of 10 µs with one of 100 µs, so a scenario's median, 99th percentile and maximum
+are three different numbers in the report and cannot be confused.
+
+**Mutation check** (`tmp/t13/mutate.py`, `tmp/t13/mutate2.py`): eleven mutants of the verb, each caught by
+the test meant to catch it — the suite's scenarios sorted instead of kept in the order handed in (1 failure),
+no suite filter (2), a failed scenario exiting 0 (4), the failure reasons not printed (4), every verdict
+printed `ok` (3), `--baselines` ignored and the default file read (3), an unknown suite exiting 0 (1), an
+unknown argument exiting 0 (3), and the footer counting every scenario as passed (2). Two of the eleven do
+not build as `mutate.py` writes them (an unused `private const` is a build error here, IDE0051), so
+`mutate2.py` writes those two so that the constant is still read and the behaviour still broken; both are
+caught. No mutant survived. The scripts rewrite `Program.cs` with CRLF where the repo keeps LF
+(`.gitattributes`), so the file was restored with `git checkout --` after them, not left as python wrote it.
+
+**Evidence.** `check.ps1` fast: `GREEN in 4.9s`.
+
+**Looked at, not only the tests.** The real `econ` first: `dotnet run -c Release --project src/Economicon.Cli
+-- bench engine` prints `Unknown suite 'engine'. Suites: none` and exits 2 (the engine brings no scenario
+until T14), and `-- benhc` prints `Unknown command 'benhc'. Commands: bench, diag, info` and exits 2. Then
+`tmp/t13/Look`, a throwaway Release program (not committed, A3) that hands the real `Program.Run` overload
+two scenarios of its own, the real `TimeProvider.System`, this PC read by `Machine.OfThisProcess` and a
+baseline file under `tmp`, so the whole verb runs with nothing faked (`tmp/t13/look.txt`):
+
+```
+### 1. no baseline yet
+econ bench look on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: C:\...\tmp\t13\Look\bin\Release\net10.0\look-baselines.jsonl
+
+FAILED  look:spin: median 9600 ns, 99th percentile 11100 ns, maximum 14800 ns, hitches 0, bytes 0
+        look:spin: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+FAILED  look:spin-less: median 2800 ns, 99th percentile 3900 ns, maximum 6200 ns, hitches 0, bytes 0
+        look:spin-less: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+
+2 scenarios: 0 passed, 2 failed.
+exit code: 1
+
+### 2. a baseline recorded from a measured pass of each (as T17 will do)
+{"scenario":"look:spin","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":9600,"percentile99Nanoseconds":11100,"maximumNanoseconds":16300}
+{"scenario":"look:spin-less",...,"medianNanoseconds":2800,"percentile99Nanoseconds":4200,"maximumNanoseconds":8600}
+
+ok      look:spin: median 9600 ns, 99th percentile 11100 ns, maximum 17700 ns, hitches 0, bytes 0
+ok      look:spin-less: median 2400 ns, 99th percentile 2800 ns, maximum 5900 ns, hitches 0, bytes 0
+
+2 scenarios: 2 passed, 0 failed.
+exit code: 0
+
+### 3. the stored median of look:spin halved
+FAILED  look:spin: median 9200 ns, 99th percentile 10100 ns, maximum 13100 ns, hitches 0, bytes 0
+        look:spin: the median of 9200 ns is more than 10 % over its baseline of 4800 ns.
+ok      look:spin-less: median 2400 ns, 99th percentile 2800 ns, maximum 6400 ns, hitches 0, bytes 0
+
+2 scenarios: 1 passed, 1 failed.
+exit code: 1
+
+### 4. a suite nothing belongs to, and an argument it does not know
+Unknown suite 'nosuch'. Suites: look                                    exit code: 2
+Usage: econ bench <suite> [--baselines <file>]. Got: econ bench look --baselnies C:\...  exit code: 2
+```
+
+That is the owner's check steps 2 and 4 on a real clock and a real machine (step 2's suite is T14's and
+step 4's halving is done here by the program itself), with `0 bytes` on the tick's thread in every pass and
+the scenarios kept in the order they were handed in. The look program runs three passes in one process, which
+a real `econ bench` never does (T7's rule 2): that is why its `look:spin` median reads 9600, then 9600, then
+9200 ns. The verb itself does one pass.
+
+**Follow-ups noticed** (none is a task):
+- `Bench` matches its arguments positionally (`[suite]`, `[suite, "--baselines", file]`), while `Diag` walks
+  them in a loop so `--json` and `--runs` may come in any order. T16 adds `--json` to `bench`: at three
+  options the positional patterns stop paying, and that is the moment to give `bench` the same loop.
+- The machine is read in the `bench` arm and T7's not-optimised fact is to be read where the program starts
+  (T15). Two facts about the host read in two places; T15 can settle whether both belong in one reading that
+  only `bench` asks for.
+- `RunSuite` reads the baseline file after it has checked the suite, so an unknown suite never touches the
+  file. T15's exit 3 for a file that cannot be read has to keep that order.
