@@ -78,7 +78,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2; goal.md's risk 'Moving the five M0 tests' (the guard scan reads a renamed or removed test as a weakened check). The two test projects that hold them (`Economicon.Core.Tests`, `Economicon.Cli.Tests`) gain a reference to `Economicon.Testing`; they keep their own `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` and their `TestHostTests` (goal.md *Out*). The fixtures' `[NonParallelizable]` stays unless T2's record replaced it with something it measured to be at least as strong. `DiagLoadBenchmarkTests.Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` is a sixth allocation test but reads no counter itself (the old benchmark program in `benchmarks/` does, and stays as it is): leave it. M0's reviewer saw 640,000; 32,000; 320,000 twice; 3,523,200 bytes for its own mutation (`work/m0-diagnostics/progress.md`, *T16*, *Review*): the counts here should be explainable the same way. No owner file is touched."
     },

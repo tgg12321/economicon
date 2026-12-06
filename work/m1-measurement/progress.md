@@ -593,6 +593,8 @@ log.Flush();
 Two things T5 will meet: `DiagLoad.RunTick` takes a `long`, so it is a lambda and not a method group; and
 `DiagLoadTests.RunTicks` is then unused, which is a build error (IDE0051), so it goes (a private helper, not
 a test). That each of the five can still fail on an allocation is T5's to show; it was not run here.
+*Amended by T5:* the helpers lost their one-turn loops instead of being called with a count of 1 (see T5's
+entry); the calls to `Measure` and the counts are as written here.
 
 ### Not proven
 - macOS was not reached: the latency mode there rests on M0's `TestHostTests` in CI, the worker check on
@@ -881,3 +883,66 @@ they *may* (the fixture is on the parallel queue). T4 passes.
   wrong) and the message prints the mode it found.
 - `Economicon.Testing` gained a package reference after T3 proved `../tradegame-game` builds against this
   worktree. The game does not reference the assembly; T20 runs that gate again.
+
+## 2026-12-06: T5: the five M0 allocation tests take their byte count from the helper
+
+Start commit `c2e129c`. Owner's PC (Ryzen 9 9950X3D, Windows 11 Pro 10.0.26200, .NET SDK 10.0.404).
+
+**What changed** (`adb7bcd`; only files under `tests/`, no owner file, nothing under `src/`).
+- `ProfilerTests.OpenZone_AfterWarmUp_AllocatesNothingPerZone`,
+  `MetricSamplerTests.AddRecordAndSample_AfterWarmUp_AllocateNothing`,
+  `JsonLinesLogTests.Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall`,
+  `JsonLinesLogTests.Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall` and
+  `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` call `Allocation.Measure` with the warm-up and measured
+  counts they had (1,000 + 10,000; 100 + 1,000; 1,000 + 10,000 twice; 100 + 100). Each keeps its name, its
+  `Assert.That(allocated, Is.Zero)` and every other assertion, unchanged: `git diff c2e129c..adb7bcd -- tests`
+  holds no line with `[Test`, `Assert.` or a public method.
+- `Economicon.Core.Tests` and `Economicon.Cli.Tests` reference `src/Economicon.Testing` (one added line
+  each). Both keep `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>`, their `TestHostTests`
+  and `[NonParallelizable]` on the four fixtures.
+- The comment in the three `TestHostTests.cs` files says "the calling thread's byte count" where it named the
+  counter; no test in them changed. `git grep -n GetAllocatedBytes -- tests` prints nothing (exit 1).
+
+**A departure from T2's written-out calls** (*The five call sites, with the chosen call*). T2 kept the
+private loop helpers and called them with a count of 1. A loop that only ever runs once is a leftover, so
+the loops went instead: `CloseANestedZonePair(profiler)`, `RecordAndSampleATick(sampler, widgets, stock,
+tick)`, `WriteWidgetsBuilt(logger)` with no count, and `LogMessages.MarketCleared(logger)` called directly
+(`LogMarketCleared` deleted). `DiagLoadTests.RunTicks` is deleted as T2 foresaw. What one measured run does
+is what one turn of the old loop did, so every total the tests assert still holds (22,000 zones; last
+sample 1,099; 11,000 lines twice; 200 ticks). The call to `Measure` is as T2 chose it.
+
+**Each of the five can still fail** (acceptance 3). `GC.KeepAlive(new byte[8]);` (32 B) put by hand into
+`Profiler.Close`, `MetricSampler.Sample` and `JsonLinesLog.EndLine`, Debug build, the five run by filter:
+`Failed: 4, Passed: 0` and `Failed: 1, Passed: 0`, each `Expected: 0  But was:`
+- `OpenZone_AfterWarmUp_AllocatesNothingPerZone`: 640000 (20,000 zones x 32 B)
+- `AddRecordAndSample_AfterWarmUp_AllocateNothing`: 32000 (1,000 samples x 32 B)
+- `Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall`: 320000 (10,000 lines x 32 B)
+- `Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall`: 320000
+- `RunTick_AfterWarmUp_AllocatesNothing`: 3523200 (100 ticks x (1,000 zones + 1 sample + 100 lines) x 32 B)
+
+The same five numbers M0's reviewer saw (`work/m0-diagnostics/progress.md`, *T16*). Reverted with `git
+checkout -- src/Economicon.Core/Profiler.cs src/Economicon.Core/MetricSampler.cs
+src/Economicon.Core/JsonLinesLog.cs`, `git status --short` empty, never committed.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` at `adb7bcd`, clean tree, after the revert: `build 1.6s`,
+  `tests (all) 23.8s`, `guard scan 0.6s`, `GREEN in 26.0s` (T4: 25.6 s). The fast gate: `build 1.4s`,
+  `tests (fast) 2.0s`, `guard scan 0.6s`, `GREEN in 4.0s`. The guard scan reports no test removed or renamed.
+- The five by filter (Debug): `Passed: 4` in `Economicon.Core.Tests` (33 ms), `Passed: 1` in
+  `Economicon.Cli.Tests` (45 ms).
+- 30 runs in a row of each of the two projects' fast tier (Debug, `dotnet test <project> --no-build --filter
+  "TestCategory!=Slow"`): 60 of 60 passed.
+
+**Looked at** (a change to tests; no verb or state is added): the five tests' own red output above, the
+grep, and the diff for any changed test or assertion line.
+
+**Review (T5).** Range `c2e129c..adb7bcd`: PASS, no required finding. The reviewer ran the full gate itself
+(`GREEN in 25.3s`) and the fast gate (`GREEN in 3.7s`), repeated the mutation and got the same five counts,
+undoing it, checked each test's totals against the helper's run numbers, and ran the gate's fast test
+command 10 times in a row, 10 of 10 passed. It judged the removed one-iteration loops the better call. Its
+one nit, left as a follow-up: the reworded `TestHostTests` comment says the allocation tests read the byte
+count, which the helper now does for them (in `Economicon.Benchmarks.Tests` the old program still reads it
+itself, so the sentence is exact there). T5 passes.
+
+**Follow-ups noticed** (not tasks): the three `TestHostTests` and the comment on each `[NonParallelizable]`
+fixture say what the helper now enforces at every call (said in T2 and T4; removing a test is the owner's).
