@@ -20,7 +20,7 @@
         "The provisional 10 % and 25 % are settled from that evidence: either the record shows that, with the chosen way of taking a baseline, no quiet run fails (at least 20 in a row), or it gives the tightest values that do, and those are logged in questions.md as an assumption for the owner (goal.md, *Performance*). The record also says what the verb should report about a run that was disturbed, if that can be known. The `diag-load` budget and the zero-byte rule are not touched."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 5 and 6; goal.md's first two risks ('Timing noise decides whether the regression check is worth anything', 'What else runs on the PC'). No new code is needed to measure: the old program prints the three numbers and exits 1 over budget; a throwaway script under git-ignored `tmp/t1/` runs it and collects the lines (A3). M0's numbers to compare with are in `work/m0-diagnostics/summary.md` (*Numbers*): 99th percentile 175 to 212 µs over twenty runs of one build, maximum 487 to 992 µs. Other agents and builds share this PC, so say what else was running during the 'quiet' set. The third provisional number (10 % between the old program and the new harness) is first measured in T7 and proven in T19. A spread measured in one sitting says nothing about a reboot or another day; say so if it is not measured. No owner file is touched."
     },

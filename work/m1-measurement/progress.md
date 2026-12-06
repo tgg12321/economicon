@@ -286,3 +286,12 @@ and its own timestamps (T7, T9).
 
 **Evidence.** `check.ps1` before the task: `GREEN in 3.3s`. Looked at: the raw lines of the old program
 and the probe, the per-set CSV files, and the replay's output, not only its totals.
+
+**Review (T1).** Range `e800b6e..b425ae6`. First pass: CHANGES REQUIRED. The conclusion said nothing the
+tick thread reads tells a disturbed run, while the table's own row for moves between processors flagged 56
+of 57 failing runs; fixed in `b425ae6` (the move count is weighed as an option and rejected with its
+numbers), with the 90th percentile's real range and a note on the probe's 48 B. Second pass: PASS; the
+reviewer re-derived every number from `tmp/t1/data/*.csv`. `check.ps1 -Full` after the fix:
+`build 1.0s`, `tests (all)`, `guard scan 0.3s`, `GREEN in 23.3s` (the reviewer's own run: `GREEN in 23.7s`).
+T1 passes. Follow-ups, none a task: the machine-wide busy share in the report (A6); the spread across a
+reboot or another day is still unmeasured.
