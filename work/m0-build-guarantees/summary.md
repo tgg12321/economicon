@@ -1,8 +1,9 @@
 # The build proves its own guarantees: tier stamp, banned-call tests, declared public API, NativeAOT job
 
-**Status: needs owner.** All eight *Done when* items are met and the full gate is green. The third adversary
-round still found two behaviours no test protects; by the finish-goal rule a third round adds no tasks, so
-they are listed here for you to decide (see *Adversary* and Q6).
+**Status: needs owner, for one decision (Q7).** All eight *Done when* items are met, the full gate is green
+and CI is green on the head commit. The fourth adversary round found no bug and no unmet item. It asks you
+to ratify or revert one thing built outside the grant's wording: the `ECON0001` build error in
+`quality/Economicon.props`, allowed by a delegated answer (Q3), not by you.
 
 ## What was built
 
@@ -29,44 +30,58 @@ they are listed here for you to decide (see *Adversary* and Q6).
    `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`.
 3. Add a public constant to `EngineInfo`, run `pwsh scripts/check.ps1`: red with `RS0016` naming it. Revert.
 4. Add `var now = DateTime.Now;` to a method in `Economicon.Core` and build: `RS0030`. Revert.
-5. This pull request's checks: three OS jobs and `native-aot`. The last run on the code (`993fa82`) is green:
-   https://github.com/tgg12321/economicon/actions/runs/47582980090
+5. This pull request's checks: three OS jobs and `native-aot`. The run on the last code commit (`5345db7`)
+   is green: https://github.com/tgg12321/economicon/actions/runs/47585699306
 
-**Numbers.** Fast gate on your PC, warm: 3.2 to 3.4 s (budget 6 s); cold compiler server: about 6 s (Q5,
-which you answered). `tests (all)` in `check.ps1 -Full` on your PC: 21.3 s, of which the build-running tests
-are about 20 s (budget 90 s). Hosted runners, `tests (all)` (Q4's answer asks for these): before T12 45.7 to
+**Numbers.** Fast gate on your PC, warm: 3.2 to 3.5 s (budget 6 s); cold compiler server: about 6 s (Q5,
+which you answered). `tests (all)` in `check.ps1 -Full` on your PC: 18.0 s, of which the fast tier is about
+2 s and the build-running tests the rest (budget 90 s). Hosted runners, `tests (all)` (Q4's answer asks for these): before T12 45.7 to
 169.7 s; after T12 ubuntu 45.2 to 71.1 s, Windows 50.4 to 99.4 s, macOS 53.5 to 101.2 s; after T26, run
 `47582980090`: ubuntu 37.3 s, Windows 50.8 s, macOS 51.8 s. The same commit swings by tens of seconds
 between runs.
 
 ## Adversary
 
-Three rounds, all FIX FIRST. Rounds 1 and 2 led to T11 to T14 and Q3 to Q5; round 3 confirmed their fixes
-hold after T26 and that nothing was weakened. **Final verdict (round 3, at `993fa82`): FIX FIRST**, with
-every *Done when* item re-verified as met. Its two findings, both agreed and neither built:
+Four rounds, all FIX FIRST. Rounds 1 and 2 led to T11 to T14 and Q3 to Q5. Round 3 (at `993fa82`) found two
+untested behaviours, both closed since: bare `econ` has a test (T27), and `IsAotCompatible` is set for every
+project in `quality/Economicon.props` and held by the guard scan (Q6, done on `main` as `bcbd4a6`). Round 4
+re-tried both mutations and each now turns the gate red.
 
-1. **`econ` with no arguments has no test.** A5 decided it still prints the `info` text and exits 0. Changing
-   `case [] or ["info"]:` to `case ["info"]:` in `src/Economicon.Cli/Program.cs:23` leaves `check.ps1 -Full`
-   green, and bare `econ` then crashes with `IndexOutOfRangeException`, exit 127. Fix: one more `[TestCase]`
-   in `InfoCommandTests`. A small task if you approve it.
-2. **Nothing fails if `<IsAotCompatible>` is removed from `Economicon.Cli.csproj`.** That line is what makes
-   a reflection-based serializer a build error; without it the local gate stays green (CI's `native-aot` job
-   still catches it). Where to enforce it is Q6.
+**Final verdict (round 4, at `5345db7`): FIX FIRST**, with no bug found and every *Done when* item
+re-verified as met, `tradegame-game` and CI included. Its three findings, all agreed:
+
+1. **This summary was stale** (written before T27 and Q6's answer). Fixed: this is the rewrite.
+2. **ECON0001 is outside the grant's wording.** goal.md grants `quality/Economicon.props` for the stamp and
+   the analyzer wiring; the `EconomiconSimTierNeedsCore` target (9 of the 19 added lines) is a new build
+   error in a file every game repo imports, built on Q3's delegated answer. The adversary probed it and
+   found it correct on every reference shape. Ratify or revert: **Q7**.
+3. **`Economicon.Core.csproj:4` keeps a redundant `<IsAotCompatible>` line** that was removed from `econ`'s
+   project. Not changed: a follow-up below.
 
 Disagreements: none outright. One finding was only partly agreed: round 1 said the 90 s slow-tier budget
 does not hold on hosted runners; goal.md names no machine for it, so it went to Q4 (answered: your PC).
 
-Risks it could not test: it did not publish with NativeAOT itself (T3 and T8 record `--warnaserror` in the
-publish's `econ.ilc.rsp`); three slow-tier runs are too few to rule out a flake where `DotnetBuildTests`
-kills a process tree while other fixtures share the compiler server; the public API check and ECON0001
-against a package-referenced `Economicon.Core` rest on T13's one measurement.
+Risks it raised and could not settle:
+- **The analyzer sees less than the lister it replaced.** A type is one bare line in `PublicAPI.*.txt`, so
+  removing `sealed`, changing a base type, an interface list or a generic constraint, and most attribute
+  changes do not fail the build. *Done when* 4 says "a public type or member ... changed"; added, removed and
+  changed members and added types are proven, those type-level changes are not. Your amendment chose the
+  analyzer; this is what the swap cost.
+- **AOT and trim analysis is now a build error for every game and C# mod** built with the engine's settings
+  (Q6's delegated answer): a mod using reflection-based serialization will not compile.
+- It did not publish with NativeAOT itself (no C++ toolchain on this PC; T3 and T8 record `--warnaserror` in
+  the publish's `econ.ilc.rsp`, and the `native-aot` job is green); three slow-tier runs are too few to rule
+  out a flake where `DotnetBuildTests` kills a process tree while other fixtures share the compiler server;
+  the public API check and ECON0001 against a package-referenced `Economicon.Core` rest on T13's one
+  measurement.
 
 ## Questions
 
 **Still open**
-- **Q6** Where should `IsAotCompatible` be switched on so that removing it cannot pass the local gate?
-  Recommended: in `quality/Economicon.props` (design §12 says every library; builds clean for the engine and
-  `tradegame-game`), which the goal does not grant for that purpose. Alternative: a slow-tier fixture test.
+- **Q7** Ratify the ECON0001 target in `quality/Economicon.props`, or revert it before the merge?
+  Recommended: ratify (it only adds a check; without it the same mistake fails with CS0246 pointing at a
+  generated file). Reverting also deletes T13's fixture test. If ratified, goal.md's grant line is yours to
+  amend.
 
 **Answered by the orchestrating Claude session under your delegation, not by you** (reverse any of them)
 - **Q1** Verify 33.8.0 fails builds without a sponsorship declaration: pinned `Verify.NUnit` 32.0.1 in
@@ -75,6 +90,9 @@ against a package-referenced `Economicon.Core` rest on T13's one measurement.
 - **Q3** May `quality/Economicon.props` gain the ECON0001 target: yes (T13), lines added only.
 - **Q4** Does the 90 s slow-tier budget hold on hosted runners: no, it is your PC, like the 6 s. Consequence:
   nothing limits how long the CI job takes.
+- **Q6** Where `IsAotCompatible` is switched on: in `quality/Economicon.props` for every project, committed
+  to `main` as `bcbd4a6` and merged here; the guard scan holds the line. `econ`'s own line was removed.
+- **T27** was added by that session from round 3's finding 1.
 
 **Answered by you:** **Q5** the 6 s is the warm loop.
 
@@ -141,14 +159,20 @@ against a package-referenced `Economicon.Core` rest on T13's one measurement.
 - `src/Economicon.Core/PublicAPI.Unshipped.txt` (new): the nine public symbols of `Economicon.Core`.
 - `tests/**/*.verified.txt`: a golden file was added in T6 and deleted in T26; none remains.
 
-The amendments to goal.md, the design doc, `.claude/rules/tests.md`, the workflow doc and the Verify pin in
-`quality/Packages.props` were made on `main` and merged in; this goal did not edit them.
+The amendments to goal.md, the design doc, `.claude/rules/tests.md`, the workflow doc, the Verify pin in
+`quality/Packages.props` and the `IsAotCompatible` line in `quality/Economicon.props` (with its guard-scan
+rule) were made on `main` and merged in; this goal did not edit them.
 
 ## Follow-ups (none is a task)
 
 **For you to decide**
 - CI has no time limit: no `timeout-minutes` in `ci.yml`, and `check.ps1 -Full` runs the slow tier with no
   hang timeout (Q4's answer).
+- `src/Economicon.Core/Economicon.Core.csproj:4` still sets `<IsAotCompatible>true</IsAotCompatible>`,
+  redundant now that the shared settings do; the guard scan reads removing it as a change to analysis
+  settings.
+- Type-level API changes the analyzer does not see (`sealed`, base type, interfaces, constraints,
+  attributes): accept, or add a check for them in a later goal.
 - `quality/Packages.props` still pins `Verify.NUnit` 32.0.1; nothing references it.
 - `actions/checkout@v4` and `actions/setup-dotnet@v4` print a Node.js 20 deprecation notice on every job.
 - When lines move from `PublicAPI.Unshipped.txt` to `PublicAPI.Shipped.txt` (A22): a first-release decision.
@@ -186,8 +210,8 @@ The amendments to goal.md, the design doc, `.claude/rules/tests.md`, the workflo
   and similar in `%TEMP%`.
 
 **Workflow notes from the first autopilot run**
-- The goal grew from 9 planned tasks to 25, 14 of them about the hand-written API lister that you then
-  replaced with the analyzer (T23 to T25 dropped, T26 added); the *Keep the goal the size it was approved at*
+- The goal grew from 9 planned tasks to 27 numbered ones, 14 of them about the hand-written API lister that
+  you then replaced with the analyzer (T23 to T25 dropped, T26 and T27 added); the *Keep the goal the size it was approved at*
   and *Build or adopt* rules came from this.
 - The guard hook reads shell text for paths: it refused commands whose prose, here-strings or `jq` filters
   looked like paths, a copy to `/tmp`, and any `Directory.Build.props` under `tmp/`.
@@ -197,5 +221,5 @@ The amendments to goal.md, the design doc, `.claude/rules/tests.md`, the workflo
 
 ## Check
 
-`pwsh -NoProfile -File scripts/check.ps1 -Full` at `993fa82`:
-`[ok] build 1.1s`, `[ok] tests (all) 21.3s`, `[ok] guard scan 1.4s`, `GREEN in 23.7s`.
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at `5345db7`:
+`[ok] build 0.9s`, `[ok] tests (all) 18.0s`, `[ok] guard scan 1.0s`, `GREEN in 19.9s`.

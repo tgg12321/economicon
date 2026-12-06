@@ -560,3 +560,23 @@ This was the third adversary round, so nothing was built.
    the analysis for a fixture, and `econ`'s own line could still be deleted unless the test reads it.
 3. *Leave it*: the `native-aot` job catches a reflection-based call on every push; the local gate does not.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation, not by the owner himself (he can reverse it). Design principle 8 says every assembly is `IsAotCompatible`, so `quality/Economicon.props` on `main` now sets it for every project (commit `bcbd4a6`, merged here), and the gate's guard scan treats a project line that mentions it as a change to analysis settings. Checked on `main`: `check.ps1 -Full` green, `tradegame-game` builds with 0 warnings and its test passes, and `dotnet msbuild -getProperty` shows `IsAotCompatible` and `EnableTrimAnalyzer` true for a test project. `econ`'s own line was removed on this branch as redundant.
+
+## Q7 (finish, 2026-12-05)
+**Question:** Do you ratify the ECON0001 target in `quality/Economicon.props` (Q3's delegated answer), or
+should it be reverted before the merge?
+**Context:** Found by the adversary in round 4 (progress.md, *Adversary round 4*, finding 2). goal.md grants
+`quality/Economicon.props` to "generate the `[SimAssembly]` stamp" and to "wire the public API analyzer".
+The `EconomiconSimTierNeedsCore` target (`quality/Economicon.props:49-59`, 9 of the 19 added lines) is
+neither: it is a new build error, `ECON0001`, in a file every game repo imports. It was built in T13 on
+Q3's answer, which the orchestrating Claude session gave under your delegation, not you. No *Done when* item
+asks for it. The adversary probed it and found it correct: a tier L project that reaches `Economicon.Core`
+by a plain `<Reference>`, a `ProjectReference`, or a `ProjectReference` through an untiered project builds
+and is stamped; a tier with no `Economicon.Core` fails with ECON0001; `tradegame-game` builds with 0
+warnings.
+**Options:**
+1. *Recommended: ratify.* Nothing changes on the branch. The target only adds a check, and without it the
+   same mistake fails with CS0246 and CS0103 pointing at a generated file (Q3). To make the record match,
+   goal.md's grant line would name the target; that edit is yours.
+2. *Revert.* Remove the target and T13's fixture test (a deleted test, so it needs your word). The build
+   still fails for such a project, with the compiler's message. A12 (the code `ECON0001`) goes with it.
+**Answer:**

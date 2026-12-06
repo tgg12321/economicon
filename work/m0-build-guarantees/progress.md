@@ -4263,3 +4263,71 @@ and the same with `-- info` both exit 0 and print the same two lines (`Economico
 mutations reverted, worktree clean.
 
 **Follow-ups:** none. Every task in plan.json passes (T1 to T22, T26, T27); the next step is `finish-goal`.
+
+## 2026-12-05: Adversary round 4 — FIX FIRST, no bug and no unmet *Done when*; a stale summary, one owner question, one redundant line
+
+Before the review: every task in plan.json passes (T1 to T22, T26, T27), and
+`pwsh -NoProfile -File scripts/check.ps1 -Full` was `GREEN in 19.9s` (`build 0.9s`, `tests (all) 18.0s`,
+`guard scan 1.0s`) at `5345db7`, run by me in this worktree. The branch was level with its remote and 0
+commits behind `origin/main`.
+
+Why a fourth round: round 3 reviewed `993fa82`; since then `main` was merged (`bcbd4a6`, `IsAotCompatible`
+in the shared settings, Q6's answer), `econ`'s own line was removed and T27 added a test. The skill's step 2
+runs the adversary on every finish. It is past the third round, so no finding becomes a task.
+
+The `adversary` agent reviewed `5345db7` in its own detached worktree. Verdict: FIX FIRST. Its own full gate
+was `GREEN in 21.9s` (`build 1.6s`, `tests (all) 19.6s`, `guard scan 0.8s`); its fast gate `GREEN in 3.5s`,
+`3.2s`, `3.2s`. It found no bug and no unmet *Done when* item.
+
+**Findings**
+1. **summary.md is stale** (`work/m0-build-guarantees/summary.md`, written at `ae4b0fa`). It still says round
+   3's two findings are unbuilt, lists Q6 as open, and points at CI run `47582980090` and the gate at
+   `993fa82`. *Agreed, checked:* `git log -- work/m0-build-guarantees/summary.md` shows that one commit. Not
+   a task: step 5 of this skill rewrites the file, done in this session.
+2. **ECON0001 is outside the grant's wording** (`quality/Economicon.props:49-59`, the
+   `EconomiconSimTierNeedsCore` target). goal.md:96 grants the file to generate the stamp and to wire the API
+   analyzer; the target is a new build error in a file every game repo imports, allowed by Q3's answer, which
+   the orchestrating session gave, not the owner. The adversary probed the target and found it correct on
+   every shape it reached (plain `<Reference>`, `ProjectReference`, a transitive `ProjectReference` through an
+   untiered project, tier `A`, unknown tier `X` fails with CS0117 only). *Agreed that only the owner can
+   settle it* (workflow doc, *Stop for the owner*: an owner-controlled file the goal does not grant). Parked
+   as **Q7**: ratify or revert. Nothing is changed meanwhile.
+3. **`Economicon.Core.csproj:4` keeps a redundant `<IsAotCompatible>true</IsAotCompatible>`** that `0b064da`
+   removed from `Economicon.Cli.csproj` as redundant once `quality/Economicon.props:14` sets it for every
+   project. *Agreed, checked by reading both files.* No *Done when* item depends on it and the build is the
+   same either way, so it is a follow-up, not a task. The adversary notes the guard scan reads a removed
+   `IsAotCompatible` line as a change to analysis settings.
+
+**Round 3's findings, re-tried by the adversary:** `case [] or ["info"]:` changed to `case ["info"]:` now
+fails `NoArguments_ExitsZero_AndWritesWhatInfoWrites` (`RED in 4.0s`); a reflection-based
+`JsonSerializer.Serialize(new { probe = 1 })` in `Program.Run` fails the build with IL2026 and IL3050
+(`RED in 0.9s`); the same call with `<IsAotCompatible>false</IsAotCompatible>` in `Economicon.Cli.csproj`,
+or with the shared line removed from `quality/Economicon.props`, is stopped by the guard scan (`changes
+analysis settings`). Both closed.
+
+**Other probes that held (its runs):** round 1's stdout/stderr swap still fails three `EconProcessTests`; a
+new public type in `Economicon.Core` fails the build with RS0016 for the type, its constructor and its
+method; `tradegame-game` built (`0 Warning(s) 0 Error(s)`) and tested (`Passed: 1`) against its worktree,
+`git status --porcelain` there empty before and after; the eight test files that start a process all carry
+`[Category("Slow")]`; `git grep -i verify -- src tests` is empty; against the merge-base only
+`quality/Economicon.props` (+19, 0 removed) and `.github/workflows/ci.yml` (+25, 0 removed) and the new
+`PublicAPI.*.txt` files changed among owner files.
+
+**Checked by me after the report:** `git worktree list` shows the main checkout and this one;
+`git -C ../tradegame-game status --porcelain` prints nothing; CI on `5345db7` is green on all four jobs in
+both runs: https://github.com/tgg12321/economicon/actions/runs/47585695312 (push) and
+https://github.com/tgg12321/economicon/actions/runs/47585699306 (pull request).
+
+**Its risks, carried to summary.md:**
+- The declared-API analyzer sees less than the lister T26 deleted: a type is one bare line in
+  `PublicAPI.*.txt`, so `sealed` removed, a changed base type, interface list or generic constraint, and most
+  attribute changes are not RS0016 or RS0017. The owner's amendment chose the analyzer; the cost was not
+  written down. Not probed by me. Follow-up.
+- The AOT and trim analyzers are now build errors for every project built with the engine's settings, games
+  and C# mods included (Q6, answered by the orchestrating session, committed to `main` as `bcbd4a6`). A mod
+  that wants reflection-based serialization will not compile. The owner can reverse it.
+- It could not publish with NativeAOT on this PC (no C++ toolchain), so "warnings are errors in the publish"
+  rests on T3's record and the green `native-aot` job; the one-byte `cmp` failure is as recorded in T8.
+
+**Outcome:** past the third round, so no task is added. Finding 1 is fixed by rewriting summary.md, finding 2
+is Q7, finding 3 is a follow-up. No disagreement. summary.md has the status "needs owner" for Q7.
