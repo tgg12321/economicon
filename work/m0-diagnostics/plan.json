@@ -94,7 +94,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3 (per log call), outcome 5's logging path and an early check of outcome 8. Build what T3 chose. Owner files granted: `quality/Packages.props` (the one version line, if T3 did not add it) and `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). Lines carry the tick, never wall-clock time. The `entity` field and a console sink are out of scope. Trap found while planning: `../tradegame-game/Directory.Packages.props` imports `quality/Packages.props` from the main `economicon` checkout whatever `EngineRoot` says, and main does not have the logging package until this goal merges; `Economicon.Core` itself is evaluated under this worktree's files, so the build should still resolve it, but prove it here. For the tradegame-game run, try its gate with the environment variable `EngineRoot` set to this worktree's path with a trailing slash (MSBuild reads environment variables as properties; unverified), otherwise `dotnet build TradeGame.Game.slnx -p:EngineRoot=<this worktree>/` and `dotnet test` with the same property. If it cannot be green without a change in that repo, park a question: commits there are out of scope."
     },

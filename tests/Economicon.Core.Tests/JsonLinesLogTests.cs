@@ -85,11 +85,11 @@ public class JsonLinesLogTests
         var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
-        logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana");
+        logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana é ☃");
         log.Flush();
 
         Assert.That(TextOf(output), Is.EqualTo(
-            """{"world":7,"tick":42,"system":"market","level":"info","category":"testmod.trade","message":"Built 12 widgets for Ana"}""" + "\n"));
+            """{"world":7,"tick":42,"system":"market","level":"info","category":"testmod.trade","message":"Built 12 widgets for Ana é ☃"}""" + "\n"));
     }
 
     [Test]
@@ -108,6 +108,7 @@ public class JsonLinesLogTests
         generatedLog.Flush();
         typedLog.Flush();
 
+        Assert.That(TextOf(typed), Does.Contain("Built -9223372036854775808 widgets for Ana \\\"the smith\\\""));
         Assert.That(typed.ToArray(), Is.EqualTo(generated.ToArray()));
     }
 

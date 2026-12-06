@@ -1384,3 +1384,16 @@ for the tests; the one new slow test builds a fixture, about 1 s).
   qualified name.
 - The category is escaped again for every line; pre-encoding it per logger is the first thing to try if T8
   shows the log lines matter.
+**Review.** The `reviewer` agent passed T6 (`16b388b..58bc133`) with no required finding; it ran both gates
+(`GREEN in 26.0s`, `GREEN in 4.7s`) and the `tradegame-game` gate itself (`GREEN in 3.2s`, clean status),
+fuzzed the 64 KB flush from outside the repo (800 alignments of awkward text, 81 of `long.MinValue` and
+`long.MaxValue`, 20,000 mixed lines: no mismatch), ran 29 odd templates through `Write`, and confirmed that an
+8-character string per call reads as 400,000 bytes in the allocation measurement. Its two test nits are
+applied: `Write_SameMessageAsAGeneratedMethod_WritesTheSameBytes` now also asserts the message itself, so it
+cannot pass on two empty streams, and the exact-bytes test's string holds `é ☃`, which pins that non-ASCII
+text is written as itself and not as backslash-u escapes. Its other notes:
+- a `char` converts to `long`, so `logger.Write(level, "{C}", 'x')` logs `120`: a follow-up with the other
+  `LogValue` conversions above;
+- the typed call's decision record was written after the code, which inverts *Decide with evidence*. Agreed:
+  Q1 had fixed the mechanism, but the shape should have been compared first.
+After the nits: `check.ps1 -Full`: `build 1.2s`, `tests (all) 23.8s`, `guard scan 0.9s`, `GREEN in 26.0s`.
