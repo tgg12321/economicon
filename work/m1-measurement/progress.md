@@ -3313,9 +3313,9 @@ missing clock read anywhere breaks the tests' exact text.
 
 The existing tests that hold the mod's references passed unchanged: `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly`,
 `TestMod_DeclaresAReferenceToEconomiconCoreAlone` and `EconomiconCore_ShowsTestModNoInternals`. Nothing was
-removed, renamed, skipped or loosened; the only existing file touched is `BenchJsonReportTests`, whose private
-`Bench` helper moved to `TestBench.Run` unchanged (the review's nit 1), with no test name, argument or
-assertion altered.
+removed, renamed, skipped or loosened; the only existing files touched are `BenchJsonReportTests`, whose private
+`Bench` helper moved to `TestBench.Run` unchanged (the review's nit 1), and `TestBench`, which gained it.
+No test name, argument or assertion was altered.
 
 **Mutation check** (`tmp/t18/mutate.py`, not committed — A3): 14 mutants of `WorkshopBenchmark.cs`, **13
 caught**. The scenario's name, and a name in another pack; a median, a 99th percentile and a maximum budget
@@ -3395,6 +3395,11 @@ tests; `MeasuredTicks` 1,000 → 999 fails 2), and checked that `src/` names the
 
 Taken: nit 1, the fixture's private `Bench` helper, a near-duplicate of `BenchJsonReportTests`' — the one
 helper now lives in `TestBench.Run` and both fixtures use it; and nit 5, a comment two lines from the call it
-explained. Its other three findings are the follow-ups and the tier-L `double` note above: the optimizer-mark
+explained. `BenchCommandTests` keeps building its clock and writers inline on purpose: two of its tests hand
+in a different host, so moving it onto the shared helper would need a host parameter nothing else wants.
+The re-review of the refactor was **PASS** with one nit, the wording above, now fixed: it checked that
+`TestBench.Run` runs the same five statements as the helper it replaces, that every `[Test]`, `[TestCase]`
+and `Assert.That` line of `BenchJsonReportTests` is unchanged (47 assertions, same hash), and that the
+mod's tests still fail 4 of 5 with the mod's tick emptied out. Its other three findings are the follow-ups and the tier-L `double` note above: the optimizer-mark
 anchor (no *Done when* item asks for it), the unpinned `Dispose`, and `TimeSpan.From*` taking a `double` in a
 tier-L assembly.
