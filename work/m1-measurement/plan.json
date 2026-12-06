@@ -1,0 +1,317 @@
+{
+  "goal": "m1-measurement",
+  "outcomes": [
+    "**The helper.** A new project `Economicon.Testing` gives a test one call that runs a piece of code a stated number of times after a stated warm-up and returns the bytes allocated on the calling thread. Its own tests show: code that allocates nothing returns exactly 0; code that allocates one small object in one of 10,000 runs returns more than 0; an empty piece of code returns exactly 0 (the helper adds nothing of its own).",
+    "**The helper is never quietly wrong.** In a test host where background garbage collection is on, it fails with a message that names the setting to change; a test proves it. The five M0 tests that read the byte counter themselves now use the helper, with the same names and the same exact-zero assertion: `git grep -n GetAllocatedBytes -- tests` prints nothing. The fast test tier, run 60 times in a row on the owner's PC, shows no allocation-test failure (the count is in progress.md).",
+    "**The verb.** `econ bench <suite>` runs every scenario in the suite and prints, per scenario: median, 99th percentile and maximum tick time, the hitch count, and the bytes allocated on the tick's thread. With `--json` it prints one JSON object with the same numbers, the machine it ran on and the baseline it compared with. Exit codes follow design §9: 0 all scenarios pass, 1 a scenario fails, 2 a usage error (an unknown suite or argument), 3 an engine error (for example a baseline file that cannot be read). A test runs the verb for each exit code and parses the JSON.",
+    "**Baselines.** A baseline is stored in a committed file, per machine and per scenario: median, 99th percentile and maximum. Tests show: with no baseline for this machine and scenario, the verb reports the numbers, says the baseline is missing and exits 1; asked to record, it writes a baseline only where none exists; asked to record over an existing one, it changes no file and exits 2 naming the entry.",
+    "**Regressions.** A scenario fails when its median is more than 10 % over its baseline, its 99th percentile more than 25 % over (both provisional, see *Performance*), its median, 99th percentile or maximum is over the scenario's own budget, or it allocates any byte. A test runs the verb against a baseline whose stored median is half the measured one and gets exit code 1 with the scenario and the word `median` in the output; against the real baseline it gets 0.",
+    "**`diag-load` through the verb.** On the owner's PC, in a Release build, `econ bench` on the suite that holds `diag-load` exits 0 against the budget in *Performance*, its baseline for that PC is committed, and 20 runs in a row on unchanged code all exit 0. Run back to back with the old benchmark program, the two medians differ by at most 10 % (provisional). All numbers are in progress.md.",
+    "**A mod can use both.** `testmods/TestMod` references only the engine's public API (no `InternalsVisibleTo`). It adds its own scenario, `testmod:workshop`; a test hands it to the verb the way a mod is handed to `econ diag` today, and the scenario is in the report with its own numbers, judged against its own baseline. A test of TestMod's code uses the helper through `Economicon.Testing`'s public API alone.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, and the NativeAOT job, which still publishes `econ` with the new verb in it."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: how far `diag-load`'s numbers move from run to run, quiet and disturbed, and how a baseline is taken from them",
+      "acceptance": [
+        "progress.md records, for the existing benchmark program (`benchmarks/Economicon.Benchmarks`, Release, a new process per run) on the owner's PC: at least 50 runs with nothing else started beside them and at least 20 runs while a build or `check.ps1 -Full` runs beside them, with each run's median, 99th percentile and maximum, and for each of the three numbers in each set the lowest, the highest and the spread in percent. It says, with numbers, whether anything a run can read about itself (for example the tick thread's processor time against the elapsed time) tells a disturbed run from a quiet one.",
+        "progress.md holds the decision record for how a baseline is taken from noisy runs: at least two ways (for example one run, the median of several runs' numbers, the lowest of several), each replayed over the recorded quiet runs to count how many of them the rule 'median more than 10 % over baseline, or 99th percentile more than 25 % over' would fail; the number of runs chosen, how they are combined, and why.",
+        "The provisional 10 % and 25 % are settled from that evidence: either the record shows that, with the chosen way of taking a baseline, no quiet run fails (at least 20 in a row), or it gives the tightest values that do, and those are logged in questions.md as an assumption for the owner (goal.md, *Performance*). The record also says what the verb should report about a run that was disturbed, if that can be known. The `diag-load` budget and the zero-byte rule are not touched."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 5 and 6; goal.md's first two risks ('Timing noise decides whether the regression check is worth anything', 'What else runs on the PC'). No new code is needed to measure: the old program prints the three numbers and exits 1 over budget; a throwaway script under git-ignored `tmp/t1/` runs it and collects the lines (A3). M0's numbers to compare with are in `work/m0-diagnostics/summary.md` (*Numbers*): 99th percentile 175 to 212 µs over twenty runs of one build, maximum 487 to 992 µs. Other agents and builds share this PC, so say what else was running during the 'quiet' set. The third provisional number (10 % between the old program and the new harness) is first measured in T7 and proven in T19. A spread measured in one sitting says nothing about a reboot or another day; say so if it is not measured. No owner file is touched."
+    },
+    {
+      "id": "T2",
+      "title": "Spike: how the helper counts bytes exactly, and how it stays exact beside fixtures that run in parallel",
+      "acceptance": [
+        "progress.md holds the decision record for how bytes are counted and how the measured code is handed over: at least two ways to count (for example the calling thread's counter read before and after, the whole process's count, an allocation event), and at least two shapes for the call (for example a delegate, a state value with a static function, a struct callback), each measured in a throwaway prototype in a Debug and a Release build: an empty piece of code reads exactly 0, code that allocates nothing reads exactly 0, and one small object allocated in one of 10,000 runs reads more than 0.",
+        "progress.md holds the decision record for how the helper stays exact beside fixtures that run in parallel, covering both ways M0 found the counter reads wrong (`work/m0-diagnostics/progress.md`, *T16*: a background collection voiding the thread's allocation buffer, and the runtime's shared dispatch table charged to whichever thread is calling). For each: at least two ways to detect or prevent it from inside the helper or its project, the sources opened in this session, and an experiment that reproduces the fault against the prototype and shows the chosen answer removing or reporting it. It says whether `Economicon.Testing` depends on NUnit and why. A tolerance, a retry or a forced collection is not among the choices (the first two weaken an exact check, the third is banned).",
+        "The record lists the five M0 call sites (`ProfilerTests.OpenZone_AfterWarmUp_AllocatesNothingPerZone`, `MetricSamplerTests.AddRecordAndSample_AfterWarmUp_AllocateNothing`, `JsonLinesLogTests.Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall`, `JsonLinesLogTests.Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall`, `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing`) and shows, for each, the chosen call written out so that the test's name and every one of its assertions stay as they are."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 2; goal.md's risk 'The helper beside parallel fixtures' and the decision record *Scope* asks for ('how bytes are counted exactly'). Start from M0's T16 entry and A9 (`work/m0-diagnostics/questions.md`): today the answer is `[NonParallelizable]` on the fixture plus `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the test project, with `TestHostTests` in each project; T16 also lists what was tried and failed (a new thread is wrong on macOS). M0's reproductions were under `tmp/t16/` (`Grow`, `Void`), git-ignored and probably gone: rebuild what is needed under `tmp/t2/`. Traps: two of the five call sites hand the measured code a running tick number (`DiagLoadTests`, `MetricSamplerTests`), and all five assert on what the measured runs did (zone counts, stream position, last sample), so the warm-up and measured counts the helper is given must reproduce the same totals. goal.md *Out*: moving the background-collection setting into `quality/Economicon.Tests.props` (each project keeps setting it itself), and counting on worker threads. NUnit is already an approved package (`quality/Packages.props`); no package is added. Prototype under `tmp/t2/`, not committed (A3). No owner file is touched."
+    },
+    {
+      "id": "T3",
+      "title": "Economicon.Testing: one call that runs code a stated number of times after a stated warm-up and returns the bytes allocated on the calling thread",
+      "acceptance": [
+        "A new project `src/Economicon.Testing` (in `Economicon.slnx`, with `tests/Economicon.Testing.Tests`) has the call T2's record chose. Fast-tier tests show it runs the code the stated warm-up count and then the stated measured count (a test counts the runs), and returns the bytes allocated on the calling thread over the measured runs only (an allocation in a warm-up run is not counted).",
+        "Its own fast-tier tests show: code that allocates nothing returns exactly 0; code that allocates one small object in one of 10,000 runs returns more than 0; an empty piece of code returns exactly 0.",
+        "The project builds under the repo's shared settings with no setting switched off: AOT and trim analysis on, and every public type and member declared in `src/Economicon.Testing/PublicAPI.Unshipped.txt` (the build fails with RS0016 when one is left out; the red output is in progress.md). `pwsh scripts/check.ps1 -Full` is green here, and in `../tradegame-game` the gate (or its build and test commands) against this worktree is green with `git -C ../tradegame-game status --porcelain` printing nothing; commands and result lines are in progress.md."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1, and an early check of outcome 8 (goal.md's risk: 'Economicon.Testing is the first engine assembly that is not Core or the CLI'). Build what T2 chose; if the build shows the choice is wrong, say so in progress.md with the evidence and amend the record there. Owner files granted: `src/Economicon.Testing/PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` (new files; the analyzer is `Microsoft.CodeAnalysis.PublicApiAnalyzers`, referenced as `src/Economicon.Core/Economicon.Core.csproj` does). The project must sit under `src/` for the grant `src/**/PublicAPI.*.txt` to cover it. The guard scan reads new `.csproj` lines: no `NoWarn`, `IsAotCompatible`, `<Import` or the like in the new project files. The helper's own test project needs the host conditions T2 chose (today: the fixture apart, background collection off in the project file). How `tradegame-game` is built against a worktree is in `work/m0-diagnostics/progress.md` (*T6*, *T15*): the environment variable `EngineRoot`, or `-p:EngineRoot=<this worktree>/`. `econ info --json` does not list the new assembly (goal.md's default: `econ` does not load it), so `InfoCommandTests` and `EconProcessTests` stay as they are."
+    },
+    {
+      "id": "T4",
+      "title": "The helper fails, naming the setting to change, in a test host that collects in the background",
+      "acceptance": [
+        "progress.md records how a test gets a host where background garbage collection is on while the helper's other tests need one where it is off (at least two options, for example a second small test project that leaves the setting at its default, against a child process started with the setting on), and the choice.",
+        "A test runs the helper in a host where background garbage collection is on: it fails without measuring, and the message names the setting to change (`ConcurrentGarbageCollection` in the test project file). In a host where it is off the same call measures and returns. Red first: before the check exists the test's output is in progress.md.",
+        "What T2's record chose against the runtime's shared table is built: where it is a check, a test shows the helper failing with a message that names the remedy when the condition is broken; where it is a rule the helper cannot check, the helper's documentation comment states the rule and progress.md says why no check is possible. Every new public member is declared in `src/Economicon.Testing/PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2 ('never quietly wrong'). M0 found that a host started with background collection reports `GCSettings.LatencyMode` as `Interactive` and without it `Batch` (`work/m0-diagnostics/progress.md`, *T16*, option (b)); T2 says which fact the helper reads. The three existing `TestHostTests` fixtures stay (removing a test is the owner's). A new test project goes into `Economicon.slnx` as an added line. The fast tier's 1 s limit holds for a test that starts a process too; if it cannot, it is `[Category(\"Slow\")]` and the task says so. Owner file granted: `src/Economicon.Testing/PublicAPI.Unshipped.txt` (added lines)."
+    },
+    {
+      "id": "T5",
+      "title": "The five M0 allocation tests use the helper, with their names and assertions unchanged",
+      "acceptance": [
+        "`ProfilerTests.OpenZone_AfterWarmUp_AllocatesNothingPerZone`, `MetricSamplerTests.AddRecordAndSample_AfterWarmUp_AllocateNothing`, `JsonLinesLogTests.Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall`, `JsonLinesLogTests.Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall` and `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` get their byte count from the helper. Each keeps its name, its `Assert.That(allocated, Is.Zero)` and every other assertion it has today, and the guard scan reports no test removed or renamed.",
+        "`git grep -n GetAllocatedBytes -- tests` prints nothing (the comments in the three `TestHostTests.cs` files that name the counter are reworded; no test in them changes).",
+        "Each of the five can still fail: an allocation put by hand into `Profiler.Close`, `MetricSampler.Sample` and `JsonLinesLog.EndLine` turns them red with the exact byte counts, recorded in progress.md; the change is reverted with `git checkout` and never committed. `pwsh scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2; goal.md's risk 'Moving the five M0 tests' (the guard scan reads a renamed or removed test as a weakened check). The two test projects that hold them (`Economicon.Core.Tests`, `Economicon.Cli.Tests`) gain a reference to `Economicon.Testing`; they keep their own `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` and their `TestHostTests` (goal.md *Out*). The fixtures' `[NonParallelizable]` stays unless T2's record replaced it with something it measured to be at least as strong. `DiagLoadBenchmarkTests.Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` is a sixth allocation test but reads no counter itself (the old benchmark program in `benchmarks/` does, and stays as it is): leave it. M0's reviewer saw 640,000; 32,000; 320,000 twice; 3,523,200 bytes for its own mutation (`work/m0-diagnostics/progress.md`, *T16*, *Review*): the counts here should be explainable the same way. No owner file is touched."
+    },
+    {
+      "id": "T6",
+      "title": "A test of TestMod's code uses the helper through Economicon.Testing's public API alone",
+      "acceptance": [
+        "A fast-tier test runs `TestMod.Workshop.RunTick` through the helper after warm-up and asserts exactly 0 bytes. Shown to be able to fail: an allocation added by hand to `Workshop.RunTick` turns it red; the output is in progress.md and the change is reverted, never committed.",
+        "A test shows `Economicon.Testing` names no assembly in `InternalsVisibleTo`, so the test and TestMod reach it through its public API alone. `testmods/TestMod` gains no reference: `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` and `TestMod_DeclaresAReferenceToEconomiconCoreAlone` pass unchanged.",
+        "progress.md records which test project holds the test and why (at least two options, for example `Economicon.Cli.Tests`, which already references TestMod, against a test project of TestMod's own)."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7, second half ('A test of TestMod's code uses the helper'); goal.md *Moddability*: 'a mod's or a game's own tests use it through Economicon.Testing's public API'. The fixture and its host need the conditions the helper asks for (T2, T4). If `Workshop.RunTick` turns out to allocate, the fix is in the mod's code, not in the test. No owner file is expected to change."
+    },
+    {
+      "id": "T7",
+      "title": "Spike: how a scenario is timed, and whether several scenarios in one process measure the same as each alone",
+      "acceptance": [
+        "progress.md holds the decision record for how scenarios are kept apart: at least two ways (for example a process per scenario started by the verb, every scenario in one process in a fixed order, one process with each scenario warmed up apart), measured in a throwaway Release prototype on the owner's PC with at least 10 runs each: `diag-load`'s median, 99th percentile and maximum alone in a new process, after another scenario has run in the same process, and run twice in one process. The record weighs that a mod's scenario is handed to `econ` in-process until M6, that the verb's own tests run it in-process inside a test host, and that the NativeAOT `econ` must run the verb too.",
+        "progress.md holds the decision record for how a tick is timed and the numbers taken: at least two ways to read the time (for example timestamps from the `TimeProvider` the host hands in, against `Stopwatch` read by the verb itself), where the measured ticks' times are kept so that the measured region allocates nothing, and how the 99th percentile is taken. The prototype's `diag-load` median is compared with the old benchmark program's, run back to back in at least 10 pairs: within 10 %, or the cause of the difference is found and recorded.",
+        "The record says what the verb does in a build that is not optimised and how it can tell (goal.md's default: it says so, measures nothing and exits 2), given that the verb's tests for exit codes 0 and 1 run in the fast gate's Debug build as well as in the full gate's Release build, and that production code may not detect that it runs under test."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 and 6; goal.md's risk 'Scenarios disturbing each other' and the decision record *Scope* asks for ('how a scenario is timed and kept apart from the others'). M0 needed a new process per run and `TieredCompilationQuickJitForLoops=false` for stable numbers (`work/m0-diagnostics/summary.md`, A6 and A7; `progress.md`, *T8*); `src/Economicon.Cli/Economicon.Cli.csproj` already carries the JIT and collector settings, and a test holds the old benchmark's to them. `Economicon.Core` reads no clock and takes no exception to `quality/BannedSymbols.Sim.txt` (goal.md): timing lives in `econ`, or goes through the `TimeProvider` the host hands in, as `Program.Run` already takes one. A fake clock is what lets the verb's tests be exact on any machine (A4), so the choice must leave room for one. There is only one real scenario today; the 'other scenario' in the prototype is a synthetic load. Use T1's spread to tell a real difference from noise. Prototype under `tmp/t7/`, not committed (A3). No owner file is touched."
+    },
+    {
+      "id": "T8",
+      "title": "Spike: which hardware and system facts identify a machine, and how they are read on Windows, Linux and macOS",
+      "acceptance": [
+        "progress.md holds the decision record for what identifies a machine: at least two sets of facts (for example the CPU model alone; the CPU model with the architecture and the operating system family; those with the logical core count), each judged against: two different PCs must not share a baseline, a system update must not orphan one, and the same PC under Windows and under Linux is decided one way or the other with the reason. Never a host name or a user name (the repo is public). The record says how the identity is written in the baseline file and in the report so a person can read which machine it is.",
+        "The record says how each chosen fact is read on Windows, Linux and macOS ARM64 with no package, in code that passes AOT and trim analysis, with the sources opened in this session. A throwaway prototype reads them on the owner's PC under Windows and in a Linux container on the same PC, as a regular build and as a NativeAOT publish in the container; the commands and the outputs are in progress.md.",
+        "The record says what the verb does when a fact cannot be read (for example exit code 3 with a message naming it), and how the implementing task's tests cover macOS, which is reached only through CI."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 and 4; goal.md's risk 'Identifying a machine' and the decision record *Scope* asks for. NativeAOT cannot be published on this Windows PC (no C++ workload); M0 did it in Docker with image `mcr.microsoft.com/dotnet/sdk:10.0-aot` and `dotnet publish <project> -c Release -r linux-x64 -p:PublishAot=true -o <folder>` (`work/m0-build-guarantees/progress.md`, *T3*). A container on this PC sees the host's CPU, so it stands in for 'the same PC under Linux'; a GitHub runner is the 'different machine' the committed baseline must not match. `Environment.ProcessorCount` is banned only in simulation assemblies; `econ` has no tier. Prototype under `tmp/t8/`, not committed (A3). No owner file is touched."
+    },
+    {
+      "id": "T9",
+      "title": "A benchmark scenario with a namespaced name and its own budget, run and measured with the host's clock",
+      "acceptance": [
+        "progress.md holds the decision record for which assembly holds the public scenario API and what a scenario is (at least two options, for example `Economicon.Core` against a new assembly against `Economicon.Cli`): its `pack:name`, its warm-up and measured tick counts, its budget (median, 99th percentile, maximum), and what it is handed when it starts. The record weighs that `Economicon.Core` reads no clock, and that `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` and `TestMod_DeclaresAReferenceToEconomiconCoreAlone` hold TestMod to `Economicon.Core`; an option that changes what those two tests expect is the owner's and is parked, not taken.",
+        "Fast-tier tests with a fake clock run a scenario through the measuring code T7's record chose: the result holds the exact median, 99th percentile and maximum of the measured ticks (warm-up ticks run and are not counted) and the hitch count (measured ticks longer than the scenario's maximum budget, A1). A name that is not of the form `pack:name` is refused when the scenario is made, with a message naming it.",
+        "Fast-tier tests show the bytes allocated on the tick's thread over the measured ticks: exactly 0 for a scenario that does nothing and for one that allocates nothing, more than 0 for one that allocates one small object in one measured tick. Every new public type and member is declared in the `PublicAPI.Unshipped.txt` of the assembly that holds it."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 and 7; goal.md *Moddability*: 'Budgets are handed in by whoever adds the scenario, not fixed inside the verb', 'No hooks, callbacks or options are added for modders'. Build what T7 chose for timing. Owner file granted: the `PublicAPI.Unshipped.txt` of an existing public assembly, if the API lives there (goal.md: 'any new public member the scenario API needs in an existing assembly'; added lines only). `Economicon.Cli` has no declared API files. Today a mod's code reaches `econ diag` as a `DiagWorkload` delegate defined in `Economicon.Cli`, which TestMod never references: the test builds the delegate (`TestModTests.RunDiagWithTestMod`). goal.md asks more of a scenario: TestMod itself 'adds its own scenario' with its own name and budget. The byte count here is exact only under the helper's host conditions (the fixture apart, no background collection; `Economicon.Cli.Tests` already has both). `econ` does not load `Economicon.Testing`, so the verb counts its own bytes around the measured ticks, as the old benchmark does. No static mutable state; nothing reflection-based."
+    },
+    {
+      "id": "T10",
+      "title": "The machine's identity, read from hardware and system facts on every OS the suite runs on",
+      "acceptance": [
+        "A fast-tier test reads the machine's identity with the code T8's record chose: every fact is present and not empty on Windows, Linux and macOS (the three CI jobs run it), two reads in one process are equal, and it holds neither `Environment.MachineName` nor `Environment.UserName`.",
+        "A fast-tier test shows what T8's record chose for a fact that cannot be read (through the boundary the facts are read at), with a message that names the fact. The identity as `econ` reads it on the owner's PC under Windows and in a Linux container is recorded in progress.md."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 ('the machine it ran on') and 4 ('per machine'). Build what T8 chose. The code passes AOT and trim analysis (build errors under the shared settings); the NativeAOT job in CI publishes it. The verb's tests hand in a machine of their own (A4), so only this task's tests read the real one. Nothing is printed by a verb yet; that is T13 and T16. No owner file is expected to change."
+    },
+    {
+      "id": "T11",
+      "title": "The baseline file: one entry per machine and scenario, read back, and written only where none exists",
+      "acceptance": [
+        "progress.md holds the decision record for where the baseline file lives and its format: at least two options for each (for example one file for the repo against one per suite or per machine; JSON written by generated code against JSON written by hand against a line-based text), judged for how it reads in a diff, how `econ` finds it when started from the repo root and in a game's or a mod's own repo, and no reflection-based serialization.",
+        "Fast-tier tests in a temporary folder show: an entry written for a machine and a scenario (median, 99th percentile, maximum) is read back equal, and the test parses the file itself; asking for a machine and scenario with no entry says there is none; writing a new entry leaves every other entry's values as they were; the same entries written twice give the same bytes, with `\\n` line ends.",
+        "Fast-tier tests show: writing an entry that already exists is refused with a message naming the machine and the scenario, and the file's bytes are unchanged; a file that cannot be read as the format gives an error naming the file, never an empty set of baselines."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 4. goal.md: formats are held by tests that parse them, no golden file is granted; a baseline is never re-recorded by an agent (the owner re-records by removing the stored entry and recording again), which is why no call overwrites. The committed file is not an owner-controlled path in this goal (goal.md *Out*). This task builds the store, not the verb's arguments (T13, T17) and not the recording procedure (T17). Tests remove the temporary folders they made by the recursive-delete rule: resolve the folder to an absolute path, list it, confirm it is the one the test created, then delete that path (the pattern of `tests/Economicon.Cli.Tests/RunsFolder.cs`). No owner file is expected to change."
+    },
+    {
+      "id": "T12",
+      "title": "Judge a scenario's result: its own budget, zero bytes, and the regression budget against its baseline",
+      "acceptance": [
+        "Fast-tier tests show a result passes when its median, 99th percentile and maximum are within the scenario's own budget, it allocated 0 bytes and it is within the regression budget of its baseline; and that it fails, naming the scenario and what failed (`median`, `99th percentile`, `maximum`, the bytes), when any one of the three times is over the scenario's budget or any byte was allocated.",
+        "Fast-tier tests show the regression budget T1 settled (goal.md's provisional values: median more than 10 % over the baseline, 99th percentile more than 25 % over): a median just over fails naming the scenario and `median`, a median exactly at the limit passes, and the same two cases for the 99th percentile. A maximum far over the baseline's but within the scenario's budget passes: the maximum is held to the budget, not to the baseline.",
+        "A fast-tier test shows a result with no baseline entry fails as 'baseline missing' and keeps its numbers. The regression budget is one engine rule: no public member of the scenario API sets it."
+      ],
+      "depends": [
+        "T1",
+        "T9",
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 5, and the 'baseline is missing' half of outcome 4. goal.md *Moddability*: 'Not reachable by a mod: the regression budget. It is one engine rule, and loosening it is the owner's.' The values come from T1's record; if T1 logged other values as an assumption, use those and say so. The comparison is integer arithmetic on ticks or nanoseconds, so 'exactly at the limit' is exact. No owner file is expected to change."
+    },
+    {
+      "id": "T13",
+      "title": "The verb `econ bench <suite>`: runs every scenario in the suite, prints its numbers, exits 0 or 1",
+      "acceptance": [
+        "progress.md records, each with its reason: the suite names and how a suite gets its scenarios (those the engine brings and those handed in-process, as a mod is handed to `econ diag` today), how the in-process entry is handed the clock, the machine and the baseline file's place, and the layout of the text report.",
+        "A test runs the verb in-process with a fake clock, a machine of its own and a baseline file in a temporary folder, on a suite of two scenarios: the output has, for each scenario, its median, 99th percentile and maximum tick time, its hitch count and the bytes allocated on the tick's thread, and the exit code is 0 when both pass against their baselines. With no baseline for this machine and scenario, the verb still prints the numbers, says the baseline is missing and exits 1.",
+        "A test runs the verb against a baseline whose stored median is half the measured one: exit code 1, with the scenario's name and the word `median` in the output; against the baseline with the measured median it exits 0. A scenario over its own budget, or one that allocates, also gives exit code 1 and is named."
+      ],
+      "depends": [
+        "T10",
+        "T12"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3, 4 and 5. A4 (questions.md): the verb's tests never judge a real time; they hand in a fake clock, so the 'measured median' is exact and the same on every machine, and 'the real baseline' of outcome 5 is the one the test wrote with the measured numbers. The unknown-verb message lists the commands (`Unknown command '...'. Commands: diag, info`), so its expected text in `InfoCommandTests` and `EconProcessTests` changes with the new verb: say so in the commit message, as M0's T11 did. The existing `Program.Run` overloads and every `diag` test stay as they are. Not this task: `--json` (T16), usage and engine errors and the Debug build (T15), recording (T17), `diag-load` in the engine's suite (T14). Tests remove their temporary folders by the recursive-delete rule (T11's note). No owner file is expected to change."
+    },
+    {
+      "id": "T14",
+      "title": "`diag-load` is the first scenario of the engine's suite, at its M0 size and budget",
+      "acceptance": [
+        "progress.md records the name `diag-load` takes in the `pack:name` scheme and the name of the suite that holds it, with the reason. A fast-tier test reads the scenario the suite holds: 10,000 measured ticks after 100 warm-up ticks, and the budget median 200 µs, 99th percentile 400 µs, maximum 2 ms, handed in with the scenario and not fixed inside the verb.",
+        "The scenario's tick is `DiagLoad.RunTick`, the tick the old benchmark program and the fast allocation test run (1,000 profiler zones, 1,000 metric values across 100 series, 100 log lines). A slow-tier test runs the verb on the engine's suite in-process with a fake clock: the scenario is in the report with 0 bytes allocated on the tick's thread, and a count read after the run shows 10,100 ticks ran.",
+        "`benchmarks/Economicon.Benchmarks` and its tests are unchanged and pass."
+      ],
+      "depends": [
+        "T13"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 and 6; goal.md *Decisions already made*: '`diag-load` keeps its M0 definition and budget'. The budget is the owner's and does not move. The old benchmark sends the log's lines to `Stream.Null` and uses rings of 4,096 (`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs`); T19 compares the two harnesses' medians, so a difference in what a tick does must be deliberate and recorded. 10,100 Debug ticks do not fit the fast tier's second, hence the slow-tier test; with the fake clock nothing is judged on the runner's speed. Metric names of the load are `diag:...` since M0. Removing the old program is out of scope. No owner file is expected to change."
+    },
+    {
+      "id": "T15",
+      "title": "`econ bench`: usage errors exit 2, an unreadable baseline file exits 3, and a build that is not optimised measures nothing",
+      "acceptance": [
+        "Tests show: a suite the verb does not know exits 2 and names it on standard error with the suites there are; an argument the verb does not know exits 2 with the usage line; `bench` with no suite exits 2. Nothing is measured and no file is written in any of the three.",
+        "A test shows a baseline file that cannot be read exits 3 with a message naming the file, and writes nothing.",
+        "What T7's record chose for a build that is not optimised is built and tested (goal.md's default: the verb says the build is not optimised, measures nothing and exits 2), and the tests for exit codes 0 and 1 (T13) still pass in both the fast gate's Debug build and the full gate's Release build."
+      ],
+      "depends": [
+        "T13"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3 (exit codes 2 and 3, design §9). `econ diag`'s own missing error path is out of scope (goal.md *Out*). If T8's record chose exit code 3 for a machine fact that cannot be read, that case is tested here too, through the machine the test hands in. No owner file is expected to change."
+    },
+    {
+      "id": "T16",
+      "title": "`econ bench <suite> --json`: one JSON object with the numbers, the machine and the baseline compared with",
+      "acceptance": [
+        "progress.md holds the decision record for the shape of the JSON report (at least two shapes compared) and for what `--json` prints on exit codes 2 and 3. The object is written with source-generated `System.Text.Json` or by hand, with no reflection-based serialization.",
+        "A test runs the verb with `--json` and parses standard output as exactly one JSON object: per scenario the same median, 99th percentile, maximum, hitch count and bytes as the text report, whether it passed and what failed; the machine it ran on; and for each scenario the baseline it was compared with, or that there is none.",
+        "For each of the exit codes 0, 1, 2 and 3 a test runs the verb with `--json`, checks the code, and parses what standard output holds wherever the record says an object is printed."
+      ],
+      "depends": [
+        "T14",
+        "T15"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3; design principle 7 (every capability reachable with JSON output and meaningful exit codes) and the visibility rule. `EconJsonContext` already lists the shapes `econ` prints. Times are written in one stated unit with nothing culture-dependent. The epic's later children add per-system times and a state hash to this report; leave the shape able to grow, add nothing for them now. The NativeAOT job in CI only publishes `econ`; nothing there runs `bench`. Run `bench <suite> --json` once on a NativeAOT publish in the Docker image (T8's note has the command) and record the output and exit code in progress.md: exit 1 for a missing baseline is the expected result there. No owner file is expected to change."
+    },
+    {
+      "id": "T17",
+      "title": "Recording a baseline through the verb: written only where none exists, never over an existing entry",
+      "acceptance": [
+        "progress.md records how recording is asked for on the command line (at least two options) and how the recorded numbers are taken, following T1's record (how many runs, how combined). It says how the two cases of outcome 4 are told apart: 'asked to record, it writes a baseline only where none exists' and 'asked to record over an existing one, it changes no file and exits 2 naming the entry'.",
+        "A test asks the verb to record on a suite where this machine has no entry: the baseline file gains an entry per scenario with its median, 99th percentile and maximum, the entries of other machines and scenarios are as they were, and a second plain run of the verb compares with what was written. Where some scenarios of the suite already have an entry and others do not, only the missing ones are written.",
+        "A test asks the verb to record over an existing entry: no file changes (the bytes are compared), the exit code is 2 and the message names the machine and the scenario."
+      ],
+      "depends": [
+        "T15"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 4. goal.md: a baseline is never re-recorded by an agent; the owner re-records by removing the stored entry and recording again, so no argument overwrites. Outcome 4's two sentences can be read two ways (recording a suite skips the entries that exist, against any existing entry in what was asked for is a usage error): choose with the reason, and log it in questions.md as an assumption if the reading is not forced. What recording exits with when it wrote is the agents' to decide and say. Tests use the fake clock and a temporary baseline file (A4). No owner file is expected to change."
+    },
+    {
+      "id": "T18",
+      "title": "TestMod adds its own scenario `testmod:workshop`, and the verb reports it against its own baseline",
+      "acceptance": [
+        "`testmods/TestMod` declares the scenario `testmod:workshop` with a budget of its own, through the engine's public API alone: the existing tests that hold TestMod's references and `EconomiconCore_ShowsTestModNoInternals` pass unchanged, and no file under `src/` names the mod.",
+        "A test hands the scenario to the verb in-process, the way `TestModTests` hands the mod to `econ diag`: `testmod:workshop` is in the text report and in the `--json` report with its own numbers, beside the engine's scenarios where the suite holds them.",
+        "Tests show it is judged against its own baseline: with no entry for it the verb says its baseline is missing; with an entry it is compared with that entry and not with another scenario's (an entry whose median is half the measured one fails `testmod:workshop` on `median` while the other scenario passes)."
+      ],
+      "depends": [
+        "T16",
+        "T17"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7, first half; goal.md *Moddability*: a mod's scenario 'is run, reported and compared with its own baseline exactly like `diag-load`', and 'Until the mod loader exists (M6), a mod's scenario is handed to `econ` in-process, as `econ diag` does'. The budget numbers of `testmod:workshop` are test data for a stand-in mod, not a budget anyone approved: say so where they are declared. If handing the scenario in needs a new public member, the engine's own scenario uses the same member and it is declared in the `PublicAPI.Unshipped.txt` of its assembly (granted, added lines). The tests use the fake clock (A4)."
+    },
+    {
+      "id": "T19",
+      "title": "`diag-load` through the verb on the owner's PC: its first baseline committed, 20 clean runs, and the old benchmark beside it",
+      "acceptance": [
+        "On the owner's PC, in a Release build, the baseline of `diag-load` for this PC is recorded through the verb as T17 built it (a first recording, where no entry exists) and committed; then `dotnet run -c Release --project src/Economicon.Cli -- bench <suite> --json` exits 0 with every number within the budget (median 200 µs, 99th percentile 400 µs, maximum 2 ms, 0 bytes). The commands, the report and the committed entry are in progress.md.",
+        "20 runs of the verb in a row on unchanged code all exit 0; each run's median, 99th percentile, maximum and hitch count are in progress.md with the lowest and highest of each. If a run fails, the cause is measured first; a tolerance moves only as goal.md's *Performance* allows (the tightest value that gives 20 clean runs in a row, with a decision record and an assumption in questions.md). The budget does not move, and re-recording the committed baseline is the owner's (a parked question).",
+        "The old benchmark program and the verb are run back to back, alternating, in at least 10 pairs: the two medians differ by at most 10 % (or by the value settled as above), and both sets of numbers are in progress.md."
+      ],
+      "depends": [
+        "T14",
+        "T16",
+        "T17"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 6; A2 (questions.md): the proof is the recorded commands and their output, since no test may judge a time on a shared runner. Record the baseline on a quiet PC, by T1's procedure, and say what else was running. The three tolerances are provisional and the agents' to settle from the measured spread; the `diag-load` budget and the zero-byte rule are the owner's. This is the first time the real clock, the real machine identity and the committed baseline file meet: look at the report and the file, not only at the exit code. M0's numbers for the old program on this PC: median 54.7 to 57.6 µs, 99th percentile 139 to 212 µs, maximum 480 to 992 µs (`work/m0-diagnostics/summary.md`). No owner file is expected to change."
+    },
+    {
+      "id": "T20",
+      "title": "Final proof: both gates, 60 fast-tier runs, tradegame-game, CI, and the owner's own steps",
+      "acceptance": [
+        "`pwsh scripts/check.ps1 -Full` is green here, its summary lines recorded beside the planning baseline (progress.md, *Planned*) so the summary can state the full gate's time before and after. The fast test tier is run 60 times in a row on the owner's PC with no allocation-test failure (the count, and any other failure seen, are in progress.md), and `git grep -n GetAllocatedBytes -- tests` prints nothing.",
+        "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree, and `git -C ../tradegame-game status --porcelain` prints nothing; commands and result lines are in progress.md.",
+        "CI on the goal branch's latest commit is green on the three OS jobs and the NativeAOT job, with the run URL in progress.md. The owner's steps 2 to 4 (goal.md, *How the owner will check it*) are walked through and recorded: the verb's report, the one entry in the baseline file, and exit code 1 naming `diag-load` and `median` with the stored median halved, the edit then undone with `git status` clean. progress.md is checked to hold the four decision records *Scope* asks for (how bytes are counted exactly, how a scenario is timed and kept apart, what identifies a machine, how a baseline is taken from noisy runs)."
+      ],
+      "depends": [
+        "T6",
+        "T18",
+        "T19"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2 (the 60 runs) and 8, and a last look at all of them; A2 (questions.md). The 60 runs are of the fast tier's test command as the gate runs it (`dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter 'TestCategory!=Slow'`, `work/m0-diagnostics/progress.md`, *T16*, *Commands*); a throwaway loop under `tmp/t20/` is enough. If an allocation test fails once, that is a finding to explain with T2's record, not a run to repeat. If anything changes outside `work/` after this task's CI run, the CI proof is taken again. The summary also reminds the owner that `.claude/rules/performance.md` and `tests.md` still say 'until `econ bench` exists' (goal.md *Out*)."
+    }
+  ]
+}
