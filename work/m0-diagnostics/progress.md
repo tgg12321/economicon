@@ -2081,3 +2081,179 @@ goal was planned with 15 tasks; this is the first added.
   the repo uses is under a symlink.
 - T11's other follow-ups stand (an `IOException` has no exit code of its own; a run that dies leaves a
   partial folder; the first zone of a run carries the JIT's work).
+
+## 2026-12-06: T13, a mod stand-in that sees only Economicon.Core's public API takes part in the verb's run
+
+Commits `639b953` (the stand-in, the seam, the tests), `e81c238` (the reviewer's nit) and this entry. Starting
+commit `3a20516`. No owner file, no package, nothing new in `Economicon.Core` and no line in a
+`PublicAPI.*.txt`. The experiments, the mutation script and its output are under git-ignored `tmp/t13/` (not
+committed).
+
+### Decision: how the stand-in assembly is built, and how it takes part in the verb's run (T13, 2026-12-06)
+**How it is built.**
+- *Options.* (a) A class library under `tests/`, as the plan's example has it. (b) A class library in a
+  folder of its own outside `tests/` (`testmods/TestMod/`), in `Economicon.slnx`, referenced by the test
+  project that runs the verb. (c) Source compiled on the fly by a slow-tier test (`FixtureProject`, as the
+  build-guard tests do).
+- *What was tried.* (a): `tmp/t13/UnderTests`, a library with one class that opens a zone, built with what
+  `tests/Directory.Build.props` gives every project there (`quality/Economicon.Tests.props`). Its assembly
+  references `System.Runtime, nunit.framework, Economicon.Core` (the linked `TestAssemblyInfo.cs` puts an
+  NUnit attribute on it), its output folder holds the test platform's 30-odd files, and `dotnet test` treats
+  it as a test file: "No test is available in ...UnderTests.dll". Undoing that in the project (five
+  `Remove` items and `IsTestProject`) would have to follow every later change of the tests' props, and
+  `tests/Directory.Build.props` is the owner's. (b): `testmods/TestMod` builds with the root
+  `Directory.Build.props` alone, so with exactly the settings `src/` projects and game repos get
+  (analyzers, trim and AOT checks as errors); its references are `System.Runtime, Economicon.Core,
+  System.Diagnostics.DiagnosticSource, Microsoft.Extensions.Logging.Abstractions`. (c) was not built: the
+  tests of the run would move to the slow tier (a compile each), and the stand-in would be a string in a
+  test instead of code the analyzers and the owner read.
+- **Chosen:** (b). `EconomiconSimTier` is `L` in its project: a mod that registers systems will be a
+  simulation assembly (design section 7.1, "Mod code obeys the determinism policy"), and it built first time,
+  so the three mechanisms are reachable under the determinism bans. `RepoCopy` copies what git tracks, so the
+  nested gates see the new folder; the solution file gained three lines and lost none.
+
+**How it takes part.**
+- *Options.* (a) The code that runs `econ` in-process hands it in: `Program.Run(args, output, error, time,
+  params ReadOnlySpan<DiagWorkload> mods)`. (b) The verb loads an assembly by path (`econ diag --mod
+  <dll>`). (c) `econ` references the stand-in and always runs it.
+- *What was tried.* (b): `tmp/t13/LoadByPath`, a program under the repo's settings that does
+  `Assembly.LoadFrom(path)`, `GetType(name)` and `Activator.CreateInstance`: three build errors, `IL2026`
+  twice ("Types and members the loaded assembly depends on might be removed") and `IL2072`. Every assembly
+  is built AOT-compatible (`quality/Economicon.props`), the published `econ` loads no code at run time, and
+  design section 7.1 with principle 8 make the mod loader "the one place that loads code at run time": that
+  is M6, and it would also be an option added for modders, which goal.md rules out. (c) puts test code in
+  the product and its lines in every run's `log.jsonl`, which the two-run and JIT-against-NativeAOT
+  comparisons read.
+- **Chosen:** (a). `DiagWorkload` (`src/Economicon.Cli`, a delegate: the run's profiler, metrics and log in,
+  what to do each tick out) is how every workload of a run starts, the built-in one included
+  (`DiagRun.StartDiagLoad`), so the stand-in gets the three exactly as `DiagLoad` does and nothing exists
+  for mods alone. The four-argument `Program.Run` gained the `params` parameter instead of a third
+  overload; `Main` and every existing caller compile unchanged.
+- **Accepted limit** (the reviewer's point 4): a mod takes part only through the in-process entry, so
+  `econ diag` from a shell, the NativeAOT binary and CI's comparison never carry one. The stand-in's series,
+  lines and zones are seen by the tests and by a host program (below), not from the CLI, until M6.
+
+**Sources:** the two experiments above (`tmp/t13/UnderTests`, `tmp/t13/LoadByPath`; commands `dotnet build`
+and `dotnet test --no-build`, output quoted); `docs/design/2026-12-04-engine-design.md` lines 83 to 84 and
+312 to 319; `quality/Economicon.Tests.props`. No web source was opened.
+
+**Two smaller choices in `DiagRun`.**
+- *Mods run before the built-in load in a tick.* `DiagLoad.RunTick` ends by closing the tick's metric
+  samples (it is the whole tick for the allocation test and the benchmark). Options: move the sampling out
+  of `DiagLoad` into the run, which changes what T7's test and T8's benchmark call; or run the built-in
+  load last (chosen, with the reason in a comment). With the order reversed the stand-in's series reads
+  0 to 9 where it recorded 1 to 10 (mutation M3).
+- *The profiler holds twice the built-in load's zones* (20,000 records, 24 bytes each). A `Profiler`'s
+  capacity is fixed when it is made, before any workload has opened a zone, and a workload does not say how
+  many it opens, so the run cannot size the ring from `mods.Length`. Options: leave it at the built-in
+  load's 10,000, where every zone of a mod pushes one of the run's first zones out (seen: the stand-in's
+  first zone was gone, 10,000 events where 10,010 were expected); or give it room (chosen). Twice is a
+  chosen number: a mod that opens more than the built-in load does still loses the run's first zones, which
+  is the ring's documented behaviour (T1's record) and is not reported anywhere yet (follow-up).
+
+### What was built
+- `testmods/TestMod/` (`TestMod.csproj`, `Workshop.cs`, 48 lines): `Workshop(profiler, metrics, log)` makes
+  the counter `testmod:widgets` on a meter `testmod` and a logger of category `testmod.workshop`;
+  `RunTick(tick)` sets the log's tick and system (`workshop`), opens the zone `testmod.build`, adds
+  `tick + 1` widgets and logs "Widgets built" through a `[LoggerMessage]` method on `ILogger` (goal.md: "the
+  standard logging API"). It references `Economicon.Core` and nothing else of the engine.
+- `src/Economicon.Cli/DiagWorkload.cs` (the delegate); `Program.Run(..., params ReadOnlySpan<DiagWorkload>
+  mods)`; `DiagRun.Write(runsFolder, time, mods)` starts the mods and then the built-in load and runs each
+  one's tick in that order; `ZoneCapacity`.
+- `tests/Economicon.Cli.Tests/TestModTests.cs` (6 tests, fast tier) and the test project's reference to
+  `TestMod`.
+
+**Tests** (acceptance 2 and 3).
+- `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly`: the reference table of the `TestMod.dll` the
+  tests run against, read with `PEReader` (`Assembly.GetReferencedAssemblies` is an `IL2026` error here), is
+  exactly Core, the logging and metrics libraries and `System.Runtime`.
+- `TestMod_DeclaresAReferenceToEconomiconCoreAlone` (the reviewer's nit): the test project's `.deps.json`
+  lists `Economicon.Core` as `TestMod`'s only dependency. The reference table holds only what the code
+  uses, so an unused project reference to `econ` passed the first test.
+- `EconomiconCore_ShowsTestModNoInternals`: no `InternalsVisibleTo` on `Economicon.Core` starts with
+  `TestMod` (Core has none at all).
+- `Diag_WithTestModTakingPart_WritesItsSeriesWithTheValuesItRecorded`: `testmod:widgets` is 1 to 10.
+- `Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem`: the ten lines are
+  exactly `{"world":1,"tick":<0 to 9>,"system":"workshop","level":"info","category":"testmod.workshop","message":"Widgets built"}`.
+- `Diag_WithTestModTakingPart_WritesItsZonesBesideEveryZoneOfTheBuiltInWorkload`: ten `testmod.build`
+  events, 10,010 events in all, the first one the stand-in's with `ts` 0 and `dur` 1 from the fake clock.
+- The existing `DiagCommandTests` and `EconProcessTests` are unchanged and pass: a run without mods writes
+  what it wrote.
+
+**Red seen.** First `CS1501: No overload for method 'Run' takes 5 arguments`. With the seam in and the
+profiler still at 10,000 records, four tests passed and the zone test failed: `Expected: 10 But was: 9`,
+`Expected: property Length equal to 10010 But was: 10000`, `Expected: "testmod.build" But was: "system0"`.
+The two tests about references passed when written, so each was turned red by a mutation of the committed
+code (`tmp/t13/mutate.sh`, each reverted with `git checkout`, none committed):
+
+| mutation | test that failed | message |
+|---|---|---|
+| M1: `[assembly: InternalsVisibleTo("TestMod")]` in Core | `EconomiconCore_ShowsTestModNoInternals` | `Expected: no item String starting with "TestMod" But was: < "TestMod" >` |
+| M2: `TestMod` references `econ` and names `Economicon.Cli.Program` | `TestMod_ReferencesEconomiconCore...` | `Extra (1): < "econ" >` |
+| M2b: `TestMod` references `econ` and does not use it | `TestMod_DeclaresAReference...` | `Expected: "Economicon.Core" But was: "Economicon.Core, econ"` |
+| M3: the built-in load first (`[StartDiagLoad, .. mods]`) | the series test and the zone test | values `Expected: 1 But was: 0`; `Expected: "testmod.build" But was: "system0"` |
+| M4: the profiler holds the built-in load's zones only | the zone test | `Expected: property Length equal to 10010 But was: 10000` |
+| M5: no mod is started (`mods[..0]`) | the three run tests | `InvalidOperationException: Sequence contains no matching element`; `Expected: 10 But was: 0` |
+| M6: `Program` passes no mods on, or `DiagRun` ignores them | the build | `IDE0060: Remove unused parameter 'mods'` |
+
+M2 also showed that a tier L project may reference `econ`, which has no tier, without the build objecting
+(follow-up). The reviewer ran four mutations of its own (the order, the capacity, the system's name, an
+`InternalsVisibleTo` item in Core's project) with the same results.
+
+### What was looked at
+- The verb as the owner runs it, from `tmp/t13/look/`: `dotnet run --project ../../../src/Economicon.Cli --
+  diag --json`, twice. Exit 0 each, one line each (run ids `20261206-065527-70cc9f` and `...065529-051071`).
+  `log.jsonl` 108,500 bytes, SHA-256 `ff52d5c12bd44f8a...` in both; `metrics.json` 7,342 bytes,
+  `2e3011e152ba89f8...` in both: the same bytes and hashes T12 recorded before this task, so a run without
+  mods is unchanged.
+- A run with the stand-in, through a throwaway host (`tmp/t13/WithMod`: its `Main` calls `Program.Run` with
+  the real clock and `new Workshop(profiler, metrics, log).RunTick`): `diag --json --runs tmp/t13/look-mod`,
+  exit 0. `log.jsonl` 109,620 bytes (1,010 lines), its first line the stand-in's
+  `{"world":1,"tick":0,"system":"workshop","level":"info","category":"testmod.workshop","message":"Widgets built"}`
+  and the next the built-in load's `..."system":"system0",...,"category":"diag.load","message":"Step reached"}`;
+  ten `testmod` lines, the last with `"tick":9`. `metrics.json` 7,401 bytes: 101 series, ticks 0 to 9,
+  `{"name":"testmod:widgets","values":[1,2,3,4,5,6,7,8,9,10]}` last (after `diag:system9.series9`, by
+  name). `trace.json` 862,284 bytes: 10,010 events, ten named `testmod.build`, the first event
+  `{"name":"testmod.build","cat":"zone","ph":"X","pid":1,"tid":1,"ts":475085887150.1,"dur":4919.5}` (the
+  JIT's work on the first tick), the second `testmod.build` zone `"dur":2.1`. No `\r` in the log or the
+  metrics.
+
+### Evidence
+- `check.ps1`: `build 1.4s`, `tests (fast) 1.8s`, `guard scan 1.1s`, `GREEN in 4.4s`.
+- `check.ps1 -Full` on `e81c238`: `build 1.0s`, `tests (all) 21.0s`, `guard scan 1.2s`, `GREEN in 23.3s`
+  (T12's was 26.5 s for the tests; the six new tests are fast-tier, about 0.1 s together).
+- CI on `639b953`: https://github.com/tgg12321/economicon/actions/runs/47620221386 , success (the three OS
+  jobs and `native-aot`).
+
+### Review
+The `reviewer` agent passed T13 (`3a20516..639b953`) with no required finding; it ran both gates
+(`GREEN in 22.8s`, `GREEN in 4.5s`), the verb, and the mutations above. Its nits: (1) an unused project
+reference to `econ` passed the reference test: applied in `e81c238` as a second test (M2b, red first);
+(2) the exact reference list will need a line when the stand-in uses another runtime library: a comment says
+so; (3) why the ring is doubled and not sized from the run: in the decision above; (4) the stand-in cannot
+be reproduced from the CLI: the accepted limit in the decision above.
+
+### Found on the way: two more sightings of the 12,360 bytes (evidence for T16, nothing changed here)
+- **On the owner's PC**, once: the first `dotnet test tests/Economicon.Cli.Tests` after a build (Debug, all
+  31 tests of the project, fixtures in parallel) failed `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing`
+  with `Expected: 0 But was: 12360`, the number of CI run 47617482941. It did not come back: 0 failures in
+  15 runs of the whole project with `--no-build`, 0 in 15 without `TestModTests`, and the gates since are
+  green. So it is not CI-only, and the one local failure was on a run that had just built.
+- **On CI, a fourth red run and a third test**: run 47619572470 (`3a20516`, T12's docs commit) is red on
+  `check (windows-latest)`, inside the nested gate of `PublicApiGateTests` again:
+  `JsonLinesLogTests.Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall ... Expected: 0
+  But was: 12360` (T6's test, in `Economicon.Core.Tests`).
+- The same 12,360 bytes from three different tests (a `diag-load` tick, a log call), two test assemblies
+  and two OSes says the bytes do not come from any one mechanism: something else allocates a fixed amount
+  on the measuring thread, or the thread's counter moves by it. T16's reproduction can start from "the first
+  test run after a build".
+
+### Follow-ups noticed
+- A mod that opens more zones in the run than the built-in load loses the run's first zones from
+  `trace.json` with no word of it; `Profiler.ZonesClosed` against `RecordCount` already says how many, so the
+  verb could report it when it reports anything beyond the three paths.
+- A tier L project can reference an assembly with no tier (`econ`) and the build says nothing (seen in M2).
+  Whether `SimTierReferenceTests`' rule is meant to cover that direction is for the task that owns it.
+- When packs exist (M3), where a test pack's C# project lives is open again: anything under `tests/` gets
+  the test settings, which is why this one is under `testmods/`.
+- T11's and T12's follow-ups stand.

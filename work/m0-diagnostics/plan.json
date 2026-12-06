@@ -203,7 +203,7 @@
       "depends": [
         "T11"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5 and goal.md *Moddability*. No hook, callback or option is added for modders: the stand-in uses what the built-in workload uses. If letting it take part needs a new public member in `Economicon.Core`, the built-in workload must use that same member, and it is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (granted, added lines). A new project goes into `Economicon.slnx` (added line)."
     },
