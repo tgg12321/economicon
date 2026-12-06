@@ -2960,3 +2960,67 @@ records each compare at least two options with sources opened in the session.
 
 ### Next
 T17, then T18, each with `work-task`; then `finish-goal` again (round 2).
+
+## 2026-12-06: T17, the verb's tick loop sets the log's tick and clears its system
+
+Commits `8207174..598b385` (one code commit, `598b385`). Adversary round 1, finding 1.
+
+### What changed
+- `src/Economicon.Cli/DiagRun.cs`: the tick loop in `DiagRun.Write` sets `log.Tick` once per tick and sets
+  `log.System = ""` before each workload's part of the tick. The driver now owns the context, as T3's record
+  says ("whoever drives the tick sets the tick and the system on it").
+- `src/Economicon.Cli/DiagWorkload.cs`: the summary says the run sets the tick and clears the system before a
+  workload's part of a tick, and that a workload may set the system to name its own and leaves the tick alone.
+- `testmods/TestMod/Workshop.cs`: no longer sets the tick, only its system (`workshop`). `TestModTests`,
+  unchanged, now shows that the run supplies a mod's tick.
+- `src/Economicon.Cli/DiagLoad.cs`: a comment only. It keeps setting its own tick (decision below).
+- No new public member, no owner file touched.
+
+### Red first
+`DiagCommandTests.Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem`: a
+workload handed to `Program.Run` logs one line per tick under `quietmod` and sets neither field. Before the fix:
+```
+Values differ at index [1]
+Expected: "{"world":1,"tick":1,"system":"","level":"info","category":"qu..."
+But was:  "{"world":1,"tick":0,"system":"system9","level":"info","catego..."
+```
+The reviewer removed each of the two assignments in turn and the test was red for each (`"tick":0` without
+the first, `"system":"system9"` without the second).
+
+### Decision: what `system` a workload's line carries when it sets none (T17, 2026-12-06)
+**Options:** (a) `""`, the value `JsonLinesLog.System` has before anything sets it
+(`src/Economicon.Core/JsonLinesLog.cs:31`): the field is on every line, and empty says what is true, that no
+system was named. One assignment in the loop. (b) A name the driver makes up per workload (`mod0`, or a name
+added to `DiagWorkload`): a name the engine invents can collide with a real system's, and a name on the
+delegate is a new public member with one caller. (c) Leave what the workload before left behind: the bug.
+**Sources:** the code (the default above; the adversary's probe output in *Adversary round 1*, finding 1). No
+outside source applies.
+**Chosen:** (a). Also A10 in questions.md.
+
+### Decision: `DiagLoad` keeps setting its own tick (T17, 2026-12-06)
+**Options:** (a) Keep `_log.Tick = tick` in `DiagLoad.RunTick`, with a comment: the benchmark and
+`DiagLoadTests` call it with no run around it, and `RunTick_OneTick_WritesAHundredLinesHalfOfThemWithValues`
+asserts `"tick":7` from that call alone. In a run the value is the one the loop just set. (b) Remove it and
+have the benchmark's two loops and the tests' four call sites set the tick: `DiagLoad` then follows
+`DiagWorkload`'s summary to the letter, but existing tests change, which T17's third criterion rules out.
+**Chosen:** (a). The benchmark's and the allocation test's code and behaviour are unchanged. The reviewer
+noted the same thing as a nit (the summary says a workload leaves the tick alone and the built-in one sets
+it) and did not ask for a change; left as it is for the reason in (b).
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.2s`. `-Full`: `GREEN in 24.7s` (`tests (all) 21.8s`);
+  the reviewer's own run `GREEN in 24.1s`.
+- Looked at: `dotnet run --project src/Economicon.Cli -- diag --json` twice (runs `20261206-094523-0f21c9`
+  and `20261206-094524-a23bb6`): `log.jsonl` 108,500 bytes, SHA-256 `FF52D5C12BD44F8A...` in both;
+  `metrics.json` 7,342 bytes, `2E3011E152BA89F8...` in both; no `\r`. The same sizes and hashes as T15's
+  entry, so the built-in load's lines are the same bytes as before the change. The reviewer's two runs gave
+  the same hashes.
+- Reviewer: PASS on `8207174..598b385`.
+- CI on `598b385` was not looked at here; T18's third criterion takes the CI proof on the code after both.
+
+### Follow-ups
+- None new. `DiagLoad.RunTick` also closes the tick's metric samples (`_metrics.Sample(tick)`), which is the
+  driver's job by the same reading of T3's record; M1's schedule replaces this loop, so it is left.
+
+### Next
+T18 with `work-task`; then `finish-goal` again (round 2).

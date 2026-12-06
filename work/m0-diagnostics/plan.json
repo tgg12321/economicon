@@ -265,7 +265,7 @@
       "depends": [
         "T13"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Added by adversary round 1, finding 1 (progress.md, *Adversary round 1*, with the probe's source and its output). Outcome 1 (every line carries `world`, `tick`, `system`) and outcome 5 with goal.md *Moddability* ('its lines carry the same context fields'): mods run before the built-in load in each tick (`[.. mods, StartDiagLoad]`) and the loop in `src/Economicon.Cli/DiagRun.cs` sets nothing, so a mod's line carries the previous tick and the built-in load's last system name; `TestModTests` is green only because `Workshop.RunTick` sets both itself. `DiagLoad.RunTick` is also called directly by the benchmark and by the fast allocation test, where the caller is the driver: whether `DiagLoad` keeps setting its own tick is this task's to decide, with the benchmark's and the allocation test's behaviour unchanged. No new public member is expected; if one is needed it is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (granted, added lines) and the built-in load uses it too."
     },

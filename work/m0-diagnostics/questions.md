@@ -193,3 +193,14 @@ The `diag-load` test's measured ticks went from 400 to 100 under A1, for the 1.0
 **To change it later:** Remove the attribute from five fixtures, the property from three test project
 files and the three `TestHostTests`; `DiagLoadTests.MeasuredTicks` is one constant. If the setting moves to
 `quality/Economicon.Tests.props` (the owner's file), the three project lines go and the tests stay.
+
+## A10 (T17, 2026-12-06): assumed
+**Question:** In a run of `econ diag` the tick loop now sets the log's tick before each workload. What
+`system` does a line carry when the workload that wrote it named none?
+**Options:** (a) `""`, the value `JsonLinesLog.System` starts with: the field is there and says no system was
+named. (b) A name the driver invents per workload, or a name added to `DiagWorkload`: an invented name can
+collide with a real system's, and the second is a new public member. (c) What the workload before left
+behind, which was the bug (adversary round 1, finding 1).
+**Chosen:** (a). Tested by
+`Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem`.
+**To change it later:** One line in `DiagRun.Write` and that test's expected lines.
