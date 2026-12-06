@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using NUnit.Framework;
 
 namespace Economicon.Benchmarks.Tests;
@@ -16,5 +17,18 @@ public class DiagLoadBenchmarkTests
         Assert.That(cost.Median, Is.GreaterThan(TimeSpan.Zero));
         Assert.That(cost.Percentile99, Is.GreaterThanOrEqualTo(cost.Median));
         Assert.That(cost.Maximum, Is.GreaterThanOrEqualTo(cost.Percentile99));
+    }
+
+    // The benchmark is a program of its own, so its numbers are econ's only while it runs with econ's settings
+    // (the garbage collector's and the JIT's). Both files are beside these tests through the project references.
+    [Test]
+    public void RuntimeSettings_AreTheOnesEconRunsWith() =>
+        Assert.That(RuntimeSettingsOf("Economicon.Benchmarks"), Is.EqualTo(RuntimeSettingsOf("econ")));
+
+    private static string RuntimeSettingsOf(string program)
+    {
+        using var settings = JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, $"{program}.runtimeconfig.json")));
+        return settings.RootElement.GetProperty("runtimeOptions").GetProperty("configProperties").GetRawText();
     }
 }
