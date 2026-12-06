@@ -48,3 +48,15 @@ static Economicon.Core.ChromeTrace.Write(Economicon.Core.Profiler! profiler, Sys
 Economicon.Core.Profiler.TimestampFrequency.get -> long
 Economicon.Core.MetricJson
 static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, System.IO.Stream! output) -> void
+Economicon.Core.JsonLinesLog
+Economicon.Core.JsonLinesLog.CreateLogger(string! category) -> Economicon.Core.JsonLinesLogger!
+Economicon.Core.JsonLinesLog.Flush() -> void
+Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel) -> void
+Economicon.Core.JsonLinesLog.System.get -> string!
+Economicon.Core.JsonLinesLog.System.set -> void
+Economicon.Core.JsonLinesLog.Tick.get -> long
+Economicon.Core.JsonLinesLog.Tick.set -> void
+Economicon.Core.JsonLinesLogger
+Economicon.Core.JsonLinesLogger.BeginScope<TState>(TState state) -> System.IDisposable?
+Economicon.Core.JsonLinesLogger.IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) -> bool
+Economicon.Core.JsonLinesLogger.Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, System.Exception? exception, System.Func<TState, System.Exception?, string!>! formatter) -> void

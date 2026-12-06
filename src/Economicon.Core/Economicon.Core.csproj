@@ -8,5 +8,8 @@
          finds beside the project: an undeclared, removed or changed public member fails the build. Private,
          so projects that reference Economicon.Core are not checked. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- The logging API the log's loggers implement. Not private: a project that references Economicon.Core
+         gets ILogger and the [LoggerMessage] source generator through it, as a mod does. -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>
