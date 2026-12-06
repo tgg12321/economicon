@@ -112,6 +112,25 @@ function Get-TaskContract($Plan) {
     $Plan.tasks | ForEach-Object { $_ | Select-Object id, title, acceptance, depends } | ConvertTo-Json -Depth 10 -Compress
 }
 
+function Test-TaskContract($Planned, $Current) {
+    # Each planned task keeps its id, title, acceptance criteria and dependencies, in its place. It may
+    # gain a dependency on a task added since planning: a final proof that must wait for a fix it found.
+    $plannedIds = @($Planned | ForEach-Object id)
+    for ($i = 0; $i -lt $Planned.Count; $i++) {
+        $was = $Planned[$i]
+        $now = if ($i -lt $Current.Count) { $Current[$i] } else { $null }
+        if (-not $now) { return $false }
+        foreach ($field in 'id', 'title', 'acceptance') {
+            if (($was.$field | ConvertTo-Json -Depth 10 -Compress) -cne ($now.$field | ConvertTo-Json -Depth 10 -Compress)) { return $false }
+        }
+        $before = @($was.depends | Where-Object { $_ })
+        $after = @($now.depends | Where-Object { $_ })
+        if (@($before | Where-Object { $_ -cnotin $after }).Count) { return $false }
+        if (@($after | Where-Object { $_ -cnotin $before -and $_ -cin $plannedIds }).Count) { return $false }
+    }
+    $true
+}
+
 try {
     # The owner's goal statement may have been written in the main checkout; bring it onto the goal branch.
     if (-not (Test-Path (Join-Path $goalDir 'goal.md'))) {
@@ -155,10 +174,10 @@ try {
         }
         $plan = Get-Plan
         if (-not $plan) { Write-Status 'plan.json is no longer valid JSON; stopping for the owner.'; exit 4 }
-        $planned = $contract | ConvertFrom-Json
-        $current = (Get-TaskContract $plan | ConvertFrom-Json) | Select-Object -First $planned.Count
-        if (($current | ConvertTo-Json -Depth 10 -Compress) -ne ($planned | ConvertTo-Json -Depth 10 -Compress)) {
-            Write-Status 'Existing tasks in plan.json were edited (only passes/blocked_by may change); stopping for the owner.'
+        $planned = @($contract | ConvertFrom-Json)
+        $current = @(Get-TaskContract $plan | ConvertFrom-Json)
+        if (-not (Test-TaskContract $planned $current)) {
+            Write-Status 'Existing tasks in plan.json were edited (only passes, blocked_by and a dependency on a task added since planning may change); stopping for the owner.'
             exit 4
         }
 
