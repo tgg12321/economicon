@@ -4,6 +4,9 @@ using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
 
+// Apart from the fixtures that run in parallel: this one measures allocation, and the runtime charges a table
+// it shares between threads to whichever thread is calling when another thread's calls fill it (progress.md, T16).
+[NonParallelizable]
 public class ProfilerTests
 {
     [Test]
@@ -126,9 +129,7 @@ public class ProfilerTests
         var profiler = new Profiler(TimeProvider.System, capacity: 64);
         CloseNestedZonePairs(profiler, pairs: 1_000);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        CloseNestedZonePairs(profiler, pairs: 10_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = NewThread.BytesAllocatedBy(() => CloseNestedZonePairs(profiler, pairs: 10_000));
 
         Assert.That(allocated, Is.Zero);
         Assert.That(profiler.ZonesClosed, Is.EqualTo(22_000));

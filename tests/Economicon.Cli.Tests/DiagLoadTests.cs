@@ -2,17 +2,22 @@
 
 using System.Text;
 using Economicon.Core;
+using Economicon.Core.Tests;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
 
+// Apart from the fixtures that run in parallel: this one measures allocation, and the runtime charges a table
+// it shares between threads to whichever thread is calling when another thread's calls fill it (progress.md, T16).
+[NonParallelizable]
 public class DiagLoadTests
 {
     // The scenario's own warm-up (goal m0-diagnostics, Performance). The benchmark measures its 10,000 ticks;
-    // here they are as many as keep a Debug build's test well inside the fast tier's second (questions.md, A1).
+    // here they are as many as keep a Debug build's test inside the fast tier's second on a loaded CI runner,
+    // where a tick has cost 2.4 ms against 0.15 ms on an idle PC (questions.md, A1; progress.md, T16).
     private const int WarmUpTicks = 100;
-    private const int MeasuredTicks = 400;
+    private const int MeasuredTicks = 100;
 
     [Test]
     public void RunTick_OneTick_ClosesAThousandZones()
@@ -76,8 +81,7 @@ public class DiagLoadTests
     [Test]
     public void RunTick_AfterWarmUp_AllocatesNothing()
     {
-        // Small rings, wrapped many times over, and a stream that keeps nothing: T2 measured that large arrays
-        // made just before the measured ticks can move the byte counter with no allocation.
+        // Small rings, wrapped many times over, and a stream that keeps nothing.
         var profiler = new Profiler(TimeProvider.System, capacity: 64);
         using var metrics = new MetricSampler(capacity: 64);
         using var output = new LineCountingStream();
@@ -85,10 +89,8 @@ public class DiagLoadTests
         var load = new DiagLoad(profiler, metrics, log);
         RunTicks(load, firstTick: 0, ticks: WarmUpTicks);
 
-        // The tick runs on this thread alone, so this thread's count is every byte it allocated.
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        RunTicks(load, firstTick: WarmUpTicks, ticks: MeasuredTicks);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // The tick runs on one thread alone, so that thread's count is every byte it allocated.
+        var allocated = NewThread.BytesAllocatedBy(() => RunTicks(load, firstTick: WarmUpTicks, ticks: MeasuredTicks));
         log.Flush();
 
         const int Ticks = WarmUpTicks + MeasuredTicks;

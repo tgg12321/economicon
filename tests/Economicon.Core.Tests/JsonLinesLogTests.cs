@@ -7,6 +7,9 @@ using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
 
+// Apart from the fixtures that run in parallel: this one measures allocation, and the runtime charges a table
+// it shares between threads to whichever thread is calling when another thread's calls fill it (progress.md, T16).
+[NonParallelizable]
 public class JsonLinesLogTests
 {
     [Test]
@@ -288,9 +291,7 @@ public class JsonLinesLogTests
         var logger = log.CreateLogger("testmod.trade");
         LogMarketCleared(logger, calls: 1_000);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        LogMarketCleared(logger, calls: 10_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = NewThread.BytesAllocatedBy(() => LogMarketCleared(logger, calls: 10_000));
         log.Flush();
 
         Assert.That(allocated, Is.Zero);
@@ -305,9 +306,7 @@ public class JsonLinesLogTests
         var logger = log.CreateLogger("testmod.trade");
         WriteWidgetsBuilt(logger, calls: 1_000);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        WriteWidgetsBuilt(logger, calls: 10_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = NewThread.BytesAllocatedBy(() => WriteWidgetsBuilt(logger, calls: 10_000));
         log.Flush();
 
         Assert.That(allocated, Is.Zero);

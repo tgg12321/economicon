@@ -5,6 +5,9 @@ using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
 
+// Apart from the fixtures that run in parallel: this one measures allocation, and the runtime charges a table
+// it shares between threads to whichever thread is calling when another thread's calls fill it (progress.md, T16).
+[NonParallelizable]
 public class MetricSamplerTests
 {
     [Test]
@@ -159,17 +162,15 @@ public class MetricSamplerTests
     [Test]
     public void AddRecordAndSample_AfterWarmUp_AllocateNothing()
     {
-        // A capacity far below the tick count so the ring wraps, and small: T2 measured that large arrays made
-        // just before the measured ticks can move the byte counter with no allocation.
+        // A capacity far below the tick count so the ring wraps.
         using var sampler = new MetricSampler(capacity: 64);
         var meter = sampler.CreateMeter("testmod");
         var widgets = meter.CreateCounter<long>("testmod:widgets");
         var stock = meter.CreateGauge<long>("testmod:stock");
         RecordAndSampleTicks(sampler, widgets, stock, firstTick: 0, ticks: 100);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        RecordAndSampleTicks(sampler, widgets, stock, firstTick: 100, ticks: 1_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = NewThread.BytesAllocatedBy(
+            () => RecordAndSampleTicks(sampler, widgets, stock, firstTick: 100, ticks: 1_000));
 
         Assert.That(allocated, Is.Zero);
         Assert.That(SamplesOf(sampler, series: 0)[^1], Is.EqualTo((1_099L, 10L)));
