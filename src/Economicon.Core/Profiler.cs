@@ -29,6 +29,9 @@ public sealed class Profiler
 
     public int RecordCount => ZonesClosed < _records.Length ? (int)ZonesClosed : _records.Length;
 
+    /// <summary>Timestamp units per second of the time source: what turns a record's times into seconds.</summary>
+    public long TimestampFrequency => _time.TimestampFrequency;
+
     private int Oldest => ZonesClosed < _records.Length ? 0 : _next;
 
     public Zone OpenZone(string name)

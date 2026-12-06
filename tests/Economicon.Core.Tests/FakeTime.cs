@@ -7,5 +7,10 @@ internal sealed class FakeTime : TimeProvider
 {
     public long Timestamp { get; set; }
 
+    /// <summary>Timestamp units per second.</summary>
+    public long Frequency { get; init; } = 1_000_000;
+
+    public override long TimestampFrequency => Frequency;
+
     public override long GetTimestamp() => Timestamp;
 }

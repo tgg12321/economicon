@@ -43,3 +43,6 @@ Economicon.Core.MetricSampler.MetricSampler(int capacity) -> void
 Economicon.Core.MetricSampler.Sample(long tick) -> void
 Economicon.Core.MetricSampler.SampleCount.get -> int
 Economicon.Core.MetricSampler.SeriesCount.get -> int
+Economicon.Core.ChromeTrace
+static Economicon.Core.ChromeTrace.Write(Economicon.Core.Profiler! profiler, System.IO.Stream! output) -> void
+Economicon.Core.Profiler.TimestampFrequency.get -> long
