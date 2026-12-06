@@ -295,3 +295,324 @@ reviewer re-derived every number from `tmp/t1/data/*.csv`. `check.ps1 -Full` aft
 `build 1.0s`, `tests (all)`, `guard scan 0.3s`, `GREEN in 23.3s` (the reviewer's own run: `GREEN in 23.7s`).
 T1 passes. Follow-ups, none a task: the machine-wide busy share in the report (A6); the spread across a
 reboot or another day is still unmeasured.
+
+## 2026-12-06: T2 (spike): how the helper counts bytes exactly, and how it stays exact beside parallel fixtures
+
+No code changed; the prototypes are throwaway under git-ignored `tmp/t2/` (A3). Start commit `d9c9d7c`.
+Owner's PC: Ryzen 9 9950X3D (32 logical processors), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, runtime
+10.0.15, NUnit 5.0.0. The Linux numbers are from `mcr.microsoft.com/dotnet/sdk:10.0-aot` (runtime 10.0.15,
+x86_64) on the same PC. The guard hook refuses a scratch `Directory.Build.props` (an owner-controlled name),
+so the prototypes build under the repo's shared settings with every analyzer an error: what they call (the
+thread's byte counter, `GCSettings.LatencyMode`, NUnit's `TestExecutionContext`) already passes the AOT and
+trim analysis `Economicon.Testing` will be held to (T3).
+
+**The prototype** (`tmp/t2/Proto/Alloc.cs`): one loop in four shapes and with two counters. Each runs the
+code `warmUpRuns` times, reads the counter, runs the code `measuredRuns` times, reads the counter again and
+returns the difference. Nothing else is between the two readings.
+
+### Experiment 1: the ways to count and the shapes of the call (`tmp/t2/Count`)
+1,000 warm-up runs and 10,000 measured, in a Debug and a Release build, 4 processes each, no background
+collection. "Allocates nothing" is the profiler test's code (two nested zones opened and closed). "One
+object" is `new object()` in measured run 5,000 and in no other. All 8 processes gave the same numbers,
+but for the last row:
+
+| counted with, code handed over as | empty | allocates nothing | one object in one of 10,000 runs |
+|---|---|---|---|
+| this thread's counter, `Action` | 0 | 0 | 24 |
+| this thread's counter, `Action<int>` (the run's number) | 0 | 0 | 24 |
+| this thread's counter, a state value and a static function | 0 | 0 | 24 |
+| this thread's counter, a struct callback (generic, constrained to an interface) | 0 | 0 | 24 |
+| the whole process's count (`precise: true`), `Action<int>` | 0 | 0 | 24 |
+| this thread's counter, while another thread makes 256-byte arrays in a loop | 0 | 0 | 24 |
+| the whole process's count, beside that thread (24 readings) | 742,280 to 50,182,440 | the same range | the same range |
+
+- A lambda written in the call that captures two locals: 0 B in 8 of 8. Its closure and its delegate are
+  made before the helper is entered, so they are never between the two readings.
+- **With no warm-up the first run's one-off work is on the count:** a type first used inside the first
+  measured run (a static field given `new int[16]`) read 88 B with 0 warm-up runs and 0 B with 1, in a Debug
+  and a Release process. (The first three processes of each build used a `static readonly` array and read
+  0 both ways: the runtime keeps such an object off the counted heap. That version proved nothing.)
+- **The runtime's allocation events** (an `EventListener` on `Microsoft-Windows-DotNETRuntime`, the GC and
+  the allocation-sampling keywords, verbose): around one object in 10,000 runs, 0 events in 8 of 8; around
+  an object in every run (240,000 B on the counter), 1 to 4 `AllocationSampled` events; around a 1,000-byte
+  array in every run (10,240,000 B), 102 to 119. `GCAllocationTick` never reached the listener in any run
+  (it saw 19 kinds of event, that one not among them; listed in `tmp/t2/out/count-*-4.txt`).
+
+### Decision: how bytes are counted and how the measured code is handed over (T2, 2026-12-06)
+**Options, counting:**
+- *(a) The calling thread's counter, read before and after the measured runs*
+  (`GC.GetAllocatedBytesForCurrentThread`). Exact for the three cases in both builds, and the only way that
+  still reads the measured code alone while another thread allocates. Blind to other threads, which goal.md
+  puts out of scope until `m1-jobs`. It can be moved by the runtime in two ways (the next decision).
+- *(b) The whole process's count* (`GC.GetTotalAllocatedBytes(precise: true)`). Exact alone, 0.7 to 50 MB
+  wrong beside one busy thread, and a test host always has other threads (M0 read 680 KB for a tick that
+  allocates nothing, `work/m0-diagnostics/progress.md`, *T7*). The docs: "Gathering a precise value entails
+  a significant performance penalty."
+- *(c) The runtime's allocation events.* A sample, not a count: one 24-byte object is never seen, 240,000 B
+  give 1 to 4 events. It cannot assert zero.
+
+**Options, the shape of the call:** all four read 0, 0 and 24 B in both builds, so bytes do not choose.
+- *(i) `Action`.* The shortest signature. The two call sites that need a running tick number keep a counter
+  of their own in the closure.
+- *(ii) `Action<int>`, handed the run's number* (from 0, warm-up runs first, the measured ones carrying on).
+  Two of the five call sites and TestMod's tick take a tick number, and every later M1 child measures a
+  tick; the other three write `_ =>`.
+- *(iii) A state value and a static function.* It exists to avoid a closure, and the closure is never on the
+  count. One more type parameter and argument at every call site for nothing measured.
+- *(iv) A struct callback.* Removes the indirect call, which matters to a timing and not to a byte count;
+  costs a public interface and a struct declared per test.
+
+**Sources:** the experiment above. Opened in this session:
+https://raw.githubusercontent.com/dotnet/dotnet-api-docs/main/xml/System/GC.xml
+(`GetAllocatedBytesForCurrentThread`: "Gets the total number of bytes allocated to the current thread since
+the beginning of its lifetime"; `GetTotalAllocatedBytes`: the quotation in (b)),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/vm/comutilnative.cpp (line 926,
+what the thread's counter is made of),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/vm/ClrEtwAll.man (the
+`AllocationSampled` event, line 4333).
+**Chosen:** (a) with (ii): one public call, proposed as
+
+```csharp
+public static long Measure(int warmUpRuns, int measuredRuns, Action<int> run)   // on a static class, say Allocation
+```
+
+returning the bytes allocated on the calling thread over the measured runs. No overload: the three call
+sites that need no number write `_ =>`. T3 names the type and the members. Two things for T3 from the
+measurements: `measuredRuns` below 1 must be refused (a helper that ran nothing would return 0, which is the
+passing answer), and `warmUpRuns` below 1 should be too (the 88 B above: a first run's one-off work would
+read as an allocation of the tested code).
+
+### Experiment 2: a background collection moves the counter (`tmp/t2/Void`; M0's cause 2)
+The prototype measures the two nested zones (100 warm-up runs, 1,000 measured) 2,000 times in a process
+while another thread makes 1 MB arrays. A pass is "off" when it reads anything but 0.
+
+| host | off passes of 2,000, per process | lowest to highest reading |
+|---|---|---|
+| background collection on (the default), Debug, 6 processes | 77, 86, 89, 82, 93, 75 | 120 to 7,912 B |
+| the same, Release, 2 processes | 114, 109 | 104 to 7,624 B |
+| `DOTNET_gcConcurrent=0`, Debug, **20 processes** | **0 in 20 of 20** (3,089 to 4,137 blocking collections beside each) | |
+| the same, Release, 2 processes | 0, 0 | |
+| `"System.GC.Concurrent": false` in `runtimeconfig.json` (what the project setting writes) | 0 | |
+| that file, with `DOTNET_gcConcurrent=1` in the environment | 108 | 264 to 7,624 B |
+| background on, the program sets `GCSettings.LatencyMode = Batch` first, 6 processes | 0 in 6 of 6 (no background collection ran) | |
+| background on, the program sets `SustainedLowLatency` first, 2 processes | 82, 108 | 264 to 7,912 B |
+| server collector, background on / off (200 passes each) | 1 / 0 | 3,432 B |
+| Linux container, background on, 3 processes | 25, 18, 12 | 304 to 7,912 B |
+| Linux container, `DOTNET_gcConcurrent=0`, 3 processes | 0, 0, 0 | |
+
+What a process can read about its own host, in each of those:
+
+| host | `GCSettings.LatencyMode` | `GC.GetConfigurationVariables()["ConcurrentGC"]` | `AppContext.GetData("System.GC.Concurrent")` |
+|---|---|---|---|
+| background on (default: Windows workstation and server collector, Linux workstation) | `Interactive` | `True` | null |
+| `DOTNET_gcConcurrent=0` (the same three) | `Batch` | `False` | null |
+| `runtimeconfig.json` says false | `Batch` | `False` | `false` |
+| `runtimeconfig.json` says false, the environment says 1 | `Interactive` | `True` | **`false`** (and 108 passes off) |
+| background on, the program sets `Batch` | `Batch` | `True` | null |
+| background on, the program sets `SustainedLowLatency` | `SustainedLowLatency` | `True` | null |
+
+Can a collection be noticed instead, from counts read around each pass? Over the six Debug processes with
+background collection on (502 off passes of 12,000): the generation 2 collection count had moved around 107
+of them (9 to 26 per process) and around 4,431 passes that read 0 (691 to 766 per process); the index of the
+last background collection (`GC.GetGCMemoryInfo(GCKind.Background).Index`) had moved around 297 of the 502
+and around 3,848 that read 0. Neither finds the off passes, and each accuses a third or more of the exact
+ones.
+
+### Experiment 3: the runtime's shared table is charged to the calling thread (`tmp/t2/Grow`; M0's cause 1)
+The prototype measures a generic call through an interface (what a generated log method makes: 10 warm-up
+runs, 100 measured) 20,000 times in a process with no background collection, after 70 such calls with new
+type arguments have filled part of the runtime's table, while four other threads make 250 new ones each.
+- **Beside the other threads: 21 of 140 processes read exactly 12,360 B, each in one pass of its 20,000**
+  (6 of 40, then 15 of 100). With 40 calls made first: 0 of 40; with 90: 2 of 40, the same 12,360.
+- **Apart (the other threads' calls over before the first measured pass): 0 of 140** (40, then 100
+  alternating with the 100 beside).
+
+Why it is a race, and one pass: the table is lossy below its largest size as well. A new entry takes the
+place of one that sits further from its home slot ("robbing the poor", `GenericCache.cs:278`), so another
+thread's call can push out the measuring thread's entry; the measuring thread's next call misses, finds the
+eight places it may go taken, and makes the table of twice the size itself (`TrySet`,
+`while (TryGrow(table))` at 332, `new Entry[size + 1]` at 220): 24 + 257 x 48 = 12,360 B on its counter. The
+new table starts empty, so its entry goes back to its home slot and cannot be pushed out again.
+
+### Experiment 4: what a test can read about where NUnit runs it (`tmp/t2/Shift`, an NUnit 5.0.0 test project)
+Four fixtures crowd the table (250 new generic calls each, over 100 to 300 ms). Three tests measure the same
+generic call with the prototype for 150 to 300 ms (184,000 to 503,000 passes): one in a fixture with no
+attribute, one in a `[NonParallelizable]` fixture, one `[NonParallelizable]` method in a fixture with none.
+Each writes down NUnit's worker (`TestContext.CurrentContext.WorkerId`), whether that worker serves a
+parallel queue (`TestExecutionContext.CurrentContext.TestWorker.WorkQueue.IsParallelQueue`), how many
+crowding fixtures it saw running, and its readings.
+
+| assembly | test | worker | parallel queue | crowding fixtures seen running | runs |
+|---|---|---|---|---|---|
+| `[assembly: Parallelizable(ParallelScope.Fixtures)]`, as every test project here | fixture with no attribute | `NUnit.Fw.ParallelWorker#n` | true | 4 | 123 of 123 |
+| | `[NonParallelizable]` fixture | `NUnit.Fw.NonParallelWorker` | false | 0 | 123 of 123 |
+| | `[NonParallelizable]` method | `NUnit.Fw.NonParallelWorker` | false | 0 | 123 of 123 |
+| no assembly attribute (NUnit's default) | all three | `NUnit.Fw.NonParallelWorker` | false | 0 | 3 of 3 |
+| the first assembly, run with `NUnit.NumberOfTestWorkers=0` | all three | none | none | 0 | 3 of 3 |
+
+- **The fault itself, in a test host:** in 1 of the 123 runs the test in the fixture with no attribute read
+  **12,360 B** in one pass (`tmp/t2/out/shift-A-checked.txt`, line 52), with four crowding fixtures running
+  beside it. The 246 tests on the non-parallel worker read 0 in every pass. M0 could not make this appear
+  in a test host on demand; neither can this: once in 123.
+- **The checks, built into the probe for the last 30 of those runs:** the fixture with no attribute was
+  refused in 30 of 30 ("Allocation cannot be measured exactly while other fixtures run beside this one ...
+  Mark the fixture [NonParallelizable]."), the run with the 12,360 among them; the two on the non-parallel
+  worker measured 0 B in 30 of 30. With `DOTNET_gcConcurrent=1` on the same test host (2 more runs), those
+  two were refused by the collector check instead ("... Set
+  <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection> in the test project file (the collector's
+  latency mode is Interactive, not Batch).").
+- `tmp/t2/Void` with the collector check: refused with background collection on, measured 0 B with it off,
+  on Windows (workstation and server collector) and in the Linux container.
+
+### Decision: how the helper stays exact beside fixtures that run in parallel (T2, 2026-12-06)
+Both faults only ever add bytes: the helper can report an allocation nobody made, never hide one. What is
+at stake is a test that fails now and then on unchanged code (5 of 21 CI runs in M0), not a wrong pass.
+
+**Options, a background collection (cause 2):**
+- *(a) Refuse to measure unless the collector's latency mode is `Batch`* (`GCSettings.LatencyMode`). It is
+  the fact the collector itself asks before it starts a background collection (`background_allowed_p`,
+  `gc.cpp:17409`); a host that can collect in the background starts in `Interactive` (`gc.cpp:7905`). The
+  docs: `Batch` "Disables garbage collection concurrency", and "If background, or concurrent, garbage
+  collection is enabled, switching to Batch mode prevents any further concurrent collections." It read
+  right in every host of experiment 2, the environment variable over the project setting included, and M0's
+  `TestHostTests` have held it on Windows, Linux and macOS in CI. One enum compared, nothing allocated. Its
+  gap: code that set `Batch` while a background collection was already running could still be hit once;
+  nothing here sets the mode, and set before the first collection it read 0 in 6 of 6.
+- *(b) Refuse unless `GC.GetConfigurationVariables()` says `ConcurrentGC` is false.* What the host started
+  with, so no gap; it read right in every host too. But it makes a dictionary on every call, the key is a
+  name inside the runtime that the docs do not list ("Gets the configurations used by the garbage
+  collector"), and it was not seen on macOS.
+- *(c) Read the project setting through `AppContext`.* Wrong: null when the environment sets it, and `false`
+  in a host that collects in the background because the environment said so (108 passes off).
+- *(d) Notice a collection from counts read around the measured runs and fail then.* Measured: it misses
+  205 to 395 of 502 off passes and flags a third or more of the exact ones.
+- *(e) The helper sets `Batch` itself for the measured runs and puts the old mode back.* 0 of 2,000 in 6 of
+  6, but it changes a process-wide setting under the other fixtures, does nothing about a collection already
+  running, and goal.md asks for the opposite: fail and name the setting.
+
+**Options, the runtime's shared table (cause 1):**
+- *(f) A rule only: the fixture is `[NonParallelizable]`, as today, and the helper's documentation says so.*
+  Forgotten, it costs a red run in a few hundred with a number nobody recognises (M0 spent a task on it).
+- *(g) The helper refuses to measure on a worker of NUnit's that serves a parallel queue*
+  (`TestExecutionContext.CurrentContext.TestWorker?.WorkQueue.IsParallelQueue`), naming the remedy. The fact
+  was right in 387 of 387 tests under three ways of running an assembly: on a parallel worker other fixtures
+  were running beside the test every time (123), on the non-parallel worker or with no worker never (264).
+  It makes a forgotten attribute fail on the first run, every run. It needs `Economicon.Testing` to reference
+  NUnit, and the members are public but in `NUnit.Framework.Internal`: a later NUnit that moved them would
+  break the build, not quietly switch the check off. `TestContext.CurrentContext.WorkerId` is the same fact
+  as a name, and the names are NUnit's to change (`"NUnit.Fw.ParallelWorker#1"` in 5.0.0).
+- *(h) Read the table's size before and after by reflection and fail when it grew.* Private fields of the
+  runtime, which the trim analysis refuses; the casting cache grows the same way and would need the same;
+  and growth is charged to another thread most of the time (M0: it grew during 24 of 200 tests and none
+  failed).
+- *(i) Fill the table to its largest size when the host starts* (M0's option (f)): thousands of contrived
+  calls resting on a constant inside the runtime.
+
+A tolerance, a retry and a forced collection are not options (they weaken an exact check, or are banned).
+
+**Sources (opened in this session):** the four experiments. dotnet/runtime, branch `release/10.0`:
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/gc/gc.cpp (7905; 8029 to 8031, an
+ordinary collection takes the unused rest of a thread's buffer off its count; 8053 to 8063 and 39484 to
+39486, the end of a background collection's mark phase drops the buffer and does not; 17407 to 17410;
+52164 to 52189, setting the mode),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/gc/gcconfig.h (line 67),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/System.Private.CoreLib/src/System/Runtime/CompilerServices/VirtualDispatchHelpers.cs
+(55, 56, 59) and
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/GenericCache.cs
+(58, 220, 252 to 332, 413).
+https://raw.githubusercontent.com/dotnet/dotnet-api-docs/main/xml/System.Runtime/GCLatencyMode.xml (the two
+quotations in (a)), https://raw.githubusercontent.com/dotnet/dotnet-api-docs/main/xml/System/GC.xml
+(`GetConfigurationVariables`),
+https://raw.githubusercontent.com/dotnet/docs/main/docs/core/runtime-config/garbage-collector.md
+(*Background GC*: the `runtimeconfig.json` name, the MSBuild property, `DOTNET_gcConcurrent`).
+NUnit at tag `v5.0.0`, under
+https://raw.githubusercontent.com/nunit/nunit/v5.0.0/src/NUnitFramework/framework/ :
+`Internal/Execution/ParallelWorkItemDispatcher.cs` (60 to 79, the workers and their queues; 133 to 136),
+`Internal/Execution/TestWorker.cs` (65), `Internal/Execution/WorkItemQueue.cs` (123),
+`Internal/TestExecutionContext.cs` (296), `TestContext.cs` (98), `Internal/Execution/WorkItem.cs` (460 to
+494, how a test gets its queue). NUnit's docs:
+https://raw.githubusercontent.com/nunit/docs/master/docs/articles/nunit/writing-tests/attributes/nonparallelizable.md
+("When used on a fixture or method, that test queues on the non-parallel queue and does not overlap with
+concurrent parallel-eligible tests") and
+https://raw.githubusercontent.com/nunit/docs/master/docs/articles/nunit/technical-notes/usage/Framework-Parallel-Test-Execution.md
+("no two shifts are active simultaneously"; non-parallel tests' shifts "run after the Parallel Shift has
+finished"; "If the command line specifies zero workers, all use of the dispatcher and its queues is
+bypassed"; and of a non-parallel method in a parallel class, "may actually be running in parallel with
+other, unrelated methods from other classes", which the 123 runs here did not show: the check reads the
+worker, not the attribute, so it holds either way).
+
+**Chosen:** (a) and (g), both as checks the helper makes before it runs anything, each failing with a
+message that names the remedy. (a) is what goal.md asks for and is the fact the collector itself uses. (g)
+turns M0's rule into something an agent writing the next allocation test is told at once, which is what
+"never quietly wrong" is for, and the remedy stays the one already on the five fixtures.
+
+**`Economicon.Testing` depends on NUnit**, for (g) alone: an approved package every test project of this
+repo and of a game repo already has (`quality/Economicon.Tests.props`), so no package is added. The helper
+still returns a number and asserts nothing; the test keeps its own `Assert.That(allocated, Is.Zero)`.
+Called from a test that NUnit does not run there is no worker, and it measures unchecked for cause 1; the
+documentation comment says so. Logged as A7 for the owner.
+
+The fixtures keep `[NonParallelizable]` and the test projects keep
+`<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` and their `TestHostTests` (goal.md, *Out*).
+
+### The five call sites, with the chosen call
+Each was tried in place against a stand-in with the chosen signature (a scratch `Allocations.cs` in the two
+test projects for the trial, then `git checkout -- tests` and the two files removed; nothing committed): all
+five passed three times in a Debug build with every assertion as it is today. Only the lines that read the
+counter change; the name, `Assert.That(allocated, Is.Zero)` and the assertions after it stay.
+
+```csharp
+// ProfilerTests.OpenZone_AfterWarmUp_AllocatesNothingPerZone: 1,000 + 10,000 pairs, ZonesClosed still 22,000
+var allocated = Allocation.Measure(
+    warmUpRuns: 1_000, measuredRuns: 10_000, _ => CloseNestedZonePairs(profiler, pairs: 1));
+
+// MetricSamplerTests.AddRecordAndSample_AfterWarmUp_AllocateNothing: ticks 0 to 1,099, last sample still 1,099
+var allocated = Allocation.Measure(
+    warmUpRuns: 100,
+    measuredRuns: 1_000,
+    tick => RecordAndSampleTicks(sampler, widgets, stock, firstTick: tick, ticks: 1));
+
+// JsonLinesLogTests.Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall: still 11,000 lines
+var allocated = Allocation.Measure(
+    warmUpRuns: 1_000, measuredRuns: 10_000, _ => LogMarketCleared(logger, calls: 1));
+log.Flush();
+
+// JsonLinesLogTests.Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall: still 11,000 lines
+var allocated = Allocation.Measure(
+    warmUpRuns: 1_000, measuredRuns: 10_000, _ => WriteWidgetsBuilt(logger, calls: 1));
+log.Flush();
+
+// DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing: ticks 0 to 199, the last sampled tick still Ticks - 1
+var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, tick => load.RunTick(tick));
+log.Flush();
+```
+
+Two things T5 will meet: `DiagLoad.RunTick` takes a `long`, so it is a lambda and not a method group; and
+`DiagLoadTests.RunTicks` is then unused, which is a build error (IDE0051), so it goes (a private helper, not
+a test). That each of the five can still fail on an allocation is T5's to show; it was not run here.
+
+### Not proven
+- macOS was not reached: the latency mode there rests on M0's `TestHostTests` in CI, the worker check on
+  NUnit's code being the same on every OS. T4's tests run on the macOS job.
+- The worker check says no other fixture runs beside the test. It says nothing about the host's other
+  threads (NUnit's own, the adapter's, one a finished test left running): as in M0, not seen, not excluded.
+- The 12,360 B in a test host was seen once in 123 runs; that the non-parallel worker removes it rests on
+  0 of 246 there, on `Grow`'s 0 of 140 apart against 21 of 140 beside, and on NUnit's shifts.
+- `GCAllocationTick` not arriving at the listener was not looked into; the sampled event was enough to
+  reject (c).
+
+**Follow-ups noticed** (not tasks): with both checks in the helper, the three `TestHostTests` and the
+comment on each `[NonParallelizable]` fixture say what the helper already enforces (removing a test is the
+owner's).
+
+**Evidence.** `check.ps1` before the task: `GREEN in 3.2s`. Outputs under `tmp/t2/out/` (`count-*`, `void-*`,
+`grow*`, `shift-*`); the sources as downloaded under `tmp/t2/sources/`. Commands, from the worktree's root:
+`tmp/t2/Count/bin/Debug/net10.0/Count.exe` (and `Release`); `tmp/t2/Void/bin/Debug/net10.0/Void.exe 2000
+plain` (or `batch`, `sustained`) and `Void.exe 1 checked`, with `DOTNET_gcConcurrent` and `DOTNET_gcServer`
+set as the tables say; `docker run --rm -v "(worktree)/tmp/t2/Void/bin/Debug/net10.0:/app:ro"
+mcr.microsoft.com/dotnet/sdk:10.0-aot dotnet /app/Void.dll 2000 plain`;
+`tmp/t2/Grow/bin/Debug/net10.0/Grow.exe 70 beside` (or `apart`); `dotnet test tmp/t2/Shift/Shift.csproj -c
+Debug --no-build` with `SHIFT_OUT`, `SHIFT_FIRST`, `SHIFT_MEASURE_MS` and `SHIFT_CROWD_MS` set (built with
+`-p:FixturesInParallel=false`, or run with `-- NUnit.NumberOfTestWorkers=0`, for the table's last two rows).
+Looked at: every output file's lines, not only the tallies (the one 12,360 in a test host was found that
+way).

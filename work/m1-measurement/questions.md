@@ -79,3 +79,25 @@ never excuse a failure.
 busy PC is run again on a quiet one.
 **To change it later:** One per-OS read beside the machine identity (T10's boundary), one field in the
 text and JSON reports.
+
+## A7 (T2, 2026-12-06): assumed
+**Question:** The byte counter the helper reads can rise with no allocation in two ways: a background
+collection ending (up to 8 KB), and a table the runtime shares between threads, charged to whichever thread
+is calling when it grows (12,360 B). goal.md asks the helper to fail in a host that collects in the
+background. What does it do about the second, and does `Economicon.Testing` depend on NUnit?
+**Options:** (a) Two checks before anything runs. The collector's latency mode must be `Batch` (measured:
+75 to 114 of 2,000 passes read wrong with background collection on, 0 in 20 of 20 processes with it off).
+And NUnit must not be running the test on a worker that serves parallel fixtures (measured: the fault
+appeared in 21 of 140 processes beside other threads and 0 of 140 apart, and once in 123 runs of a test
+host, in the fixture without the attribute; the worker told the two apart in 387 of 387 tests). Each fails
+with a message naming the remedy. The second needs `Economicon.Testing` to reference NUnit, an approved
+package every test project already has. (b) The first check only, and the rule "mark the fixture
+`[NonParallelizable]`" left to a documentation comment, as in M0: no NUnit reference, and a forgotten
+attribute shows up as a red run in a few hundred. (c) Detect the table growing by reflection into the
+runtime, or fill it beforehand: both rest on the runtime's private parts. The evidence is in progress.md
+(*T2*).
+**Chosen:** (a). The helper returns a number and asserts nothing; the tests keep `[NonParallelizable]`,
+their project setting and their own exact-zero assertion. Used from a test NUnit does not run, the second
+check has nothing to read and the helper measures without it.
+**To change it later:** Remove one check and the NUnit reference from `Economicon.Testing` (T4) and its
+test; nothing in the five moved tests changes.
