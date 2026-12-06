@@ -12,4 +12,7 @@ internal sealed class FakeClock(DateTimeOffset utcNow) : TimeProvider
     public override DateTimeOffset GetUtcNow() => utcNow;
 
     public override long GetTimestamp() => _timestamp++;
+
+    /// <summary>Moves the timestamp on, as time passing between two readings does.</summary>
+    public void Advance(long microseconds) => _timestamp += microseconds;
 }

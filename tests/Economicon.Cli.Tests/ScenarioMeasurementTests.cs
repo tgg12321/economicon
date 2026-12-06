@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+using TestMod;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// A benchmark scenario's measured ticks, timed with a fake clock: every tick takes exactly as long as the
+/// test says, on any machine.
+/// </summary>
+// Apart from the fixtures that run in parallel: the byte count is exact only where no other thread runs
+// beside the ticks (work/m1-measurement/progress.md, T2).
+[NonParallelizable]
+public class ScenarioMeasurementTests
+{
+    private const long NanosecondsPerMicrosecond = 1_000;
+
+    private static readonly TickBudget Budget = new(
+        Median: TimeSpan.FromMicroseconds(200),
+        Percentile99: TimeSpan.FromMicroseconds(400),
+        Maximum: TimeSpan.FromMicroseconds(2_000));
+
+    [Test]
+    public void Of_TicksOfKnownLengths_HoldsTheirMedian99thPercentileAndMaximumByNearestRank()
+    {
+        // 200 ticks of 200, 199, ... 1 microseconds: the 100th shortest is the median, the 198th the 99th
+        // percentile. Between two ranks the median would read 100.5.
+        var clock = new FakeClock(default);
+        var scenario = ScenarioOf(clock, warmUpTicks: 0, measuredTicks: 200, tick => 200 - tick);
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(
+            (measurement.MedianNanoseconds, measurement.Percentile99Nanoseconds, measurement.MaximumNanoseconds),
+            Is.EqualTo((100 * NanosecondsPerMicrosecond, 198 * NanosecondsPerMicrosecond, 200 * NanosecondsPerMicrosecond)));
+    }
+
+    [Test]
+    public void Of_WarmUpTicks_RunBeforeTheMeasuredOnesAndAreNotTimed()
+    {
+        // A warm-up tick of a second would be the maximum if it were among the measured ones.
+        var clock = new FakeClock(default);
+        var ticksRun = new List<long>();
+        var scenario = ScenarioOf(
+            clock,
+            warmUpTicks: 3,
+            measuredTicks: 5,
+            tick =>
+            {
+                ticksRun.Add(tick);
+                return tick < 3 ? 1_000_000 : 10;
+            });
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(ticksRun, Is.EqualTo(Enumerable.Range(0, 8)));
+        Assert.That(measurement.MaximumNanoseconds, Is.EqualTo(10 * NanosecondsPerMicrosecond));
+    }
+
+    [Test]
+    public void Of_AScenario_StartsItOnceWithTheClockItWasGiven()
+    {
+        var clock = new FakeClock(default);
+        var handed = new List<TimeProvider>();
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 2,
+            measuredTicks: 2,
+            Budget,
+            time =>
+            {
+                handed.Add(time);
+                return static _ => { };
+            });
+
+        ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(handed, Is.EqualTo([clock]));
+    }
+
+    [Test]
+    public void Of_ATickOfHours_ReadsItsLengthInNanoseconds()
+    {
+        // 10,000 seconds: in the clock's units times a billion that is past what 64 bits hold.
+        const long Microseconds = 10_000_000_000;
+        var clock = new FakeClock(default);
+        var scenario = ScenarioOf(clock, warmUpTicks: 0, measuredTicks: 1, _ => Microseconds);
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.MaximumNanoseconds, Is.EqualTo(Microseconds * NanosecondsPerMicrosecond));
+    }
+
+    [Test]
+    public void Of_TicksLongerThanTheMaximumBudget_CountsThemAsHitches()
+    {
+        // The budget's maximum is 2,000 microseconds: a tick of exactly that keeps to it.
+        long[] microseconds = [10, 2_001, 10, 2_000, 10, 9_000, 10, 10, 10, 10];
+        var clock = new FakeClock(default);
+        var scenario = ScenarioOf(clock, warmUpTicks: 0, measuredTicks: 10, tick => microseconds[tick]);
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.Hitches, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void Of_AMaximumBudgetAsLongAsATimeSpanGoes_CountsNoHitch()
+    {
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 0,
+            measuredTicks: 10,
+            Budget with { Maximum = TimeSpan.MaxValue },
+            static _ => static _ => { });
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.Hitches, Is.Zero);
+    }
+
+    [Test]
+    public void Of_AScenarioThatDoesNothing_AllocatesExactlyNothingOnTheTicksThread()
+    {
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:ticks", warmUpTicks: 100, measuredTicks: 10_000, Budget, static _ => static _ => { });
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.Zero);
+    }
+
+    [Test]
+    public void Of_AScenarioThatAllocatesNothing_AllocatesExactlyNothingOnTheTicksThread()
+    {
+        // A mod's tick, started the way a scenario is: its profiler takes the clock the scenario was handed.
+        using var metrics = new MetricSampler(capacity: 1);
+        var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop",
+            warmUpTicks: 100,
+            measuredTicks: 1_000,
+            Budget,
+            time => new Workshop(new Profiler(time, capacity: 64), metrics, log).RunTick);
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+        metrics.Sample(tick: 0);
+
+        // Tick n builds n + 1 widgets: all 1,100 ticks ran.
+        Assert.That(measurement.AllocatedBytes, Is.Zero);
+        Assert.That(metrics.GetValue(series: 0, sample: 0), Is.EqualTo(1_100 * 1_101 / 2));
+    }
+
+    [TestCase(100, TestName = "{m}(the first)")]
+    [TestCase(5_000, TestName = "{m}(one in the middle)")]
+    [TestCase(10_099, TestName = "{m}(the last)")]
+    public void Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing(int allocatingTick)
+    {
+        object? kept = null;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 100,
+            measuredTicks: 10_000,
+            Budget,
+            _ => tick =>
+            {
+                if (tick == allocatingTick)
+                {
+                    kept = new object();
+                }
+            });
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.GreaterThan(0));
+        Assert.That(kept, Is.Not.Null);
+    }
+
+    [Test]
+    public void Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted()
+    {
+        object? kept = null;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 100,
+            measuredTicks: 1_000,
+            Budget,
+            _ => tick =>
+            {
+                if (tick == 99)
+                {
+                    kept = new object();
+                }
+            });
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.Zero);
+        Assert.That(kept, Is.Not.Null);
+    }
+
+    // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its length
+    // takes that length between the reading before it and the reading after it.
+    private static BenchmarkScenario ScenarioOf(
+        FakeClock clock, int warmUpTicks, int measuredTicks, Func<long, long> microsecondsOfTick) =>
+        new("test:ticks", warmUpTicks, measuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
+}

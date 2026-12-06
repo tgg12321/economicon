@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// What the measured ticks of one pass of a benchmark scenario cost: the time of a tick in nanoseconds, the
+/// ticks longer than the scenario's maximum budget, and the bytes allocated on the thread that ran them.
+/// </summary>
+public sealed record ScenarioMeasurement(
+    long MedianNanoseconds, long Percentile99Nanoseconds, long MaximumNanoseconds, int Hitches, long AllocatedBytes)
+{
+    private const long NanosecondsPerSecond = 1_000_000_000;
+
+    /// <summary>
+    /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, each timed alone with
+    /// <paramref name="time"/>: the host's clock, which the scenario is handed too.
+    /// </summary>
+    public static ScenarioMeasurement Of(BenchmarkScenario scenario, TimeProvider time)
+    {
+        var runTick = scenario.Start(time);
+
+        // Made before the warm-up: between the two readings of the byte counter nothing allocates but the
+        // ticks, so the count is theirs alone.
+        var tickTimes = new long[scenario.MeasuredTicks];
+        for (var tick = 0; tick < scenario.WarmUpTicks; tick++)
+        {
+            runTick(tick);
+        }
+
+        var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
+        for (var tick = 0; tick < tickTimes.Length; tick++)
+        {
+            var start = time.GetTimestamp();
+            runTick(scenario.WarmUpTicks + tick);
+            tickTimes[tick] = time.GetTimestamp() - start;
+        }
+
+        allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+
+        // The times stay in the clock's own units until here, and become nanoseconds in whole numbers: the
+        // same tick reads the same on a clock of any frequency, with nothing rounded through a double.
+        var frequency = time.TimestampFrequency;
+        for (var tick = 0; tick < tickTimes.Length; tick++)
+        {
+            tickTimes[tick] = Nanoseconds(tickTimes[tick], frequency);
+        }
+
+        Array.Sort(tickTimes);
+        return new ScenarioMeasurement(
+            AtPercent(tickTimes, 50),
+            AtPercent(tickTimes, 99),
+            tickTimes[^1],
+            CountLongerThan(tickTimes, scenario.Budget.Maximum),
+            allocatedBytes);
+    }
+
+    // Through 128 bits: a tick of ten seconds on a nanosecond clock already overflows 64 in the product.
+    private static long Nanoseconds(long timestamps, long frequency) =>
+        (long)((Int128)timestamps * NanosecondsPerSecond / frequency);
+
+    // Nearest rank: the shortest time that at least that share of the ticks kept to, always a time some tick
+    // really took (work/m1-measurement/progress.md, T7).
+    private static long AtPercent(long[] sorted, int percent) => sorted[(((sorted.LongLength * percent) + 99) / 100) - 1];
+
+    // A hitch is a measured tick longer than the scenario's maximum budget (work/m1-measurement/questions.md,
+    // A1). Through 128 bits again: the longest TimeSpan in nanoseconds does not fit 64.
+    private static int CountLongerThan(long[] nanoseconds, TimeSpan budget)
+    {
+        var budgetNanoseconds = (Int128)budget.Ticks * TimeSpan.NanosecondsPerTick;
+        var longer = 0;
+        foreach (var tick in nanoseconds)
+        {
+            if (tick > budgetNanoseconds)
+            {
+                longer++;
+            }
+        }
+
+        return longer;
+    }
+}
