@@ -236,7 +236,7 @@
         "T14",
         "T16"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4, 7 and 8. Assumption A2 (questions.md): these depend on a sibling repo, GitHub and the owner's PC, so the proof is the recorded command output. If the fast gate is over 6 s or the slow tier grew by more than 60 s, find what is slow and fix it, or park a question; never loosen a budget or move a test out of the gate. Run the verb as the owner will (goal.md, *How the owner will check it*, steps 2 and 3) and say in progress.md what was looked at."
     },

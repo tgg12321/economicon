@@ -2806,3 +2806,25 @@ code 0. (T16 changed no code under `src/` or `benchmarks/`.)
 `FF52D5C12BD44F8A...` in both; `metrics.json` 7,342 bytes, `2E3011E152BA89F8...` in both; no `\r` in either;
 `trace.json` 859,816 and 859,922 bytes. The same bytes as in the first T15 entry, where the three files'
 contents are described.
+
+### Review
+The `reviewer` agent passed this entry (`98617d1..a924028`) and repeated the proof: full gate
+`GREEN in 24.2s` (`tests (all) 21.5s`, 4.0 s over the baseline), three warm fast gates `4.7s`, `4.2s`, `4.1s`,
+the `tradegame-game` gate `GREEN in 2.4s` with a clean status, the benchmark three times (median 55.1 to
+56.3 µs, 99th percentile 141.9 to 147.3 µs, maximum 547 to 674 µs, 0 B, met), the verb twice (the same sizes
+and hashes), the cited CI runs and the three decision records. Its one finding was that this *Outcome*
+section, with the run on the entry's own commit, was not yet written.
+
+### Outcome: T15 passes
+https://github.com/tgg12321/economicon/actions/runs/47631321062 on `a924028`, this entry's commit and the
+branch's head at the time: success; `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`
+and `native-aot` each success. That is four runs in a row since T16's fix with all four jobs green. The
+commit that records this and sets `passes` changes only `work/` files; its own run cannot be cited in itself.
+T16's entry says what could still turn a run red (a generic virtual call from the test host's own threads
+during a measured window): not seen since the fix, not excluded.
+
+Every task in plan.json now passes. Next is `finish-goal` (the adversarial review).
+
+### Follow-ups noticed
+- The first T15 entry's follow-up stands and is the one for the owner: a game's Release build, built through
+  its solution, gets the engine's Debug build.
