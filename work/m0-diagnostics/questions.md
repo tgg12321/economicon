@@ -202,5 +202,8 @@ named. (b) A name the driver invents per workload, or a name added to `DiagWorkl
 collide with a real system's, and the second is a new public member. (c) What the workload before left
 behind, which was the bug (adversary round 1, finding 1).
 **Chosen:** (a). Tested by
-`Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem`.
+`Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem` (a workload that runs
+first in the tick gets no system left over from the tick before) and
+`Diag_WithAWorkloadAfterOneThatNamedItsSystem_WritesItsLinesWithTheRunningTickAndNoSystem` (the system is
+cleared before each workload, not once per tick; added in T19).
 **To change it later:** One line in `DiagRun.Write` and that test's expected lines.
