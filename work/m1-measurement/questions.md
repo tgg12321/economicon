@@ -161,3 +161,26 @@ again at full speed. The evidence is in progress.md (*T7*).
 **Chosen:** (b). Not covered: a NativeAOT publish made with `-c Debug` (nothing in the repo makes one; its
 `diag-load` reads 516 µs and fails the budget, so it is not silent there).
 **To change it later:** One more fact read where the program starts (T15), with its test.
+
+## A12 (T8, 2026-12-06): assumed
+**Question:** A baseline is stored per machine, and a machine is identified by hardware and system facts
+only. Which facts, and is your PC under Windows and under Linux one machine or two?
+**Options:** (a) The CPU model alone: a virtual machine given 4 processors of a CPU shares the whole CPU's
+baseline, and so would this PC under Linux. Measured, the same build's median is 5 to 14 % higher under
+Windows than in a Linux container here, so a shared baseline is wrong in both directions. (b) The CPU
+model, the process's architecture and the OS family: Windows and Linux are two machines. (c) Those with the
+number of logical processors the process may use: also separates a slice of a CPU from the whole. It
+follows an affinity mask, a container's CPU limit and `DOTNET_PROCESSOR_COUNT` (measured: 32, 4 and 8 on
+this PC), so a run under one of those says "baseline missing" and shows the count. `diag-load` does not
+need that (its median does not move with the count); a scenario with worker threads will, and adding a
+fact later orphans every committed baseline. (d) Memory size or OS version as well: memory read 33.3, 12.5
+and 3.2 GB on this one PC depending on the container, and an OS version changes with every update. The
+evidence is in progress.md (*T8*).
+**Chosen:** (c). Your PC is `AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors`,
+written out like that in the baseline file and the report. Under Linux it is another machine with its own
+baseline. Two PCs with the same CPU, OS family and processor count share an entry. The CPU model comes from
+the processor itself on x86 (CPUID) and from `sysctl` on an ARM64 Mac; where it cannot be read (Linux or
+Windows on ARM64) `econ bench` exits 3 and says so, measuring nothing. macOS has not been run yet: T10's CI
+run is the first real reading there.
+**To change it later:** Removing or adding a fact is a few lines where the identity is read and compared
+(T10), and every committed baseline is recorded again under the new identity.

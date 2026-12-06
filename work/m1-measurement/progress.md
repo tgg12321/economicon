@@ -1341,3 +1341,345 @@ runs, noted above), and one nit, taken: the record now says which run the config
 in. T7 passes.
 
 **Follow-ups noticed** (not tasks): none.
+
+## 2026-12-06: T8 (spike): which facts identify a machine, and how they are read on each OS
+
+No code changed; the prototype is throwaway under git-ignored `tmp/t8/` (A3). Start commit `9b657d8`.
+Owner's PC: Ryzen 9 9950X3D (16 cores, 32 logical), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, runtime
+10.0.15, Docker 29.4.3 on WSL2 (kernel 6.18.33.2-microsoft-standard-WSL2).
+
+**What was run.** `tmp/t8/Probe`: a console program that is deliberately *not* cut off from the repo's
+`Directory.Build.props`, so it builds under the shared settings econ's own code builds under (AOT and trim
+analysis, analyzers and style as errors). It prints every candidate fact, each read every way considered.
+- Windows: `dotnet build tmp/t8/Probe -c Release` (`0 Warning(s)`, `0 Error(s)`), then `Probe.exe` four
+  times: plain, under `cmd /c start /affinity F /wait /b`, with `DOTNET_PROCESSOR_COUNT=8`, plain again.
+  Output: `tmp/t8/data/windows-runs.txt`.
+- Linux: `docker run --rm -v "<worktree>:/src:ro" -v "<worktree>\tmp\t8\out:/out"
+  mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t8/build.sh` copies the probe with the repo's
+  `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `.editorconfig` and `quality/`, and
+  builds it twice: `dotnet build -c Release -o /out/jit` and `dotnet publish -c Release -r linux-x64
+  -p:PublishAot=true -o /out/aot` (a 2.1 MB native `Probe`; `tmp/t8/data/linux-build.txt`). Then
+  `docker run --rm [limit] -v "<worktree>\tmp\t8:/t8:ro" -v "<worktree>\tmp\t8\out:/out:ro" <image> sh
+  /t8/run.sh` runs both builds in five containers: no limit, `--cpus 4`, `--cpuset-cpus 0-3`,
+  `-e DOTNET_PROCESSOR_COUNT=8`, `--memory 4g`. Output: `tmp/t8/data/linux-runs.txt`.
+- `tmp/t8/count.ps1`: the old benchmark program (`tmp/t7/bin`, built from `0b88fdc`; `src/` has not changed
+  since), ten rounds alternating three conditions, a new process per run. Output: `tmp/t8/data/count.txt`.
+
+The build under the shared settings taught one thing the implementing task needs: the platform analyzer
+(CA1416) does not follow an `OperatingSystem.IsWindows()` guard into a lambda, so an OS-specific read is
+called directly inside its guard, never handed over as a delegate made outside it (the first build failed
+on exactly that, three errors).
+
+**The CPU model, from every source on this PC** (brackets show the padding; times are one read, first call
+in the process):
+
+| source | Windows | Linux container, regular build | Linux container, NativeAOT |
+|---|---|---|---|
+| CPUID leaves 0x80000002 to 0x80000004 (`X86Base.CpuId`) | `[AMD Ryzen 9 9950X3D 16-Core Processor          ]`, 1.7 to 1.9 ms | the same bytes, 1.8 to 2.0 ms | the same bytes, 4 to 5 µs |
+| registry `HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0`, `ProcessorNameString` | the same bytes, 0.8 ms | | |
+| `/proc/cpuinfo`, `model name` | | `[ AMD Ryzen 9 9950X3D 16-Core Processor]`, 0.4 to 0.6 ms | the same, 63 to 74 µs |
+| environment variable `PROCESSOR_IDENTIFIER` | `AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD` | | |
+| a child process (`uname -m`, standing in for `sysctl`) | | answers, 8.1 to 9.2 ms | answers, 2.7 to 4.4 ms |
+
+With leading, trailing and repeated spaces removed, CPUID equals the registry in 4 of 4 Windows runs and
+equals `/proc/cpuinfo` in 10 of 10 Linux runs (5 regular, 5 NativeAOT): `AMD Ryzen 9 9950X3D 16-Core
+Processor`. The CPUID read is the same code and the same bytes on both systems and in both builds.
+
+The probe's own lines, plain on Windows and as the NativeAOT binary in the container with no limit
+(`windows-runs.txt`, `linux-runs.txt`; the times differ from run to run):
+
+```
+os family: windows
+os description: Microsoft Windows 10.0.26200
+runtime identifier: win-x64
+framework: .NET 10.0.15
+compiled ahead of time: False
+process architecture: X64
+os architecture: X64
+Environment.ProcessorCount: 32
+total memory (GC): 33345097728
+cpuid brand, raw: [AMD Ryzen 9 9950X3D 16-Core Processor          ]   (1771 us)
+cpuid brand, normalised: AMD Ryzen 9 9950X3D 16-Core Processor
+IDENTITY (x86 path): AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+holds machine name: False
+holds user name: False
+registry ProcessorNameString, raw: [AMD Ryzen 9 9950X3D 16-Core Processor          ]   (842 us)
+registry ProcessorNameString, normalised: AMD Ryzen 9 9950X3D 16-Core Processor
+registry CentralProcessor subkeys: 32
+env PROCESSOR_IDENTIFIER: AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD
+registry equals cpuid, normalised: True
+```
+
+```
+os family: linux
+os description: Ubuntu 24.04.5 LTS
+runtime identifier: linux-x64
+framework: .NET 10.0.15
+compiled ahead of time: True
+process architecture: X64
+os architecture: X64
+Environment.ProcessorCount: 16
+total memory (GC): 12540600320
+cpuid brand, raw: [AMD Ryzen 9 9950X3D 16-Core Processor          ]   (5 us)
+cpuid brand, normalised: AMD Ryzen 9 9950X3D 16-Core Processor
+IDENTITY (x86 path): AMD Ryzen 9 9950X3D 16-Core Processor, x64, linux, 16 logical processors
+holds machine name: False
+holds user name: False
+/proc/cpuinfo model name, raw: [ AMD Ryzen 9 9950X3D 16-Core Processor]   (73 us)
+/proc/cpuinfo model name, normalised: AMD Ryzen 9 9950X3D 16-Core Processor
+/proc/cpuinfo processor entries: 16
+/proc/cpuinfo equals cpuid, normalised: True
+child process (uname -m, found on PATH), raw: [x86_64]   (2969 us)
+child process (uname -m, found on PATH), normalised: x86_64
+```
+
+**The other facts, and what moves them:**
+
+| where | `Environment.ProcessorCount` | the system's own count | `GC` total memory | OS description |
+|---|---|---|---|---|
+| Windows, plain (twice) | 32 | 32 (registry subkeys) | 33,345,097,728 | `Microsoft Windows 10.0.26200` |
+| Windows, `start /affinity F` | 4 | 32 | the same | |
+| Windows, `DOTNET_PROCESSOR_COUNT=8` | 8 | 32 | the same | |
+| container, no limit | 16 | 16 (`/proc/cpuinfo` entries) | 12,540,600,320 | `Ubuntu 24.04.5 LTS` |
+| container, `--cpus 4` | 4 | 16 | the same | |
+| container, `--cpuset-cpus 0-3` | 4 | 16 | the same | |
+| container, `DOTNET_PROCESSOR_COUNT=8` | 8 | 16 | the same | |
+| container, `--memory 4g` | 16 | 16 | 3,221,225,472 | |
+
+The regular build and the NativeAOT binary read the same in each container. Process and OS architecture
+are `X64` everywhere. Docker's WSL2 virtual machine hands a container 16 of this PC's 32 logical
+processors and 12.5 of its 33.3 GB, so the "same PC under Linux" that can be reached here is already a
+smaller machine. The OS description in a container is the image's, not the kernel's.
+
+**Does the processor count move `diag-load`?** The old benchmark program, ten runs of each, alternating
+(µs, lowest to highest; 0 B in all 30):
+
+| condition | median | 99th percentile | maximum |
+|---|---|---|---|
+| all 32 processors | 54.5 to 55.0 | 137.0 to 139.9 | 469.5 to 803.0 |
+| `start /affinity F` (4 processors, one affinity mask) | 55.0 to 55.8 | 140.8 to 163.2 | 295.6 to 1,658.7 |
+| `DOTNET_PROCESSOR_COUNT=4` (the count alone) | 54.6 to 55.0 | 137.5 to 141.9 | 439.4 to 628.4 |
+
+The count alone changes nothing for this single-threaded scenario. Four real processors leave the median
+within 1.5 % and lift the top of the 99th percentile by 17 % (163.2 against 139.9 µs), still inside the
+25 % tolerance. So for `diag-load` the count is not needed to keep a comparison honest; what it is for is
+below.
+
+**Windows against Linux on this PC** (T7, above): `diag` alone in the Linux container's regular build read
+49.8 to 52.0 µs median and 123.3 to 125.6 µs 99th percentile, against 54.6 to 56.6 and 137.8 to 143.0 µs
+under Windows. The Windows medians are 5 to 14 % over the Linux ones, so against a baseline recorded under
+Linux a Windows run can fail the 10 % rule on unchanged code, and against one recorded under Windows a
+Linux run starts 5 to 12 % under the baseline and could slow by that much, on top of the 10 %, and still
+pass.
+
+### Decision: what identifies a machine (T8, 2026-12-06)
+**The three tests:** two different PCs must not share a baseline; a system update must not orphan one; the
+same PC under Windows and under Linux is decided one way or the other. Never a host or user name.
+**Options:**
+- (a) The CPU model alone. Survives every update. Fails the first test where it matters most: a virtual
+  machine given 4 processors of a 64-core CPU reads the same model as the whole CPU (GitHub's Linux and
+  Windows runners are 4-processor x64 machines, source below), and this PC under Linux would share the
+  Windows baseline, which the numbers above show is wrong in both directions.
+- (b) The CPU model, the process's architecture and the OS family (`windows`, `linux`, `macos`). Decides
+  Windows against Linux: two machines. The architecture is nearly implied by the model; it differs when an
+  x64 `econ` runs under emulation on an ARM64 machine, which is a different speed. Still shares a baseline
+  between the whole CPU and a slice of it.
+- (c) (b) with the number of logical processors the process may use (`Environment.ProcessorCount`).
+  Separates a slice from the whole, and a PC with simultaneous multithreading switched off from one with it
+  on. Measured above: it follows an affinity mask, a container's CPU limit and `DOTNET_PROCESSOR_COUNT`, so
+  a run under any of those reads as another machine and says "baseline missing" with the count in the
+  report. For `diag-load` that is stricter than needed; for a scenario that uses worker threads (from `m1-jobs`
+  on) it is the truth, and a fact added to the identity later orphans every committed baseline.
+- (d) (b) with the system's own processor count (registry subkeys, `/proc/cpuinfo` entries, a `sysctl` key
+  on macOS). Blind to affinity and limits (32 and 16 in every row above), and one more read per OS for a
+  number that says less about what the run could use.
+- (e) Any of these with the memory size or the OS version. Memory read 33.3 GB, 12.5 GB and 3.2 GB on this one
+  PC depending on the container, and a memory upgrade would orphan a baseline; the OS version is a build
+  number under Windows and the image's name in a container, and changes with updates: it fails the second
+  test by construction.
+**Sources:** the measurements above. Opened this session: `Environment.ProcessorCount`
+(https://learn.microsoft.com/en-us/dotnet/api/system.environment.processorcount?view=net-10.0): "this API
+returns the minimum of: The number of logical processors on the machine. If the process is running with CPU
+affinity, the number of processors that the process is affinitized to. If the process is running with a CPU
+utilization limit, the CPU utilization limit rounded up to the next whole number", and "The value returned
+by this API is fixed at .NET runtime startup for the process lifetime." GitHub-hosted runners
+(https://docs.github.com/en/actions/reference/runners/github-hosted-runners), standard runners for public
+repositories: `ubuntu-latest` and `windows-latest` 4 processors, 16 GB, x64; `macos-latest` "3 (M1)", 7 GB,
+arm64; the page names no CPU model. BenchmarkDotNet and Google Benchmark (URLs in the next record) report
+the processor name and counts, or frequency and caches, for a person to read; neither keys stored results
+on them, so there is no prior art for the choice itself.
+**Chosen:** (c). A machine is four facts:
+
+| fact | value on this PC | in the Linux container |
+|---|---|---|
+| CPU model (spaces trimmed and collapsed) | `AMD Ryzen 9 9950X3D 16-Core Processor` | the same |
+| architecture of the process (`x64`, `arm64`) | `x64` | `x64` |
+| OS family (`windows`, `linux`, `macos`) | `windows` | `linux` |
+| logical processors the process may use | 32 | 16 |
+
+Two machines are the same when all four are equal, compared ordinally. **This PC under Windows and under
+Linux is two machines**, each with its own baseline. Nothing else is read: no host name, no user name, no
+OS version, no memory, no serial number (the probe checks its identity line against
+`Environment.MachineName` and `Environment.UserName`: `False`, `False` in all 14 runs).
+**How it is written.** In the baseline file and the JSON report: the four facts by name, in plain text, so
+a person reads which machine it is (`cpu`, `architecture`, `os`, `logicalProcessors`; the file's format is
+T11's and the report's is T16's, the facts and their values are fixed here). Not a hash: nothing in the
+four needs hiding in a public repo, and a hash cannot be read. In the text report, one line:
+`AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors` (the probe prints exactly
+this; in the container `..., x64, linux, 16 logical processors`, and `4` or `8` under a limit).
+**What it does not tell apart, by design:** two PCs with the same CPU, OS family and processor count
+(different memory, cooling or power settings) share an entry; with hardware facts only, nothing
+distinguishes them without drifting into a serial number. **What orphans a baseline:** a firmware update
+that renames the CPU, switching simultaneous multithreading, running under an affinity mask or CPU limit.
+Each shows as "baseline missing" with the machine line beside it, never as a wrong comparison. Logged as
+A12.
+
+### Decision: how each fact is read on Windows, Linux and macOS ARM64 (T8, 2026-12-06)
+The architecture, the OS family and the processor count come from the runtime on every OS
+(`RuntimeInformation.ProcessArchitecture`, `OperatingSystem.IsWindows()`/`IsLinux()`/`IsMacOS()`,
+`Environment.ProcessorCount`): no package, nothing OS-specific, read in the probe under both builds. The
+CPU model is the only fact with a choice.
+**Options, the CPU model:**
+- (a) One source per OS: the registry on Windows, `/proc/cpuinfo` on Linux, `sysctl` on macOS. Three
+  paths, of which this PC can run two. BenchmarkDotNet's first Windows detector reads this registry value,
+  its Linux one reads `model name` from `/proc/cpuinfo`, its macOS one reads `machdep.cpu.brand_string`.
+  On ARM64 Linux there is no `model name` line for a 64-bit process (kernel source below), so (a) does not
+  reach further than (b) on any machine the repo uses.
+- (b) One source per architecture: on x86, the processor's own brand string from CPUID through
+  `System.Runtime.Intrinsics.X86.X86Base.CpuId`, managed code, the same on Windows, Linux and an Intel Mac;
+  on macOS ARM64, `sysctl`. Measured: identical bytes under Windows and Linux, regular build and NativeAOT,
+  and equal to (a)'s two sources once spaces are normalised, which is expected: the Linux kernel fills
+  `model name` from the same three leaves. Two paths, one of them run on this PC under both systems, and
+  its boundary is a pure function from a leaf number to four integers, so a test can feed it recorded
+  leaves on any runner.
+- (c) Ask an OS tool everywhere, as BenchmarkDotNet's fallbacks do (`Get-CimInstance Win32_Processor`
+  through PowerShell, `wmic`, `lscpu`). A process start per run on every OS, a parse per tool, and
+  BenchmarkDotNet's own remark that WMIC "is not installed by default on Windows 11 25H2".
+- (d) `PROCESSOR_IDENTIFIER`: Windows only, an environment variable anyone can set, and a family and model
+  number instead of a name a person recognises.
+**Options, macOS ARM64** (neither can be run on this PC; both compile in the probe under the shared
+settings and in the NativeAOT publish):
+- (e) Start `sysctl -n machdep.cpu.brand_string` and read its one line. No unsafe code; every failure is a
+  managed exception or a non-zero exit code. The mechanism (start a program found on `PATH`, read standard
+  output) is measured here in a Linux container under both builds: 8.1 to 9.2 ms regular, 2.7 to 4.4 ms NativeAOT,
+  once per run and before anything is timed. BenchmarkDotNet runs `sysctl -a` the same way.
+- (f) Call `sysctlbyname` in `libSystem` through `[LibraryImport]`. No process and microseconds, but
+  unsafe code whose signature and library name can only be checked on a Mac, and a wrong one is a crash
+  instead of a message.
+**Sources** (all opened this session):
+- BenchmarkDotNet's detectors
+  (https://github.com/dotnet/BenchmarkDotNet/tree/master/src/BenchmarkDotNet/Detectors/Cpu):
+  `Windows/WindowsCpuDetector.cs` chains `new DefaultCpuDetector(), new PowershellWmiCpuDetector(), new
+  WmicCpuDetector()`; `DefaultCpuDetector.cs` reads `ProcessorNameString` under
+  `HARDWARE\DESCRIPTION\System\CentralProcessor` and returns `null` on any exception;
+  `Linux/LinuxCpuDetector.cs` and `LinuxCpuInfoParser.cs` run `cat /proc/cpuinfo` and `lscpu` and take
+  `model name`; `macOS/MacOsCpuDetector.cs` and `SysctlCpuInfoParser.cs` run `sysctl -a` and take
+  `machdep.cpu.brand_string`. Each of the detectors read returns `null` when it finds nothing; the name
+  is printed, nothing is keyed on it.
+- Google Benchmark's `sysinfo.cc` (https://raw.githubusercontent.com/google/benchmark/main/src/sysinfo.cc):
+  reads counts, frequency and cache sizes on each OS and no model name at all.
+- `X86Base.CpuId`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.runtime.intrinsics.x86.x86base.cpuid?view=net-10.0):
+  `public static (int Eax, int Ebx, int Ecx, int Edx) CpuId(int functionId, int subFunctionId);`.
+  `X86Base.IsSupported`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.runtime.intrinsics.x86.x86base.issupported?view=net-10.0):
+  "A value of `false` indicates that the APIs will throw PlatformNotSupportedException."
+- Wikipedia, *CPUID* (https://en.wikipedia.org/wiki/CPUID), leaves 80000002h to 80000004h: "These return
+  the processor brand string in EAX, EBX, ECX and EDX." "CPUID must be issued with each parameter in
+  sequence to get the entire 48-byte ASCII processor brand string"; it is found by "issuing CPUID with EAX =
+  80000000h first and checking if the returned value is not less than 80000004h"; "The string is specified
+  in Intel/AMD documentation to be null-terminated, however this is not always the case"; it "frequently
+  contains multiple leading, trailing or middle spaces".
+- Linux, x86 (https://raw.githubusercontent.com/torvalds/linux/master/arch/x86/kernel/cpu/proc.c,
+  `.../cpu/common.c`): `show_cpuinfo` prints `"model name\t: %s\n"` from `c->x86_model_id`, or `"unknown"`
+  when it is empty; `get_model_name` returns when `c->extended_cpuid_level < 0x80000004`, else reads
+  `cpuid(0x80000002 ...)`, `cpuid(0x80000003 ...)`, `cpuid(0x80000004 ...)` and trims leading and trailing
+  whitespace.
+- Linux, ARM64 (https://raw.githubusercontent.com/torvalds/linux/master/arch/arm64/kernel/cpuinfo.c):
+  `c_show` prints `model name` only `if (compat)`, where `compat` is `personality(current->personality) ==
+  PER_LINUX32`; a 64-bit process gets `CPU implementer`, `CPU part` and the like, with no name.
+- macOS: fastfetch
+  (https://raw.githubusercontent.com/fastfetch-cli/fastfetch/dev/src/detection/cpu/cpu_apple.c) reads
+  `ffSysctlGetString("machdep.cpu.brand_string", &cpu->name)` outside its `__aarch64__` block and then
+  tests `ffStrbufStartsWithS(cpuName, "Apple M")`; the Rust `sysinfo` crate
+  (https://raw.githubusercontent.com/GuillaumeGomez/sysinfo/master/src/unix/apple/cpu.rs) reads
+  `get_sysctl_str(b"machdep.cpu.brand_string\0")` with no architecture branch, beside the comment "On apple
+  M1, `sysctl machdep.cpu.vendor` returns """; gopsutil
+  (https://raw.githubusercontent.com/shirou/gopsutil/master/cpu/cpu_darwin.go): `c.ModelName, _ =
+  unix.Sysctl("machdep.cpu.brand_string")`. The manual pages
+  (https://keith.github.io/xcode-man-pages/sysctl.8.html, `sysctl.3.html`): `-n` is "Do not show variable
+  names", and `int sysctlbyname(const char *name, void *oldp, size_t *oldlenp, void *newp, size_t newlen);`
+  returns -1 on error.
+- Not found: Apple's own pages on the key
+  (https://developer.apple.com/documentation/kernel/1387446-sysctlbyname/determining_system_capabilities
+  and one more) returned a title and no body; the kernel file that defines the key for ARM64 was not found
+  (`bsd/dev/arm/sysctl.c` is a 404 on `main`); no page showing the value a GitHub macOS runner prints was
+  found. The manual page lists the key under "defined for the i386 architecture". So that the key exists
+  on Apple silicon rests on three libraries that read it there, and its value there is not known from any
+  source opened: T10's CI run is the first real reading.
+**Chosen:** (b) with (e).
+- **x86 (Windows, Linux, Intel Mac):** `X86Base.CpuId`. If `X86Base.IsSupported` is false or leaf
+  0x80000000 reports less than 0x80000004, the model cannot be read. Otherwise the 48 bytes of leaves
+  0x80000002 to 0x80000004 (EAX, EBX, ECX, EDX of each, little-endian), cut at the first zero byte if there
+  is one, as ASCII; then leading, trailing and repeated spaces removed. An empty result cannot be read.
+- **macOS on ARM64:** the first line `sysctl -n machdep.cpu.brand_string` prints, normalised the same way.
+  A program that cannot be started, a non-zero exit code or an empty line cannot be read.
+- **Anything else** (Linux or Windows on ARM64, another OS): cannot be read. Nothing in the repo or its CI
+  runs there; it is a stated boundary with a clear message, not a silent gap.
+- No package: `X86Base`, `RuntimeInformation`, `OperatingSystem`, `Environment` and `Process` are in the
+  shared framework; the registry and `/proc/cpuinfo` are not needed.
+
+### Decision: a fact that cannot be read, and how T10's tests reach macOS (T8, 2026-12-06)
+**Options, a fact that cannot be read:**
+- (a) Exit code 3 (design §9: an engine error) with a message that names the fact, the architecture and
+  the OS, before anything is measured or written.
+- (b) Put a placeholder (`unknown`) in its place and carry on. Every machine that cannot be read would then
+  share one baseline entry: the quiet wrong answer the identity exists to prevent.
+- (c) Measure, report against the scenario's own budget and treat every baseline as missing. Useful on an
+  unsupported machine, but a second way through the verb that no *Done when* item asks for, and it exits 1
+  either way.
+**Chosen:** (a). Only the CPU model can fail; the other three come from the runtime. The identity is read
+once, only when `bench` runs (so `econ info` and `econ diag` still work on a machine it cannot read), and
+before the first scenario, never inside a measured region. The message has the shape `Cannot read the CPU
+model on <os> <architecture>: <what was tried and what came back>.` T15 tests the exit code through the
+machine its test hands in (its note already allows for this).
+**How T10's tests cover the three systems:**
+- *The boundary.* The reader is handed its two raw reads (a CPUID leaf gives four integers; `sysctl` gives
+  a line or nothing); everything after them is pure. Fast-tier tests on every runner feed it recorded
+  input: this PC's leaves (padded with spaces, zero-terminated) give `AMD Ryzen 9 9950X3D 16-Core
+  Processor`; a string that fills all 48 bytes with no zero; leaves that stop below 0x80000004; a `sysctl`
+  line; no line. The unreadable cases assert the message names the CPU model.
+- *The real read.* One fast-tier test reads the real machine with nothing handed in: four facts present
+  and not empty, two reads equal, neither `Environment.MachineName` nor `Environment.UserName` in them. The
+  Windows and Linux jobs run the CPUID path, which this PC also runs; the macOS job (`macos-latest`, ARM64)
+  is the only place the `sysctl` path runs for real. Its assertion message carries the identity it read, so
+  a red macOS job shows what came back.
+- *What "done" means for T10.* It pushes and reads the macOS job of that commit before it is marked as
+  passing, and records the run's URL. If the key is absent or empty on the runner, T10 switches the macOS
+  read to (f) `sysctlbyname` or to another key and records what the job showed; that is a change inside
+  T10, not a new task.
+
+**For the next tasks** (none is a new task):
+- *T10:* the three records above. The probe's `CpuIdBrand.cs` (`tmp/t8/Probe`) is the x86 read, under 40 lines.
+  Call each OS- or architecture-specific read directly inside its guard (CA1416, above).
+- *T11, T16:* the four facts by name, in plain text.
+- *T13:* the machine is handed to the in-process entry (A4) as the four facts; `Main` reads the real one
+  only for `bench`.
+- *T15:* exit code 3 with the message above.
+- *T19:* record and run with no affinity mask and no `DOTNET_PROCESSOR_COUNT`, or the entry is for another
+  machine. The entry for this PC will read `..., x64, windows, 32 logical processors`.
+
+**Not proven:** macOS (nothing was run there; the value of the key on Apple silicon is unknown until T10's
+CI run); Linux on this PC outside Docker's virtual machine (it would read 32 processors, not 16); a
+virtual machine's CPUID (a hypervisor may rename the CPU; the identity would still be stable for that
+machine); an x64 process under emulation on ARM64; whether the CPU's name ever changes with firmware.
+
+**Follow-ups** (none is a task): GitHub's runners of one label are not one CPU model, so `m1-acceptance`'s
+nightly benchmark job will need a baseline per model it meets, or a fixed runner; a NativeAOT `econ` reads
+1 to 7 % faster than the regular build in the same container (T7) and the identity does not tell them
+apart, since how `econ` was built is not a fact about the machine (T16 may carry it in the report, beside
+the process's name).
+
+**Evidence.** `check.ps1` before the task: `GREEN in 3.7s`. Looked at: the full output of all 14 probe
+runs, not only the filtered lines; the 30 lines of `count.txt`. No verb exists yet, so there is nothing to
+look at through `econ`.
