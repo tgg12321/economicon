@@ -1397,3 +1397,152 @@ text is written as itself and not as backslash-u escapes. Its other notes:
 - the typed call's decision record was written after the code, which inverts *Decide with evidence*. Agreed:
   Q1 had fixed the mechanism, but the shape should have been compared first.
 After the nits: `check.ps1 -Full`: `build 1.2s`, `tests (all) 23.8s`, `guard scan 0.9s`, `GREEN in 26.0s`.
+## 2026-12-05: T7, the diag-load scenario and a fast-tier test that a tick of it allocates nothing
+
+Commits `14e6c5f` and this entry. Starting commit `3d09bcb`. Throwaway code and raw output are under
+git-ignored `tmp/t7/` (not committed).
+
+### Decision: where the diag-load scenario lives, and what its three users share (T7, 2026-12-05)
+**Question:** The allocation test (here), the benchmark (T8) and the verb's workload (T11) must not each have
+their own idea of a `diag-load` tick. Which assembly holds it, and what is shared?
+**Options:**
+- *(a) `Economicon.Cli` (the `econ` host), as a public class the callers hand a `Profiler`, a `MetricSampler`
+  and a `JsonLinesLog`.* Design section 9 makes benchmark scenarios something `econ bench` runs ("A new hot
+  path adds a scenario") and section 3 lists `Economicon.Cli` under Tooling, so this is where the scenario
+  will be wanted in M1 and where T11's verb is. `econ` references only `Economicon.Core`, and Core names no
+  assembly in an `InternalsVisibleTo` (none in the repo), so the scenario can only reach the public API, as a
+  mod does: the compiler holds it to that. `Economicon.Cli.Tests` already references `econ` and drives
+  `Program.Run`; a BenchmarkDotNet project or a slow-tier test (T8's choice) references it the same way. Cost:
+  one public type in an executable, which nothing but tests and the benchmark will use.
+- *(b) `Economicon.Core`, public.* Everything could reference it, but a synthetic load would become part of
+  the engine's declared public API (`PublicAPI.Unshipped.txt`), shipped to every game and mod, in the tier L
+  assembly. It is not a mechanism.
+- *(c) A library of its own (`src/Economicon.Scenarios` or the like).* Clean references, but design section 3
+  lists the engine's assemblies and has no such one: a new engine assembly for one class is a departure from
+  the design, which is the owner's.
+- *(d) A test project.* The verb in `src/` cannot reference a test assembly, so T11 would copy the tick.
+- *(e) One source file linked into each user (`<Compile Include Link>`).* No new assembly, but three compiled
+  copies under three projects' settings, and the test would no longer prove the code the benchmark times.
+**Sources:** `docs/design/2026-12-04-engine-design.md` sections 3 (the assembly table and the dependency
+rule) and 9 ("How performance is tested", the `econ` verb table); `src/Economicon.Cli/Program.cs` and
+`tests/Economicon.Cli.Tests/InfoCommandTests.cs` (the public entry the tests already drive); a search of the
+repo for `InternalsVisibleTo` (no match under `src/` or `quality/`).
+**Chosen:** (a). **Shared:** the tick itself, `DiagLoad.RunTick(tick)`: its 10 systems of 100 steps, the
+zones, the instruments and their names, the log lines. **Each caller's own:** the three mechanisms it hands
+in, so the time source, the ring sizes, the log's stream, the world and the number of ticks. The test uses
+rings of 64 and a stream that only counts line feeds; the benchmark runs 10,000 ticks after 100 and decides
+where its lines go (T8); the verb writes real files and decides whether its workload is this tick (T11). The
+100 warm-up ticks are the callers' too: a constant in the test, and T8 has its own.
+
+### Decision: how allocation is counted on every thread the scenario uses (T7, 2026-12-05)
+**Question:** The test must show zero bytes for the whole tick. Which counter, on which threads?
+**Options:**
+- *(a) `GC.GetAllocatedBytesForCurrentThread()` around the measured ticks, on the thread that runs them.*
+  The docs: "Gets the total number of bytes allocated to the current thread since the beginning of its
+  lifetime." Exact for that thread and blind to every other, so it is the whole count only if the tick uses
+  no other thread.
+- *(b) `GC.GetTotalAllocatedBytes(precise: true)`.* The docs: "Gets a count of the bytes allocated over the
+  lifetime of the process"; "Gathering a precise value entails a significant performance penalty." It sees
+  every thread, the scenario's or not.
+- *(c) Both in the fast test.*
+**Sources:** opened in this session:
+https://learn.microsoft.com/en-us/dotnet/api/system.gc.getallocatedbytesforcurrentthread?view=net-10.0 ,
+https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalallocatedbytes?view=net-10.0 ,
+https://docs.nunit.org/articles/nunit/writing-tests/attributes/parallelizable.html (`ParallelScope.Fixtures`:
+"fixtures may be run in parallel with one another"; `quality/TestAssemblyInfo.cs` sets it for every test
+assembly). The experiments below (Ryzen 9 9950X3D, .NET 10.0.15):
+- *Does the tick use another thread?* `tmp/t7/DiagLook`, a Release host with nothing else running: 10,000
+  ticks after 100, three passes a process, reading both counters around the measured ticks
+  (`diaglook-release.txt`, `diaglook-settings.txt`). This thread: **0 bytes in 33 of 33 passes.** The whole
+  process: 0 bytes in 30 of 33, and exactly 6,192 bytes in the other three, each in pass 1 or 2 of a process
+  with tiered compilation on; 0 in 6 of 6 with `DOTNET_TieredCompilation=0`. So the tick allocates nothing on
+  any thread; the 6,192 bytes belong to the runtime's own background work (inferred from the setting that
+  removes them, not read in the runtime's source). `DiagLoad` starts no thread, and the three mechanisms
+  each say "written by one thread"; a meter's listener is called on the recording thread (T2).
+- *Can the process-wide counter be used in the fast tier?* The test, changed for this only to print (b)
+  beside (a) and reverted, run 30 times with the rest of `Economicon.Cli.Tests`
+  (`testhost-counters.txt`): (a) read **0 in 30 of 30**; (b) read 680,432 to 685,200 bytes for the same
+  ticks. The other fixture and NUnit's own threads allocate while the ticks run.
+**Chosen:** (a). In the test host (b) measures the other tests, and making this fixture run alone to quiet
+it would slow the gate for a number that still would not be exact (the runtime's 6,192 bytes). What (a)
+cannot see, work the tick might one day hand to another thread, is the benchmark's to catch: it runs alone
+in its process, so T8 should report the process-wide count beside this thread's, and read a small constant
+there (6,192 bytes) as the runtime's, not the tick's.
+
+### What was built
+- `DiagLoad` (`src/Economicon.Cli/DiagLoad.cs`, public sealed): made with a `Profiler`, a `MetricSampler` and
+  a `JsonLinesLog`; `RunTick(tick)` sets the log's tick, runs 10 systems (`system0` to `system9`) of 100
+  steps, and samples the metrics. A step is: one zone named after its system; one metric value
+  on one of the system's 10 series (`diag:system3.series4`; even ones are `Counter<long>` given 1, odd ones
+  `Gauge<long>` given the step); and every tenth step a log line under the category `diag.load`, by turns
+  the package's generated method (`Step reached`) and the typed call with an integer and a string
+  (`Step 30 of system3 done`). A tick is exactly 1,000 zones, 1,000 values across 100 series (10 each) and
+  100 lines (50 of each kind). Names are built in the constructor; the tick builds none. No owner file
+  changed, no package, nothing in Core.
+- `tests/Economicon.Cli.Tests/DiagLoadTests.cs` (fast tier, 4 tests) and `LineCountingStream.cs` (a stream
+  that keeps only the number of line feeds, so the test makes no large array: T2's note on the byte counter).
+
+**Tests.**
+- acceptance 2: `RunTick_AfterWarmUp_AllocatesNothing`: 100 warm-up ticks, then 400 measured: 0 bytes, and
+  the work is checked so the ticks cannot have been skipped (500,000 zones closed, the last tick sampled
+  with the values of a full tick, 50,000 lines). 400 ticks, not 10,000 (A1): the test takes 131 ms in a Debug
+  build here (about 0.26 ms a tick), which leaves room under the 1 s limit on a slower runner.
+- the tick's shape: `RunTick_OneTick_ClosesAThousandZones`,
+  `RunTick_OneTick_SamplesAThousandValuesAcrossAHundredSeries` (every series' value: 10 for a counter, the
+  last step that reached it for a gauge), `RunTick_OneTick_WritesAHundredLinesHalfOfThemWithValues` (three
+  lines compared whole, 50 of the 100 typed).
+
+**Red seen.** The shape tests: `CS0246: The type or namespace name 'DiagLoad' could not be found`. The
+allocation test passed when written, so acceptance 3's mutation is its red: in `DiagLoad.WriteLogLine` the
+typed call's last argument `_systemNames[system]` was replaced by
+`"system" + system.ToString(CultureInfo.InvariantCulture)` (a string built per typed log line):
+
+```
+  Failed RunTick_AfterWarmUp_AllocatesNothing [187 ms]
+  Error Message:
+  Expected: 0
+  But was:  800000
+```
+
+(400 ticks of 50 lines, 40 bytes a string; `tmp/t7/mutation-string-per-line.txt`.) Reverted with
+`git checkout`, never committed.
+
+**What was looked at.** No verb reaches the scenario until T11, so `tmp/t7/FilesLook` (throwaway) ran two
+ticks into real files through Core's writers. `log.jsonl`: 200 lines, the first two
+`{"world":1,"tick":0,"system":"system0","level":"info","category":"diag.load","message":"Step reached"}` and
+`...,"message":"Step 10 of system0 done"}`, the last `"tick":1,"system":"system9",...,"Step 90 of system9
+done"`. `metrics.json`: `{"ticks":[0,1],"series":[{"name":"diag:system0.series0","values":[10,10]},
+{"name":"diag:system0.series1","values":[91,91]},...` with 100 series. `trace.json`: 2,000 events
+(`{"name":"system0","cat":"zone","ph":"X",...}`), parsed.
+
+**For T8: a first number, and the cold process is over the maximum.** `tmp/t7/DiagLook` (Release, the
+`econ` project's runtime settings: server GC, concurrent GC, tiered PGO; lines to `Stream.Null`, rings of
+4,096, timed with `Stopwatch` around each tick; µs a tick, 10,000 ticks after 100, three processes):
+
+| | median | 99th percentile | maximum |
+|---|---|---|---|
+| pass 1 (a cold process) | 60.9 to 65.8 | 263 to 287 | **6,452 to 8,345** |
+| passes 2 and 3 | 51.6 to 52.0 | 109 to 135 | 336 to 363 |
+| budget | 200 | 400 | 2,000 |
+
+The median and the 99th percentile fit in every pass. The maximum fits once the process is warm and is three
+to four times over the budget in the first pass, where T3's estimate put it "at the limit". It is the JIT's
+tiering, not the mechanisms and not the collector: pass 1's maximum is 336 to 423 µs with
+`DOTNET_TieredCompilation=0` (median 59.6), 534 to 599 µs with `DOTNET_TieredPGO=0` (median 59.2), still
+6,669 to 7,461 µs with `DOTNET_TC_BackgroundWorkerTimeoutMs=0` and 5,913 to 6,189 µs with workstation GC
+(`diaglook-settings.txt`, two processes each). Which tick it is and what the runtime does in it was not
+looked at. Nothing is parked: this host is not T8's benchmark, and what the 100 warm-up ticks may be made of
+is T8's to settle with its own measurement; if the budget cannot be met as written, the number is the
+owner's.
+
+**Evidence.** `check.ps1`: `build 1.4s`, `tests (fast) 2.1s`, `guard scan 0.9s`, `GREEN in 4.4s`.
+`check.ps1 -Full`: `build 1.3s`, `tests (all) 25.1s`, `guard scan 1.0s`, `GREEN in 27.4s` (T6's was 23.8 s
+for the tests; nothing here is in the slow tier).
+
+**Follow-ups noticed.**
+- T8: report the process-wide allocation count beside the thread's (the decision above), and start from the
+  cold-pass maximum.
+- T11 decides whether the verb's workload is this tick; if it is not, the verb's own loop still has to take
+  the three mechanisms the same way so T13's stand-in can take part.
+- `DiagLoad`'s counts (10 systems, 100 steps, 10 series, a line every tenth step) are private constants, and
+  the tests state the totals as numbers of their own, so a change to one side fails the other.
