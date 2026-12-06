@@ -43,10 +43,16 @@ public sealed class JsonLinesLog
 
     internal bool IsEnabled(LogLevel level) => level >= _minimumLevel && level != LogLevel.None;
 
-    internal void WriteLine(LogLevel level, string category, string message)
+    internal void WriteLine(LogLevel level, string category, string message, Exception? exception)
     {
         BeginLine(level, category);
         _lines.WriteText(message);
+        if (exception is not null)
+        {
+            _lines.WriteRaw("\",\"exception\":\""u8);
+            _lines.WriteText(exception.ToString());
+        }
+
         EndLine();
     }
 

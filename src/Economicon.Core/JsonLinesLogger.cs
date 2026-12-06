@@ -29,7 +29,7 @@ public sealed class JsonLinesLogger : ILogger
 
         if (IsEnabled(logLevel))
         {
-            _log.WriteLine(logLevel, _category, formatter(state, exception));
+            _log.WriteLine(logLevel, _category, formatter(state, exception), exception);
         }
     }
 

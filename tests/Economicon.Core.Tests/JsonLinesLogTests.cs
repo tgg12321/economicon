@@ -196,5 +196,176 @@ public class JsonLinesLogTests
         Assert.That(output.Length, Is.Zero);
     }
 
-    private static string TextOf(MemoryStream output) => Encoding.UTF8.GetString(output.ToArray());
+    [Test]
+    public void Write_TickAndSystemSetBetweenLines_EachLineCarriesThoseOfItsMoment()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 1, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(LogLevel.Information, "Market cleared");
+        log.Tick = 2;
+        log.System = "transport";
+        logger.Write(LogLevel.Information, "Market cleared");
+        log.Flush();
+
+        Assert.That(TextOf(output), Is.EqualTo(
+            """
+            {"world":7,"tick":1,"system":"market","level":"info","category":"testmod.trade","message":"Market cleared"}
+            {"world":7,"tick":2,"system":"transport","level":"info","category":"testmod.trade","message":"Market cleared"}
+
+            """.ReplaceLineEndings("\n")));
+    }
+
+    [Test]
+    public void Write_NoString_WritesWhatTheGeneratedMethodWrites()
+    {
+        using var generated = new MemoryStream();
+        using var typed = new MemoryStream();
+        var generatedLog = new JsonLinesLog(generated, world: 7, LogLevel.Information);
+        var typedLog = new JsonLinesLog(typed, world: 7, LogLevel.Information);
+        var generatedLogger = generatedLog.CreateLogger("testmod.trade");
+        var typedLogger = typedLog.CreateLogger("testmod.trade");
+
+        LogMessages.Note(generatedLogger, null!);
+        typedLogger.Write(LogLevel.Warning, "Note: {Text}", (string?)null);
+        generatedLog.Flush();
+        typedLog.Flush();
+
+        Assert.That(TextOf(typed), Does.Contain("\"message\":\"Note: (null)\""));
+        Assert.That(typed.ToArray(), Is.EqualTo(generated.ToArray()));
+    }
+
+    [Test]
+    public void Write_MessageLongerThanTheBuffer_WritesItWhole()
+    {
+        var longText = string.Concat(Enumerable.Repeat("é \"quoted\" ☃ 😀 plain text\n", 10_000));
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(LogLevel.Information, "Note: {Text}", longText);
+        log.Flush();
+
+        using var line = JsonDocument.Parse(TextOf(output));
+        Assert.That(line.RootElement.GetProperty("message").GetString(), Is.EqualTo("Note: " + longText));
+    }
+
+    [Test]
+    public void Write_LoneSurrogate_WritesTheReplacementCharacterSoTheLineIsValidUtf8()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(LogLevel.Information, "Note: {Text}", "half \ud83d emoji");
+        log.Flush();
+
+        using var line = JsonDocument.Parse(TextOf(output));
+        Assert.That(line.RootElement.GetProperty("message").GetString(), Is.EqualTo("Note: half � emoji"));
+    }
+
+    [Test]
+    public void Log_WithAnException_WritesItAfterTheMessage()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        LogMessages.TradeFailed(logger, new InvalidOperationException("No \"stock\""));
+        log.Flush();
+
+        Assert.That(TextOf(output), Is.EqualTo(
+            """{"world":7,"tick":42,"system":"market","level":"error","category":"testmod.trade","message":"Trade failed","exception":"System.InvalidOperationException: No \"stock\""}""" + "\n"));
+    }
+
+    [Test]
+    public void Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall()
+    {
+        using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+        LogMarketCleared(logger, calls: 1_000);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        LogMarketCleared(logger, calls: 10_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        log.Flush();
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(output.Position, Is.EqualTo(11_000 * MarketClearedLineBytes));
+    }
+
+    [Test]
+    public void Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall()
+    {
+        using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+        WriteWidgetsBuilt(logger, calls: 1_000);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        WriteWidgetsBuilt(logger, calls: 10_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        log.Flush();
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(output.Position, Is.EqualTo(11_000 * WidgetsBuiltLineBytes));
+    }
+
+    [Test]
+    public void Constructor_NoOutput_ThrowsNamingOutput()
+    {
+        Assert.That(
+            () => new JsonLinesLog(null!, world: 1, LogLevel.Information),
+            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("output"));
+    }
+
+    [Test]
+    public void CreateLogger_NoCategory_ThrowsNamingCategory()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+
+        Assert.That(
+            () => log.CreateLogger(null!),
+            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("category"));
+    }
+
+    [Test]
+    public void Write_NoTemplate_ThrowsNamingTemplate()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        Assert.That(
+            () => logger.Write(LogLevel.Information, null!),
+            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("template"));
+    }
+
+    /// <summary>The bytes of the line <see cref="LogMarketCleared"/> writes, its line feed included.</summary>
+    private const int MarketClearedLineBytes = 109;
+
+    /// <summary>The bytes of the line <see cref="WriteWidgetsBuilt"/> writes, its line feed included.</summary>
+    private const int WidgetsBuiltLineBytes = 119;
+
+    private static void LogMarketCleared(JsonLinesLogger logger, int calls)
+    {
+        for (var i = 0; i < calls; i++)
+        {
+            LogMessages.MarketCleared(logger);
+        }
+    }
+
+    private static void WriteWidgetsBuilt(JsonLinesLogger logger, int calls)
+    {
+        for (var i = 0; i < calls; i++)
+        {
+            logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana");
+        }
+    }
+
+    private static string TextOf(MemoryStream output) =>
+        new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(output.ToArray());
 }
