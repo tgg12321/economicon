@@ -1261,9 +1261,11 @@ but "Value precision is expressed as the number of significant digits".
   `Economicon.Core`: `True` on Core alone, 110.5 to 114.9 µs; all Release: `False` on each. Under NativeAOT
   the attribute is absent from every assembly, whatever the configuration.
 - (c) `AssemblyConfigurationAttribute` (the configuration's name; it survives NativeAOT). It is a name, not
-  a fact: a Release NativeAOT publish of Debug-compiled engine DLLs carries "Debug" on them and runs at 49.9
-  to 50.1 µs, as fast as the all-Release publish, because the publish compiles them again; and a
-  configuration with another name says nothing.
+  a fact: a Release NativeAOT publish of Debug-compiled engine DLLs runs at 49.9 to 50.1 µs, as fast as the
+  all-Release publish, because the publish compiles them again, while the name on those DLLs is the one
+  they were compiled under (read as "Debug" in the `-c Debug` publish of the same DLLs and "Release" in the
+  all-Release one, `aot-debug.txt`; not printed in the mixed run itself); and a configuration with another
+  name says nothing.
 **Options, what it does and how the tests for exit codes 0 and 1 run in a Debug build:**
 - (d) goal.md's default (say so, measure nothing, exit 2), with the fact read where the real program
   starts and handed to the in-process entry, beside the clock, the machine and the baseline file's place
@@ -1307,7 +1309,8 @@ repo makes one (CI publishes Release). Measured, it is not quiet about it for `d
 - *T15:* the reading above, handed in.
 - *T16:* the report does not say how `econ` was started. With shadow stacks worth 11 %, the process's name
   (`econ.exe` or `dotnet`) is a cheap thing to carry; the choice is T16's.
-- *T17:* five processes (rule 3).
+- *T17:* five processes (rule 3). A scenario handed in in-process cannot be re-run by a child, so T17 says
+  how its five runs are obtained, or states the boundary with a clear message (the reviewer's follow-up).
 - *T18:* on Windows the clock steps 100 ns and `workshop`'s tick is one to four steps (median 0.1 or 0.4
   µs), so a real run cannot judge it to 10 %. The tests use the fake clock, so no *Done when* item rests on
   it; a scenario meant to be judged on the real clock needs a tick of tens of microseconds.
@@ -1326,5 +1329,15 @@ publish is not detected (A11); process-per-scenario once M6 can load a mod in a 
 **Evidence.** `check.ps1` before the task: `GREEN in 3.8s`. Looked at: the raw lines of every mode in
 `tmp/t7/data/r1.txt` and `r2.txt`, not only the ranges; the container's full output; `Proto optcheck` in
 each of the six builds. No verb exists yet, so there is nothing to look at through `econ`.
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on the record's commit: `build 1.6s`, `tests (all) 24.1s`,
+`guard scan 0.7s`, `GREEN in 26.4s`.
+
+**Review (T7).** Range `0b88fdc..5395a22`: PASS. The reviewer re-derived every table from
+`tmp/t7/data/` with its own parser, re-ran the sets that were printed to the terminal only (the two hosts
+and the `CETCompat=false` build: 54.6 to 55.2, 49.1 to 49.4 and 48.9 to 49.2 µs; pinned; `optcheck` in the
+Debug, mixed and Release builds; the self-start), fetched five of the cited sources and found the quotes
+verbatim, and ran the full gate (`GREEN in 26.4s`). One follow-up, for T17 (a handed-in scenario's five
+runs, noted above), and one nit, taken: the record now says which run the configuration's name was read
+in. T7 passes.
 
 **Follow-ups noticed** (not tasks): none.

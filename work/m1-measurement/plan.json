@@ -108,7 +108,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 and 6; goal.md's risk 'Scenarios disturbing each other' and the decision record *Scope* asks for ('how a scenario is timed and kept apart from the others'). M0 needed a new process per run and `TieredCompilationQuickJitForLoops=false` for stable numbers (`work/m0-diagnostics/summary.md`, A6 and A7; `progress.md`, *T8*); `src/Economicon.Cli/Economicon.Cli.csproj` already carries the JIT and collector settings, and a test holds the old benchmark's to them. `Economicon.Core` reads no clock and takes no exception to `quality/BannedSymbols.Sim.txt` (goal.md): timing lives in `econ`, or goes through the `TimeProvider` the host hands in, as `Program.Run` already takes one. A fake clock is what lets the verb's tests be exact on any machine (A4), so the choice must leave room for one. There is only one real scenario today; the 'other scenario' in the prototype is a synthetic load. Use T1's spread to tell a real difference from noise. Prototype under `tmp/t7/`, not committed (A3). No owner file is touched."
     },
