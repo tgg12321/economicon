@@ -2358,3 +2358,91 @@ the CI job's log. Its one point was that this entry was not yet written.
 - A mod never takes part in this comparison (T13's accepted limit: the CLI carries none until M6).
 - The job's log carries GitHub's Node 20 deprecation notice for `actions/checkout@v4` and
   `actions/setup-dotnet@v4`; changing those lines is the owner's (an existing line of a granted file).
+
+## 2026-12-06: T15, final proof: both gates, tradegame-game, CI, the gate times, the decision records
+
+This entry only; no code, test, package or owner file changed. Starting commit `0616734`. Machine for every
+local number: the owner's PC, AMD Ryzen 9 9950X3D (16 cores, 32 threads), Windows 11 Pro 10.0.26200, .NET SDK
+10.0.404, runtime 10.0.15. Scratch output is under git-ignored `tmp/t15/` and `runs/` (not committed).
+
+### Both gates here (acceptance 1)
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 0.9s`, `tests (all) 20.5s`, `guard scan 1.1s`,
+  `GREEN in 22.5s`, exit 0.
+- Slow tier against the planning baseline (`7eb04f0`: `tests (all) 17.5s`, `GREEN in 19.1s`): 20.5 s, so it
+  grew by 3.0 s of the 60 s allowed.
+- `pwsh -NoProfile -File scripts/check.ps1`, three consecutive runs straight after it (warm), each exit 0:
+
+| run | build | tests (fast) | guard scan | total |
+|---|---|---|---|---|
+| 1 | 1.0s | 1.7s | 1.1s | `GREEN in 3.8s` |
+| 2 | 1.0s | 1.7s | 1.1s | `GREEN in 3.8s` |
+| 3 | 1.0s | 1.7s | 1.1s | `GREEN in 3.7s` |
+
+  At most 3.8 s against the 6 s limit (baseline 2.5 s; the guard scan went from 0.2 s to 1.1 s on this branch
+  because it now checks the granted owner files' added lines).
+
+### tradegame-game against this worktree (acceptance 2)
+With the environment variable `EngineRoot` set to `C:/Users/Trenton/source/repos/economicon--m0-diagnostics/`
+(T6 showed the gate takes it that way), in `../tradegame-game` (`main`, `89dfc51`):
+`pwsh -NoProfile -File scripts/check.ps1 -Full` gave `build 1.0s`, `tests (all) 1.5s`, `guard scan 0.1s`,
+`GREEN in 2.7s`, exit 0. `git -C ../tradegame-game status --porcelain` printed nothing, before and after.
+That it was this worktree's engine: the `Economicon.Core.dll` in its `src/Game/bin/Release/net10.0` contains
+`JsonLinesLog` (main's Core is 5,120 bytes and has no logging), and beside it is
+`Microsoft.Extensions.Logging.Abstractions.dll` 10.0.15.
+
+### CI (acceptance 3)
+https://github.com/tgg12321/economicon/actions/runs/47621724370 on `0616734`, the branch's head when this
+task began: success; `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and
+`native-aot` each success. The commits of this task change only files under `work/`; the run on this entry's
+own commit is added below once it has finished. T16's intermittent allocation failure is still open: four of
+the branch's runs so far were red on it (T12's and T13's entries), none of the last five.
+
+### The decision records and the benchmark runs (acceptance 3)
+Read again, each holds what goal.md asks:
+- **Profiling** (*T1*, "Decision: how a zone gets elapsed time ..."): five time sources and four ways to
+  record and store, each measured (µs per tick of 1,000 zones, bytes); 14 links under "Sources (all opened in
+  this session)"; "Chosen" with the reason.
+- **Metrics** (*T2*, "Decision: how values recorded on System.Diagnostics.Metrics instruments ..."): push
+  against pull in eight measured variants; 7 links; "Chosen: push" with the reason.
+- **Logging** (*T3*, "Decision: which package, how world, tick and system reach a line ..."): four option
+  groups (parameters, context, UTF-8 writing, flushing), measured; 8 links; "Chosen" (and Q1's answer).
+- **T8's three runs** are in *T8*, "The three runs". Run again here on the final code (T11 to T13 came after
+  T8), `dotnet build benchmarks/Economicon.Benchmarks -c Release` and
+  `benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.exe` three times:
+
+```
+median 53.5 us, 99th percentile 135.9 us, maximum 642.2 us; allocated 0 B on the tick's thread, 0 B in the whole process
+median 53.2 us, 99th percentile 135.8 us, maximum 607.9 us; allocated 0 B on the tick's thread, 0 B in the whole process
+median 53.3 us, 99th percentile 136.2 us, maximum 470.9 us; allocated 0 B on the tick's thread, 0 B in the whole process
+```
+  each `budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met`,
+  exit code 0.
+
+### What was looked at (goal.md, *How the owner will check it*, steps 2 and 3)
+`dotnet run --project src/Economicon.Cli -- diag --json`, twice: each exit 0 and one JSON object with `runId`,
+`log`, `metrics` and `trace` (runs `20261206-071458-daccb9` and `20261206-071459-52ed2b` under `runs/`).
+- `log.jsonl`: 108,500 bytes, 1,000 lines, every one an object with exactly `world`, `tick`, `system`,
+  `level`, `category`, `message`; world 1, ticks 0 to 9, `system0` to `system9` with 100 lines each, level
+  `info`; fixed messages (`Step reached`) and parameterised ones (`Step 10 of system0 done`) alternate. No `\r`.
+- `metrics.json`: 7,342 bytes, `{"ticks":[0..9],"series":[{"name":"diag:system0.series0","values":[...]},...]}`.
+  No `\r`.
+- `trace.json`: `{"traceEvents":[...]}`, 10,000 events, all `"ph":"X"` with `name`, `cat`, `pid`, `tid`, `ts`
+  and `dur`, 1,000 per system name. Parsed here; not dropped into ui.perfetto.dev (no browser in this
+  session), which is left to the owner's step 2.
+- The two runs: `log.jsonl` SHA-256 `FF52D5C12BD44F8A...` in both and `metrics.json` `2E3011E152BA89F8...` in
+  both, the sizes and hashes T12, T13 and T14's container and CI runs recorded. `trace.json` differs (859,636
+  and 859,518 bytes), as it should.
+
+### Follow-ups noticed
+- **A game's Release build gets the engine's Debug build.** `tradegame-game`'s `-Full` gate builds
+  `TradeGame.Game.slnx -c Release`, and the `Economicon.Core.dll` it puts in `src/Game/bin/Release/net10.0`
+  is this worktree's *Debug* build (23,552 bytes, SHA-256 `ED1D170E7F65...`, the hash of
+  `src/Economicon.Core/bin/Debug/net10.0/Economicon.Core.dll`). Building the project alone
+  (`dotnet build ../tradegame-game/src/Game/Game.csproj -c Release -o tmp/t15/game-proj`) gives the Release
+  build (23,040 bytes, `801785208548...`). So it is the solution build: Core is referenced by the game's
+  projects but is not in the game's solution, and it then builds in its default configuration. The same
+  happens against main (not new in this goal) and the gate is green either way, but a game's Release numbers
+  (frame and tick budgets) would be measured on an unoptimised engine. The fix is in the game repo's solution
+  or the shared build settings, both the owner's; nothing was changed. Not verified beyond the two builds
+  above (the MSBuild rule itself was not looked up).
+- T11's to T14's follow-ups stand.
