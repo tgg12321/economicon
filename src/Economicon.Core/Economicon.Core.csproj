@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Core</RootNamespace>
-    <IsAotCompatible>true</IsAotCompatible>
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
   <ItemGroup>

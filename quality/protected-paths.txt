@@ -17,3 +17,4 @@
 \.verified\.[^/]+$	golden files	grantable
 (^|/)publicapi\.(shipped|unshipped)\.txt$	the declared public API	grantable
 (^|/)work/[^/]+/goal\.md$	the owner's goal statement
+proj\.user$	per-user build settings MSBuild imports unseen

@@ -58,7 +58,7 @@ def goal_branch(root):
     branch = run("branch", "--show-current").stdout.strip()
     if branch or os.environ.get("GITHUB_ACTIONS") or os.environ.get("GITHUB_HEAD_REF"):
         return branch
-    if any(run("merge-base", "--is-ancestor", "HEAD", main).returncode == 0 for main in ("origin/main", "main")):
+    if any(run("merge-base", "--is-ancestor", "HEAD", main).returncode == 0 for main in ("refs/remotes/origin/main", "refs/heads/main")):
         return ""
     containing = run("for-each-ref", "--contains", "HEAD", "--format=%(refname)",
                      "refs/heads/goal", "refs/remotes/origin/goal").stdout.split("\n")
