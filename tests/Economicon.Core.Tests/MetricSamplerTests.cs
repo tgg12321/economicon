@@ -63,6 +63,72 @@ public class MetricSamplerTests
         Assert.That(SamplesOf(sampler, series: 0), Is.EqualTo(new[] { (3L, 30L), (4L, 40L), (5L, 50L) }));
     }
 
+    [TestCase("widgets")]
+    [TestCase(":widgets")]
+    [TestCase("testmod:")]
+    [TestCase("testmod:widgets:made")]
+    public void CreateCounter_NameNotPackName_ThrowsNamingTheMetric(string name)
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var meter = sampler.CreateMeter("testmod");
+
+        Assert.That(
+            () => meter.CreateCounter<long>(name),
+            Throws.ArgumentException.With.Message.StartsWith($"Metric '{name}' (meter 'testmod') must be named 'pack:name'."));
+        Assert.That(sampler.SeriesCount, Is.Zero);
+    }
+
+    [TestCaseSource(nameof(InstrumentsNotSampled))]
+    public void CreateInstrument_NotACounterOrGaugeOfLong_ThrowsNamingTheMetric(Func<Meter, Instrument> create)
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var meter = sampler.CreateMeter("testmod");
+
+        Assert.That(
+            () => create(meter),
+            Throws.TypeOf<NotSupportedException>().With.Message.EqualTo(
+                "Metric 'testmod:level' (meter 'testmod') is not a Counter<long> or a Gauge<long>; nothing else is sampled."));
+        Assert.That(sampler.SeriesCount, Is.Zero);
+    }
+
+    [Test]
+    public void CreateGauge_NameAlreadyASeries_ThrowsNamingTheMetric()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+        var other = sampler.CreateMeter("othermod");
+
+        Assert.That(
+            () => other.CreateGauge<long>("testmod:widgets"),
+            Throws.ArgumentException.With.Message.StartsWith(
+                "Metric 'testmod:widgets' (meter 'othermod') is already a series of this sampler."));
+        Assert.That(sampler.SeriesCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Add_WithATag_ThrowsNamingTheMetric()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var widgets = sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+
+        Assert.That(
+            () => widgets.Add(1, new KeyValuePair<string, object?>("good", "grain")),
+            Throws.TypeOf<NotSupportedException>().With.Message.EqualTo(
+                "Metric 'testmod:widgets' was recorded with tags; a series has none."));
+    }
+
+    private static IEnumerable<TestCaseData> InstrumentsNotSampled()
+    {
+        yield return NotSampled("Counter<int>", meter => meter.CreateCounter<int>("testmod:level"));
+        yield return NotSampled("Gauge<double>", meter => meter.CreateGauge<double>("testmod:level"));
+        yield return NotSampled("UpDownCounter<long>", meter => meter.CreateUpDownCounter<long>("testmod:level"));
+        yield return NotSampled("Histogram<long>", meter => meter.CreateHistogram<long>("testmod:level"));
+        yield return NotSampled("ObservableGauge<long>", meter => meter.CreateObservableGauge("testmod:level", () => 1L));
+    }
+
+    private static TestCaseData NotSampled(string kind, Func<Meter, Instrument> create) =>
+        new TestCaseData(create).SetArgDisplayNames(kind);
+
     /// <summary>Samples consecutive ticks, adding ten times the tick's number to the counter in each.</summary>
     private static void SampleTicks(MetricSampler sampler, Counter<long> counter, long firstTick, int ticks)
     {

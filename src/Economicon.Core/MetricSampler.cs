@@ -64,8 +64,19 @@ public sealed class MetricSampler : IDisposable
     private int SlotOf(int sample) => (Oldest + sample) % _ticks.Length;
 
     private static void Record(
-        Instrument instrument, long value, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? state) =>
+        Instrument instrument, long value, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? state)
+    {
+        // A series is one instrument: folding tagged values into it would hide them.
+        if (!tags.IsEmpty)
+        {
+            throw new NotSupportedException($"Metric '{instrument.Name}' was recorded with tags; a series has none.");
+        }
+
         ((MetricSeries)state!).Record(value);
+    }
+
+    private static bool IsPackName(string name) =>
+        name.AsSpan().Count(':') == 1 && name[0] != ':' && name[^1] != ':';
 
     // A started listener is told of every instrument in the process. The meter's scope is what says an
     // instrument is this sampler's: two worlds load the same packs, so names cannot.
@@ -76,8 +87,45 @@ public sealed class MetricSampler : IDisposable
             return;
         }
 
-        var series = new MetricSeries(instrument.Name, instrument is Counter<long>, _ticks.Length);
+        var series = CreateSeries(instrument);
         _series.Add(series);
         listener.EnableMeasurementEvents(instrument, series);
+    }
+
+    // What it throws comes out of the caller's own CreateCounter or CreateGauge call: a metric that would
+    // never appear in the output fails where it is made instead of being silently left out.
+    private MetricSeries CreateSeries(Instrument instrument)
+    {
+        var metric = $"Metric '{instrument.Name}' (meter '{instrument.Meter.Name}')";
+        if (!IsPackName(instrument.Name))
+        {
+            throw new ArgumentException($"{metric} must be named 'pack:name'.", nameof(instrument));
+        }
+
+        if (HasSeries(instrument.Name))
+        {
+            throw new ArgumentException($"{metric} is already a series of this sampler.", nameof(instrument));
+        }
+
+        return instrument switch
+        {
+            Counter<long> => new MetricSeries(instrument.Name, isCounter: true, _ticks.Length),
+            Gauge<long> => new MetricSeries(instrument.Name, isCounter: false, _ticks.Length),
+            _ => throw new NotSupportedException(
+                $"{metric} is not a Counter<long> or a Gauge<long>; nothing else is sampled."),
+        };
+    }
+
+    private bool HasSeries(string name)
+    {
+        for (var i = 0; i < _series.Count; i++)
+        {
+            if (string.Equals(_series[i].Name, name, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
