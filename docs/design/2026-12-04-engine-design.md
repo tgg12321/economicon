@@ -376,8 +376,11 @@ Consequences:
 - **Hitch capture**: in dev builds a tick or frame over budget records its profiler zones, so the cause is in the
   report, not guessed.
 
-**Logging** — `Microsoft.Extensions.Logging` API (source-generated log methods, so no allocation) with our own
-sinks. Structured JSON lines with
+**Logging** — `Microsoft.Extensions.Logging` API with our own sinks. Its source-generated log methods allocate
+nothing for a message without parameters; with parameters they allocate on every call (measured in
+`work/m0-diagnostics`, Q1), so the engine's logger also offers a typed log call that writes the values straight
+into the line, for messages with parameters on a tick path. From M1 a generator in `Economicon.Analyzers` writes
+those typed calls from attributed partial methods, so authors see one way to log (owner, 2026-12-06). Structured JSON lines with
 `world`, `tick`, `system`, `entity` context. Console output human-readable; files JSONL. Per-world scopes.
 
 **Metrics** — `System.Diagnostics.Metrics` instruments registered by modules (tick time per system, entity counts,
