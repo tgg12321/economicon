@@ -1,8 +1,8 @@
 # M1 core sim runtime: a world that ticks the same way on every machine, with any number of threads
 
-- **Status:** draft
+- **Status:** approved
 - **Size:** epic
-- **Created:** 2026-12-06, drafted by Claude for the owner's review (not yet discussed with the owner)
+- **Created:** 2026-12-06, drafted by Claude; approved by the owner on 2026-12-06 ("Im fine with your recommendations on those questions": the breakdown and its order, the economy-scale size, and provisional speed budgets that agents settle by measurement)
 - **Repo:** economicon
 
 ## Why
@@ -130,28 +130,31 @@ and adding the numbers later (design §5 forbids building on unproven numbers).
 Every number is measured on the owner's PC in a Release build by `econ bench`. Every scenario also allocates
 exactly zero bytes per tick after warm-up. The design gives the frame budget (6.9 ms), the hitch line
 (13.9 ms), the entity range (10⁴ to 10⁶), the thread counts and the 64 worlds. It gives no tick budget and
-no world size for M1, so most numbers below are proposals.
+no world size for M1, so most numbers below are provisional. The owner approved them on 2026-12-06 as
+provisional: each child measures its scenario early. A provisional budget that is met stands. One that
+cannot be met is parked as a question with the measurements, and the tasks that do not depend on it go on.
+A child may tighten a provisional number from its measurements, never loosen one.
 
 | Child | Scenario (one tick) | Budget | Where the number comes from |
 |-------|---------------------|--------|-----------------------------|
 | 1 `m1-measurement` | `diag-load`, run by `econ bench` | median ≤ 200 µs, 99th percentile ≤ 400 µs, maximum ≤ 2 ms | approved M0 goal |
-| 1 `m1-measurement` | regression budget, all scenarios | fail when median is over baseline by 10 %, or 99th percentile by 25 % | (proposed, owner to confirm) |
-| 2 `m1-fixed-math` | `fixed-math`: 1,000,000 overflow-checked `Fixed64` multiply-and-add, 1 thread | median ≤ 6.9 ms | (proposed, owner to confirm) |
-| 3 `m1-rng-ids` | `rng-draws`: 1,000,000 draws, one stream per entity, 1 thread | median ≤ 6.9 ms | (proposed, owner to confirm) |
+| 1 `m1-measurement` | regression budget, all scenarios | fail when median is over baseline by 10 %, or 99th percentile by 25 % | provisional (owner, 2026-12-06) |
+| 2 `m1-fixed-math` | `fixed-math`: 1,000,000 overflow-checked `Fixed64` multiply-and-add, 1 thread | median ≤ 6.9 ms | provisional (owner, 2026-12-06) |
+| 3 `m1-rng-ids` | `rng-draws`: 1,000,000 draws, one stream per entity, 1 thread | median ≤ 6.9 ms | provisional (owner, 2026-12-06) |
 | 4 `m1-determinism-analyzers` | generated typed log call; `diag-load` unchanged | 0 bytes per call; `diag-load` still in budget | design §9; approved M0 goal |
-| 5 `m1-world-schedule` | `schedule-load`: 200 systems that do nothing | median ≤ 50 µs, 99th percentile ≤ 100 µs, maximum ≤ 1 ms | (proposed, owner to confirm) |
-| 6 `m1-table-stores-hashing` | `hash-load`: one table store of 1,000,000 rows × 4 columns of 8 bytes, written and hashed | median ≤ 6.9 ms; an unwritten store is hashed 0 times (a count) | (proposed, owner to confirm) |
-| 7 `m1-entities` | `entity-load`: 100,000 entities, one system updates one component of each, 1,000 spawns and 1,000 removals | median ≤ 1 ms, maximum ≤ 6.9 ms | (proposed, owner to confirm) |
-| 8 `m1-jobs` | `jobs-load`: an ordered reduction over 1,000,000 elements | median with 8 threads ≤ half the median with 1 thread | (proposed, owner to confirm) |
-| 9 `m1-acceptance` | `core-load` (below), 8 threads | median ≤ 4 ms, 99th percentile ≤ 6.9 ms, maximum ≤ 13.9 ms | (proposed, owner to confirm) |
-| 9 `m1-acceptance` | 64 `core-load` worlds of 10,000 entities each, 100 ticks, one process | finishes in ≤ 10 s | (proposed, owner to confirm) |
+| 5 `m1-world-schedule` | `schedule-load`: 200 systems that do nothing | median ≤ 50 µs, 99th percentile ≤ 100 µs, maximum ≤ 1 ms | provisional (owner, 2026-12-06) |
+| 6 `m1-table-stores-hashing` | `hash-load`: one table store of 1,000,000 rows × 4 columns of 8 bytes, written and hashed | median ≤ 6.9 ms; an unwritten store is hashed 0 times (a count) | provisional (owner, 2026-12-06) |
+| 7 `m1-entities` | `entity-load`: 100,000 entities, one system updates one component of each, 1,000 spawns and 1,000 removals | median ≤ 1 ms, maximum ≤ 6.9 ms | provisional (owner, 2026-12-06) |
+| 8 `m1-jobs` | `jobs-load`: an ordered reduction over 1,000,000 elements | median with 8 threads ≤ half the median with 1 thread | provisional (owner, 2026-12-06) |
+| 9 `m1-acceptance` | `core-load` (below), 8 threads | median ≤ 4 ms, 99th percentile ≤ 6.9 ms, maximum ≤ 13.9 ms | provisional (owner, 2026-12-06) |
+| 9 `m1-acceptance` | 64 `core-load` worlds of 10,000 entities each, 100 ticks, one process | finishes in ≤ 10 s | provisional (owner, 2026-12-06) |
 
-**`core-load`** is a synthetic world with no game meaning (shape proposed, owner to confirm): 100,000
+**`core-load`** is a synthetic world with no game meaning (shape provisional, owner 2026-12-06): 100,000
 entities in 4 archetypes (an archetype is the set of entities that have the same components); 10 systems
 that each visit every entity once with `Fixed64` arithmetic and one random draw, in parallel chunks; one
 table store of 65,536 rows; 1,000 spawns and 1,000 removals per tick; every store hashed every tick.
 
-**Economy-scale sizes** (proposed, owner to confirm): sums and products up to 10¹⁸ in minor units, for
+**Economy-scale sizes** (owner, 2026-12-06): sums and products up to 10¹⁸ in minor units, for
 example 10 billion units at 1,000,000.00 each. `long` holds about 9.2 × 10¹⁸.
 
 Developer-loop time: no new limit. The gate's existing rule stays (each fast test at most 1 s). Each child's
@@ -182,8 +185,7 @@ Proof: the **Mods** item in *Done when*, and one such item in every child.
 with a decision record: internal naming, file layout, public type and member names, data layouts, the
 random algorithm, chunk sizes, how hashes reach CI, how a module's version is written, which `econ` verb
 prints what beyond the items above.
-**Owner decides (park in questions.md):** every number marked "(proposed, owner to confirm)", before the
-child that uses it is approved; changing any budget later; any new package; any owner-controlled file a
+**Owner decides (park in questions.md):** loosening any budget, provisional or not; any new package; any owner-controlled file a
 child's goal.md does not grant; anything that weakens a check; re-recording a baseline; any departure from
 the design; which functions `DMath` ships and how `Fixed64` rounds (set in `m1-fixed-math`'s goal); whether
 a tick budget is per world or per process when many worlds run (raised in `work/m0-diagnostics/summary.md`).
@@ -219,7 +221,7 @@ a tick budget is per world or per process when many worlds run (raised in `work/
 6. Read each child's `summary.md`: numbers, assumptions, follow-ups.
 
 ## Breakdown
-The first child, `m1-measurement`, was started on 2026-12-06 under the owner's delegation with its three measurement tolerances provisional (its goal.md says how agents settle them). Every other proposed number waits for the owner.
+The first child, `m1-measurement`, was started on 2026-12-06 under the owner's delegation with its three measurement tolerances provisional (its goal.md says how agents settle them). The owner approved the epic and its provisional numbers the same day.
 1. `m1-measurement` (feature): the allocation-test helper in a new `Economicon.Testing`, and `econ bench`
    with stored baselines and a regression check; `diag-load` is its first scenario. Takes the M0 follow-up
    on how allocation tests stay exact. Proves the exit criterion "benchmark baselines recorded" (the store
