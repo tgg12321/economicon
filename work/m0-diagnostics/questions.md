@@ -174,3 +174,22 @@ very failure T16 is there to remove.
 **Chosen:** (a). `plan.json`: `T16` added to T15's `depends`; nothing else in T15 changed.
 **To change it later:** Remove `T16` from T15's `depends` and set `passes` on the evidence in progress.md
 (*T15*).
+
+## A9 (T16, 2026-12-06): assumed
+**Question:** The fast-tier allocation tests failed now and then on bytes the tested code did not allocate:
+a table the runtime shares between threads (12,360 bytes, charged to whichever thread is calling when other
+threads' calls fill it), and its byte counter rising by up to 8 KB when a background collection ends its
+mark phase. goal.md asks for exact zero in the fast tier and says the tests "measure directly". How are the
+tests kept exact in a host that runs other fixtures beside them?
+**Options:** (a) The fixtures that measure allocation are `[NonParallelizable]`, and the test projects that
+hold them switch background collection off (`ConcurrentGarbageCollection`), with a test in each that the
+host started that way. Measured: 0 of 60 fast-tier runs red with scratch fixtures beside that made 15 of 60
+red before, and 0 of 40,000 passes of a harness that read wrong in 8% of them. (b) A forced collection
+before each measurement: `GC.Collect` is banned. (c) Measure on a new thread: tried, wrong on macOS, where
+a thread allocates as it starts. (d) A tolerance, a retry, the slow tier: each weakens the check, and that
+is the owner's. The evidence is in progress.md (*T16*, "Decision: how the allocation tests are kept exact").
+The `diag-load` test's measured ticks went from 400 to 100 under A1, for the 1.0 to 1.2 s it took on CI.
+**Chosen:** (a). The assertions and the way the bytes are read are unchanged.
+**To change it later:** Remove the attribute from five fixtures, the property from three test project
+files and the three `TestHostTests`; `DiagLoadTests.MeasuredTicks` is one constant. If the setting moves to
+`quality/Economicon.Tests.props` (the owner's file), the three project lines go and the tests stay.

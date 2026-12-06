@@ -2478,3 +2478,254 @@ would be proof of the code before the last change.
 the final proof is taken once, after the last code change. Nothing else in T15 changed. What this entry
 proved (acceptance 1 and 2, the decision records, the benchmark, the verb's files) is repeated then; it
 takes a few minutes.
+
+## 2026-12-06: T16, why the allocation tests failed now and then, and what stops it
+
+Starting commit `739f353`. Tests and test projects only: nothing in `src/`, no package, no owner file. Machine
+for every local number: the owner's PC, AMD Ryzen 9 9950X3D (16 cores, 32 threads), Windows 11 Pro
+10.0.26200, .NET SDK 10.0.404, runtime 10.0.15. Scratch code and output are under git-ignored `tmp/t16/` (not
+committed). "Pinned to four CPUs" below means the PowerShell process that starts the command, and so every
+child, has its processor affinity set to four cores (`0x55`): the size of a GitHub runner.
+
+### The three causes
+Six failures were on record: `12360` four times (three on CI, in `DiagLoadTests` twice and `JsonLinesLogTests`
+once, and once on this PC), `5016` once (`ProfilerTests`, macOS), and the `diag-load` test over its second
+twice in one run. They are three different things, and no mechanism of the goal allocates in any of them.
+
+**1. The 12,360 bytes are a table of the runtime's, charged to the thread that happens to be calling.**
+A call to a generic method through an interface or a virtual slot is resolved at run time, and the runtime
+keeps the answers in one table for the whole process (`VirtualDispatchHelpers.s_virtualFunctionPointerCache`,
+a `GenericCache`). `ILogger.Log<TState>` is such a call, and a log method written by the logging package's
+generator makes it on every call (`LoggerMessage.Define`'s closure, `tmp/t3/sources/LoggerMessage.cs:147`:
+`logger.Log(logLevel, eventId, new LogValues(formatter), exception, LogValues.Callback)`). The table starts
+with 128 entries and is lossy: a thread that looks up an entry another thread's entry has pushed out puts it
+back, and when the eight places it may go are taken, **that thread** makes a table twice the size
+(`GenericCache.cs`, `TrySet`, `while (TryGrow(table))`, then `new Entry[size + 1]`). An entry is 48 bytes (a
+4-byte version, a key of an `int` and three pointers, a pointer), so the table of 256 entries is
+24 + 257 × 48 = **12,360 bytes**: the number in every one of the four failures, on Windows, Linux and macOS.
+What fills the table in a test host is the other fixtures: NUnit's `IConstraint.ApplyTo<TActual>` is a
+generic interface method (read by reflection from `nunit.framework.dll`), so every `Assert.That` with a new
+pair of constraint and value types is a new entry.
+- *The tick itself allocates nothing* (`tmp/t16/Stray`: the fast test's shape alone in a Debug process, the
+  counter read around every tick): 0 bytes in 5 runs of 400 ticks and 5 of 4,000 (which run past 100 ms, so
+  through the JIT's second compilation).
+- *The table grows inside the measured calls in ordinary runs.* A probe put into the allocation tests for
+  this only (the table's length read by reflection before and after the measured calls; never committed), 100
+  runs of the fast tier: the table went from 128 to 256 entries during 17 of the 100 `diag-load` tests and 7
+  of the 100 profiler tests, and had already grown before 71 of the 100 log tests. None of those 100 failed:
+  the growth was charged to another thread each time. In those 400 lines the table was never replaced by one
+  of the same size, so nothing in the hosts unloads a collectible assembly (the other way the table is made
+  again, below).
+- *Reproduced outside NUnit* (`tmp/t16/Grow`: one thread calls a generated log method in a loop and reads its
+  counter around every 100 calls while four other threads make 998 generic virtual calls nobody made before;
+  the table holds some entries when it starts, as a test host's does). The logging thread read **exactly
+  12,360 bytes** in 9 of 40 runs with 40 entries there first (49,224, a later size, in 1 more); in 13 of 40,
+  20 of 60 and 14 of 40 with 70; in 3 of 40 with 90 (24,648, the next size, in 3 more); in 3 of 40 with 110.
+  About one run in three at 70. A second thread that crowds the table without that start (`tmp/t16/Crowd`)
+  grew it from 128 to 512 entries in 6 of 6 runs and the tick thread read 0: the bytes go to whoever grows
+  it.
+- *Reproduced as CI has it, once*: the commit before this task (`git archive 739f353` into
+  `tmp/t16/prefix`), its fast tier's test command 400 times, pinned to four CPUs:
+  **`RunTick_AfterWarmUp_AllocatesNothing ... But was: 12360`** in 1 of the 400. (Before that: 0 of 20
+  pinned to two CPUs, 0 of 100 with the probe, 0 of 12 full gates pinned to four.)
+
+**2. The 5,016 bytes are the byte counter moving with no allocation, which T2 saw and could not explain.**
+`GC.GetAllocatedBytesForCurrentThread` is `alloc_bytes + alloc_bytes_uoh - (alloc_limit - alloc_ptr)`
+(`comutilnative.cpp:926`): what the collector has handed the thread, less the unused rest of its current
+allocation buffer (8 KB at most). An ordinary collection takes the unused rest off `alloc_bytes` when it
+empties the buffer (`gc.cpp:8030`). The end of a **background** collection's mark phase does not: it calls
+`repair_allocation_contexts (FALSE)` (`gc.cpp:39484`: "We need to void alloc contexts here"), which sets
+`alloc_ptr` and `alloc_limit` to 0 and leaves `alloc_bytes` as it was (`void_allocation`, `gc.cpp:8053`). The
+reading then rises by whatever was unused, between 0 and 8 KB, on a thread that allocated nothing. That is
+the only call with `FALSE` in the file.
+- `tmp/t16/Void`: the profiler test's shape 2,000 times in a process while another thread makes 1 MB arrays.
+  **161 to 179 of the 2,000 passes read other than 0** in each of 6 runs (8 to 8,096 bytes).
+- In the test hosts, with two scratch fixtures put beside the real ones (one making 1 MB arrays, as
+  `JsonLinesLogTests` and `DiagCommandTests` make large ones; one making new generic virtual calls), the fast
+  tier was red in 12 of 40, 9 of 40 and 15 of 60 runs, every failure under 8,200 bytes:
+  `OpenZone_AfterWarmUp_AllocatesNothingPerZone` 312 to 6,640 (4,968, 4,984 and 4,992 among them),
+  `Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall` 1,104 to 8,168,
+  `AddRecordAndSample_AfterWarmUp_AllocateNothing` 8 to 8,176.
+- The macOS 5,016 itself was not reproduced (there is no macOS here). That it is this is inferred: it is
+  under 8 KB, on the test with no generic virtual call in it, and the same test reads 4,968 to 4,992 here.
+
+**3. The 1.0 and 1.2 s are the ticks themselves on a busy runner.** The probe also timed the 400 measured
+ticks: 58 to 60 ms on the idle PC (0.15 ms a tick); 59 to 457 ms over the 12 test hosts of three full gates
+pinned to four CPUs, and the first of those three gates, the one with the 457 ms host, had a nested gate red
+on `RunTick_AfterWarmUp_AllocatesNothing: took 1.0s` (that build had the probe in it; with it the pinned
+full gate was red in 2 of 3 runs, the other two failures being `4432` on the `diag-load` test and `5744` on
+the profiler test: cause 2). Nothing waits in the test: it is 500 Debug ticks sharing four CPUs with the
+outer suite's fixtures and the nested gate's four hosts. CI's 1.2 s is 2.4 ms a tick over the whole test.
+
+### Decision: how the allocation tests are kept exact beside everything else in a test host (T16, 2026-12-06)
+**Question:** The counter the tests read can be moved by the runtime in two ways the tested code has no
+part in. How do the tests stay exact (zero, no tolerance, fast tier)?
+**Options, for the counter (cause 2):**
+- *(a) A blocking gen0 collection just before the first reading.* It empties the thread's buffer with the
+  bookkeeping done, so nothing is left for the background collection to drop: 0 of 2,000 passes in 3 of 3
+  runs of `Void`. But `quality/BannedSymbols.txt` bans `GC.Collect` ("Never force garbage collection"). The
+  line names the overload without arguments, so `GC.Collect(0, GCCollectionMode.Forced, blocking: true)`
+  compiles; using it would walk around the owner's rule. Not taken.
+- *(b) No background collection in the hosts of the test projects that measure allocation*
+  (`<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the project file, which becomes
+  `"System.GC.Concurrent": false` in the project's `runtimeconfig.json`, the one its test host starts with).
+  `Void` with `DOTNET_gcConcurrent=0`, the same switch: **0 of 2,000 passes in 20 of 20 runs.** Its
+  weakness is that a test then rests on a host setting nobody reading it sees; a test of the setting answers
+  that (a host that starts with background collection reports `GCLatencyMode.Interactive`, without it
+  `Batch`: `gc.cpp:7905`). The hosts no longer run the collector `econ` runs with; no test here is about
+  the collector.
+- *(c) Run the measured calls on a new thread and read that thread's whole-life count.* A thread that has
+  allocated nothing has no buffer to drop. `Thread.Start` makes the new thread allocate 200 bytes before the
+  work begins; `Thread.UnsafeStart` 0, on Windows and in a Linux container, and with that 0 of 2,000 passes
+  in 20 of 20 runs of `Void`. **Committed (`e4f4f76`) and wrong on macOS:** CI run 47628217275,
+  `check (macos-latest)` red on seven tests of its own and in its three nested gates, each reading 152 bytes
+  (168 in the nested gates' Debug build) for work that allocates nothing; the other two OS jobs and
+  `native-aot` green. A thread there allocates when
+  it starts, so it has a buffer like any other. Taken out again in `9112295`.
+**Options, for the table (cause 1):**
+- *(d) The fixtures that measure allocation are `[NonParallelizable]`.* NUnit runs non-parallel fixtures "one
+  at a time, after all parallel work has finished" ("no two shifts are active simultaneously"); on a method
+  inside a parallel fixture the attribute does not do that ("may actually be running in parallel with other,
+  unrelated methods from other classes"), so it goes on the fixture. Checked in both hosts with scratch
+  fixtures: a non-parallel one never saw the crowding fixture running (0 in 95 runs), a parallel one did.
+  In `Grow`, with the other threads' calls over before the measured calls begin: 0 of 40 runs against 14 of
+  40 beside them.
+- *(e) Declare the generated method on `JsonLinesLogger` instead of `ILogger`,* to make the call direct: no
+  effect, 18 of 60 against 20 of 60 in `Grow`. The generic interface call is inside the package's
+  `LoggerMessage.Define`, not in the generated method.
+- *(f) Fill the table to its largest size (8,192 entries) when the host starts,* so it can never grow again:
+  several thousand contrived calls resting on a constant inside the runtime. Not taken.
+- *(g) Take generated log methods out of the measured paths:* goal.md and Q1 put them there.
+- *(h) A tolerance or a retry:* weakens the check; the owner's, and not needed.
+**Sources (opened in this session):** dotnet/runtime, branch `release/10.0` (head `bc2f6ac` when read; not
+the exact build of 10.0.15, but its numbers are the ones measured here):
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/System.Private.CoreLib/src/System/Runtime/CompilerServices/VirtualDispatchHelpers.cs
+(the key struct at line 15, 128 and 8 × 1024 entries at 55 and 56, `TrySet` on a miss at 69),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/GenericCache.cs
+(`TrySet` at 252, growth at 332 and 413, the allocation at 220),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/vm/comutilnative.cpp (919 to 929),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/gc/gc.cpp (7905, 7978 to 8036,
+8053 to 8063, 39484 to 39486),
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/vm/jithelpers.cpp (599 to 643) and
+https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/vm/loaderallocator.cpp (631, 632):
+the table is also dropped, and made again at its last size by the next thread to miss, when a collectible
+assembly is unloaded (the only caller found in the files read; the whole runtime was not searched).
+https://docs.nunit.org/articles/nunit/technical-notes/usage/Framework-Parallel-Test-Execution.html and
+https://docs.nunit.org/articles/nunit/writing-tests/attributes/nonparallelizable.html (the quotations in
+(d)). The experiments above, all under `tmp/t16/`.
+**Chosen:** (b) with its test, and (d). (b) is the only way found that removes cause 2 on every OS without
+a forced collection; (d) is the only option that keeps other fixtures' calls out of the measured ones. Every
+assertion is still `Is.Zero`, read as before.
+
+### Decision: how many ticks the fast `diag-load` test measures (T16, 2026-12-06)
+**Question:** 100 warm-up ticks and 400 measured took 1.0 and 1.2 s on a CI runner. A1 (questions.md) says
+the count is "as many measured ticks as fit the 1 s limit", one constant.
+**Options:** (a) 400, as it was: 131 ms here, over the limit on CI twice. (b) 100: 200 ticks in all, 0.48 s
+at the 2.4 ms a tick of the slowest run on record, so twice the room; 45 ms here. Rings of 64 still wrap
+(they wrap in the warm-up already) and the 64 KB line buffer is written out about every sixth tick. (c) 10
+or fewer: more room, but the buffer would be written out once or twice. Moving the test to the slow tier or
+raising the limit weakens a check.
+**Sources:** the timings under cause 3; CI run 47617587865 and, on this PC, the pinned full gate.
+**Chosen:** (b). Allocation per tick is exact whatever the count; what shows only late is the benchmark's
+10,000 ticks to catch (A1).
+
+### What was built (`e4f4f76`, then `9112295`; the second undoes the first's helper)
+- `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the three test projects that measure
+  allocation (`Economicon.Core.Tests`, `Economicon.Cli.Tests`, `Economicon.Benchmarks.Tests`), and in each a
+  fixture `TestHostTests` with one test, `Collector_InThisTestHost_NeverCollectsInTheBackground`
+  (`GCSettings.LatencyMode` is `Batch`). Three copies of a 20-line file: each tests its own host.
+- `[NonParallelizable]` on the five fixtures that hold an allocation test: `ProfilerTests`,
+  `MetricSamplerTests`, `JsonLinesLogTests`, `DiagLoadTests` and `DiagLoadBenchmarkTests` (found on the way:
+  `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` is a sixth allocation test, of a
+  `diag-load` tick, and was open to both causes). All five, not only the three with a generated log call:
+  the cast cache grows the same way (`castcache.cpp:289`), so the rule is "a fixture that measures
+  allocation runs apart".
+- `DiagLoadTests.MeasuredTicks` 400 to 100. Two comments that gave T2's unexplained note as the reason for
+  small rings now give only the reason that still holds.
+- The six allocation tests themselves are as they were: the counter read before and after the measured
+  calls on the test's thread, `Assert.That(allocated, Is.Zero)`.
+
+**Red seen.**
+- `Collector_InThisTestHost_NeverCollectsInTheBackground`, written before the project setting:
+  `Expected: Batch But was: Interactive`, in both hosts it was first written for.
+- The six allocation tests still fail on an allocation, with the exact bytes (each change to `src/`
+  reverted with `git checkout`, never committed). An object made in `MetricSampler.Sample`: `But was: 24000`
+  (1,000 ticks × 24); in `Profiler.Close`: `480000` (20,000 zones × 24); in `JsonLinesLog.EndLine`: `240000`
+  for each of the two log tests and for the `diag-load` test (10,000 lines × 24) and `120000` for the
+  benchmark's (50 ticks × 100 × 24); T7's mutation (a string per typed line) together with the first two:
+  `2602400` for the `diag-load` test (100 ticks × (50 × 40 + 1,000 × 24 + 24)) and `1301200` for the
+  benchmark's (50 ticks).
+- The reproductions under *Evidence*, which is where the faults themselves were seen.
+
+### Evidence
+- **Cause 2, before and after:** `Void`, 2,000 passes a run: 161 to 179 passes off in 6 of 6 runs with
+  background collection; without it **20 of 20 runs with 0 of 2,000**
+  (`tmp/t16/void-noconcurrent-*.txt`).
+- **Both causes in the test hosts, before and after:** the fast tier with the two scratch fixtures beside
+  the real ones: 12 of 40, 9 of 40 and 15 of 60 runs red before; **0 of 60** with `9112295`'s change (same
+  scratch fixtures, the last configuration).
+- **Cause 1, before and after:** `Grow`: 14 of 40 beside (35%), 0 of 40 apart.
+- **The nested gate, as CI fails:** `check.ps1 -Full` pinned to four CPUs, 20 times on `9112295`: **20 of
+  20 green** (`GREEN in 32.6s` to `39.6s`). The unchanged code was green 12 of 12 that way too (and red 2
+  of 3 with the probe in it), so this count says the change broke nothing there; it is the harness and the
+  scratch fixtures that show the faults going.
+- **The fast tier as the nested gate runs it**, 400 times pinned to four CPUs: 1 of 400 red before
+  (`12360`, above); **0 of 400** on `9112295` (pinned to four other cores, `0x5500`, while the 20 full
+  gates ran).
+- **Linux** (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, `--cpus=4`, a tar of the working tree): the fast tier
+  20 times, 0 red.
+- **CI on the fix's commit, `9112295`:** https://github.com/tgg12321/economicon/actions/runs/47629095369 :
+  success; `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` each
+  success. One green run proves little by itself (5 of the 21 runs from `14e6c5f` to `739f353` were red on
+  this); the counts above are the evidence. (The run before it, on `e4f4f76`, is the red macOS one in option (c).)
+- `check.ps1 -Full`: `build 1.0s`, `tests (all) 21.9s`, `guard scan 1.3s`, `GREEN in 24.3s`. `check.ps1`,
+  three runs straight after it: `GREEN in 4.7s`, `4.2s`, `4.1s` (`tests (fast) 2.0s`, `1.8s`, `1.8s`; it was
+  1.7 s and 3.8 s in all before the change: the fixtures that now run one after another, and the guard scan
+  reading more changed files). `RunTick_AfterWarmUp_AllocatesNothing` takes 46 ms (131 ms before).
+
+### Commands (from the worktree's root; the scripts and harnesses are under `tmp/t16/`)
+- `tmp/t16/Stray/bin/Debug/net10.0/Stray.exe 400` (and `4000`); `tmp/t16/Crowd/bin/Debug/net10.0/Crowd.exe 2000 600 200`.
+- `tmp/t16/Grow/bin/Debug/net10.0/Grow.exe 100000000 4 gvm 70` (the last number is the entries there
+  first; `direct` for `gvm` declares the method on `JsonLinesLogger`; a fifth argument `apart` ends the
+  other threads' calls before the measured ones).
+- `tmp/t16/Void/bin/Debug/net10.0/Void.exe 2000`, and the same with `DOTNET_gcConcurrent=0` set.
+- `pwsh -NoProfile -File tmp/t16/natural.ps1 -Runs 400 -Affinity 0x55 -Root <tree>`: the nested gate's test
+  command, `dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter 'TestCategory!=Slow'`
+  (with `--logger 'console;verbosity=normal'` to read the failures), on a built tree.
+- `pwsh -NoProfile -File tmp/t16/neighbours.ps1 -Runs 60`: the same command in the worktree while the scratch
+  fixtures (`tmp/t16/T16CrowdTests.cs.txt`, `T16ChurnTests.cs.txt`) are in the two test projects.
+- `pwsh -NoProfile -File tmp/t16/full-pinned.ps1 -Runs 20 -Affinity 0x55`: `scripts/check.ps1 -Full`.
+- `docker run --rm --cpus=4 -v "<worktree>/tmp/t16:/in:ro" mcr.microsoft.com/dotnet/sdk:10.0-aot bash
+  /in/linux-fast.sh 20` on `git ls-files -co --exclude-standard -z | tar --null -T - -cf tmp/t16/tree.tar`.
+
+### What is not proven
+- The 12,360 could not be made to appear in the NUnit hosts on demand: once in 400 ordinary runs, never
+  with the scratch fixtures (which produced cause 2 instead). That `[NonParallelizable]` removes it rests on
+  NUnit's documented shifts, the scratch check that a non-parallel fixture does not run beside a parallel
+  one, and `Grow`'s 0 of 40 apart; not on a count of failing and passing runs of the real tests.
+- A non-parallel fixture is apart from the other fixtures, not from the host's other threads (NUnit's own,
+  the test adapter's). If one of them made a kind of generic virtual call nobody had made, during a measured
+  call, the 12,360 could still land on the test's thread. Not seen; not excluded.
+- The macOS 5,016 is explained by inference (above), and macOS was reached only through CI.
+
+### Follow-ups noticed
+- **For the owner, about the engine and not the tests:** a tick thread that calls a generated log method
+  (or makes any generic virtual call) in a process where other threads make new kinds of them can be
+  charged the runtime's table: 12 KB to 393 KB, at most six times in a process, and once more after each
+  unload of a collectible assembly (a mod reloaded, one day). It is the runtime's own start-up cost, like
+  the JIT's, and not per call; the typed call (`JsonLinesLogger.Write`) does not go through it. Whether
+  tick paths should keep to the typed call, or a host should care, is not this goal's to decide.
+- `.claude/rules/tests.md` and `performance.md` describe an allocation test as "run it repeatedly after
+  warm-up and assert zero bytes". Two more things are needed and nothing but `TestHostTests` and five
+  comments says so: the fixture runs apart, and the host has no background collection. The setting would
+  sit better in `quality/Economicon.Tests.props` (every test project, the game repos' too), and both belong
+  in the `Economicon.Testing` allocation helper (M1). Both are the owner's files or out of scope here.
+- `quality/BannedSymbols.txt` bans `GC.Collect()` only in its form without arguments; the three others
+  compile. Whether the ban is meant for all four is the owner's.
+- `DiagLoadBenchmark` (the program) reads the same counter around its 10,000 ticks with background
+  collection on, as `econ` runs. A collection is only started by allocation, and the run reports 0 bytes
+  in the whole process every time, so none starts during the ticks; if the process ever allocated there,
+  the thread's number could be off by up to 8 KB as well.
+- T2's note ("the allocation counter can move without an allocation") is explained by cause 2; its advice
+  to keep arrays small before measuring is no longer needed in these three projects.
+- T15's proof is taken again on this task's last commit (its own entry says so).
