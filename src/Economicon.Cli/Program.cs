@@ -11,9 +11,15 @@ public static class Program
 {
     // Exit codes, design section 9.
     private const int Ok = 0;
+    private const int ScenarioFailed = 1;
     private const int UsageError = 2;
 
     private const string DefaultRunsFolder = "runs";
+
+    // As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
+    private const string ReasonIndent = "        ";
+
+    private static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
 
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
 
@@ -31,6 +37,10 @@ public static class Program
     {
         switch (args)
         {
+            case ["bench", .. var options]:
+                // The machine is read here and not where the program starts, so econ info and econ diag still
+                // run on a machine whose CPU model cannot be read (questions.md, A12).
+                return Bench(options, output, error, time, Machine.OfThisProcess(), scenarios: default);
             case [] or ["info"]:
                 output.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
@@ -44,9 +54,115 @@ public static class Program
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: diag, info");
+                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info");
                 return UsageError;
         }
+    }
+
+    /// <summary>
+    /// Runs one command line with the given clock, the machine a baseline is looked up under, and benchmark
+    /// scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's scenario is
+    /// handed in, as a mod's workload is handed to <c>diag</c>. Any other command runs as above.
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, Machine machine,
+        params ReadOnlySpan<BenchmarkScenario> scenarios) =>
+        args is ["bench", .. var options]
+            ? Bench(options, output, error, time, machine, scenarios)
+            : Run(args, output, error, time);
+
+    private static int Bench(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Machine machine,
+        ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        switch (options)
+        {
+            case [var suite]:
+                return RunSuite(suite, DefaultBaselineFile, output, error, time, machine, scenarios);
+            case [var suite, "--baselines", var file]:
+                return RunSuite(suite, file, output, error, time, machine, scenarios);
+            default:
+                error.WriteLine(
+                    $"Usage: econ bench <suite> [--baselines <file>]. Got: econ bench {string.Join(' ', options)}");
+                return UsageError;
+        }
+    }
+
+    // One econ bench is one new process and one pass over the suite, its scenarios in the order they were
+    // handed in, each made new for its pass (work/m1-measurement/questions.md, A8).
+    private static int RunSuite(
+        string suite, string baselineFile, TextWriter output, TextWriter error, TimeProvider time, Machine machine,
+        ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        var ofTheSuite = new List<BenchmarkScenario>();
+        foreach (var scenario in scenarios)
+        {
+            if (string.Equals(SuiteOf(scenario), suite, StringComparison.Ordinal))
+            {
+                ofTheSuite.Add(scenario);
+            }
+        }
+
+        if (ofTheSuite.Count == 0)
+        {
+            error.WriteLine($"Unknown suite '{suite}'. Suites: {SuiteNames(scenarios)}");
+            return UsageError;
+        }
+
+        var baselines = BaselineFile.ReadFrom(baselineFile);
+        output.WriteLine($"econ bench {suite} on {machine}");
+        output.WriteLine($"baselines: {Path.GetFullPath(baselineFile)}");
+        output.WriteLine();
+
+        var failed = 0;
+        foreach (var scenario in ofTheSuite)
+        {
+            var judgement = ScenarioJudgement.Of(
+                scenario, ScenarioMeasurement.Of(scenario, time), baselines.Of(machine, scenario.Name));
+            Report(output, judgement);
+            if (!judgement.Passes)
+            {
+                failed++;
+            }
+        }
+
+        output.WriteLine();
+        var scenarioOrScenarios = ofTheSuite.Count == 1 ? "scenario" : "scenarios";
+        output.WriteLine(
+            $"{ofTheSuite.Count} {scenarioOrScenarios}: {ofTheSuite.Count - failed} passed, {failed} failed.");
+        return failed == 0 ? Ok : ScenarioFailed;
+    }
+
+    private static void Report(TextWriter output, ScenarioJudgement judgement)
+    {
+        var measured = judgement.Measurement;
+        output.WriteLine(
+            $"{(judgement.Passes ? "ok" : "FAILED"),-8}{judgement.Scenario}: median {measured.MedianNanoseconds} ns, "
+            + $"99th percentile {measured.Percentile99Nanoseconds} ns, maximum {measured.MaximumNanoseconds} ns, "
+            + $"hitches {measured.Hitches}, bytes {measured.AllocatedBytes}");
+        foreach (var reason in judgement.Failures)
+        {
+            output.WriteLine(ReasonIndent + reason);
+        }
+    }
+
+    // A suite is a pack: the part of a scenario's pack:name before the colon, which BenchmarkScenario has
+    // already checked is there.
+    private static string SuiteOf(BenchmarkScenario scenario) => scenario.Name[..scenario.Name.IndexOf(':')];
+
+    private static string SuiteNames(ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        var suites = new List<string>();
+        foreach (var scenario in scenarios)
+        {
+            var suite = SuiteOf(scenario);
+            if (!suites.Contains(suite, StringComparer.Ordinal))
+            {
+                suites.Add(suite);
+            }
+        }
+
+        return suites.Count == 0 ? "none" : string.Join(", ", suites);
     }
 
     private static int Diag(

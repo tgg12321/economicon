@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// `econ bench &lt;suite&gt;`: every scenario of the suite run, reported and judged. The verb is handed a fake
+/// clock, a machine of its own and a baseline file in a temporary folder, so every number is exact on every
+/// machine and no committed baseline is read (work/m1-measurement/questions.md, A4).
+/// </summary>
+// Apart from the fixtures that run in parallel: the byte count of a measured tick is exact only where no
+// other thread runs beside it (work/m1-measurement/progress.md, T2).
+[NonParallelizable]
+public class BenchCommandTests
+{
+    // Design section 9: 0 ok, 1 a scenario failed, 2 a usage error.
+    private const int ScenarioFailed = 1;
+    private const int UsageError = 2;
+
+    private const string FileName = "baselines.jsonl";
+
+    // Wide enough that only the test that means to break it does.
+    private static readonly TickBudget Budget = new(
+        Median: TimeSpan.FromMicroseconds(200),
+        Percentile99: TimeSpan.FromMicroseconds(400),
+        Maximum: TimeSpan.FromMicroseconds(2_000));
+
+    private static readonly Machine ThisTestsMachine = new("Fake CPU 1 GHz", "x64", "linux", 4);
+    private static readonly Machine AnotherMachine = new("Fake CPU 2 GHz", "arm64", "macos", 8);
+
+    [Test]
+    public void Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachOnesNumbers_AndExitsZero()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(ThisTestsMachine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(ThisTestsMachine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        // Handed in the other way round: a suite runs its scenarios in the order they were handed in (A8).
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            ThisTestsMachine,
+            TenMicrosecondTicksAndOneLongOne(clock, "test:two"),
+            FiftyMicrosecondTicks(clock, "test:one"));
+
+        string[] report =
+        [
+            "econ bench test on Fake CPU 1 GHz, x64, linux, 4 logical processors",
+            $"baselines: {path}",
+            "",
+            "ok      test:two: median 10000 ns, 99th percentile 10000 ns, maximum 100000 ns, hitches 0, bytes 0",
+            "ok      test:one: median 50000 ns, 99th percentile 50000 ns, maximum 50000 ns, hitches 0, bytes 0",
+            "",
+            "2 scenarios: 2 passed, 0 failed.",
+            "",
+        ];
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(output.ToString(), Is.EqualTo(string.Join(output.NewLine, report)));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    [Test]
+    public void Bench_AScenarioWithNoBaselineForThisMachine_PrintsItsNumbers_SaysTheBaselineIsMissing_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(AnotherMachine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            ThisTestsMachine,
+            FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(output.ToString(), Does.Contain(
+            "FAILED  test:one: median 50000 ns, 99th percentile 50000 ns, maximum 50000 ns, hitches 0, bytes 0"));
+        Assert.That(output.ToString(), Does.Contain("test:one: the baseline for this machine is missing"));
+        Assert.That(output.ToString(), Does.Contain("1 scenario: 0 passed, 1 failed."));
+    }
+
+    [Test]
+    public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_NamingTheScenarioAndItsMedian()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(ThisTestsMachine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
+        baselines.Record(ThisTestsMachine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        // The second scenario keeps its own baseline: a failed scenario does not stop the pass over the suite.
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            ThisTestsMachine,
+            FiftyMicrosecondTicks(clock, "test:one"),
+            TenMicrosecondTicksAndOneLongOne(clock, "test:two"));
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(output.ToString(), Does.Contain(
+            "test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
+        Assert.That(output.ToString(), Does.Contain("ok      test:two:"));
+        Assert.That(output.ToString(), Does.Contain("2 scenarios: 1 passed, 1 failed."));
+    }
+
+    [Test]
+    public void Bench_AScenarioOverItsOwnBudget_ExitsOne_NamingIt_AndCountsItsLongTicksAsHitches()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+
+        // The baseline holds the measured numbers, so only the scenario's own budget is broken.
+        BaselineFile.ReadFrom(path)
+            .Record(ThisTestsMachine, "test:slow", new ScenarioBaseline(3_000_000, 3_000_000, 3_000_000));
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            ThisTestsMachine,
+            ScenarioOf(clock, "test:slow", measuredTicks: 100, static _ => 3_000));
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(output.ToString(), Does.Contain("FAILED  test:slow: ").And.Contain("hitches 100"));
+        Assert.That(output.ToString(), Does.Contain("test:slow: the median of 3000000 ns is over its budget"));
+    }
+
+    [Test]
+    public void Bench_AScenarioThatAllocates_ExitsOne_NamingItAndTheBytes()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(ThisTestsMachine, "test:litter", new ScenarioBaseline(1_000, 1_000, 1_000));
+        object? kept = null;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:litter", warmUpTicks: 10, measuredTicks: 100, Budget, _ => tick =>
+            {
+                if (tick == 50)
+                {
+                    kept = new object();
+                }
+            });
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path], output, error, clock, ThisTestsMachine, scenario);
+
+        Assert.That(kept, Is.Not.Null);
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(output.ToString(), Does.Contain("FAILED  test:litter: ").And.Not.Contain("bytes 0"));
+        Assert.That(output.ToString(), Does.Contain(
+            "test:litter: the measured ticks allocated").And.Contain("bytes on the tick's thread"));
+    }
+
+    [Test]
+    public void Bench_ASuite_RunsTheScenariosOfThatPackAlone()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(ThisTestsMachine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            ThisTestsMachine,
+            FiftyMicrosecondTicks(clock, "test:one"),
+            FiftyMicrosecondTicks(clock, "othermod:one"));
+
+        Assert.That(exitCode, Is.Zero);
+        Assert.That(output.ToString(), Does.Contain("test:one").And.Not.Contain("othermod:one"));
+        Assert.That(output.ToString(), Does.Contain("1 scenario: 1 passed, 0 failed."));
+    }
+
+    [Test]
+    public void Bench_ASuiteNoScenarioBelongsTo_ExitsTwo_NamesIt_AndMeasuresNothing()
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "testmod"], output, error, clock, ThisTestsMachine, FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(error.ToString(), Does.StartWith("Unknown suite 'testmod'. Suites: test"));
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    [TestCase("test", "--baselnies", "x.jsonl")]
+    [TestCase("test", "--baselines")]
+    [TestCase("test", "extra")]
+    public void Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing(params string[] options)
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", .. options], output, error, clock, ThisTestsMachine, FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(
+            error.ToString(),
+            Does.StartWith("Usage: econ bench <suite> [--baselines <file>]. Got: econ bench ")
+                .And.Contain(options[^1]));
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    // 100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns.
+    private static BenchmarkScenario FiftyMicrosecondTicks(FakeClock clock, string name) =>
+        ScenarioOf(clock, name, measuredTicks: 100, static _ => 50);
+
+    // 99 measured ticks of 10 microseconds and a last one of 100: the median and the 99th percentile are
+    // 10,000 ns and the maximum is 100,000 ns, so the three numbers are told apart in the report.
+    private static BenchmarkScenario TenMicrosecondTicksAndOneLongOne(FakeClock clock, string name) =>
+        ScenarioOf(clock, name, measuredTicks: 100, static tick => tick == 109 ? 100 : 10);
+
+    // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its
+    // length takes that length between the reading before it and the reading after it
+    // (ScenarioMeasurementTests).
+    private static BenchmarkScenario ScenarioOf(
+        FakeClock clock, string name, int measuredTicks, Func<long, long> microsecondsOfTick) =>
+        new(name, warmUpTicks: 10, measuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
+}
