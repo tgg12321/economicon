@@ -1782,7 +1782,20 @@ this task adds no slow test; `tests (all)` was 23.8 to 25.1 s after T7 and 17.5 
   on the tick's thread its ticks are not within this budget (T3); nothing in this goal times the verb.
 - *For M1:* `econ bench` replaces this program; `DiagLoadCost`'s arithmetic and budget check are what would
   move. The hitch count of design section 9 is not reported here (the goal's budget is the maximum).
-- A Debug build of the benchmark prints `NOT MET` on the median (about 260 µs a tick): the budget is for
-  Release, as the program's summary says. It does not check which build it is.
+- A Debug build of the benchmark also prints `met` (median 120.6 to 120.7 µs, maximum 522 to 727 µs, three
+  runs), at twice the Release median: the budget is for Release, as the program's summary says, but the
+  output does not say which build it is. One word in its first line would; nothing in *Done when* needs it.
+- Run it on a quiet machine: the reviewer's one run while the full gate was building and testing read a
+  maximum of 24,313 µs and exit code 1.
 - Under BenchmarkDotNet a tick reads 20% to 25% slower than in a plain loop; worth knowing when it is first
   used for a micro-benchmark here.
+**Review.** The `reviewer` agent passed T8 (`f74b639..2d03703`) with no required finding. It ran the full
+gate (`GREEN in 27.5s`, `tests (all) 24.6s`) and the fast gate (`GREEN in 4.2s`), ran the Release benchmark
+as seven separate processes on a quiet machine (median 56.6 to 57.2 µs, 99th percentile 184 to 213 µs,
+maximum 700 to 846 µs, 0 bytes, exit 0), and with `DOTNET_TC_QuickJitForLoops=1` read a maximum of 7,722 and
+8,593 µs, exit 1. On "no number is loosened", which T7's reviewer asked for: the budget in `DiagLoadCost` is
+the owner's four numbers, the program judges the maximum of all 10,000 measured ticks of a new process after
+100 warm-up ticks, and nothing is trimmed or averaged. Its two nits are applied: the follow-up about a Debug
+build said `NOT MET` at about 260 µs, which did not reproduce (corrected above from three runs), and a blank
+line was missing before A6 in questions.md. Its third point, that the output should name the build
+configuration, stays the follow-up it already was. After the nits, `check.ps1 -Full`: `build 1.1s`, `tests (all) 23.0s`, `guard scan 1.2s`, `GREEN in 25.3s`.

@@ -126,7 +126,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4. The numbers in goal.md *Performance* are the owner's. BenchmarkDotNet is already in `quality/Packages.props`; no other package. The slow tier may grow by at most 60 s on the owner's PC over the whole goal (baseline in progress.md, *Planned*): record what this task adds. A timing assertion that runs on shared CI runners will flake; the record must say how that is avoided without weakening what the owner's PC proves."
     },

@@ -122,6 +122,7 @@ and the message: identical everywhere, but inner exceptions and the trace are lo
 that throws while a failure is being logged hides the failure.
 **Chosen:** (a). Tested by `Log_WithAnException_WritesItAfterTheMessage`.
 **To change it later:** Five lines in `JsonLinesLog.WriteLine` and that test's expected line.
+
 ## A6 (T8, 2026-12-06): assumed
 **Question:** `.claude/rules/performance.md` says "Until `econ bench` exists, use a BenchmarkDotNet benchmark
 or a `[Category("Slow")]` timing test, and say which", and goal.md leaves the choice between those two to the
