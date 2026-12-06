@@ -3633,3 +3633,192 @@ three load samples sat outside the quiet range they were said to be inside. Seco
 changed number re-derived and the three acceptance criteria each tied to the raw output that proves it.
 `check.ps1 -Full` on the fixed tree: `build 1.1s`, `tests (all) 24.9s`, `guard scan 1.2s`, `GREEN in 27.2s`
 (the reviewer's own run; mine before the fixes: `GREEN in 31.4s`). T19 passes.
+
+## 2026-12-06 — T20: the final proof — both gates, 60 fast-tier runs, tradegame-game, CI, the owner's steps
+
+No engine, test or data file changed: T20 runs the commands the goal's last outcome asks for and records them
+(A2). Start commit `cd91814`. Every run below is on the owner's PC (AMD Ryzen 9 9950X3D, 16 cores, 32
+logical), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, code at `cd91814` with a clean tree.
+
+### 1. Both gates here, beside the planning baseline
+
+| gate | planning baseline (`a70caa9`, before any change) | T20 (`cd91814`), two readings |
+|---|---|---|
+| `check.ps1 -Full` | `build 2.1s`, `tests (all) 22.8s`, `guard scan 0.3s`, **GREEN in 25.2s** | `build 1.1s / 1.2s`, `tests (all) 24.9s / 26.2s`, `guard scan 1.3s / 1.4s`, **GREEN in 27.3s / 28.7s** |
+| `check.ps1` (fast) | `build 1.0s`, `tests (fast) 1.9s`, `guard scan 0.3s`, **GREEN in 3.2s** | `build 1.1s / 1.1s`, `tests (fast) 2.1s / 2.2s`, `guard scan 1.2s / 1.4s`, **GREEN in 4.4s / 4.7s** |
+
+The full gate is 2 to 3.5 s slower than at planning and the fast gate 1.2 to 1.5 s slower, both seconds, not
+minutes (workflow doc: *seconds of gate time are not worth a task*). Where the time went, and it is not the
+new tests alone:
+
+- **Tests, +2 to 3.4 s full / +0.2 to 0.3 s fast.** The goal added tests and removed none: 131 added
+  `[Test]`/`[TestCase]` lines and 0 removed across `tests/` and `testmods/`
+  (`git diff --unified=0 origin/main...HEAD -- tests testmods`), of which the fast tier now runs 309 (counted
+  from every run's `.trx` in section 2). Each test stays inside the gate's own 1 s per-test limit, which
+  `check.ps1` enforces and which is green.
+- **Guard scan, +1.0 s, and it is the branch, not the repo.** The scan walks every added and removed line of
+  the branch's diff against `main` and every commit in `main..HEAD` (`scripts/check.ps1:259`,
+  `scripts/check.ps1:253`). This branch now holds 65 commits and `64 files changed, 8500 insertions(+), 71
+  deletions(-)` — 8,699 added-or-removed lines, 4,372 of them this goal's own `work/m1-measurement/`
+  (`git diff --shortstat origin/main...HEAD`). The reading grew with the branch through the goal: 0.3 s at
+  planning, 0.4 s at T3 (`639bf81`), 1.2 to 1.4 s now. It falls back to a near-empty diff the moment the
+  pull request is merged, so there is nothing here to fix.
+
+### 2. The fast test tier, 60 runs in a row
+
+The gate's own fast-tier command, one new `dotnet test` process per run, nothing else started, a `trx` per
+run kept under git-ignored `tmp/t20/runs/` with a summary in `tmp/t20/sixty.csv` (`tmp/t20/sixty.ps1`):
+
+```
+dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter 'TestCategory!=Slow'
+```
+
+**All 60 runs exited 0. 309 tests passed in every one of them; no test failed, was skipped or was
+inconclusive in any run — no allocation-test failure and no other failure at all.** Each run took 1.6 to
+1.7 s. That is 18,540 test results in all. Among them, 60 runs each of every fast-tier test that measures
+allocation through `Allocation.Measure`:
+
+- the five M0 tests T5 moved onto the helper — `OpenZone_AfterWarmUp_AllocatesNothingPerZone`,
+  `AddRecordAndSample_AfterWarmUp_AllocateNothing`,
+  `Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall`,
+  `Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall` and
+  `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` (`tests/Economicon.Cli.Tests/DiagLoadTests.cs:82`);
+- the helper's own — `Measure_CodeThatAllocatesNothing_ReturnsExactlyZero`,
+  `Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing` in its three cases, and
+  `Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted`;
+- the scenario measurement's two — `Of_AScenarioThatDoesNothing_AllocatesExactlyNothingOnTheTicksThread` and
+  `Of_AScenarioThatAllocatesNothing_AllocatesExactlyNothingOnTheTicksThread`;
+- the mod's, T6's — `WorkshopTests.RunTick_AfterWarmUp_AllocatesNothing`
+  (`tests/Economicon.Cli.Tests/WorkshopTests.cs:27`), which reaches the helper through its public API alone.
+
+T2's two checks (the collector's latency mode and the NUnit worker, A7) were therefore exercised 60 times over
+without one false reading. The sixth old allocation test,
+`Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`, reads the old program's own counter
+rather than the helper (progress.md, *Planned*) and ran
+60 times green as well.
+
+`git grep -n GetAllocatedBytes -- tests` **prints nothing** (exit 1). Over the whole repo the counter is left
+only where it belongs: `src/Economicon.Testing/Allocation.cs:39,45` (the helper), `src/Economicon.Cli/
+ScenarioMeasurement.cs:32,40` (the verb's own measurement) and `benchmarks/Economicon.Benchmarks/
+DiagLoadBenchmark.cs:34,44` (the old program, which goal.md leaves alone), plus prose in `work/`.
+
+### 3. `tradegame-game` built against this worktree
+
+`tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before the run. With the environment
+variable `EngineRoot` set to `C:/Users/Trenton/source/repos/economicon--m1-measurement/` and the working
+directory in that repo, `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             1.2s
+[ok  ] tests (all)       1.7s
+[ok  ] guard scan        0.2s
+GREEN in 3.1s
+```
+
+exit 0. **`git -C ../tradegame-game status --porcelain` printed nothing after the run** — no file in that repo
+changed, and no commit was made there (goal.md, *Out*). That it was this worktree's engine and not the main
+checkout's: the game's `src/Game/bin/Release/net10.0/Economicon.Core.dll` is this worktree's
+`src/Economicon.Core/bin/Debug/net10.0/Economicon.Core.dll` — both 26,112 bytes, both `17:14:59` — while the
+main checkout's copy is a different, older file (23,552 bytes, `14:22:57`).
+
+### 4. CI on the goal branch
+
+Run <https://github.com/tgg12321/economicon/actions/runs/47715030260>, triggered by the push of `cd91814`
+(`headSha` `cd91814f6c5e98a5905aa8c299b79938728b2406`, the branch's latest commit before this entry),
+conclusion **success**, all four jobs green:
+
+| job | result |
+|---|---|
+| `check (windows-latest)` | ✓ 1m50s |
+| `check (ubuntu-latest)` | ✓ 1m45s |
+| `check (macos-latest)` | ✓ 1m35s |
+| `native-aot` | ✓ 36s |
+
+The only annotations are the runners' two standing notices (Node 20 deprecation in
+`actions/checkout@v4`/`setup-dotnet@v4`, and macOS arm64 queue capacity), both on `main` as well and neither a
+failure. T20's own commits touch `work/` only, so plan.json's note does not ask for the proof again; the run
+on this entry's commit is recorded below in *Evidence* all the same.
+
+### 5. The owner's own steps, walked through
+
+Each step is goal.md, *How the owner will check it*. Release build, working directory the repo root, the PC
+quiet (nothing built, tested or started beside these runs).
+
+**Step 1 — `pwsh scripts/check.ps1 -Full`: green.** Section 1.
+
+**Step 2 — `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`: exit 0.**
+
+```
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32},"baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-measurement\\benchmarks\\baselines.jsonl","passed":1,"failed":0,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":56000,"percentile99Nanoseconds":113100,"maximumNanoseconds":845300,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300},"failures":[],"recorded":null}]}
+```
+
+`diag-load` with its numbers, the machine and the baseline it compared with, all inside goal.md's budget
+(median 56.0 µs of 200 µs, 99th percentile 113.1 µs of 400 µs, maximum 845.3 µs of 2 ms, 0 bytes, 0 hitches)
+and inside the regression tolerances (the median 0.7 % *under* its baseline of 56,400 ns; the 99th percentile
+5.4 % under its 119,500 ns).
+
+**Step 3 — open the baseline file: one entry for this PC and `diag-load`.** `benchmarks/baselines.jsonl`, the
+whole file, one line:
+
+```
+{"scenario":"engine:diag-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300}
+```
+
+**Step 4 — halve the stored median and run again: exit 1, naming `diag-load` and `median`.** With
+`"medianNanoseconds":56400` edited to `28200` and nothing else changed, the text form:
+
+```
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: C:\Users\Trenton\source\repos\economicon--m1-measurement\benchmarks\baselines.jsonl
+
+FAILED  engine:diag-load: median 55400 ns, 99th percentile 113100 ns, maximum 765700 ns, hitches 0, bytes 0
+        engine:diag-load: the median of 55400 ns is more than 10 % over its baseline of 28200 ns.
+
+1 scenario: 0 passed, 1 failed.
+```
+
+exit 1, and the step's own `--json` form the same way:
+
+```
+{"suite":"engine",...,"passed":0,"failed":1,"scenarios":[{"scenario":"engine:diag-load","passes":false,"medianNanoseconds":55400,"percentile99Nanoseconds":107400,"maximumNanoseconds":818500,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":28200,...},"failures":["engine:diag-load: the median of 55400 ns is more than 10 % over its baseline of 28200 ns."],"recorded":null}]}
+```
+
+Only the median failed, as the edit intended: the 99th percentile and the maximum were still judged against
+their untouched stored numbers and passed. **The edit was then undone** (`git checkout --
+benchmarks/baselines.jsonl`); the file reads `56400` again and `git status --porcelain` prints nothing.
+
+**Step 5 — the decision records.** *Scope* asks for four, and progress.md holds each (plus twenty more):
+
+| what *Scope* asks | the record |
+|---|---|
+| how bytes are counted exactly | *how bytes are counted and how the measured code is handed over* (T2, line 344), with *how the helper stays exact beside fixtures that run in parallel* (T2, line 470) |
+| how a scenario is timed and kept apart from the others | *how a tick is timed and the numbers taken* (T7, line 1208) and *how scenarios are kept apart* (T7, line 1144) |
+| what identifies a machine | *what identifies a machine* (T8, line 1475), with *how each fact is read on Windows, Linux and macOS ARM64* (line 1537) and *a fact that cannot be read* (line 1632) |
+| how a baseline is taken from noisy runs | *how a baseline is taken from noisy runs* (T1, line 198), with *the regression tolerances* (T1, line 247) |
+
+**Step 6 — GitHub Actions.** Section 4.
+
+### Looked at, not only the tests
+
+The whole of T20 is looking rather than testing: 60 real runs of the gate's own test command, the real
+`econ.exe` and `dotnet run` against the real committed baseline file, the real file opened and edited by hand,
+a sibling repo's real gate, and the CI run's real jobs. Nothing was asserted by a test that was not also seen
+happen.
+
+### Evidence
+- `check.ps1 -Full` twice: `GREEN in 27.3s` and `GREEN in 28.7s`; `check.ps1` twice: `GREEN in 4.4s` and
+  `GREEN in 4.7s` (section 1).
+- 60 of 60 fast-tier runs exit 0, 309 passed and 0 failed, skipped or inconclusive in each (section 2);
+  `tmp/t20/sixty.csv`, `tmp/t20/runs/run1..60/`.
+- `tradegame-game`: `GREEN in 3.1s`, exit 0, `git status --porcelain` empty (section 3).
+- CI run `47715030260`: success, four of four jobs green (section 4).
+- The verb run 3 more times by hand for the owner's steps: exit 0 against the real baseline, exit 1 twice with
+  the median halved. 0 bytes and 0 hitches in all three.
+- Raw output under git-ignored `tmp/t20/` (A3).
+
+### Follow-ups noticed (none is a task)
+- `.claude/rules/performance.md` and `.claude/rules/tests.md` still say "until `econ bench` exists". It
+  exists now; agents cannot edit those files, so the summary reminds the owner (goal.md, *Out*).
+- The guard scan's cost grows with the branch's diff (section 1). It is bounded by a pull request's lifetime
+  and is seconds, not minutes, so there is nothing to do; worth remembering only if a branch ever lives long
+  enough for the scan to reach minutes.
