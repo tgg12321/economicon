@@ -2729,3 +2729,25 @@ raising the limit weakens a check.
 - T2's note ("the allocation counter can move without an allocation") is explained by cause 2; its advice
   to keep arrays small before measuring is no longer needed in these three projects.
 - T15's proof is taken again on this task's last commit (its own entry says so).
+
+### Review
+The `reviewer` agent read `739f353..f084b35` and passed T16 with no required finding. What it did itself:
+`check.ps1 -Full` `GREEN in 24.4s` (`tests (all) 21.7s`) and `check.ps1` `GREEN in 4.2s`; an allocation of
+its own put into `Profiler.Close`, `MetricSampler.Sample` and `JsonLinesLog.EndLine`, which turned all six
+allocation tests red with exact counts (640,000; 32,000; 320,000 twice; 3,523,200; 1,761,600) and was
+reverted; `TestHostTests` with `DOTNET_gcConcurrent=1` (`Expected: Batch But was: Interactive` in each of
+the three projects) and without (green); `Grow` beside (`12360 B`) and apart (`0 B`); `Void` with background
+collection (181 of 2,000 passes off) and without (0); the cited lines in the saved runtime sources and the
+arithmetic of the 12,360; the CI runs. It judged the three changes (the attribute, the project setting, 100
+measured ticks) to weaken no check and to be within T16's notes and A1.
+CI after the entry was written: https://github.com/tgg12321/economicon/actions/runs/47630287064 on
+`f084b35` (this entry's own commit): success, all four jobs.
+
+Its two nits, neither applied:
+- The three `TestHostTests.cs` are the same file three times. It agreed each must test its own host and
+  that the shared places are the owner's (the follow-up above).
+- `DiagLoadBenchmarkTests`' comment on `RuntimeSettings_AreTheOnesEconRunsWith` says the benchmark's numbers
+  are `econ`'s only with `econ`'s settings, and the fixture's other test now runs the benchmark's code in a
+  host without background collection. Nothing there is judged on time (zero bytes and the order of median,
+  99th percentile and maximum), and the comment is about the benchmark program, whose settings did not
+  change. Left as it is; said here so the two are not read as a contradiction.
