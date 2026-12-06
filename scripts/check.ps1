@@ -47,7 +47,7 @@ if (-not $branch) { $branch = Get-PullRequestBranch }
 # nobody's goal work. Never on a CI runner or for a pull request: those name their branch above.
 function Get-ReviewedGoalBranch {
     if ($env:GITHUB_ACTIONS -or $env:GITHUB_HEAD_REF) { return '' }
-    foreach ($main in 'origin/main', 'main') {
+    foreach ($main in 'refs/remotes/origin/main', 'refs/heads/main') {
         git -C $repo merge-base --is-ancestor HEAD $main 2>$null
         if ($LASTEXITCODE -eq 0) { return '' }
     }
@@ -158,7 +158,7 @@ $codeGuards = @(
     @{ Pattern = '\b(Assert\.(Pass|Inconclusive|Ignore|Warn)|Assume\.That)\s*\('; Why = 'short-circuits a test' }
 )
 $buildGuards = @(
-    @{ Pattern = 'NoWarn|WarningsNotAsErrors|TreatWarningsAsErrors|RunAnalyzers|EnforceCodeStyleInBuild|AnalysisLevel|AnalysisMode|GlobalAnalyzerConfigFiles|EconomiconQualityDir|GenerateDocumentationFile|<Nullable|IsAotCompatible|IsTrimmable|Enable(Trim|Aot|SingleFile)Analyzer'; Why = 'changes analysis settings' }
+    @{ Pattern = 'NoWarn|WarningsNotAsErrors|TreatWarningsAsErrors|RunAnalyzers|EnforceCodeStyleInBuild|AnalysisLevel|AnalysisMode|GlobalAnalyzerConfigFiles|EconomiconQualityDir|GenerateDocumentationFile|<Nullable|IsAotCompatible|IsTrimmable|Enable(Trim|Aot|SingleFile)Analyzer|SuppressTrimAnalysisWarnings|WarningLevel|_RequiresILLinkPack|EditorConfigFiles|<Analyzer\s+Remove'; Why = 'changes analysis settings' }
     @{ Pattern = 'VersionOverride|CentralPackage|PackageVersion'; Why = 'changes package versions' }
     @{ Pattern = '<Compile\s+Remove|<Import\b'; Why = 'changes what gets compiled or imported' }
     @{ Pattern = 'severity\s*=\s*(none|silent|suggestion)'; Why = 'lowers an analyzer rule' }
@@ -166,8 +166,9 @@ $buildGuards = @(
 $addingPackages = 'changes package versions'
 
 function Get-ScanBase {
-    $base = git -C $repo merge-base HEAD origin/main 2>$null
-    if (-not $base -and -not $onMain) { $base = git -C $repo merge-base HEAD main 2>$null }
+    # Full ref names: a local branch called origin/main must not stand in for the real one.
+    $base = git -C $repo merge-base HEAD refs/remotes/origin/main 2>$null
+    if (-not $base -and -not $onMain) { $base = git -C $repo merge-base HEAD refs/heads/main 2>$null }
     if (-not $base -and -not $onMain) { $base = git -C $repo rev-list --max-parents=0 HEAD | Select-Object -First 1 }
     if (-not $base -or $onMain) { $base = 'HEAD' }
     $base
@@ -244,8 +245,13 @@ function Test-OwnGoalStatement([string]$File, [string]$Base) {
     # most one commit of the goal touches it, and that commit adds it: an edit, or a delete followed by a new
     # file, is a change.
     if ($branch -notmatch '^goal/(.+)$' -or $File -ne "work/$($Matches[1])/goal.md") { return $false }
-    $touching = @(Invoke-Git @('log', '--format=%H', "$Base..HEAD", '--', $File))
-    $adding = @(Invoke-Git @('log', '--format=%H', '--diff-filter=A', "$Base..HEAD", '--', $File))
+    # Where main already has the statement the goal did not write it, so any difference from main is a change
+    # (the owner amends a goal on main; the branch takes that copy by merging). Every path of history counts:
+    # a merge that brings in another copy is a change too.
+    git -C $repo cat-file -e "${Base}:$File" 2>$null
+    if ($LASTEXITCODE -eq 0) { return $false }
+    $touching = @(Invoke-Git @('log', '--full-history', '--format=%H', "$Base..HEAD", '--', $File))
+    $adding = @(Invoke-Git @('log', '--full-history', '--format=%H', '--diff-filter=A', "$Base..HEAD", '--', $File))
     $uncommitted = Invoke-Git @('diff', '--name-only', 'HEAD', '--', $File)
     $touching.Count -le 1 -and $touching.Count -eq $adding.Count -and -not $uncommitted
 }
@@ -327,6 +333,15 @@ function Test-GuardScan {
     }
     if (-not $onMain -and (Test-Path -LiteralPath (Join-Path $repo '.claude' 'settings.local.json'))) {
         Add-Violation '.claude/settings.local.json' 'exists' 'local Claude settings can disable the hooks; not allowed in goal worktrees'
+    }
+    if (-not $onMain) {
+        # MSBuild imports <project>.user by itself and git ignores it, so it could change any build setting unseen.
+        Get-ChildItem -LiteralPath $repo -Recurse -File -Filter '*proj.user' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '[\\/](obj|bin|\.git)[\\/]' } |
+            ForEach-Object {
+                $relative = [System.IO.Path]::GetRelativePath($repo, $_.FullName) -replace '\\', '/'
+                Add-Violation $relative 'exists' 'a .user project file changes build settings unseen; not allowed in goal worktrees'
+            }
     }
 
     Get-ChildItem -LiteralPath (Join-Path $repo 'src') -Recurse -Filter *.cs -ErrorAction SilentlyContinue |
