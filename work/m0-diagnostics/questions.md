@@ -37,21 +37,28 @@ replace them within a few tasks.
 **To change it later:** Nothing to redo; a prototype can be re-created from its record.
 
 ## Q1 (T3, 2026-12-05)
-**Question:** A log method written by the logging package's source generator cannot hand a parameter to any
-sink without allocating. goal.md decides "source-generated log methods" (design section 9: "so no
-allocation") and asks for zero bytes per log call and per `diag-load` tick. For a message with parameters
-the two cannot both hold. Which gives way?
-**Context:** Measured in T3 (progress.md, *T3*, the table "Bytes allocated per log call"): a generated method
-with an integer and a string costs 80 bytes a call when the sink calls the formatter (the message string) and
-64 when it reads the values as key-value pairs (two boxes), the same in Debug, Release and NativeAOT; a
-generated method without parameters costs 0; a typed call that writes the values straight into the sink's
-buffer costs 0 for both and takes the same time (6 µs per 100 lines). The cause is in the package, not in
-the sink: the generated method passes `ILogger.Log` a private struct (`LogValues<int, string>`,
-`LoggerMessage.cs:552` in `release/10.0`) whose only ways out are `ToString()` (a new string,
-`LogValuesFormatter.cs:195`) and an indexer that returns each value as `object` (`LoggerMessage.cs:567`); the
-generated code is in `tmp/t3/sources/generated-LoggerMessage.g.cs:20`. The docs' "eliminates boxing" is true
-at the call site only. In `diag-load` with 50 parameterised lines a tick that is 4 KB a tick and a gen0
-collection about every 10,000 ticks. Blocked: T6 (its allocation test for a message with an integer and a
+**Question:** A log method written by the logging package's source generator cannot hand an integer (any
+value-type parameter) to a sink without allocating, in any build; in a Debug build, which the fast gate
+tests, it cannot hand over any parameter without allocating. goal.md decides "source-generated log methods"
+(design section 9: "so no allocation") and asks for fast-tier tests that show zero bytes per log call, for a
+message with an integer and a string among them, and per `diag-load` tick. The two cannot both hold. Which
+gives way?
+**Context:** Measured in T3 (progress.md, *T3*, the table "Bytes allocated per log call"; bytes per call,
+message without parameters / with an integer and a string / with one string):
+- generated method, sink calls the formatter: 0 / 80 / 48 in every build (the message string);
+- generated method, sink reads the values as key-value pairs: 0 / 24 / 0 in optimised code (JIT and
+  NativeAOT; 24 is the boxed integer), 48 / 184 / 96 in a Debug build, and in a Release build until the JIT
+  has optimised the sink;
+- a typed call that writes the values straight into the sink's buffer: 0 / 0 in every build, at the same
+  speed (6 µs per 100 lines).
+
+The cause is in the package, not in the sink: the generated method passes `ILogger.Log` a private struct
+(`LogValues<int, string>`, `LoggerMessage.cs:552` in `release/10.0`) whose only ways out are `ToString()` (a
+new string, `LogValuesFormatter.cs:195`) and an indexer that returns each value as `object`
+(`LoggerMessage.cs:567`); the generated code is in `tmp/t3/sources/generated-LoggerMessage.g.cs:20`. The
+docs' "eliminates boxing" is true at the call site only. In `diag-load` with 50 parameterised lines a tick
+the formatter path allocates 4 KB a tick (a gen0 collection about every 10,000 ticks) and the key-value path
+1.2 KB a tick in optimised code. Blocked: T6 (its allocation test for a message with an integer and a
 string) and T7 (zero bytes per tick with parameterised lines); T8 and T11 to T15 depend on them. T4, T5, T9
 and T10 do not and go on.
 **Options:**
@@ -73,9 +80,14 @@ and T10 do not and go on.
    depends on `Microsoft.Extensions.Logging`, `System.IO.Hashing`, `System.Threading.Channels` and
    `Utf8StringInterpolation`, brings its own writer pipeline where design section 9 says "our own sinks", and
    was not measured here (whether it reaches zero bytes in a Debug build, and under NativeAOT, is unknown).
-4. **Accept the allocation** for generated methods with parameters: 80 bytes a call here. The *Done when*
-   item and the allocation test would say "zero bytes for a message without parameters", and `diag-load`
-   would allocate 4 KB a tick, against the performance rule (nothing allocates per tick).
-5. **No parameters on tick paths:** only fixed messages there. Zero bytes, but a line can then not say
-   which entity or how much.
+4. **Accept the allocation** for generated methods with parameters. At best (the key-value path) that is 24
+   bytes per value-type parameter in optimised code, 1.2 KB a tick in `diag-load`, and nothing for string
+   parameters; but a Debug build then allocates for every message, fixed ones included (48 to 184 bytes), so
+   the allocation tests could not stay exact in the fast tier. Through the formatter it is 48 to 80 bytes a
+   call in every build and fixed messages stay free. Either way the *Done when* item and the performance
+   rule (nothing allocates per tick) are loosened.
+5. **Only fixed messages and string parameters on tick paths, and the allocation tests for logging run in
+   Release only** (slow tier or the full gate): zero bytes with the package's generated methods on the
+   key-value path in optimised code. A line can then carry a number only as a string its caller already
+   holds, and the fast gate no longer shows the zero.
 **Answer:** _(owner)_

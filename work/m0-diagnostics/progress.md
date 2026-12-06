@@ -454,13 +454,15 @@ One source change: `quality/Packages.props` gains the version line of `Microsoft
 option below; `LogSpike.Bench` is the host: the log methods the package's source generator writes, the load,
 the timing and the checks. Both build under the repo's real settings (`dotnet build tmp/t3/LogSpike.Bench -c
 Release`: 0 warnings, 0 errors, so `ILogger` and the generator raise no RS0030 in a tier L project). Output
-kept: `bytes-release.txt`, `bytes-debug.txt`, `time1.txt` to `time3.txt` (one fresh process per option per
-file), `time-summary.md` (their ranges, made by `summarize.py`), `aot/run.sh` and `aot/run-output.txt` (the
-container run), `sources/` (the runtime source, docs and package manifests read, and
+kept: `bytes-alone.txt` and `bytes-optimised.txt` (bytes per call, one kind of sink per process),
+`bytes-release.txt` and `bytes-debug.txt` (the first attempt, all sinks in one process), `time1.txt` to
+`time3.txt` (one fresh process per option per file), `time-summary.md` (their ranges, made by
+`summarize.py`), `aot/run.sh` and `aot/run-output.txt` (the container run), `aot/alone.sh`, `sources/` (the runtime source, docs and package manifests read, and
 `generated-LoggerMessage.g.cs`, the code the generator wrote for the prototype).
 
-**One thing is parked for the owner (Q1): a generated log call with a parameter cannot reach a line without
-allocating.** T6 and T7 are blocked by it. Everything else below is decided.
+**One thing is parked for the owner (Q1): a generated log call with a value-type parameter (an integer)
+cannot reach a line without allocating in any build, and in a Debug build, which the fast gate tests, no
+parameter can.** T6 and T7 are blocked by it. Everything else below is decided.
 
 ### Decision: which package, how world, tick and system reach a line, how the line is written and when it is flushed (T3, 2026-12-05)
 
@@ -502,40 +504,60 @@ owner), exception, LogValues<int, string>.Callback)`. `LogValues<,>` is a privat
 sink can get at the values in exactly two ways:
 - call the formatter it was handed: `state.ToString()`, which is `string.Format(InvariantCulture, ...)`, a new
   string per call. With no parameters it returns the template string itself, so nothing is allocated;
-- read the state as `IReadOnlyList<KeyValuePair<string, object?>>`: the cast boxes the struct and each pair
-  holds its value as `object`, so the integer is boxed.
+- read the state as `IReadOnlyList<KeyValuePair<string, object?>>`: the cast boxes the struct unless the
+  compiler can remove the box, and each pair holds its value as `object`, so an integer is boxed inside the
+  package's own indexer.
 
 Nothing is boxed at the call site, which is what the docs promise ("eliminates boxing, temporary allocations,
-and copies to the maximum extent possible"); the allocation is on the sink's side of `ILogger.Log`, and no
-sink can avoid it, because the only typed view of the values is private to the package.
+and copies to the maximum extent possible"); the allocation is on the sink's side of `ILogger.Log`, because
+the only typed view of the values is private to the package.
 
-**Bytes allocated per log call after warm-up** (100,000 calls after 10,000, four rounds, all rounds equal
-unless said; `bytes-release.txt`, `bytes-debug.txt`, `aot/run-output.txt`):
+**Bytes allocated per log call after warm-up** (100,000 calls after 10,000, four rounds, all equal; one kind
+of sink per process). Messages: none = no parameters, int = an integer and a string, str = one string.
 
-| What is called | no parameters | an integer and a string | below the enabled level |
+| What is called | unoptimised code (Debug build): none / int / str | optimised JIT code: none / int / str | NativeAOT: none / int / str |
 |---|---|---|---|
-| Generated method; sink calls the formatter | 0 | 80 (the message string) | 0 |
-| Generated method; sink reads the key-value pairs | 24 | 64 | 0 |
-| Generated method; the same, written to give the JIT the best chance (state cast at each use) | 48 | 184 | 0 |
-| Typed call on the sink's own logger (not `ILogger.Log`): template and values written straight into the line buffer | 0 | 0 | not measured |
-| A scope pushed and popped (`LoggerExternalScopeProvider`, a key and a `long`; a key and a string) | 176; 152 | | |
+| Generated method; sink calls the formatter | 0 / 80 / 48 | 0 / 80 / 48 | 0 / 80 / 48 |
+| Generated method; sink reads the key-value pairs (`state is IReadOnlyList<...> values`) | 24 / 64 / 32 | 0 / 64 / 32 | 24 / 64 / 32 |
+| Generated method; the same with the state cast at each use, so the compiler can drop the boxed state | 48 / 184 / 96 | 0 / 24 / 0 | 0 / 24 / 0 |
+| Typed call on the sink's own logger (not `ILogger.Log`): template and values written straight into the line buffer | 0 / 0 / not measured | 0 / 0 (the timed load: 0 bytes a tick) | 0 / 0 / not measured |
+| A scope pushed and popped (`LoggerExternalScopeProvider`; a key and a `long`, a key and a string) | 176, 152 | not measured | 176, 152 |
 
-The table is the same in a Debug build and a Release build on Windows (one Release round of the third row
-read 41 for 48). In the NativeAOT binary (Linux
-container) it is the same except the third row, 0 and 24: its compiler removes the boxed state but not the
-boxed integer. So no build removes the allocation for a parameter, and a Debug build, which the fast gate
-tests, removes none. (In the container's JIT run the formatter path with `Utf8JsonWriter` read 104 bytes
-where Windows read 80; not followed up, the option is rejected below.)
+A message below the enabled level costs 0 in every row. Sources: `bytes-alone.txt` (Debug), `bytes-optimised.txt`
+(Release with `DOTNET_TieredCompilation=0`, and the native binary), `aot/run-output.txt`. The timed load
+agrees with the optimised column: in all 15 later passes the formatter path allocates 3,990 bytes a tick (50
+strings), the cast path 1,200 (50 boxed integers) and the typed call 0. (The is-pattern path reads 4,400
+there, 24 more per fixed message than with tiering off; it is rejected either way.)
+
+**The first attempt measured the wrong code** (`bytes-release.txt`, kept; found by the reviewer): it ran the
+Release build with default settings and each row lasted about 30 ms, less than the JIT waits before it
+optimises a method, so its "Release" numbers were unoptimised code and equal to the Debug ones (48 and 184
+for the cast path). T2 met the same trap with timings. The same holds for the first seconds of any process:
+until the JIT has optimised the sink, a Release build allocates what the Debug column says.
+
+What the table says:
+- **An integer cannot get through.** The best any build does is 24 bytes a call: the box the package's
+  indexer makes. The formatter's string is 80.
+- **A string parameter alone gets through free in optimised code** (0 on the cast path) **but not in a Debug
+  build** (96, or 48 through the formatter). The fast gate runs its tests in Debug.
+- **A fixed message is free in every build only through the formatter.** The cast path costs 48 in Debug
+  even then.
+- (In the container's JIT run, in the first attempt, the formatter path with `Utf8JsonWriter` read 104 bytes
+  and a last round of two rows read 93 and 95 where Windows read 80; not followed up, that attempt is
+  superseded and the option is rejected below.)
 
 **Options, how a message with parameters reaches the line.** With the package's generated methods: the
-formatter (80 bytes a call, 4 KB a tick in this load, one gen0 collection per 10,000 ticks) or the key-value
-pairs (64 bytes, and 24 even without parameters). Without them: a typed call the sink itself offers (0
-bytes; measured below at the same speed). ZLogger, the established zero-allocation logger on this API, gets
+formatter (80 bytes a call with an integer and a string, 4 KB a tick in this load, one gen0 collection per
+10,000 ticks) or the key-value pairs (24 bytes per value-type parameter in optimised code, 1.2 KB a tick
+here; 96 to 184 in a Debug build). Without them: a typed call the sink itself offers (0 bytes in every
+build; measured below at the same speed). ZLogger, the established zero-allocation logger on this API, gets
 there the same way: its own interpolated-string handlers and its own `[ZLoggerMessage]` generator ("we have
-managed to avoid the boxing of values", its README), not the package's generator. goal.md decides "source-generated log methods" and asks
-for zero bytes per log call; both cannot hold for a message with a value-type parameter, in fact for any
-parameter. Which gives way is the owner's: **Q1**. For the package's generated methods the sink calls the
-formatter in any case: it is the only path that is free for a fixed message.
+managed to avoid the boxing of values", its README), not the package's generator. goal.md decides
+"source-generated log methods" and asks for zero bytes per log call, with fast-tier tests; both cannot hold
+for a message with an integer, and in the fast tier for a message with any parameter. Which gives way is the
+owner's: **Q1**. For the package's generated methods the spike's choice is the formatter: it is the only
+path that is free for a fixed message in a Debug build. If Q1's answer is to accept an allocation, the cast
+path is the cheaper one in optimised builds and T6 should weigh the two again.
 
 **Options, how `world`, `tick` and `system` reach a line** (generated methods, formatter path, file written
 when the buffer is full; µs per tick of 100 lines):
@@ -562,7 +584,7 @@ loggers does nothing in this slice.
 Both measured options allocate nothing themselves and give the same bytes for this load. By hand takes 40%
 less time, is about 100 lines of code, and is the only one a typed call can write values into without first making a
 string or a scratch buffer. `Utf8JsonWriter` escapes more than JSON needs even with the relaxed encoder (the
-emoji came out as `😀`), which is valid but not what a person reading the log wants. JSON Lines
+emoji came out as two backslash-u escapes, D83D and DE00, where the hand writer wrote the emoji), which is valid but not what a person reading the log wants. JSON Lines
 asks for UTF-8, no byte order mark, one JSON value per line and `\n`; the hand writer does that, and a lone
 surrogate becomes U+FFFD so a line is always valid UTF-8.
 
@@ -582,7 +604,7 @@ surrogate becomes U+FFFD so a line is always valid UTF-8.
   every tick is over a millisecond. Both rejected.
 - **Any write to the file on the tick's thread now and then takes milliseconds**, with the same code and
   input: of the 18 passes of "when the buffer is full" three had a worst tick over 2 ms (2.1, 2.1 and 2.4 ms),
-  and the other options that write on the tick's thread reached 4.7, 27, 40, 41 and 48 ms in single passes
+  and the other options that write on the tick's thread had single passes with a worst tick of 4 to 48 ms
   (`time1.txt` to `time3.txt`; the cause is below the engine, in the file system, and was not looked into).
   The median does not show it and the 99th percentile barely does.
 - With a thread of the host's doing the write, the worst tick of 15 later passes is 167 to 404 µs, the 99th
@@ -628,7 +650,7 @@ surrogate becomes U+FFFD so a line is always valid UTF-8.
   measurements above): it hands over a stream that passes full buffers to a thread, or keeps the lines in
   memory until the run ends. T8 decides which for the benchmark and T11 for the verb.
 - **The package's generated methods:** the sink implements `ILogger` and calls the formatter. A fixed message
-  costs 0 bytes; one with parameters costs its message string (80 bytes here).
+  costs 0 bytes in every build; one with parameters costs its message string (80 bytes here).
 - **Messages with parameters on a tick path:** Q1.
 
 **NativeAOT.** In a Linux container on this PC (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, Ubuntu 24.04.5,
@@ -692,6 +714,22 @@ went through the package's generated methods.
 - The line buffer is written by one thread, as T1 and T2 chose for the profiler and the sampler. Jobs are M1's.
 - Lines still in the buffer are lost if the process dies; flushing to the disk per tick costs over a
   millisecond, so a failure bundle (M2) has to flush on failure instead.
+- ZLogger (Q1's third option) was read, not measured: whether its generated calls reach a sink of ours with
+  zero bytes in a Debug build and under NativeAOT is unknown. If the owner leans that way, measure it first.
+- An allocation test of a Release build must let the JIT finish optimising before it measures (the first
+  attempt above); a Debug build has no such delay. For T4 to T7.
+- *For T15:* `tests (all)` read 23.0 to 23.4 s in this task's three full gates against 16.9 s after T2, with
+  no test added. Not looked into (Docker Desktop was running; the package line is the only change the tests
+  see).
+
+**Review.** The `reviewer` agent's first pass (`770b15f..8c436d0`) asked for changes. Required and fixed: the
+bytes table's "Release" column was unoptimised code, so the claim that no build helps was too strong (each
+sink was re-measured alone, in optimised JIT code and in the native binary; the table, the conclusion and Q1
+now say 24 bytes per value-type parameter in optimised code, nothing free with a parameter in Debug); and the
+`Utf8JsonWriter` sentence quoted the emoji instead of its escapes. Its notes are applied: the list of slow
+file writes is given as a range, the container's odd JIT readings are all named, and ZLogger being
+unmeasured is a follow-up. It confirmed the timings, the NativeAOT run and the quotations against the raw
+files, and that parking Q1 is the right call.
 
 **Evidence.** `check.ps1`: `build 2.4s`, `tests (fast) 2.2s`, `guard scan 0.5s`, `GREEN in 5.1s` (the first
 build after the package line). `check.ps1 -Full`: `build 1.7s`, `tests (all) 23.0s`, `guard scan 0.4s`,
