@@ -2120,3 +2120,92 @@ clause rather than weighed (it checked the clause against `ChromeTrace`, `Metric
 and read criterion 1 as met), and ten of the sixteen cases were written after the code they cover, which the
 record already discloses; the next task writes its tests first.
 T11 passes.
+
+## 2026-12-06 — T12: judge a scenario against its own budget, zero bytes and its baseline
+
+`ScenarioJudgement` (`src/Economicon.Cli/ScenarioJudgement.cs`, 99 lines) takes a `BenchmarkScenario`, the
+`ScenarioMeasurement` of one pass and the `ScenarioBaseline` stored for this machine (or none), and answers with
+the scenario's name, those two, and a list of failure lines — empty when nothing is wrong. Each of the five
+judgements is made and reported, so a report says all that was broken and not only the first thing:
+
+- the median, the 99th percentile and the maximum against the scenario's own `TickBudget`;
+- zero bytes, exact, no tolerance (goal.md, *Decisions already made*);
+- the median and the 99th percentile against the baseline, at 110 % and 125 % of it;
+- a missing baseline is itself a failure ("nothing says whether it got slower"), which is outcome 4's half.
+
+The maximum is held to the scenario's budget alone and never to the baseline: in M0 it swung between 487 and
+992 µs on unchanged code (goal.md, *Performance*). The two tolerances are `private const`, so no scenario and
+no mod can set them (goal.md, *Moddability*: the regression budget is one engine rule); the scenario API in
+`Economicon.Core` gained no member, and the public-API analyzer fails the build if one appears.
+
+**The tolerances are T1's, not new ones.** 110 % and 125 % are what the decision record "the regression
+tolerances (T1, 2026-12-06)" settled: 0 of 21,170 quiet judgements fail at 10 % and 25 % against a median-of-5
+baseline, and 145 runs in a row pass. Nothing in this task re-opened that; the code comment cites the record.
+
+**Both comparisons are whole-number**, so "exactly at the limit" is exact and not a rounded double:
+`(Int128)nanoseconds * 100 > (Int128)baselineNanoseconds * percent` for the baseline, and the budget's
+`TimeSpan.Ticks * NanosecondsPerTick` through `Int128` because the longest `TimeSpan` in nanoseconds does not
+fit 64 bits.
+
+**Tests** (`tests/Economicon.Cli.Tests/ScenarioJudgementTests.cs`, 13 cases, fast tier, 71 ms).
+`Of_TimesWithinTheScenariosBudgetAndItsBaselineAndNoByteAllocated_Passes` (well inside the budget, and exactly
+at it), `Of_ATimeOverTheScenariosBudget_FailsNamingTheScenarioAndTheTime` (the median, the 99th percentile, the
+maximum, each with the baseline set to the measured numbers so only the budget can break),
+`Of_TicksThatAllocated_FailsNamingTheScenarioAndTheBytes`,
+`Of_ATimeOverTheRegressionBudgetOfItsBaseline_FailsNamingTheScenarioAndTheTime` (110,001 and 250,001 ns),
+`Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes` (110,000 and 250,000 ns),
+`Of_AMaximumFarOverItsBaselineButWithinTheScenariosBudget_Passes`,
+`Of_NoBaselineForThisMachine_FailsAsBaselineMissingAndKeepsItsNumbers`,
+`Of_ATimeOverItsBudgetAndBytesAllocated_NamesBoth`. The fixture's baseline (100,000 / 200,000 / 532,000 ns)
+puts both regression limits (110,000 and 250,000 ns) well inside the scenario's budget (200 / 400 µs), so a
+regression case can never be mistaken for a budget case.
+
+**Mutation check** (`tmp/t12/mutate.py`, `tmp/t12/mutate2.py`): seven mutants, each caught by the test written
+for it — the budget's `>` turned `>=` (the "exactly at it" case fails), the baseline's `>` turned `>=` (both
+"exactly at the limit" cases), the median tolerance moved to 125 %, the byte check turned `< 0` (two tests),
+the maximum held to the baseline as well, only the first failure kept, and the missing-baseline message removed.
+Leaving out the missing-baseline branch altogether does not compile (CS8602), so `mutate2.py` removes its
+message instead.
+
+**Evidence.** `check.ps1`: `GREEN in 4.9s` fast. `check.ps1 -Full`: `build 1.2s`, `tests (all) 25.3s`,
+`guard scan 1.0s`, `GREEN in 27.5s`.
+**Looked at**, not only the tests: `tmp/t12/Look`, a Release scratch program that builds the real `diag-load`
+scenario, measures it and judges it against the real `BaselineFile`:
+
+```
+measured: median 55600 ns, 99th 145200 ns, maximum 498400 ns, 0 hitches, 0 B
+machine: AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+--- no baseline for this machine: passes = False
+    economicon:diag-load: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+--- the baseline this run recorded: passes = True
+--- a baseline whose stored median and 99th percentile are half the measured ones: passes = False
+    economicon:diag-load: the median of 55600 ns is more than 10 % over its baseline of 27800 ns.
+    economicon:diag-load: the 99th percentile of 145200 ns is more than 25 % over its baseline of 72600 ns.
+--- a baseline a shade more than a tenth under the measured median, and a maximum a fifth of it: passes = True
+--- a scenario over every budget that also allocated: passes = False
+    economicon:diag-load: the median of 250000 ns is over its budget of 200000 ns.
+    economicon:diag-load: the 99th percentile of 500000 ns is over its budget of 400000 ns.
+    economicon:diag-load: the maximum of 2500000 ns is over its budget of 2000000 ns.
+    economicon:diag-load: the measured ticks allocated 24 bytes on the tick's thread, where the budget is zero.
+    economicon:diag-load: the median of 250000 ns is more than 10 % over its baseline of 55600 ns.
+    economicon:diag-load: the 99th percentile of 500000 ns is more than 25 % over its baseline of 145200 ns.
+```
+
+The measured median of 55.6 µs sits with T1's 54.6 µs, the owner's check step 4 (halve the stored median →
+fail naming `median`) is the third case above, and a maximum a fifth of the stored one passes. There is still no
+verb to look through; `econ bench` is T13, and this judgement is what it prints.
+
+**Follow-up noticed** (not a task, the reviewer's one nit): `(Int128)budget.Ticks * TimeSpan.NanosecondsPerTick`
+with its "through 128 bits" comment now stands in two places, `ScenarioJudgement.AddIfOverBudget` and
+`ScenarioMeasurement.CountLongerThan`; they are the repo's only two `NanosecondsPerTick` sites. One small shared
+conversion (a member on `TickBudget`, or an internal helper beside the two) would remove the duplicated line and
+comment. Left alone here because `ScenarioMeasurement` is T9's file and outside this task's diff; T14, which
+brings `diag-load` into the suite, is the moment for it.
+
+**Review (T12).** Range `21736dc..a8a57fc`: PASS on the first pass, no required finding. The reviewer re-ran
+the full gate (`GREEN in 27.4s`), confirmed the range is two added files and 250 lines with no owner file,
+`PublicAPI.*.txt`, package or existing test touched, mutated three of the comparisons itself with `sed` and saw
+the right tests fail, recomputed both regression limits by hand from the fixture, checked the 110 / 125 constants
+against T1's record, and confirmed `Economicon.Core`'s declared public API lists no tolerance member. Its one nit
+is the duplicated nanosecond conversion above.
+T12 passes.

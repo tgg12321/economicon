@@ -182,7 +182,7 @@
         "T9",
         "T11"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5, and the 'baseline is missing' half of outcome 4. goal.md *Moddability*: 'Not reachable by a mod: the regression budget. It is one engine rule, and loosening it is the owner's.' The values come from T1's record; if T1 logged other values as an assumption, use those and say so. The comparison is integer arithmetic on ticks or nanoseconds, so 'exactly at the limit' is exact. No owner file is expected to change."
     },
