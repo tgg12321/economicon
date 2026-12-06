@@ -2404,3 +2404,36 @@ a real `econ bench` never does (T7's rule 2): that is why its `look:spin` median
   only `bench` asks for.
 - `RunSuite` reads the baseline file after it has checked the suite, so an unknown suite never touches the
   file. T15's exit 3 for a file that cannot be read has to keep that order.
+
+**After the review, one nit taken** (finding 3, readability): the long tick of
+`TenMicrosecondTicksAndOneLongOne` was written as the literal `tick == 109`. The two tick counts every
+scenario of the fixture uses are now named constants (`WarmUpTicks = 10`, `MeasuredTicks = 100`) and the long
+tick is `LastTick = WarmUpTicks + MeasuredTicks - 1`, so `ScenarioOf` no longer takes `measuredTicks` from
+each caller. Two mutants say what the tests hold and what they do not: `LastTick` moved to the *second*-last
+measured tick is **not** caught (all 10 cases pass — the distribution is the same 99 of 10 µs and one of
+100 µs wherever in the measured window the long tick falls, so which measured tick it is was never the
+point), while `LastTick` moved into the warm-up **is** caught
+(`Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_...` fails: with the long tick warmed away the
+maximum reads 10000 ns, not 100000 ns). The name now says the property the test does rely on — the long tick
+is a measured tick, the last one. `check.ps1 -Full`: `GREEN in 27.6s`.
+
+Findings 1 and 2 are not T13's and were left for the task that owns them, as the reviewer marked them: the
+default baseline file `benchmarks/baselines.jsonl` is pinned by no test, because the only one-argument case
+exits 2 before the file is read (T17's recording tests run the verb for real and can assert the path the
+header prints); and `Machine.OfThisProcess()` is read in the `bench` arm before `Bench` parses the arguments,
+so on a machine whose CPU model cannot be read `econ bench --nonsense` would throw instead of exiting 2
+(T15's first criterion, and A12's exit 3 for that fact, are both T15's — progress.md already listed the
+placement of that reading as a follow-up for T15 above).
+
+**Review (T13).** Range `08b1fc7..cbcf5ea`: PASS on the first pass, no required finding. The reviewer ran the
+full gate itself (`GREEN in 27.2s`), re-derived the fake clock's arithmetic (`Advance(len - 1)` plus the
+microsecond the reading itself costs, so a 50 µs tick reads 50000 ns) and the nearest-rank 99th percentile
+index (`(((100 * 99) + 99) / 100) - 1 = 98`), ran the real `econ bench` three ways (`bench engine`, `bench`
+and a run with an extra argument: all exit 2 with the messages progress.md claims), and wrote two mutants of
+its own — the exit code always 0 (4 of 10 tests fail, caught) and the default baseline path changed (nothing
+fails, finding 1 above). It confirmed that no owner-controlled file was touched (`Economicon.Cli` has no
+`PublicAPI.*.txt`, so the new public `Run` overload needs no grant), that only the two expectation strings
+T13's note allows changed and that the commit says so, that the three decision records each weigh at least
+two real options, and that the regression budget is still unreachable from outside
+(`MedianPercentOfBaseline` and `Percentile99PercentOfBaseline` stay private to `ScenarioJudgement`), so the
+moddability rule holds. Its three findings are a nit and two follow-ups, handled above. T13 passes.

@@ -21,6 +21,11 @@ public class BenchCommandTests
 
     private const string FileName = "baselines.jsonl";
 
+    // Every scenario of these tests is this size, so a tick's index runs 0 .. WarmUpTicks + MeasuredTicks - 1.
+    private const int WarmUpTicks = 10;
+    private const int MeasuredTicks = 100;
+    private const long LastTick = WarmUpTicks + MeasuredTicks - 1;
+
     // Wide enough that only the test that means to break it does.
     private static readonly TickBudget Budget = new(
         Median: TimeSpan.FromMicroseconds(200),
@@ -141,7 +146,7 @@ public class BenchCommandTests
             error,
             clock,
             ThisTestsMachine,
-            ScenarioOf(clock, "test:slow", measuredTicks: 100, static _ => 3_000));
+            ScenarioOf(clock, "test:slow", static _ => 3_000));
 
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
         Assert.That(output.ToString(), Does.Contain("FAILED  test:slow: ").And.Contain("hitches 100"));
@@ -238,17 +243,16 @@ public class BenchCommandTests
 
     // 100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns.
     private static BenchmarkScenario FiftyMicrosecondTicks(FakeClock clock, string name) =>
-        ScenarioOf(clock, name, measuredTicks: 100, static _ => 50);
+        ScenarioOf(clock, name, static _ => 50);
 
     // 99 measured ticks of 10 microseconds and a last one of 100: the median and the 99th percentile are
     // 10,000 ns and the maximum is 100,000 ns, so the three numbers are told apart in the report.
     private static BenchmarkScenario TenMicrosecondTicksAndOneLongOne(FakeClock clock, string name) =>
-        ScenarioOf(clock, name, measuredTicks: 100, static tick => tick == 109 ? 100 : 10);
+        ScenarioOf(clock, name, static tick => tick == LastTick ? 100 : 10);
 
     // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its
     // length takes that length between the reading before it and the reading after it
     // (ScenarioMeasurementTests).
-    private static BenchmarkScenario ScenarioOf(
-        FakeClock clock, string name, int measuredTicks, Func<long, long> microsecondsOfTick) =>
-        new(name, warmUpTicks: 10, measuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
+    private static BenchmarkScenario ScenarioOf(FakeClock clock, string name, Func<long, long> microsecondsOfTick) =>
+        new(name, WarmUpTicks, MeasuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
 }

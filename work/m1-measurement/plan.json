@@ -198,7 +198,7 @@
         "T10",
         "T12"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3, 4 and 5. A4 (questions.md): the verb's tests never judge a real time; they hand in a fake clock, so the 'measured median' is exact and the same on every machine, and 'the real baseline' of outcome 5 is the one the test wrote with the measured numbers. The unknown-verb message lists the commands (`Unknown command '...'. Commands: diag, info`), so its expected text in `InfoCommandTests` and `EconProcessTests` changes with the new verb: say so in the commit message, as M0's T11 did. The existing `Program.Run` overloads and every `diag` test stay as they are. Not this task: `--json` (T16), usage and engine errors and the Debug build (T15), recording (T17), `diag-load` in the engine's suite (T14). Tests remove their temporary folders by the recursive-delete rule (T11's note). No owner file is expected to change."
     },
