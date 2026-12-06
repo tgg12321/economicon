@@ -8,9 +8,9 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal sealed class ScratchFolder : IDisposable
 {
-    private readonly string _path;
+    private ScratchFolder(string root) => Root = root;
 
-    private ScratchFolder(string path) => _path = path;
+    public string Root { get; }
 
     public static ScratchFolder Create()
     {
@@ -19,7 +19,7 @@ internal sealed class ScratchFolder : IDisposable
         return new ScratchFolder(path);
     }
 
-    public string PathOf(string fileName) => Path.Combine(_path, fileName);
+    public string PathOf(string fileName) => Path.Combine(Root, fileName);
 
     public string Write(string fileName, string content)
     {
@@ -28,5 +28,5 @@ internal sealed class ScratchFolder : IDisposable
         return file;
     }
 
-    public void Dispose() => Directory.Delete(_path, recursive: true);
+    public void Dispose() => Directory.Delete(Root, recursive: true);
 }

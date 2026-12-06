@@ -152,6 +152,37 @@ public class DiagCommandTests
         Assert.That(runs.Runs().SelectMany(Directory.GetFiles).ToArray(), Has.Length.EqualTo(6));
     }
 
+    // The second run reads the real clock, so neither its date nor its timestamps are the first run's:
+    // whatever a run takes from the clock has to stay out of these two files. trace.json holds measured
+    // times and is not compared.
+    [TestCase("log.jsonl")]
+    [TestCase("metrics.json")]
+    public void Diag_RunTwiceWithTheSameArguments_WritesTheSameBytes(string file)
+    {
+        using var runs = RunsFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        RunDiag(runs, out _);
+        Program.Run(["diag", "--runs", runs.Path], output, error);
+
+        var written = runs.Runs().Select(run => File.ReadAllBytes(Path.Combine(run, file))).ToArray();
+        Assert.That(written, Has.Length.EqualTo(2));
+        Assert.That(written[1], Is.EqualTo(written[0]));
+    }
+
+    // A line end that follows the OS would make the files differ between Windows and the other two.
+    [TestCase("log.jsonl")]
+    [TestCase("metrics.json")]
+    public void Diag_WritesNoCarriageReturn(string file)
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiag(runs, out _);
+
+        Assert.That(File.ReadAllBytes(Path.Combine(runs.Runs().Single(), file)), Has.None.EqualTo((byte)'\r'));
+    }
+
     [TestCase("--jsno")]
     [TestCase("--json", "extra")]
     [TestCase("--runs")]
