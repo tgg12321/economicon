@@ -24,6 +24,8 @@ public class BenchJsonReportTests
 
     private const string FileName = "baselines.jsonl";
 
+    private const string UsageLine = "Usage: econ bench <suite> [--json] [--baselines <file>].";
+
     [Test]
     public void BenchJson_ASuiteWithinItsBudgetsAndBaselines_PrintsOneObjectHoldingTheTextReportsNumbers_AndExitsZero()
     {
@@ -70,13 +72,17 @@ public class BenchJsonReportTests
     [Test]
     public void BenchJson_AScenarioWithNoBaselineForThisMachine_SaysThereIsNone_AndWhatFailed_AndExitsOne()
     {
-        using var folder = BaselinesFolder.Create();
-        var path = folder.FilePath(FileName);
+        // A file in a folder that does not exist, handed in relative: there are no baselines in it, nothing
+        // reads or writes it, and the report says which file that was, as a full path, as the text report does.
+        const string NoSuchFile = "baselines-of-no-folder/baselines.jsonl";
 
-        var run = Bench(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+        var run = Bench(["bench", "test", "--json", "--baselines", NoSuchFile], OneFiftyMicrosecondScenario);
 
         Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
         using var report = JsonDocument.Parse(run.Output);
+        Assert.That(
+            report.RootElement.GetProperty("baselineFile").GetString(), Is.EqualTo(Path.GetFullPath(NoSuchFile)));
+        Assert.That(Path.Exists(Path.GetDirectoryName(Path.GetFullPath(NoSuchFile))), Is.False);
         Assert.That(report.RootElement.GetProperty("passed").GetInt32(), Is.Zero);
         Assert.That(report.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(1));
         var scenario = report.RootElement.GetProperty("scenarios")[0];
@@ -109,18 +115,66 @@ public class BenchJsonReportTests
             Is.EqualTo("test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
     }
 
+    [Test]
+    public void BenchJson_AScenarioWhoseEveryNumberIsDifferent_HoldsTheLineTheTextReportPrintsForIt_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+
+        // The baseline holds the measured numbers, so the scenario fails on its own budget and its bytes alone.
+        BaselineFile.ReadFrom(path)
+            .Record(TestBench.Machine, "test:slow", new ScenarioBaseline(3_000_000, 5_000_000, 10_000_000));
+        object? kept = null;
+
+        // 98 measured ticks of 3 ms, one of 5 and one of 10, with one object allocated on the tick's thread:
+        // the median, the 99th percentile, the maximum, the hitch count and the bytes are five different
+        // numbers and none of them is zero. Every tick is over the 2 ms maximum budget, so all 100 are hitches.
+        BenchmarkScenario[] EveryNumberDifferent(FakeClock clock) =>
+        [
+            new(
+                "test:slow",
+                TestBench.WarmUpTicks,
+                TestBench.MeasuredTicks,
+                TestBench.Budget,
+                _ => tick =>
+                {
+                    clock.Advance(MicrosecondsOfTick(tick) - 1);
+                    if (tick == TestBench.LastTick)
+                    {
+                        kept = new object();
+                    }
+                }),
+        ];
+
+        var asJson = Bench(["bench", "test", "--json", "--baselines", path], EveryNumberDifferent);
+        var asText = Bench(["bench", "test", "--baselines", path], EveryNumberDifferent);
+
+        Assert.That(kept, Is.Not.Null);
+        Assert.That(asJson.ExitCode, Is.EqualTo(ScenarioFailed));
+        using var report = JsonDocument.Parse(asJson.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(3_000_000));
+        Assert.That(scenario.GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(5_000_000));
+        Assert.That(scenario.GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(10_000_000));
+        Assert.That(scenario.GetProperty("hitches").GetInt32(), Is.EqualTo(TestBench.MeasuredTicks));
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.GreaterThan(0));
+        Assert.That(asText.Output, Does.Contain(TextLineOf(scenario)));
+    }
+
     // A usage error is a line on standard error and nothing on standard output, whether --json was asked for
     // or not: an object saying what the verb was asked for is nothing a caller could use (progress.md, T16).
-    [TestCase("nosuchsuite", "--json")]
-    [TestCase("test", "--json", "extra")]
-    [TestCase("--json")]
-    public void BenchJson_AUsageError_PrintsNoObject_AndExitsTwo(params string[] options)
+    // A word starting with '-' in the suite's place is a mistyped option, so it is the usage line that is
+    // printed and not "unknown suite".
+    [TestCase("Unknown suite 'nosuchsuite'", "nosuchsuite", "--json")]
+    [TestCase(UsageLine, "test", "--json", "extra")]
+    [TestCase(UsageLine, "--json")]
+    public void BenchJson_AUsageError_PrintsNoObject_AndExitsTwo(string message, params string[] options)
     {
         var run = Bench(["bench", .. options], OneFiftyMicrosecondScenario);
 
         Assert.That(run.ExitCode, Is.EqualTo(UsageError));
         Assert.That(run.Output, Is.Empty);
-        Assert.That(run.Error, Is.Not.Empty);
+        Assert.That(run.Error, Does.StartWith(message));
     }
 
     [Test]
@@ -136,6 +190,13 @@ public class BenchJsonReportTests
         Assert.That(run.Output, Is.Empty);
         Assert.That(run.Error, Does.StartWith($"Cannot read '{path}' as baselines: line 1 is not a baseline"));
     }
+
+    private static long MicrosecondsOfTick(long tick) => tick switch
+    {
+        TestBench.LastTick => 10_000,
+        TestBench.LastTick - 1 => 5_000,
+        _ => 3_000,
+    };
 
     private static BenchmarkScenario[] OneFiftyMicrosecondScenario(FakeClock clock) =>
         [TestBench.FiftyMicrosecondTicks(clock, "test:one")];
