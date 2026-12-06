@@ -176,46 +176,6 @@ public class MetricSamplerTests
         Assert.That(SamplesOf(sampler, series: 1)[^1], Is.EqualTo((1_099L, 1_099L)));
     }
 
-    /// <summary>Each tick adds to the counter ten times and records the tick's number on the gauge ten times.</summary>
-    private static void RecordAndSampleTicks(
-        MetricSampler sampler, Counter<long> counter, Gauge<long> gauge, long firstTick, int ticks)
-    {
-        for (var tick = firstTick; tick < firstTick + ticks; tick++)
-        {
-            for (var i = 0; i < 10; i++)
-            {
-                counter.Add(1);
-                gauge.Record(tick);
-            }
-
-            sampler.Sample(tick);
-        }
-    }
-
-    private static MetricSampler SamplerWithOneSeriesAndTwoSamples()
-    {
-        var sampler = new MetricSampler(capacity: 4);
-        var widgets = sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
-        SampleTicks(sampler, widgets, firstTick: 1, ticks: 2);
-        return sampler;
-    }
-
-    /// <summary>The names of the sampler's instruments that a listener started now gets to hear of.</summary>
-    private static List<string> InstrumentsALaterListenerIsToldOf(MetricSampler sampler)
-    {
-        var names = new List<string>();
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, _) =>
-        {
-            if (ReferenceEquals(instrument.Meter.Scope, sampler))
-            {
-                names.Add(instrument.Name);
-            }
-        };
-        listener.Start();
-        return names;
-    }
-
     [TestCase("widgets")]
     [TestCase(":widgets")]
     [TestCase("testmod:")]
@@ -268,6 +228,46 @@ public class MetricSamplerTests
             () => widgets.Add(1, new KeyValuePair<string, object?>("good", "grain")),
             Throws.TypeOf<NotSupportedException>().With.Message.EqualTo(
                 "Metric 'testmod:widgets' was recorded with tags; a series has none."));
+    }
+
+    /// <summary>Each tick adds to the counter ten times and records the tick's number on the gauge ten times.</summary>
+    private static void RecordAndSampleTicks(
+        MetricSampler sampler, Counter<long> counter, Gauge<long> gauge, long firstTick, int ticks)
+    {
+        for (var tick = firstTick; tick < firstTick + ticks; tick++)
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                counter.Add(1);
+                gauge.Record(tick);
+            }
+
+            sampler.Sample(tick);
+        }
+    }
+
+    private static MetricSampler SamplerWithOneSeriesAndTwoSamples()
+    {
+        var sampler = new MetricSampler(capacity: 4);
+        var widgets = sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+        SampleTicks(sampler, widgets, firstTick: 1, ticks: 2);
+        return sampler;
+    }
+
+    /// <summary>The names of the sampler's instruments that a listener started now gets to hear of.</summary>
+    private static List<string> InstrumentsALaterListenerIsToldOf(MetricSampler sampler)
+    {
+        var names = new List<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, sampler))
+            {
+                names.Add(instrument.Name);
+            }
+        };
+        listener.Start();
+        return names;
     }
 
     private static IEnumerable<TestCaseData> InstrumentsNotSampled()
