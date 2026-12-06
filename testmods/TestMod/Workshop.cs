@@ -34,7 +34,6 @@ public sealed partial class Workshop
     /// <summary>Builds the tick's widgets: one more than the tick's number, so the series tells ticks apart.</summary>
     public void RunTick(long tick)
     {
-        _log.Tick = tick;
         _log.System = SystemName;
         using (_profiler.OpenZone("testmod.build"))
         {

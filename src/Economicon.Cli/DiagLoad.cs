@@ -58,6 +58,7 @@ public sealed partial class DiagLoad
     /// <summary>Runs every system's steps as <paramref name="tick"/> and closes the tick's metric samples.</summary>
     public void RunTick(long tick)
     {
+        // The benchmark and the tests call this with no run around it, so here it drives the tick itself.
         _log.Tick = tick;
         for (var system = 0; system < Systems; system++)
         {

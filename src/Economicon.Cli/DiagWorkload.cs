@@ -6,6 +6,9 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// Starts a workload in a run of <c>econ diag</c>: handed the run's profiler, metrics and log, it returns what
-/// it does each tick. The built-in load starts this way, and so does a mod's code that takes part.
+/// it does each tick. The built-in load starts this way, and so does a mod's code that takes part. The run
+/// drives the tick: before a workload's part of a tick it sets the log's <see cref="JsonLinesLog.Tick"/> and
+/// clears its <see cref="JsonLinesLog.System"/>. A workload may set the system to name its own, and leaves the
+/// tick alone.
 /// </summary>
 public delegate Action<long> DiagWorkload(Profiler profiler, MetricSampler metrics, JsonLinesLog log);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -90,6 +91,34 @@ public class DiagCommandTests
             Assert.That(events[1].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
             Assert.That(events[1].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
         });
+    }
+
+    // The mod's part of a tick comes before the built-in load's, so a tick or a system left over from the
+    // built-in load would be the tick before and its last system.
+    [Test]
+    public void Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem()
+    {
+        using var runs = RunsFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["diag", "--runs", runs.Path],
+            output,
+            error,
+            new FakeClock(Now),
+            static (_, _, log) =>
+            {
+                var logger = log.CreateLogger("quietmod");
+                return tick => logger.Write(LogLevel.Information, "Ran in tick {Tick}", tick);
+            });
+
+        var lines = File.ReadAllText(Path.Combine(runs.Runs().Single(), "log.jsonl")).Split('\n');
+        Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
+        Assert.That(
+            lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)),
+            Is.EqualTo(Enumerable.Range(0, Ticks).Select(tick =>
+                $$"""{"world":1,"tick":{{tick}},"system":"","level":"info","category":"quietmod","message":"Ran in tick {{tick}}"}""")));
     }
 
     [TestCase("--json", "--runs", "<folder>")]

@@ -49,8 +49,12 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
             var started = Array.ConvertAll(workloads, start => start(profiler, metrics, log));
             for (var tick = 0; tick < Ticks; tick++)
             {
+                log.Tick = tick;
                 foreach (var runTick in started)
                 {
+                    // Until a workload names its system, its lines carry none: never the one the workload
+                    // before it left behind.
+                    log.System = "";
                     runTick(tick);
                 }
             }
