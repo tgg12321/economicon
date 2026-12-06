@@ -69,7 +69,8 @@ public class ChromeTraceTests
     {
         var time = new FakeTime();
         var profiler = new Profiler(time, capacity: 2);
-        foreach (var name in (string[])["a", "b", "c"])
+        string[] names = ["a", "b", "c"];
+        foreach (var name in names)
         {
             using (profiler.OpenZone(name))
             {

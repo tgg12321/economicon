@@ -141,7 +141,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (`trace.json`). Design section 11 lists Chrome-trace output as our own code in `Economicon.Core`. Tier L: no `float` or `double` arithmetic and nothing culture-dependent when times are converted and written. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). The trace holds measured times and is never compared between runs."
     },

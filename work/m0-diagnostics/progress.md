@@ -1100,3 +1100,8 @@ nothing added to the slow tier).
   could land on the overflow track. Writing starts relative to the earliest zone held would remove it.
 - `MicrosecondsPerSecond / frequency` has a repeating fraction for a frequency that does not divide a power
   of ten (none exists on the three OSes): `decimal` then writes up to 28 digits, still valid JSON.
+
+**Review.** The `reviewer` agent passed T9 (`6922130..83fa768`) with no required finding; it ran `-Full`
+itself (`GREEN in 25.1s`) and repeated two of the mutations. Its nit (a cast in a test's `foreach`) is
+applied. Its follow-up: no test writes a profiler with no closed zones; the output is `{"traceEvents":[]}` by
+construction and nothing in the repo reaches it.
