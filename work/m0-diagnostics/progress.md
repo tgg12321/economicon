@@ -1976,3 +1976,108 @@ gate (`GREEN in 28.9s`, `tests (all) 25.7s`) and the verb itself under `tmp/revi
 the usage line, because for the `--runs` case "names it" was true of the valid prefix alone;
 `DiagLoad.ZonesPerTick` is `internal` (its one user is `DiagRun`); `DiagRun.cs` is 64 lines, not 66. Its
 follow-up is the line above. After the nits, `check.ps1 -Full`: `build 1.7s`, `tests (all) 24.5s`, `guard scan 1.4s`, `GREEN in 27.6s`.
+
+## 2026-12-06: T12, two runs give byte-identical log.jsonl and metrics.json; the built binary as a process
+
+Commits `eca6e32` (the tests), `d551bd9` (the reviewer's nits) and this entry. Starting commit `66d13f1`.
+Tests only: no production code, no owner file, no package. The mutation script and its output are under
+git-ignored `tmp/t12/` (not committed).
+
+### What was built
+- `DiagCommandTests.Diag_RunTwiceWithTheSameArguments_WritesTheSameBytes` (`log.jsonl`, `metrics.json`;
+  fast tier): two runs into one runs folder with the same arguments (`diag --runs <folder>`), the two files
+  read as bytes and compared. `trace.json` is not read.
+- `DiagCommandTests.Diag_WritesNoCarriageReturn` (`log.jsonl`, `metrics.json`; fast tier, so it runs on the
+  three CI OSes): the index of the first `\r` in the file is -1.
+- `EconProcessTests.DiagJson_ExitsZero_WithTheOneJsonObjectOnStandardOutput_AndTheThreeFilesAtThePathsItPrints`
+  (slow tier): the built `econ` started with `diag --json` through `Command.RunAsync` with the fixture's 30 s
+  timeout, in a `ScratchFolder` of its own as the current directory and with no `--runs`. Exit code 0 and
+  nothing on standard error; standard output is one line and a line end; the line's fields are `runId`,
+  `log`, `metrics`, `trace`, with each path equal to the scratch folder, then `runs`, the run id and the
+  file's name; the three paths exist. This closes T11's follow-up: the default `runs/` in the current
+  directory and the absolute paths were proven only by hand until now.
+- `ScratchFolder.Root` (was a private field), so a test can start a program in the folder;
+  `EconProcessTests.RunEconInAsync(workingDirectory, ...)`, which the existing `RunEconAsync` now calls.
+
+### Decision: which clocks the two runs read (T12, 2026-12-06)
+**Options:** (a) both runs on the tests' `FakeClock` at the same date: the date stands still and the
+timestamp counts from zero in both, so a date or a timestamp written into a file is the same in both runs and
+the test cannot see it. (b) both on the real clock: a timestamp differs, but two runs take a few
+milliseconds, so a date to the second is the same in both. (c) the first on a `FakeClock` a year before the
+tests' date, the second on the real clock (`Program.Run` without a clock, as `Main` calls it): the year, the
+second and every timestamp differ.
+**Sources:** the experiment. With `World + time.GetTimestamp()` as the log's world (M1) and with
+`World + time.GetUtcNow().Year` (N1), (c) fails; under (a) both mutations give equal files by construction
+(`FakeClock.GetUtcNow` returns its constructor's value, `GetTimestamp` starts at 0 in each run).
+**Chosen:** (c). The arguments are the same; the clock is not an argument, and the point of the outcome is
+that nothing read from it reaches the two files. The reviewer's nit moved the fake clock a year back: the
+tests' date is 2026-12-06, which is today, so on this one day a leaked date alone would have passed.
+
+### Red seen
+The behaviour existed (T11 saw it by hand), so every new test passed when written. Each was turned red by a
+mutation of the committed code, reverted with `git checkout`, none committed:
+
+| mutation | test that failed | message |
+|---|---|---|
+| M1: the log's world is `World + time.GetTimestamp()` | `Diag_RunTwice...("log.jsonl")` | `Expected is <System.Byte[120500]>, actual is <System.Byte[108500]> Values differ at index [9]` |
+| N1: the log's world is `World + time.GetUtcNow().Year` (after the nit) | `Diag_RunTwice...("log.jsonl")` | `Values differ at index [12] Expected: 54 But was: 55` |
+| M2: a counter `clock:read` holds a clock reading | `Diag_RunTwice...("metrics.json")` | `Expected is <System.Byte[7407]>, actual is <System.Byte[7395]> Values differ at index [72]` |
+| M3: log lines end in CR LF | `Diag_WritesNoCarriageReturn("log.jsonl")` | `Expected: no item equal to 13` |
+| M4: `metrics.json` written indented (its line end is the OS's) | `Diag_WritesNoCarriageReturn("metrics.json")` | `the index of the first carriage return Expected: -1 But was: 1` |
+| M5: the default folder is `run` | the process test | `DirectoryNotFoundException` naming the scratch folder's `runs` |
+| M6: the run folder's path as given, not absolute | the process test | `Expected: ("log", "C:\...\runs\20261206-063343-9d11ab\log.jsonl") But was: ("log", "runs\20261206-063343-9d11ab\log.jsonl")` and `Expected: all items file or directory exists` |
+| M7: `Main` prints a line of its own first | the process test | `JsonReaderException: 'e' is an invalid start of a value` |
+| M8: the summary goes to standard error | the process test | `Expected: (0, <string.Empty>) But was: (0, "{"runId":"20261206-063349-df002b",...` |
+| M9: `trace.json` is not written | the process test | `Expected: all items file or directory exists` |
+
+M3 and M4 leave the two-run test green, as they should: the `\r` is in both runs. The reviewer ran four
+mutations of its own (CR LF in the log, indented metrics, the tick offset by the clock, relative paths) with
+the same results, and saw that the in-process `--json` test stays green under relative paths: only the
+process test proves the default folder and the absolute paths.
+
+### What was looked at
+From `tmp/t12/look/`, `dotnet run --project ../../../src/Economicon.Cli -- diag --json`, twice: exit 0 each,
+one line each, run ids `20261206-063547-239348` and `20261206-063549-8e8044` in the `runs` folder there.
+`log.jsonl` 108,500 bytes with SHA-256 `ff52d5c12bd44f8a...` in both; `metrics.json` 7,342 bytes with
+`2e3011e152ba89f8...` in both; `trace.json` 860,076 and 861,917 bytes with different hashes; `grep -c` of
+`\r` in `log.jsonl` and `metrics.json`: 0. The two run folders are left there (git-ignored).
+
+### Evidence
+- `check.ps1`: `build 1.6s`, `tests (fast) 2.3s`, `guard scan 1.5s`, `GREEN in 5.4s`.
+- `check.ps1 -Full` after the nits: `build 1.4s`, `tests (all) 26.5s`, `guard scan 1.4s`, `GREEN in 29.3s`
+  (T11's was 24.5 to 26.1 s for the tests; the process test takes about 0.15 s).
+- CI on `eca6e32`: https://github.com/tgg12321/economicon/actions/runs/47618689918 , success (the three OS
+  jobs and `native-aot`), so the no-`\r` test and the process test's path comparison ran on Linux and macOS.
+  The run on `d551bd9` is red on `check (macos-latest)` for the reason under *Found on the way*; its other
+  three jobs are green.
+
+### Review
+The `reviewer` agent passed T12 (`66d13f1..eca6e32`) with no required finding; it ran the full gate
+(`GREEN in 29.7s`) and the mutations above. Its two nits are applied in `d551bd9`: the first run's clock a
+year earlier (the decision above), and the no-`\r` test reports the index of the first one, where it printed
+the whole file as a list of numbers (about 490 KB in the reviewer's run). Its third point is a follow-up,
+not applied: the first line under *Follow-ups noticed*.
+
+### Found on the way: allocation tests failed three times on CI (new task T16)
+Looking at the branch's runs for the evidence above: three of the thirteen runs since T7's test was added
+(`14e6c5f`) are red, each through an allocation test as run by a nested gate inside `PublicApiGateTests` (a
+Debug build of a repo copy, beside the other slow fixtures), never in the job's own run of the suite. Two
+are T7's `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` on `check (ubuntu-latest)`, one is T4's
+`ProfilerTests.OpenZone_AfterWarmUp_AllocatesNothingPerZone` on `check (macos-latest)`:
+- run 47617482941 (`efb1d8b`): `Assert.That(allocated, Is.Zero) Expected: 0 But was: 12360`;
+- run 47617587865 (`603b324`): `took 1.0s` and `took 1.2s; fast tests must take <= 1s` (it takes 0.1 s on
+  the owner's PC);
+- run 47619310889 (`d551bd9`, this task's second commit, which changes one test file in another project):
+  `Assert.That(allocated, Is.Zero) Expected: 0 But was: 5016`.
+The runs before and after are green with the same code, so both come and go. The bytes put a number other
+than zero against outcome 3, and either one makes outcome 8's "CI on the goal branch is green" a matter of
+luck, so it is a task (T16, appended to plan.json), not a follow-up. Nothing was changed for it here. The
+goal was planned with 15 tasks; this is the first added.
+
+### Follow-ups noticed
+- The process test compares the printed paths with a string built from `Worktree.Root`; the child's paths
+  come from its current directory, which on Unix is the resolved one. A checkout under a symlink (or a
+  `/private` prefix on macOS) would fail it for no fault of `econ`. Green on the three CI OSes; no checkout
+  the repo uses is under a symlink.
+- T11's other follow-ups stand (an `IOException` has no exit code of its own; a run that dies leaves a
+  partial folder; the first zone of a run carries the JIT's work).

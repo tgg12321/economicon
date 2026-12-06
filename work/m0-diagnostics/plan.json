@@ -188,7 +188,7 @@
       "depends": [
         "T11"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2 and the base of outcome 6. The process test reuses `Command.RunAsync` and the pattern of `EconProcessTests` (tests/Economicon.Quality.Tests), with a timeout. If the two runs differ, the fix belongs in the mechanism that wrote the difference."
     },
@@ -238,6 +238,21 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 4, 7 and 8. Assumption A2 (questions.md): these depend on a sibling repo, GitHub and the owner's PC, so the proof is the recorded command output. If the fast gate is over 6 s or the slow tier grew by more than 60 s, find what is slow and fix it, or park a question; never loosen a budget or move a test out of the gate. Run the verb as the owner will (goal.md, *How the owner will check it*, steps 2 and 3) and say in progress.md what was looked at."
+    },
+    {
+      "id": "T16",
+      "title": "The allocation tests are green on CI runners every time: the bytes seen on ubuntu-latest and macos-latest, and the 1.0 to 1.2 s",
+      "acceptance": [
+        "progress.md records the cause of each of the three failures of an allocation test on CI: `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` on `check (ubuntu-latest)` (run 47617482941: `Expected: 0 But was: 12360`; run 47617587865: `took 1.0s` and `took 1.2s; fast tests must take <= 1s`) and `ProfilerTests.OpenZone_AfterWarmUp_AllocatesNothingPerZone` on `check (macos-latest)` (run 47619310889: `Expected: 0 But was: 5016`), found by reproducing it (for example a Debug build in a Linux container under the load of the nested gate runs) or, where it cannot be reproduced, by measurements that show which statement allocates or what the time goes to; the commands and numbers are recorded.",
+        "Every allocation test still asserts exactly zero bytes in the fast tier (the `diag-load` one over full ticks after 100 warm-up ticks), with no tolerance, retry, skip or OS condition; if an allocation in a mechanism is the cause, it is fixed in the mechanism's code with a test that was red first.",
+        "The reproduction that failed before the fix passes 20 times in a row after it (or, where there was no reproduction, the nested gate on Linux passes 20 times in a row), and CI on the goal branch is green on the three OS jobs and the NativeAOT job for the fix's commit; the counts and the run URL are in progress.md."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Added in T12 (progress.md, *T12*, 'Found on the way'). Outcome 3 (zero bytes per tick of `diag-load`) and outcome 8 (CI on the goal branch green): three of the thirteen CI runs since T7's test was added (`14e6c5f`) were red on an allocation test, two on ubuntu-latest and one on macos-latest, each inside the gate that `PublicApiGateTests` runs on a repo copy (Debug build, beside the other slow fixtures) and never in the job's own run of the suite; the runs before and after were green with the same code. On the owner's PC the `diag-load` test takes 0.1 s. Two different tests (T4's and T7's) reporting a few thousand bytes points at how the bytes are counted or at what else runs on the test's thread under that gate, before it points at either mechanism. Assumption A1 (questions.md) says the measured tick count is one constant set from what a Debug tick costs, so fewer measured ticks is within what the plan allows if time on a loaded runner is the cause; a tolerance, a retry, moving the test to the slow tier or loosening the 1 s limit weakens a check and is the owner's (park it). The 12,360 and 5,016 bytes are the open question: `GC.GetAllocatedBytesForCurrentThread` around 400 ticks, so first find out whether the tick allocated or something else on that thread did (T7's decision record on counting allocation, T2's note that large arrays made just before the measured ticks can move the counter). If T15 has passed before this task, its CI proof is taken again on this task's last commit."
     }
   ]
 }
