@@ -35,6 +35,11 @@ public class BenchCommandTests
     private static readonly Machine ThisTestsMachine = new("Fake CPU 1 GHz", "x64", "linux", 4);
     private static readonly Machine AnotherMachine = new("Fake CPU 2 GHz", "arm64", "macos", 8);
 
+    // An optimised host on this test's machine: the verb is handed a way to read its host, as the real program
+    // hands it BenchmarkHost.OfThisProcess (work/m1-measurement/questions.md, A4).
+    private static readonly Func<BenchmarkHost> ThisTestsHost =
+        static () => new BenchmarkHost(ThisTestsMachine, UnoptimisedAssembly: null);
+
     [Test]
     public void Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachOnesNumbers_AndExitsZero()
     {
@@ -53,7 +58,7 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsMachine,
+            ThisTestsHost,
             TenMicrosecondTicksAndOneLongOne(clock, "test:two"),
             FiftyMicrosecondTicks(clock, "test:one"));
 
@@ -88,7 +93,7 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsMachine,
+            ThisTestsHost,
             FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
@@ -116,7 +121,7 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsMachine,
+            ThisTestsHost,
             FiftyMicrosecondTicks(clock, "test:one"),
             TenMicrosecondTicksAndOneLongOne(clock, "test:two"));
 
@@ -145,7 +150,7 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsMachine,
+            ThisTestsHost,
             ScenarioOf(clock, "test:slow", static _ => 3_000));
 
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
@@ -173,7 +178,7 @@ public class BenchCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench", "test", "--baselines", path], output, error, clock, ThisTestsMachine, scenario);
+            ["bench", "test", "--baselines", path], output, error, clock, ThisTestsHost, scenario);
 
         Assert.That(kept, Is.Not.Null);
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
@@ -197,7 +202,7 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsMachine,
+            ThisTestsHost,
             FiftyMicrosecondTicks(clock, "test:one"),
             FiftyMicrosecondTicks(clock, "othermod:one"));
 
@@ -214,7 +219,7 @@ public class BenchCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench", "testmod"], output, error, clock, ThisTestsMachine, FiftyMicrosecondTicks(clock, "test:one"));
+            ["bench", "testmod"], output, error, clock, ThisTestsHost, FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(error.ToString(), Does.StartWith("Unknown suite 'testmod'. Suites: test"));
@@ -231,7 +236,7 @@ public class BenchCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench", .. options], output, error, clock, ThisTestsMachine, FiftyMicrosecondTicks(clock, "test:one"));
+            ["bench", .. options], output, error, clock, ThisTestsHost, FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(

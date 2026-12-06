@@ -58,36 +58,36 @@ public static class Program
     }
 
     /// <summary>
-    /// Runs one command line with the given clock, the machine a baseline is looked up under, and benchmark
-    /// scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's scenario is
-    /// handed in, as a mod's workload is handed to <c>diag</c>. Any other command runs as above.
+    /// Runs one command line with the given clock, a way to read the host a baseline is looked up under, and
+    /// benchmark scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's
+    /// scenario is handed in, as a mod's workload is handed to <c>diag</c>. Any other command runs as above.
     /// </summary>
     public static int Run(
-        string[] args, TextWriter output, TextWriter error, TimeProvider time, Machine machine,
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
         params ReadOnlySpan<BenchmarkScenario> scenarios) =>
         args is ["bench", .. var options]
-            ? Bench(options, output, error, time, machine, scenarios)
+            ? Bench(options, output, error, time, host, scenarios)
             : Run(args, output, error, time);
 
-    // The machine is read here and not where the program starts, so econ info and econ diag still run on a
-    // machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass: it
-    // holds what the pass made.
+    // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
+    // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
+    // it holds what the pass made.
     private static int BenchTheEnginesSuite(string[] options, TextWriter output, TextWriter error, TimeProvider time)
     {
         using var engine = new EngineSuite();
-        return Bench(options, output, error, time, Machine.OfThisProcess(), engine.Scenarios());
+        return Bench(options, output, error, time, BenchmarkHost.OfThisProcess, engine.Scenarios());
     }
 
     private static int Bench(
-        string[] options, TextWriter output, TextWriter error, TimeProvider time, Machine machine,
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
         ReadOnlySpan<BenchmarkScenario> scenarios)
     {
         switch (options)
         {
             case [var suite]:
-                return RunSuite(suite, DefaultBaselineFile, output, error, time, machine, scenarios);
+                return RunSuite(suite, DefaultBaselineFile, output, error, time, host, scenarios);
             case [var suite, "--baselines", var file]:
-                return RunSuite(suite, file, output, error, time, machine, scenarios);
+                return RunSuite(suite, file, output, error, time, host, scenarios);
             default:
                 error.WriteLine(
                     $"Usage: econ bench <suite> [--baselines <file>]. Got: econ bench {string.Join(' ', options)}");
@@ -98,9 +98,10 @@ public static class Program
     // One econ bench is one new process and one pass over the suite, its scenarios in the order they were
     // handed in, each made new for its pass (work/m1-measurement/questions.md, A8).
     private static int RunSuite(
-        string suite, string baselineFile, TextWriter output, TextWriter error, TimeProvider time, Machine machine,
-        ReadOnlySpan<BenchmarkScenario> scenarios)
+        string suite, string baselineFile, TextWriter output, TextWriter error, TimeProvider time,
+        Func<BenchmarkHost> readHost, ReadOnlySpan<BenchmarkScenario> scenarios)
     {
+        var machine = readHost().Machine;
         var ofTheSuite = new List<BenchmarkScenario>();
         foreach (var scenario in scenarios)
         {

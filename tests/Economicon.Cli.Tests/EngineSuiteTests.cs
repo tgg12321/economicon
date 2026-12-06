@@ -80,7 +80,7 @@ public class EngineSuiteTests
             output,
             error,
             new StandingClock(),
-            ThisTestsMachine,
+            static () => new BenchmarkHost(ThisTestsMachine, UnoptimisedAssembly: null),
             engine.Scenarios());
 
         Assert.That(error.ToString(), Is.Empty);
