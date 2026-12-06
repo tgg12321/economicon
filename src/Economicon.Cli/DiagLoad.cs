@@ -71,8 +71,8 @@ public sealed partial class DiagLoad
         _metrics.Sample(tick);
     }
 
-    // Where a series' instrument is in its array: an even series and the odd one after it share an index.
-    private static int PairOf(int system, int series) => ((system * SeriesPerSystem) + series) / 2;
+    // Where a series' instrument is in its array: a system has five pairs of a counter and the gauge after it.
+    private static int PairOf(int system, int series) => (system * (SeriesPerSystem / 2)) + (series / 2);
 
     private string SeriesName(int system, int series) =>
         string.Create(CultureInfo.InvariantCulture, $"diag:{_systemNames[system]}.series{series}");

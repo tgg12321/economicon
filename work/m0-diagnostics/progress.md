@@ -1397,6 +1397,7 @@ text is written as itself and not as backslash-u escapes. Its other notes:
 - the typed call's decision record was written after the code, which inverts *Decide with evidence*. Agreed:
   Q1 had fixed the mechanism, but the shape should have been compared first.
 After the nits: `check.ps1 -Full`: `build 1.2s`, `tests (all) 23.8s`, `guard scan 0.9s`, `GREEN in 26.0s`.
+
 ## 2026-12-05: T7, the diag-load scenario and a fast-tier test that a tick of it allocates nothing
 
 Commits `14e6c5f` and this entry. Starting commit `3d09bcb`. Throwaway code and raw output are under
@@ -1546,3 +1547,10 @@ for the tests; nothing here is in the slow tier).
   the three mechanisms the same way so T13's stand-in can take part.
 - `DiagLoad`'s counts (10 systems, 100 steps, 10 series, a line every tenth step) are private constants, and
   the tests state the totals as numbers of their own, so a change to one side fails the other.
+**Review.** The `reviewer` agent passed T7 (`3d09bcb..9cfd14b`) with no required finding. It ran the full gate
+(`GREEN in 27.1s`), re-derived the tick's counts and the expected sample values from the code, and repeated
+acceptance 3 itself in a scratch project outside the repo: 0 bytes as committed, 800,000 with the recorded
+mutation. Its one optional nit is applied: `PairOf` now reads as five pairs per system
+(`system * (SeriesPerSystem / 2) + series / 2`, the same value). It asks T8's reviewer to hold the cold-pass
+maximum to "no number is loosened". After the nit: `check.ps1 -Full`: `build 1.3s`, `tests (all) 23.8s`,
+`guard scan 1.0s`, `GREEN in 26.2s`.
