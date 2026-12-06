@@ -1697,4 +1697,143 @@ processor counts were measured under which condition. T8 passes.
 **Full gate on the record's commit:** `build 1.2s`, `tests (all) 23.8s`, `guard scan 0.7s`,
 `GREEN in 25.6s`.
 
+## 2026-12-06: T9: a benchmark scenario with a `pack:name` and its own budget, measured with the host's clock
+
+Start commit `63a3c62`. Two commits of an earlier session built the code and its tests (`46bc025` the
+scenario, `5f8eb5f` the measuring loop); this session added the decision record below, looked at the
+committed code with the real clock on real engine work, and had the whole of T9 reviewed as one range.
+
+**What T9 holds.**
+- `src/Economicon.Core/BenchmarkScenario.cs`: a scenario — its name, its warm-up and measured tick counts,
+  its budget and the delegate that makes it new for one pass and returns its tick. It reads no clock.
+- `src/Economicon.Core/TickBudget.cs`: the three times a tick is held to (median, 99th percentile, maximum),
+  stated by whoever declares the scenario.
+- `src/Economicon.Core/PackName.cs`: the `pack:name` check, lifted out of `MetricSampler` (it was private
+  there since M0) so a metric's name and a scenario's are checked by one rule.
+- `src/Economicon.Cli/ScenarioMeasurement.cs`: the measuring loop T7's record chose, and the numbers taken
+  from it by nearest rank, in integer arithmetic.
+- `tests/Economicon.Core.Tests/BenchmarkScenarioTests.cs` (7 tests, 11 cases),
+  `tests/Economicon.Cli.Tests/ScenarioMeasurementTests.cs` (10 tests, 12 cases) and `FakeClock.Advance`.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: the two new public types and their members, added lines
+  only. That is the one owner file this goal grants, for exactly this purpose. `Economicon.Cli` declares no
+  public API, so `ScenarioMeasurement` needs no entry.
+
+### Decision: which assembly holds the public scenario API, and what a scenario is (T9, 2026-12-06)
+**Question:** `econ bench` needs a thing a scenario *is*, declared by the engine for `diag-load` and by a
+mod for `testmod:workshop`, "run, reported and compared with its own baseline exactly like `diag-load`"
+(goal.md, *Moddability*). Which assembly holds that public type, and what does it carry?
+
+**Options, where the declaring API lives.** The repo decides most of this: `testmods/TestMod` is held to
+`Economicon.Core` by two tests, and TestMod has to declare `testmod:workshop` (T18).
+- (a) **`Economicon.Core`.** The one engine assembly a mod references today, so TestMod can declare a
+  scenario with no new reference and both tests stay as they are. `Economicon.Core` must still read no clock
+  (M0 epic; goal.md *Decisions already made*): the scenario therefore only *carries* the clock through to
+  the code it starts, exactly as `Profiler` has since M0 (`src/Economicon.Core/Profiler.cs`: "The host hands
+  in the time source, so this assembly reads no clock itself"). Measured: `grep -rn "GetTimestamp\|TimestampFrequency" src/Economicon.Core`
+  prints four lines, three in `Profiler.cs` and one in `ChromeTrace.cs` that reads the profiler's frequency
+  and not a clock. `BenchmarkScenario` is in none of them; and `Economicon.Core` is sim
+  tier `L`, so the build already fails it on `System.Diagnostics.Stopwatch`, `DateTime.UtcNow` and the rest
+  (`quality/BannedSymbols.Sim.txt`). Cost: two more public types in the engine's API surface, which the
+  owner-granted `PublicAPI.Unshipped.txt` lines declare.
+- (b) **A new assembly** (`Economicon.Benchmarking` or the like). Clean separation, and it could read a
+  clock itself. But a mod that declares a scenario must reference it, which fails both tests. Measured, by
+  giving TestMod a second engine reference (`Economicon.Testing` standing in, plus one use of a type from
+  it, then reverted): `TestMod_DeclaresAReferenceToEconomiconCoreAlone` fails with
+  `But was: "Economicon.Core, Economicon.Testing"`, and
+  `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` fails with `Extra (1): < "Economicon.Testing" >`
+  (`Failed: 2, Passed: 4, Total: 6`). Changing what those two tests expect is the owner's and is parked,
+  not taken (workflow doc, *Stop for the owner*) — so this option cannot be taken in this goal.
+- (c) **`Economicon.Cli`.** Where the verb and the measuring loop live, so no new assembly at all. Same
+  failure as (b) for a mod, and worse: a mod library would reference an executable.
+- (d) **`Economicon.Testing`.** It exists already and a mod's tests use it (T6). Same failure as (b) for a
+  mod, and it would drag the test framework into the shipped `econ`: measured, with a reference from
+  `Economicon.Cli` to `Economicon.Testing` (then reverted), `src/Economicon.Cli/bin/Release/net10.0/econ.deps.json`
+  grew from 4 libraries to 6, the new ones being `Economicon.Testing/1.0.0` and `NUnit/5.0.0`, and
+  `nunit.framework.dll` (638,464 B) and `nunit.framework.legacy.dll` (79,360 B) landed beside `econ.exe`.
+  `Economicon.Testing` references NUnit for one fact (`src/Economicon.Testing/Economicon.Testing.csproj`),
+  and goal.md's default is that `econ` does not load it.
+
+**Options, what a scenario is.**
+- (e) **A sealed class holding data and one delegate**: the name, the two tick counts, the budget, and
+  `Func<TimeProvider, Action<long>>` — handed the clock, returning the tick. One seam, one type, nothing to
+  implement.
+- (f) **An interface or abstract base** (`IBenchmarkScenario.Start`). The code-quality rule allows neither
+  until two real implementations need it: "use a delegate for a single seam" (`.claude/rules/code-quality.md`).
+  The two scenarios this goal has (`econ:diag-load`, `testmod:workshop`) differ only in the delegate.
+- (g) **Methods found by an attribute**, as both prior tools do. `[Benchmark]`/`@Benchmark` is discovered by
+  reflection over an assembly, which this goal rules out ("nothing reflection-based", T9's notes;
+  principle 8) and which NativeAOT trims.
+
+**Sources.** The two experiments above, run this session, and the repo files named. Opened this session:
+BenchmarkDotNet, *Getting started* (https://benchmarkdotnet.org/articles/guides/getting-started.html): you
+"Install BenchmarkDotNet via the NuGet package" into your own console application and then "Write a class
+with methods that you want to measure and mark them with the `Benchmark` attribute", while a separate
+runner executes them ("The `BenchmarkRunner.Run<Md5VsSha256>()` call runs your benchmarks"). JMH, sample 1
+(https://github.com/openjdk/jmh/blob/master/jmh-samples/src/main/java/org/openjdk/jmh/samples/JMHSample_01_HelloWorld.java):
+the user's own class imports `org.openjdk.jmh.annotations.Benchmark`, "users annotate the methods with
+@Benchmark", and "The surrounding infrastructure is provided by the harness itself"; the annotated method
+takes no arguments and the sample sets no warm-up or iteration counts, leaving both to the harness and its
+options. So in both tools the *declaring* API is a small library the measured code references, and the
+measuring host is a separate thing that runs it — which is the split chosen here. Neither hands the
+benchmark a clock, because neither has a determinism ban to keep.
+
+**Chosen:** (a) with (e), and the measuring loop outside `Economicon.Core`.
+- **`Economicon.Core` holds `BenchmarkScenario` and `TickBudget`.** It is the only option that lets a mod
+  declare a scenario without changing the two TestMod tests, and the only one that gives the engine's
+  scenarios and a mod's one declaring type, which goal.md's *Moddability* asks for. `Economicon.Core` still
+  reads no clock: `BenchmarkScenario.Start(TimeProvider)` passes the clock to the delegate and never calls
+  it, the same arrangement `Profiler` has had since M0.
+- **`Economicon.Cli` holds `ScenarioMeasurement`**, which reads the clock, counts the bytes and takes the
+  numbers. Timing stays outside the simulation assemblies (goal.md, *Decisions already made*), and `econ`
+  needs no assembly it does not already reference.
+- **A scenario is:** a name of the form `pack:name` (`PackName`, the rule M0 set for metric names; refused
+  when the scenario is made, with a message naming the name); `WarmUpTicks` (0 or more, run and not
+  measured) and `MeasuredTicks` (1 or more — the median of no tick is no number); a `TickBudget` of three
+  `TimeSpan`s (median, 99th percentile, maximum) stated by whoever declares the scenario, not by the verb;
+  and `Start(TimeProvider)`, which makes the scenario new for one pass and returns its tick. `TimeSpan` and
+  not nanoseconds in the budget, so a declaration reads as `TimeSpan.FromMicroseconds(200)` and the ban on
+  magic numbers is kept; the measurement reports integer nanoseconds, and the two meet once, where hitches
+  are counted.
+- **What the tick is handed** is the tick's number, counting from 0 for the first warm-up tick and running
+  on through the measured ones, so a tick can tell them apart and a scenario's own series says every tick
+  ran (`ScenarioMeasurementTests`, the workshop case: 1,100 ticks, 1,100 × 1,101 / 2 widgets).
+- **What `Start` is handed** is the host's clock, the only clock a scenario may read: a profiler it makes
+  takes that clock, so a scenario's own zones are on the same clock as the tick's time, and a fake clock in
+  a test makes both exact (A4).
+- **The boundary:** `Economicon.Core` gains no way to *run* a scenario. Whoever measures one brings the
+  clock and the loop. If a later goal needs a second kind of scenario (a world, a frame), (f) is the change
+  to look at then, with two implementations in hand.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1` before the task: `GREEN in 5.7s`.
+- Tests that can fail, all fast tier: `Of_TicksOfKnownLengths_HoldsTheirMedian99thPercentileAndMaximumByNearestRank`
+  (the exact three numbers; a mean or an interpolated percentile fails it),
+  `Of_WarmUpTicks_RunBeforeTheMeasuredOnesAndAreNotTimed` (a warm-up tick of a second would be the maximum
+  if it were counted), `Of_TicksLongerThanTheMaximumBudget_CountsThemAsHitches` (a tick of exactly the
+  budget is not a hitch, A1), `Of_AScenarioThatDoesNothing_...`,
+  `Of_AScenarioThatAllocatesNothing_AllocatesExactlyNothingOnTheTicksThread` (the mod's tick through
+  `Economicon.Core`'s public API), `Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing` (first,
+  middle and last tick), `Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted`,
+  `Of_ATickOfHours_ReadsItsLengthInNanoseconds` (64 bits overflow without the 128-bit product),
+  `Of_AScenario_StartsItOnceWithTheClockItWasGiven`, and
+  `Constructor_NameNotPackName_ThrowsNamingTheScenario` over four shapes of a bad name.
+- **Looked at, not only the tests.** No verb exists yet (T13), so a throwaway Release console program under
+  git-ignored `tmp/t9/Look` ran the *committed* `BenchmarkScenario` and `ScenarioMeasurement` against the
+  Release engine DLLs in `tmp/t9/bin`, with `TimeProvider.System` and `econ`'s runtime settings, one process
+  per run. `econ:diag-load` at its M0 size (100 warm-up, 10,000 measured ticks, rings of 4,096, lines to
+  `Stream.Null`), five runs: median 55.6 to 56.7 µs, 99th percentile 140.2 to 145.9 µs, maximum 497.3 to
+  851.5 µs, 0 hitches, 0 B. That is T7's prototype range (54.6 to 56.6 / 137.8 to 143.0 / 469.8 to 740.2
+  µs) and inside the goal's budget (200 / 400 / 2,000 µs). `testmod:workshop`, three runs: median 0.4 µs,
+  99th percentile 0.4 µs, maximum 22.3 to 62.7 µs, 0 B — T7's 363.5 to 389.4 ns a tick, at the clock's
+  100 ns step. Beside the old benchmark program, five pairs back to back (old, then new; medians in µs):
+  55.8/56.8, 56.6/56.8, 56.6/56.9, 56.4/56.7, 56.4/57.0 — the new harness reads 0.4 to 1.8 % above the old
+  one, inside goal.md's 10 % (T19 does this properly, 20 runs, through the verb). Both read 0 B on the
+  tick's thread in every run. The clock is 10,000,000 Hz, the process `Look.exe` (an SDK host, as `econ.exe`
+  is; A10).
+
+**Follow-ups** (none is a task): none new. T13 and T14 take the two rules T7's record left for them (the
+fixed order, one pass per process); the scenario's name inside the `pack:name` scheme is T14's to settle
+(`econ:diag-load` is what the look-at program used, not a decision).
+
+
 **Follow-ups noticed** (not tasks): none beyond the two listed above.
