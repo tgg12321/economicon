@@ -108,7 +108,8 @@ reset
 echo "#nullable enable" > src/Economicon.Core/PublicAPI.Unshipped.txt
 gate RED "a declared public API file needs a grant" "src/Economicon.Core/PublicAPI.Unshipped.txt : owner-controlled"
 reset
-sed -i 's|        run: ./scripts/check.ps1 -Full||' .github/workflows/ci.yml
+sed -i '/global-json-file: global.json/d' .github/workflows/ci.yml
+git diff --quiet -- .github/workflows/ci.yml && echo 'FAIL  setup: the CI workflow line to remove was not found'
 gate RED "granted CI workflow loses a line" "removes a line from a CI workflow"
 reset
 printf '        continue-on-error: true\n' >> .github/workflows/ci.yml
