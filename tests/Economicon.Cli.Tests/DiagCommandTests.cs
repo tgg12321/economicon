@@ -18,6 +18,16 @@ public class DiagCommandTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
+    // A workload that logs one line each tick and sets neither the log's tick nor its system.
+    private static readonly DiagWorkload QuietMod = static (_, _, log) =>
+    {
+        var logger = log.CreateLogger("quietmod");
+        return tick => logger.Write(LogLevel.Information, "Ran in tick {Tick}", tick);
+    };
+
+    private static IEnumerable<string> QuietModLines => Enumerable.Range(0, Ticks).Select(tick =>
+        $$"""{"world":1,"tick":{{tick}},"system":"","level":"info","category":"quietmod","message":"Ran in tick {{tick}}"}""");
+
     [Test]
     public void Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage()
     {
@@ -107,18 +117,44 @@ public class DiagCommandTests
             output,
             error,
             new FakeClock(Now),
+            QuietMod);
+
+        var lines = File.ReadAllText(Path.Combine(runs.Runs().Single(), "log.jsonl")).Split('\n');
+        Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
+        Assert.That(lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
+    }
+
+    // The system is cleared before each workload's part of a tick: cleared once per tick, the second workload's
+    // lines would carry the system the first one named.
+    [Test]
+    public void Diag_WithAWorkloadAfterOneThatNamedItsSystem_WritesItsLinesWithTheRunningTickAndNoSystem()
+    {
+        using var runs = RunsFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["diag", "--runs", runs.Path],
+            output,
+            error,
+            new FakeClock(Now),
             static (_, _, log) =>
             {
-                var logger = log.CreateLogger("quietmod");
-                return tick => logger.Write(LogLevel.Information, "Ran in tick {Tick}", tick);
-            });
+                var logger = log.CreateLogger("loudmod");
+                return tick =>
+                {
+                    log.System = "loud";
+                    logger.Write(LogLevel.Information, "Ran in tick {Tick}", tick);
+                };
+            },
+            QuietMod);
 
         var lines = File.ReadAllText(Path.Combine(runs.Runs().Single(), "log.jsonl")).Split('\n');
         Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
         Assert.That(
-            lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)),
-            Is.EqualTo(Enumerable.Range(0, Ticks).Select(tick =>
-                $$"""{"world":1,"tick":{{tick}},"system":"","level":"info","category":"quietmod","message":"Ran in tick {{tick}}"}""")));
+            lines.Where(line => line.Contains("loudmod", StringComparison.Ordinal)),
+            Has.Exactly(Ticks).Contains("\"system\":\"loud\""));
+        Assert.That(lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
     }
 
     [TestCase("--json", "--runs", "<folder>")]
