@@ -2770,3 +2770,256 @@ Both nits were taken:
   into exit 3 — two ideas in one block, and an `InvalidOperationException` out of its `WriteLine` would have
   been reported as an engine error. The host is now read in a `try` of its own, the mark checked after it, and
   the baseline file read in a second one; both catches are one line through the new `CannotRead`.
+
+## 2026-12-06 — T16: `econ bench <suite> --json`, one object of the numbers, the machine and the baseline
+
+Start commit `a0713a0`.
+
+### Decision: the shape of the JSON report (T16, 2026-12-06)
+**Question:** `econ bench <suite> --json` prints "one JSON object with the same numbers, the machine it ran on
+and the baseline it compared with" (goal.md, *Done when* 3). Which shape, written how, and able to grow when
+the epic's later children add per-system times and a state hash to it?
+**Options:**
+- (a) *One object: the run's facts at the top level (`suite`, `machine`, `baselineFile`, `passed`, `failed`)
+  and one entry per scenario in a `scenarios` array, each entry holding the five numbers of the scenario's
+  text line, `passes`, `failures` and `baseline`.* It is the shape Google Benchmark's JSON reporter has had
+  since schema version 1 — "two top level attributes: `context` and `benchmarks`" — where `context` is the
+  run (date, host, CPU, caches, library version) and `benchmarks` is one object per result with `name`,
+  `iterations`, `real_time`, `cpu_time`, `time_unit`. The array keeps the order the scenarios ran in, which
+  this goal needs: a baseline belongs to a scenario *at its place in its suite* (A8). It grows by adding a
+  field, which is what both benchmark harnesses read today tell their consumers to expect ("The JSON output
+  may gain new fields over time. Consumers should ignore unknown fields", google/benchmark; "Additional
+  messages or fields may be added to the output in the future", cargo-criterion).
+- (b) *One JSON object per scenario, one per line, as the baseline file itself is written (T11).* It is what
+  `cargo-criterion --message-format=json` does: "The output goes to stdout, with one JSON object per line",
+  each line discriminated by a `reason` field (`benchmark-complete`, `group-complete`), and it is also the
+  shape of `econ diag`'s log file. It streams, so a long suite's first scenarios could be read before the
+  last has run. But goal.md asks for *one* object; the run's facts (the machine, the file) would have to be
+  repeated on every line or sent as a line of their own with a discriminator this verb has no other use for;
+  and a consumer that wants the whole run has to parse n lines and reassemble them.
+- (c) *One object whose scenarios are a map keyed by the scenario's name* (`"scenarios": {"engine:diag-load":
+  {...}}`). Shorter to index by name in `jq`, but it loses the order the pass ran in, which A8 made part of
+  what a baseline means, and a `pack:name` key is awkward in a path expression. Neither harness read today
+  keys its results by name.
+**Sources:** google/benchmark's user guide, *Output Formats* and *Command Line Options*, opened today:
+https://github.com/google/benchmark/blob/main/docs/user_guide.md (the `context`/`benchmarks` split, its field
+names, `time_unit` as one of `ns|us|ms|s`, and the compatibility promise). cargo-criterion's machine-readable
+stream, opened today:
+https://bheisler.github.io/criterion.rs/book/cargo_criterion/external_tools.html (one object per line,
+`reason` as the discriminator, each statistic carrying its own `unit`). In the repo: `EngineDescription`
+(`econ info --json`) and `DiagRun` (`econ diag --json`), both one object on one line through
+`EconJsonContext`, and `BaselineFile` for the line-per-entry shape. The runs under *Looked at* are the
+measurement: the same object out of the JIT build on this PC and out of a NativeAOT binary in a container.
+**Chosen:** (a). Two differences from Google Benchmark, each for a reason of this repo's:
+- **No `context` wrapper.** The run has four facts, not twenty, and three of them (`suite`, `baselineFile`,
+  `passed`/`failed`) are not machine facts at all. `machine` is its own object, with exactly the four fields
+  the baseline file stores it under (`cpu`, `architecture`, `os`, `logicalProcessors`), so an entry in the
+  file and the machine in the report are read the same way. **No host name and no user name**, which
+  `context.host_name` is: the baselines are committed to a public repository (goal.md).
+- **No `time_unit` field.** Every time field names its unit (`medianNanoseconds`, `percentile99Nanoseconds`,
+  `maximumNanoseconds`), as `ScenarioMeasurement` and the baseline file already do, and is a whole number of
+  nanoseconds. A unit that travels in a separate field is a unit a consumer can forget to read; a unit in the
+  name cannot be. Whole numbers also mean nothing is rounded through a double and nothing is formatted
+  through a culture.
+The object is serialized by `EconJsonContext`, the build-time source generator every other `--json` shape in
+`econ` goes through (design principle 8: no reflection-based serializer). The NativeAOT publish under *Looked
+at* is the proof that it needs no reflection: it prints the same object, and the publish logs no trim or AOT
+warning.
+
+### Decision: what `--json` prints on exit codes 2 and 3 (T16, 2026-12-06)
+**Question:** With `--json`, what is on standard output when the verb exits 2 (a usage error, an unknown
+suite, a build that is not optimised) or 3 (a fact or a file it cannot read)? Nothing was measured in either
+case, so there are no numbers to print.
+**Options:**
+- (a) *Nothing on standard output; the message stays one line on standard error, as it is without `--json`.*
+  Standard output then holds either exactly one report object or nothing at all, which is the simplest
+  contract a caller can hold: parse it when the exit code is 0 or 1, read standard error otherwise. It is
+  what every other verb of `econ` already does — `econ info --json --nonsense` and `econ diag --json --oops`
+  both put the usage line on standard error and nothing on standard output — and what T15's four exit-code
+  tests already assert for `bench`.
+- (b) *An error object on standard output* (`{"error": "..."}`, or the report with its scenarios empty). It
+  would need a second shape, or a shape that is a report in name only, for a case where the caller already
+  has the exit code and the message, and a caller parsing standard output would have to tell the two apart.
+  No *Done when* item asks for it, and the acceptance criterion says "parses what standard output holds
+  **wherever the record says an object is printed**", which leaves the choice here.
+- (c) *The message as JSON on standard error.* It changes what a usage error looks like for `bench` alone,
+  and the reader of that line is a person who mistyped an option.
+**Chosen:** (a). The verb prints an object exactly when it measured: exit 0 and exit 1. Three usage cases and
+the unreadable-baseline case are tested with `--json` for an empty standard output, and run for real below.
+
+### What was built
+- `src/Economicon.Cli/BenchReport.cs` (new, 35 lines): the record
+  `BenchReport(Suite, Machine, BaselineFile, Passed, Failed, Scenarios)` and `Of(...)`, which turns the
+  pass's judgements into the report and counts what passed and failed.
+- `src/Economicon.Cli/ScenarioReport.cs` (new, 31 lines): the record
+  `ScenarioReport(Scenario, Passes, MedianNanoseconds, Percentile99Nanoseconds, MaximumNanoseconds, Hitches,
+  AllocatedBytes, Baseline, Failures)` and `Of(ScenarioJudgement)`. `Baseline` is `null` in the object when
+  this machine has none for the scenario, which is how "there is none" is said.
+- `src/Economicon.Cli/EconJsonContext.cs`: one more `[JsonSerializable(typeof(BenchReport))]`. `Machine` and
+  `ScenarioBaseline` are reached through it and need no line of their own.
+- `src/Economicon.Cli/Program.cs`: `bench`'s options are parsed in a loop, as `diag`'s are, so `--json` and
+  `--baselines <file>` may come in either order after the suite; a word starting with `-` in the suite's
+  place is a mistyped option and gets the usage line, which now reads
+  `Usage: econ bench <suite> [--json] [--baselines <file>].` The parsed line travels as one
+  `BenchOptions(Suite, BaselineFilePath, Json)` value instead of three more parameters through two methods.
+  In `MeasureSuite` the text report goes to `TextWriter.Null` when `--json` was asked for, and the object is
+  written at the end: standard output then holds exactly one object and nothing else. Without `--json`
+  nothing changed — `BenchCommandTests`'s whole-report equality test still passes byte for byte.
+
+**The object** (the real one, from the run under *Looked at*; it is printed on one line, wrapped here):
+
+```json
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64",
+ "os":"windows","logicalProcessors":32},"baselineFile":"C:\\...\\tmp\\t16\\real.jsonl","passed":1,"failed":0,
+ "scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":55600,
+ "percentile99Nanoseconds":108700,"maximumNanoseconds":677600,"hitches":0,"allocatedBytes":0,
+ "baseline":{"medianNanoseconds":55500,"percentile99Nanoseconds":128700,"maximumNanoseconds":561700},
+ "failures":[]}]}
+```
+
+### Tests
+`tests/Economicon.Cli.Tests/BenchJsonReportTests.cs` (new, 8 cases, fast tier, `[NonParallelizable]`). Every
+one parses the *whole* of standard output with `JsonDocument.Parse`, which throws on a second value or on
+anything after the first, so "exactly one JSON object" is asserted and not assumed.
+- `BenchJson_ASuiteWithinItsBudgetsAndBaselines_PrintsOneObjectHoldingTheTextReportsNumbers_AndExitsZero`:
+  the suite, the machine (compared as a `Machine` value against the one the host handed in), the full path of
+  the baseline file, `passed`/`failed`, the two scenarios **in the order they were handed in**, and for one of
+  them all five numbers, `passes`, an empty `failures` and its stored baseline. It then runs the same suite
+  *without* `--json` and asserts the text report contains the line rebuilt from the object's own numbers — so
+  the two reports cannot drift apart in any of the five.
+- `BenchJson_AScenarioWithNoBaselineForThisMachine_SaysThereIsNone_AndWhatFailed_AndExitsOne`: `baseline` is
+  JSON `null`, `failures` holds the one sentence, `passed`/`failed` are 0 and 1. The file is handed in
+  relative and in a folder that does not exist, and the test asserts the report holds the full path and that
+  the folder was not created.
+- `BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAndTheMedianThatFailed_AndExitsOne`: the
+  baseline object it was compared with, and the median sentence out of `failures`.
+- `BenchJson_AScenarioWhoseEveryNumberIsDifferent_HoldsTheLineTheTextReportPrintsForIt_AndExitsOne`: 98
+  measured ticks of 3 ms, one of 5 and one of 10, with one object allocated on the tick's thread, so the
+  median (3 ms), the 99th percentile (5 ms), the maximum (10 ms), the hitch count (100) and the bytes are
+  five different numbers and none is zero. No two of them can be swapped and none hardcoded.
+- `BenchJson_AUsageError_PrintsNoObject_AndExitsTwo` (3 cases: an unknown suite, a word the parser does not
+  know, and `--json` where the suite goes): exit 2, standard output empty, and the expected first line of
+  standard error per case.
+- `BenchJson_ABaselineFileThatCannotBeRead_PrintsNoObject_AndExitsThree`: exit 3, standard output empty, the
+  message naming the file and the line.
+
+`tests/Economicon.Cli.Tests/TestBench.cs` (new, 55 lines): the machine, the optimised host, the budget, the
+tick counts and the three scenario builders `BenchCommandTests` had private and `EngineSuiteTests` had
+copied. Both now measure on the one rig, and the new fixture uses it instead of a third copy. No expectation
+of an existing test changed except `BenchCommandTests`'s `UsageLine`, which holds the usage line the verb now
+prints (`[--json]` added) — the behaviour this task changed.
+
+**Red, before the code:** `Failed: 4, Passed: 3` of 7 — the three tests that parse an object got exit 2 and
+an empty standard output (`--json` was an argument the parser did not know), and the exit-3 test got 2 for
+the same reason. The three usage cases were green from the start, as they must be.
+
+**Mutation check** (`tmp/t16/mutate.py`, not committed — A3): 13 mutants of this task's code, **none
+survived**. The text report written in `--json` too (4 failures); the object printed in the text mode instead
+(5); `--json` never read (that one the compiler rejects, CS0219 — the variable becomes unused, as three of
+T15's mutants did); a word starting with `-` taken for a suite (1); `--json` consuming the word after it (7);
+the baseline file written as handed in and not as a full path (1 — this one survived the first round, and is
+why the no-baseline test hands in a relative path); the median and the 99th percentile swapped (1); the hitch
+count, the bytes, the baseline, `failures` and `passes` each hardcoded (1, 1, 2, 2, 3); `passed` and `failed`
+swapped (9). The script restores the file it mutates, pass or fail, and `git status src/` was clean after it.
+
+**Not pinned by a test:** the order of the fields inside the object (`JsonDocument` reads them by name); and
+that a *NativeAOT* build prints the object — the recorded container run below is that evidence, since no test
+may measure or judge on a shared runner (goal.md, *Out*).
+
+### Evidence
+`check.ps1` before the task: `GREEN in 4.5s`. After: `GREEN in 5.1s`.
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.4s`, `tests (all) 25.7s`, `guard scan 1.3s`,
+`GREEN in 28.4s`.
+`dotnet test tests/Economicon.Cli.Tests`: `Passed: 121` with the first eight cases, `Passed: 124` after the
+stronger ones.
+
+### Looked at, not only the tests
+The real `econ`, Release, this PC (paths shortened; the baseline files are under git-ignored `tmp/t16/`,
+written by hand because recording through the verb is T17's):
+
+```
+# exit 1: a baseline file that does not exist yet
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --json --baselines tmp/t16/none.jsonl
+{"suite":"engine","machine":{...,"os":"windows","logicalProcessors":32},"baselineFile":"C:\\...\\none.jsonl",
+ "passed":0,"failed":1,"scenarios":[{"scenario":"engine:diag-load","passes":false,"medianNanoseconds":55500,
+ "percentile99Nanoseconds":128700,"maximumNanoseconds":561700,"hitches":0,"allocatedBytes":0,"baseline":null,
+ "failures":["engine:diag-load: the baseline for this machine is missing, ..."]}]}
+exit code: 1                       (nothing on standard error; none.jsonl was not created)
+
+# exit 0: those same numbers stored as the baseline (the object is quoted in full under *What was built*)
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --json --baselines tmp/t16/real.jsonl
+exit code: 0                       median 55600 ns against a stored 55500 ns
+
+# exit 1: the stored median halved
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --json --baselines tmp/t16/halved.jsonl
+failures: ["engine:diag-load: the median of 55500 ns is more than 10 % over its baseline of 27750 ns."]
+exit code: 1
+
+# exit 2: an argument it does not know, and --json where the suite goes
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --json --nonsense
+Usage: econ bench <suite> [--json] [--baselines <file>]. Got: econ bench engine --json --nonsense
+exit code: 2                       standard output: 0 bytes
+dotnet run -c Release --project src/Economicon.Cli -- bench --json
+Usage: econ bench <suite> [--json] [--baselines <file>]. Got: econ bench --json
+exit code: 2                       standard output: 0 bytes
+
+# exit 3: a file that is not baselines
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --json --baselines tmp/t16/bad.jsonl
+Cannot read 'tmp/t16/bad.jsonl' as baselines: line 1 is not a baseline ('cpu' is missing or is not text).
+exit code: 3                       standard output: 0 bytes
+```
+
+Each report was read back through a JSON parser and not only looked at: `json.load` of the whole of standard
+output in every case, which is the same "exactly one object" check the tests make.
+
+**NativeAOT.** `econ` published as a native binary and run there, the one place the source-generated
+serializer has no reflection to fall back on (T16's note; the image and the publish command are T8's). The
+worktree is mounted read-only in the container and `tmp/t16/out` writable; `tmp/t16/aot.sh` copies the repo's
+`Directory.Build.props`, `Directory.Packages.props`, `global.json`, `.editorconfig`, `quality/`,
+`src/Economicon.Core` and `src/Economicon.Cli` into the container, runs
+`dotnet publish src/Economicon.Cli -c Release -r linux-x64 -p:PublishAot=true` (a 3.32 MB native `econ`, no
+trim or AOT warning in the log) and then `econ bench engine --json` against a baseline file that does not
+exist:
+
+```
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"linux",
+ "logicalProcessors":16},"baselineFile":"/work/none.jsonl","passed":0,"failed":1,
+ "scenarios":[{"scenario":"engine:diag-load","passes":false,"medianNanoseconds":49813,
+ "percentile99Nanoseconds":64814,"maximumNanoseconds":145989,"hitches":0,"allocatedBytes":0,"baseline":null,
+ "failures":["engine:diag-load: the baseline for this machine is missing, ..."]}]}
+exit code: 1                       (nothing on standard error)
+```
+
+The same object with the same field names, out of a build with no reflection available: exit 1 for a missing
+baseline, which is what the task expected there. The container is a third machine by T8's identity — `linux`
+and 16 logical processors against this PC's `windows` and 32 — so it has no baseline of its own, exactly as
+T10 predicted. Its `diag-load` reads faster than the Windows executable's (49.8 µs against 55.5 µs), which is
+the spread A10 already recorded between hosts; nothing judges the two against one baseline.
+
+### Follow-ups noticed (none is a task)
+- The report has no field saying a run may have been disturbed. A6 already chose to build none in this goal
+  and named the machine-wide busy share as the follow-up worth having; the shape now has an obvious place for
+  it, beside `machine`.
+- `allocatedBytes` in the object is `bytes` in the text line. The JSON name says what it is; the text line is
+  as wide as a terminal allows. Worth keeping in mind if a later child ever generates one report from the
+  other.
+- Nothing runs `econ bench --json` as a process in the test suite (`EconProcessTests` does that for `info` and
+  `diag`). A `bench` case there would measure 10,000 ticks on a CI runner, which goal.md's *Out* forbids; if a
+  suite of trivial scenarios is ever handed to the built `econ`, the case becomes free to add.
+- `BenchOptions` now carries the parsed command line of `bench`. If `diag` grows a third option, the same
+  shape would suit it, and its `while` loop is already the same loop.
+
+### Review (T16)
+Range `a0713a0..HEAD` plus this entry: **PASS** on the first pass, no required finding. The reviewer ran the
+full gate itself (`GREEN in 28.6s`), checked against .NET 10 that `JsonDocument.Parse` of the whole of
+standard output really throws on a second value and on trailing text (so "exactly one object" is asserted and
+not assumed), ran the real Release `econ` for all four exit codes and reproduced the recorded numbers and the
+empty standard output on 2 and 3, diffed `BenchCommandTests`'s `[TestCase]` list and every expectation
+against `a0713a0` to confirm `UsageLine` is the only changed one, re-ran the five pre-existing usage-error
+cases through the rewritten parser, and confirmed `passed`/`failed` are not JSON-only decoration (the text
+summary line and the exit code read them too).
+
+Its one nit was taken: the parser accepts `--json` and `--baselines <file>` in either order after the suite
+and the record said so, but every test passed `--json` first, so a parser that only special-cased that order
+would have passed the suite. `BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_...` now hands them in
+the other way round (`--baselines <file> --json`). Full gate after the change: `GREEN in 31.1s`.

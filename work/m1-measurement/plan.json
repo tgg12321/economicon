@@ -244,7 +244,7 @@
         "T14",
         "T15"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3; design principle 7 (every capability reachable with JSON output and meaningful exit codes) and the visibility rule. `EconJsonContext` already lists the shapes `econ` prints. Times are written in one stated unit with nothing culture-dependent. The epic's later children add per-system times and a state hash to this report; leave the shape able to grow, add nothing for them now. The NativeAOT job in CI only publishes `econ`; nothing there runs `bench`. Run `bench <suite> --json` once on a NativeAOT publish in the Docker image (T8's note has the command) and record the output and exit code in progress.md: exit 1 for a missing baseline is the expected result there. No owner file is expected to change."
     },

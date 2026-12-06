@@ -103,7 +103,8 @@ public class BenchJsonReportTests
         var path = folder.FilePath(FileName);
         BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
 
-        var run = Bench(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+        // --json after the baseline file: the options are read in either order after the suite.
+        var run = Bench(["bench", "test", "--baselines", path, "--json"], OneFiftyMicrosecondScenario);
 
         Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
         using var report = JsonDocument.Parse(run.Output);
