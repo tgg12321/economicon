@@ -1554,3 +1554,235 @@ mutation. Its one optional nit is applied: `PairOf` now reads as five pairs per 
 (`system * (SeriesPerSystem / 2) + series / 2`, the same value). It asks T8's reviewer to hold the cold-pass
 maximum to "no number is loosened". After the nit: `check.ps1 -Full`: `build 1.3s`, `tests (all) 23.8s`,
 `guard scan 1.0s`, `GREEN in 26.2s`.
+
+## 2026-12-06: T8, the diag-load benchmark: median, 99th percentile and maximum per tick, three runs
+
+Commits `9a9b7e8` (the benchmark), `47b2c8d` (the fix it led to) and this entry. Starting commit `f74b639`.
+Throwaway code and raw output are under git-ignored `tmp/t8/` (not committed). Machine for every number
+here: the owner's PC, AMD Ryzen 9 9950X3D (16 cores, 32 threads), Windows 11 Pro 10.0.26200, .NET SDK
+10.0.404, runtime 10.0.15, Release builds.
+
+### The three runs (acceptance 3)
+`dotnet build benchmarks/Economicon.Benchmarks -c Release`, then the program three times, each a new process
+(`tmp/t8/benchmark-after-fix.txt`):
+
+```
+diag-load, 10000 ticks after 100 warm-up ticks
+median 56.8 us, 99th percentile 186.3 us, maximum 693.8 us; allocated 0 B on the tick's thread, 0 B in the whole process
+budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met
+exit code 0
+median 56.8 us, 99th percentile 191.9 us, maximum 568.3 us; allocated 0 B on the tick's thread, 0 B in the whole process
+budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met
+exit code 0
+median 56.8 us, 99th percentile 196.3 us, maximum 736.2 us; allocated 0 B on the tick's thread, 0 B in the whole process
+budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met
+exit code 0
+```
+
+Twenty more runs (`benchmark-20-runs.txt`): exit 0 in 20 of 20; median 56.4 to 57.6 µs (28% of the budget),
+99th percentile 175.5 to 212.1 µs (at most 53%), maximum 487 to 992 µs (at most 50%); 0 bytes on the tick's
+thread and 0 bytes in the whole process in 20 of 20. No number was loosened: the runs are the scenario as
+goal.md states it, a new process each, 100 warm-up ticks.
+
+### Before the fix the maximum was 6 to 8 ms, and why
+The benchmark as first committed (`9a9b7e8`, econ's settings as they were) failed its budget in 3 of 3 runs
+(`benchmark-before-fix.txt`): median 60.0 to 64.0 µs, 99th percentile 260 to 286 µs, **maximum 6,615 to
+7,983 µs**, exit code 1. T7 had seen the same and traced it to the JIT's tiering. What it is, measured with
+`tmp/t8/ColdLook` (T7's loop plus the tick's index and, on request, an `EventListener` on the runtime's JIT
+and tiering events; `coldlook-settings.txt` and the output quoted here):
+
+- It is **one tick in each process** ("over 2 ms: 1" in 5 of 5 runs), measured tick 1,572 to 1,721, 0.28 to
+  0.31 s after the first measured tick. Every other tick is under 0.8 ms.
+- In that tick the tick's own thread compiles `DiagLoad.RunTick`. The events for that method in one run
+  (µs from the first measured tick; thread 31336 is the tick's thread, 25908 the runtime's background
+  compiler; the tier is bits 7 to 9 of `MethodFlags`):
+
+  | when | thread | what |
+  |---|---|---|
+  | -28,499 to -28,329 | the tick's | first call: quick, unoptimized code (flags 392, tier 3) |
+  | -17,986 to -16,181 | the tick's | on-stack replacement, 1.8 ms, inside the warm-up (flags 648, tier 5) |
+  | 464,485 to 464,591 | background | tiered PGO's instrumented version (flags 776, tier 6) |
+  | **465,979 to 472,727** | **the tick's** | **on-stack replacement again, 6.7 ms: the worst tick, 6,923 µs** |
+  | 886,764 to 893,848 | background | the final optimized version (flags 520, tier 4) |
+
+  So: `RunTick` loops 1,000 times a call. The runtime starts such a method in quick code and, when a call
+  has gone round its loops often enough, compiles an optimized version and switches to it in the middle of
+  the call, on the thread that is running it (on-stack replacement). The first time that happens during the
+  100 warm-up ticks. Tiered PGO then replaces the method with an instrumented version, which is quick code
+  again, so it happens a second time, and this time the compile uses the profile and takes 6 to 8 ms.
+- The settings that remove it, five new processes each (`coldlook-settings.txt`; µs):
+
+  | setting | median | 99th percentile | maximum | ticks over 2 ms |
+  |---|---|---|---|---|
+  | as it was | 60.8 to 63.4 | 257 to 282 | 6,394 to 7,487 | 1 in each |
+  | `DOTNET_TC_QuickJitForLoops=0` | 56.8 to 57.5 | 192 to 205 | 487 to 1,052 | 0 |
+  | `DOTNET_TC_OnStackReplacement=0` | 51.8 to 52.7 | 246 to 262 | 550 to 927 | 0 |
+  | `DOTNET_TieredPGO=0` | 59.1 to 59.3 | 188 to 214 | 507 to 732 | 0 |
+  | `DOTNET_TieredCompilation=0` | 59.7 to 59.8 | 129 to 153 | 373 to 439 | 0 |
+  | `DOTNET_ReadyToRun=0` (two processes) | 51.5 | 294 to 303 | 5,242 to 6,090 | 1 in each |
+
+### Decision: what removes the 6 to 8 ms tick (T8, 2026-12-06)
+**Question:** The budget's maximum cannot be met while a tick's thread compiles its own loop a second time.
+What is changed, and where?
+**Options:**
+- *(a) Quick JIT for loops off in the host's project (`<TieredCompilationQuickJitForLoops>false`).* The
+  documented setting: "Enabling quick JIT for loops may improve startup performance. However, long-running
+  loops can get stuck in less-optimized code for long periods." A method that loops is then compiled once,
+  optimized, when first called, and never on-stack replaced. Measured: maximum 487 to 1,052 µs in a new
+  process. Cost: such methods take no part in tiered PGO, so a warm process is slower, median 56.2 to 56.4 µs
+  a tick against 51.4 to 51.5 (`diaglook-passes.txt`, passes 2 and 3 of two processes each), 2.4% of the
+  200 µs budget; and `econ info --json` starts in a median of 108.5 ms against 98.9 (40 runs each, taken in
+  turn).
+- *(b) On-stack replacement off (`DOTNET_TC_OnStackReplacement=0`).* The best numbers (the warm median stays
+  52 µs), but the setting is not on the documentation page, has no project property, and a method that is
+  called once and loops for long would stay in unoptimized code for good.
+- *(c) Tiered PGO off.* Maximum 507 to 732 µs, median 59 µs. Loses PGO for every method, not only for those
+  that loop, and the first on-stack replacement stays (it only happens to fall inside the warm-up here).
+- *(d) Tiered compilation off.* The lowest maximum (373 to 439 µs), median 59.7 µs, and every method is
+  compiled optimized at first call: the slowest start, no PGO at all.
+- *(e) `[MethodImpl(MethodImplOptions.AggressiveOptimization)]` on `RunTick`.* The same effect as (a) for one
+  method, in the code and not in the host. Every system a game or a mod writes would need it, and nothing
+  would say when one is missing.
+- *(f) Give `RunTick`'s inner loop a method of its own,* so no call goes round a loop 1,000 times. It hides
+  the effect in this scenario; a real system that walks a few thousand entities meets it again.
+- *(g) More warm-up ticks, or judging only a warm process.* That changes the scenario or the number, which
+  are the owner's.
+**Sources:** opened in this session:
+https://learn.microsoft.com/en-us/dotnet/core/runtime-config/compilation (the quote above; the names
+`System.Runtime.TieredCompilation.QuickJitForLoops`, `TieredCompilationQuickJitForLoops`,
+`DOTNET_TC_QuickJitForLoops`; `TieredPGO`; "Disabling this option forces the runtime to JIT-compile framework
+code" for ReadyToRun) and
+https://github.com/dotnet/runtime/blob/main/docs/design/features/OnStackReplacement.md ("In the current OSR
+implementation the transitions are synchronous; there is one local patchpoint counter per frame shared by all
+patchpoints"). Two things the pages do not say and the measurements do: the documentation page says of quick
+JIT for loops "If you omit this setting, quick JIT is not used for methods that contain loops", but on .NET
+10.0.15 it is on when omitted (the on-stack replacement events above, and the change when it is set to 0);
+and neither page mentions that tiered PGO makes on-stack replacement happen a second time. The counter
+values of on-stack replacement were not found in either page and are not relied on.
+**Chosen:** (a), in `src/Economicon.Cli/Economicon.Cli.csproj` and, the same line, in the benchmark's
+project. It is the documented switch for exactly this trade (a slower start for no compile in the middle of
+a running loop), it keeps tiering and PGO for everything that does not loop, and it costs 2.4% of the tick
+budget in a warm process where the hitch cost 300 to 400% of the maximum once. `econ` is the host this goal
+has; what a game's host does is assumption A7 (questions.md). Tests:
+`Econ_CompilesAMethodThatLoopsOnce_WhenItIsFirstCalled` (red before the project line: the property was not
+in `econ.runtimeconfig.json`) and `RuntimeSettings_AreTheOnesEconRunsWith` (red when only `econ` had the
+line: "Expected string length 379 but was 312", `drift-red.txt`). With the setting overridden
+(`DOTNET_TC_QuickJitForLoops=1`) the committed benchmark is back at a maximum of 5,963 to 6,022 µs and
+exit code 1, so the line is what does it.
+
+### Decision: the benchmark's form (T8, 2026-12-06)
+**Question:** What runs `diag-load` for 10,000 ticks after 100 warm-up ticks and reports the median, the
+99th percentile and the maximum per tick and the bytes allocated over the measured ticks: BenchmarkDotNet in
+its own project, a slow-tier timing test, or something else? (`.claude/rules/tests.md`: benchmarks are "in a
+separate project, never in the test suite"; `performance.md`: "Until `econ bench` exists, use a
+BenchmarkDotNet benchmark or a `[Category("Slow")]` timing test, and say which"; design section 9: the
+scenario reports "median, 99th percentile and maximum tick or frame time".)
+**Options:**
+- *(a) BenchmarkDotNet in its own project,* one iteration a tick: `RunStrategy.Monitoring` ("by default you
+  get 1 iteration = 1 operation"), 100 warm-up iterations, 10,000 measured, three launches, forced
+  collections off, outliers kept (the default "`OutlierMode.RemoveUpper`" removes "all upper outliers", which
+  is the maximum), `MemoryDiagnoser`. Tried (`tmp/t8/BdnLook`, 0.15.8): it builds and runs under the repo's
+  settings (the benchmark class may not be sealed, BDN1002), a run takes 23 to 27 s, and it shows the same
+  picture (maximum 5,309 to 5,902 µs as it was, 810 to 1,028 µs with quick JIT for loops off). Against it:
+  - *The bytes are those of one tick, not of the measured ticks.* The diagnoser makes one extra run of the
+    final invocation count (`gcStats = MeasureWithGc(data.InvokeCount / data.UnrollFactor)`), here 1, and
+    the report keeps the last launch's only (`ExecuteResults[ExecuteResults.Count - 1].GcStats`). Its own
+    engine allocates between iterations, so the 10,000 measured ticks cannot be counted from inside it.
+  - *The tick it times is slower:* median 75.6 to 77.1 µs against 60.0 to 64.0 in a plain loop (68.2 to 69.0
+    against 56.8 with the fix), from what the engine does between two ticks.
+  - There is no 99th percentile column ("predefined `StatisticColumn.P0`..`StatisticColumn.P100`", the
+    examples go to P95) and the statistics merge the launches, so our own code would compute the three
+    numbers per launch from the raw measurements anyway.
+- *(b) A `[Category("Slow")]` timing test.* It runs in the test host, where the other fixtures of the
+  assembly run at the same time (T7 read 680 KB allocated by them during its ticks) and `DiagLoadTests` has
+  already run the tick, so it is neither the new process the scenario states nor a quiet one; the other test
+  projects build fixture projects meanwhile. Its numbers are in a TRX file the gate does not print. And it
+  runs on every CI runner, where a time asserted against the owner's PC's budget fails by chance, so either
+  it asserts no time or it has to know which machine it is on.
+- *(c) A program of our own in its own project,* which is what T7's throwaway `DiagLook` was: a loop with
+  `Stopwatch` around each tick and both allocation counters around the measured ticks. A new process per
+  run, nothing between two ticks but two timestamp reads, the bytes of exactly the measured ticks, on the
+  tick's thread and in the whole process. About 100 lines with the budget and the text. Against it: it is
+  neither of the two forms the rule names, and `econ bench` (M1) will replace it.
+**Sources:** opened in this session:
+https://benchmarkdotnet.org/articles/guides/choosing-run-strategy.html ,
+https://benchmarkdotnet.org/articles/configs/jobs.html ,
+https://benchmarkdotnet.org/articles/features/statistics.html ,
+https://benchmarkdotnet.org/articles/configs/toolchains.html ("generates, builds and executes a new console
+app per every benchmark"), https://benchmarkdotnet.org/articles/configs/diagnosers.html ("we perform a
+separate run if any diagnoser is used"), and at tag v0.15.8
+https://raw.githubusercontent.com/dotnet/BenchmarkDotNet/v0.15.8/src/BenchmarkDotNet/Engines/GcStats.cs
+(`GC.GetTotalAllocatedBytes(precise: true)`),
+https://raw.githubusercontent.com/dotnet/BenchmarkDotNet/v0.15.8/src/BenchmarkDotNet/Engines/Engine.cs and
+https://raw.githubusercontent.com/dotnet/BenchmarkDotNet/v0.15.8/src/BenchmarkDotNet/Reports/BenchmarkReport.cs
+(the lines quoted above). The experiment: `bdnlook-default.txt`, `bdnlook-noloops.txt`.
+**Chosen:** (c), `benchmarks/Economicon.Benchmarks`, logged as assumption A6 because the rule names (a) and
+(b). It is the only one of the three that reports what acceptance 2 asks for, the bytes allocated over the
+measured ticks, in the process the scenario states.
+- **The 99th percentile and the maximum:** every measured tick's time is kept (`Stopwatch.GetTimestamp`
+  before, `Stopwatch.GetElapsedTime` after, into an array made before the warm-up), sorted, and read by
+  nearest rank: of 10,000 ticks the median is the 5,000th shortest, the 99th percentile the 9,900th, the
+  maximum the last. Nothing is averaged and no outlier is dropped.
+- **Where the log lines go:** `Stream.Null`. The tick pays for writing its 100 lines into the log's buffer
+  and for handing every full buffer to the host's stream; the stream then drops it. What a host does with
+  the bytes is not in the number: T3 measured that a file written on the tick's thread costs single ticks 2
+  to 48 ms and decided that a host with a tick budget hands the buffers to a thread of its own. The rings
+  hold 4,096 zones and 4,096 samples and wrap during the run, as T7's first number had them.
+- **The bytes:** on the tick's thread (`GC.GetAllocatedBytesForCurrentThread`, judged: must be 0) and in the
+  whole process (`GC.GetTotalAllocatedBytes(precise: true)`, printed, not judged: T7 read 6,192 bytes there
+  in some passes that belong to the runtime's own threads). Both were 0 in all 23 runs with the fix.
+- **On a CI runner:** the benchmark is not run. The project is in the solution, so the gate builds it on the
+  three systems, and its fast tests run there (the cost's arithmetic, the budget's limits, the text, a short
+  run that must allocate nothing on its thread, the runtime settings). No test anywhere asserts a time, so
+  nothing can fail by chance on a shared runner. What the owner's PC proves is not weakened by that: the
+  program itself compares its run with the budget and exits 1 when it is over ("a regression beyond the
+  budget is a failure, not a note"), so whoever runs it there (T15, `finish-goal`, the owner) gets a
+  verdict, not a number to read.
+
+### What was built
+- `benchmarks/Economicon.Benchmarks` (a program, in the solution): `DiagLoadBenchmark.Run(warmUpTicks,
+  measuredTicks)` runs the scenario's ticks and returns a `DiagLoadCost` (median, 99th percentile, maximum,
+  the two byte counts; `IsWithinBudget`; `Describe()`); `Program.Main` runs 10,000 after 100, prints and
+  exits 0 or 1 (design section 9's codes). Run it with
+  `dotnet run -c Release --project benchmarks/Economicon.Benchmarks`. The scenario's tick is T7's
+  `DiagLoad`, unchanged.
+- `src/Economicon.Cli/Economicon.Cli.csproj`: `<TieredCompilationQuickJitForLoops>false`, with the reason.
+- `tests/Economicon.Benchmarks.Tests` (10 fast tests) and `tests/Economicon.Cli.Tests/RuntimeSettingsTests.cs`
+  (1). No owner file changed, no package added (BenchmarkDotNet stays unused in `quality/Packages.props`).
+
+**Tests.**
+- acceptance 2 (what is reported): `Of_TickTimes_GivesTheMedianThe99thPercentileAndTheMaximum` (200 known
+  times, slowest first: 100, 198, 200 µs), `Describe_WithinBudget_GivesTheNumbersTheBudgetAndThatItIsMet`
+  (the whole text), `Describe_OverBudget_SaysItIsNotMet`,
+  `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` (50 ticks after 100).
+- the budget: `IsWithinBudget_AtAndJustOverEachLimit` (at 200, 400, 2,000 µs and 0 bytes: met; one over
+  each: not met; 6,192 bytes in the process alone: met).
+- the fix: the two tests named in its decision.
+
+**Red seen.** The first tests: `CS5001: Program does not contain a static 'Main' method` (the project had no
+code). The two settings tests as described above. The benchmark as a whole: exit code 1 in 3 of 3 runs
+before the fix, and again with the setting overridden. With T7's mutation (a string built per typed log
+line in `DiagLoad.WriteLogLine`, reverted with `git checkout`, never committed) the benchmark printed
+`allocated 20000000 B on the tick's thread, 20000672 B in the whole process` and `NOT MET`, exit code 1
+(10,000 ticks of 50 lines, 40 bytes a string).
+
+**What was looked at.** The program's own output, above, in a terminal: three separate runs and twenty
+more. No `econ` verb reaches the scenario until T11.
+
+**Evidence.** `check.ps1`, three times in a row with the two new projects: `GREEN in 4.5s`, `4.1s`, `4.2s`
+(`build 1.2s` to `1.4s`, `tests (fast) 1.9s` to `2.0s`, `guard scan 1.0s` to `1.1s`); T7's was 4.4 s.
+`check.ps1 -Full`: `build 1.8s`, `tests (all) 27.1s`, `guard scan 1.2s`, `GREEN in 30.2s`. **The slow tier:**
+this task adds no slow test; `tests (all)` was 23.8 to 25.1 s after T7 and 17.5 s at the planning baseline.
+
+**Follow-ups noticed.**
+- *For the owner (A7):* a game's own host needs the same project line, or its first second has the same
+  hitch for every system whose method loops a thousand times a call. `quality/Economicon.props` could set it
+  for every program built on the engine; that file is not this goal's to change.
+- *For T11:* the verb's tick loop runs in `econ`, which now has the setting. If the verb writes `log.jsonl`
+  on the tick's thread its ticks are not within this budget (T3); nothing in this goal times the verb.
+- *For M1:* `econ bench` replaces this program; `DiagLoadCost`'s arithmetic and budget check are what would
+  move. The hitch count of design section 9 is not reported here (the goal's budget is the maximum).
+- A Debug build of the benchmark prints `NOT MET` on the median (about 260 µs a tick): the budget is for
+  Release, as the program's summary says. It does not check which build it is.
+- Under BenchmarkDotNet a tick reads 20% to 25% slower than in a plain loop; worth knowing when it is first
+  used for a micro-benchmark here.

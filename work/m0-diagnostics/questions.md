@@ -122,3 +122,37 @@ and the message: identical everywhere, but inner exceptions and the trace are lo
 that throws while a failure is being logged hides the failure.
 **Chosen:** (a). Tested by `Log_WithAnException_WritesItAfterTheMessage`.
 **To change it later:** Five lines in `JsonLinesLog.WriteLine` and that test's expected line.
+## A6 (T8, 2026-12-06): assumed
+**Question:** `.claude/rules/performance.md` says "Until `econ bench` exists, use a BenchmarkDotNet benchmark
+or a `[Category("Slow")]` timing test, and say which", and goal.md leaves the choice between those two to the
+agents. Neither can report what the goal asks of the `diag-load` benchmark. What form does it take?
+**Options:** (a) BenchmarkDotNet, one iteration a tick: measured here, it counts the bytes of one extra tick
+and not of the 10,000 measured ones, times a tick 20% to 25% slower than a plain loop, and has no 99th
+percentile per launch. (b) A slow-tier test: it runs in the test host beside the other fixtures, not in the
+new process the scenario states, and a time asserted there fails by chance on CI runners. (c) A small
+program of our own in its own project (`benchmarks/Economicon.Benchmarks`, about 100 lines): a new process
+per run, `Stopwatch` around each tick, both allocation counters around the measured ticks, exit code 1 over
+budget. The evidence is in progress.md (*T8*, "Decision: the benchmark's form").
+**Chosen:** (c). It keeps the rule's intent (a benchmark in a separate project, never in the test suite, with
+median, 99th percentile and maximum) and is the only one that reports the bytes over the measured ticks.
+**To change it later:** For (a), replace `DiagLoadBenchmark.Run` and `Program` with a BenchmarkDotNet class
+and config (`tmp/t8/BdnLook` was 80 lines; the package is already approved) and accept its numbers as they
+are; `DiagLoadCost` can stay. `econ bench` (M1) replaces either.
+
+## A7 (T8, 2026-12-06): assumed
+**Question:** A new process's worst `diag-load` tick took 6 to 8 ms against the 2 ms budget, because the JIT
+compiled the tick's loop a second time on the tick's own thread (on-stack replacement, after tiered PGO put
+its instrumented version in). Which runtime setting does the engine's host run with?
+**Options:** (a) Quick JIT for loops off (`<TieredCompilationQuickJitForLoops>false` in the host's project):
+maximum 0.5 to 1.0 ms in 20 of 20 runs; a warm tick is 56 µs against 51.5 (methods that loop take no part
+in PGO) and `econ info` starts 10 ms later (108.5 ms against 98.9). (b) Tiered PGO off: maximum 0.5 to
+0.7 ms, a tick 59 µs, PGO lost everywhere. (c) Tiered compilation off: maximum 0.4 ms, a tick 60 µs, the
+slowest start. (d) Leave the settings and ask the owner to judge the budget on a warm process only or to
+raise the maximum: both change his number. Measurements and sources in progress.md (*T8*, "Decision: what
+removes the 6 to 8 ms tick").
+**Chosen:** (a), in `src/Economicon.Cli/Economicon.Cli.csproj` (and the benchmark's project, held equal by a
+test). Only `econ` is covered: a game's own program needs the same line, which is not decided here.
+**To change it later:** One line in each of the two projects and the test
+`Econ_CompilesAMethodThatLoopsOnce_WhenItIsFirstCalled`; the benchmark then says whether the budget still
+holds. To give every program on the engine the setting, the line would go into `quality/Economicon.props`
+(the owner's file).
