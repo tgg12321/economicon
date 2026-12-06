@@ -1,0 +1,1 @@
+{"scenario":"engine:diag-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300}
