@@ -823,3 +823,131 @@ most 26%, maximum at most 79% of 2 ms in that one pass), but the maximum has les
   benchmark on a quiet PC and say in its record what else was running.
 - A zone disposed twice (a `using` plus an explicit `Dispose`) is recorded twice: a `readonly ref struct`
   cannot know it was closed. Nothing in the repo does this.
+
+## 2026-12-05: T5, metrics in Economicon.Core
+
+Built what T2's record chose, in `src/Economicon.Core` (commits `5980048`, `dca5d93`, `85ed2c7`):
+- `MetricSampler` (public, sealed, `IDisposable`): the host makes it with a capacity. `CreateMeter(name)` returns
+  a `System.Diagnostics.Metrics.Meter` whose scope is the sampler; a `Counter<long>` or `Gauge<long>` created
+  on it gets a series, and its values reach the series through the listener's state object. `Sample(tick)`
+  closes a tick: every series gets its sample for it. Read back with `SeriesCount`, `GetSeriesName(series)`,
+  `SampleCount`, `GetTick(sample)` and `GetValue(series, sample)`, samples counted from the oldest held.
+- `MetricSeries` (internal): the value for the tick in progress and the ring of samples. A counter's sample is
+  the `checked` sum of the tick, then it starts again from 0; a gauge's is the last value, carried forward.
+- The ring is one slot per tick shared by every series (ticks held once per sampler); once full, each tick
+  overwrites the oldest.
+- Refused, with an exception out of the caller's own `CreateCounter`/`CreateGauge` (or `Add`) that names the
+  metric: a name that is not `pack:name` (`Metric 'widgets' (meter 'testmod') must be named 'pack:name'.`);
+  anything but `Counter<long>` and `Gauge<long>` (`... is not a Counter<long> or a Gauge<long>; nothing else is
+  sampled.`); a value recorded with tags (`Metric 'testmod:widgets' was recorded with tags; a series has
+  none.`). A refused instrument gets no series.
+- `PublicAPI.Unshipped.txt` gained 10 lines (granted), none changed. `Economicon.Core.csproj` and `quality/`
+  are untouched; Core is still tier L.
+
+**Decided here, beyond T2's record.**
+- *Where a late series starts:* zero for the ticks before it existed. Logged as assumption A4 in questions.md
+  with the options.
+- *A name that is already a series of the sampler is refused* (`Metric 'testmod:widgets' (meter 'othermod') is
+  already a series of this sampler.`). A series' identity is its `pack:name` (moddability rule), T10 writes
+  series under that name, and two meters of one sampler (or a counter and a gauge on one meter) could
+  otherwise give two series with one name. Asking the same meter for the same instrument twice is not a
+  duplicate: the meter hands back the one it has.
+- *The sampler disposes the meters it made.* The runtime keeps every meter in a static list until it is
+  disposed (`Meter.cs`, `s_allMeters`, lines 18, 95 and 509 of the `release/10.0` file in `tmp/t2/sources/`),
+  and a listener started later is told of all their instruments. Options: the caller disposes each meter (a
+  mod will forget, and a process that makes many worlds keeps every instrument of every one), or the sampler,
+  which is already the meters' scope, keeps them and disposes them with itself (6 lines). Experiment: without
+  it, `Dispose_WithAMeterMade_TakesItsInstrumentsOutOfTheProcess` fails with `Expected: <empty> But was:
+  < "testmod:widgets" >`.
+- *Exception types:* the name and duplicate refusals are `ArgumentException`, as in T2's prototype. The
+  analyzer (MA0015) requires a parameter name, so the message ends in `(Parameter 'instrument')`, the
+  parameter of the sampler's own method and not of the mod's call; the tests match the sentence with
+  `StartsWith`. The kind and tag refusals are `NotSupportedException`. The kind message no longer prints the
+  type through reflection (the prototype's "Counter`1 of Int32").
+- *The read API is on the sampler* (five members), not a public series type: a series' samples sit in the
+  sampler's ring, so a series object could not answer "the value at sample 3" by itself.
+- *Names (agents decide):* `MetricSampler`, `CreateMeter`, `Sample`, in namespace `Economicon.Core`.
+- *The silent path T2 noted stays:* a mod that makes its own `new Meter("mypack")` gets no series and no
+  error; a listener cannot tell such a meter from a library's. `CreateMeter` is the one way the engine offers.
+
+**Arguments are checked at the public boundary:** a capacity under 1, a series index or a sample index outside
+those held throw `ArgumentOutOfRangeException` naming the parameter. A null meter name is refused by the
+runtime's `MeterOptions`.
+
+**Tests** (`tests/Economicon.Core.Tests/MetricSamplerTests.cs`, fast tier, 29 cases):
+- `Sample_CounterAddedSeveralTimesInATick_GivesTheSumOfThatTick`,
+  `Sample_GaugeRecordedSeveralTimesInATick_GivesTheLastValueAndCarriesItForward`,
+  `Add_SumOfATickOverflows_Throws`;
+- `CreateCounter_NameNotPackName_ThrowsNamingTheMetric` (4 names),
+  `CreateInstrument_NotACounterOrGaugeOfLong_ThrowsNamingTheMetric` (`Counter<int>`, `Gauge<double>`,
+  `UpDownCounter<long>`, `Histogram<long>`, `ObservableGauge<long>`),
+  `CreateGauge_NameAlreadyASeries_ThrowsNamingTheMetric`, `Add_WithATag_ThrowsNamingTheMetric`;
+- `Sample_MoreTicksThanCapacity_KeepsTheLatestInTickOrder`,
+  `Sample_TwoSamplersWithTheSameMetric_EachHoldsOnlyItsOwnValues` (with a third meter that has no sampler),
+  `Sample_SeriesMadeAfterSamplingBegan_HasZeroForTheTicksBeforeIt`;
+- `Dispose_WithAMeterMade_TakesItsInstrumentsOutOfTheProcess`;
+- `Constructor_CapacityNotPositive_ThrowsNamingCapacity`, `GetSeriesName_NoSuchSeries_ThrowsNamingSeries`,
+  `GetTick_SampleOutsideThoseHeld_ThrowsNamingSample`, `GetValue_NoSuchSeriesOrSample_ThrowsNamingIt`;
+- `AddRecordAndSample_AfterWarmUp_AllocateNothing`: a counter and a gauge, 100 warm-up ticks, then 1,000 ticks
+  of 20 values and one sampling each, measured with `GC.GetAllocatedBytesForCurrentThread`, ring of 64 so it
+  wraps (and small, as T2's note on the byte counter asks): 0 bytes.
+
+**Red seen for each.** The first test: `CS0246` for the missing type (a stub cannot build here). The gauge:
+`Expected: (2, 7) But was: (2, 107)`. Overflow: `no exception thrown`. The ring: `IndexOutOfRangeException`.
+The four refusals: `no exception thrown` (11 cases). Dispose: `But was: < "testmod:widgets" >`. Validation:
+`no exception thrown`, `OverflowException`, `IndexOutOfRangeException`, `"index"` for the parameter name.
+Three tests passed as soon as they were written, so each was checked by a mutation, then reverted, never
+committed:
+- two samplers, with the scope check changed to `instrument.Meter.Scope is not MetricSampler`: failed;
+- the late series, with a series keeping its own position in the ring: `Expected: (4, 0) But was: (4, 8)`;
+- allocation, with `GC.KeepAlive(new object())` in the series' `Record`: `Expected: 0 But was: 480000`
+  (20,000 values of 24 bytes); the same in its `Sample`: `But was: 48000` (2,000 samplings: two series a tick).
+
+**What was looked at.** No `econ` verb reaches metrics until T11, so a throwaway host under git-ignored
+`tmp/t5/MetricProbe` (builds under the repo's settings, 0 warnings; output in `tmp/t5/probe1.txt` to
+`probe3.txt`) ran the real `MetricSampler`. Capacity 3, five ticks, a counter added `tick` and 10 each tick, a
+gauge recorded twice each tick but not in tick 4: `2 series, 3 samples held of 5 ticks`,
+`testmod:widgets` = 13, 14, 15 and `testmod:stock` = 21, 21, 35 for ticks 3, 4, 5, and
+`refused: Metric 'widgets' (meter 'testmod') must be named 'pack:name'. (Parameter 'instrument')`.
+
+The same probe ran T2's scenario (1,000 values across 100 series and one sampling a tick, 10,000 ticks after
+100 warm-up ticks, ring of 4,096, Release, six passes in each of three fresh processes, same PC as T2; µs per
+tick). T2's unchanged prototype binary (its chosen option) was rerun minutes apart, two processes
+(`tmp/t5/t2state1.txt`, `t2state2.txt`):
+
+| | median | p99 | max | bytes | latest sum |
+|---|---|---|---|---|---|
+| `MetricSampler` (T5), pass 1 | 33.4 to 33.8 | 78.6 to 83.9 | 464 to 507 | 0 | 521,625 |
+| `MetricSampler` (T5), passes 2 to 6 | 3.6 to 3.7 | 7.5 to 8.0 | 93 to 192 | 0 | 521,625 |
+| T2's prototype, rerun now, pass 1 | 7.2 to 9.9 | 68.8 to 71.0 | 436 to 589 | 0 | 521,625 |
+| T2's prototype, rerun now, passes 2 to 6 | 3.6 to 3.9 | 7.6 to 8.2 | 103 to 200 | 0 | 521,625 |
+
+- Once the JIT has settled the real class and the prototype are the same (3.6 µs median, 1.8% of 200 µs; p99
+  under 2% of 400 µs; maximum under 10% of 2 ms), and both sample the same values as T2's record (521,625).
+  Both are slower today than T2 recorded (3.0 to 3.1 / 3.2 to 3.4 / 13 to 22), by the same amount, so it is
+  the PC at the time of the run, as T4 found for zones; what loaded it was not found.
+- The first pass of the real class has a higher median than the prototype's first pass today (33 against 7 to
+  10 µs; T2 recorded 23). It is the JIT's tiers, not the sampler: with `DOTNET_TieredCompilation=0` the
+  probe's pass 1 is 3.6 / 7.8 / 141 µs, the same as its later passes (`tmp/t5/probe-notiering.txt`); with
+  `DOTNET_TieredPGO=0` pass 1 is 29.8 / 60.2 / 440 µs and later passes are unchanged (`probe-nopgo.txt`). How
+  long a cold process stays in unoptimized code depends on what else it has compiled, which differs between
+  the two hosts.
+
+**Evidence.** `check.ps1`: `build 1.6s`, `tests (fast) 2.0s`, `guard scan 0.6s`, `GREEN in 4.1s`.
+`check.ps1 -Full`: `build 1.5s`, `tests (all) 23.5s`, `guard scan 0.7s`, `GREEN in 25.7s` (T4's was 23.1 s, so
+T5 adds nothing measurable to the slow tier).
+
+**Review.** The `reviewer` agent passed T5 (`5f3ffdf..85ed2c7`) with no required finding; it reran the full
+gate (`GREEN in 24.8s`) and repeated the scope-check mutation. Its nit is applied (the test helpers moved to
+the end of the test file, in a `test:` commit after the reviewed range); its follow-up is the last one below.
+
+**Follow-ups noticed.**
+- *For T8:* in a cold process the first 10,000 ticks of metrics alone have a median of 33 µs and a 99th
+  percentile of about 80 µs (17% and 20% of the budget), beside T4's 33 µs and about 100 µs for zones. The
+  benchmark as goal.md states it (100 warm-up ticks in a fresh process) measures mostly unoptimized code.
+- `Sample` does not check that ticks increase; the host supplies them, and World (M1) will own the tick.
+- `MetricSampler` and `Profiler` each hold the same few lines of ring arithmetic (oldest slot, wrap). A shared
+  piece is worth it when a third ring appears.
+- After `Dispose`, `Sample` still adds samples, `CreateMeter` still returns a meter (never disposed by the
+  sampler, never sampled) and recording on the old instruments does nothing, all silently. Nothing in the
+  repo uses a disposed sampler.

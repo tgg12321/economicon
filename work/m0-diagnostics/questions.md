@@ -94,3 +94,18 @@ and T10 do not and go on.
    compiler's escape analysis removing a box, not on anything the logging API promises; the Release test
    would be the only guard if a runtime update changed it.
 **Answer:** _(owner)_
+
+## A4 (T5, 2026-12-05): assumed
+**Question:** T2's record left open where a series starts when its instrument is created after sampling began
+(a mod that makes a counter on tick 500). What does the series hold for the ticks before it existed?
+**Options:** (a) Zero for every earlier tick still in the ring. It follows from what T2 already defined: a
+counter's sample is 0 when nothing was added in the tick, and a gauge's is 0 until its first record. Every
+series then has one sample for every tick held, so the ticks stay stored once per sampler and the metric file
+(T10) is a rectangle. Costs nothing: the new series' ring is zeros. (b) The series remembers its first tick and
+has no sample before it: a reader can tell "did not exist" from "was 0", but every series then carries its own
+start, readers and the file writer handle series of different lengths, and nothing in this goal reads the
+difference. (c) Refuse instruments once sampling has begun: a mod could then only register metrics before the
+first tick, which the goal does not say.
+**Chosen:** (a). Tested by `Sample_SeriesMadeAfterSamplingBegan_HasZeroForTheTicksBeforeIt`.
+**To change it later:** For (b), a first-tick field per series in `MetricSampler`, a way to read it, and the
+writer of T10; the instruments and the recording path do not change.

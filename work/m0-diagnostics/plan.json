@@ -79,7 +79,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3 (per metric sample) and outcome 5's metric path. Build what T2 chose. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). Downsampling of older data and live views are out of scope. The metric file is T10, not here."
     },
