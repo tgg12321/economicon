@@ -206,4 +206,4 @@ behind, which was the bug (adversary round 1, finding 1).
 first in the tick gets no system left over from the tick before) and
 `Diag_WithAWorkloadAfterOneThatNamedItsSystem_WritesItsLinesWithTheRunningTickAndNoSystem` (the system is
 cleared before each workload, not once per tick; added in T19).
-**To change it later:** One line in `DiagRun.Write` and that test's expected lines.
+**To change it later:** One line in `DiagRun.Write` and those tests' expected lines.
