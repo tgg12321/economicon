@@ -3651,14 +3651,15 @@ of it.
 | gate | planning baseline (`a70caa9`, one reading) | T20, the range over five readings |
 |---|---|---|
 | `check.ps1 -Full` | `build 2.1s`, `tests (all) 22.8s`, `guard scan 0.3s`, **GREEN in 25.2s** | `build 1.1 to 2.2s`, `tests (all) 24.9 to 28.6s`, `guard scan 1.3 to 1.4s`, **GREEN in 27.3 to 31.9s** |
-| `check.ps1` (fast) | `build 1.0s`, `tests (fast) 1.9s`, `guard scan 0.3s`, **GREEN in 3.2s** | `build 1.1 to 1.3s`, `tests (fast) 2.1 to 2.4s`, `guard scan 1.2 to 1.4s`, **GREEN in 4.4 to 6.1s** |
+| `check.ps1` (fast) | `build 1.0s`, `tests (fast) 1.9s`, `guard scan 0.3s`, **GREEN in 3.2s** | `build 1.1 to 2.0s`, `tests (fast) 2.1 to 2.6s`, `guard scan 1.2 to 1.4s`, **GREEN in 4.4 to 6.1s** |
 
 Mine were `GREEN in 27.3s`, `28.7s` and `30.9s` full, `4.4s`, `4.7s` and `5.0s` fast; the reviewer's `31.9s`
-and `31.3s` full, `6.1s` and `4.8s` fast. So the full gate is 2.1 to 6.7 s slower than the planning reading
-and the fast gate 1.2 to 2.9 s slower — seconds, not minutes (workflow doc: *seconds of gate time are not worth
-a task*). Where the time went, and it is not the new tests alone:
+and `31.3s` full, `6.1s` and `4.8s` fast (its fast readings' parts, which only it saw: `build 2.0s` /
+`tests (fast) 2.6s` / `guard scan 1.4s`, and `build 1.2s` / `2.2s` / `1.4s`). So the full gate is 2.1 to 6.7 s
+slower than the planning reading and the fast gate 1.2 to 2.9 s slower — seconds, not minutes (workflow doc:
+*seconds of gate time are not worth a task*). Where the time went, and it is not the new tests alone:
 
-- **Tests, +2.1 to 5.8 s full / +0.2 to 0.5 s fast.** The goal added tests and removed none: across `tests/`
+- **Tests, +2.1 to 5.8 s full / +0.2 to 0.7 s fast.** The goal added tests and removed none: across `tests/`
   and `testmods/`, 88 added `[Test]` lines and 41 added `[TestCase` lines — 129 cases — and 0 of either
   removed (`git diff --unified=0 origin/main...HEAD -- tests testmods`). The fast tier now runs 309 of them
   (counted from every run's `.trx` in section 2). Each test stays inside the gate's own 1 s per-test limit,
@@ -3876,9 +3877,9 @@ the lines cited. The findings and the fixes:
 
 1. The list of allocation tests in section 2 was built from a grep of test *names*, not from the helper's
    callers, so it was wrong on both sides: it put `ScenarioMeasurementTests`' `Of_*` tests under "the helper's
-   own" (they go through `ScenarioMeasurement.Of`, which reads the counter itself) and left out nine cases
-   that do call `Allocation.Measure`, among them T4's background-collection test and the whole of
-   `AllocationBesideOtherFixturesTests`. Re-derived from `git grep -n "Allocation\.Measure" -- tests
+   own" (they go through `ScenarioMeasurement.Of`, which reads the counter itself) and left out 14 of the 21
+   cases that do call `Allocation.Measure` — 10 methods, among them T4's background-collection test and the
+   whole of `AllocationBesideOtherFixturesTests`. Of the 21 the old list had named 7 correctly. Re-derived from `git grep -n "Allocation\.Measure" -- tests
    testmods`: 21 fast-tier cases over 17 call sites, now listed in four groups with file and line, and the
    tests that measure the verb rather than the helper named separately.
 2. Section 4 promised the CI run for this entry's own commit "below in *Evidence*" and `Evidence` held only
@@ -3901,3 +3902,88 @@ the lines cited. The findings and the fixes:
 
 Everything in findings 1 to 4 was re-derived here before it was written, not copied from the report. Second
 pass: see below.
+
+### T20 does not pass: CI on the branch's head is red
+
+The reviewer's second pass found what my own section 4 had missed, because it happened after that section was
+written: pushing `2db5c2b` gave run <https://github.com/tgg12321/economicon/actions/runs/47717469782>
+(`headSha 2db5c2b7e93c8163d453d9d2d9d0f11338332b0a`), conclusion **failure**. `native-aot`,
+`check (ubuntu-latest)` and `check (macos-latest)` passed; `check (windows-latest)` went `RED in 115.7s` on a
+slow-tier test of this goal's own code:
+
+```
+Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated
+  Expected: String containing "ok engine:diag-load: median 0 ns, ..., hitches 0, bytes 0"
+  But was:  "... FAILED engine:diag-load: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0,
+             bytes 98352   engine:diag-load: the measured ticks allocated 98352 bytes on the tick's thread,
+             where the budget is zero. 1 scenario: 0 passed, 1 failed."
+```
+
+(`tests/Economicon.Cli.Tests/EngineSuiteTests.cs:85`.) So **T20's third acceptance criterion is not met and the
+task does not pass.** Every other criterion of it is proven above and nothing in them changes; what is missing
+is a green CI run on the branch's head, and getting one by pushing again would be papering over a defect in
+code this goal built. That is the one thing the goal's own standard for the helper — "never quietly wrong" —
+forbids doing to the verb.
+
+**How often, and what else has been red.** Across all 67 CI runs of this branch: 59 success, 8 failure. Of the
+8, **six** are a pre-existing windows flake in a test this goal never touched
+(`Economicon.Quality.Tests.Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning`, an
+`IOException` in `ScratchFolder.Dispose` on a scratch file another process still holds — runs `47713038999`,
+`47700204532`, `47695765657`, `47692693540`, `47649629488`, `47649334645`), one (`47699465911`) left no test
+failure in its log, and **one — `47717469782` — is this allocation failure**. So it is about 1 windows run in
+40 on this branch, not the "roughly one in three" the review estimated from the single case; it is still a
+failure that cannot be allowed to stand.
+
+**What is known about the cause.** It is not reproducible on the owner's PC: the reviewer ran the test six
+times in a row (`dotnet test tests/Economicon.Cli.Tests -c Debug --filter
+FullyQualifiedName~Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad`) with 6 of 6 passing, and five full gates
+between us are green. Two facts narrow it:
+
+- **It is not a background collection.** `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj:5` sets
+  `ConcurrentGarbageCollection=false`, and the built host's `Economicon.Cli.Tests.runtimeconfig.json` reads
+  `"System.GC.Concurrent": false`. The fixture is `[NonParallelizable]`
+  (`tests/Economicon.Cli.Tests/EngineSuiteTests.cs:13`). Both of the helper's guards would therefore have
+  passed, and 98,352 B is far more than the up-to-8 KB a background collection can add (A7).
+- **The verb's own measurement has neither guard.** `ScenarioMeasurement.Of` reads
+  `GC.GetAllocatedBytesForCurrentThread` directly (`src/Economicon.Cli/ScenarioMeasurement.cs:32,40`) with no
+  check of the collector's latency mode and no check of the NUnit worker — the two checks `Allocation.Measure`
+  makes (`src/Economicon.Testing/Allocation.cs:30-31`). The named suspect is therefore A7's second mechanism,
+  the table the runtime shares between threads and charges to whichever thread is calling when it grows: A7
+  measured a single charge of 12,360 B, and 98,352 B is of the same shape (0x18030 — 96 KB and 48 bytes, as
+  12,360 B is 12 KB and 72). goal.md's *Risks* said of exactly this one that it "cannot obviously be detected
+  from inside the helper".
+
+**A second defect found while looking, and it is in the shipped verb, not only in a test.**
+`src/Economicon.Cli/Economicon.Cli.csproj:6-7` sets `ServerGarbageCollection=true` and
+`ConcurrentGarbageCollection=true`, and `src/Economicon.Cli/bin/Release/net10.0/econ.runtimeconfig.json`
+confirms `"System.GC.Concurrent": true`. So every real `econ bench` run measures bytes **with background
+collection on** — the condition `Allocation.Measure` refuses outright, and which A7 measured reading wrong in
+75 to 114 of 2,000 passes. It has not bitten yet: all 43 runs of T19 and the 3 of section 5 read `bytes 0`.
+But `econ bench` can report bytes nobody allocated, and the goal's rule for those bytes is exact zero with no
+tolerance. Neither of the two obvious remedies is an agent's to take: turning background collection off in
+`econ` changes what `diag-load` measures and would need every committed baseline re-recorded, and widening the
+byte assertion weakens a check (goal.md, *Owner decides*).
+
+**What this earns.** A *Done when* item is not met without it and what the goal built is wrong for an input
+the goal's own use reaches (a windows CI runner), so by the workflow doc's *Keep the goal the size it was
+approved at* this is a new task, not a follow-up: **T21**, appended to plan.json, to find out which mechanism
+it is with experiments, fix it where the fix is an agent's, and park it for the owner with the evidence where
+it is not. T20's `depends` now names T21, so the CI proof is taken again after it and T20 is not picked up
+again before then; nothing else in T20 or in any other task changed. The goal was planned with 20 tasks and
+has grown by one, well inside the "more than half" the workflow doc asks to be told about.
+
+### Review (T20), second pass
+Range `69ddda2..2db5c2b`. **CHANGES REQUIRED**, one blocking finding and two nits. The blocking finding is the
+red CI run above, which the reviewer found by checking the branch's head rather than taking section 4's run id
+on trust — the right instinct, and the reason this task does not pass. It re-derived every one of the five
+first-pass fixes and found them all correct: the 17 call sites and 21 cases (cross-checked against run 1's
+`.trx`, 14 results for `Economicon.Testing.Tests` and 1 for the background-collection host, names matching one
+for one), the head-commit CI run's four job times, the guard scan's mechanism and every number including that
+`grep -c '^[+-]'` prints 8,699 because it counts 64 × 2 file headers, the 129, and the five readings'
+attribution and arithmetic. Its own third timing of the scan (per-file diffs 1.28 to 1.38 s against 0.04 to
+0.11 s for both `git grep` passes) is slower than my 0.80 s and reaches the same conclusion. The two nits are
+fixed above: the fast-gate row now carries the parts of the reviewer's two readings, which only it saw
+(`build` to 2.0 s, `tests (fast)` to 2.6 s, so the tests delta is +0.2 to +0.7 s), and finding 1's
+retrospective count is 14 cases over 10 methods, not nine. I re-derived both before writing them. On the
+estimate of how often the allocation failure happens I did not take the report's number: it is 1 windows run
+in 40 on this branch, with six of the eight red runs a pre-existing flake in `Economicon.Quality.Tests`.

@@ -307,11 +307,29 @@
       "depends": [
         "T6",
         "T18",
-        "T19"
+        "T19",
+        "T21"
       ],
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 2 (the 60 runs) and 8, and a last look at all of them; A2 (questions.md). The 60 runs are of the fast tier's test command as the gate runs it (`dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter 'TestCategory!=Slow'`, `work/m0-diagnostics/progress.md`, *T16*, *Commands*); a throwaway loop under `tmp/t20/` is enough. If an allocation test fails once, that is a finding to explain with T2's record, not a run to repeat. If anything changes outside `work/` after this task's CI run, the CI proof is taken again. The summary also reminds the owner that `.claude/rules/performance.md` and `tests.md` still say 'until `econ bench` exists' (goal.md *Out*)."
+    },
+    {
+      "id": "T21",
+      "title": "The verb's byte count is exact, or the owner is told why it cannot be",
+      "acceptance": [
+        "Which mechanism makes `ScenarioMeasurement.Of` read bytes nobody allocated is settled by experiment, not by argument, and written up as a decision record in progress.md: the 98,352 bytes of CI run 47717469782 on `check (windows-latest)` (progress.md, *T20 does not pass*), with the two candidates A7 names (a background collection; the table the runtime shares between threads) each either reproduced or ruled out with numbers, and the experiment's scripts kept under git-ignored `tmp/t21/` (A3).",
+        "Where the fix is an agent's, it is made test-first and the test fails without it: a test that pins the new behaviour of `ScenarioMeasurement.Of` (or of the engine suite's slow test) and that would fail on today's code. The exact-zero rule does not move, no existing test is deleted, renamed, skipped or loosened, and no budget or baseline is re-recorded. Where the fix is not an agent's, it is parked in questions.md as Q1 with the evidence, the options and a recommendation, and this task's `blocked_by` is set to it.",
+        "`econ bench`'s measurement in the shipped program is covered either way: `src/Economicon.Cli/Economicon.Cli.csproj:6-7` turns background collection on, so every real run measures under the condition `Allocation.Measure` refuses (progress.md, *T20 does not pass*). Whether that is fixed or parked, progress.md says which and why, and the verb never reports a byte count it cannot stand behind without saying so.",
+        "`pwsh scripts/check.ps1 -Full` is green here, and the fast tier plus the slow-tier test at issue are run enough times in a row on the owner's PC to say something about a fault seen once in 40 runs (the count and the result are in progress.md). CI on the branch's head is green on the three OS jobs and the NativeAOT job over at least two consecutive runs, with both run URLs in progress.md: one green run cannot tell a fixed intermittent fault from a lucky one."
+      ],
+      "depends": [
+        "T13",
+        "T14"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Discovered by T20's review, not planned: a *Done when* item (CI green on the goal branch) is not met without it and the verb reads bytes wrong for an input the goal's own use reaches, which is what the workflow doc's *Keep the goal the size it was approved at* makes a task rather than a follow-up. Start from T2's record (progress.md, the two decision records on how bytes are counted) and A7: the fixture is already `[NonParallelizable]` and the test host already has `System.GC.Concurrent: false`, so both of the helper's guards would have passed and neither known mechanism is proven. The failing run is reproducible only under load, so load the machine on purpose (T1's `disturbed.ps1` shows how) rather than repeating a quiet run. Beware the three remedies that are the owner's and not yours: widening the byte assertion, turning background collection off in `econ` (it changes what `diag-load` measures, so every committed baseline would be re-recorded) and re-recording a baseline. Parking this with good evidence is a complete outcome for the task; a weakened check is not. When it is done, T20's CI proof is taken again on the branch's head."
     }
   ]
 }
