@@ -275,7 +275,7 @@
         "T16",
         "T17"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7, first half; goal.md *Moddability*: a mod's scenario 'is run, reported and compared with its own baseline exactly like `diag-load`', and 'Until the mod loader exists (M6), a mod's scenario is handed to `econ` in-process, as `econ diag` does'. The budget numbers of `testmod:workshop` are test data for a stand-in mod, not a budget anyone approved: say so where they are declared. If handing the scenario in needs a new public member, the engine's own scenario uses the same member and it is declared in the `PublicAPI.Unshipped.txt` of its assembly (granted, added lines). The tests use the fake clock (A4)."
     },

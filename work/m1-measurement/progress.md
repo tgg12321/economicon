@@ -3248,3 +3248,153 @@ run); `ArgumentOutOfRangeException.ThrowIfZero` went from `MedianOf`, whose one 
 list; and `*.recording.jsonl` is in `.gitignore`, so T19's four intermediate runs cannot be committed by a
 `git add -A`. Its fourth optional finding, the unmarked and unexpiring runs, is a follow-up above. Full gate
 after the changes: `GREEN in 31.0s` (and `check.ps1` fast `GREEN in 5.4s`).
+
+## 2026-12-06 — T18: the stand-in mod's own scenario, `testmod:workshop`
+
+Start commit `e86a7d4`.
+
+### What the task needed deciding, and why it needed no decision record
+Nothing here was a mechanism to choose: the scenario API (`BenchmarkScenario`, `TickBudget`) was decided in
+T9, the suite in T13 (a suite is a pack), the in-process entry in T13, the fake clock in A4 and the one pass
+per process in A8. T18 only had to use them from a mod, so no new option was weighed. What it did have to
+read and settle is below.
+
+**"Beside the engine's scenarios where the suite holds them"** (plan.json's second acceptance criterion) is
+vacuous for this goal, and nothing was built to make it true: T13 chose that a suite *is* a pack, so
+`testmod:workshop` is in the suite `testmod` and the engine's `diag-load` in the suite `engine`, and no suite
+holds both. The clause is read as "beside the other scenarios of the suite it is in", which is what the tests
+show: `testmod:workshop` reported beside a second scenario of the mod's own pack, each judged against its own
+entry. That a run keeps the scenarios of one pack alone was already pinned in T13
+(`Bench_ASuite_RunsTheScenariosOfThatPackAlone`), and the real `econ`, which does not reference the mod,
+answers `Unknown suite 'testmod'. Suites: engine` (below).
+
+**The size and budget of `testmod:workshop` are test data**, as plan.json's note asks: 100 warm-up and 1,000
+measured ticks (the size the mod's own allocation test runs, so one pass fits the fast tier), and a budget of
+100 µs median, 200 µs 99th percentile and 1 ms maximum. The declaration says so in a comment. They are not a
+budget anyone approved and nothing in the gate judges this scenario on a real clock: measured on the owner's
+PC the tick is 500 ns, some 200 times inside the median budget, which is right for a stand-in whose tick is
+one zone, one metric value and one log line.
+
+**`TimeSpan.FromMicroseconds(100)` and `FromMilliseconds(1)` take a `double`,** and `TestMod` is a tier-L
+assembly. That is not licence for doubles in tier-L simulation code: these three are evaluated once at static
+initialization, are exactly representable, never enter simulation state, and the judgement compares whole
+nanoseconds through `Int128` (`ScenarioJudgement`). `EngineSuite` declares `diag-load`'s budget the same way.
+
+### What was built
+- `testmods/TestMod/WorkshopBenchmark.cs` (new, 64 lines): the mod's benchmark scenario, `testmod:workshop`,
+  named and budgeted through `Economicon.Core`'s public API alone. `Scenario()` declares it; `Start` makes
+  the pass new — a profiler on the clock the verb hands in, a `MetricSampler(capacity: 1)` and a
+  `JsonLinesLog` to `Stream.Null` — and returns `Workshop.RunTick`; `TicksRun` is the ticks the latest pass
+  ran, counted by the one zone each tick opens, so a test can see that the pass really ran the mod's tick
+  (`EngineSuite.DiagLoadTicksRun` is there for the same reason). `Dispose` drops the pass's sampler, which
+  the runtime holds until it is disposed.
+- Nothing under `src/` changed. Everything the mod needed — `BenchmarkScenario`, `TickBudget` and
+  `Program.Run(args, output, error, time, Func<BenchmarkHost>, params ReadOnlySpan<BenchmarkScenario>)` —
+  was already public from T9 and T13, so no `PublicAPI.Unshipped.txt` line was needed and none was added.
+  `git grep -n "testmod" -- src` prints nothing.
+
+### Tests
+`tests/Economicon.Cli.Tests/TestModBenchTests.cs` (new, 5 tests), on the `TestBench` rig with a baseline
+folder of its own and the fake clock (A4). Every tick of the workshop costs exactly three readings of that
+clock — the measurement reads it before the tick, the tick's zone reads it opening and closing, and the
+measurement reads it after — so all three times of the pass are 3,000 ns on every machine, and an extra or
+missing clock read anywhere breaks the tests' exact text.
+
+- `Scenario_TheModsOwn_IsTestmodWorkshopAtItsOwnSizeWithItsOwnBudget`: the name, the warm-up, the measured
+  ticks and the `TickBudget` the mod hands in, and that nothing has run yet.
+- `Bench_TheModsSuite_ReportsItsScenarioWithItsOwnNumbers_AndExitsZero`: the whole text report, word for
+  word, and `TicksRun` at 1,100 — the pass ran the workshop's tick and nothing else.
+- `BenchJson_TheModsSuite_PutsItsScenarioInTheObjectWithItsOwnNumbersAndBaseline`: the suite, the scenario,
+  its three times, hitches, bytes and its baseline, parsed out of the one object.
+- `Bench_TheModsScenarioWithNoBaselineOfItsOwn_SaysItsBaselineIsMissing_AndExitsOne`: the other scenario of
+  the suite has an entry under the same machine, so a lookup that read the machine alone would find it.
+- `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_FailsItOnMedian_AndTheOtherOnePasses`: exit 1, the
+  failure sentence naming `median`, `ok testmod:other`, and `2 scenarios: 1 passed, 1 failed.`
+
+The existing tests that hold the mod's references passed unchanged: `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly`,
+`TestMod_DeclaresAReferenceToEconomiconCoreAlone` and `EconomiconCore_ShowsTestModNoInternals`. Nothing was
+removed, renamed, skipped or loosened; the only existing file touched is `BenchJsonReportTests`, whose private
+`Bench` helper moved to `TestBench.Run` unchanged (the review's nit 1), with no test name, argument or
+assertion altered.
+
+**Mutation check** (`tmp/t18/mutate.py`, not committed — A3): 14 mutants of `WorkshopBenchmark.cs`, **13
+caught**. The scenario's name, and a name in another pack; a median, a 99th percentile and a maximum budget
+nothing meets; no warm-up, a longer warm-up and one measured tick; a tick that does nothing; the ticks run
+not counted, and counted from a profiler that is not the pass's; the scenario reading a clock of its own
+instead of the one handed in; and the log writing to a buffer nothing drains (which allocates, so the pass
+is no longer zero-byte). The survivor is `Dispose` turned into a no-op: an undisposed `MetricSampler`'s
+meters are not observable from outside the process, and `EngineSuite.Dispose` is equally unpinned — a
+follow-up below, not a test worth writing here.
+
+The script's first run reported two survivors; one was its own bug (it replaced the first occurrence of
+`Stream.Null`, which is in a comment, not the code). It now refuses a target that does not occur exactly
+once.
+
+### Evidence
+`check.ps1` fast before the task: `GREEN in 4.9s`. After: `GREEN in 5.7s`.
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.3s`, `tests (all) 27.9s`, `guard scan 1.4s`,
+`GREEN in 30.7s`.
+`dotnet test tests/Economicon.Cli.Tests`: `Passed: 138`. The five new tests run in 130 ms, inside the fast
+tier's 1 s a test. All five were red before the code: `WorkshopBenchmark` did not exist, so the project did
+not compile.
+
+### Looked at, not only the tests
+A mod's scenario can only reach the verb in-process until the mod loader exists (M6), so the real `econ`
+cannot run it. Looked at through a throwaway host outside the repo
+(`%TEMP%/econ-t18-look`, not committed — A3) that hands the scenario to `Program.Run` with
+`TimeProvider.System` and `BenchmarkHost.OfThisProcess`, Release, on the owner's PC (AMD Ryzen 9 9950X3D,
+x64, windows, 32 logical processors), with a baseline file under git-ignored `tmp/t18/`:
+
+```
+# no baseline yet
+FAILED  testmod:workshop: median 500 ns, 99th percentile 600 ns, maximum 23900 ns, hitches 0, bytes 0
+        testmod:workshop: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+exit code: 1; ticks run: 1100
+
+# --record five times, then the baseline it wrote
+{"scenario":"testmod:workshop","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":500,"percentile99Nanoseconds":600,"maximumNanoseconds":28600}
+
+# a plain run against it
+ok      testmod:workshop: median 500 ns, 99th percentile 600 ns, maximum 24800 ns, hitches 0, bytes 0
+1 scenario: 1 passed, 0 failed.                              exit code: 0; ticks run: 1100
+
+# the stored median halved to 250, the owner's check step 4 for this scenario
+FAILED  testmod:workshop: median 500 ns, 99th percentile 600 ns, maximum 25000 ns, hitches 0, bytes 0
+        testmod:workshop: the median of 500 ns is more than 10 % over its baseline of 250 ns.
+exit code: 1
+
+# the real econ, which does not reference the mod
+dotnet run -c Release --project src/Economicon.Cli -- bench testmod
+Unknown suite 'testmod'. Suites: engine                                      exit code: 2
+```
+
+`--json` on the same run held one object with `"suite": "testmod"`, the machine, the full path of the
+baseline file, and the scenario with `medianNanoseconds` 500, `percentile99Nanoseconds` 600,
+`maximumNanoseconds` 26300, `hitches` 0, `allocatedBytes` 0 and its `baseline`. So a mod's scenario is
+recorded, reported and judged exactly as the engine's is, on the real clock and the real machine identity,
+with zero bytes on the tick's thread in every pass. The baseline above is thrown away with `tmp/t18/`: it
+belongs to a stand-in mod, and the committed baseline of this goal is `diag-load`'s (T19).
+
+### Follow-ups noticed (none is a task)
+- **A mod's own assembly is not read for the optimizer mark.** `BenchmarkHost.OfThisProcess` reads `econ`
+  and `Economicon.Core` (A11). A host that hands a mod's scenario in should add the mod's own anchor —
+  `BenchmarkHost.UnoptimisedAmong(typeof(Program), typeof(EngineInfo), typeof(Workshop))` — or a Debug mod
+  measured beside a Release engine is reported as a real number. T15's record pointed this at T18; no
+  acceptance criterion or *Done when* item asks for it, and nothing in the repo runs a mod's scenario
+  through `OfThisProcess`, so it stays a follow-up for whoever writes the real mod host (M6).
+- **`WorkshopBenchmark.Dispose` is pinned by no test**, as `EngineSuite.Dispose` is not: an undisposed
+  `MetricSampler` keeps its meters in the runtime, which nothing outside the process can see.
+- The mod's scenario is handed in as one scenario, not as a suite object; a mod with several would hand in
+  an array, which `Program.Run` already takes. Nothing needed here until a mod has two.
+
+### Review (T18)
+Range `e86a7d4..HEAD`: **PASS** on the first pass, with no required findings and five optional ones. The
+reviewer ran the full gate itself (`GREEN in 31.1s`), built its own mutants (an empty tick fails 4 of the 5
+tests; `MeasuredTicks` 1,000 → 999 fails 2), and checked that `src/` names the mod nowhere and that the
+3,000 ns per tick the tests assert follows from the three clock reads.
+
+Taken: nit 1, the fixture's private `Bench` helper, a near-duplicate of `BenchJsonReportTests`' — the one
+helper now lives in `TestBench.Run` and both fixtures use it; and nit 5, a comment two lines from the call it
+explained. Its other three findings are the follow-ups and the tier-L `double` note above: the optimizer-mark
+anchor (no *Done when* item asks for it), the unpinned `Dispose`, and `TimeSpan.From*` taking a `double` in a
+tier-L assembly.
