@@ -109,34 +109,46 @@ public static class Program
         }
 
         // The host and the baselines are read only once the command line and the suite hold up, so a usage
-        // error is reported as one even on a machine the verb could not have measured on. Each read names what
-        // it could not read and where (Machine.Of, BaselineFile.ReadFrom), so its own message is the whole of
-        // what an engine error has to say.
+        // error is reported as one even on a machine the verb could not have measured on.
         BenchmarkHost host;
-        BaselineFile baselines;
         try
         {
             host = readHost();
+        }
+        catch (InvalidOperationException cannotRead)
+        {
+            return CannotRead(error, cannotRead);
+        }
 
-            // A tick of code the JIT did not optimise is not the tick a game runs, so nothing is measured on
-            // such a build (work/m1-measurement/progress.md, T7).
-            if (host.UnoptimisedAssembly is { } unoptimised)
-            {
-                error.WriteLine(
-                    $"{unoptimised} was built without optimization, so a measured tick would not be the tick a "
-                    + "game runs. Build with -c Release. Nothing was measured.");
-                return UsageError;
-            }
+        // A tick of code the JIT did not optimise is not the tick a game runs, so nothing is measured on such
+        // a build (work/m1-measurement/progress.md, T7).
+        if (host.UnoptimisedAssembly is { } unoptimised)
+        {
+            error.WriteLine(
+                $"{unoptimised} was built without optimization, so a measured tick would not be the tick a "
+                + "game runs. Build with -c Release. Nothing was measured.");
+            return UsageError;
+        }
 
+        BaselineFile baselines;
+        try
+        {
             baselines = BaselineFile.ReadFrom(baselineFile);
         }
         catch (InvalidOperationException cannotRead)
         {
-            error.WriteLine(cannotRead.Message);
-            return EngineError;
+            return CannotRead(error, cannotRead);
         }
 
         return MeasureSuite(suite, baselineFile, baselines, host.Machine, ofTheSuite, output, time);
+    }
+
+    // Both reads name what they could not read and where (Machine.Of, BaselineFile.ReadFrom), so the message
+    // they raise is the whole of what an engine error has to say.
+    private static int CannotRead(TextWriter error, InvalidOperationException cannotRead)
+    {
+        error.WriteLine(cannotRead.Message);
+        return EngineError;
     }
 
     // One econ bench is one new process and one pass over the suite, its scenarios in the order they were

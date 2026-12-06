@@ -325,7 +325,8 @@ public class BenchCommandTests
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
-        File.WriteAllText(path, "{\"scenario\":\"test:one\"}\n");
+        const string NotABaseline = "{\"scenario\":\"test:one\"}\n";
+        File.WriteAllText(path, NotABaseline);
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -341,6 +342,9 @@ public class BenchCommandTests
         Assert.That(exitCode, Is.EqualTo(EngineError));
         Assert.That(error.ToString(), Does.StartWith($"Cannot read '{path}' as baselines: line 1 is not a baseline"));
         Assert.That(output.ToString(), Is.Empty);
+
+        // A file the verb could not read is a file it leaves alone.
+        Assert.That(File.ReadAllText(path), Is.EqualTo(NotABaseline));
     }
 
     [Test]

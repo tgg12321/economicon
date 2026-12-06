@@ -2678,13 +2678,15 @@ the not-optimised case `Expected: 2, But was: 1`. `BenchmarkHostTests` was first
 names the first anchor's assembly without reading any mark: `Failed: 2` of 3.
 
 **Mutation check** (`tmp/t15/mutate.py`, `tmp/t15/mutate2.py`, not committed — A3): eight mutants, none
-survived. Exit code 3 changed to 2 (2 failures); the not-optimised check never taken (1); the host read
-before the suite is checked (2 — the ordering case and the exit-3 case); `bench` with no suite running the
-engine's suite (1); an argument after the baseline file ignored (1); every assembly counted as optimised (3);
-the mark read but every assembly named anyway (1); `OfThisProcess` reading the engine's mark and not `econ`'s
-(1). Two of the eight do not build as `mutate.py` writes them (they leave a `using` unused, an error here),
-so `mutate2.py` writes those two with every `using` still read. The scripts restore the file they mutate and
-`git status src/` was clean after them.
+survived. Exit code 3 changed to 2 (2 failures); the not-optimised check deleted (1); the host read before
+the suite is checked (2 — the ordering case and the exit-3 case); `bench` with no suite running the engine's
+suite (1); an argument after the baseline file ignored (1); every assembly counted as optimised (3); the mark
+read but every assembly named anyway (1); `OfThisProcess` reading the engine's mark and not `econ`'s (1).
+Three of the eight have to be written as something other than the obvious break, because the analyzers reject
+the obvious one as a build error: two leave a `using` unused (IDE0005) and the not-optimised check guarded by
+an always-false condition leaves `unoptimised` unread (IDE0059), so that one is written as deleting the whole
+block. The scripts restore the file they mutate and `git status src/` held nothing but this task's own
+uncommitted work after them. All eight were run again after the review's restructure, with the same result.
 
 **Not pinned by a test:** the order between the not-optimised check and the baseline read (a Debug build with
 an unreadable baseline file exits 2, not 3; no mutant of that order fails a test). A baseline file the OS
@@ -2694,7 +2696,7 @@ a test could lock is not refused on Linux, so there is nothing deterministic to 
 ### Evidence
 `check.ps1` before the task: `GREEN in 4.5s`. After: `GREEN in 4.9s`.
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.6s`, `tests (all) 26.4s`, `guard scan 1.2s`,
-`GREEN in 29.2s`.
+`GREEN in 29.2s`; after the review's two nits were taken, `GREEN in 27.7s`.
 
 ### Looked at, not only the tests
 The real `econ`, both configurations, this PC:
@@ -2748,3 +2750,23 @@ so moving the host read into `bench` left the other commands alone.
   `IOException` beside `InvalidOperationException` is two lines, but there is no test for it that is
   deterministic on every runner (see *Not pinned by a test*).
 - A NativeAOT publish made with `-c Debug` carries no mark and so counts as optimised (A11, already logged).
+
+### Review (T15)
+Range `0e1e449..fe401be`: **PASS** on the first pass, no required finding. The reviewer ran the full gate
+itself (`GREEN in 28.4s`), ran the whole bench test set in both configurations (`Passed: 19` in Debug and in
+Release, which is the half of criterion 3 about the two gates' builds), wrote six mutants of its own (two of
+which the analyzers reject, as above) and saw none survive, reproduced all five real `econ` runs quoted above
+byte for byte, and checked that the two messages the tests assert are the production ones by reading
+`Machine.Of` and `BaselineFile.Read` rather than trusting the record. It confirmed that the only edits to
+existing tests are the nine host arguments and the extracted `UsageLine` constant (same text, same matcher),
+that the guard scan is green and no owner-controlled path was touched, and that `new EngineSuite()` being
+built before the options are parsed on the real path writes nothing (its constructor does no work).
+
+Both nits were taken:
+- *tests:* `Bench_ABaselineFileThatCannotBeRead_...` proved the exit code and the message but not the
+  criterion's "writes nothing". It now keeps the line it wrote as a constant and asserts the file still holds
+  exactly that after the run.
+- *readability:* the not-optimised check sat inside the `try` whose only job is to turn an unreadable fact
+  into exit 3 — two ideas in one block, and an `InvalidOperationException` out of its `WriteLine` would have
+  been reported as an engine error. The host is now read in a `try` of its own, the mark checked after it, and
+  the baseline file read in a second one; both catches are one line through the new `CannotRead`.

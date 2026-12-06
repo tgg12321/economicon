@@ -228,7 +228,7 @@
       "depends": [
         "T13"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3 (exit codes 2 and 3, design §9). `econ diag`'s own missing error path is out of scope (goal.md *Out*). If T8's record chose exit code 3 for a machine fact that cannot be read, that case is tested here too, through the machine the test hands in. No owner file is expected to change."
     },
