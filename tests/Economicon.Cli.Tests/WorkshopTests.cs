@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Economicon.Core;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
@@ -16,15 +18,17 @@ namespace Economicon.Cli.Tests;
 [NonParallelizable]
 public class WorkshopTests
 {
+    // The workshop's tick is one zone, one counter and one log line, so a thousand of them cost a Debug build
+    // well under a millisecond each, and one small object a tick would read as 32,000 bytes.
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 1_000;
 
     [Test]
     public void RunTick_AfterWarmUp_AllocatesNothing()
     {
-        // Small rings, wrapped many times over, and a stream that keeps nothing.
+        // A small profiler ring, wrapped many times over, and a stream that keeps nothing.
         var profiler = new Profiler(TimeProvider.System, capacity: 64);
-        using var metrics = new MetricSampler(capacity: 64);
+        using var metrics = new MetricSampler(capacity: 1);
         using var output = new LineCountingStream();
         var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var workshop = new Workshop(profiler, metrics, log);
@@ -40,5 +44,14 @@ public class WorkshopTests
 
         // Tick n builds n + 1 widgets, and nothing sampled them on the way.
         Assert.That(metrics.GetValue(series: 0, sample: 0), Is.EqualTo(Ticks * (Ticks + 1) / 2));
+    }
+
+    [Test]
+    public void EconomiconTesting_ShowsNoAssemblyItsInternals()
+    {
+        // With no friend at all, a mod's tests and the engine's own reach the helper through the same public API.
+        var friends = typeof(Allocation).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>();
+
+        Assert.That(friends, Is.Empty);
     }
 }
