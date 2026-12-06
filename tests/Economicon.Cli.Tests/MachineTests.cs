@@ -107,6 +107,40 @@ public class MachineTests
                 + "macos, and the runtime reports none of them."));
     }
 
+    // The real read, the only test that touches this machine's own hardware: the Windows and Linux jobs run
+    // the CPUID path and the macOS job the sysctl one, so every path is read for real somewhere. The
+    // identity read goes in each assertion's message, so a red job shows what came back (T8).
+    [Test]
+    public void OfThisProcess_OnThisMachine_HoldsTheFourFactsABaselineIsKeptUnder()
+    {
+        var machine = Machine.OfThisProcess();
+
+        Assert.That(machine.Cpu, Is.Not.Empty, machine.ToString());
+        Assert.That(machine.Architecture, Is.AnyOf("x64", "arm64"), machine.ToString());
+        Assert.That(machine.Os, Is.AnyOf("windows", "linux", "macos"), machine.ToString());
+        Assert.That(machine.LogicalProcessors, Is.GreaterThan(0), machine.ToString());
+    }
+
+    // A baseline is compared by the four facts, so a fact that reads differently in one process than in the
+    // next would orphan every entry it wrote.
+    [Test]
+    public void OfThisProcess_TwoReadsInOneProcess_AreEqual()
+    {
+        var read = Machine.OfThisProcess();
+
+        Assert.That(Machine.OfThisProcess(), Is.EqualTo(read), read.ToString());
+    }
+
+    // The baselines are committed to a public repository: whoever runs the benchmark must not be in them.
+    [Test]
+    public void OfThisProcess_OnThisMachine_HoldsNeitherTheMachineNorTheUserName()
+    {
+        var identity = Machine.OfThisProcess().ToString();
+
+        Assert.That(identity, Does.Not.Contain(Environment.MachineName).IgnoreCase);
+        Assert.That(identity, Does.Not.Contain(Environment.UserName).IgnoreCase);
+    }
+
     [Test]
     public void ToString_AMachine_ReadsAsTheOneLineAReportShows()
     {
