@@ -35,8 +35,8 @@ public class BenchJsonReportTests
         baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
         baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
 
-        var asJson = Bench(["bench", "test", "--json", "--baselines", path], TwoScenarios);
-        var asText = Bench(["bench", "test", "--baselines", path], TwoScenarios);
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], TwoScenarios);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], TwoScenarios);
 
         Assert.That(asJson.ExitCode, Is.Zero);
         Assert.That(asJson.Error, Is.Empty);
@@ -76,7 +76,7 @@ public class BenchJsonReportTests
         // reads or writes it, and the report says which file that was, as a full path, as the text report does.
         const string NoSuchFile = "baselines-of-no-folder/baselines.jsonl";
 
-        var run = Bench(["bench", "test", "--json", "--baselines", NoSuchFile], OneFiftyMicrosecondScenario);
+        var run = TestBench.Run(["bench", "test", "--json", "--baselines", NoSuchFile], OneFiftyMicrosecondScenario);
 
         Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
         using var report = JsonDocument.Parse(run.Output);
@@ -104,7 +104,7 @@ public class BenchJsonReportTests
         BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
 
         // --json after the baseline file: the options are read in either order after the suite.
-        var run = Bench(["bench", "test", "--baselines", path, "--json"], OneFiftyMicrosecondScenario);
+        var run = TestBench.Run(["bench", "test", "--baselines", path, "--json"], OneFiftyMicrosecondScenario);
 
         Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
         using var report = JsonDocument.Parse(run.Output);
@@ -147,8 +147,8 @@ public class BenchJsonReportTests
                 }),
         ];
 
-        var asJson = Bench(["bench", "test", "--json", "--baselines", path], EveryNumberDifferent);
-        var asText = Bench(["bench", "test", "--baselines", path], EveryNumberDifferent);
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], EveryNumberDifferent);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], EveryNumberDifferent);
 
         Assert.That(kept, Is.Not.Null);
         Assert.That(asJson.ExitCode, Is.EqualTo(ScenarioFailed));
@@ -171,7 +171,7 @@ public class BenchJsonReportTests
     [TestCase(UsageLine, "--json")]
     public void BenchJson_AUsageError_PrintsNoObject_AndExitsTwo(string message, params string[] options)
     {
-        var run = Bench(["bench", .. options], OneFiftyMicrosecondScenario);
+        var run = TestBench.Run(["bench", .. options], OneFiftyMicrosecondScenario);
 
         Assert.That(run.ExitCode, Is.EqualTo(UsageError));
         Assert.That(run.Output, Is.Empty);
@@ -185,7 +185,7 @@ public class BenchJsonReportTests
         var path = folder.FilePath(FileName);
         File.WriteAllText(path, "{\"scenario\":\"test:one\"}\n");
 
-        var run = Bench(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+        var run = TestBench.Run(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
 
         Assert.That(run.ExitCode, Is.EqualTo(EngineError));
         Assert.That(run.Output, Is.Empty);
@@ -205,18 +205,6 @@ public class BenchJsonReportTests
     // Handed in the other way round, so the report's order is the pass's and not the name's.
     private static BenchmarkScenario[] TwoScenarios(FakeClock clock) =>
         [TestBench.TenMicrosecondTicksAndOneLongOne(clock, "test:two"), TestBench.FiftyMicrosecondTicks(clock, "test:one")];
-
-    private static (int ExitCode, string Output, string Error) Bench(
-        string[] arguments, Func<FakeClock, BenchmarkScenario[]> scenarios)
-    {
-        var clock = new FakeClock(default);
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-
-        var exitCode = Program.Run(arguments, output, error, clock, TestBench.Host, scenarios(clock));
-
-        return (exitCode, output.ToString(), error.ToString());
-    }
 
     private static Machine Machine(JsonElement report)
     {

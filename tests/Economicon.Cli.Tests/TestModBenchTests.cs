@@ -70,7 +70,7 @@ public class TestModBenchTests
             TestBench.Machine, Workshop, new ScenarioBaseline(TickNanoseconds, TickNanoseconds, TickNanoseconds));
         using var mod = new WorkshopBenchmark();
 
-        var run = Bench(["bench", "testmod", "--baselines", path], mod, static (_, scenario) => [scenario]);
+        var run = TestBench.Run(["bench", "testmod", "--baselines", path], _ => [mod.Scenario()]);
 
         string[] report =
         [
@@ -101,8 +101,7 @@ public class TestModBenchTests
 
         using var mod = new WorkshopBenchmark();
 
-        var run = Bench(
-            ["bench", "testmod", "--json", "--baselines", path], mod, static (_, scenario) => [scenario]);
+        var run = TestBench.Run(["bench", "testmod", "--json", "--baselines", path], _ => [mod.Scenario()]);
 
         using var report = JsonDocument.Parse(run.Output);
         var scenario = report.RootElement.GetProperty("scenarios").EnumerateArray().Single();
@@ -135,10 +134,9 @@ public class TestModBenchTests
 
         using var mod = new WorkshopBenchmark();
 
-        var run = Bench(
+        var run = TestBench.Run(
             ["bench", "testmod", "--baselines", path],
-            mod,
-            static (clock, scenario) => [scenario, TestBench.FiftyMicrosecondTicks(clock, Other)]);
+            clock => [mod.Scenario(), TestBench.FiftyMicrosecondTicks(clock, Other)]);
 
         Assert.That(run.Error, Is.Empty);
         Assert.That(
@@ -160,14 +158,13 @@ public class TestModBenchTests
             TestBench.Machine, Workshop, new ScenarioBaseline(halfTheMedian, TickNanoseconds, TickNanoseconds));
         baselines.Record(TestBench.Machine, Other, OthersBaseline);
 
-        // The other scenario first, so the workshop's is judged against the entry of its own name and not
-        // against the one before it.
         using var mod = new WorkshopBenchmark();
 
-        var run = Bench(
+        // The other scenario first, so the workshop's is judged against the entry of its own name and not
+        // against the one before it.
+        var run = TestBench.Run(
             ["bench", "testmod", "--baselines", path],
-            mod,
-            static (clock, scenario) => [TestBench.FiftyMicrosecondTicks(clock, Other), scenario]);
+            clock => [TestBench.FiftyMicrosecondTicks(clock, Other), mod.Scenario()]);
 
         Assert.That(run.Error, Is.Empty);
         Assert.That(
@@ -179,20 +176,5 @@ public class TestModBenchTests
                     + $"{halfTheMedian} ns.")
                 .And.Contain("2 scenarios: 1 passed, 1 failed."));
         Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
-    }
-
-    // Until the mod loader exists (M6), the code that runs econ in-process is what hands a mod's scenario in,
-    // as TestModTests hands the workshop's tick to econ diag.
-    private static (int ExitCode, string Output, string Error) Bench(
-        string[] arguments, WorkshopBenchmark mod, Func<FakeClock, BenchmarkScenario, BenchmarkScenario[]> scenarios)
-    {
-        var clock = new FakeClock(default);
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-
-        var exitCode = Program.Run(
-            arguments, output, error, clock, TestBench.Host, scenarios(clock, mod.Scenario()));
-
-        return (exitCode, output.ToString(), error.ToString());
     }
 }

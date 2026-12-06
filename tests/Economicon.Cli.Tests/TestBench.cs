@@ -34,6 +34,22 @@ internal static class TestBench
     public static readonly Func<BenchmarkHost> Host =
         static () => new BenchmarkHost(Machine, UnoptimisedAssembly: null);
 
+    /// <summary>
+    /// One <c>econ bench</c> on this rig: a fake clock the scenarios are built around, this machine's host,
+    /// and what the verb wrote to each stream.
+    /// </summary>
+    public static (int ExitCode, string Output, string Error) Run(
+        string[] arguments, Func<FakeClock, BenchmarkScenario[]> scenarios)
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(arguments, output, error, clock, Host, scenarios(clock));
+
+        return (exitCode, output.ToString(), error.ToString());
+    }
+
     /// <summary>100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns.</summary>
     public static BenchmarkScenario FiftyMicrosecondTicks(FakeClock clock, string name) =>
         ScenarioOf(clock, name, static _ => 50);
