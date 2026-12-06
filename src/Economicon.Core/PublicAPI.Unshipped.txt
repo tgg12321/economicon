@@ -8,3 +8,28 @@ Economicon.Core.SimAssemblyAttribute.Tier.get -> Economicon.Core.SimTier
 Economicon.Core.SimTier
 Economicon.Core.SimTier.A = 1 -> Economicon.Core.SimTier
 Economicon.Core.SimTier.L = 0 -> Economicon.Core.SimTier
+Economicon.Core.Profiler
+Economicon.Core.Profiler.GetRecord(int index) -> Economicon.Core.ZoneRecord
+Economicon.Core.Profiler.OpenZone(string! name) -> Economicon.Core.Zone
+Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity) -> void
+Economicon.Core.Profiler.RecordCount.get -> int
+Economicon.Core.Profiler.ZonesClosed.get -> long
+Economicon.Core.Zone
+Economicon.Core.Zone.Dispose() -> void
+Economicon.Core.Zone.Zone() -> void
+Economicon.Core.ZoneRecord
+Economicon.Core.ZoneRecord.Deconstruct(out string! Name, out long Start, out long Duration) -> void
+Economicon.Core.ZoneRecord.Duration.get -> long
+Economicon.Core.ZoneRecord.Duration.init -> void
+Economicon.Core.ZoneRecord.Equals(Economicon.Core.ZoneRecord other) -> bool
+Economicon.Core.ZoneRecord.Name.get -> string!
+Economicon.Core.ZoneRecord.Name.init -> void
+Economicon.Core.ZoneRecord.Start.get -> long
+Economicon.Core.ZoneRecord.Start.init -> void
+Economicon.Core.ZoneRecord.ZoneRecord() -> void
+Economicon.Core.ZoneRecord.ZoneRecord(string! Name, long Start, long Duration) -> void
+override Economicon.Core.ZoneRecord.GetHashCode() -> int
+static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
+static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
+~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
+~override Economicon.Core.ZoneRecord.ToString() -> string
