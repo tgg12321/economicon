@@ -292,7 +292,7 @@
         "T16",
         "T17"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6; A2 (questions.md): the proof is the recorded commands and their output, since no test may judge a time on a shared runner. Record the baseline on a quiet PC, by T1's procedure, and say what else was running. The three tolerances are provisional and the agents' to settle from the measured spread; the `diag-load` budget and the zero-byte rule are the owner's. This is the first time the real clock, the real machine identity and the committed baseline file meet: look at the report and the file, not only at the exit code. M0's numbers for the old program on this PC: median 54.7 to 57.6 µs, 99th percentile 139 to 212 µs, maximum 480 to 992 µs (`work/m0-diagnostics/summary.md`). No owner file is expected to change."
     },

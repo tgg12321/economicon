@@ -3403,3 +3403,233 @@ and `Assert.That` line of `BenchJsonReportTests` is unchanged (47 assertions, sa
 mod's tests still fail 4 of 5 with the mod's tick emptied out. Its other three findings are the follow-ups and the tier-L `double` note above: the optimizer-mark
 anchor (no *Done when* item asks for it), the unpinned `Dispose`, and `TimeSpan.From*` taking a `double` in a
 tier-L assembly.
+
+## 2026-12-06 — T19: `diag-load` through the verb on the owner's PC, its first baseline committed
+
+No engine or test code changed: T19's proof is the recorded commands and their output (A2), plus the one
+committed baseline entry. Start commit `d93ccb1`.
+
+**The machine and the build.** Owner's PC: AMD Ryzen 9 9950X3D (16 cores, 32 logical), Windows 11 Pro
+10.0.26200, .NET SDK 10.0.404. Release, code at `d93ccb1`
+(`dotnet build -c Release Economicon.slnx` and `dotnet build -c Release benchmarks/Economicon.Benchmarks`,
+both `Build succeeded, 0 Warning(s), 0 Error(s)`). Every run below is one new process of
+`src/Economicon.Cli/bin/Release/net10.0/econ.exe` or of
+`benchmarks/Economicon.Benchmarks/bin/Release/net10.0/Economicon.Benchmarks.exe` — the marked executable A10
+chose, the same one `dotnet run` starts. Working directory the repo root, so the verb's default baseline
+path (`benchmarks/baselines.jsonl`) is this worktree's.
+
+**How quiet the PC was.** T1's sense of quiet (nothing started by me, the usual desktop running): the
+machine as a whole read 13.1, 4.9 and 6.6 % busy over three one-second samples before the first run, around
+T1's quiet range of 5.0 to 12.5 % with the first sample a little above it. Open and idling throughout: two `steamwebhelper`, two `Scapewatch`,
+`dllhost`, Docker Desktop, Chrome, and this Claude session. Nothing was built, tested or started beside the
+runs; the full gate was run only after all of them.
+
+### 1. The baseline, recorded through the verb and committed
+
+`src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine` before recording, exit 1:
+
+```
+FAILED  engine:diag-load: median 57100 ns, 99th percentile 116000 ns, maximum 529200 ns, hitches 0, bytes 0
+        engine:diag-load: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+```
+
+Then five `econ bench engine --record` runs (T17's one pass per invocation; each run of a baseline is its own
+process, A8). Each exits 1 while the baseline is being recorded, as T17 decided (a run is never judged
+against the baseline it is part of):
+
+| recording run | median | 99th percentile | maximum | hitches | bytes | exit |
+|---|---|---|---|---|---|---|
+| 1 | 56,600 ns | 127,700 ns | 547,200 ns | 0 | 0 | 1 |
+| 2 | 56,400 ns | 109,800 ns | 600,300 ns | 0 | 0 | 1 |
+| 3 | 56,400 ns | 119,500 ns | 570,700 ns | 0 | 0 | 1 |
+| 4 | 56,400 ns | 144,500 ns | 975,200 ns | 0 | 0 | 1 |
+| 5 | 56,800 ns | 109,900 ns | 732,000 ns | 0 | 0 | 1 |
+
+The fifth run's line: `recorded the baseline of engine:diag-load from 5 runs: median 56400 ns, 99th
+percentile 119500 ns, maximum 600300 ns. This run was not judged against it.` Each number is the median of
+the five taken on its own (T1): medians sorted 56,400 / 56,400 / **56,400** / 56,600 / 56,800; 99th
+percentiles 109,800 / 109,900 / **119,500** / 127,700 / 144,500; maxima 547,200 / 570,700 / **600,300** /
+732,000 / 975,200. The transient `benchmarks/baselines.recording.jsonl` was gone afterwards, as T17 built it.
+
+The committed entry (`benchmarks/baselines.jsonl`, the whole file, commit `eba39b2`):
+
+```
+{"scenario":"engine:diag-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300}
+```
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` — goal.md's own command, exit 0:
+
+```
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32},"baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-measurement\\benchmarks\\baselines.jsonl","passed":1,"failed":0,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":56500,"percentile99Nanoseconds":111500,"maximumNanoseconds":682200,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300},"failures":[],"recorded":null}]}
+```
+
+Every number is inside the budget goal.md states (median 200 µs, 99th percentile 400 µs, maximum 2 ms, 0
+bytes): median 56.5 µs is 28 % of its budget, the 99th percentile 111.5 µs is 28 %, the maximum 682.2 µs is
+34 %, and the tick's thread allocated nothing. The text form of the same command prints
+`ok      engine:diag-load: median 57000 ns, 99th percentile 110100 ns, maximum 805000 ns, hitches 0, bytes 0`
+and exits 0.
+
+### 2. Twenty runs in a row on unchanged code
+
+`econ.exe bench engine --json`, twenty new processes back to back, nothing else started
+(`tmp/t19/twenty-*.json`, `tmp/t19/twenty.csv`). **All twenty exited 0.**
+
+| run | median (ns) | 99th (ns) | maximum (ns) | hitches | bytes |
+|---|---|---|---|---|---|
+| 1 | 56,400 | 112,300 | 559,400 | 0 | 0 |
+| 2 | 56,600 | 108,900 | 604,400 | 0 | 0 |
+| 3 | 56,400 | 109,600 | 662,600 | 0 | 0 |
+| 4 | 56,400 | 110,900 | 556,700 | 0 | 0 |
+| 5 | 56,500 | 112,400 | 592,600 | 0 | 0 |
+| 6 | 56,900 | 111,000 | 753,000 | 0 | 0 |
+| 7 | 56,300 | 108,800 | 595,400 | 0 | 0 |
+| 8 | 56,400 | 114,500 | 901,000 | 0 | 0 |
+| 9 | 56,500 | 108,200 | 772,700 | 0 | 0 |
+| 10 | 56,500 | 110,000 | 768,400 | 0 | 0 |
+| 11 | 56,400 | 108,200 | 845,100 | 0 | 0 |
+| 12 | 56,500 | 121,300 | 603,400 | 0 | 0 |
+| 13 | 56,400 | 110,800 | 852,800 | 0 | 0 |
+| 14 | 56,700 | 110,400 | 685,500 | 0 | 0 |
+| 15 | 56,600 | 108,600 | 768,500 | 0 | 0 |
+| 16 | 56,600 | 114,000 | 655,900 | 0 | 0 |
+| 17 | 56,400 | 109,900 | 580,600 | 0 | 0 |
+| 18 | 56,400 | 108,200 | 572,100 | 0 | 0 |
+| 19 | 56,400 | 109,600 | 558,200 | 0 | 0 |
+| 20 | 56,700 | 123,800 | 767,700 | 0 | 0 |
+
+Lowest to highest: median 56,300 to 56,900 ns (1.1 % spread), 99th percentile 108,200 to 123,800 ns
+(14.4 %), maximum 556,700 to 901,000 ns (61.8 %). Hitches 0 and bytes 0 in all twenty.
+
+Against the committed baseline the margins are wide: the highest median is 0.9 % over the stored 56,400 ns
+where 10 % fails, and the highest 99th percentile 3.6 % over the stored 119,500 ns where 25 % fails. **No
+tolerance moved**, so no decision record and no assumption was needed for it; 10 % and 25 % stand as T1
+chose them. Beside T1's 150 quiet runs of the old program the new harness's median spread is tighter (1.1 %
+here against 6.2 %) and its 99th percentile's is the same or a shade wider (14.4 % against 14.0 %) — over 20
+runs against 150, and T1 found that range growing just by adding a third set, so the comparison says only
+that the new harness is not noisier, not that it is quieter. Ten further runs of the verb
+follow in section 3, also all exit 0: thirty clean runs in a row in all.
+
+The maximum is the number that swings (61.8 % here, 81.2 % in T1's quiet sets), which is why goal.md holds
+it to the scenario's own budget and never to the baseline. Its worst run, 901,000 ns, is 45 % of the 2 ms
+budget.
+
+### 3. The old benchmark program beside the verb, ten alternating pairs
+
+One run of `Economicon.Benchmarks.exe`, then one of `econ.exe bench engine --json`, ten times
+(`tmp/t19/pairs.csv`). All ten old runs exited 0 and all ten verb runs exited 0. Microseconds:
+
+| pair | old median | old 99th | old max | verb median | verb 99th | verb max |
+|---|---|---|---|---|---|---|
+| 1 | 56.4 | 144.5 | 577.9 | 56.5 | 128.4 | 619.5 |
+| 2 | 58.4 | 151.5 | 562.8 | 56.9 | 129.8 | 790.0 |
+| 3 | 56.9 | 144.1 | 541.1 | 56.6 | 125.3 | 746.1 |
+| 4 | 56.3 | 144.5 | 632.6 | 56.4 | 111.5 | 698.7 |
+| 5 | 56.6 | 142.9 | 479.6 | 56.5 | 109.8 | 853.9 |
+| 6 | 56.6 | 144.3 | 572.0 | 56.8 | 111.7 | 1,003.0 |
+| 7 | 56.6 | 143.9 | 508.2 | 56.6 | 113.1 | 593.7 |
+| 8 | 57.0 | 140.7 | 498.7 | 56.4 | 117.3 | 580.8 |
+| 9 | 56.7 | 142.6 | 560.6 | 56.4 | 127.9 | 936.6 |
+| 10 | 56.5 | 146.3 | 455.3 | 56.9 | 128.5 | 952.1 |
+
+**The medians agree.** Old 56.3 to 58.4 µs, median of the ten 56.6 µs; verb 56.4 to 56.9 µs, median of the
+ten 56.55 µs. The two differ by **0.09 %**, far inside the 10 % goal.md allows, so the provisional 10 %
+stands untouched and no tolerance was settled here either. Both also sit inside M0's recorded range for the
+old program on this PC (median 54.7 to 57.6 µs).
+
+**The 99th percentile does not agree, and the cause is the warm-up, not the tick.** The verb's 99th
+percentile is 15.9 % lower than the old program's (medians of the ten: 121.3 against 144.2 µs), and the two
+ranges do not overlap: 108.2 to 123.8 µs over the twenty runs above against 136.4 to 155.5 µs over T1's 150
+quiet runs. The two loops time the same thing — `ScenarioMeasurement.Of` and
+`DiagLoadBenchmark.Run` both take a timestamp, run one tick and take another, over 10,000 ticks after 100
+warm-up ticks, and both read the 99th percentile by the same nearest-rank rule
+(`ScenarioMeasurement.AtPercent`, `DiagLoadCost.AtPercent`) — so the difference is in what the process has
+already compiled when the measured ticks start. A9 measured that 2,550 to 2,770 of `diag-load`'s 10,000
+measured ticks run in code tiered compilation has not finished with, and that those ticks are most of the
+99th percentile and the maximum. The verb runs code before the scenario that the old program does not (the
+CPU model through CPUID, the baseline file, `JsonDocument`), so tiering is further along when tick 1 is
+timed. Measured, three pairs with `DOTNET_TieredCompilation=0` set for both:
+
+| run | old (median / 99th / max, µs) | verb (median / 99th / max, µs) |
+|---|---|---|
+| 1 | 60.2 / 67.9 / 155.5 | 59.8 / 65.1 / 88.4 |
+| 2 | 59.9 / 74.7 / 98.0 | 59.6 / 62.5 / 101.5 |
+| 3 | 59.6 / 71.9 / 197.4 | 59.5 / 62.4 / 142.4 |
+
+With tiering off the two agree on the median and the 99th percentile: the 99th percentile gap falls from
+22.9 µs to 2.8, 12.2 and 9.5 µs and both drop to about 62 to 75 µs, near the steady tick A9 measured at 57 to
+65 µs, and the median is the same in both harnesses, about 5 to 7 % slower than with tiering on (59.5 to
+60.2 µs against 56.3 to 56.9 µs) because tier-1 code never arrives.
+
+**No cause is claimed for the maximum.** It reads 39 % higher in the verb over these ten pairs (768.1 against
+550.9 µs), which is the opposite sign to what an earlier warm-up would do, and ten pairs cannot resolve a
+difference that size in a number whose own run-to-run spread is 61.8 % over the twenty runs above and 81.2 %
+over T1's 150 quiet runs: the two ranges all but overlap (old 449.7 to 815.0 µs in T1, verb 556.7 to
+901.0 µs here). With tiering off the three pairs' maxima are 155.5/88.4, 98.0/101.5 and 197.4/142.4 µs
+(old/verb) — no agreement either way. Both harnesses' maxima sit well inside the 2 ms budget, which is what
+the maximum is judged against and why goal.md never holds it to a baseline; whether the verb's maximum really
+differs from the old program's would take the tens of runs each that T1 needed for the spread. Nothing is changed by this: `DOTNET_TieredCompilation` was set for the experiment only, and the
+baseline and every judged run above are the default build A10 chose. What it means for the owner is that the
+verb's 99th percentile for `diag-load` (about 110 to 130 µs) is **not comparable with M0's number for the
+same scenario** (139 to 141 µs): the scenario and the budget are the same, the tick is the same, and the 99th
+percentile is read earlier in the process's warm-up. The budget (400 µs) is met with three times the room
+either way.
+
+### 4. Recording over the committed baseline (looked at on the real file, not only in a test)
+
+`econ.exe bench engine --record` with the entry in place, exit 2 and nothing touched:
+
+```
+Every scenario of 'engine' already has a baseline for AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors: engine:diag-load. A stored baseline is never written over: remove the entry from 'C:\Users\Trenton\source\repos\economicon--m1-measurement\benchmarks\baselines.jsonl' and record it again. Nothing was measured.
+```
+
+`Get-FileHash` of `benchmarks/baselines.jsonl` before and after is the same hash, `git status --porcelain`
+printed nothing, and no `benchmarks/baselines.recording.jsonl` was left behind. This is outcome 4's "asked
+to record over an existing one, it changes no file and exits 2 naming the entry", on the committed file.
+
+### Looked at, not only the tests
+- The committed baseline file itself, whole: one line, one machine, one scenario, the four machine facts
+  written out as A12 chose and the three numbers the fifth recording run printed.
+- Both report forms of the verb (text and `--json`) for the same suite, through `econ.exe` and through
+  `dotnet run`, before and after the baseline existed: the missing-baseline advice, the recording lines, and
+  the `ok` line with the baseline beside the measured numbers.
+- The two measurement loops side by side (`ScenarioMeasurement.Of`, `DiagLoadBenchmark.Run`) and both
+  percentile rules, to find where the tail difference comes from rather than only reporting it.
+
+### Evidence
+- `check.ps1` before the task: `build 1.3s`, `tests (fast) 2.3s`, `guard scan 1.4s`, `GREEN in 4.9s`.
+- `check.ps1 -Full` after it: `build 1.7s`, `tests (all) 28.3s`, `guard scan 1.4s`, `GREEN in 31.4s`.
+- 43 runs of the verb in all: 1 first plain run before any baseline (exit 1, the baseline missing), 5
+  recording runs (exit 1 each), 1 plain `--json` run straight after recording (exit 0; median 56,500 ns, 99th
+  percentile 111,600 ns, maximum 605,700 ns, `tmp/t19/json-first.txt`), 2 of goal.md's `dotnet run` form (exit
+  0), the 20 in a row (exit 0), the 10 paired (exit 0), 3 with `DOTNET_TieredCompilation=0` (exit 0), and 1
+  refused recording (exit 2, nothing measured). Every judged run exited 0 with every number inside the budget,
+  0 bytes and 0 hitches throughout.
+- Raw output kept under git-ignored `tmp/t19/` (A3): `record-1..5.txt`, `json-first.txt`, `owner-step2.json`,
+  `twenty-1..20.json`, `twenty.csv`, `pairs.csv`. The three `DOTNET_TieredCompilation=0` pairs were read from
+  the console and are written out in section 3 only.
+
+### Follow-ups noticed (none is a task)
+- The verb reads `diag-load`'s 99th percentile about 16 % lower than the old benchmark program because of
+  where the process's warm-up has got to, not because the tick differs (section 3). A warm-up long enough to
+  leave tiering behind would make the number the tick's and the two harnesses' 99th percentiles equal; that
+  changes `diag-load`'s definition, which is the owner's (A9). Whether the maximum also differs is not known
+  from ten pairs and would need tens of runs each.
+- `benchmarks/baselines.jsonl` is not in `quality/protected-paths.txt`, so nothing but this rule stops an
+  agent re-recording it after the owner removes an entry (goal.md, *Out*: adding that line is the owner's).
+
+### Review (T19)
+Range `d93ccb1..eba39b2` plus the working tree. First pass: CHANGES REQUIRED, four findings, all about the
+record rather than the measurements. The reviewer re-derived the committed entry from the five recording runs,
+every percentage in the entry, and every table against `tmp/t19/`, and reproduced exit 0 against the committed
+baseline and exit 2 on a refused re-recording. The findings and the fixes: (1) the tail explanation claimed the
+warm-up as the cause of the maximum's 39 % too, which is the opposite sign to what an earlier warm-up does and
+is unresolvable at ten pairs against the maximum's own 61.8 to 81.2 % spread — section 3 now claims the
+warm-up for the 99th percentile only and says plainly that no cause is claimed for the maximum; (2) "the new
+harness's own spread is narrower" contradicted the 14.4 % against 14.0 % it quoted — it now says the median
+spread is tighter, the 99th percentile's the same or a shade wider over a fifth of the runs, and concludes only
+that the new harness is not noisier; (3) the run count said 35 where its own breakdown summed to 39 and left
+out three runs — it is 43 with every run listed, including `tmp/t19/json-first.txt`'s numbers; (4) two of the
+three load samples sat outside the quiet range they were said to be inside. Second pass: **PASS**, with every
+changed number re-derived and the three acceptance criteria each tied to the raw output that proves it.
+`check.ps1 -Full` on the fixed tree: `build 1.1s`, `tests (all) 24.9s`, `guard scan 1.2s`, `GREEN in 27.2s`
+(the reviewer's own run; mine before the fixes: `GREEN in 31.4s`). T19 passes.
