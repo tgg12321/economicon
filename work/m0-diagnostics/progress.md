@@ -231,3 +231,194 @@ listed for the owner in the goal's summary, not parked.
 **Evidence.** `check.ps1 -Full`: `build 1.1s`, `tests (all) 16.9s`, `guard scan 0.2s`, `GREEN in 18.3s`. A
 spike adds no test; what was looked at is the prototype's output (`tmp/t1/run1.txt` to `run4.txt`,
 `run-chosen-alone.txt`, and the self-check above).
+
+## 2026-12-05: T2, spike: System.Diagnostics.Metrics from instrument to a per-tick sample, at 1,000 values a tick
+
+No source file changed. The prototype is throwaway code under git-ignored `tmp/t2/` (not committed):
+`MetricSpike.Sim` is a tier L library (references `Economicon.Core`) holding every option below;
+`MetricSpike.Bench` is the host that reads `Stopwatch` and times them. Both build under the repo's real
+settings (`dotnet build tmp/t2/MetricSpike.Bench -c Release`: 0 warnings, 0 errors, so `MeterListener` and the
+instruments raise no RS0030 in a tier L project). The runtime source read for this record is in
+`tmp/t2/sources/` (`release10/` is the branch this PC runs). Raw output: `tmp/t2/alone1.txt` to `alone4.txt`,
+`nopgo1.txt`, `nopgo2.txt`, `notiering-state.txt`, `selfcheck.txt`, `stray-experiment.txt`,
+`stray-default.txt`, `gc-ring65536.txt`, `first-attempt/run1.txt` to `run4.txt`.
+
+### Decision: how values recorded on System.Diagnostics.Metrics instruments become one sample per tick per series (T2, 2026-12-05)
+
+**Scenario and machine.** Each tick records 1,000 values across 100 series (10 rounds over 50 `Counter<long>`
+and 50 `Gauge<long>`) and samples every series once. 10,000 measured ticks after 100 warm-up ticks, per-tick
+time read with `Stopwatch` in the host, bytes from `GC.GetAllocatedBytesForCurrentThread` over the measured
+ticks. Release, .NET 10.0.15 (JIT), Windows 11 10.0.26200, AMD Ryzen 9 9950X3D (16 cores, 32 threads),
+`Stopwatch.Frequency` 10,000,000 (so times are in steps of 0.1 µs). **Each option runs alone in a fresh
+process**, six passes of the scenario in a row: pass 1 is the scenario as goal.md states it (a cold process,
+100 warm-up ticks); passes 5 and 6 are the same code once the JIT has settled ("steady"). Ranges are over four
+process runs. The options agree on what they sampled: the sum of the latest sample of all 100 series is
+521,625 for the floor and every push option.
+
+Why alone: the first attempt ran all options one after another in one process with three passes each
+(`first-attempt/`), as T1 did. A pass here lasts tens of milliseconds, less than the JIT takes to reach its
+final tier, and the options share the method that records the values, so the numbers followed the order the
+options ran in: the chosen option read 8.4 to 8.5 µs a tick when it ran third and 2.9 to 3.4 µs when it ran
+last. Those numbers are not used.
+
+**Options** (µs per tick of 1,000 values and one sampling; ring of 4,096 samples a series):
+
+| How a recorded value reaches its series | steady: median / p99 / max | pass 1: median / p99 / max | bytes per tick |
+|---|---|---|---|
+| Floor: the series written directly, no instrument and no listener (lower bound) | 0.5 to 0.6 / 0.6 to 4.5 / 3 to 95 | 4.2 to 4.4 / 4.9 / 12 to 31 | 0 |
+| Instruments with no listener (what a value costs when nothing samples it) | 0.4 / 0.5 / 0.5 to 22 | 14.7 to 14.9 / 15.2 to 15.6 / 32 to 65 | 0 |
+| **Push:** `MeterListener` callback; the state object given to `EnableMeasurementEvents` is the series | 3.0 to 3.1 / 3.2 to 3.4 / 13 to 22 | 23.0 to 23.7 / 25.8 to 26.5 / 373 to 642 | 0 |
+| Push, the same, state cast with `Unsafe.As` (no type check) | 2.5 to 2.7 / 2.6 to 5.5 / 6 to 128 | 21.9 to 22.1 / 24.4 to 24.8 / 374 to 536 | 0 |
+| Push, no state object: the callback finds the series in a `Dictionary<Instrument, Series>` | 6.5 to 6.7 / 6.8 to 7.6 / 23 to 59 | 33.4 to 34.1 / 36.5 to 37.1 / 385 to 573 | 0 |
+| Push, state object holds an index: pending values in one array, samples in one array with a row per tick | 2.0 / 2.2 to 4.2 / 6 to 50 | 23.4 to 23.8 / 26.0 to 26.4 / 367 to 543 | 0 |
+| **Pull:** the owner keeps the number; `ObservableCounter`/`ObservableGauge` with a `Func<long>`, read by `RecordObservableInstruments()` once per tick | 1.6 / 2.0 to 3.6 / 280 to 664 | 12.8 to 13.0 / 17.0 to 17.3 / 910 to 989 | 5,600 to 7,200 |
+| Pull, our own `ObservableInstrument<long>` subclass handing back one reused array | 1.3 to 1.4 / 1.8 to 2.0 / 277 to 3,266 | 11.9 to 12.0 / 16.6 to 17.0 / 37 to 61 | 3,200 |
+
+- *Pull allocates on .NET 10.* In the `release/10.0` source a built-in observable instrument answers each
+  reading with `new Measurement<T>[1]`, and the listener walks it as an `IEnumerable<Measurement<T>>`:
+  measured 72 bytes per instrument per tick (56 once the JIT has optimized it), up to 7,200 bytes a tick, and
+  the collections that follow show as maxima of 0.3 to 4.6 ms. Our own instrument class with a reused array
+  still costs the enumerator, 32 bytes each. The runtime's `main` branch has since added a path that calls a
+  `Func<T>` directly ("avoiding the per-observation Measurement<T>[1] allocation", its comment), which is not
+  in the runtime this PC runs. Pull is the cheapest to record (a field written by its owner) and the docs
+  recommend it for the hottest paths ("more than one million calls per second per thread"), but it cannot
+  meet zero bytes per tick today, and it would make every mod keep its own totals and hand the engine a
+  callback. Rejected for now; nothing in the chosen design stops observable instruments being taken later.
+- *Dictionary lookup*: twice the cost of the state object for nothing; the docs call it "much slower" too.
+  Rejected.
+- *`Unsafe.As`*: 0.5 ns a value saved by not checking a cast on a path mods reach. Rejected.
+- *Index and flat rows*: 1 ns a value faster than a series object (2.0 against 3.0 to 3.1 µs a tick, a
+  difference of 0.5% of the 200 µs budget), but the number of series must be fixed when the sampler is made,
+  or the rows re-laid when an instrument appears. Not worth it at this size; it is the layout to move to if a
+  benchmark ever shows sampling matters (the change is inside the sampler).
+- *State object is the series*: what the listener's state object is for (docs: "it is stored with that
+  instrument and returned to you as the `state` parameter in the callback"). Zero bytes, 3 ns a value, 2.5 ns
+  of it over the floor.
+
+**The slow first pass is the JIT's tiers, not the mechanism** (verified): with `DOTNET_TieredCompilation=0`
+the chosen option's pass 1 is 3.2 to 3.3 / 3.3 to 3.6 / 11 to 64 µs, the same as its later passes (three
+runs, `notiering-state.txt`). The floor and the listener-less instruments show the same pattern with no
+listener involved. With `DOTNET_TieredPGO=0` (the nearest this PC gets to NativeAOT, which has no run-time
+profile) the chosen option's steady passes are unchanged at 3.0 to 3.1 / 3.2 to 3.9 / 8 to 49 µs (two runs),
+so it does not depend on profile-guided inlining of the callback; the dictionary option does (10.6 µs).
+
+**How one sampler sees only its own instruments** (design principle 4; meters are process-wide: a started
+listener is told of every instrument of every meter):
+
+| Option | What the source and the check say |
+|---|---|
+| The sampler is the meters' **scope**: meters are made through the sampler (`new Meter(new MeterOptions(name) { Scope = sampler })`), and its `InstrumentPublished` takes an instrument only if `instrument.Meter.Scope` is the sampler itself | `Meter.Scope` exists for this ("You can use the scope object to link several Meters with a particular scope", its source), and it is what the runtime's own `IMeterFactory` contract does ("Attaching the factory instance as a scope"), which the docs give as the way tests running in parallel "only observe measurements produced from within the same test case". Checked: two samplers in one process, each with a meter `testmod` and a counter `testmod:widgets`, each sampled only its own values; a counter on a meter with no scope reached neither; each listener was also told of 21 or 22 foreign instruments (the runtime's own and the other sampler's) and left them alone. |
+| The mod registers each instrument with the sampler (by the source, `EnableMeasurementEvents` works on a listener that never called `Start`; not run) | A second step to forget: an instrument that is created but not registered is silently never sampled. |
+| Filter by meter or instrument name | Two worlds in one process load the same packs, so the names are the same. Fails principle 4. |
+| Implement `IMeterFactory` on the sampler | The interface is in the shared framework, but its contract adds caching meters by name, version and tags, and disposing them; the default implementation is in `Microsoft.Extensions.Diagnostics`, a package the goal does not grant. The scope option is the same mechanism without the extra duties, and can grow into the interface. |
+
+**Chosen:** push. One sampler object per host (later per world) owns a `MeterListener` and is the scope of the
+meters created through it. When an instrument of one of its meters is published it makes that instrument's
+series and passes it to `EnableMeasurementEvents` as the state object; the `long` measurement callback casts
+the state back and records into the series; once per tick the host calls the sampler with the tick, and it
+writes each series' value for that tick into the series' ring. Zero bytes per value and per sampling.
+
+What the slice takes, and what a tick's sample means:
+- **`Counter<long>`: the sum of the values added during the tick** (0 if none), then it starts again from 0.
+  Per-tick sums stay right after the ring has wrapped, and the pending sum cannot grow over a run. The sum is
+  `checked`: overflow within a tick throws at the `Add` call (tier L: overflow must fail).
+- **`Gauge<long>`: the last value recorded in or before the tick**, carried forward through ticks with no
+  record; 0 until the first record.
+- **Every series has exactly one sample for every tick the sampler is called with.** The ticks are held once
+  per sampler, not per series.
+- **Everything else is refused when the instrument is created**, with an exception thrown out of the mod's own
+  `CreateCounter`/`CreateGauge` call that names the instrument: `UpDownCounter`, `Histogram` and the observable
+  kinds (nothing in this goal records them; a histogram needs more than one number a tick); `int`, `short`
+  and `byte` (tier L counts are `long`; widening them is one callback each when a caller needs it); `float`,
+  `double` and `decimal` (tier L). Silently ignoring them would leave a mod with a metric that never appears.
+- **A name that is not `pack:name`** (one colon, something on both sides) **is refused the same way**:
+  `Metric 'widgets' (meter 'testmod') must be named 'pack:name'.` The refused instrument gets no series, and
+  asking for it again is refused again (checked). The moddability rule: a bad mod fails loudly at load.
+- **A value recorded with tags is refused** at the call (`Metric 'testmod:widgets' was recorded with tags; a
+  series has none`): a series is one instrument, and folding tagged values together would hide them.
+- The prototype's output for all of the above is in `tmp/t2/selfcheck.txt`.
+
+**Ring buffer size.** One capacity for all of a sampler's series, set by the host when it makes the sampler,
+as T1 chose for the profiler; fixed afterwards. A series costs 8 bytes a sample, plus 8 bytes a sample once
+per sampler for the ticks. Measured with the chosen option, 100 series:
+
+| capacity | memory | steady: median / p99 / max |
+|---|---|---|
+| 1,024 | 0.8 MB | 2.9 to 3.1 / 3.0 to 3.2 / 7 to 34 |
+| 4,096 | 3.2 MB | 3.0 to 3.1 / 3.2 to 3.4 / 13 to 22 |
+| 65,536 | 52 MB | 3.1 to 3.3 / 4.3 to 6.2 / 8 to 36 |
+
+**4,096 samples a series** is what a host should pass unless it has a reason: 32 KB a series, no measurable
+cost over 1,024, and at 65,536 the 99th percentile doubles (100 arrays of 512 KB no longer sit in cache) for
+52 MB. A run longer than the capacity keeps its latest ticks; downsampling older data is out of scope.
+
+**Sources** (all opened in this session):
+- Runtime source, branch `release/10.0` (and `main` where said), fetched as raw files from
+  https://github.com/dotnet/runtime/tree/release/10.0/src/libraries/System.Diagnostics.DiagnosticSource/src/System/Diagnostics/Metrics :
+  `MeterListener.cs` (a callback per value type, `EnableMeasurementEvents`, no check that the listener was
+  started), `Instrument.cs` and `Instrument.common.cs` (`RecordMeasurement` walks a lock-free list of
+  subscriptions; publishing calls every started listener), `Meter.cs` (scope, the instrument cache, the
+  feature switch), `ObservableInstrument.cs` and `ObservableGauge.cs` (the array per reading),
+  `IMeterFactory.cs`; and
+  https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Diagnostics.DiagnosticSource/src/System/Diagnostics/Metrics/ObservableInstrument.cs
+  (the later fast path), and
+  https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/Microsoft.Extensions.Diagnostics/src/Metrics/DefaultMeterFactory.cs
+- https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-collection (the state object, "a few
+  nanoseconds", the dictionary being "much slower", a callback per value type)
+- https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-instrumentation (instrument kinds, the
+  seven value types, thread safety, "<10 ns when no data is being collected", when to prefer observable
+  instruments, `IMeterFactory` and isolation between tests)
+- https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.metrics.meterlistener?view=net-10.0 and
+  https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.metrics.meter.scope?view=net-10.0
+- The measurements above (experiments run in this session).
+
+**Share of the `diag-load` budget** (1,000 values across 100 series and one sampling a tick, the chosen
+option, rings of 1,024 to 65,536):
+- median 2.9 to 3.3 µs of 200 µs: 1.5 to 1.7% (21 to 24 µs, 10 to 12%, in a first pass);
+- 99th percentile 3.0 to 7.1 µs of 400 µs: under 2% (24 to 27 µs, 6 to 7%, in a first pass);
+- maximum 7 to 70 µs steady, 358 to 642 µs in a first pass, of 2 ms: under 4% steady, 18 to 32% in a first pass.
+It fits alone, so nothing is parked and T8 is not blocked. With T1's zones the two mechanisms come to a
+steady median of 33 to 38 µs a tick, 17 to 19% of the budget; T3 adds logging.
+
+**For T5.**
+- The callback runs on the thread that records, inside the `Add` or `Record` call, and the series is written
+  without a lock: one sampler is written by one thread, as T1 chose for the profiler. Jobs are M1's.
+- Series are kept in the order their instruments were created (a list), never read out of a dictionary; T10
+  sorts by name for the file.
+- The prototype gives a series made after sampling began zeros for the ticks before it existed. T5 has to
+  say where a late series starts.
+- An exception thrown from `InstrumentPublished` comes out of the mod's `CreateCounter` call and the meter
+  does not cache the instrument for that name, though it still lists it; harmless, since it has no series.
+- The very first value a new process's listener received allocated 24 bytes once (seen at tick 0 with no
+  warm-up, `stray-experiment.txt`). Warm up before measuring.
+
+**For T4, T5, T7 and T8: the allocation counter can move without an allocation.** In 7 of 288 passes with
+rings of 65,536 the bytes read for the measured ticks were not 0 (384 to 6,872, each time in a single tick
+where it was traced). Followed up (`stray-experiment.txt`): 400 short passes, each making 52 MB of new rings
+so that gen2 collections overlap the ticks. The reading of `GC.GetAllocatedBytesForCurrentThread` moved in 18
+ticks **with the floor option, which has no metrics code at all**, and in 29 with the chosen option; by less
+than 8 KB each time (the ones printed); never with `DOTNET_gcConcurrent=0` (0 of 400 passes for either, the
+one-time 24 bytes aside); still there with `DOTNET_TieredCompilation=0` (14 and 22). So it is the counter
+moving while a background collection runs, not an allocation by the tick. That the cause is the runtime's
+accounting of the thread's allocation context is inferred from the sizes, not read in its source. It never
+happened with rings of 1,024 or 4,096 (no large arrays, so no background collection). An allocation test
+that builds large arrays just before its measured ticks can read a few KB nobody allocated: keep the arrays
+small, or let the collection finish before measuring.
+
+**Risks and follow-ups noticed.**
+- *For T8:* a cold process spends its first tenths of a second in unoptimized code whatever the mechanism,
+  so in a 10,000-tick run the 99th percentile and the maximum are set by those first ticks, not by steady
+  state: here a first-pass maximum of 0.36 to 0.64 ms for metrics beside T1's 0.73 to 0.76 ms for zones. If
+  the two fall in one tick that is 1.4 ms of the 2 ms before logging.
+- *For T3 and T14:* `Meter` has a feature switch, `System.Diagnostics.Metrics.Meter.IsSupported` (MSBuild
+  `MetricsSupport`); with it off, listeners and instruments do nothing and no series would be sampled. The
+  SDK on this PC (10.0.404) passes it to the build only when a project sets it, and no NativeAOT build was
+  run here. T3's NativeAOT prototype is the cheapest place to see a counter reach a listener in a native
+  binary, before T14 depends on it.
+- When the runtime the engine ships on has the direct `Func<T>` path for observable instruments, pull
+  becomes allocation-free and is the cheaper way to sample numbers a system already holds (entity counts,
+  money supply). Not needed for this goal.
+- A `Counter<long>` is not stopped from adding a negative value (.NET does not check either).
+
+**Evidence.** A spike adds no test; what was looked at is the prototype's output (the files listed at the
+top), including the self-check of the chosen sampler's edges.
