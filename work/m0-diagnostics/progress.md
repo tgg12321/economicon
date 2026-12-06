@@ -239,9 +239,12 @@ No source file changed. The prototype is throwaway code under git-ignored `tmp/t
 `MetricSpike.Bench` is the host that reads `Stopwatch` and times them. Both build under the repo's real
 settings (`dotnet build tmp/t2/MetricSpike.Bench -c Release`: 0 warnings, 0 errors, so `MeterListener` and the
 instruments raise no RS0030 in a tier L project). The runtime source read for this record is in
-`tmp/t2/sources/` (`release10/` is the branch this PC runs). Raw output: `tmp/t2/alone1.txt` to `alone4.txt`,
-`nopgo1.txt`, `nopgo2.txt`, `notiering-state.txt`, `selfcheck.txt`, `stray-experiment.txt`,
-`stray-default.txt`, `gc-ring65536.txt`, `first-attempt/run1.txt` to `run4.txt`.
+`tmp/t2/sources/` (`release10/` is the branch this PC runs). Output kept: `tmp/t2/alone1.txt` to `alone4.txt`,
+`nopgo1.txt`, `nopgo2.txt`, `notiering-state.txt`, `gc-ring65536.txt`, `gc-floor65536.txt` (in each, the
+report lines of one fresh process per option, appended one after another, header lines cut);
+`stray-default.txt`, `stray-notiering.txt`, `stray-noconcurrent.txt` (30 processes each of the 65,536 ring,
+with a line for every tick whose byte reading moved); `selfcheck.txt`, `stray-experiment.txt`,
+`first-attempt/run1.txt` to `run4.txt`.
 
 ### Decision: how values recorded on System.Diagnostics.Metrics instruments become one sample per tick per series (T2, 2026-12-05)
 
@@ -258,8 +261,8 @@ process runs. The options agree on what they sampled: the sum of the latest samp
 Why alone: the first attempt ran all options one after another in one process with three passes each
 (`first-attempt/`), as T1 did. A pass here lasts tens of milliseconds, less than the JIT takes to reach its
 final tier, and the options share the method that records the values, so the numbers followed the order the
-options ran in: the chosen option read 8.4 to 8.5 µs a tick when it ran third and 2.9 to 3.4 µs when it ran
-last. Those numbers are not used.
+options ran in: the chosen option read 8.3 to 8.5 µs a tick in its first passes when it ran third and 2.8
+to 3.4 µs when it ran last. Those numbers are not used.
 
 **Options** (µs per tick of 1,000 values and one sampling; ring of 4,096 samples a series):
 
@@ -299,8 +302,8 @@ last. Those numbers are not used.
 the chosen option's pass 1 is 3.2 to 3.3 / 3.3 to 3.6 / 11 to 64 µs, the same as its later passes (three
 runs, `notiering-state.txt`). The floor and the listener-less instruments show the same pattern with no
 listener involved. With `DOTNET_TieredPGO=0` (the nearest this PC gets to NativeAOT, which has no run-time
-profile) the chosen option's steady passes are unchanged at 3.0 to 3.1 / 3.2 to 3.9 / 8 to 49 µs (two runs),
-so it does not depend on profile-guided inlining of the callback; the dictionary option does (10.6 µs).
+profile) the chosen option's passes after the first are unchanged at 3.0 to 3.1 / 3.2 to 3.9 / 8 to 49 µs
+(two runs, each option again alone in its own process), so it does not depend on profile-guided inlining of the callback; the dictionary option does (10.6 µs).
 
 **How one sampler sees only its own instruments** (design principle 4; meters are process-wide: a started
 listener is told of every instrument of every meter):
@@ -359,7 +362,8 @@ cost over 1,024, and at 65,536 the 99th percentile doubles (100 arrays of 512 KB
   started), `Instrument.cs` and `Instrument.common.cs` (`RecordMeasurement` walks a lock-free list of
   subscriptions; publishing calls every started listener), `Meter.cs` (scope, the instrument cache, the
   feature switch), `ObservableInstrument.cs` and `ObservableGauge.cs` (the array per reading),
-  `IMeterFactory.cs`; and
+  `IMeterFactory.cs` (`Instrument.cs` was read from `main` only; what is drawn from it, that every started
+  listener is told of a new instrument, is also what the self-check shows on the installed runtime); and
   https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Diagnostics.DiagnosticSource/src/System/Diagnostics/Metrics/ObservableInstrument.cs
   (the later fast path), and
   https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/Microsoft.Extensions.Diagnostics/src/Metrics/DefaultMeterFactory.cs
@@ -373,10 +377,11 @@ cost over 1,024, and at 65,536 the 99th percentile doubles (100 arrays of 512 KB
 - The measurements above (experiments run in this session).
 
 **Share of the `diag-load` budget** (1,000 values across 100 series and one sampling a tick, the chosen
-option, rings of 1,024 to 65,536):
-- median 2.9 to 3.3 µs of 200 µs: 1.5 to 1.7% (21 to 24 µs, 10 to 12%, in a first pass);
-- 99th percentile 3.0 to 7.1 µs of 400 µs: under 2% (24 to 27 µs, 6 to 7%, in a first pass);
-- maximum 7 to 70 µs steady, 358 to 642 µs in a first pass, of 2 ms: under 4% steady, 18 to 32% in a first pass.
+option, rings of 1,024 to 65,536; "after" is every pass after the first, a wider and worse range than
+passes 5 and 6 alone):
+- median 2.9 to 3.3 µs after, of 200 µs: 1.5 to 1.7% (21 to 24 µs, 10 to 12%, in a first pass);
+- 99th percentile 3.0 to 7.1 µs after, of 400 µs: under 2% (24 to 27 µs, 6 to 7%, in a first pass);
+- maximum 7 to 70 µs after, 358 to 642 µs in a first pass, of 2 ms: under 4% after, 18 to 32% in a first pass.
 It fits alone, so nothing is parked and T8 is not blocked. With T1's zones the two mechanisms come to a
 steady median of 33 to 38 µs a tick, 17 to 19% of the budget; T3 adds logging.
 
@@ -389,19 +394,24 @@ steady median of 33 to 38 µs a tick, 17 to 19% of the budget; T3 adds logging.
   say where a late series starts.
 - An exception thrown from `InstrumentPublished` comes out of the mod's `CreateCounter` call and the meter
   does not cache the instrument for that name, though it still lists it; harmless, since it has no series.
+- A mod that makes its own `new Meter("mypack")` instead of asking the sampler gets no series and no error
+  (the self-check's meter with no scope). That is the chosen design's one silent path, and the listener
+  cannot tell such a meter from a library's; T5 decides the public shape with that in mind (the fewer ways
+  a mod has to get a `Meter` other than from the sampler, the better).
 - The very first value a new process's listener received allocated 24 bytes once (seen at tick 0 with no
   warm-up, `stray-experiment.txt`). Warm up before measuring.
 
 **For T4, T5, T7 and T8: the allocation counter can move without an allocation.** In 7 of 288 passes with
-rings of 65,536 the bytes read for the measured ticks were not 0 (384 to 6,872, each time in a single tick
-where it was traced). Followed up (`stray-experiment.txt`): 400 short passes, each making 52 MB of new rings
+rings of 65,536 (`alone1` to `alone4` 24 passes, `nopgo1` and `nopgo2` 12, `gc-ring65536` 72,
+`stray-default` 180) the bytes read for the measured ticks were not 0 (384 to 6,872; in `stray-default`,
+which prints the tick, it was a single tick each time). Followed up (`stray-experiment.txt`): 400 short passes, each making 52 MB of new rings
 so that gen2 collections overlap the ticks. The reading of `GC.GetAllocatedBytesForCurrentThread` moved in 18
 ticks **with the floor option, which has no metrics code at all**, and in 29 with the chosen option; by less
 than 8 KB each time (the ones printed); never with `DOTNET_gcConcurrent=0` (0 of 400 passes for either, the
 one-time 24 bytes aside); still there with `DOTNET_TieredCompilation=0` (14 and 22). So it is the counter
 moving while a background collection runs, not an allocation by the tick. That the cause is the runtime's
 accounting of the thread's allocation context is inferred from the sizes, not read in its source. It never
-happened with rings of 1,024 or 4,096 (no large arrays, so no background collection). An allocation test
+happened with rings of 1,024 or 4,096 (inferred: no large arrays, so no background collection). An allocation test
 that builds large arrays just before its measured ticks can read a few KB nobody allocated: keep the arrays
 small, or let the collection finish before measuring.
 
@@ -419,6 +429,19 @@ small, or let the collection finish before measuring.
   becomes allocation-free and is the cheaper way to sample numbers a system already holds (entity counts,
   money supply). Not needed for this goal.
 - A `Counter<long>` is not stopped from adding a negative value (.NET does not check either).
+- Refusing by throwing out of `InstrumentPublished` stops the runtime telling the listeners after ours about
+  that instrument (it calls them in a loop with no catch), and the refused instrument stays in the meter's
+  list, so a listener started later is handed it again. Nothing in this goal reaches either: a sampler
+  refuses only instruments of its own meters, and it starts its listener when it is made.
 
-**Evidence.** A spike adds no test; what was looked at is the prototype's output (the files listed at the
-top), including the self-check of the chosen sampler's edges.
+**Review.** The `reviewer` agent passed T2 (`c6012ad..68733e3`) with no required finding; it rebuilt the
+prototype, reran the chosen option and the self-check, and checked the tables against the files. Its optional
+notes are applied above: ranges that mixed passes 2 to 4 into "steady" are relabelled; the kept files and the
+288-pass count are described; the `Instrument.cs` provenance is corrected; the silent path of an unscoped
+meter and the side effect of throwing from `InstrumentPublished` are written down. One note is not taken: it
+read the `DOTNET_TieredPGO=0` runs as all options in one process; they were one process per option (the
+files only look alike because the header lines were cut), and the record now says so.
+
+**Evidence.** `check.ps1 -Full`: `build 1.1s`, `tests (all) 16.9s`, `guard scan 0.2s`, `GREEN in 18.3s`. A
+spike adds no test; what was looked at is the prototype's output (the files listed at the top), including
+the self-check of the chosen sampler's edges.

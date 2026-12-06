@@ -33,7 +33,7 @@
         "The record states the chosen option's share of the 200 µs median, 400 µs 99th percentile and 2 ms maximum; if that share alone cannot fit, a question is parked in questions.md with the numbers and T8's `blocked_by` names it."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7 (metrics record) and goal.md's second risk. Using `System.Diagnostics.Metrics` is decided (goal.md); the spike chooses how it is listened to, not whether. Metric names are `pack:name`. Prototype under git-ignored `tmp/t2/`, not committed. No owner file is touched."
     },
