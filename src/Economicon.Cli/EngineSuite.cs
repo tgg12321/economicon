@@ -57,8 +57,9 @@ public sealed class EngineSuite : IDisposable
         var metrics = new MetricSampler(RingCapacity);
         var load = new DiagLoad(profiler, metrics, new JsonLinesLog(Stream.Null, World, LogLevel.Information));
 
-        // A pass of its own for every start: the runtime holds a sampler's meters until it is disposed, so
-        // the one before it goes now and the last one on dispose.
+        // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
+        // for each run — but the runtime holds a sampler's meters until it is disposed, so a second start
+        // disposes the pass before it and the last pass goes on dispose.
         _diagLoadMetrics?.Dispose();
         _diagLoadProfiler = profiler;
         _diagLoadMetrics = metrics;

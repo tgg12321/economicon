@@ -2562,3 +2562,18 @@ new harness measures the same tick as the trusted one; T19 does it properly with
 - `EngineSuite.DiagLoadTicksRun` is the suite's only window on a pass, and it is named for one scenario. When
   the engine's suite holds more than one (the later M1 children), that is the moment to let a pass be read by
   scenario instead of by name.
+
+**After the review, the one required finding taken** (finding 1, tests): nothing proved that the verb gets
+its suite from the engine. The reviewer unhooked the `bench` arm (back to `scenarios: default`, with
+`BenchTheEnginesSuite` deleted) and all 104 `Economicon.Cli.Tests` still passed, because `EngineSuiteTests`
+handed `engine.Scenarios()` to the overload that takes scenarios — so `econ bench engine` could have printed
+`Unknown suite 'engine'. Suites: none` with the suite green. Now
+`Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns` (fast tier) calls the production
+overload `Program.Run(["bench", "nosuchsuite"], output, error, clock)` with nothing handed in and asserts
+exit 2 with `Unknown suite 'nosuchsuite'. Suites: engine`: it measures nothing and writes nothing. Re-run with
+the same mutant, it fails (`But was: "Unknown suite 'nosuchsuite'. Suites: none"`). `check.ps1 -Full`:
+`GREEN in 27.7s`.
+
+Finding 2 was a nit the reviewer did not block on: `StartDiagLoad` disposes the pass before it, which nothing
+in the repo reaches because the verb makes a new suite per run. The line stays — it is what keeps a reused
+suite from leaking a sampler's meters — and its comment now says that nothing reuses a suite today.

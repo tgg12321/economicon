@@ -213,7 +213,7 @@
       "depends": [
         "T13"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 and 6; goal.md *Decisions already made*: '`diag-load` keeps its M0 definition and budget'. The budget is the owner's and does not move. The old benchmark sends the log's lines to `Stream.Null` and uses rings of 4,096 (`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs`); T19 compares the two harnesses' medians, so a difference in what a tick does must be deliberate and recorded. 10,100 Debug ticks do not fit the fast tier's second, hence the slow-tier test; with the fake clock nothing is judged on the runner's speed. Metric names of the load are `diag:...` since M0. Removing the old program is out of scope. No owner file is expected to change."
     },

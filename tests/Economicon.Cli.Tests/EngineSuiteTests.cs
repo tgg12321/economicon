@@ -15,6 +15,9 @@ public class EngineSuiteTests
 {
     private const string DiagLoad = "engine:diag-load";
 
+    // Design section 9: 2 a usage error.
+    private const int UsageError = 2;
+
     // diag-load's M0 definition and the owner's budget for it (work/m0-diagnostics/goal.md; goal.md,
     // *Performance*).
     private const int WarmUpTicks = 100;
@@ -39,6 +42,22 @@ public class EngineSuiteTests
             Median: TimeSpan.FromMicroseconds(200),
             Percentile99: TimeSpan.FromMicroseconds(400),
             Maximum: TimeSpan.FromMilliseconds(2))));
+    }
+
+    [Test]
+    public void Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        // The overload the program itself calls: no scenario is handed in, so the suites it knows are the
+        // engine's own. It measures nothing, so the clock standing still says nothing about the test.
+        var exitCode = Program.Run(["bench", "nosuchsuite"], output, error, new StandingClock());
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(
+            error.ToString(), Does.StartWith($"Unknown suite 'nosuchsuite'. Suites: {EngineSuite.Name}"));
+        Assert.That(output.ToString(), Is.Empty);
     }
 
     // 10,100 ticks of the load are a second and more of a Debug build, well past the fast tier (plan, T14).
