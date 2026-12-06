@@ -152,9 +152,9 @@ public class DiagCommandTests
         Assert.That(runs.Runs().SelectMany(Directory.GetFiles).ToArray(), Has.Length.EqualTo(6));
     }
 
-    // The second run reads the real clock, so neither its date nor its timestamps are the first run's:
-    // whatever a run takes from the clock has to stay out of these two files. trace.json holds measured
-    // times and is not compared.
+    // The first run's clock stands in an earlier year and counts microseconds from zero; the second run reads
+    // the real one. Neither the date nor a timestamp is the same in both, so whatever a run takes from the
+    // clock has to stay out of these two files. trace.json holds measured times and is not compared.
     [TestCase("log.jsonl")]
     [TestCase("metrics.json")]
     public void Diag_RunTwiceWithTheSameArguments_WritesTheSameBytes(string file)
@@ -162,9 +162,10 @@ public class DiagCommandTests
         using var runs = RunsFolder.Create();
         using var output = new StringWriter();
         using var error = new StringWriter();
+        string[] args = ["diag", "--runs", runs.Path];
 
-        RunDiag(runs, out _);
-        Program.Run(["diag", "--runs", runs.Path], output, error);
+        Program.Run(args, output, error, new FakeClock(Now.AddYears(-1)));
+        Program.Run(args, output, error);
 
         var written = runs.Runs().Select(run => File.ReadAllBytes(Path.Combine(run, file))).ToArray();
         Assert.That(written, Has.Length.EqualTo(2));
@@ -180,7 +181,8 @@ public class DiagCommandTests
 
         RunDiag(runs, out _);
 
-        Assert.That(File.ReadAllBytes(Path.Combine(runs.Runs().Single(), file)), Has.None.EqualTo((byte)'\r'));
+        var written = File.ReadAllBytes(Path.Combine(runs.Runs().Single(), file));
+        Assert.That(Array.IndexOf(written, (byte)'\r'), Is.EqualTo(-1), "the index of the first carriage return");
     }
 
     [TestCase("--jsno")]
