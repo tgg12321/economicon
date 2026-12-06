@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The rig the tests of `econ bench` measure on: a machine of their own, an optimised host that reads it, and
+/// scenarios whose every tick takes an exact number of microseconds on the fake clock. Every number is then
+/// the same on every machine and no committed baseline is read (work/m1-measurement/questions.md, A4).
+/// </summary>
+internal static class TestBench
+{
+    /// <summary>Every scenario below is this size, so a tick's index runs 0 .. WarmUp + Measured - 1.</summary>
+    public const int WarmUpTicks = 10;
+
+    public const int MeasuredTicks = 100;
+
+    public const long LastTick = WarmUpTicks + MeasuredTicks - 1;
+
+    /// <summary>Wide enough that only a test that means to break it does.</summary>
+    public static readonly TickBudget Budget = new(
+        Median: TimeSpan.FromMicroseconds(200),
+        Percentile99: TimeSpan.FromMicroseconds(400),
+        Maximum: TimeSpan.FromMicroseconds(2_000));
+
+    /// <summary>The machine these tests measure on, and store and look up their baselines under.</summary>
+    public static readonly Machine Machine = new("Fake CPU 1 GHz", "x64", "linux", 4);
+
+    /// <summary>
+    /// An optimised host on that machine: the verb is handed a way to read its host, as the real program hands
+    /// it <see cref="BenchmarkHost.OfThisProcess"/>.
+    /// </summary>
+    public static readonly Func<BenchmarkHost> Host =
+        static () => new BenchmarkHost(Machine, UnoptimisedAssembly: null);
+
+    /// <summary>100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns.</summary>
+    public static BenchmarkScenario FiftyMicrosecondTicks(FakeClock clock, string name) =>
+        ScenarioOf(clock, name, static _ => 50);
+
+    /// <summary>
+    /// 99 measured ticks of 10 microseconds and a last one of 100: the median and the 99th percentile are
+    /// 10,000 ns and the maximum is 100,000 ns, so the three numbers are told apart in a report.
+    /// </summary>
+    public static BenchmarkScenario TenMicrosecondTicksAndOneLongOne(FakeClock clock, string name) =>
+        ScenarioOf(clock, name, static tick => tick == LastTick ? 100 : 10);
+
+    /// <summary>
+    /// A scenario whose tick takes the microseconds <paramref name="microsecondsOfTick"/> gives for it. The
+    /// clock is a microsecond later at each reading, so a tick that moves it on by one less than its length
+    /// takes that length between the reading before it and the reading after it (ScenarioMeasurementTests).
+    /// </summary>
+    public static BenchmarkScenario ScenarioOf(FakeClock clock, string name, Func<long, long> microsecondsOfTick) =>
+        new(name, WarmUpTicks, MeasuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
+}

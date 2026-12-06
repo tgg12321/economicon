@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Core;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// `econ bench &lt;suite&gt; --json`: one JSON object on standard output holding what the text report prints,
+/// the machine it ran on and, per scenario, the baseline it was compared with. Measured on
+/// <see cref="TestBench"/>, so every number is the same on every machine (work/m1-measurement/questions.md,
+/// A4).
+/// </summary>
+// Apart from the fixtures that run in parallel: the byte count of a measured tick is exact only where no
+// other thread runs beside it (work/m1-measurement/progress.md, T2).
+[NonParallelizable]
+public class BenchJsonReportTests
+{
+    // Design section 9: 0 ok, 1 a scenario failed, 2 a usage error, 3 an engine error.
+    private const int ScenarioFailed = 1;
+    private const int UsageError = 2;
+    private const int EngineError = 3;
+
+    private const string FileName = "baselines.jsonl";
+
+    [Test]
+    public void BenchJson_ASuiteWithinItsBudgetsAndBaselines_PrintsOneObjectHoldingTheTextReportsNumbers_AndExitsZero()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
+
+        var asJson = Bench(["bench", "test", "--json", "--baselines", path], TwoScenarios);
+        var asText = Bench(["bench", "test", "--baselines", path], TwoScenarios);
+
+        Assert.That(asJson.ExitCode, Is.Zero);
+        Assert.That(asJson.Error, Is.Empty);
+
+        // Parsing the whole of standard output: anything after the object, or a second one, is a JsonException.
+        using var report = JsonDocument.Parse(asJson.Output);
+        var root = report.RootElement;
+        Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
+        Assert.That(root.GetProperty("suite").GetString(), Is.EqualTo("test"));
+        Assert.That(Machine(root), Is.EqualTo(TestBench.Machine));
+        Assert.That(root.GetProperty("baselineFile").GetString(), Is.EqualTo(Path.GetFullPath(path)));
+        Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(2));
+        Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
+
+        // The scenarios in the order they were handed in and ran (questions.md, A8).
+        var scenarios = root.GetProperty("scenarios");
+        Assert.That(scenarios.GetArrayLength(), Is.EqualTo(2));
+        var two = scenarios[0];
+        Assert.That(two.GetProperty("scenario").GetString(), Is.EqualTo("test:two"));
+        Assert.That(two.GetProperty("passes").GetBoolean(), Is.True);
+        Assert.That(two.GetProperty("failures").GetArrayLength(), Is.Zero);
+        Assert.That(two.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(10_000));
+        Assert.That(two.GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(10_000));
+        Assert.That(two.GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(100_000));
+        Assert.That(two.GetProperty("hitches").GetInt32(), Is.Zero);
+        Assert.That(two.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+        Assert.That(Baseline(two), Is.EqualTo(new ScenarioBaseline(10_000, 10_000, 100_000)));
+
+        // And the same numbers the text report printed for each, read back out of the object.
+        Assert.That(asText.Output, Does.Contain(TextLineOf(two)).And.Contain(TextLineOf(scenarios[1])));
+    }
+
+    [Test]
+    public void BenchJson_AScenarioWithNoBaselineForThisMachine_SaysThereIsNone_AndWhatFailed_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+
+        var run = Bench(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+
+        Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+        using var report = JsonDocument.Parse(run.Output);
+        Assert.That(report.RootElement.GetProperty("passed").GetInt32(), Is.Zero);
+        Assert.That(report.RootElement.GetProperty("failed").GetInt32(), Is.EqualTo(1));
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
+        Assert.That(scenario.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(50_000));
+        Assert.That(scenario.GetProperty("baseline").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(scenario.GetProperty("failures").GetArrayLength(), Is.EqualTo(1));
+        Assert.That(
+            scenario.GetProperty("failures")[0].GetString(),
+            Is.EqualTo("test:one: the baseline for this machine is missing, so nothing says whether it got "
+                + "slower. Record it on a quiet machine."));
+    }
+
+    [Test]
+    public void BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAndTheMedianThatFailed_AndExitsOne()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
+
+        var run = Bench(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+
+        Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+        using var report = JsonDocument.Parse(run.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
+        Assert.That(Baseline(scenario), Is.EqualTo(new ScenarioBaseline(25_000, 50_000, 50_000)));
+        Assert.That(
+            scenario.GetProperty("failures")[0].GetString(),
+            Is.EqualTo("test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
+    }
+
+    // A usage error is a line on standard error and nothing on standard output, whether --json was asked for
+    // or not: an object saying what the verb was asked for is nothing a caller could use (progress.md, T16).
+    [TestCase("nosuchsuite", "--json")]
+    [TestCase("test", "--json", "extra")]
+    [TestCase("--json")]
+    public void BenchJson_AUsageError_PrintsNoObject_AndExitsTwo(params string[] options)
+    {
+        var run = Bench(["bench", .. options], OneFiftyMicrosecondScenario);
+
+        Assert.That(run.ExitCode, Is.EqualTo(UsageError));
+        Assert.That(run.Output, Is.Empty);
+        Assert.That(run.Error, Is.Not.Empty);
+    }
+
+    [Test]
+    public void BenchJson_ABaselineFileThatCannotBeRead_PrintsNoObject_AndExitsThree()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        File.WriteAllText(path, "{\"scenario\":\"test:one\"}\n");
+
+        var run = Bench(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+
+        Assert.That(run.ExitCode, Is.EqualTo(EngineError));
+        Assert.That(run.Output, Is.Empty);
+        Assert.That(run.Error, Does.StartWith($"Cannot read '{path}' as baselines: line 1 is not a baseline"));
+    }
+
+    private static BenchmarkScenario[] OneFiftyMicrosecondScenario(FakeClock clock) =>
+        [TestBench.FiftyMicrosecondTicks(clock, "test:one")];
+
+    // Handed in the other way round, so the report's order is the pass's and not the name's.
+    private static BenchmarkScenario[] TwoScenarios(FakeClock clock) =>
+        [TestBench.TenMicrosecondTicksAndOneLongOne(clock, "test:two"), TestBench.FiftyMicrosecondTicks(clock, "test:one")];
+
+    private static (int ExitCode, string Output, string Error) Bench(
+        string[] arguments, Func<FakeClock, BenchmarkScenario[]> scenarios)
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(arguments, output, error, clock, TestBench.Host, scenarios(clock));
+
+        return (exitCode, output.ToString(), error.ToString());
+    }
+
+    private static Machine Machine(JsonElement report)
+    {
+        var machine = report.GetProperty("machine");
+        return new Machine(
+            machine.GetProperty("cpu").GetString()!,
+            machine.GetProperty("architecture").GetString()!,
+            machine.GetProperty("os").GetString()!,
+            machine.GetProperty("logicalProcessors").GetInt32());
+    }
+
+    private static ScenarioBaseline Baseline(JsonElement scenario)
+    {
+        var baseline = scenario.GetProperty("baseline");
+        return new ScenarioBaseline(
+            baseline.GetProperty("medianNanoseconds").GetInt64(),
+            baseline.GetProperty("percentile99Nanoseconds").GetInt64(),
+            baseline.GetProperty("maximumNanoseconds").GetInt64());
+    }
+
+    // The line the text report prints for a scenario, built from the JSON object's own numbers: both reports
+    // say the same only if this is the line the text report really printed.
+    private static string TextLineOf(JsonElement scenario) =>
+        $"{(scenario.GetProperty("passes").GetBoolean() ? "ok" : "FAILED"),-8}"
+        + $"{scenario.GetProperty("scenario").GetString()}: "
+        + $"median {scenario.GetProperty("medianNanoseconds").GetInt64()} ns, "
+        + $"99th percentile {scenario.GetProperty("percentile99Nanoseconds").GetInt64()} ns, "
+        + $"maximum {scenario.GetProperty("maximumNanoseconds").GetInt64()} ns, "
+        + $"hitches {scenario.GetProperty("hitches").GetInt32()}, "
+        + $"bytes {scenario.GetProperty("allocatedBytes").GetInt64()}";
+}

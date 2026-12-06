@@ -20,28 +20,12 @@ public class BenchCommandTests
     private const int UsageError = 2;
     private const int EngineError = 3;
 
-    private const string UsageLine = "Usage: econ bench <suite> [--baselines <file>]. Got: econ bench ";
+    private const string UsageLine =
+        "Usage: econ bench <suite> [--json] [--baselines <file>]. Got: econ bench ";
 
     private const string FileName = "baselines.jsonl";
 
-    // Every scenario of these tests is this size, so a tick's index runs 0 .. WarmUpTicks + MeasuredTicks - 1.
-    private const int WarmUpTicks = 10;
-    private const int MeasuredTicks = 100;
-    private const long LastTick = WarmUpTicks + MeasuredTicks - 1;
-
-    // Wide enough that only the test that means to break it does.
-    private static readonly TickBudget Budget = new(
-        Median: TimeSpan.FromMicroseconds(200),
-        Percentile99: TimeSpan.FromMicroseconds(400),
-        Maximum: TimeSpan.FromMicroseconds(2_000));
-
-    private static readonly Machine ThisTestsMachine = new("Fake CPU 1 GHz", "x64", "linux", 4);
     private static readonly Machine AnotherMachine = new("Fake CPU 2 GHz", "arm64", "macos", 8);
-
-    // An optimised host on this test's machine: the verb is handed a way to read its host, as the real program
-    // hands it BenchmarkHost.OfThisProcess (work/m1-measurement/questions.md, A4).
-    private static readonly Func<BenchmarkHost> ThisTestsHost =
-        static () => new BenchmarkHost(ThisTestsMachine, UnoptimisedAssembly: null);
 
     // The real reading, on the one machine no CPU model can be read from: an ARM64 machine that is not a Mac
     // answers neither CPUID nor sysctl, and Machine.Of refuses it (questions.md, A12).
@@ -59,8 +43,8 @@ public class BenchCommandTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(ThisTestsMachine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
-        baselines.Record(ThisTestsMachine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
+        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -71,9 +55,9 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsHost,
-            TenMicrosecondTicksAndOneLongOne(clock, "test:two"),
-            FiftyMicrosecondTicks(clock, "test:one"));
+            TestBench.Host,
+            TestBench.TenMicrosecondTicksAndOneLongOne(clock, "test:two"),
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         string[] report =
         [
@@ -106,8 +90,8 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsHost,
-            FiftyMicrosecondTicks(clock, "test:one"));
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
         Assert.That(output.ToString(), Does.Contain(
@@ -122,8 +106,8 @@ public class BenchCommandTests
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
         var baselines = BaselineFile.ReadFrom(path);
-        baselines.Record(ThisTestsMachine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
-        baselines.Record(ThisTestsMachine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
+        baselines.Record(TestBench.Machine, "test:one", new ScenarioBaseline(25_000, 50_000, 50_000));
+        baselines.Record(TestBench.Machine, "test:two", new ScenarioBaseline(10_000, 10_000, 100_000));
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -134,9 +118,9 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsHost,
-            FiftyMicrosecondTicks(clock, "test:one"),
-            TenMicrosecondTicksAndOneLongOne(clock, "test:two"));
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"),
+            TestBench.TenMicrosecondTicksAndOneLongOne(clock, "test:two"));
 
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
         Assert.That(output.ToString(), Does.Contain(
@@ -153,7 +137,7 @@ public class BenchCommandTests
 
         // The baseline holds the measured numbers, so only the scenario's own budget is broken.
         BaselineFile.ReadFrom(path)
-            .Record(ThisTestsMachine, "test:slow", new ScenarioBaseline(3_000_000, 3_000_000, 3_000_000));
+            .Record(TestBench.Machine, "test:slow", new ScenarioBaseline(3_000_000, 3_000_000, 3_000_000));
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -163,8 +147,8 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsHost,
-            ScenarioOf(clock, "test:slow", static _ => 3_000));
+            TestBench.Host,
+            TestBench.ScenarioOf(clock, "test:slow", static _ => 3_000));
 
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
         Assert.That(output.ToString(), Does.Contain("FAILED  test:slow: ").And.Contain("hitches 100"));
@@ -176,11 +160,11 @@ public class BenchCommandTests
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
-        BaselineFile.ReadFrom(path).Record(ThisTestsMachine, "test:litter", new ScenarioBaseline(1_000, 1_000, 1_000));
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:litter", new ScenarioBaseline(1_000, 1_000, 1_000));
         object? kept = null;
         var clock = new FakeClock(default);
         var scenario = new BenchmarkScenario(
-            "test:litter", warmUpTicks: 10, measuredTicks: 100, Budget, _ => tick =>
+            "test:litter", warmUpTicks: 10, measuredTicks: 100, TestBench.Budget, _ => tick =>
             {
                 if (tick == 50)
                 {
@@ -191,7 +175,7 @@ public class BenchCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench", "test", "--baselines", path], output, error, clock, ThisTestsHost, scenario);
+            ["bench", "test", "--baselines", path], output, error, clock, TestBench.Host, scenario);
 
         Assert.That(kept, Is.Not.Null);
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
@@ -205,7 +189,7 @@ public class BenchCommandTests
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
-        BaselineFile.ReadFrom(path).Record(ThisTestsMachine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
         var clock = new FakeClock(default);
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -215,9 +199,9 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsHost,
-            FiftyMicrosecondTicks(clock, "test:one"),
-            FiftyMicrosecondTicks(clock, "othermod:one"));
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"),
+            TestBench.FiftyMicrosecondTicks(clock, "othermod:one"));
 
         Assert.That(exitCode, Is.Zero);
         Assert.That(output.ToString(), Does.Contain("test:one").And.Not.Contain("othermod:one"));
@@ -232,7 +216,7 @@ public class BenchCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench", "testmod"], output, error, clock, ThisTestsHost, FiftyMicrosecondTicks(clock, "test:one"));
+            ["bench", "testmod"], output, error, clock, TestBench.Host, TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(error.ToString(), Does.StartWith("Unknown suite 'testmod'. Suites: test"));
@@ -249,7 +233,7 @@ public class BenchCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench", .. options], output, error, clock, ThisTestsHost, FiftyMicrosecondTicks(clock, "test:one"));
+            ["bench", .. options], output, error, clock, TestBench.Host, TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(
@@ -266,7 +250,7 @@ public class BenchCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["bench"], output, error, clock, ThisTestsHost, FiftyMicrosecondTicks(clock, "test:one"));
+            ["bench"], output, error, clock, TestBench.Host, TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(error.ToString(), Is.EqualTo(UsageLine + error.NewLine));
@@ -287,8 +271,8 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsHost,
-            FiftyMicrosecondTicks(clock, "test:one"));
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(path, Does.Not.Exist);
@@ -309,8 +293,8 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            static () => new BenchmarkHost(ThisTestsMachine, "Economicon.Core"),
-            FiftyMicrosecondTicks(clock, "test:one"));
+            static () => new BenchmarkHost(TestBench.Machine, "Economicon.Core"),
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(
@@ -336,8 +320,8 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            ThisTestsHost,
-            FiftyMicrosecondTicks(clock, "test:one"));
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(EngineError));
         Assert.That(error.ToString(), Does.StartWith($"Cannot read '{path}' as baselines: line 1 is not a baseline"));
@@ -362,7 +346,7 @@ public class BenchCommandTests
             error,
             clock,
             AHostWhoseMachineCannotBeRead,
-            FiftyMicrosecondTicks(clock, "test:one"));
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(EngineError));
         Assert.That(error.ToString(), Is.EqualTo(CannotReadTheCpuModel + error.NewLine));
@@ -385,25 +369,10 @@ public class BenchCommandTests
             error,
             clock,
             AHostWhoseMachineCannotBeRead,
-            FiftyMicrosecondTicks(clock, "test:one"));
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(error.ToString(), Does.StartWith("Unknown suite 'nosuchsuite'. Suites: test"));
         Assert.That(output.ToString(), Is.Empty);
     }
-
-    // 100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns.
-    private static BenchmarkScenario FiftyMicrosecondTicks(FakeClock clock, string name) =>
-        ScenarioOf(clock, name, static _ => 50);
-
-    // 99 measured ticks of 10 microseconds and a last one of 100: the median and the 99th percentile are
-    // 10,000 ns and the maximum is 100,000 ns, so the three numbers are told apart in the report.
-    private static BenchmarkScenario TenMicrosecondTicksAndOneLongOne(FakeClock clock, string name) =>
-        ScenarioOf(clock, name, static tick => tick == LastTick ? 100 : 10);
-
-    // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its
-    // length takes that length between the reading before it and the reading after it
-    // (ScenarioMeasurementTests).
-    private static BenchmarkScenario ScenarioOf(FakeClock clock, string name, Func<long, long> microsecondsOfTick) =>
-        new(name, WarmUpTicks, MeasuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
 }

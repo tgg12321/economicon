@@ -23,8 +23,6 @@ public class EngineSuiteTests
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 10_000;
 
-    private static readonly Machine ThisTestsMachine = new("Fake CPU 1 GHz", "x64", "linux", 4);
-
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
     {
@@ -70,7 +68,7 @@ public class EngineSuiteTests
 
         // A standing clock: every tick reads as no time at all, so nothing here is judged on the speed of the
         // machine the tests run on, and the scenario is held to its baseline of the same nothing.
-        BaselineFile.ReadFrom(path).Record(ThisTestsMachine, DiagLoad, new ScenarioBaseline(0, 0, 0));
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -80,7 +78,7 @@ public class EngineSuiteTests
             output,
             error,
             new StandingClock(),
-            static () => new BenchmarkHost(ThisTestsMachine, UnoptimisedAssembly: null),
+            TestBench.Host,
             engine.Scenarios());
 
         Assert.That(error.ToString(), Is.Empty);

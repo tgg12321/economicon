@@ -11,4 +11,5 @@ namespace Economicon.Cli;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(EngineDescription))]
 [JsonSerializable(typeof(DiagRun))]
+[JsonSerializable(typeof(BenchReport))]
 internal sealed partial class EconJsonContext : JsonSerializerContext;
