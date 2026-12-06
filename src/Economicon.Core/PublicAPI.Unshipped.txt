@@ -33,3 +33,13 @@ static Economicon.Core.ZoneRecord.operator !=(Economicon.Core.ZoneRecord left, E
 static Economicon.Core.ZoneRecord.operator ==(Economicon.Core.ZoneRecord left, Economicon.Core.ZoneRecord right) -> bool
 ~override Economicon.Core.ZoneRecord.Equals(object obj) -> bool
 ~override Economicon.Core.ZoneRecord.ToString() -> string
+Economicon.Core.MetricSampler
+Economicon.Core.MetricSampler.CreateMeter(string! name) -> System.Diagnostics.Metrics.Meter!
+Economicon.Core.MetricSampler.Dispose() -> void
+Economicon.Core.MetricSampler.GetSeriesName(int series) -> string!
+Economicon.Core.MetricSampler.GetTick(int sample) -> long
+Economicon.Core.MetricSampler.GetValue(int series, int sample) -> long
+Economicon.Core.MetricSampler.MetricSampler(int capacity) -> void
+Economicon.Core.MetricSampler.Sample(long tick) -> void
+Economicon.Core.MetricSampler.SampleCount.get -> int
+Economicon.Core.MetricSampler.SeriesCount.get -> int
