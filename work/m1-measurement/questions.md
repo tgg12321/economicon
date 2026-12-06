@@ -69,10 +69,13 @@ wants spread measured across days first. Committed baselines stay valid.
 and does this goal build it?
 **Options:** (a) Report nothing. (b) Report the tick thread's or process's processor time against elapsed
 time: measured, it misses 7 of 8 failing runs beside the full gate, because on 32 processors a build
-rarely takes the tick's processor away. (c) Report the machine-wide busy share during the measured ticks:
-it flagged all 108 disturbed runs and 1 of 150 quiet ones, but needs a separate read per OS, no *Done
-when* item asks for it, and it can only inform, never excuse a failure.
-**Chosen:** (a) for this goal; (c) is written down as the follow-up worth building. A run that fails on a
+rarely takes the tick's processor away. (c) Report how often the tick thread changed processor: it flagged
+97 of 108 disturbed runs and 1 of 150 quiet ones, but the count does not follow the harm (a saturated PC
+moved the thread less than a rebuild did) and one quiet run moved more than any saturated one. (d) Report
+the machine-wide busy share during the measured ticks: it flagged all 108 disturbed runs and 1 of 150
+quiet ones, but needs a separate read per OS, no *Done when* item asks for it, and it can only inform,
+never excuse a failure.
+**Chosen:** (a) for this goal; (d) is written down as the follow-up worth building. A run that fails on a
 busy PC is run again on a quiet one.
 **To change it later:** One per-OS read beside the machine identity (T10's boundary), one field in the
 text and JSON reports.

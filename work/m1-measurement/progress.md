@@ -177,14 +177,23 @@ Taking q1's worst value as the limit for each reading, and counting the probe's 
 | moves between processors | 1 of 60 | 8 of 8 | 24 of 24 | 24 of 24 | 0 of 1 |
 | machine busy | 1 of 60 (the 21.8 % run) | 8 of 8 | 24 of 24 | 24 of 24 | 1 of 1 |
 
-So: **nothing the tick thread reads about its own scheduling tells a disturbed run from a quiet one**
-unless the machine is saturated. With 32 logical processors a build beside the run almost never takes the
-tick's processor away (the thread still gets 95 to 100 % of the elapsed time beside the full gate); the
-harm arrives through shared hardware (the other thread of the core, caches, clock speed), and a slower tick
-from that looks exactly like slower code. Only the machine-wide reading separates the sets: every one of
-the 108 disturbed runs was above every quiet run but one. It also flags the disturbed runs that passed (51
-of 51), so it says "the PC was busy", never "this run was hurt", and the gap is thin (12.5 % against
-12.9 %) and particular to this PC (one processor is 3.1 % of it; `javaw` was always running).
+So: **the tick thread's processor time does not tell a disturbed run from a quiet one** unless the
+machine is saturated. With 32 logical processors a build beside the run almost never takes the tick's
+processor away (the thread still gets 95 to 100 % of the elapsed time beside the full gate); the harm
+arrives through shared hardware (the other thread of the core, caches, clock speed), and a slower tick from
+that looks exactly like slower code.
+
+Two readings do separate the sets. **The machine-wide busy share**: every one of the 108 disturbed runs was
+above every quiet run but one. It also flags the disturbed runs that passed (51 of 51), so it says "the PC
+was busy", never "this run was hurt", and the gap is thin (12.5 % against 12.9 %) and particular to this PC
+(one processor is 3.1 % of it; `javaw` was always running). **The tick thread's own count of moves between
+processors** (read after each tick), with q1's worst (8) as the limit: 97 of the 108 disturbed runs (24 of
+30, 30 of 30, 24 of 24, 19 of 24) against 1 of 150 quiet ones, and 56 of the 57 failing probe runs. It is
+the weaker of the two: it misses 11 disturbed runs, among them the one that failed beside 16 busy threads;
+it does not grow with the harm (the saturated set, where every run failed, moved 35 to 79 times, fewer
+than beside a rebuild, 29 to 223); and the one quiet run it flags moved 185 times at 10.0 % busy and
+passed, more than any saturated run, so no limit on the count is safe. It also costs a call per tick
+between the measured ticks; how it is read outside Windows was not looked up.
 
 ### Decision: how a baseline is taken from noisy runs (T1, 2026-12-06)
 **Options**, each replayed over the 150 quiet runs in order: every window of k consecutive runs is a
@@ -249,26 +258,31 @@ on the 99th percentile; smaller ones are caught some of the time. The `diag-load
 rule are untouched. T19's 20 runs test this again on the new harness.
 
 ### Decision: what the verb reports about a disturbed run (T1, 2026-12-06)
-**Options:** (a) nothing; (b) a reading of the tick thread or the process (processor time against elapsed
-time); (c) the share of the machine's processor time that was busy during the measured ticks, as
-information beside the numbers, never part of pass or fail.
-**Sources:** the readings table above. (b) flags 1 of 8 failing runs beside the full gate (5 of 8 with the
-Windows-only cycle counter), so it would mostly say "undisturbed" about a disturbed run. (c) flags all 108
-disturbed runs and 1 of 150 quiet ones.
-**Chosen:** (c) is the only reading worth reporting, and **this goal does not build it** (A6 in
-questions.md). It needs a third per-OS read (`GetSystemTimes`, `/proc/stat`, a Mach call on macOS) that no
-*Done when* item asks for, and it cannot excuse a failure anyway: a run that fails on a busy PC must be run
-again on a quiet one. The JSON report can gain the field later without a change to the others. Until then
-a failing run is checked by hand: read the machine's load, run again with nothing beside it.
+**Options:** (a) nothing; (b) the tick thread's or the process's processor time against elapsed time;
+(c) the tick thread's count of moves between processors; (d) the share of the machine's processor time
+that was busy during the measured ticks. Any of them as information beside the numbers, never part of pass
+or fail.
+**Sources:** the readings tables above. (b) flags 1 of 8 failing runs beside the full gate (5 of 8 with the
+Windows-only cycle counter), so it would mostly say "undisturbed" about a disturbed run. (c) flags 97 of
+108 disturbed runs and 1 of 150 quiet ones, but the count does not follow the harm and one quiet run
+out-moved every saturated one. (d) flags all 108 disturbed runs and 1 of 150 quiet ones.
+**Chosen:** (d) is the reading worth reporting, and **this goal does not build it** (A6 in questions.md).
+It needs a third per-OS read (`GetSystemTimes`, `/proc/stat`, a Mach call on macOS) that no *Done when*
+item asks for, and it cannot excuse a failure anyway: a run that fails on a busy PC must be run again on a
+quiet one. The JSON report can gain the field later without a change to the others. Until then a failing
+run is checked by hand: read the machine's load, run again with nothing beside it.
 
 **Not measured:** the spread across a reboot or another day (only M0's numbers on other code hint that it
 is small); another PC; the new harness (T7, T19).
 
 **Noticed for later tasks** (not tasks): about 9.6 % of a quiet run's ticks take more than twice the
-median (90th percentile about 105 to 110 µs), so the 99th percentile sits in the tail of a second, slower
+median (90th percentile 103.9 to 117.4 µs), so the 99th percentile sits in the tail of a second, slower
 kind of tick and is the noisier number by nature (T7). All 150 quiet runs started on logical processors
 18, 20 or 22. Within q1 seven runs in a row sat at 56.6 to 57.2 µs before dropping back to 54.6: the
-median drifts by about 4 % over tens of seconds on an untouched PC.
+median drifts by about 4 % over tens of seconds on an untouched PC. Every probe run read 48 B on the tick's
+thread where the old program read 0 B for the same ticks: one of the probe's own readings around or between
+the ticks allocates (which one was not found). The verb must count its bytes around nothing but the ticks
+and its own timestamps (T7, T9).
 
 **Evidence.** `check.ps1` before the task: `GREEN in 3.3s`. Looked at: the raw lines of the old program
 and the probe, the per-set CSV files, and the replay's output, not only its totals.
