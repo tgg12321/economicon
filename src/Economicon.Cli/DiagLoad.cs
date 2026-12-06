@@ -14,6 +14,9 @@ namespace Economicon.Cli;
 /// </summary>
 public sealed partial class DiagLoad
 {
+    /// <summary>The zones one tick opens: what a profiler must hold to keep a whole tick.</summary>
+    public const int ZonesPerTick = Systems * StepsPerSystem;
+
     private const int Systems = 10;
     private const int StepsPerSystem = 100;
     private const int SeriesPerSystem = 10;

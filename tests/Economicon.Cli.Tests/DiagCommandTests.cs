@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+public class DiagCommandTests
+{
+    // Design section 9: 0 ok, 2 usage error.
+    private const int UsageError = 2;
+
+    // The workload: ten ticks of the diag-load scenario (DiagLoadTests has what one tick is).
+    private const int Ticks = 10;
+    private const int LinesPerTick = 100;
+    private const int ZonesPerTick = 1_000;
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 6, 9, 5, 7, TimeSpan.Zero);
+
+    [Test]
+    public void Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage()
+    {
+        using var runs = RunsFolder.Create();
+
+        var exitCode = RunDiag(runs, out _);
+
+        var lines = File.ReadAllText(Path.Combine(runs.Runs().Single(), "log.jsonl")).Split('\n');
+        var objects = lines[..^1].Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(lines[^1], Is.Empty);
+            Assert.That(objects, Has.Length.EqualTo(Ticks * LinesPerTick));
+            Assert.That(objects.Select(line => line.GetProperty("world").GetInt64()), Is.All.EqualTo(1));
+            Assert.That(
+                objects.Select(line => line.GetProperty("tick").GetInt64()).Distinct(),
+                Is.EqualTo(Enumerable.Range(0, Ticks)));
+            Assert.That(
+                objects.Select(line => line.GetProperty("system").GetString()).Distinct(StringComparer.Ordinal),
+                Is.EqualTo(Enumerable.Range(0, 10).Select(system => $"system{system}")));
+            Assert.That(objects.Select(line => line.GetProperty("level").GetString()), Is.All.EqualTo("info"));
+            Assert.That(objects[0].GetProperty("message").GetString(), Is.EqualTo("Step reached"));
+            Assert.That(objects[^1].GetProperty("message").GetString(), Is.EqualTo("Step 90 of system9 done"));
+        });
+    }
+
+    [Test]
+    public void Diag_WritesTheWorkloadsSeriesWithASampleForEveryTick()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiag(runs, out _);
+
+        using var metrics = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "metrics.json")));
+        var series = metrics.RootElement.GetProperty("series").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                metrics.RootElement.GetProperty("ticks").EnumerateArray().Select(tick => tick.GetInt64()),
+                Is.EqualTo(Enumerable.Range(0, Ticks)));
+            Assert.That(series, Has.Length.EqualTo(100));
+            Assert.That(series[0].GetProperty("name").GetString(), Is.EqualTo("diag:system0.series0"));
+            Assert.That(
+                series[0].GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
+                Is.EqualTo(Enumerable.Repeat(10, Ticks)));
+            Assert.That(series[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9.series9"));
+            Assert.That(
+                series[^1].GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
+                Is.EqualTo(Enumerable.Repeat(99, Ticks)));
+        });
+    }
+
+    [Test]
+    public void Diag_WritesEveryZoneOfTheWorkloadAsAChromeTraceEvent()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiag(runs, out _);
+
+        using var trace = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "trace.json")));
+        var events = trace.RootElement.GetProperty("traceEvents").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(events, Has.Length.EqualTo(Ticks * ZonesPerTick));
+            Assert.That(events.Select(zone => zone.GetProperty("ph").GetString()), Is.All.EqualTo("X"));
+            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
+            Assert.That(events[^1].GetProperty("name").GetString(), Is.EqualTo("system9"));
+
+            // The fake clock is read when a zone opens and when it closes, a microsecond apart.
+            Assert.That(events[1].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
+            Assert.That(events[1].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles()
+    {
+        using var runs = RunsFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(["diag", "--json", "--runs", runs.Path], output, error, new FakeClock(Now));
+
+        var run = runs.Runs().Single();
+        var lines = output.ToString().Split(output.NewLine);
+        using var summary = JsonDocument.Parse(lines[0]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(error.ToString(), Is.Empty);
+            Assert.That(lines, Has.Length.EqualTo(2));
+            Assert.That(lines[1], Is.Empty);
+            Assert.That(Path.GetFileName(run), Does.Match("^20261206-090507-[0-9a-f]{6}$"));
+            Assert.That(
+                summary.RootElement.EnumerateObject().Select(field => (field.Name, field.Value.GetString())),
+                Is.EqualTo(new[]
+                {
+                    ("runId", Path.GetFileName(run)),
+                    ("log", Path.Combine(run, "log.jsonl")),
+                    ("metrics", Path.Combine(run, "metrics.json")),
+                    ("trace", Path.Combine(run, "trace.json")),
+                }));
+            Assert.That(Directory.GetFiles(run), Has.Length.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void Diag_WithoutJson_ExitsZero_AndWritesTextForAPersonNamingTheRunFolder()
+    {
+        using var runs = RunsFolder.Create();
+
+        var exitCode = RunDiag(runs, out var output);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(output, Does.Contain(runs.Runs().Single()).And.Not.Contain("{"));
+        });
+    }
+
+    [Test]
+    public void Diag_TwoRunsInTheSameSecond_AreWrittenSideBySide()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiag(runs, out _);
+        RunDiag(runs, out _);
+
+        Assert.That(runs.Runs(), Has.Length.EqualTo(2));
+        Assert.That(runs.Runs().SelectMany(Directory.GetFiles).ToArray(), Has.Length.EqualTo(6));
+    }
+
+    [TestCase("--jsno")]
+    [TestCase("--json", "extra")]
+    [TestCase("--runs")]
+    public void Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing(params string[] unknown)
+    {
+        using var runs = RunsFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(["diag", "--runs", runs.Path, .. unknown], output, error, new FakeClock(Now));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(UsageError));
+            Assert.That(error.ToString(), Does.Contain(unknown[^1]));
+            Assert.That(output.ToString(), Is.Empty);
+            Assert.That(runs.Runs(), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void UnknownVerb_ListsTheCommands()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        Program.Run(["frobnicate"], output, error);
+
+        Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: diag, info" + error.NewLine));
+    }
+
+    private static int RunDiag(RunsFolder runs, out string output)
+    {
+        using var written = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = Program.Run(["diag", "--runs", runs.Path], written, error, new FakeClock(Now));
+        output = written.ToString();
+        Assert.That(error.ToString(), Is.Empty);
+        return exitCode;
+    }
+}
