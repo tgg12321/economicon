@@ -45,6 +45,36 @@ public sealed class JsonLinesLog
 
     internal void WriteLine(LogLevel level, string category, string message)
     {
+        BeginLine(level, category);
+        _lines.WriteText(message);
+        EndLine();
+    }
+
+    internal void WriteLine(LogLevel level, string category, string template, ReadOnlySpan<LogValue> values)
+    {
+        // Checked before the first byte, so a refused call leaves no half line behind.
+        var holes = LogTemplate.CountHoles(template);
+        if (holes != values.Length)
+        {
+            throw new ArgumentException(
+                $"Log template '{template}' has {holes} holes and was given {values.Length} values.", nameof(values));
+        }
+
+        BeginLine(level, category);
+        var rest = template.AsSpan();
+        foreach (var value in values)
+        {
+            _lines.WriteText(rest[..rest.IndexOf('{')]);
+            value.WriteTo(_lines);
+            rest = rest[(rest.IndexOf('}') + 1)..];
+        }
+
+        _lines.WriteText(rest);
+        EndLine();
+    }
+
+    private void BeginLine(LogLevel level, string category)
+    {
         _lines.WriteRaw("{\"world\":"u8);
         _lines.WriteNumber(_world);
         _lines.WriteRaw(",\"tick\":"u8);
@@ -56,9 +86,9 @@ public sealed class JsonLinesLog
         _lines.WriteRaw("\",\"category\":\""u8);
         _lines.WriteText(category);
         _lines.WriteRaw("\",\"message\":\""u8);
-        _lines.WriteText(message);
-        _lines.WriteRaw("\"}\n"u8);
     }
+
+    private void EndLine() => _lines.WriteRaw("\"}\n"u8);
 
     private static ReadOnlySpan<byte> LevelText(LogLevel level) => level switch
     {

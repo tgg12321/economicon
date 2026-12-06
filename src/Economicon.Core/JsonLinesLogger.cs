@@ -32,4 +32,19 @@ public sealed class JsonLinesLogger : ILogger
             _log.WriteLine(logLevel, _category, formatter(state, exception));
         }
     }
+
+    /// <summary>
+    /// Writes a line whose message is <paramref name="template"/> with each <c>{Name}</c> hole replaced by the
+    /// next of <paramref name="values"/>, without allocating. For messages with values on a tick path: a log
+    /// method the logging package generates allocates its message there.
+    /// </summary>
+    public void Write(LogLevel level, string template, params ReadOnlySpan<LogValue> values)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+
+        if (IsEnabled(level))
+        {
+            _log.WriteLine(level, _category, template, values);
+        }
+    }
 }

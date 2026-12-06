@@ -78,5 +78,123 @@ public class JsonLinesLogTests
         Assert.That(line.RootElement.GetProperty("message").GetString(), Is.EqualTo("Note: " + Awkward));
     }
 
+    [Test]
+    public void Write_TemplateWithAnIntegerAndAString_WritesExactlyTheseBytes()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana");
+        log.Flush();
+
+        Assert.That(TextOf(output), Is.EqualTo(
+            """{"world":7,"tick":42,"system":"market","level":"info","category":"testmod.trade","message":"Built 12 widgets for Ana"}""" + "\n"));
+    }
+
+    [Test]
+    public void Write_SameMessageAsAGeneratedMethod_WritesTheSameBytes()
+    {
+        const string Owner = "Ana \"the smith\"";
+        using var generated = new MemoryStream();
+        using var typed = new MemoryStream();
+        var generatedLog = new JsonLinesLog(generated, world: 7, LogLevel.Information);
+        var typedLog = new JsonLinesLog(typed, world: 7, LogLevel.Information);
+        var generatedLogger = generatedLog.CreateLogger("testmod.trade");
+        var typedLogger = typedLog.CreateLogger("testmod.trade");
+
+        LogMessages.WidgetsBuilt(generatedLogger, long.MinValue, Owner);
+        typedLogger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", long.MinValue, Owner);
+        generatedLog.Flush();
+        typedLog.Flush();
+
+        Assert.That(typed.ToArray(), Is.EqualTo(generated.ToArray()));
+    }
+
+    [TestCase(LogLevel.Trace, "trace")]
+    [TestCase(LogLevel.Debug, "debug")]
+    [TestCase(LogLevel.Information, "info")]
+    [TestCase(LogLevel.Warning, "warn")]
+    [TestCase(LogLevel.Error, "error")]
+    [TestCase(LogLevel.Critical, "critical")]
+    public void Write_AtEachLevel_WritesTheLevelsName(LogLevel level, string name)
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Trace);
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(level, "Market cleared");
+        log.Flush();
+
+        using var line = JsonDocument.Parse(TextOf(output));
+        Assert.That(line.RootElement.GetProperty("level").GetString(), Is.EqualTo(name));
+    }
+
+    [TestCase(LogLevel.Debug)]
+    [TestCase(LogLevel.None)]
+    public void Write_BelowTheEnabledLevel_WritesNothing(LogLevel level)
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        logger.Write(level, "Considered {Count} offers", 3);
+        log.Flush();
+
+        Assert.That(output.Length, Is.Zero);
+    }
+
+    [Test]
+    public void Write_FewerValuesThanHoles_ThrowsNamingTheTemplateAndWritesNothing()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        Assert.That(
+            () => logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12),
+            Throws.TypeOf<ArgumentException>().With.Property("ParamName").EqualTo("values")
+                .And.Message.Contains("'Built {Count} widgets for {Owner}' has 2 holes and was given 1 values"));
+        log.Flush();
+        Assert.That(output.Length, Is.Zero);
+    }
+
+    [Test]
+    public void Write_MoreValuesThanHoles_ThrowsNamingTheTemplateAndWritesNothing()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        Assert.That(
+            () => logger.Write(LogLevel.Information, "Built {Count} widgets", 12, "Ana"),
+            Throws.TypeOf<ArgumentException>().With.Property("ParamName").EqualTo("values")
+                .And.Message.Contains("'Built {Count} widgets' has 1 holes and was given 2 values"));
+        log.Flush();
+        Assert.That(output.Length, Is.Zero);
+    }
+
+    [TestCase("Built {{Count}} widgets")]
+    [TestCase("Built {Count}} widgets")]
+    [TestCase("Built {Count:N0} widgets")]
+    [TestCase("Built {Count,5} widgets")]
+    [TestCase("Built {Count widgets")]
+    [TestCase("Built Count} widgets")]
+    [TestCase("Built {Co{unt} widgets")]
+    [TestCase("Built widgets {")]
+    public void Write_TemplateWithMoreThanTextAndNamedHoles_ThrowsNamingTheTemplateAndWritesNothing(string template)
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        Assert.That(
+            () => logger.Write(LogLevel.Information, template, 12),
+            Throws.TypeOf<ArgumentException>().With.Property("ParamName").EqualTo("template")
+                .And.Message.Contains($"'{template}'"));
+        log.Flush();
+        Assert.That(output.Length, Is.Zero);
+    }
+
     private static string TextOf(MemoryStream output) => Encoding.UTF8.GetString(output.ToArray());
 }

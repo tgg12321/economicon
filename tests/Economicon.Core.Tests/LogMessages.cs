@@ -14,7 +14,7 @@ internal static partial class LogMessages
     public static partial void OffersConsidered(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Built {Count} widgets for {Owner}")]
-    public static partial void WidgetsBuilt(ILogger logger, int count, string owner);
+    public static partial void WidgetsBuilt(ILogger logger, long count, string owner);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Note: {Text}")]
     public static partial void Note(ILogger logger, string text);

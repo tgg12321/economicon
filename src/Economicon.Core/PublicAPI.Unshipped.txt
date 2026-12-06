@@ -60,3 +60,8 @@ Economicon.Core.JsonLinesLogger
 Economicon.Core.JsonLinesLogger.BeginScope<TState>(TState state) -> System.IDisposable?
 Economicon.Core.JsonLinesLogger.IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) -> bool
 Economicon.Core.JsonLinesLogger.Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, System.Exception? exception, System.Func<TState, System.Exception?, string!>! formatter) -> void
+Economicon.Core.JsonLinesLogger.Write(Microsoft.Extensions.Logging.LogLevel level, string! template, params System.ReadOnlySpan<Economicon.Core.LogValue> values) -> void
+Economicon.Core.LogValue
+Economicon.Core.LogValue.LogValue() -> void
+static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long number) -> Economicon.Core.LogValue
+static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
