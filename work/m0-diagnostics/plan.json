@@ -253,6 +253,36 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Added in T12 (progress.md, *T12*, 'Found on the way'). Outcome 3 (zero bytes per tick of `diag-load`) and outcome 8 (CI on the goal branch green): three of the thirteen CI runs since T7's test was added (`14e6c5f`) were red on an allocation test, two on ubuntu-latest and one on macos-latest, each inside the gate that `PublicApiGateTests` runs on a repo copy (Debug build, beside the other slow fixtures) and never in the job's own run of the suite; the runs before and after were green with the same code. On the owner's PC the `diag-load` test takes 0.1 s. Two different tests (T4's and T7's) reporting a few thousand bytes points at how the bytes are counted or at what else runs on the test's thread under that gate, before it points at either mechanism. Assumption A1 (questions.md) says the measured tick count is one constant set from what a Debug tick costs, so fewer measured ticks is within what the plan allows if time on a loaded runner is the cause; a tolerance, a retry, moving the test to the slow tier or loosening the 1 s limit weakens a check and is the owner's (park it). The 12,360 and 5,016 bytes are the open question: `GC.GetAllocatedBytesForCurrentThread` around 400 ticks, so first find out whether the tick allocated or something else on that thread did (T7's decision record on counting allocation, T2's note that large arrays made just before the measured ticks can move the counter). If T15 has passed before this task, its CI proof is taken again on this task's last commit."
+    },
+    {
+      "id": "T17",
+      "title": "The verb's tick loop sets the log's tick, so a workload that sets nothing gets the running tick and no other workload's system",
+      "acceptance": [
+        "A fast-tier test that was red first: a workload handed to the verb's in-process entry (`Program.Run` with a `DiagWorkload`) logs one line per tick under its own category and never sets `JsonLinesLog.Tick` or `JsonLinesLog.System`; every one of its lines in the `log.jsonl` the verb wrote carries the tick it was written in (the line written in tick 1 says `\"tick\":1`, not 0) and a `system` that is not the built-in load's (`system9` today).",
+        "The tick loop in `DiagRun.Write` is what sets the log's context before each workload runs, as T3's decision record says ('whoever drives the tick sets the tick and the system on it'); what `system` an unset workload's line carries is recorded in progress.md, and `DiagWorkload`'s summary says what the driver sets and what a workload may set itself.",
+        "The existing tests are green unchanged, `TestModTests` and the two-run byte-identity test among them; `econ diag --json` run twice still gives byte-identical `log.jsonl` and `metrics.json`, and the built-in load's own lines are the same bytes as before the change (compare the SHA-256 of a run's `log.jsonl` with `FF52D5C12BD44F8A...` from T15's entry, or say which lines changed and why)."
+      ],
+      "depends": [
+        "T13"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Added by adversary round 1, finding 1 (progress.md, *Adversary round 1*, with the probe's source and its output). Outcome 1 (every line carries `world`, `tick`, `system`) and outcome 5 with goal.md *Moddability* ('its lines carry the same context fields'): mods run before the built-in load in each tick (`[.. mods, StartDiagLoad]`) and the loop in `src/Economicon.Cli/DiagRun.cs` sets nothing, so a mod's line carries the previous tick and the built-in load's last system name; `TestModTests` is green only because `Workshop.RunTick` sets both itself. `DiagLoad.RunTick` is also called directly by the benchmark and by the fast allocation test, where the caller is the driver: whether `DiagLoad` keeps setting its own tick is this task's to decide, with the benchmark's and the allocation test's behaviour unchanged. No new public member is expected; if one is needed it is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (granted, added lines) and the built-in load uses it too."
+    },
+    {
+      "id": "T18",
+      "title": "A test fails when a number at the end of the log's 64 KB buffer is dropped, and the benchmark's comment says where the file write runs",
+      "acceptance": [
+        "A fast-tier test in `tests/Economicon.Core.Tests/` writes enough lines through `JsonLinesLog` that numbers land on the buffer's boundary (the adversary's probe in progress.md, *Adversary round 1*, finding 2, or an equivalent that puts `long.MinValue` at each offset from 65,517 to 65,536) and asserts that every line parses as one JSON object with the tick and the message it was given. Shown to be able to fail: with `LongestNumber` in `src/Economicon.Core/LineBuffer.cs` set to 1 the test is red, and that output is in progress.md; the constant is back at 20 in the commit.",
+        "The summary on `benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs` no longer says the host's file is 'written by a thread of its own': it says what is true today (`LineBuffer.Flush` calls the stream's `Write` on the tick's thread, and the verb hands the log a `FileStream`) and why the benchmark still writes to `Stream.Null`. No budget, baseline or measured number changes.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green here, the benchmark run three times still meets the budget with 0 B, and CI on the goal branch is green on the three OS jobs and the NativeAOT job for this task's last commit that changes anything outside `work/`; the numbers and the run URL are in progress.md."
+      ],
+      "depends": [
+        "T17"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Added by adversary round 1, findings 2 and 5 (progress.md, *Adversary round 1*). Outcome 1 ('one JSON object per line'): the shipped code is correct, but the guard that flushes before a number when fewer than 20 bytes are free has no test, and the verb crosses that boundary on every run (`log.jsonl` is 108,500 bytes); the mutation `LongestNumber = 1` leaves all 160 tests green and drops the number silently. Outcome 4: the benchmark's stated reason for writing to `Stream.Null` names a thread that does not exist; the adversary measured the `FileStream` the verb uses at median 49.9 to 50.0 us, 99th percentile 131.3 to 133.0 us, maximum 475.9 to 630.1 us, 0 B, so the budget holds either way and only the comment is wrong. Measuring the `FileStream` variant in the benchmark as well is allowed if it is a few lines; moving the write to a thread of its own is not this task (follow-up). Last task of the round: its third acceptance retakes outcome 8's proof on the code after T17 and T18."
     }
   ]
 }

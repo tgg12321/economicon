@@ -2828,3 +2828,135 @@ Every task in plan.json now passes. Next is `finish-goal` (the adversarial revie
 ### Follow-ups noticed
 - The first T15 entry's follow-up stands and is the one for the owner: a game's Release build, built through
   its solution, gets the engine's Debug build.
+
+## 2026-12-06: Adversary round 1
+
+Before the round: all 16 tasks pass; `pwsh -NoProfile -File scripts/check.ps1 -Full` on `9a96d1e`:
+`GREEN in 24.2s` (`build 1.4s`, `tests (all) 21.5s`, `guard scan 1.3s`).
+
+**Verdict: FIX FIRST.** The `adversary` agent worked in a worktree of its own, detached at `9a96d1e`, and
+removed it afterwards; the goal worktree and the branch were not touched. Its own check: full gate
+`GREEN in 25.9s`, three warm fast gates `5.9s`, `4.4s`, `4.3s`, CI run 47632019130 on `9a96d1e` green on all
+four jobs. Six findings and three risks. Three findings became two tasks (T17, T18); the rest are follow-ups.
+No finding needs the owner and none is disputed. The goal was planned with 15 tasks and now has 18.
+
+### Finding 1 (bug): the verb's tick loop does not set the log's tick → T17
+`src/Economicon.Cli/DiagRun.cs`, the `for (var tick = …)` loop, sets nothing on the log; `DiagLoad.RunTick`,
+a workload, sets `_log.Tick` and the system. Mods run before the built-in load in each tick, so a mod that
+does not set the context itself gets the previous tick and the built-in load's last system. T3's decision
+record says the opposite is intended ("whoever drives the tick sets the tick and the system on it").
+`TestModTests` is green only because `Workshop.RunTick` sets both. Confirmed here by reading `DiagRun.cs`.
+Affects outcome 1 and outcome 5 (goal.md, *Moddability*: "its lines carry the same context fields").
+
+The adversary's probe (a console project referencing only `Economicon.Cli`) and its output:
+```csharp
+var runs = Path.Combine(Path.GetTempPath(), $"probe3-{Guid.NewGuid():N}");
+using var output = new StringWriter();
+using var error = new StringWriter();
+var exit = Economicon.Cli.Program.Run(
+    ["diag", "--runs", runs], output, error, TimeProvider.System,
+    static (profiler, metrics, log) =>
+    {
+        var logger = log.CreateLogger("quietmod");
+        return tick => logger.Write(LogLevel.Information, "Quiet mod ran at tick {Tick}", tick);
+    });
+var folder = Directory.GetDirectories(runs).Single();
+foreach (var line in File.ReadAllLines(Path.Combine(folder, "log.jsonl"))
+                         .Where(l => l.Contains("quietmod", StringComparison.Ordinal)).Take(3))
+{
+    Console.WriteLine(line);
+}
+```
+```
+{"world":1,"tick":0,"system":"","level":"info","category":"quietmod","message":"Quiet mod ran at tick 0"}
+{"world":1,"tick":0,"system":"system9","level":"info","category":"quietmod","message":"Quiet mod ran at tick 1"}
+{"world":1,"tick":1,"system":"system9","level":"info","category":"quietmod","message":"Quiet mod ran at tick 2"}
+```
+
+### Finding 2 (untested): no test protects the number guard at the end of the log's buffer → T18
+`src/Economicon.Core/LineBuffer.cs`, `WriteNumber`: it flushes when fewer than `LongestNumber` (20) bytes are
+free. The shipped code is correct. With `LongestNumber = 1` the whole suite stays green (160 tests) and a
+number at the boundary is dropped silently, leaving a line that is not a JSON object. The verb crosses the
+boundary on every run (`log.jsonl` is 108,500 bytes). Affects outcome 1 ("one JSON object per line").
+
+The adversary's probe (green on `9a96d1e` in 47 ms; red under the mutation at line 1316, `Expected string
+length 137 but was 117`):
+```csharp
+[Test]
+public void Write_ManyLinesAcrossTheBufferBoundary_EveryLineIsOneValidJsonObject()
+{
+    using var output = new MemoryStream();
+    var log = new JsonLinesLog(output, world: long.MinValue, LogLevel.Information) { System = "market" };
+    var logger = log.CreateLogger("testmod.trade");
+
+    for (var line = 0; line < 4_000; line++)
+    {
+        log.Tick = long.MinValue + line;
+        logger.Write(LogLevel.Information, "{Pad} {Number}", new string('p', line % 200), long.MinValue + line);
+    }
+
+    log.Flush();
+
+    var lines = Encoding.UTF8.GetString(output.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    Assert.That(lines, Has.Length.EqualTo(4_000));
+    for (var line = 0; line < lines.Length; line++)
+    {
+        using var parsed = JsonDocument.Parse(lines[line]);
+        Assert.That(parsed.RootElement.GetProperty("world").GetInt64(), Is.EqualTo(long.MinValue), $"line {line}");
+        Assert.That(parsed.RootElement.GetProperty("tick").GetInt64(), Is.EqualTo(long.MinValue + line), $"line {line}");
+        Assert.That(
+            parsed.RootElement.GetProperty("message").GetString(),
+            Is.EqualTo($"{new string('p', line % 200)} {long.MinValue + line}"),
+            $"line {line}");
+    }
+}
+```
+
+### Finding 5 (design): the benchmark's comment names a thread that does not exist → T18
+`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs` says the host's file is "written by a thread of its
+own" and so writes to `Stream.Null`. `LineBuffer.Flush` calls the stream's `Write` on the tick's thread, and
+the verb hands the log a `FileStream`. Confirmed here by reading the comment. The budget holds either way;
+the adversary's three runs of 10,000 ticks with the `FileStream` the verb uses:
+```
+median 49.9 us, p99 132.0 us, max 475.9 us; 0 B on the tick's thread (log 112,449,179 B)
+median 50.0 us, p99 133.0 us, max 630.1 us; 0 B on the tick's thread
+median 49.9 us, p99 131.3 us, max 476.6 us; 0 B on the tick's thread
+```
+A task and not a follow-up because the comment is the stated reason outcome 4's measurement leaves the file
+out, and it is false for the verb the goal built. Only the comment changes.
+
+### Follow-ups (true, not reached by the goal's own use; no task)
+- Finding 3 (performance): `MetricSampler.HasSeries` scans every series on each instrument created, so
+  registering is quadratic: 1,000 series 5.7 ms, 4,000 69.8 ms, 10,000 655.7 ms on one sampler, against
+  37.2 ms for 10,000 split over ten samplers. The goal registers 101 series (about 4 ms). Fix when a world
+  has thousands of series: an ordinal `HashSet<string>` of names beside `_series`.
+- Finding 4 (design): `econ diag` has no error path. An unwritable or occupied `--runs` path, or a run-id
+  collision under `FileMode.CreateNew`, ends the process with a stack trace and exit code 127, where design §9
+  gives exit code 3 for an engine error; `--runs ""` writes the run folder into the current directory. None of
+  the goal's commands, tests or CI steps passes such a path. Fix: catch `IOException` and
+  `UnauthorizedAccessException` around `DiagRun.Write`, name the path on standard error, return 3; refuse an
+  empty `--runs` with 2.
+- Finding 6 (extensibility; agreed): M1's systems on worker threads will need `ChromeTrace.Write` split into
+  "the events of one profiler" and the document around them (`tid` is fixed at 1), and a log context that is
+  not one mutable `Tick`/`System` pair on a shared object; downsampling older metric data will need more than
+  a new writer, because `MetricSampler` keeps one tick ring for every series. Both are M1, M2 or M5 and
+  goal.md puts them out.
+- Risk 1: `default(Zone).Dispose()` throws `NullReferenceException`; nothing in the engine or tests writes it.
+- Risk 2: a meter made with `new Meter(...)` or an `IMeterFactory`, and not through
+  `MetricSampler.CreateMeter`, is not sampled and nothing says so; the class's summary states it, and the
+  filter by `Meter.Scope` is what lets two samplers share a process.
+- Risk 3: the tick budget depends on `TieredCompilationQuickJitForLoops=false` in the host's project. Already
+  A7 in questions.md, with the related follow-up from T15 (a game's Release build gets the engine's Debug
+  build).
+
+### What held (the adversary's probes, in short)
+Two runs byte-identical; eight concurrent `econ diag` processes into one folder give eight ids and identical
+logs; the benchmark as committed three times (median 55.0 to 55.9 µs, 99th percentile 140.5 to 148.3 µs,
+maximum 500.6 to 752.1 µs, 0 B); 100,000 measured ticks with no drift; 4× and 10× the scenario linear in the
+work at 0 B; fifteen mutations killed by the suite; edge inputs to the log, the rings and the metric names;
+`trace.json` valid with no partly overlapping events; `TestMod.dll` references only `Economicon.Core` and
+the logging and runtime assemblies; the three granted owner files gained lines only; the three decision
+records each compare at least two options with sources opened in the session.
+
+### Next
+T17, then T18, each with `work-task`; then `finish-goal` again (round 2).
