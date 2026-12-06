@@ -280,7 +280,7 @@
       "depends": [
         "T17"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Added by adversary round 1, findings 2 and 5 (progress.md, *Adversary round 1*). Outcome 1 ('one JSON object per line'): the shipped code is correct, but the guard that flushes before a number when fewer than 20 bytes are free has no test, and the verb crosses that boundary on every run (`log.jsonl` is 108,500 bytes); the mutation `LongestNumber = 1` leaves all 160 tests green and drops the number silently. Outcome 4: the benchmark's stated reason for writing to `Stream.Null` names a thread that does not exist; the adversary measured the `FileStream` the verb uses at median 49.9 to 50.0 us, 99th percentile 131.3 to 133.0 us, maximum 475.9 to 630.1 us, 0 B, so the budget holds either way and only the comment is wrong. Measuring the `FileStream` variant in the benchmark as well is allowed if it is a few lines; moving the write to a thread of its own is not this task (follow-up). Last task of the round: its third acceptance retakes outcome 8's proof on the code after T17 and T18."
     }

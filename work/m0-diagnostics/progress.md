@@ -3024,3 +3024,79 @@ it) and did not ask for a change; left as it is for the reason in (b).
 
 ### Next
 T18 with `work-task`; then `finish-goal` again (round 2).
+
+## 2026-12-06: T18, a test for the number guard where the log's buffer ends; the benchmark's comment
+
+Commits `b73fb56..95c4c0c` (`ac63bb8` the test, `95c4c0c` the comment). Adversary round 1, findings 2 and 5.
+
+### What changed
+- `tests/Economicon.Core.Tests/JsonLinesLogTests.cs`: two parameterised fast-tier tests, each over the offsets
+  65,517 to 65,536 (`[Range]`, 40 cases, 50 ms together):
+  - `Write_NumberInAMessageWhereTheBufferEnds_IsWrittenWhole`: one line whose message is padding and then
+    `long.MinValue`, so the number starts at the offset. The line is parsed and its tick and message asserted.
+  - `Write_TickWhereTheBufferEnds_IsWrittenWhole`: a line of padding, then a line whose tick is
+    `long.MinValue` and starts at the offset. Both lines are parsed, the tick and message of each asserted.
+  - Each also asserts that the number is found at the offset in the bytes written, so a change to the line's
+    format that moved the number off the boundary fails the test instead of leaving it testing nothing.
+- `benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs`: the summary only. It no longer names a thread of
+  its own. It says the lines go to `Stream.Null` so that the times are the engine's code and not a disk's,
+  that `LineBuffer.Flush` calls the stream's `Write` on the tick's thread, that `econ diag` gives the log a
+  `FileStream`, and that the budget held when measured with that file (the adversary's three runs above).
+- No production code, owner file, budget, baseline or measured number changed.
+
+### Why this form and not the adversary's probe
+T18 allows "an equivalent that puts `long.MinValue` at each offset from 65,517 to 65,536". The probe writes
+4,000 lines of varying length and loops over them in its assertions (`.claude/rules/tests.md`: no loops in a
+test body beyond setup); which offsets it reaches follows from its arithmetic. The two tests name the offset
+in the case, so a failure says which one, and they reach `WriteNumber` from both of its callers (a value in a
+message, `LogValue.WriteTo`; the line's own `world` and `tick`, `JsonLinesLog.BeginLine`).
+
+### Shown to be able to fail
+With `private const int LongestNumber = 1;` in `src/Economicon.Core/LineBuffer.cs` (not committed; the
+constant is 20 in both commits), `dotnet test tests/Economicon.Core.Tests --filter
+"FullyQualifiedName~WhereTheBufferEnds"`: `Failed: 38, Passed: 2, Total: 40`. The two that pass are offset
+65,536 of each test: a buffer with nothing free is written out under any value of the constant.
+```
+Failed Write_NumberInAMessageWhereTheBufferEnds_IsWrittenWhole(65517) [49 ms]
+   Assert.That(line.RootElement.GetProperty("message").GetString(), Is.EqualTo(padding + LongestNumber))
+Expected string length 65445 but was 65425. Strings differ at index 65425.
+Expected: "...ppppppppppppppppppppppppppppppppppppppppp-9223372036854775808"
+But was:  "...ppppppppppppppppppppppppppppppppppppppppp"
+
+Failed Write_TickWhereTheBufferEnds_IsWrittenWhole(65517) [4 ms]
+ System.Text.Json.JsonReaderException : ',' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 18.
+```
+The second is outcome 1's failure itself: with the tick dropped the line is not a JSON object. The reviewer
+ran the same mutation and got the same 38 of 40, then restored the file. Back at 20: `Passed: 40`.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.3s`. `-Full` on `95c4c0c`: `GREEN in 24.8s`
+  (`build 1.5s`, `tests (all) 21.9s`, `guard scan 1.3s`); the reviewer's own run `GREEN in 24.0s`.
+- The benchmark, three runs on the owner's PC (Windows 11 10.0.26200, AMD Ryzen 9 9950X3D, Release,
+  `dotnet run -c Release --no-build --project benchmarks/Economicon.Benchmarks`, exit code 0 each):
+  ```
+  median 55.4 us, 99th percentile 141.9 us, maximum 744.4 us; allocated 0 B on the tick's thread, 0 B in the whole process
+  median 55.3 us, 99th percentile 143.2 us, maximum 590.6 us; allocated 0 B on the tick's thread, 0 B in the whole process
+  median 55.1 us, 99th percentile 142.3 us, maximum 611.5 us; allocated 0 B on the tick's thread, 0 B in the whole process
+  ```
+  Each `budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met`.
+- CI on `95c4c0c`, the task's last commit outside `work/`:
+  https://github.com/tgg12321/economicon/actions/runs/47635478762, green on `check (ubuntu-latest)`,
+  `check (windows-latest)`, `check (macos-latest)` and `native-aot`.
+- Looked at: `dotnet run --project src/Economicon.Cli -- diag --json` twice (runs `20261206-095354-6db747`
+  and `20261206-095355-2a720e`): `log.jsonl` 108,500 bytes, SHA-256 `FF52D5C12BD44F8A...` in both;
+  `metrics.json` 7,342 bytes, `2E3011E152BA89F8...` in both; no `\r` in either. The same as T15's and T17's
+  entries. `trace.json` differs between the two, as it should (859,868 and 859,830 bytes).
+- Reviewer: PASS on `b73fb56..95c4c0c`, no findings.
+
+### Decisions
+- The `FileStream` variant was not added to the benchmark (T18's note allows it "if it is a few lines"): the
+  adversary's three runs are recorded above and the comment points at them; a second scenario in the
+  benchmark would be a number nobody's budget names.
+
+### Follow-ups
+- None new. Moving the log's file write off the tick's thread stays a follow-up (T18's note); the adversary's
+  follow-ups (findings 3, 4, 6 and the three risks) stand as listed.
+
+### Next
+All 18 tasks pass. `finish-goal` again (adversary round 2).
