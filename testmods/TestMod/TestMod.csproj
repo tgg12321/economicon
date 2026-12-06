@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TestMod</RootNamespace>
+    <!-- A mod that registers systems is a simulation assembly: what it reports through must build under the
+         determinism bans too. -->
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The one engine assembly a mod sees, and only its public API. -->
+    <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -6,6 +6,9 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/testmods/">
+    <Project Path="testmods/TestMod/TestMod.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj" />
     <Project Path="tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj" />

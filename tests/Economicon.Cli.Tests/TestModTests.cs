@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Economicon.Core;
+using NUnit.Framework;
+using TestMod;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The stand-in for a C# mod (testmods/TestMod) sees only Economicon.Core's public API, and what it reports
+/// through it is in the files of an <c>econ diag</c> run it takes part in.
+/// </summary>
+public class TestModTests
+{
+    private const int Ticks = 10;
+    private const int ZonesOfTheBuiltInWorkload = 10_000;
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
+
+    // Core, the two libraries Core's public API speaks in (logging, metrics) and the runtime.
+    private static readonly string[] WhatAModReferences =
+    [
+        "Economicon.Core",
+        "Microsoft.Extensions.Logging.Abstractions",
+        "System.Diagnostics.DiagnosticSource",
+        "System.Runtime",
+    ];
+
+    [Test]
+    public void TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly()
+    {
+        // The assembly file the tests run against, read as metadata: what the compiler wrote into it.
+        using var assembly = new PEReader(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "TestMod.dll")));
+        var metadata = assembly.GetMetadataReader();
+
+        var references = metadata.AssemblyReferences
+            .Select(reference => metadata.GetString(metadata.GetAssemblyReference(reference).Name));
+
+        Assert.That(references, Is.EquivalentTo(WhatAModReferences));
+    }
+
+    [Test]
+    public void EconomiconCore_ShowsTestModNoInternals()
+    {
+        var friends = typeof(EngineInfo).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>()
+            .Select(friend => friend.AssemblyName);
+
+        Assert.That(friends, Has.None.StartsWith("TestMod"));
+    }
+
+    [Test]
+    public void Diag_WithTestModTakingPart_WritesItsSeriesWithTheValuesItRecorded()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiagWithTestMod(runs);
+
+        using var metrics = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "metrics.json")));
+        var widgets = metrics.RootElement.GetProperty("series").EnumerateArray()
+            .Single(series => series.GetProperty("name").ValueEquals("testmod:widgets"));
+        Assert.That(
+            widgets.GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
+            Is.EqualTo(Enumerable.Range(1, Ticks)));
+    }
+
+    [Test]
+    public void Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiagWithTestMod(runs);
+
+        var lines = File.ReadAllText(Path.Combine(runs.Runs().Single(), "log.jsonl")).Split('\n');
+        Assert.That(
+            lines.Where(line => line.Contains("testmod", StringComparison.Ordinal)),
+            Is.EqualTo(Enumerable.Range(0, Ticks).Select(tick =>
+                $$"""{"world":1,"tick":{{tick}},"system":"workshop","level":"info","category":"testmod.workshop","message":"Widgets built"}""")));
+    }
+
+    [Test]
+    public void Diag_WithTestModTakingPart_WritesItsZonesBesideEveryZoneOfTheBuiltInWorkload()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiagWithTestMod(runs);
+
+        using var trace = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "trace.json")));
+        var events = trace.RootElement.GetProperty("traceEvents").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                events.Count(zone => zone.GetProperty("name").ValueEquals("testmod.build")), Is.EqualTo(Ticks));
+            Assert.That(events, Has.Length.EqualTo(ZonesOfTheBuiltInWorkload + Ticks));
+
+            // The mod's part of a tick comes first, and the fake clock is a microsecond later at each reading.
+            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("testmod.build"));
+            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.Zero);
+            Assert.That(events[0].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+        });
+    }
+
+    // Until the mod loader exists (M6), the code that runs econ in-process is what hands a mod in.
+    private static void RunDiagWithTestMod(RunsFolder runs)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["diag", "--runs", runs.Path],
+            output,
+            error,
+            new FakeClock(Now),
+            static (profiler, metrics, log) => new Workshop(profiler, metrics, log).RunTick);
+
+        Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
+    }
+}

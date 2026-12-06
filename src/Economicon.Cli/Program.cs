@@ -23,9 +23,11 @@ public static class Program
 
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where
-    /// the real one is handed in.
+    /// the real one is handed in. Until the mod loader exists (M6), it is also where a mod's code is handed in:
+    /// <paramref name="mods"/> take part in the run of <c>diag</c>.
     /// </summary>
-    public static int Run(string[] args, TextWriter output, TextWriter error, TimeProvider time)
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<DiagWorkload> mods)
     {
         switch (args)
         {
@@ -40,14 +42,15 @@ public static class Program
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
                 return UsageError;
             case ["diag", .. var options]:
-                return Diag(options, output, error, time);
+                return Diag(options, output, error, time, mods);
             default:
                 error.WriteLine($"Unknown command '{args[0]}'. Commands: diag, info");
                 return UsageError;
         }
     }
 
-    private static int Diag(string[] options, TextWriter output, TextWriter error, TimeProvider time)
+    private static int Diag(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<DiagWorkload> mods)
     {
         var json = false;
         var runsFolder = DefaultRunsFolder;
@@ -70,7 +73,7 @@ public static class Program
             }
         }
 
-        var run = DiagRun.Write(runsFolder, time);
+        var run = DiagRun.Write(runsFolder, time, mods);
         if (json)
         {
             output.WriteLine(JsonSerializer.Serialize(run, EconJsonContext.Default.DiagRun));

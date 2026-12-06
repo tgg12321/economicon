@@ -17,10 +17,17 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
     private const int Ticks = 10;
     private const long World = 1;
 
+    // Every zone of the built-in load, and room for as many again from mods that take part. Past that the
+    // profiler keeps the latest zones and the trace loses the run's first ones.
+    private const int ZoneCapacity = 2 * Ticks * DiagLoad.ZonesPerTick;
+
     private const int RandomIdDigits = 6;
 
-    /// <summary>Runs the workload and writes its log, metrics and trace to a new folder in <paramref name="runsFolder"/>.</summary>
-    public static DiagRun Write(string runsFolder, TimeProvider time)
+    /// <summary>
+    /// Runs the workload, with <paramref name="mods"/> taking part in every tick, and writes its log, metrics
+    /// and trace to a new folder in <paramref name="runsFolder"/>.
+    /// </summary>
+    public static DiagRun Write(string runsFolder, TimeProvider time, ReadOnlySpan<DiagWorkload> mods)
     {
         var id = NewId(time);
         var folder = Directory.CreateDirectory(Path.Combine(runsFolder, id)).FullName;
@@ -30,15 +37,22 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
             Path.Combine(folder, "metrics.json"),
             Path.Combine(folder, "trace.json"));
 
-        var profiler = new Profiler(time, capacity: Ticks * DiagLoad.ZonesPerTick);
+        var profiler = new Profiler(time, ZoneCapacity);
         using var metrics = new MetricSampler(capacity: Ticks);
         using (var logFile = CreateFile(run.Log))
         {
             var log = new JsonLinesLog(logFile, World, LogLevel.Information);
-            var load = new DiagLoad(profiler, metrics, log);
+
+            // The built-in load is last: its tick closes the tick's metric samples, so what a mod records in
+            // a tick is in that tick's sample.
+            DiagWorkload[] workloads = [.. mods, StartDiagLoad];
+            var started = Array.ConvertAll(workloads, start => start(profiler, metrics, log));
             for (var tick = 0; tick < Ticks; tick++)
             {
-                load.RunTick(tick);
+                foreach (var runTick in started)
+                {
+                    runTick(tick);
+                }
             }
 
             log.Flush();
@@ -50,6 +64,9 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
         ChromeTrace.Write(profiler, traceFile);
         return run;
     }
+
+    private static Action<long> StartDiagLoad(Profiler profiler, MetricSampler metrics, JsonLinesLog log) =>
+        new DiagLoad(profiler, metrics, log).RunTick;
 
     // The second it started, so run folders sort by time, and random digits, so runs started in the same
     // second, by this process or another, get folders of their own with nothing to coordinate.
