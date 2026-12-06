@@ -46,3 +46,5 @@ Economicon.Core.MetricSampler.SeriesCount.get -> int
 Economicon.Core.ChromeTrace
 static Economicon.Core.ChromeTrace.Write(Economicon.Core.Profiler! profiler, System.IO.Stream! output) -> void
 Economicon.Core.Profiler.TimestampFrequency.get -> long
+Economicon.Core.MetricJson
+static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, System.IO.Stream! output) -> void
