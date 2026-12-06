@@ -53,6 +53,60 @@ public class MachineTests
         Assert.That(machine, Is.EqualTo(new Machine("Apple M1 Pro", "arm64", "macos", 3)));
     }
 
+    // Nothing may guess a fact: a machine that cannot be read would otherwise share one baseline entry with
+    // every other machine that cannot, which is the quiet wrong answer the identity exists to prevent (T8).
+    [Test]
+    public void Of_AProcessorWhoseLeavesStopBelowTheBrandString_ThrowsNamingTheCpuModel()
+    {
+        var cpuIdLeaf = AProcessorReporting(ThisPcsCpu, highestExtendedLeaf: unchecked((int)0x80000001));
+
+        Assert.That(
+            () => Machine.Of("x64", "linux", 4, cpuIdLeaf, null),
+            Throws.InvalidOperationException.With.Message.EqualTo(
+                "Cannot read the CPU model on linux x64: CPUID reports 0x80000001 as its highest extended "
+                + "leaf, below the 0x80000004 the brand string needs."));
+    }
+
+    [Test]
+    public void Of_ABrandStringOfNothingButPadding_ThrowsNamingTheCpuModel()
+    {
+        Assert.That(
+            () => Machine.Of("x64", "windows", 32, AProcessorReporting("   "), null),
+            Throws.InvalidOperationException.With.Message.EqualTo(
+                "Cannot read the CPU model on windows x64: CPUID leaves 0x80000002 to 0x80000004 report '   '."));
+    }
+
+    [Test]
+    public void Of_SysctlPrintingNoLine_ThrowsNamingTheCpuModel()
+    {
+        Assert.That(
+            () => Machine.Of("arm64", "macos", 3, null, () => null),
+            Throws.InvalidOperationException.With.Message.EqualTo(
+                "Cannot read the CPU model on macos arm64: sysctl -n machdep.cpu.brand_string printed no line."));
+    }
+
+    // Linux or Windows on ARM64: no CPUID, and sysctl is a Mac's. A stated boundary with a clear message,
+    // not a silent gap (T8); nothing in the repo or its CI runs there.
+    [Test]
+    public void Of_AMachineWithNeitherCpuIdNorSysctl_ThrowsNamingTheCpuModel()
+    {
+        Assert.That(
+            () => Machine.Of("arm64", "linux", 8, null, null),
+            Throws.InvalidOperationException.With.Message.EqualTo(
+                "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers "
+                + "sysctl, and this machine is neither."));
+    }
+
+    [Test]
+    public void Of_AnOperatingSystemNoBaselineIsKeptFor_ThrowsNamingTheOperatingSystemFamily()
+    {
+        Assert.That(
+            () => Machine.Of("x64", null, 32, AProcessorReporting(ThisPcsCpu), null),
+            Throws.InvalidOperationException.With.Message.EqualTo(
+                "Cannot read the operating system family on x64: a baseline is kept per windows, linux or "
+                + "macos, and the runtime reports none of them."));
+    }
+
     [Test]
     public void ToString_AMachine_ReadsAsTheOneLineAReportShows()
     {
