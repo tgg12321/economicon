@@ -50,3 +50,15 @@ jobs:
         run: grep -F '{"name":"Economicon.Core","tier":"L"}' "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
+      # log.jsonl and metrics.json carry ticks and never a measured time, so the native binary must write the
+      # bytes the regular-runtime build writes. trace.json holds measured times and is not compared. Each
+      # build gets a runs folder of its own, so each folder holds exactly one run and the paths need no id.
+      - name: Run diag on both
+        run: |
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll diag --runs "$RUNNER_TEMP/diag-jit"
+          "$RUNNER_TEMP/econ-aot/econ" diag --runs "$RUNNER_TEMP/diag-aot"
+          ls -l "$RUNNER_TEMP"/diag-jit/* "$RUNNER_TEMP"/diag-aot/*
+      - name: The two log.jsonl files are byte-identical
+        run: cmp "$RUNNER_TEMP"/diag-jit/*/log.jsonl "$RUNNER_TEMP"/diag-aot/*/log.jsonl
+      - name: The two metrics.json files are byte-identical
+        run: cmp "$RUNNER_TEMP"/diag-jit/*/metrics.json "$RUNNER_TEMP"/diag-aot/*/metrics.json
