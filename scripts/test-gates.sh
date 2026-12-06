@@ -166,6 +166,16 @@ git reset -q --hard "$demo" && git update-ref refs/remotes/origin/main "$mainlin
 echo "# x" >> .claude/hooks/guard.py && git commit -q -am "test: an owner file changed" && git branch -q origin/main HEAD 2>/dev/null
 gate RED "a local branch named origin/main does not move the scan base" ".claude/hooks/guard.py : owner-controlled"
 git branch -q -D origin/main && git reset -q --hard "$demo"
+git switch -q --detach refs/remotes/origin/main
+echo "note" >> README.md && git commit -q -am "docs: unrelated work on main" && git update-ref refs/remotes/origin/main HEAD
+git switch -q goal/demo && git merge -q -m "merge main" refs/remotes/origin/main
+gate GREEN "an ordinary merge of main leaves the goal's own goal.md alone"
+git merge -q -m "merge main again" refs/remotes/origin/main
+gate GREEN "and so does a second merge"
+git reset -q --hard "$demo" && git update-ref refs/remotes/origin/main "$mainline"
+printf '// SPDX-License-Identifier: AGPL-3.0-only\n# pragma warning disable CA1822\nnamespace Economicon.Core;\n' > src/Economicon.Core/Quiet.cs
+gate RED "a pragma with a space after the hash" "suppresses a warning"
+reset
 
 echo "== pull request builds"
 sed -i 's|    <PackageVersion Include="CsCheck"|    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />\n    <PackageVersion Include="CsCheck"|' quality/Packages.props

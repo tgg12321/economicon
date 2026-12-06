@@ -18,6 +18,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Check (full)
+      # The gate script and the list of owner-controlled files come from main, so a branch cannot be judged
+      # by a gate it has changed itself.
+      - name: Check (full), with main's gate
         shell: pwsh
-        run: ./scripts/check.ps1 -Full
+        run: |
+          git worktree add --detach "$env:RUNNER_TEMP/gate" origin/main
+          & "$env:RUNNER_TEMP/gate/scripts/check.ps1" -Full
