@@ -15,9 +15,12 @@ namespace Economicon.Cli.Tests;
 [NonParallelizable]
 public class BenchCommandTests
 {
-    // Design section 9: 0 ok, 1 a scenario failed, 2 a usage error.
+    // Design section 9: 0 ok, 1 a scenario failed, 2 a usage error, 3 an engine error.
     private const int ScenarioFailed = 1;
     private const int UsageError = 2;
+    private const int EngineError = 3;
+
+    private const string UsageLine = "Usage: econ bench <suite> [--baselines <file>]. Got: econ bench ";
 
     private const string FileName = "baselines.jsonl";
 
@@ -39,6 +42,16 @@ public class BenchCommandTests
     // hands it BenchmarkHost.OfThisProcess (work/m1-measurement/questions.md, A4).
     private static readonly Func<BenchmarkHost> ThisTestsHost =
         static () => new BenchmarkHost(ThisTestsMachine, UnoptimisedAssembly: null);
+
+    // The real reading, on the one machine no CPU model can be read from: an ARM64 machine that is not a Mac
+    // answers neither CPUID nor sysctl, and Machine.Of refuses it (questions.md, A12).
+    private static readonly Func<BenchmarkHost> AHostWhoseMachineCannotBeRead =
+        static () => new BenchmarkHost(
+            Machine.Of("arm64", "linux", 4, cpuIdLeaf: null, macOsCpuBrandString: null), UnoptimisedAssembly: null);
+
+    private const string CannotReadTheCpuModel =
+        "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers sysctl, "
+        + "and this machine is neither.";
 
     [Test]
     public void Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachOnesNumbers_AndExitsZero()
@@ -241,8 +254,137 @@ public class BenchCommandTests
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(
             error.ToString(),
-            Does.StartWith("Usage: econ bench <suite> [--baselines <file>]. Got: econ bench ")
-                .And.Contain(options[^1]));
+            Does.StartWith(UsageLine).And.Contain(options[^1]));
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing()
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench"], output, error, clock, ThisTestsHost, FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(error.ToString(), Is.EqualTo(UsageLine + error.NewLine));
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void Bench_AUsageErrorNamingABaselineFile_WritesNoFile()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path, "extra"],
+            output,
+            error,
+            clock,
+            ThisTestsHost,
+            FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(path, Does.Not.Exist);
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void Bench_ABuildThatIsNotOptimised_ExitsTwo_NamingTheAssembly_AndMeasuresNothing()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            static () => new BenchmarkHost(ThisTestsMachine, "Economicon.Core"),
+            FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(
+            error.ToString(),
+            Does.StartWith("Economicon.Core was built without optimization").And.Contain("-c Release"));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(path, Does.Not.Exist);
+    }
+
+    [Test]
+    public void Bench_ABaselineFileThatCannotBeRead_ExitsThree_NamingTheFileAndTheLine_AndMeasuresNothing()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        File.WriteAllText(path, "{\"scenario\":\"test:one\"}\n");
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            ThisTestsHost,
+            FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+        Assert.That(error.ToString(), Does.StartWith($"Cannot read '{path}' as baselines: line 1 is not a baseline"));
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void Bench_AMachineFactThatCannotBeRead_ExitsThree_NamingTheFact_AndMeasuresNothing()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--baselines", path],
+            output,
+            error,
+            clock,
+            AHostWhoseMachineCannotBeRead,
+            FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+        Assert.That(error.ToString(), Is.EqualTo(CannotReadTheCpuModel + error.NewLine));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(path, Does.Not.Exist);
+    }
+
+    // The command line and the suite are judged before the host is read, so a typo is a usage error on a
+    // machine the verb could not have measured on anyway.
+    [Test]
+    public void Bench_AnUnknownSuiteOnAMachineThatCannotBeRead_ExitsTwo_NamingTheSuite()
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "nosuchsuite"],
+            output,
+            error,
+            clock,
+            AHostWhoseMachineCannotBeRead,
+            FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(error.ToString(), Does.StartWith("Unknown suite 'nosuchsuite'. Suites: test"));
         Assert.That(output.ToString(), Is.Empty);
     }
 

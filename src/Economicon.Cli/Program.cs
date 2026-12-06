@@ -13,6 +13,7 @@ public static class Program
     private const int Ok = 0;
     private const int ScenarioFailed = 1;
     private const int UsageError = 2;
+    private const int EngineError = 3;
 
     private const string DefaultRunsFolder = "runs";
 
@@ -95,29 +96,55 @@ public static class Program
         }
     }
 
-    // One econ bench is one new process and one pass over the suite, its scenarios in the order they were
-    // handed in, each made new for its pass (work/m1-measurement/questions.md, A8).
+    // Nothing is measured and no file is touched until the command line, the suite and the host all hold up.
     private static int RunSuite(
         string suite, string baselineFile, TextWriter output, TextWriter error, TimeProvider time,
         Func<BenchmarkHost> readHost, ReadOnlySpan<BenchmarkScenario> scenarios)
     {
-        var machine = readHost().Machine;
-        var ofTheSuite = new List<BenchmarkScenario>();
-        foreach (var scenario in scenarios)
-        {
-            if (string.Equals(SuiteOf(scenario), suite, StringComparison.Ordinal))
-            {
-                ofTheSuite.Add(scenario);
-            }
-        }
-
+        var ofTheSuite = ScenariosOfTheSuite(suite, scenarios);
         if (ofTheSuite.Count == 0)
         {
             error.WriteLine($"Unknown suite '{suite}'. Suites: {SuiteNames(scenarios)}");
             return UsageError;
         }
 
-        var baselines = BaselineFile.ReadFrom(baselineFile);
+        // The host and the baselines are read only once the command line and the suite hold up, so a usage
+        // error is reported as one even on a machine the verb could not have measured on. Each read names what
+        // it could not read and where (Machine.Of, BaselineFile.ReadFrom), so its own message is the whole of
+        // what an engine error has to say.
+        BenchmarkHost host;
+        BaselineFile baselines;
+        try
+        {
+            host = readHost();
+
+            // A tick of code the JIT did not optimise is not the tick a game runs, so nothing is measured on
+            // such a build (work/m1-measurement/progress.md, T7).
+            if (host.UnoptimisedAssembly is { } unoptimised)
+            {
+                error.WriteLine(
+                    $"{unoptimised} was built without optimization, so a measured tick would not be the tick a "
+                    + "game runs. Build with -c Release. Nothing was measured.");
+                return UsageError;
+            }
+
+            baselines = BaselineFile.ReadFrom(baselineFile);
+        }
+        catch (InvalidOperationException cannotRead)
+        {
+            error.WriteLine(cannotRead.Message);
+            return EngineError;
+        }
+
+        return MeasureSuite(suite, baselineFile, baselines, host.Machine, ofTheSuite, output, time);
+    }
+
+    // One econ bench is one new process and one pass over the suite, its scenarios in the order they were
+    // handed in, each made new for its pass (work/m1-measurement/questions.md, A8).
+    private static int MeasureSuite(
+        string suite, string baselineFile, BaselineFile baselines, Machine machine,
+        List<BenchmarkScenario> ofTheSuite, TextWriter output, TimeProvider time)
+    {
         output.WriteLine($"econ bench {suite} on {machine}");
         output.WriteLine($"baselines: {Path.GetFullPath(baselineFile)}");
         output.WriteLine();
@@ -152,6 +179,20 @@ public static class Program
         {
             output.WriteLine(ReasonIndent + reason);
         }
+    }
+
+    private static List<BenchmarkScenario> ScenariosOfTheSuite(string suite, ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        var ofTheSuite = new List<BenchmarkScenario>();
+        foreach (var scenario in scenarios)
+        {
+            if (string.Equals(SuiteOf(scenario), suite, StringComparison.Ordinal))
+            {
+                ofTheSuite.Add(scenario);
+            }
+        }
+
+        return ofTheSuite;
     }
 
     // A suite is a pack: the part of a scenario's pack:name before the colon, which BenchmarkScenario has
