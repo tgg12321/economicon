@@ -218,7 +218,7 @@
       "depends": [
         "T12"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6. Owner file granted: `.github/workflows/ci.yml`, added lines only: the guard scan fails a removed or changed line, `continue-on-error` and `if: false`. No pipe after a command whose exit code the step relies on (the existing job's comment). `trace.json` is not compared. If the native binary's files differ from the JIT's, that is a determinism bug to fix in the mechanism, not in the comparison."
     },

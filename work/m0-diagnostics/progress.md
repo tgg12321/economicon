@@ -2257,3 +2257,104 @@ be reproduced from the CLI: the accepted limit in the decision above.
 - When packs exist (M3), where a test pack's C# project lives is open again: anything under `tests/` gets
   the test settings, which is why this one is under `testmods/`.
 - T11's and T12's follow-ups stand.
+
+## 2026-12-06: T14, CI: the NativeAOT job compares econ diag's log.jsonl and metrics.json with the JIT build's
+
+Commits `c486d2f` (the workflow steps) and this entry. Starting commit `66caad1`. One owner file changed, as
+goal.md grants: `.github/workflows/ci.yml`, twelve added lines and none changed or removed
+(`git diff --numstat 66caad1..c486d2f`: `12 0`). No code, no test, no package. The rehearsal's scripts and
+output are under git-ignored `tmp/t14/` (not committed).
+
+### What was built
+Three steps at the end of the `native-aot` job, after the existing `info --json` comparison:
+- `Run diag on both`: `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll diag --runs "$RUNNER_TEMP/diag-jit"`,
+  `"$RUNNER_TEMP/econ-aot/econ" diag --runs "$RUNNER_TEMP/diag-aot"`, then `ls -l` of the two run folders so
+  the sizes are in the job's log;
+- `The two log.jsonl files are byte-identical`: `cmp "$RUNNER_TEMP"/diag-jit/*/log.jsonl "$RUNNER_TEMP"/diag-aot/*/log.jsonl`;
+- `The two metrics.json files are byte-identical`: the same for `metrics.json`.
+`trace.json` is not compared. No pipe, `||` or command substitution: a step without `shell:` runs as
+`bash -e {0}` on Linux (the job's log says so), so the verb's own exit code fails the first step.
+
+### Decision: how the two runs' files are found and compared (T14, 2026-12-06)
+**Options, finding the files.** (a) Each build gets a `--runs` folder of its own and the path is a glob over
+the one run folder in it (T11's follow-up). (b) `diag --json` and the paths read from the summary: needs `jq`
+(on the runner image, not in the SDK container the rehearsal uses) or a pipe after the command whose exit
+code the step relies on, which the job's own comment rules out.
+**Options, comparing.** (a) `cmp`, as the job's existing step does: exit 1 on the first differing byte, with
+its offset and line. (b) `sha256sum` twice and a comparison of the two hashes: more lines, and the hash says
+nothing about where the difference is. (c) `diff`: prints the differing lines, 108 KB of them at worst, and
+is about lines where the outcome is about bytes.
+**Sources:** the experiment below (no web source opened). What a glob does when it is wrong was tried, not
+assumed: no match leaves the pattern as the file name and `cmp` exits 2 (`No such file or directory`); two
+run folders in one runs folder hand `cmp` a path where it takes a number and it exits 2
+(`invalid --ignore-initial value`). Neither passes.
+**Chosen:** (a) and (a), one step per file so the failing file is the red step's name.
+
+### The rehearsal before the push (acceptance 2)
+In a Linux container on the owner's PC (Docker Desktop, server 29.4.3; `mcr.microsoft.com/dotnet/sdk:10.0-aot`,
+`Linux x86_64`), on a tar of the staged tree (`git write-tree`, `050989e`; `git archive`), so on what git
+holds and not on the Windows working folder. The steps are the workflow's own text: `tmp/t14/extract.py`
+writes each `run:` of the `native-aot` job to `tmp/t14/steps/NN.sh`, and `tmp/t14/rehearse.sh` runs each with
+`bash -e` and `RUNNER_TEMP=/runner-temp`. Commands, from the worktree's root in PowerShell:
+```
+$t = (Resolve-Path tmp/t14).Path
+git add .github/workflows/ci.yml; git archive --format=tar -o "$t/tree.tar" (git write-tree)
+python tmp/t14/extract.py .github/workflows/ci.yml "$t/steps"
+docker run --rm -v "${t}:/in:ro" mcr.microsoft.com/dotnet/sdk:10.0-aot bash /in/rehearse.sh
+```
+The output is `tmp/t14/rehearse-output.txt`.
+
+| step | exit code |
+|---|---|
+| 01 `dotnet build src/Economicon.Cli -c Release` (0 warnings, 0 errors) | 0 |
+| 02 `dotnet publish ... -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/econ-aot"` | 0 |
+| 03 to 05, the existing `info --json` steps | 0, 0, 0 |
+| 06 `Run diag on both` | 0 |
+| 07 `cmp` of the two `log.jsonl` | 0 |
+| 08 `cmp` of the two `metrics.json` | 0 |
+
+Both builds wrote `log.jsonl` of 108,500 bytes (SHA-256 `ff52d5c12bd44f8a...` in both) and `metrics.json` of
+7,342 bytes (`2e3011e152ba89f8...` in both): the sizes and hashes T12 and T13 recorded on Windows, so the
+bytes are also the same between Windows JIT, Linux JIT and Linux NativeAOT. `trace.json` was 898,803 bytes
+(JIT) and 898,816 (NativeAOT).
+
+Then the two comparison steps again, with the native binary's file changed (each change undone before the
+next):
+
+| change | step 07 (`log.jsonl`) | step 08 (`metrics.json`) |
+|---|---|---|
+| byte 50,000 of the native `log.jsonl` set to `X` (`cmp -l`: 1 byte differs) | **1**: `differ: char 50001, line 461` | 0 |
+| byte 3,000 of the native `metrics.json` set to `X` (1 byte differs) | 0 | **1**: `differ: char 3001, line 1` |
+| the native `log.jsonl` moved away | **2**: `cmp: /runner-temp/diag-aot/*/log.jsonl: No such file or directory` | not run |
+| a second run in the native binary's runs folder | **2**: `cmp: invalid --ignore-initial value '...'` | not run |
+| the first run alone again | 0 | 0 |
+
+### CI on the pushed branch (acceptance 3)
+https://github.com/tgg12321/economicon/actions/runs/47621385615 on `c486d2f`: success; `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` each success, first attempt, no re-run. The
+`native-aot` log (`gh run view --log`): `shell: /usr/bin/bash -e {0}`; run `20261206-070922-ab7a53` in
+`diag-jit` and `20261206-070922-de48a4` in `diag-aot`; `log.jsonl` 108,500 bytes and `metrics.json` 7,342 in
+both (the container's sizes); `trace.json` 871,259 and 870,437; both `cmp` steps ran and passed. T16's
+intermittent allocation failure did not show in this run; it is still open.
+
+### What was looked at
+The container's and the runner's run folders through the steps' own `ls -l` (above), and the three files of
+the container's two runs by size and hash. The verb itself is unchanged since T13.
+
+### Evidence
+- `check.ps1` before the change: `build 1.0s`, `tests (fast) 1.7s`, `guard scan 1.1s`, `GREEN in 3.8s`.
+- `check.ps1 -Full` with the change: `build 0.9s`, `tests (all) 20.7s`, `guard scan 1.1s`, `GREEN in 22.7s`
+  (the guard scan accepts the workflow's added lines on this branch).
+
+### Review
+The `reviewer` agent passed T14 (`66caad1..c486d2f`) with no required finding. It ran the full gate
+(`GREEN in 23.2s`), read `extract.py` and the rehearsal's output against the workflow, checked the glob's
+reachable cases against `DiagRun.Write` (`FileMode.CreateNew`, one run folder per `--runs` folder) and read
+the CI job's log. Its one point was that this entry was not yet written.
+
+### Follow-ups noticed
+- The comparison passes if both builds write the same wrong or empty file; what the files must hold is the
+  tests' job (`DiagCommandTests`), and the step's `ls -l` shows the sizes.
+- A mod never takes part in this comparison (T13's accepted limit: the CLI carries none until M6).
+- The job's log carries GitHub's Node 20 deprecation notice for `actions/checkout@v4` and
+  `actions/setup-dotnet@v4`; changing those lines is the owner's (an existing line of a granted file).
