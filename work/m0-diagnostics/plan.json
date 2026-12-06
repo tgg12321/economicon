@@ -20,7 +20,7 @@
         "The record says how the chosen zone API leaves room to compile zones out of a retail build, and states the chosen option's share of the 200 µs median, 400 µs 99th percentile and 2 ms maximum; if that share alone cannot fit, a question is parked in questions.md with the numbers and T8's `blocked_by` names it."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7 (profiling record) and the first two risks in goal.md. `Stopwatch`, `Environment.TickCount` and the `DateTime` clocks are banned in tier L (quality/BannedSymbols.Sim.txt); `TimeProvider.System` is not on the list but reads the clock all the same, so Core may not call it (goal.md: Core never reads a wall clock itself). Design principle 4: no static mutable state, so the profiler is an instance, not the static `Profiler.Zone` of design section 9's example. Prototype code is throwaway under git-ignored `tmp/t1/` (it inherits the repo's build settings there) and is not committed; say in progress.md where it is. No owner file is touched."
     },

@@ -55,13 +55,15 @@ output of the four process runs is in `tmp/t1/run1.txt` to `run4.txt`.
 from 10 strings), 10,000 measured ticks after 100 warm-up ticks, per-tick time read with `Stopwatch` in the
 host, bytes from `GC.GetAllocatedBytesForCurrentThread` over the measured ticks. Release, .NET 10.0.15 (JIT),
 Windows 11 10.0.26200, AMD Ryzen 9 9950X3D (16 cores, 32 threads), `Stopwatch.Frequency` 10,000,000. Each
-variant runs three passes in one process: pass 1 is the scenario as goal.md states it (a cold process, 100
-warm-up ticks), passes 2 and 3 are the same code already compiled ("steady"). Ranges are over four process
-runs for the time sources (`run1` to `run4`) and three for the chosen class (`run2` to `run4`).
+variant runs three passes in one process: pass 1 is the first measured pass of that variant's newly compiled
+code after its 100 warm-up ticks, passes 2 and 3 are the same code run again ("steady"). The variants run one
+after another in a process, so only the first is in a truly cold process; the chosen class was therefore also
+run alone in fresh processes (below). Ranges are over four process runs for the time sources (`run1` to
+`run4`) and three for the chosen class (`run2` to `run4`).
 
 **What a zone costs is the clock.** `Stopwatch.GetTimestamp()` alone: 14.5 to 14.9 ns per call (20,000,000
 calls). A zone reads it twice, so 29 of the 30.3 ns a zone costs is the clock, whichever way Core reaches it.
-With no clock read at all the same 1,000 zones take 1.3 µs a tick.
+With no clock read at all the same 1,000 zones take 1.1 to 1.3 µs a tick (steady median, four runs).
 
 **Options, time source** (all with the same store: one record per zone, ring of 65,536; µs per tick of 1,000 zones):
 
@@ -73,8 +75,9 @@ With no clock read at all the same 1,000 zones take 1.3 µs a tick.
 | `delegate*<long>` (function pointer) the host supplies | 30.7 to 30.9 | 33.8 to 38.3 | 54 to 81 | 31.0 to 31.6 / 50.4 to 51.7 / 623 to 665 | 0 |
 | Our own interface, implemented by the host | 30.3 to 31.2 | 33.7 to 37.2 | 69 to 90 | 30.5 to 31.1 / 51.6 to 64.3 / 760 to 1,414 | 0 |
 
-The five are within 1 ns a zone of each other (`Func<long>` read 34 to 35 µs in one of the four runs and 30.8
-to 31.1 in the others), so speed does not choose between them. What does:
+The five are within 1 ns a zone of each other in three of the four runs; in the fourth (`run3`) `Func<long>`
+read 34 to 35 µs a tick, 4 ns a zone above the rest, against 30.8 to 31.1 in the others. Speed does not choose
+between them. What does:
 - *Struct type parameter*: the type parameter spreads to the profiler, the zone and every signature that
   takes either, so a mod would be generic over the host's clock. Rejected.
 - *Function pointer*: `unsafe` in a public constructor (declaring and calling one needs an unsafe context)
@@ -104,7 +107,7 @@ store, "with clock" is `Func<long>` over `Stopwatch`; 0 bytes in every row):
 | Record holds a name id found by dictionary lookup instead of the string reference | 4.1 / 5.4 to 5.5 / 25 to 53 | 33.5 / 39.9 to 40.6 / 55 to 108 | 2,577 |
 
 Storing costs 1.1 to 1.7 ns a zone against 29 ns of clock, so again the numbers only rule one option out (the
-dictionary: 3 ns more a zone, and its first pass alone went over the 2 ms maximum). What chooses:
+dictionary: 3 ns more a zone, for a table of names nothing needs). What chooses:
 - *Record form.* A complete record written at close is self-contained: nothing is held between open and
   close but the zone value itself, records may be lost or kept one by one, and zones need not be told their
   depth (in a trace, nesting follows from start and duration). Begin and end events need pairs kept intact
@@ -151,12 +154,20 @@ is that count less the records held. It is an instance (principle 4), not design
 `Profiler.Zone`. Names are T4's to pick.
 
 The chosen shape was then written as the concrete class it would be in Core (`RingZoneProfiler` and `RingZone`
-in the tier L prototype) and measured in the same harness, ring of 65,536, three process runs:
+in the tier L prototype) and measured in the same harness, ring of 65,536: three process runs after the
+other variants (`run2` to `run4`), then three fresh processes running it alone (`run-chosen-alone.txt`), which
+is the scenario as goal.md states it (a cold process, 100 warm-up ticks):
 
 | | median | p99 | max | bytes |
 |---|---|---|---|---|
-| pass 1 (cold process, the scenario as stated) | 31.4 to 34.3 µs | 51.3 to 58.5 µs | 736 to 746 µs | 0 |
-| passes 2 and 3 (steady) | 30.5 to 32.8 µs | 33.3 to 37.4 µs | 76 to 97 µs | 0 |
+| alone in a fresh process, pass 1 (cold) | 30.6 to 33.6 µs | 46.9 to 47.6 µs | 727 to 757 µs | 0 |
+| alone in a fresh process, passes 2 and 3 | 30.4 to 30.5 µs | 32.7 to 32.8 µs | 66 to 79 µs | 0 |
+| after the other variants, pass 1 | 31.4 to 34.3 µs | 51.3 to 58.5 µs | 736 to 746 µs | 0 |
+| after the other variants, passes 2 and 3 | 30.5 to 32.8 µs | 33.3 to 37.4 µs | 76 to 97 µs | 0 |
+
+A record is a string reference and two `long`s, 24 bytes: the ring of 65,536 is 1.5 MB and holds 65 ticks of
+`diag-load`; a ring of 1,024 is 24 KB. The two measured 1.3 and 1.1 ns a zone, so capacity is the host's to
+set by how much history it wants, not by speed.
 
 A check with a fake time source that advances one unit per read (capacity 3; zones `outer` around `a` and
 `b`, then `c`) printed `closed 4, kept 3` and the records `b (start 4, duration 1)`, `outer (1, 5)`,
@@ -168,9 +179,9 @@ with no RS0030. The ban is live there: a file calling `Stopwatch.GetTimestamp()`
 and the build was clean again once the file was removed.
 
 **Share of the `diag-load` budget** (1,000 zones a tick, the chosen class):
-- median 30.5 to 34.3 µs of 200 µs: 15 to 17%;
-- 99th percentile 33 to 59 µs of 400 µs: 8 to 15% (the upper end is the cold pass);
-- maximum 76 to 97 µs steady, 736 to 746 µs in the cold pass, of 2 ms: 4 to 5% steady, 37% cold.
+- median 30.4 to 34.3 µs of 200 µs: 15 to 17%;
+- 99th percentile 33 to 59 µs of 400 µs: 8 to 15% (the upper end is a first pass);
+- maximum 66 to 97 µs steady, 727 to 757 µs in a first pass, of 2 ms: 3 to 5% steady, 36 to 38% in a first pass.
 It fits alone, so nothing is parked and T8 is not blocked.
 
 **Room to compile zones out of a retail build.** A zone is opened through one non-virtual method on a sealed
@@ -178,8 +189,8 @@ class and closed by the `Dispose` of a struct, with no interface, virtual call o
 retail build of Core can therefore make `Open` return `default` and `Dispose` do nothing (under a build
 constant, or behind a `[FeatureSwitchDefinition]` property that trimming and NativeAOT substitute at publish
 time), the JIT then inlines both to nothing, and no call site in a game or a mod changes or needs
-recompiling. The stand-in for that (no clock read, nothing stored, same call sites) measured 0.1 µs per 1,000
-zones once compiled. `[Conditional]` is the other route (Unity's) and is ruled out by this API on purpose: it
+recompiling. The stand-in for that (no clock read, nothing stored, same call sites) measured 0.1 to 0.3 µs per 1,000
+zones once fully compiled (pass 3 of four runs). `[Conditional]` is the other route (Unity's) and is ruled out by this API on purpose: it
 works only on `void` methods, so it needs `Begin`/`End` pairs instead of a `using` scope, and it removes the
 call in the caller's compilation, so every mod would have to be built for retail too. Nothing is built for
 retail now (out of scope); what would close the door is an interface or virtual `Open`, or returning
@@ -202,9 +213,21 @@ retail now (out of scope); what would close the door is an interface or virtual 
 - *For the owner (owner file, not changed):* `TimeProvider.System` and `GetUtcNow()` are not in
   `quality/BannedSymbols.Sim.txt`. A probe file in the tier L prototype calling
   `TimeProvider.System.GetTimestamp()` and `TimeProvider.System.GetUtcNow()` built with 0 warnings. Banning
-  `P:System.TimeProvider.System` there would let a sim assembly use only a time source it was handed.
+  `P:System.TimeProvider.System` there would let a sim assembly use only a time source it was handed. Until
+  then "Core reads no clock itself" is held by review, not by the compiler.
 - NativeAOT has no run-time profile to devirtualize `GetTimestamp()` with; the cost there is unmeasured (no
   C++ workload on this PC). At worst it is a virtual call beside a 14.5 ns clock read.
 - The clock read is 95% of a zone's cost. A cheaper clock in the host would need no change in Core.
 - The guard hook refuses a `Directory.Build.props` anywhere, `tmp/` included, so a spike's harness builds
   under the repo's full analyzer settings like the code it measures.
+
+**Review.** The `reviewer` agent passed T1 (`9a5716a..513c61a`) with no required finding. Its four optional
+ones: pass 1 was called a cold process when only the first variant of a process is (fixed: reworded, and the
+chosen class re-run alone in fresh processes); three single values quoted where the runs give a range (fixed);
+the capacity's memory cost was missing (added); and the `TimeProvider.System` ban should go in questions.md.
+The last stays a follow-up here, by the workflow's rule: it blocks no task and no *Done when* item, so it is
+listed for the owner in the goal's summary, not parked.
+
+**Evidence.** `check.ps1 -Full`: `build 1.1s`, `tests (all) 16.9s`, `guard scan 0.2s`, `GREEN in 18.3s`. A
+spike adds no test; what was looked at is the prototype's output (`tmp/t1/run1.txt` to `run4.txt`,
+`run-chosen-alone.txt`, and the self-check above).
