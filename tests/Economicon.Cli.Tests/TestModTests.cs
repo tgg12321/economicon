@@ -6,6 +6,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Testing;
 using NUnit.Framework;
 using TestMod;
 
@@ -68,6 +69,15 @@ public class TestModTests
             .Select(friend => friend.AssemblyName);
 
         Assert.That(friends, Has.None.StartsWith("TestMod"));
+    }
+
+    [Test]
+    public void EconomiconTesting_ShowsNoAssemblyItsInternals()
+    {
+        // With no friend at all, a mod's tests and the engine's own reach the helper through the same public API.
+        var friends = typeof(Allocation).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>();
+
+        Assert.That(friends, Is.Empty);
     }
 
     [Test]

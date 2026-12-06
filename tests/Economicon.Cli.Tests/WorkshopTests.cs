@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Testing;
+using Microsoft.Extensions.Logging;
+using NUnit.Framework;
+using TestMod;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// A mod's own allocation test: the stand-in mod's tick, measured with Economicon.Testing's public API as a
+/// mod's or a game's test project would.
+/// </summary>
+// Apart from the fixtures that run in parallel, as Allocation.Measure asks of a fixture that measures.
+[NonParallelizable]
+public class WorkshopTests
+{
+    private const int WarmUpTicks = 100;
+    private const int MeasuredTicks = 1_000;
+
+    [Test]
+    public void RunTick_AfterWarmUp_AllocatesNothing()
+    {
+        // Small rings, wrapped many times over, and a stream that keeps nothing.
+        var profiler = new Profiler(TimeProvider.System, capacity: 64);
+        using var metrics = new MetricSampler(capacity: 64);
+        using var output = new LineCountingStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var workshop = new Workshop(profiler, metrics, log);
+
+        var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, tick => workshop.RunTick(tick));
+        log.Flush();
+        metrics.Sample(tick: 0);
+
+        const int Ticks = WarmUpTicks + MeasuredTicks;
+        Assert.That(allocated, Is.Zero);
+        Assert.That(profiler.ZonesClosed, Is.EqualTo(Ticks));
+        Assert.That(output.Lines, Is.EqualTo(Ticks));
+
+        // Tick n builds n + 1 widgets, and nothing sampled them on the way.
+        Assert.That(metrics.GetValue(series: 0, sample: 0), Is.EqualTo(Ticks * (Ticks + 1) / 2));
+    }
+}
