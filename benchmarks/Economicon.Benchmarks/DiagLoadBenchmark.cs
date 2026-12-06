@@ -8,9 +8,12 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Benchmarks;
 
 /// <summary>
-/// Times the <c>diag-load</c> scenario tick by tick. The log's lines go nowhere: a tick pays for writing each
-/// line and for handing every full buffer to the host's stream, and what the host then does with the bytes
-/// (a file, written by a thread of its own) is not the tick's cost.
+/// Times the <c>diag-load</c> scenario tick by tick. The log's lines go to <see cref="Stream.Null"/>, so the
+/// times are those of the engine's code and not of a disk: a tick pays for writing each line and for handing
+/// every full buffer to the stream. That hand-over (<c>LineBuffer.Flush</c>) calls the stream's <c>Write</c>
+/// on the tick's thread, and <c>econ diag</c> gives the log a <see cref="FileStream"/>, so in the verb the
+/// tick that fills the buffer pays for the file write too. Measured with that file the budget still held
+/// (progress.md of m0-diagnostics, adversary round 1, finding 5).
 /// </summary>
 public static class DiagLoadBenchmark
 {
