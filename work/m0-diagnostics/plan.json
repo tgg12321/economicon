@@ -64,7 +64,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3 (per zone) and outcome 5's zone API. Build what T1 chose; if the build shows T1's choice is wrong, say so in progress.md with the evidence and amend the record there. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines; the build fails with RS0016 until they are there). No static mutable state. Allocation is measured directly (`GC.GetAllocatedBytesForCurrentThread` or the like): the `Economicon.Testing` helper is out of scope. The Chrome-trace file is T9, not here."
     },

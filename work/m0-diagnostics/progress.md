@@ -739,3 +739,87 @@ fifth option says its zero rests on the compilers' escape analysis, not on the A
 build after the package line). `check.ps1 -Full`: `build 1.7s`, `tests (all) 23.0s`, `guard scan 0.4s`,
 `GREEN in 25.1s`; after the review fixes `build 1.2s`, `tests (all) 23.4s`, `guard scan 0.4s`, `GREEN in 25.0s`. A spike adds no test; what was looked at is the prototype's output: the self-check on
 Windows and in the native binary, the two byte tables, the three timing files and the container run.
+
+## 2026-12-05: T4, profiler zones in Economicon.Core
+
+Built what T1's record chose, in `src/Economicon.Core` (commit `db993ba`):
+- `Profiler` (sealed, an instance): the host constructs it with a `TimeProvider` and a capacity. `OpenZone(name)`
+  reads the handed time source and returns a `Zone`; `ZonesClosed` counts every zone closed; `RecordCount` and
+  `GetRecord(index)` read the records held, oldest first.
+- `Zone` (`readonly ref struct`): `Dispose` reads the time again and writes one record.
+- `ZoneRecord` (`readonly record struct`): `Name`, `Start`, `Duration`, in the time source's timestamp units.
+- A full store is a ring: each closed zone overwrites the oldest record. What was overwritten is
+  `ZonesClosed - RecordCount`.
+- `PublicAPI.Unshipped.txt` gained 25 lines (granted), none changed. Two carry the analyzer's `~` (oblivious)
+  mark: the `Equals(object)` and `ToString()` the compiler writes for a record struct.
+- `Economicon.Core.csproj` is unchanged (still tier L) and `quality/` is untouched. Core's only time call is
+  `GetTimestamp()` on the instance it was handed.
+
+**Names (agents decide).** `Profiler`, `Zone`, `ZoneRecord`, in namespace `Economicon.Core` beside the existing
+types. `OpenZone` instead of design section 9's `Zone("name")`: the method would share its name with the type
+it returns, and "open" pairs with the close that `Dispose` does. The call site keeps the design's shape:
+`using var _ = profiler.OpenZone("name");`.
+
+**Left out on purpose.** `Profiler` does not expose the time source's frequency: nothing in T4 reads it. T9
+needs it to convert to microseconds and adds it then (one property over `TimeProvider.TimestampFrequency`).
+
+**Arguments are checked at the public boundary** (a mod calls these): a null time source or name throws
+`ArgumentNullException`, a capacity under 1 and an index outside the records held throw
+`ArgumentOutOfRangeException`, each naming the parameter.
+
+**Tests** (`tests/Economicon.Core.Tests/ProfilerTests.cs`, fast tier, 11 cases; `FakeTime` is a `TimeProvider`
+that stands still until the test moves it):
+- `OpenZone_Closed_RecordsNameStartAndDuration`, `OpenZone_NestedInAnother_RecordsEachWhenItCloses`;
+- `OpenZone_MoreClosedThanCapacity_KeepsTheLatestOldestFirst`,
+  `ZonesClosed_MoreClosedThanCapacity_CountsTheOverwrittenToo`;
+- `Constructor_CapacityNotPositive_ThrowsNamingCapacity`, `Constructor_NoTimeSource_ThrowsNamingTime`,
+  `OpenZone_NoName_ThrowsNamingName`, `GetRecord_IndexOutsideTheRecordsHeld_ThrowsNamingIndex`;
+- `OpenZone_AfterWarmUp_AllocatesNothingPerZone`: 1,000 nested pairs to warm up, then 10,000 pairs measured
+  with `GC.GetAllocatedBytesForCurrentThread`, real `TimeProvider.System`, ring of 64 so it wraps: 0 bytes.
+
+**Red seen for each.** The first test: `CS0246` for the missing types (a stub that records nothing cannot
+build here: CA1822 and IDE0060 are errors). The ring: `IndexOutOfRangeException`. Validation: "no exception
+thrown", `OverflowException`, `IndexOutOfRangeException`. The allocation test, with `GC.KeepAlive(new
+object())` added to `Close` by hand: `Expected: 0 But was: 480000` (20,000 zones of 24 bytes); removed, never
+committed. The nested test passed as soon as the first did, so it was checked by mutation: with the start kept
+in the profiler instead of in the zone it failed with `Expected: ZoneRecord { Name = market, Start = 10,
+Duration = 20 } But was: ZoneRecord { Name = market, Start = 20, Duration = 10 }`; reverted.
+
+**What was looked at.** No `econ` verb reaches zones until T11, so a throwaway host under git-ignored
+`tmp/t4/ZoneProbe` (builds under the repo's settings, 0 warnings) ran the real `Profiler` with
+`TimeProvider.System`. Capacity 3, zones `outer` around `first` and `second`, then `third`:
+`closed 4, kept 3, frequency 10000000` and the records `second (duration 1)`, `outer (duration 1308)`,
+`third (duration 0)`, in close order with `first` overwritten.
+
+The same probe ran T1's scenario (1,000 zones a tick, 10,000 ticks after 100 warm-up ticks, ring of 65,536,
+Release, three passes in each of three fresh processes, same PC as T1):
+
+| | median | p99 | max | bytes |
+|---|---|---|---|---|
+| `Profiler` (T4), pass 1 | 33.4 to 34.0 µs | 92 to 105 µs | 920 to 1,006 µs | 0 |
+| `Profiler` (T4), passes 2 and 3 | 33.1 to 33.7 µs | 67 to 103 µs | 151 to 258 µs, once 1,579 µs | 0 |
+| T1's prototype class, rerun now, pass 1 | 34.5 to 35.8 µs | 96 µs | 861 to 872 µs | 0 |
+| T1's prototype class, rerun now, passes 2 and 3 | 33.3 to 33.6 µs | 68 to 76 µs | 205 to 235 µs | 0 |
+
+Both are slower than T1's record (30.4 µs median, 33 µs p99, 66 to 79 µs max when steady), and by the same
+amount, so the difference is the PC at the time of this run and not the code in Core: the prototype's
+unchanged binary was rerun minutes apart from the probe (two processes). What loaded the PC was not found. The
+argument checks T4 added do not show: the real class is at or under the prototype in every column but one
+outlier. One steady pass had a 1.6 ms maximum. Zones alone are still inside the budget (median 17%, p99 at
+most 26%, maximum at most 79% of 2 ms in that one pass), but the maximum has less room than T1 measured.
+
+**Evidence.** `check.ps1`: `build 1.4s`, `tests (fast) 2.0s`, `guard scan 0.4s`, `GREEN in 3.9s`.
+`check.ps1 -Full`: `build 1.5s`, `tests (all) 23.1s`, `guard scan 0.5s`, `GREEN in 25.1s` (T3's was 23.0 to
+23.4 s, so T4 adds nothing measurable to the slow tier).
+
+**Review.** The `reviewer` agent passed T4 (`3d71a07..db993ba`) with no required finding and one follow-up
+(below).
+
+**Follow-ups noticed.**
+- `default(Zone).Dispose()` throws `NullReferenceException`, and the struct's implicit `Zone()` is public API.
+  Nothing in the repo reaches a default `Zone`. A retail build that makes `OpenZone` return `default` (T1's
+  record) has to make `Dispose` accept it, so it belongs with that work.
+- *For T8:* the first-pass maximum is about 1 ms for zones alone on a loaded PC, half the 2 ms budget. Run the
+  benchmark on a quiet PC and say in its record what else was running.
+- A zone disposed twice (a `using` plus an explicit `Dispose`) is recorded twice: a `readonly ref struct`
+  cannot know it was closed. Nothing in the repo does this.
