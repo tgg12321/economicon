@@ -1870,14 +1870,14 @@ the source-generated `EconJsonContext`; the paths are absolute, so they mean the
 reader is in. Without `--json`: two lines for a person, the run id with its folder and the three file names.
 
 ### What was built
-- `DiagRun` (`src/Economicon.Cli/DiagRun.cs`, internal record, 66 lines): `DiagRun.Write(runsFolder, time)`
+- `DiagRun` (`src/Economicon.Cli/DiagRun.cs`, internal record, 64 lines): `DiagRun.Write(runsFolder, time)`
   makes the run folder, runs the ten ticks with the three mechanisms through Core's public API (the profiler
   on the host's `TimeProvider`), writes the three files and returns the id and paths; the record is also the
   `--json` shape.
 - `Program`: `Run(args, output, error, TimeProvider time)` beside the existing three-argument `Run`, which
   passes `TimeProvider.System`; the `diag` case and its option loop; the unknown-verb message now reads
   `Commands: diag, info`.
-- `DiagLoad.ZonesPerTick` (public const), so the verb can size the profiler without repeating the scenario's
+- `DiagLoad.ZonesPerTick` (internal const), so the verb can size the profiler without repeating the scenario's
   counts. `EconJsonContext` lists `DiagRun`.
 - Tests: `tests/Economicon.Cli.Tests/DiagCommandTests.cs` (11 cases, fast tier), `FakeClock.cs` (a
   `TimeProvider` whose date stands still and whose timestamp moves a microsecond a reading, so the run id and
@@ -1964,3 +1964,15 @@ The three run folders this left in the worktree's `runs/` were listed and remove
 - `trace.json`'s first zone of a run carries the JIT's compile of the step (6.4 ms here). True, and
   misleading at a glance; a warm-up tick before the recorded ones would hide it and is the owner's call on
   what the workload shows.
+- A `--runs` folder the OS refuses (the reviewer tried `bad|name`) fails the same way as the id's collision:
+  an unhandled `IOException`, exit code neither 0 nor 2. It belongs with whichever task gives `econ` design
+  section 9's code 3.
+
+**Review.** The `reviewer` agent passed T11 (`1528226..603b324`) with no required finding. It ran the full
+gate (`GREEN in 28.9s`, `tests (all) 25.7s`) and the verb itself under `tmp/review-t11/` (both option orders,
+`--bogus`, three runs: the sizes and contents above, `log.jsonl` and `metrics.json` equal by SHA-256,
+`trace.json` different), and read the run id, the option loop, the `TimeProvider` overload and
+`RunsFolder.Dispose` against the rules with no finding. Its nits are applied: the usage test now also asserts
+the usage line, because for the `--runs` case "names it" was true of the valid prefix alone;
+`DiagLoad.ZonesPerTick` is `internal` (its one user is `DiagRun`); `DiagRun.cs` is 64 lines, not 66. Its
+follow-up is the line above. After the nits, `check.ps1 -Full`: `build 1.7s`, `tests (all) 24.5s`, `guard scan 1.4s`, `GREEN in 27.6s`.

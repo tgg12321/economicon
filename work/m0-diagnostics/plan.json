@@ -173,7 +173,7 @@
         "T9",
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1. The workload is a plain loop that supplies `world`, `tick` and `system` itself (World and the schedule are M1) and reaches logging, metrics and zones only through `Economicon.Core`'s public API, so T13's stand-in can take part the same way. `econ` has no tier, so it is where the real clock is read and handed to the profiler. The `--json` summary is written with source-generated `System.Text.Json` (`EconJsonContext`). Two runs with the same arguments must be able to exist side by side for T12 and the CI job (T14): decide the run id with that in mind, and keep anything that differs between runs out of `log.jsonl` and the metric file. No other verb. Tests write run folders under a temporary or git-ignored folder and remove what they made by the recursive-delete rule: resolve the folder to an absolute path, list it, confirm it is the one the test created, then delete that path. The unknown-verb message lists the commands, so its expected text in `InfoCommandTests` and `EconProcessTests` changes with the new verb: say so in the commit message."
     },

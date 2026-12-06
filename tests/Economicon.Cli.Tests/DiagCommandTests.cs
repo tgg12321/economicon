@@ -166,7 +166,9 @@ public class DiagCommandTests
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.EqualTo(UsageError));
-            Assert.That(error.ToString(), Does.Contain(unknown[^1]));
+            Assert.That(
+                error.ToString(),
+                Does.StartWith("Usage: econ diag [--json] [--runs <folder>]. Got: econ diag ").And.Contain(unknown[^1]));
             Assert.That(output.ToString(), Is.Empty);
             Assert.That(runs.Runs(), Is.Empty);
         });
