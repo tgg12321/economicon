@@ -1,9 +1,10 @@
 # The build proves its own guarantees: tier stamp, banned-call tests, declared public API, NativeAOT job
 
-**Status: needs owner, for one decision (Q7).** All eight *Done when* items are met, the full gate is green
-and CI is green on the head commit. The fourth adversary round found no bug and no unmet item. It asks you
-to ratify or revert one thing built outside the grant's wording: the `ECON0001` build error in
-`quality/Economicon.props`, allowed by a delegated answer (Q3), not by you.
+**Status: ready to merge.** All eight *Done when* items are met, the full gate is green and CI is green.
+The fourth adversary round found no bug and no unmet item; its one open point, the `ECON0001` build error in
+`quality/Economicon.props`, was ratified by the owner on 2026-12-05 (Q7). In the same reply he confirmed that
+AOT and trim analysis is a build error for games and C# mods too (Q6), and accepted the analyzer's type-level
+gap for now, to be closed at M6 with the SDK's package compatibility check (untested).
 
 ## What was built
 

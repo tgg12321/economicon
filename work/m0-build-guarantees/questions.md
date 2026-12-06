@@ -579,4 +579,4 @@ warnings.
    goal.md's grant line would name the target; that edit is yours.
 2. *Revert.* Remove the target and T13's fixture test (a deleted test, so it needs your word). The build
    still fails for such a project, with the compiler's message. A12 (the code `ECON0001`) goes with it.
-**Answer:**
+**Answer:** Option 1, ratify, by the owner on 2026-12-05 ("Go ahead with your recommendations"). goal.md's grant line on `main` now names the target (commit `19c143e`, merged here). In the same reply he confirmed Q6's answer as it stands (AOT and trim analysis is a build error for every game and C# mod; mods are not exempt) and accepted the analyzer's type-level gap for now, to be closed at M6 with the SDK's package compatibility check, which is untested.
