@@ -68,8 +68,12 @@ public class BenchRecordTests
         // The run is stored with each of its three numbers in its own field, but nothing yet says whether the
         // scenario got slower: its baseline is still missing, so the pass fails as a plain run's does.
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
-        Assert.That(output.ToString(), Does.Contain("recorded run 1 of 5"));
         Assert.That(path, Does.Not.Exist);
+
+        // The run says what became of it, and not the plain run's advice to go and record it.
+        Assert.That(output.ToString(), Does.Contain("recorded run 1 of 5")
+            .And.Contain("this run was not judged against a baseline")
+            .And.Not.Contain("Record it on a quiet machine"));
         Assert.That(RunsIn(folder), Is.EqualTo(new[] { (TestBench.Machine, "test:one", NumbersApart) }));
     }
 
@@ -105,7 +109,8 @@ public class BenchRecordTests
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
         Assert.That(output.ToString(), Does.Contain(
             "recorded the baseline of test:one from 5 runs: median 50000 ns, 99th percentile 13000 ns, "
-            + "maximum 3000 ns"));
+            + "maximum 3000 ns. This run was not judged against it.")
+            .And.Not.Contain("the baseline for this machine is missing"));
         Assert.That(
             BaselineFile.ReadFrom(path).Of(TestBench.Machine, "test:one"),
             Is.EqualTo(new ScenarioBaseline(50_000, 13_000, 3_000)));

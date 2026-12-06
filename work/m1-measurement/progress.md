@@ -3127,7 +3127,7 @@ one line saying it was not recorded and what it must be first.
   `BenchReport.Of` now counts the reports it is given instead of building them.
 
 ### Tests
-`tests/Economicon.Cli.Tests/BenchRecordTests.cs` (new, 12 tests) on `TestBench`'s rig and a baseline folder of
+`tests/Economicon.Cli.Tests/BenchRecordTests.cs` (new, 11 tests) on `TestBench`'s rig and a baseline folder of
 its own (A4), parsing the file of runs itself so its format is held by a test and not a golden file: one run
 stored with its three numbers in their own fields (a scenario of 98 ticks of 10 µs, one of 50 and one of 100,
 so no two of the three are equal); the fifth run writing the median of five runs whose numbers are in
@@ -3146,11 +3146,10 @@ behaviour this task changed). Nothing else was removed, renamed, skipped or loos
 survived**. One run makes a baseline; the lowest run instead of the median; the median run's three numbers
 instead of each number's own median; the stored run's 99th percentile and maximum swapped; a failing run
 allowed to become a baseline; the runs not dropped, or every run of the machine dropped; another scenario's
-runs counted towards this one (two ways: the count and the drop); the runs never stored; the file of runs left
-standing empty; a suite with nothing left to record measured anyway; one stored baseline enough to refuse;
+runs counted towards this one (two ways: the count and the drop, both caught by a test); the runs never
+stored; the file of runs left standing empty; a suite with nothing left to record measured anyway; one stored baseline enough to refuse;
 `--record` read but not acted on; `--record` eating the word after it; the runs read from the baselines file
-itself. One (counting another scenario's runs, written so that the parameter stays unused) is caught by the
-build, as three of T15's were (IDE0060 is an error here). The script restores the file it mutates, pass or
+itself. The script restores the file it mutates, pass or
 fail, and `git status src/` was clean after it.
 
 **Not pinned by a test:** that the file of runs is written between the scenarios of a pass rather than once at
@@ -3160,8 +3159,8 @@ the end (a follow-up below), and that a recording left half done is never expire
 `check.ps1` before the task: `GREEN in 4.6s`. After: `GREEN in 5.4s`.
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.6s`, `tests (all) 28.1s`, `guard scan 1.4s`,
 `GREEN in 31.0s`.
-`dotnet test tests/Economicon.Cli.Tests`: `Passed: 131` with the first ten tests, `Passed: 133` with the two
-the review asked for. All 12 were red before the code (the first run: `Failed: 9, Passed: 0` — `--record` was
+`dotnet test tests/Economicon.Cli.Tests`: `Passed: 131` with the first nine tests, `Passed: 133` with the
+two the review asked for and the assertions on the report's wording. All nine were red before the code (the first run: `Failed: 9, Passed: 0` — `--record` was
 an argument the parser did not know, so every one got exit 2).
 
 ### Looked at, not only the tests
@@ -3239,7 +3238,11 @@ taken.
    reading is not forced. Logged as A13, and this entry's decision record now says how the two cases are told
    apart and what a recording run exits with.
 
-Three optional findings were taken as well: the stale "Record it on a quiet machine." reason is no longer
+The re-review was **PASS**, with two nits, both taken: the suppressed failure line and the two new sentences
+of the report were themselves unpinned (a test now holds all three), and this entry said twelve tests where
+the fixture has eleven.
+
+Three optional findings of the first pass were taken as well: the stale "Record it on a quiet machine." reason is no longer
 printed under a run that just recorded it (the recorded line says what happened and that nothing judged the
 run); `ArgumentOutOfRangeException.ThrowIfZero` went from `MedianOf`, whose one caller cannot hand it an empty
 list; and `*.recording.jsonl` is in `.gitignore`, so T19's four intermediate runs cannot be committed by a
