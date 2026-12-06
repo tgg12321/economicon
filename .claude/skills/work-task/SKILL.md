@@ -9,6 +9,11 @@ argument-hint: <goal-folder-name>
 Goal folder: `work/$ARGUMENTS/`. You work alone; the owner is not watching. Decide what a careful senior
 engineer would and keep going. Do one task per invocation.
 
+Do the task yourself, in this session. Do not hand it to a subagent: that is only for a live session the
+owner asked to continue a goal (see the last section). The `reviewer` runs in the foreground, and you wait
+for its report. Never end your turn while a subagent or background command you started is still running:
+an unattended session stops them ten minutes later and their work is lost.
+
 ## 1. Orient
 - Confirm you are on the goal branch `goal/$ARGUMENTS` in its own worktree (`git branch --show-current`).
   If another agent might be using the same checkout, stop and use `scripts/worktree.ps1`.
@@ -51,7 +56,7 @@ engineer would and keep going. Do one task per invocation.
 - Commit, then `git push -u origin goal/$ARGUMENTS`.
 
 ## Several tasks in one interactive session
-When the owner asks a live session to continue a goal, that session only orchestrates, so its context stays
+Never in an autopilot session (`claude -p`, started by `scripts/autopilot.ps1`). When the owner asks a live session to continue a goal, that session only orchestrates, so its context stays
 small however long the goal runs. (Unattended, `scripts/autopilot.ps1` does the same with a fresh session per
 task.)
 - For each task, start a fresh general-purpose subagent in the goal's worktree and tell it to follow this skill
