@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime;
+
 namespace Economicon.Testing;
 
 /// <summary>Measures the bytes a piece of code allocates, for tests that assert it allocates none.</summary>
@@ -17,6 +19,7 @@ public static class Allocation
         ArgumentOutOfRangeException.ThrowIfLessThan(warmUpRuns, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(measuredRuns, 1);
         ArgumentNullException.ThrowIfNull(run);
+        RefuseAHostThatCollectsInTheBackground();
 
         for (var number = 0; number < warmUpRuns; number++)
         {
@@ -31,5 +34,22 @@ public static class Allocation
         }
 
         return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    // When a background collection ends its mark phase the runtime drops the thread's allocation buffer without
+    // taking the unused part off the thread's count. The latency mode is the fact the collector itself asks
+    // before it starts one: Batch in a host that never collects in the background, whatever switched it off
+    // (work/m1-measurement/progress.md, T2).
+    private static void RefuseAHostThatCollectsInTheBackground()
+    {
+        if (GCSettings.LatencyMode != GCLatencyMode.Batch)
+        {
+            throw new InvalidOperationException(
+                "Allocation cannot be measured exactly in a test host that collects in the background: a "
+                + "background collection adds up to 8 KB that nobody allocated to the thread's byte count. Set "
+                + "<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection> in the test project file, and "
+                + "leave the environment variable DOTNET_gcConcurrent unset or 0 "
+                + $"(the collector's latency mode is {GCSettings.LatencyMode}, not {GCLatencyMode.Batch}).");
+        }
     }
 }

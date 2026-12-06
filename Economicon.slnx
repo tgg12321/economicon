@@ -16,5 +16,6 @@
     <Project Path="tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj" />
     <Project Path="tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj" />
     <Project Path="tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj" />
+    <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />
   </Folder>
 </Solution>

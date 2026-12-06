@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Testing.BackgroundCollection.Tests</RootNamespace>
+    <!-- On, where every other test project that measures allocation switches it off: this host is the one the
+         helper must refuse to measure in (work/m1-measurement/progress.md, T4). Stated, not left to the
+         runtime's default, so a shared default set later cannot quietly turn this host into the other kind. -->
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
+  </ItemGroup>
+</Project>
