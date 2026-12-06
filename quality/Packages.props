@@ -13,5 +13,7 @@
     <!-- Pre-approved for use when first needed (see .claude/rules/tests.md). -->
     <PackageVersion Include="CsCheck" Version="5.0.2" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- The logging API (ILogger, the [LoggerMessage] source generator). Sinks are our own (design section 9). -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
   </ItemGroup>
 </Project>
