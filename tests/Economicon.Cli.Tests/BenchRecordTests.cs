@@ -127,6 +127,9 @@ public class BenchRecordTests
         Assert.That(exitCode, Is.Zero);
         Assert.That(output.ToString(), Does.Contain("ok      test:one: median 50000 ns"));
         Assert.That(output.ToString(), Does.Not.Contain("recorded"));
+
+        // Nothing is being recorded any more, so the file of runs is gone and not left standing empty.
+        Assert.That(folder.FilePath(RunsFileName), Does.Not.Exist);
     }
 
     [Test]
