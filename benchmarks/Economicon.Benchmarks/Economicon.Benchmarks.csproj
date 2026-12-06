@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Economicon.Benchmarks</RootNamespace>
+    <!-- The runtime settings econ runs with (src/Economicon.Cli), so a tick is timed as its host runs it.
+         A test holds the two to each other. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+  </ItemGroup>
+</Project>

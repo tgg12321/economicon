@@ -3,8 +3,12 @@
     <Project Path="src/Economicon.Core/Economicon.Core.csproj" />
     <Project Path="src/Economicon.Cli/Economicon.Cli.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj" />
+    <Project Path="tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj" />
     <Project Path="tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj" />
     <Project Path="tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj" />
   </Folder>
