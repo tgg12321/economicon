@@ -445,3 +445,255 @@ files only look alike because the header lines were cut), and the record now say
 **Evidence.** `check.ps1 -Full`: `build 1.1s`, `tests (all) 16.9s`, `guard scan 0.2s`, `GREEN in 18.3s`. A
 spike adds no test; what was looked at is the prototype's output (the files listed at the top), including
 the self-check of the chosen sampler's edges.
+
+## 2026-12-05: T3, spike: a source-generated log call to a JSONL line, and the logging package under NativeAOT
+
+One source change: `quality/Packages.props` gains the version line of `Microsoft.Extensions.Logging.Abstractions`
+10.0.15 (granted to this task). The prototype is throwaway code under git-ignored `tmp/t3/` (not committed):
+`LogSpike.Sim` is a tier L library (references `Economicon.Core` and the package) holding the sink and every
+option below; `LogSpike.Bench` is the host: the log methods the package's source generator writes, the load,
+the timing and the checks. Both build under the repo's real settings (`dotnet build tmp/t3/LogSpike.Bench -c
+Release`: 0 warnings, 0 errors, so `ILogger` and the generator raise no RS0030 in a tier L project). Output
+kept: `bytes-release.txt`, `bytes-debug.txt`, `time1.txt` to `time3.txt` (one fresh process per option per
+file), `time-summary.md` (their ranges, made by `summarize.py`), `aot/run.sh` and `aot/run-output.txt` (the
+container run), `sources/` (the runtime source, docs and package manifests read, and
+`generated-LoggerMessage.g.cs`, the code the generator wrote for the prototype).
+
+**One thing is parked for the owner (Q1): a generated log call with a parameter cannot reach a line without
+allocating.** T6 and T7 are blocked by it. Everything else below is decided.
+
+### Decision: which package, how world, tick and system reach a line, how the line is written and when it is flushed (T3, 2026-12-05)
+
+**Scenario and machine.** 100 lines a tick: 10 systems, each 5 times a fixed message (`Market cleared`) and 5
+times one with an integer and a string (`Built {Count} widgets for {Owner}`), 121 bytes a line on average
+(12.1 KB a tick). 10,000 measured ticks after 100 warm-up ticks, per-tick time read with `Stopwatch` in the
+host, bytes from `GC.GetAllocatedBytesForCurrentThread`. Release, .NET 10.0.15 (JIT), Windows 11 10.0.26200,
+AMD Ryzen 9 9950X3D (16 cores, 32 threads), files on drive C: (an SSD), `Stopwatch.Frequency` 10,000,000. As in T2,
+**each option runs alone in a fresh process**, six passes in a row, each pass to a new file (122.3 MB, deleted
+after the pass): pass 1 is the scenario as goal.md states it (a cold process); "later" is passes 2 to 6.
+Ranges are over three process runs. A self-check (`selfcheck`) shows every option below writes the same
+35,324 bytes for the same 300 lines, and that a message, category and system holding a quote, a backslash, a
+newline, a control character, `é`, `☃` and an emoji parse back unchanged with `System.Text.Json`.
+
+**The package.**
+
+| Option | What its manifest and source say |
+|---|---|
+| `Microsoft.Extensions.Logging.Abstractions` 10.0.15 | Holds `ILogger`, `LogLevel`, `LoggerMessageAttribute`, `LoggerMessage` and, packed as an analyzer, the source generator. One dependency on net10.0: `Microsoft.Extensions.DependencyInjection.Abstractions` (it comes along; no version line of its own is needed). MIT. |
+| `Microsoft.Extensions.Logging` 10.0.15 ("the package that carries the same API") | Depends on the package above and adds `LoggerFactory`, filtering and options through `Microsoft.Extensions.DependencyInjection` and `Microsoft.Extensions.Options`: at least three more assemblies for a factory and a configuration system the engine's own sink does not use (design section 9: "our own sinks"). |
+
+10.0.15 is the newest 10.0 version in the NuGet index and the runtime version this PC runs; 11.0.0 exists
+and is left for when the engine moves to .NET 11.
+
+**Who references it.**
+- *`Economicon.Core` (chosen).* The sink is in Core (design section 3) and must implement `ILogger`, so Core
+  needs the package. A project that references only Core then gets the API and the generator with no
+  reference of its own: `LogSpike.Bench` has no package reference, reaches the package through its project
+  reference to the tier L library, and its `[LoggerMessage]` methods were generated. The reference in Core
+  must not be `PrivateAssets="all"`.
+- *Only the host.* Core could then not implement `ILogger`; every host (`econ`, a game, a test) would carry
+  the sink, and every mod its own package reference. Rejected.
+
+**What a generated log call hands the sink** (read in the generated code and the `release/10.0` source, not
+assumed). For `WidgetsBuilt(ILogger logger, int count, string owner)` the generator writes a static
+`LoggerMessage.Define<int, string>(...)` delegate and `if (logger.IsEnabled(level)) callback(logger, count,
+owner, null)`. The delegate calls `logger.Log(level, eventId, new LogValues<int, string>(formatter, count,
+owner), exception, LogValues<int, string>.Callback)`. `LogValues<,>` is a private struct of the package. The
+sink can get at the values in exactly two ways:
+- call the formatter it was handed: `state.ToString()`, which is `string.Format(InvariantCulture, ...)`, a new
+  string per call. With no parameters it returns the template string itself, so nothing is allocated;
+- read the state as `IReadOnlyList<KeyValuePair<string, object?>>`: the cast boxes the struct and each pair
+  holds its value as `object`, so the integer is boxed.
+
+Nothing is boxed at the call site, which is what the docs promise ("eliminates boxing, temporary allocations,
+and copies to the maximum extent possible"); the allocation is on the sink's side of `ILogger.Log`, and no
+sink can avoid it, because the only typed view of the values is private to the package.
+
+**Bytes allocated per log call after warm-up** (100,000 calls after 10,000, four rounds, all rounds equal
+unless said; `bytes-release.txt`, `bytes-debug.txt`, `aot/run-output.txt`):
+
+| What is called | no parameters | an integer and a string | below the enabled level |
+|---|---|---|---|
+| Generated method; sink calls the formatter | 0 | 80 (the message string) | 0 |
+| Generated method; sink reads the key-value pairs | 24 | 64 | 0 |
+| Generated method; the same, written to give the JIT the best chance (state cast at each use) | 48 | 184 | 0 |
+| Typed call on the sink's own logger (not `ILogger.Log`): template and values written straight into the line buffer | 0 | 0 | not measured |
+| A scope pushed and popped (`LoggerExternalScopeProvider`, a key and a `long`; a key and a string) | 176; 152 | | |
+
+The table is the same in a Debug build and a Release build on Windows (one Release round of the third row
+read 41 for 48). In the NativeAOT binary (Linux
+container) it is the same except the third row, 0 and 24: its compiler removes the boxed state but not the
+boxed integer. So no build removes the allocation for a parameter, and a Debug build, which the fast gate
+tests, removes none. (In the container's JIT run the formatter path with `Utf8JsonWriter` read 104 bytes
+where Windows read 80; not followed up, the option is rejected below.)
+
+**Options, how a message with parameters reaches the line.** With the package's generated methods: the
+formatter (80 bytes a call, 4 KB a tick in this load, one gen0 collection per 10,000 ticks) or the key-value
+pairs (64 bytes, and 24 even without parameters). Without them: a typed call the sink itself offers (0
+bytes; measured below at the same speed). ZLogger, the established zero-allocation logger on this API, gets
+there the same way: its own interpolated-string handlers and its own `[ZLoggerMessage]` generator ("we have
+managed to avoid the boxing of values", its README), not the package's generator. goal.md decides "source-generated log methods" and asks
+for zero bytes per log call; both cannot hold for a message with a value-type parameter, in fact for any
+parameter. Which gives way is the owner's: **Q1**. For the package's generated methods the sink calls the
+formatter in any case: it is the only path that is free for a fixed message.
+
+**Options, how `world`, `tick` and `system` reach a line** (generated methods, formatter path, file written
+when the buffer is full; µs per tick of 100 lines):
+
+| Option | later: median / p99 | bytes per tick | |
+|---|---|---|---|
+| **Held by the sink:** the log object has the world, and whoever drives the tick sets the tick and the system on it | 6.3 to 14.1 / 65 to 142 | 3,990 to 5,190 (the message strings) | one field write per tick and per system |
+| **Logger scopes:** `BeginScope` per tick and per system on `LoggerExternalScopeProvider`, read back with `ForEachScope` for every line | 11.8 to 19.9 / 95 to 116 | 6,478 to 7,663 | each push allocates a scope object and changes an `AsyncLocal` (152 to 176 bytes); 11 pushes a tick |
+| Passed as parameters of every message | not measured | | every log method of every mod would declare and pass three more values it does not own |
+
+Scopes allocate per tick whatever the message costs and double the time. Design section 9's "per-world
+scopes" is met by the log object being per world: the line carries `world` because the object that wrote it
+belongs to that world, not because of a static or ambient scope (principle 4). `BeginScope` on the sink's
+loggers does nothing in this slice.
+
+**Options, writing the line as UTF-8** (generated methods, formatter path, file when the buffer is full):
+
+| Option | later: median | per line |
+|---|---|---|
+| **By hand:** fixed parts as UTF-8 literals, numbers with `IUtf8SpanFormattable.TryFormat` (invariant), strings escaped (`"`, `\`, control characters) and converted with `Utf8.FromUtf16`, straight into the sink's byte buffer | 6.3 to 14.1 (6.3 to 6.6 in passes 5 and 6) | 63 to 66 ns |
+| `Utf8JsonWriter` over the same buffer, `Flush` and `Reset` per line, relaxed encoder | 10.6 to 11.0 | 106 to 110 ns |
+| A string per line and a `StreamWriter` | not measured | at least the 80-byte string again per line |
+
+Both measured options allocate nothing themselves and give the same bytes for this load. By hand takes 40%
+less time, is about 100 lines of code, and is the only one a typed call can write values into without first making a
+string or a scratch buffer. `Utf8JsonWriter` escapes more than JSON needs even with the relaxed encoder (the
+emoji came out as `😀`), which is valid but not what a person reading the log wants. JSON Lines
+asks for UTF-8, no byte order mark, one JSON value per line and `\n`; the hand writer does that, and a lone
+surrogate becomes U+FFFD so a line is always valid UTF-8.
+
+**Options, when the bytes leave the buffer** (typed call, by hand, a 64 KB buffer; µs per tick of 100 lines):
+
+| Option | pass 1: median / p99 / max | later: median / p99 / max |
+|---|---|---|
+| No file at all (the cost of writing the lines into the buffer) | 16.6 to 21.9 / 84 to 95 / 363 to 631 | 6.0 to 6.4 / 12.5 to 16.7 / 106 to 219 |
+| **Written to the file when the buffer is full**, by the tick's own thread | 20.4 to 23.3 / 137 to 138 / 611 to 2,071 | 5.9 to 6.3 / 69 to 116 / 452 to 2,392 |
+| **The same, but the full buffer is handed to a thread of the host's that writes the file** (64 blocks of 64 KB; a write waits only when all are in flight) | 17.2 to 20.0 / 97 to 116 / 493 to 880 | 6.1 to 7.1 / 21 to 32 / 167 to 404 |
+| Written to the file at the end of every tick | 22.5 to 25.4 / 126 to 135 / 528 to 751 | 10.2 to 11.5 / 68 to 95 / 256 to 620 |
+| Each line handed to a `FileStream` with its default 4 KB buffer | 45.6 to 47.0 / 181 to 226 / 518 to 805 | 14.3 to 15.4 / 108 to 165 / 312 to 47,955 |
+| Each line written to the file on its own (`FileStream` without a buffer) | 180 to 183 / 393 to 429 / 688 to 798 | 181 to 215 / 374 to 441 / 597 to 39,619 |
+| Flushed to the disk every tick (`Flush(true)`; 1,000 ticks) | 1,082 to 1,106 / 1,362 to 3,717 / 1,911 to 71,683 | 1,070 to 1,137 / 1,274 to 3,419 / 1,438 to 72,198 |
+
+- A write per line is 1.8 to 2.1 µs a line and alone takes the whole 200 µs median. Flushing to the disk
+  every tick is over a millisecond. Both rejected.
+- **Any write to the file on the tick's thread now and then takes milliseconds**, with the same code and
+  input: of the 18 passes of "when the buffer is full" three had a worst tick over 2 ms (2.1, 2.1 and 2.4 ms),
+  and the other options that write on the tick's thread reached 4.7, 27, 40, 41 and 48 ms in single passes
+  (`time1.txt` to `time3.txt`; the cause is below the engine, in the file system, and was not looked into).
+  The median does not show it and the 99th percentile barely does.
+- With a thread of the host's doing the write, the worst tick of 15 later passes is 167 to 404 µs, the 99th
+  percentile a third. Two of 18 passes filled all 64 blocks once or twice and the tick then waited (the load
+  here produces 12 KB every 6 µs, about 2 GB a second, far more than a game's ticks would).
+
+**Sources** (all opened in this session; the files are in `tmp/t3/sources/`):
+- Package manifests and version list:
+  https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging.abstractions/index.json ,
+  https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging.abstractions/10.0.15/microsoft.extensions.logging.abstractions.nuspec ,
+  https://api.nuget.org/v3-flatcontainer/microsoft.extensions.logging/10.0.15/microsoft.extensions.logging.nuspec
+- Runtime source, branch `release/10.0`, under
+  https://github.com/dotnet/runtime/tree/release/10.0/src/libraries (fetched as raw files):
+  `Microsoft.Extensions.Logging.Abstractions/src/LoggerMessage.cs` (`Define`, the `LogValues` structs),
+  `LogValuesFormatter.cs` (`Format()` returns the template; `Format<T0, T1>` is `string.Format`),
+  `LoggerExternalScopeProvider.cs` (a new `Scope` and an `AsyncLocal` change per push), `ILogger.cs`,
+  `gen/LoggerMessageGenerator.Emitter.cs` (when `Define` is used and when a struct is generated; both give the
+  sink a formatter and key-value pairs, nothing else), the two packages' project files,
+  `System.Private.CoreLib/src/System/IO/FileStream.cs` (default buffer 4,096) and
+  `Strategies/FileStreamHelpers.cs` (buffered only when the buffer size is over 1),
+  `System.Text.Json/src/System/Text/Json/Writer/Utf8JsonWriter.cs` (`Reset()` keeps the output)
+- The generated code itself: `tmp/t3/sources/generated-LoggerMessage.g.cs` (generator 10.0.15.3008)
+- Docs, read as their source files under https://github.com/dotnet/docs/tree/main/docs :
+  `core/extensions/logging/source-generation.md` and `high-performance-logging.md` (what the generator
+  promises), `overview.md` (scopes), `library-guidance.md`,
+  `standard/serialization/system-text-json/use-utf8jsonwriter.md` and `character-encoding.md` (the default
+  and the relaxed encoder)
+- https://jsonlines.org/ (UTF-8, no byte order mark, a JSON value per line, `\n`)
+- Prior art for the trade-off: https://raw.githubusercontent.com/Cysharp/ZLogger/master/README.md and
+  https://api.nuget.org/v3-flatcontainer/zlogger/2.6.2/zlogger.nuspec (its dependencies)
+- The measurements above (experiments run in this session).
+
+**Chosen.**
+- **Package:** `Microsoft.Extensions.Logging.Abstractions` 10.0.15, referenced by `Economicon.Core` (not as a
+  private asset); its version line is in `quality/Packages.props` as of this task.
+- **Context:** held by the sink. One log object per host (per world from M1) is made with its world; the
+  code that drives the tick sets the tick and the system on it; it hands out a logger per category, and
+  every line a logger writes carries the three values of that moment.
+- **The line:** written by hand as UTF-8 into a byte buffer the log object owns; one JSON object and `\n`.
+- **Flushing:** Core writes the buffer to a `Stream` the host gave it when the buffer is full, and when the
+  host calls flush or disposes the log. Core opens no file and starts no thread; what the stream is belongs
+  to the host. On a path with a tick budget the host must not let the tick's thread write the file (the
+  measurements above): it hands over a stream that passes full buffers to a thread, or keeps the lines in
+  memory until the run ends. T8 decides which for the benchmark and T11 for the verb.
+- **The package's generated methods:** the sink implements `ILogger` and calls the formatter. A fixed message
+  costs 0 bytes; one with parameters costs its message string (80 bytes here).
+- **Messages with parameters on a tick path:** Q1.
+
+**NativeAOT.** In a Linux container on this PC (`mcr.microsoft.com/dotnet/sdk:10.0-aot`, Ubuntu 24.04.5,
+.NET 10.0.15), from a copy of the worktree's `quality/`, build props, `src/Economicon.Core` and the two
+prototype projects, so under the repo's real settings (trim and AOT warnings are errors):
+`docker run --rm -v "<worktree>:/src:ro" -v "<worktree>\tmp\t3\aot\out:/out" mcr.microsoft.com/dotnet/sdk:10.0-aot sh /src/tmp/t3/aot/run.sh`,
+which runs
+- `dotnet build tmp/t3/LogSpike.Bench -c Release`: 0 warnings, 0 errors;
+- `dotnet publish tmp/t3/LogSpike.Bench -c Release -r linux-x64 -p:PublishAot=true -o /work/aot`: exit 0, a
+  2,134,552-byte binary;
+- `dotnet .../LogSpike.Bench.dll lines /out/jit.jsonl` and `/work/aot/LogSpike.Bench lines /out/aot.jsonl`:
+  25,012 lines each, through the generated methods on the formatter path (by hand and with `Utf8JsonWriter`),
+  the key-value path and the typed call, with the awkward characters, `long.MinValue` and `long.MaxValue`, a
+  lone surrogate and a message below the enabled level. **2,975,227 bytes each**;
+- `cmp /out/jit.jsonl /out/aot.jsonl`: exit 0, and the same SHA-256 (`80a10edb...1606a2e`). With one byte
+  changed in a copy `cmp` exits 1 (`differ: char 1001, line 9`).
+
+T2's open point is closed there too: in the native binary a `Counter<long>` on a meter whose scope is the
+listener delivered 42 of 42 to its `MeterListener` (`meter`), with `MetricsSupport` left at its default.
+
+**First estimate of a `diag-load` tick** (T1's zones, T2's metrics, this task's 100 lines with the typed call;
+µs; the sums assume the three worst ticks fall together, which nothing has measured yet):
+
+| | zones | metrics | log lines, file written by a host thread | sum | budget |
+|---|---|---|---|---|---|
+| median, later passes | 30.4 to 34.3 | 2.9 to 3.3 | 6.1 to 7.1 | 39 to 45 | 200 |
+| 99th percentile, later passes | 33 to 59 | 3.0 to 7.1 | 21 to 32 | 57 to 98 | 400 |
+| maximum, later passes | 66 to 97 | 7 to 70 | 167 to 404 | 240 to 571 | 2,000 |
+| maximum, pass 1 (a cold process) | 727 to 757 | 358 to 642 | 493 to 880 | 1,578 to 2,279 | 2,000 |
+
+The median and the 99th percentile use a quarter of the budget or less. The maximum fits with room once the
+process is warm. In a cold process it is at the limit: each mechanism's worst tick is one of the first after
+the 100 warm-up ticks, while the JIT is still replacing code (T2 verified that cause), so they may well fall
+together. That is T8's first thing to measure. It is not parked: the sum is a bound, not a measurement, and
+if the tick's own thread wrote the file the bound would be 1,696 to 3,470 µs, which is why it must not.
+Allocation: 0 bytes a tick for zones, metrics and typed log calls; 4 KB a tick if the 50 parameterised lines
+went through the package's generated methods.
+
+**For T6.**
+- The generator reaches a project through its reference to Core only if Core's package reference lets
+  analyzers flow (the default did in the prototype; `PrivateAssets="all"` would not).
+- `Microsoft.Extensions.DependencyInjection.Abstractions.dll` ships beside the package's assembly.
+- The generator gives each method an event id (a number derived from the method name); the line does not
+  carry it.
+- The formatter and `TryFormat` are both invariant-culture; the repo builds with `InvariantGlobalization`.
+- The prototype throws when one piece of a line is longer than the buffer; T6 needs a rule for a message
+  longer than the buffer (write it in pieces).
+- The prototype's template reader knows neither `{{` nor a format after `:`; whichever answer Q1 gets, a
+  typed call needs a stated boundary for templates.
+- Level names (`info`, `warn`, ...) and the order of the fields are T6's; the prototype's line is
+  `{"world":1,"tick":0,"system":"market","level":"info","category":"spike.market","message":"Market cleared"}`.
+
+**Risks and follow-ups noticed.**
+- *For T8 and T11:* a file write on the tick's thread reached 2 to 48 ms in single passes here. The benchmark
+  must say where its lines go, and the verb's file is identical either way (the bytes do not depend on which
+  thread writes them).
+- *For T14:* the comparison between the JIT build and the native binary held for 25,012 lines in the
+  container; `cmp` and a one-byte change behave as T14 needs.
+- A background writer is the host's in this design. If M1's world needs one for every game, it can move
+  into the engine then; `Thread` is not on the tier L ban list, but nothing in M0 needs Core to own one.
+- The line buffer is written by one thread, as T1 and T2 chose for the profiler and the sampler. Jobs are M1's.
+- Lines still in the buffer are lost if the process dies; flushing to the disk per tick costs over a
+  millisecond, so a failure bundle (M2) has to flush on failure instead.
+
+**Evidence.** `check.ps1`: `build 2.4s`, `tests (fast) 2.2s`, `guard scan 0.5s`, `GREEN in 5.1s` (the first
+build after the package line). `check.ps1 -Full`: `build 1.7s`, `tests (all) 23.0s`, `guard scan 0.4s`,
+`GREEN in 25.1s`. A spike adds no test; what was looked at is the prototype's output: the self-check on
+Windows and in the native binary, the two byte tables, the three timing files and the container run.
