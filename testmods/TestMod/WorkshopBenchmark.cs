@@ -31,7 +31,14 @@ public sealed class WorkshopBenchmark : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(200),
         Maximum: TimeSpan.FromMilliseconds(1));
 
+    private Profiler? _profiler;
     private MetricSampler? _metrics;
+
+    /// <summary>
+    /// The ticks the latest pass ran, warm-up and measured, counted by the one zone each tick opens; none
+    /// until it has run. What really ran can then be read after the pass, as the engine's suite allows.
+    /// </summary>
+    public long TicksRun => _profiler?.ZonesClosed ?? 0;
 
     /// <summary>The mod's benchmark scenario; nothing runs until <c>econ bench</c> starts it.</summary>
     public BenchmarkScenario Scenario() => new("testmod:workshop", WarmUpTicks, MeasuredTicks, Budget, Start);
@@ -42,13 +49,15 @@ public sealed class WorkshopBenchmark : IDisposable
     {
         // The log's lines go to Stream.Null: a tick pays for writing each line and for handing a full buffer
         // to the stream, and not for a disk.
+        var profiler = new Profiler(time, RingCapacity);
         var metrics = new MetricSampler(capacity: 1);
         var workshop = new Workshop(
-            new Profiler(time, RingCapacity), metrics, new JsonLinesLog(Stream.Null, World, LogLevel.Information));
+            profiler, metrics, new JsonLinesLog(Stream.Null, World, LogLevel.Information));
 
         // A pass of its own for every start: the runtime holds a sampler's meters until it is disposed, so a
         // second start disposes the pass before it and the last pass goes on dispose.
         _metrics?.Dispose();
+        _profiler = profiler;
         _metrics = metrics;
         return workshop.RunTick;
     }
