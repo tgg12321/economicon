@@ -7,5 +7,8 @@
          finds beside the project: an undeclared, removed or changed public member fails the build. Private,
          so the test projects that reference Economicon.Testing are not checked. -->
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- For one fact: whether NUnit runs the calling test on a worker that serves fixtures in parallel
+         (Allocation.Measure refuses to measure there). Every test project already has this package. -->
+    <PackageReference Include="NUnit" />
   </ItemGroup>
 </Project>

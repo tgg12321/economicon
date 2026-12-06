@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Runtime;
+using NUnit.Framework.Internal;
 
 namespace Economicon.Testing;
 
@@ -12,6 +13,13 @@ public static class Allocation
     /// returns the bytes the calling thread allocated over the measured runs. Each run is handed its number,
     /// from 0 for the first warm-up run.
     /// </summary>
+    /// <remarks>
+    /// The count is exact only where nothing else can move it, so the call throws, running nothing, in a test
+    /// host that collects in the background (set <c>ConcurrentGarbageCollection</c> to <c>false</c> in the test
+    /// project file) and in a fixture NUnit runs beside others (mark it <c>[NonParallelizable]</c>). Code that
+    /// NUnit did not start is not checked for the second: keep other threads from running beside it yourself.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The host or the fixture cannot give an exact count.</exception>
     public static long Measure(int warmUpRuns, int measuredRuns, Action<int> run)
     {
         // A first run's one-off work (a type's static fields, say) would read as an allocation of the code,
@@ -20,6 +28,7 @@ public static class Allocation
         ArgumentOutOfRangeException.ThrowIfLessThan(measuredRuns, 1);
         ArgumentNullException.ThrowIfNull(run);
         RefuseAHostThatCollectsInTheBackground();
+        RefuseAWorkerThatRunsFixturesInParallel();
 
         for (var number = 0; number < warmUpRuns; number++)
         {
@@ -50,6 +59,21 @@ public static class Allocation
                 + "<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection> in the test project file, and "
                 + "leave the environment variable DOTNET_gcConcurrent unset or 0 "
                 + $"(the collector's latency mode is {GCSettings.LatencyMode}, not {GCLatencyMode.Batch}).");
+        }
+    }
+
+    // The runtime keeps a table of generic calls that all threads share, and charges its growth to whichever
+    // thread is calling when another thread's calls fill it: 12,360 B on this thread's count, once in a few
+    // hundred runs. NUnit runs a [NonParallelizable] fixture on a worker of its own after the parallel ones
+    // have finished, and the worker's queue says which kind it is (work/m1-measurement/progress.md, T2).
+    private static void RefuseAWorkerThatRunsFixturesInParallel()
+    {
+        if (TestExecutionContext.CurrentContext.TestWorker?.WorkQueue.IsParallelQueue == true)
+        {
+            throw new InvalidOperationException(
+                "Allocation cannot be measured exactly while other fixtures run beside this one: the runtime "
+                + "charges memory it shares between threads to whichever thread is calling. Mark the fixture "
+                + "[NonParallelizable].");
         }
     }
 }
