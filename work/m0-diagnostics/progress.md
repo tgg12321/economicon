@@ -951,3 +951,152 @@ the end of the test file, in a `test:` commit after the reviewed range); its fol
 - After `Dispose`, `Sample` still adds samples, `CreateMeter` still returns a meter (never disposed by the
   sampler, never sampled) and recording on the old instruments does nothing, all silently. Nothing in the
   repo uses a disposed sampler.
+
+## 2026-12-05: T9, write the recorded zones as Chrome-trace JSON
+
+T6 and T7 are blocked by Q1 (unanswered) and T8 depends on T7, so T9 was the first workable task.
+
+### Decision: which events and which top-level form the trace uses, and how times become microseconds (T9, 2026-12-05)
+**Options, events.** What the profiler holds is one record per closed zone (name, start, duration), in the
+order zones closed, so an inner zone comes before the zone around it.
+- *Complete events (`ph: "X"`), one per record.* The format: "Each complete event logically combines a pair of
+  duration (B and E) events", with `ts` the start and `dur` the duration, and "using complete events to replace
+  the duration events can reduce the size of the trace to about half". "Unlike duration events, the timestamps
+  of complete events can be in any order." So a record becomes an event as it is: no sorting, no second pass,
+  nothing kept between records.
+- *Begin and end pairs (`ph: "B"` and `"E"`).* "The timestamps for the duration events must be in increasing
+  order for a given thread" and "The B event must come before the corresponding E event". The records are in
+  close order, so the writer would have to split each into two events and sort all of them by time (an index
+  array of twice the ring), and break ties so that an outer zone's B precedes an inner one's at the same
+  timestamp, which the records cannot tell apart: no depth is stored (T1). Twice the events and about twice the
+  file. Its one advantage, an event for a zone that never closed, does not apply: the profiler records a zone
+  when it closes.
+- Both forms must nest on a thread ("It is not possible to have non-nested duration events for a given
+  thread"; Perfetto: "requires duration events (B/E pairs and X events) to nest"). Zones opened with `using`
+  on one thread nest, and what a full ring leaves is a subset of nested zones, which still nests.
+
+**Options, top level.**
+- *A bare array of events.* The shortest. Its own advantage is that "the ] at the end of the JSON Array Format
+  is optional", for tracers that cannot finish the file cleanly; this writer writes the whole ring at once
+  after the run, so it never needs that.
+- *An object with `traceEvents`.* "There is one required property, traceEvents, and some optional properties",
+  and other properties "are assumed to be metadata for the trace". A reader (T11's tests, a script) asks for a
+  named property, and the file can later say more about itself (how many zones the ring overwrote, for one)
+  without its shape changing for anyone who reads it. Costs 16 bytes.
+
+**Options, times.** `ts` and `dur` are in microseconds ("provided at microsecond granularity"; `dur` "in
+microseconds"); the spec's examples carry fractions (`"ts": 1.1`, `1234523.3`) and Perfetto's importer turns a
+fractional value into whole nanoseconds (`llround(value * 1000.0)`, the same function for `ts` and `dur`).
+Whole microseconds would write most zones as 0: T4 measured 33 ns a zone.
+- *Decimal arithmetic:* `units * 1,000,000 / frequency` in `decimal`. A `long` times a million always fits
+  (9.2e24 against 7.9e28), so nothing overflows; the result is exact for the real frequencies (10,000,000 on
+  Windows gives one decimal, 1,000,000,000 on Unix gives three); no `float` or `double`; `Utf8JsonWriter`
+  writes it with `Utf8Formatter`, which has no culture. One line.
+- *Whole seconds and remainder in `long`* (T1's note): `units / frequency` seconds plus `units % frequency`
+  scaled, then the integer and fraction parts formatted by hand. Also exact and float-free, but three steps and
+  hand-written digits, and a negative value (a broken time source) needs its own care.
+- *Starts relative to the earliest zone held* (T1's other suggestion): smaller numbers, but a pass over the
+  ring to find the origin, and a trace no longer says when on the host's clock a zone ran. Not needed for
+  overflow once the arithmetic is decimal.
+- Ruled out: `TimeProvider.GetElapsedTime` (uses `double`, T1) and the product in a `long`, which wraps in
+  silence: with it `Write_StartTooLargeToMultiplyInALong_IsStillExact` gave `Start = -2011107970`.
+
+**Sources** (opened in this session):
+- Trace Event Format (Google, "Last updated: October 2016"):
+  https://docs.google.com/document/d/1CvAClvFfyA5R-PhYUmn5OOQtYMH4h6I0nSsKchNAySU/preview . The preview page
+  returned only its title; the text was read through the same document's `/export?format=txt`. All the quotes
+  above without another name are from it.
+- Perfetto on the format: https://perfetto.dev/docs/getting-started/other-formats ("Chrome JSON files can be
+  opened directly in the Perfetto UI"; X events shown as slices; nesting required; overlapping events go to a
+  separate overflow track) and https://perfetto.dev/docs/faq ("a legacy trace format ... supported on a
+  best-effort basis").
+- Perfetto's importer, `main` on raw.githubusercontent.com/google/perfetto:
+  `src/trace_processor/sorter/trace_sorter.h` (once an X event is pushed, events are ordered by `ts` and then,
+  for X, by `max - dur`: at the same timestamp the longer event comes first, file order last),
+  `src/trace_processor/importers/common/slice_tracker.cc` (a slice that starts inside the open one and ends
+  after it is an overlap; one that fits is its child), `src/trace_processor/importers/json/json_trace_parser.cc`
+  (an overlapping X goes to the `thread_overlapping_slice` track) and `json_trace_tokenizer.cc` (`CoerceToTs`;
+  `pid`, `tid` and `cat` may be missing).
+
+**Chosen.** Complete events in an object with `traceEvents`, times as decimal microseconds on the host's
+clock. X is the form whose rules match what the profiler stores: any order, start and duration together.
+Whether an outer zone written after an inner one with the same start (common on Windows, where the clock
+steps by 100 ns and a zone lasts 33 ns) still nests was the open point, and the importer's source settles it:
+it sorts X events itself, longer first. Each event carries `name`, `cat` (`"zone"`), `ph`, `pid`, `tid`, `ts`
+and `dur`: the spec's general event structure lists the first six and `args` and marks only `tts` and `cname`
+optional; `args` is "any arguments provided", and a zone has none. `pid` and `tid` are both 1: a profiler is
+written by one thread (T1), so its zones are one track.
+
+### What was built
+- `ChromeTrace.Write(Profiler profiler, Stream output)` (`src/Economicon.Core/ChromeTrace.cs`, public, static):
+  writes `{"traceEvents":[...]}` with `Utf8JsonWriter`, one X event per record held, oldest first. No
+  reflection, no serializer: the writer is called field by field. The stream is the host's, as T3's record
+  chose for the log; Core opens no file and does not close the stream.
+- `Profiler.TimestampFrequency` (public): the handed time source's units per second, as T4 left for T9. Public
+  because a mod that reads `GetRecord` has no other way to turn `Start` and `Duration` into time.
+- `PublicAPI.Unshipped.txt` gained 3 lines (granted), none changed. `Economicon.Core.csproj` and `quality/`
+  are untouched: still tier L, no exception added; `System.Text.Json` is in the shared framework, so no
+  package.
+- `FakeTime` (tests) gained a `Frequency`, 1,000,000 unless a test sets it.
+
+**Tests** (`tests/Economicon.Core.Tests/ChromeTraceTests.cs`, fast tier, 8 cases, each parses the output with
+`System.Text.Json`):
+- `Write_ClosedZone_WritesACompleteEventWithStartAndDurationInMicroseconds` (10 MHz: 1,234,567 units is
+  123,456.7 µs, 25 units is 2.5 µs);
+- `Write_ClosedZone_PutsTheEventOnOneThreadOfOneProcessUnderACategory`;
+- `Write_NestedZones_WritesEachWithItsOwnStartAndDuration`,
+  `Write_MoreZonesClosedThanCapacity_WritesTheOnesStillHeld`;
+- `Write_StartTooLargeToMultiplyInALong_IsStillExact` (1 GHz, 9e15 units: 9,000,000,000,000.123 µs, 0.033 µs);
+- `Write_NameWithCharactersJsonMustEscape_EscapesThem` (quote, backslash, tab, newline, U+0001, `é`);
+- `Write_NoProfiler_ThrowsNamingProfiler`, `Write_NoOutput_ThrowsNamingOutput`.
+
+**Red seen for each.** The first: `CS0103: The name 'ChromeTrace' does not exist` (a stub cannot build here,
+as in T4). The track fields: `KeyNotFoundException` for `cat`. The null checks: `NullReferenceException`, and
+`ArgumentNullException` naming `utf8Json` (the writer's parameter) instead of `output`. Four passed as soon
+as they were written, so each was checked by a mutation, reverted and never committed:
+- times computed in `long`: `Expected: Start = 123456.7, Duration = 2.5 But was: Start = 123456, Duration = 2`
+  and `Expected: Start = 9000000000000.123, Duration = 0.033 But was: Start = -2011107970, Duration = 0`;
+- `GetRecord(0)` for every event: the nested test `Expected: market, Start = 10, Duration = 20 But was: bids,
+  Start = 12, Duration = 3`, the full-ring test `Expected: c ... But was: b ...`;
+- the name written without escaping: `JsonReaderException: 'h' is invalid after a value`.
+The escape test first asked for `\"` and was red for that: `Utf8JsonWriter` writes `\u0022` (and `\u00E9` for
+`é`), which is as valid, so the test now asks that the name reads back and that no raw quote, tab, newline or
+control character is in the file.
+
+**What was looked at.** No `econ` verb reaches the trace until T11, so a throwaway host under git-ignored
+`tmp/t9/TraceProbe` (builds under the repo's settings, 0 warnings) ran the real `Profiler` with
+`TimeProvider.System` and wrote files. Four zones, `outer` around `first "quoted"` and `second`, then `third`:
+
+```
+{"traceEvents":[{"name":"first \u0022quoted\u0022","cat":"zone","ph":"X","pid":1,"tid":1,"ts":467225267151.8,"dur":135.6},
+{"name":"second","cat":"zone","ph":"X","pid":1,"tid":1,"ts":467225267321.2,"dur":778.6},
+{"name":"outer","cat":"zone","ph":"X","pid":1,"tid":1,"ts":467225267131.7,"dur":968.2},
+{"name":"third","cat":"zone","ph":"X","pid":1,"tid":1,"ts":467225268100,"dur":0}]}
+```
+
+(one line in the file; broken here to fit). The starts are this PC's time since boot (5.4 days); `outer`
+(…131.7 to …099.9) contains `first` and `second`. The file was not opened in ui.perfetto.dev: no browser in
+this session. That it nests there rests on the importer's source above, and step 2 of *How the owner will
+check it* shows it.
+
+The same probe wrote a full ring of 65,536 zones (the size T1 measured with), Release, same PC as T1, three
+passes: 5,515,020 bytes (84 a zone) in 40.3, 34.1 and 31.3 ms, with 17.6 MB allocated each time.
+
+**Evidence.** `check.ps1`: `build 1.5s`, `tests (fast) 2.0s`, `guard scan 0.7s`, `GREEN in 4.1s`.
+`check.ps1 -Full`: `build 1.5s`, `tests (all) 22.8s`, `guard scan 0.6s`, `GREEN in 25.0s` (T4's was 23.1 s:
+nothing added to the slow tier).
+
+**Follow-ups noticed.**
+- Writing a full ring allocates 17.6 MB for a 5.5 MB file: `Utf8JsonWriter` keeps everything until it is
+  disposed and its buffer doubles. That is once, after the run, in this goal. A writer that is called while a
+  game runs (M2's hitch capture) should flush as it goes (`BytesPending` over a threshold), which makes the
+  memory constant.
+- The trace does not say how many zones the ring overwrote (`ZonesClosed - RecordCount`). The object form
+  has room for it as a property beside `traceEvents`; T11 can also put it in the `--json` summary.
+- A time source whose `TimestampFrequency` is 0 makes `Write` throw `DivideByZeroException`. Nothing in the
+  repo has one (`TimeProvider`'s default is `Stopwatch.Frequency`).
+- Perfetto reads `ts` through a `double`. On a nanosecond clock that leaves whole nanoseconds only up to 2^53
+  ns, 104 days after boot; past that, starts and ends are rounded separately by a few nanoseconds and a zone
+  could land on the overflow track. Writing starts relative to the earliest zone held would remove it.
+- `MicrosecondsPerSecond / frequency` has a repeating fraction for a frequency that does not divide a power
+  of ten (none exists on the three OSes): `decimal` then writes up to 28 digits, still valid JSON.
