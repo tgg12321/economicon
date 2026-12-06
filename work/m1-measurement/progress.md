@@ -751,7 +751,7 @@ Start commit `9bb7432`. Owner's PC (Ryzen 9 9950X3D, Windows 11 Pro 10.0.26200, 
     latency mode is Interactive, not Batch)." The clause on the environment variable is the follow-up from
     T2's review (a host whose project file is already right).
   - *The worker:* when `TestExecutionContext.CurrentContext.TestWorker?.WorkQueue.IsParallelQueue` is true:
-    "Allocation cannot be measured exactly while other fixtures run beside this one: the runtime charges
+    "Allocation cannot be measured exactly where other fixtures may run beside this one: the runtime charges
     memory it shares between threads to whichever thread is calling. Mark the fixture [NonParallelizable]."
 - `src/Economicon.Testing` references NUnit (T2's record, A7): approved in `quality/Packages.props`, in every
   test project already. No package was added.
@@ -779,7 +779,7 @@ the collector starts (the docs: these settings "are only read by the runtime whe
   it changes a process-wide setting under the other fixtures.
 - *(d) Run the existing test project a second time with the environment variable set.* That is a change to
   `scripts/check.ps1` and the CI workflow, both the owner's.
-**Sources:** the measurements above, and the three runs under *Looked at*. Opened in this session:
+**Sources:** the measurements above, and the runs under *Looked at*. Opened in this session:
 https://raw.githubusercontent.com/dotnet/docs/main/docs/core/runtime-config/garbage-collector.md
 (*Background GC*: `System.GC.Concurrent` in `runtimeconfig.json`, the MSBuild property
 `ConcurrentGarbageCollection`, the environment variable `DOTNET_gcConcurrent`; "Default: Use background GC.
@@ -835,8 +835,9 @@ runs beside the test anyway.
   and 40 x `Passed: 1`, no failure. Release: `Passed: 14` and `Passed: 1`.
 - CI on `eb760d9`: https://github.com/tgg12321/economicon/actions/runs/47650574355, `check (windows-latest)`,
   `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`. This is the first time
-  both checks ran on macOS, which T2 left unproven: the latency mode reads `Interactive` in a background
-  host and `Batch` in the others there, and NUnit's worker reads the same way.
+  both checks ran on macOS, which T2 left unproven: there the latency mode is not `Batch` in the background
+  host and is `Batch` in the others (the tests passing say that much; the value itself was not printed), and
+  NUnit's worker reads the same way.
 
 **Looked at** (the helper is a library for tests; no verb reaches it):
 - `Economicon.Testing.Tests` (project setting `false`) run with `DOTNET_gcConcurrent=1`: `Failed: 9, Passed:
@@ -862,3 +863,21 @@ above again; the numbers here are all from the committed code.
   call (removing a test is the owner's; said in T2 as well).
 - Why `DOTNET_gcConcurrent=0` does not win over `"System.GC.Concurrent": true` in `runtimeconfig.json`,
   against the docs' sentence, was not looked into.
+
+**Review (T4).** Range `9bb7432..cba801d`: PASS, no required finding. The reviewer ran the full gate itself
+(`build 1.6s`, `tests (all) 23.7s`, `guard scan 0.5s`, `GREEN in 25.8s`) and repeated the reds by mutation,
+undoing each: the collector's condition made never true, 1 of 1 red in the new project; the worker's
+condition as `== false`, 8 of 14 red (the refusal test among them, the no-worker test green); as `!= false`,
+the no-worker test alone red. It reproduced both reasons for stating the setting `true` (removed: green
+alone, red under `DOTNET_gcConcurrent=0`; stated: green under it), the `Failed: 9, Passed: 5` under
+`DOTNET_gcConcurrent=1`, 12 and 5 clean runs of the two projects, and the CI run's four jobs. Its two nits
+are fixed after the review: the macOS sentence above claimed a value CI never printed, and the worker's
+message and the documentation comment said other fixtures *run* beside the test where the fact read is that
+they *may* (the fixture is on the parallel queue). T4 passes.
+**Follow-ups from the review** (not tasks):
+- The collector check refuses every mode but `Batch`, so a host that set `SustainedLowLatency` or
+  `LowLatency`, or is in a no-GC region, would be told to change `ConcurrentGarbageCollection`, which is not
+  its remedy. Nothing in the repo sets a mode; refusing is still right (T2: `SustainedLowLatency` reads
+  wrong) and the message prints the mode it found.
+- `Economicon.Testing` gained a package reference after T3 proved `../tradegame-game` builds against this
+  worktree. The game does not reference the assembly; T20 runs that gate again.

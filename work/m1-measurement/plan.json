@@ -63,7 +63,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2 ('never quietly wrong'). M0 found that a host started with background collection reports `GCSettings.LatencyMode` as `Interactive` and without it `Batch` (`work/m0-diagnostics/progress.md`, *T16*, option (b)); T2 says which fact the helper reads. The three existing `TestHostTests` fixtures stay (removing a test is the owner's). A new test project goes into `Economicon.slnx` as an added line. The fast tier's 1 s limit holds for a test that starts a process too; if it cannot, it is `[Category(\"Slow\")]` and the task says so. Owner file granted: `src/Economicon.Testing/PublicAPI.Unshipped.txt` (added lines)."
     },

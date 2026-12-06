@@ -16,7 +16,7 @@ public static class Allocation
     /// <remarks>
     /// The count is exact only where nothing else can move it, so the call throws, running nothing, in a test
     /// host that collects in the background (set <c>ConcurrentGarbageCollection</c> to <c>false</c> in the test
-    /// project file) and in a fixture NUnit runs beside others (mark it <c>[NonParallelizable]</c>). Code that
+    /// project file) and in a fixture NUnit may run beside others (mark it <c>[NonParallelizable]</c>). Code that
     /// NUnit did not start is not checked for the second: keep other threads from running beside it yourself.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The host or the fixture cannot give an exact count.</exception>
@@ -71,7 +71,7 @@ public static class Allocation
         if (TestExecutionContext.CurrentContext.TestWorker?.WorkQueue.IsParallelQueue == true)
         {
             throw new InvalidOperationException(
-                "Allocation cannot be measured exactly while other fixtures run beside this one: the runtime "
+                "Allocation cannot be measured exactly where other fixtures may run beside this one: the runtime "
                 + "charges memory it shares between threads to whichever thread is calling. Mark the fixture "
                 + "[NonParallelizable].");
         }
