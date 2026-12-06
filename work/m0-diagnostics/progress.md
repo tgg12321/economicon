@@ -1234,3 +1234,153 @@ for the tests; these seven are fast-tier and add nothing to the slow tier).
 of an escaped, non-ASCII metric name are read back but not pinned for the JIT and NativeAOT comparison (T14).
 The escaping is the library's and no metric in the repo has such a name; the cheapest fix later is that name
 in the pinned expectation.
+
+## 2026-12-05: T6, logging: a JSONL sink behind the Microsoft.Extensions.Logging API
+
+Q1 was answered (option 1, under delegation), so this builds T3's record plus the typed call beside `ILogger`.
+Commits `16b388b..4c2b22d` and this entry.
+
+### Decision: the shape of the typed log call (T6, 2026-12-05)
+**Question:** Q1's answer asks for "a typed method on the same logger (a template and its values, written
+straight into the line)" with a listed set of parameter types. Which C# shape?
+**Options:**
+- *(a) A template and `params ReadOnlySpan<LogValue>`*, `LogValue` being a small struct an integer (`long`) or a
+  string converts to implicitly: `logger.Write(level, "Built {Count} widgets for {Owner}", count, owner)`. One
+  method for any number of values; the listed types are the conversions that exist, so another type does not
+  compile. The csharplang proposal does not promise where the span's storage lives (it only says the argument is
+  built "as though the arguments were used as expression elements in a collection expression", and its
+  motivation is that the "compiler is able to avoid an implicit array allocation"), so the allocation tests are
+  the guard: measured 0 bytes a call in Debug (the fast gate) and Release (the full gate and the host below).
+- *(b) Generic overloads per number of values* (`Write<T0, T1>(level, template, T0, T1)` with
+  `IUtf8SpanFormattable`), T3's prototype shape: `string` does not implement that interface, so every mix of
+  number and string positions needs its own overload, or an unconstrained `T` that is tested at run time and
+  boxed in a Debug build.
+- *(c) An interpolated string handler* (`logger.Write(level, $"Built {count} widgets for {owner}")`), ZLogger's
+  way: the compiler calls `AppendLiteral` and `AppendFormatted` per piece, a trailing `out bool` skips the holes
+  when the level is off, and the handler's overloads choose the types. No template to read at run time. But
+  the holes lose their names (design section 9 wants structured lines later, and M1's generator starts from
+  the same `{Name}` templates the logging package uses), the handler begins the line before the holes are
+  evaluated, so a hole that throws leaves half a line unless the message is buffered first, and Q1's answer
+  describes a template and its values.
+**Sources:** opened in this session:
+https://raw.githubusercontent.com/dotnet/csharplang/main/proposals/csharp-13.0/params-collections.md ,
+https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-13 (the `params` collections section; it says
+nothing about allocation),
+https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/performance/interpolated-string-handler ;
+T3's record for (b) and ZLogger; the measurements below. The record was written after (a) was built, not
+before: (b) and (c) were weighed against the working code, and neither gave a reason to rebuild.
+**Chosen:** (a). It is the shape Q1's answer names, keeps the hole names, cannot leave half a line, and is 0
+bytes in every build measured. The method is called `Write`, not `Log`: `ILogger` has an extension
+`Log(LogLevel, string, params object[])`, so a typed `Log` handed a value of another type would compile
+against that extension and box, silently.
+
+### What was built
+- `JsonLinesLog` (`src/Economicon.Core/JsonLinesLog.cs`, public): made with the host's `Stream`, the world and
+  the lowest level written; `Tick` and `System` are set by whoever drives the tick; `CreateLogger(category)`;
+  `Flush()`. A line is
+  `{"world":7,"tick":42,"system":"market","level":"info","category":"testmod.trade","message":"Market cleared"}`
+  and `\n`. Levels are `trace`, `debug`, `info`, `warn`, `error`, `critical`. It never reads a clock.
+- `JsonLinesLogger` (public, `ILogger`): the package's generated methods go through `Log<TState>` and the
+  formatter (0 bytes without parameters, the message string with them, as T3 measured); `Write(level,
+  template, values)` is the typed call. `BeginScope` does nothing (T3). A logged exception is written as an
+  `exception` field after the message (A5).
+- `LogValue` (public struct): converts from `long` (so from every smaller integer) and from `string`; no
+  string is written `(null)`, as the package's formatter writes it.
+- `LogTemplate` (internal): a template is text with `{Name}` holes. `{{`, `}}`, a format after `:`, an
+  alignment after `,`, an unclosed or stray brace, and a number of values other than the number of holes are
+  refused with an `ArgumentException` naming the template, before the first byte of the line is written.
+- `LineBuffer` (internal): 64 KB of UTF-8 written by hand (T3), flushed to the stream when full. A text longer
+  than the buffer goes out in pieces; a lone surrogate becomes U+FFFD.
+- `Economicon.Core.csproj` references `Microsoft.Extensions.Logging.Abstractions` (not private, so the API
+  and the generator reach projects that reference Core; the test project's `[LoggerMessage]` methods are
+  generated that way). The version line was already in `quality/Packages.props` (T3); nothing in `quality/`
+  changed. `PublicAPI.Unshipped.txt` gained 17 lines (granted), none changed. Core is still tier L with no
+  exception added.
+- `tests/Economicon.Quality.Tests/FixtureProject.cs` references the logging assembly beside
+  `Economicon.Core.dll`, as a project reference would bring it: a fixture that uses Core's logging types
+  could not compile otherwise.
+
+**Where T3's record is amended.** The log has `Flush()` and is not `IDisposable`: it owns nothing but a byte
+array, the stream is the host's, and one way to get the last lines out is enough. The buffer size is fixed
+(T3's 64 KB), not a parameter: nothing needs another size. T3's "a message longer than the buffer" is
+handled (in pieces), and its template boundary is the one above.
+
+**Tests** (`tests/Economicon.Core.Tests/JsonLinesLogTests.cs`, fast tier, 36 cases;
+`tests/Economicon.Quality.Tests/TypedLogCallTests.cs`, slow tier, 1):
+- acceptance 1: `Log_GeneratedMethodOnANamedCategory_WritesOneLineCarryingContextLevelCategoryAndMessage`,
+  `Log_CharactersJsonMustEscape_ReadBackUnchanged` (quote, backslash, newline, return, tab, two control
+  characters, `é`, `☃`, an emoji, in the system, the category and the message),
+  `Log_BelowTheEnabledLevel_WritesNothing`, `Log_CalledWithoutAskingWhetherTheLevelIsEnabled_WritesNothing`,
+  `Write_BelowTheEnabledLevel_WritesNothing`, `Write_AtEachLevel_WritesTheLevelsName`,
+  `Write_TickAndSystemSetBetweenLines_EachLineCarriesThoseOfItsMoment`;
+- the typed call: `Write_TemplateWithAnIntegerAndAString_WritesExactlyTheseBytes`,
+  `Write_SameMessageAsAGeneratedMethod_WritesTheSameBytes` (with `long.MinValue` and a quoted string),
+  `Write_NoString_WritesWhatTheGeneratedMethodWrites`, and its boundary:
+  `Write_FewerValuesThanHoles_...`, `Write_MoreValuesThanHoles_...`,
+  `Write_TemplateWithMoreThanTextAndNamedHoles_ThrowsNamingTheTemplateAndWritesNothing` (8 templates), and
+  `Build_OfATypedLogCallWithAValueThatIsNeitherIntegerNorString_FailsNamingTheValuesType` (a fixture passing
+  `1.5` fails with only CS1503, "cannot convert from 'double' to 'Economicon.Core.LogValue'");
+- acceptance 2: `Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall` and
+  `Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall`: 10,000 calls after 1,000, into a fixed
+  2 MB `MemoryStream` so the buffer is flushed some 18 times inside the measured calls, and the bytes written
+  are checked so the calls cannot have been skipped;
+- also `Write_MessageLongerThanTheBuffer_WritesItWhole` (270,006 characters),
+  `Write_LoneSurrogate_...`, `Log_WithAnException_WritesItAfterTheMessage`, and four null-argument checks.
+
+**Red seen for each.** The first test: `CS0246: 'JsonLinesLog' could not be found`. Level check: `Expected: 0
+But was: 111` and `ArgumentOutOfRangeException` for `None`. Escaping: 4 line feeds where 1 was expected. The
+typed call: `CS1061: 'JsonLinesLogger' does not contain a definition for 'Write'`. The template boundary: "no
+exception thrown" for 8 of 10 cases and `ArgumentOutOfRangeException` for 2. The exception field: `Expected
+string length 169 but was 108`. The fixture build: `CS0234` until the fixture referenced the logging
+assembly. Tests that passed when written were each turned red by a mutation, reverted and never committed
+(output kept in `tmp/t6/mutations*.txt`): a string made per line (`Expected: 0 But was: 480000`, both
+allocation tests); the tick kept from its first set; the rest of a long text dropped; the surrogate not
+replaced (`But was: "Note: half "`); each null check removed; a null string not replaced (`"Note: 0"`); the
+typed call ignoring the level; and a conversion from `double` added to `LogValue` (the fixture then builds:
+`Expected: not equal to 0 But was: 0`).
+
+**What was looked at.** No `econ` verb reaches the log until T11, so a throwaway host (`tmp/t6/LogLook`, not
+committed) ran the real sink from a project that references only Core. Its file, read back:
+
+```
+{"world":1,"tick":1,"system":"transport","level":"info","category":"look.market","message":"Market cleared"}
+{"world":1,"tick":1,"system":"transport","level":"warn","category":"look.market","message":"Built 12 widgets for Ana \"the smith\" ☃"}
+```
+
+and so on for three ticks; the Debug-level call between them wrote nothing; two runs gave the same SHA-256
+and no `\r`. Release, the same machine as T3 (Ryzen 9 9950X3D, .NET 10.0.15), 100 lines a tick (10 systems,
+each 5 generated fixed messages and 5 typed calls with an integer and a string), 10,000 ticks after 100,
+three passes in a process, three processes, bytes discarded (`Stream.Null`): **0 bytes allocated in every
+pass**; median 10.5 to 11.2 µs a tick in passes 2 and 3 (12.4 to 15.8 in pass 1), 99th percentile 24 to 29
+µs (112 to 119 in pass 1), maximum 190 to 321 µs (411 to 605 in pass 1). Into a `MemoryStream` the numbers
+are the same. T3's prototype read 6.0 to 6.4 µs for 100 typed calls: here half the lines go through
+`ILogger.Log` and the formatter, and every typed call checks its template first. It is 5% of the 200 µs
+median and was not tuned; T8 measures the whole tick.
+
+**tradegame-game** (acceptance 3). With the environment variable `EngineRoot` set to
+`C:/Users/Trenton/source/repos/economicon--m0-diagnostics/`, in `../tradegame-game`:
+`pwsh -NoProfile -File scripts/check.ps1 -Full` gave `build 1.8s`, `tests (all) 2.0s`, `guard scan 0.2s`,
+`GREEN in 4.0s`, exit 0, and `git -C ../tradegame-game status --porcelain` printed nothing. The planner's
+trap did not bite: that repo's `Directory.Packages.props` imports the main checkout's `Packages.props`, which
+has no logging line, but the package comes through the project reference to this worktree's Core with the
+version Core resolved. Its `bin/Release/net10.0` holds `Microsoft.Extensions.Logging.Abstractions.dll`
+10.0.15 and an `Economicon.Core.dll` that contains `JsonLinesLog`, so it was this worktree's Core that was
+built. The environment variable works as the property (the planner's unverified guess).
+
+**Evidence.** `check.ps1`: `build 1.4s`, `tests (fast) 1.9s`, `guard scan 0.9s`, `GREEN in 4.2s`.
+`check.ps1 -Full`: `build 1.6s`, `tests (all) 24.4s`, `guard scan 0.9s`, `GREEN in 27.0s` (T10's was 23.7 s
+for the tests; the one new slow test builds a fixture, about 1 s).
+
+**Follow-ups noticed.**
+- M1: a generator in `Economicon.Analyzers` can write the typed calls from attributed partial methods (Q1's
+  answer), and could check templates at build time instead of on every call.
+- `LogValue` takes integers and strings. `Fixed64`, booleans and IDs get a conversion when a caller has them.
+- A bad template or a wrong number of values is only reported when the call's level is enabled.
+- The line carries neither the event id nor the values as separate fields; the hole names are in the
+  template for when a structured line is wanted.
+- The exception field holds `Exception.ToString()`: a thrown exception's stack trace differs between JIT and
+  NativeAOT, so a run that logs one is not byte-identical between them. Nothing in M0 logs an exception.
+- `JsonLinesLog.System` hides the `System` namespace inside that one class; nothing there needs the
+  qualified name.
+- The category is escaped again for every line; pre-encoding it per logger is the first thing to try if T8
+  shows the log lines matter.

@@ -109,3 +109,16 @@ first tick, which the goal does not say.
 **Chosen:** (a). Tested by `Sample_SeriesMadeAfterSamplingBegan_HasZeroForTheTicksBeforeIt`.
 **To change it later:** For (b), a first-tick field per series in `MetricSampler`, a way to read it, and the
 writer of T10; the instruments and the recording path do not change.
+
+## A5 (T6, 2026-12-05): assumed
+**Question:** `ILogger.Log` hands the sink an exception beside the message, and the package's generated
+methods do not put it in the message. goal.md lists the fields of a line (`world`, `tick`, `system`, a level,
+a message) and says nothing of exceptions. What does a line do with one?
+**Options:** (a) Write it as a further field, `"exception":"<Exception.ToString()>"`, after the message: a few
+lines of code, nothing lost; a thrown exception's stack trace differs between JIT and NativeAOT, so a run
+that logs one is not byte-identical between the two (nothing in this goal logs one). (b) Write only the type
+and the message: identical everywhere, but inner exceptions and the trace are lost when they are wanted most.
+(c) Drop it, as T3's prototype did: the log then hides the cause of every logged failure. (d) Throw: a logger
+that throws while a failure is being logged hides the failure.
+**Chosen:** (a). Tested by `Log_WithAnException_WritesItAfterTheMessage`.
+**To change it later:** Five lines in `JsonLinesLog.WriteLine` and that test's expected line.
