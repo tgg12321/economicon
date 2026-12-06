@@ -156,7 +156,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (metric series as JSON) and the base of outcomes 2 and 6. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). `report.json` is out of scope: this is the series alone."
     },

@@ -1178,7 +1178,7 @@ log (T3) and the trace (T9).
 
 ### What was built
 - `MetricJson.Write(MetricSampler sampler, Stream output)` (`src/Economicon.Core/MetricJson.cs`, public,
-  static, 62 lines): `Utf8JsonWriter` called field by field through the sampler's public read API. No
+  static, 63 lines): `Utf8JsonWriter` called field by field through the sampler's public read API. No
   reflection, no serializer, no float, nothing read from the machine or a clock.
 - `PublicAPI.Unshipped.txt` gained 2 lines (granted), none changed. `Economicon.Core.csproj` and `quality/` are
   untouched: still tier L, no exception added, no package.
@@ -1228,3 +1228,9 @@ for the tests; these seven are fast-tier and add nothing to the slow tier).
 - The file does not say whether a series is a counter or a gauge, nor how many ticks the ring overwrote. The
   object per series and the top-level object have room for both.
 - No test writes a sampler with no series or no samples: `{"ticks":[],"series":[]}` by construction.
+
+**Review.** The `reviewer` agent passed T10 (`ac913ed..cfe5178`) with no required finding and no nit; it ran
+`-Full` itself (`GREEN in 26.2s`). Its follow-up: the exact-bytes test pins an ASCII name only, so the bytes
+of an escaped, non-ASCII metric name are read back but not pinned for the JIT and NativeAOT comparison (T14).
+The escaping is the library's and no metric in the repo has such a name; the cheapest fix later is that name
+in the pinned expectation.
