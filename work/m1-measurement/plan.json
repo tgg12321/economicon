@@ -93,7 +93,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7, second half ('A test of TestMod's code uses the helper'); goal.md *Moddability*: 'a mod's or a game's own tests use it through Economicon.Testing's public API'. The fixture and its host need the conditions the helper asks for (T2, T4). If `Workshop.RunTick` turns out to allocate, the fix is in the mod's code, not in the test. No owner file is expected to change."
     },

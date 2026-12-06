@@ -946,3 +946,74 @@ itself, so the sentence is exact there). T5 passes.
 
 **Follow-ups noticed** (not tasks): the three `TestHostTests` and the comment on each `[NonParallelizable]`
 fixture say what the helper now enforces at every call (said in T2 and T4; removing a test is the owner's).
+
+## 2026-12-06: T6: a test of TestMod's code uses the helper through `Economicon.Testing`'s public API alone
+
+Start commit `d6c390a`. Owner's PC (Ryzen 9 9950X3D, Windows 11 Pro 10.0.26200, .NET SDK 10.0.404).
+
+**What changed** (`7c2f73f`, `d00982f`; one new file, `tests/Economicon.Cli.Tests/WorkshopTests.cs`; nothing
+under `src/` or `testmods/`, no owner file, no project file).
+- `WorkshopTests.RunTick_AfterWarmUp_AllocatesNothing` runs `TestMod.Workshop.RunTick` through
+  `Allocation.Measure` (100 warm-up ticks, 1,000 measured) and asserts exactly 0 bytes. It also asserts what
+  the 1,100 runs did, so a helper that ran nothing could not pass: 1,100 zones closed, 1,100 log lines, and
+  605,550 widgets in the one sample taken afterwards (tick n builds n + 1). `Workshop.RunTick` allocates
+  nothing as it is: no change to the mod.
+- `WorkshopTests.EconomiconTesting_ShowsNoAssemblyItsInternals` asserts the `Economicon.Testing` assembly
+  carries no `InternalsVisibleTo`, so every caller reaches the one declared member (`Allocation.Measure`).
+- `testmods/TestMod` gained no reference: `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` and
+  `TestMod_DeclaresAReferenceToEconomiconCoreAlone` are unchanged and pass (`TestModTests.cs` is byte for
+  byte as at `d6c390a`).
+
+### Decision: which test project holds the mod's allocation test (T6, 2026-12-06)
+**Options:**
+- (a) `Economicon.Cli.Tests`, in a fixture of its own (`WorkshopTests`, `[NonParallelizable]`). The project
+  already references `TestMod` and `Economicon.Testing` (T5), sets
+  `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` and holds the mod's other tests
+  (`TestModTests`). The reference a mod's test project would write is the same plain `ProjectReference`.
+  Cost: one file.
+- (b) A test project of TestMod's own (`tests/TestMod.Tests`), referencing TestMod, `Economicon.Core` and
+  `Economicon.Testing` only. It would show at compile time that the test needs no `Economicon.Cli`. Cost: a
+  new project file under the guard scan, a line in `Economicon.slnx`, its own collector setting, and one more
+  test host in every gate run, for one test.
+- (c) The test inside `TestModTests`: that fixture runs beside others, so the helper would refuse it (T4), and
+  marking the whole fixture `[NonParallelizable]` would take six tests out of the parallel run for one.
+**Sources:** the repo itself, read in this session. `git grep InternalsVisibleTo` finds the attribute nowhere
+in a project, props or source file (only the two tests that assert its absence), so no test project reaches
+any engine assembly's internals, and (b) would prove nothing (a) does not about the *public API alone*.
+`Economicon.Testing.Tests` already builds against the helper with no reference to `Economicon.Cli`
+(`tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj`), and the helper's use from another repo
+is the *Gates* item (`../tradegame-game`, T3 and T20).
+**Chosen:** (a). What the *Done when* item needs proven is that code outside the engine reaches the helper by
+its declared API with no friend assembly; (a) proves that with one file. The reviewer judged the same.
+
+**Each of the two can fail** (acceptance 1 and 2), Debug build, run by filter on the final code, both changes
+made by hand together and reverted with `git checkout -- testmods/TestMod/Workshop.cs
+src/Economicon.Testing/Allocation.cs`, never committed:
+- `GC.KeepAlive(new byte[8]);` (32 B) in `Workshop.RunTick`: `Failed RunTick_AfterWarmUp_AllocatesNothing`,
+  `Expected: 0  But was:  32000` (1,000 measured ticks x 32 B).
+- `[assembly: InternalsVisibleTo("TestMod")]` in `Allocation.cs`: `Failed
+  EconomiconTesting_ShowsNoAssemblyItsInternals`, `Expected: <empty>  But was:  <
+  <System.Runtime.CompilerServices.InternalsVisibleToAttribute> >`.
+Both tests passed the first time they ran (the behaviour existed); the red above is the proof they can fail.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on the final code: `build 1.1s`, `tests (all) 23.6s`,
+  `guard scan 0.6s`, `GREEN in 25.3s` (T5: 26.0 s). At `7c2f73f`: `GREEN in 26.1s`. The fast gate: `build
+  1.2s`, `tests (fast) 2.0s`, `guard scan 0.7s`, `GREEN in 3.9s`.
+- `WorkshopTests` and `TestModTests` by filter (Debug): `Passed: 8`, 104 ms.
+- 30 runs in a row of `Economicon.Cli.Tests`' fast tier (Debug, `dotnet test tests/Economicon.Cli.Tests
+  --no-build --filter "TestCategory!=Slow"`), at `7c2f73f`: 30 of 30 passed.
+
+**Looked at** (two tests; no verb, state or output is added, so there is nothing new to see through `econ`):
+the two tests' red output above, the totals the test reads back from the profiler, the log stream and the
+sampler, and `git diff --stat d6c390a..HEAD` (one file, 57 lines added).
+
+**Review (T6).** Range `d6c390a..7c2f73f`: PASS. The reviewer ran the full gate itself (`GREEN in 25.4s`),
+repeated both mutations (32,000 B; a friend added for `Economicon.Cli.Tests`) and undid them, and ran the two
+fixtures 8 times in a row, 8 of 8. Its one required finding was this entry (the decision record and the red
+output were not written yet). Its three nits are taken in `d00982f`: the comment copied from `DiagLoadTests`
+now says what this test arranges (and the sampler's ring is 1, since one sample is taken), the tick counts
+carry their reason, and the no-friends test moved from `TestModTests` into `WorkshopTests`, the fixture about
+the mod using the helper. The mutations and the full gate were repeated on that code (above). T6 passes.
+
+**Follow-ups noticed** (not tasks): none.
