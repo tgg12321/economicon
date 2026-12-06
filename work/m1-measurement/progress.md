@@ -2577,3 +2577,18 @@ the same mutant, it fails (`But was: "Unknown suite 'nosuchsuite'. Suites: none"
 Finding 2 was a nit the reviewer did not block on: `StartDiagLoad` disposes the pass before it, which nothing
 in the repo reaches because the verb makes a new suite per run. The line stays — it is what keeps a reused
 suite from leaking a sampler's meters — and its comment now says that nothing reuses a suite today.
+
+**Review (T14).** Range `ba4af00..f57f24d`: CHANGES REQUIRED on the first pass, PASS on the second. The
+reviewer ran the full gate itself (`GREEN in 28.1s`, then `GREEN in 30.3s`), re-derived the exact tick count
+(100 + 10,000 ticks times `DiagLoad.ZonesPerTick`, divided back), checked object for object that the measured
+tick is the same work the old program runs (same profiler, sampler, ring of 4,096 and `Stream.Null`, same
+tick numbering, same placement of the byte-counter reads), reproduced the real run on this PC (median 55500
+ns, 99th percentile 138300 ns, maximum 508500 ns, 0 bytes, only the missing baseline failing, nothing
+written) and the old program beside it (55.6 µs, 0 B), and confirmed the two decision records' facts in
+`LineBuffer` and `MetricSampler`. Its mutants killed the fast case on any change to the name, the warm-up,
+the measured count or any budget field, and the slow case on a tick that is not the load's, a warm-up that is
+not run, a pass that stops early and a tick that allocates. Its one required finding — the wiring from the
+verb to the engine's suite was untested — is the test added in `f57f24d`, and it re-ran its own mutant
+against it (`Failed: 1, Passed: 104`). It also confirmed the new test is not a duplicate of
+`BenchCommandTests.Bench_ASuiteNoScenarioBelongsTo_...` (that one goes through the scenario-taking overload,
+this one through the production suite list) and that no owner-controlled path was touched. T14 passes.
