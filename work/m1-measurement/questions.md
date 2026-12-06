@@ -101,3 +101,63 @@ their project setting and their own exact-zero assertion. Used from a test NUnit
 check has nothing to read and the helper measures without it.
 **To change it later:** Remove one check and the NUnit reference from `Economicon.Testing` (T4) and its
 test; nothing in the five moved tests changes.
+
+## A8 (T7, 2026-12-06): assumed
+**Question:** Does each scenario of a suite run in a process of its own, or all of them in one?
+**Options:** (a) A process per scenario, started by the verb: every scenario is measured cold. A child
+cannot be handed a scenario that was handed to the parent in-process, which until the mod loader (M6) is
+every mod's scenario and every test of the verb, so a second path would be needed and a mod's scenario
+would be measured differently from the engine's. (b) One process, the suite's scenarios in a fixed order,
+each made new with its own warm-up. Measured: the median does not move; the 99th percentile and the maximum
+of a scenario whose code already ran in the process are up to 59 % lower than cold (`diag-load`: 57 to 65 µs
+against 137 to 152 µs). (c) One process with an unmeasured pass of each scenario first: does not settle a
+short scenario, and would change what `diag-load`'s numbers are. The evidence is in progress.md (*T7*).
+**Chosen:** (b). One `econ bench` is one new process and one pass over the suite; `diag-load` is first in
+its suite, so it is measured exactly as in M0. A baseline therefore belongs to a scenario at its place in
+its suite: new scenarios go at the end, and moving or removing one that runs before others can make the
+later ones read as slower, which needs you to re-record them. A baseline's five runs are five processes.
+**To change it later:** When a child process can load a mod itself (M6), the verb can start one per
+scenario. Every baseline except the first scenario's in each suite would then be re-recorded.
+
+## A9 (T7, 2026-12-06): assumed
+**Question:** `diag-load` is measured in a new process after 100 warm-up ticks (its M0 definition). There
+the first 2,550 to 2,770 of the 10,000 measured ticks run in code the JIT has not finished, so the 90th and
+99th percentiles (105 and 140 µs) and most of the maximum are the JIT's slow start, not the tick. A slower
+steady tick would not show in the 99th percentile until it passed 140 µs. Keep that?
+**Options:** (a) Keep the definition: the numbers are M0's, the budget was approved against them, and a
+game's first seconds do run that code. (b) A warm-up of about 3,000 ticks for `diag-load`: its 99th
+percentile would be the tick's (57 to 65 µs), far tighter under the same budget. That changes the
+scenario's definition, which goal.md fixes.
+**Chosen:** (a); (b) is yours. Each scenario states its own warm-up (T9), so later scenarios can choose
+theirs.
+**To change it later:** One number where `diag-load` is declared (T14), and its baseline re-recorded.
+
+## A10 (T7, 2026-12-06): assumed
+**Question:** The same build measures 11 % apart depending on how it is started: `econ.exe` (what
+`dotnet run` starts) 55 µs a tick, `dotnet econ.dll` 49 µs. Since .NET 9 the executable is marked for
+hardware shadow stacks (a Windows protection against one class of exploit) and `dotnet.exe` behaves as
+unmarked; an executable built with `<CETCompat>false</CETCompat>` also reads 49 µs. Which one do baselines
+mean?
+**Options:** (a) The executable, shadow stacks on: goal.md's own command, what M0's and T1's numbers were
+taken with, and what a shipped game's host does by default. (b) `dotnet econ.dll`: faster, but not how
+anything is normally started, and not available to a NativeAOT binary.
+**Chosen:** (a). Baselines are recorded and checked through `dotnet run -c Release --project
+src/Economicon.Cli -- bench ...` or `econ.exe`. A baseline recorded the other way would fail every normal
+run on the median.
+**To change it later:** Nothing to redo while the command stays the same. Turning shadow stacks off in
+`econ` and in a game's host (one project property each) would make a tick about 11 % faster at the price of
+that protection: a decision for you, not taken here. Every baseline would be re-recorded after it.
+
+## A11 (T7, 2026-12-06): assumed
+**Question:** goal.md's default is that `econ bench` in a build that is not optimised says so, measures
+nothing and exits 2. How does it know, and how far does that reach?
+**Options:** (a) A constant compiled into `econ`: wrong when `econ` is Release and `Economicon.Core` is
+Debug (the mix M0 saw in `tradegame-game`), and no test in the fast gate's Debug build could then reach
+exit codes 0 and 1. (b) The mark the compiler leaves on each assembly (`DebuggableAttribute`), read for
+`econ`, `Economicon.Core` and each scenario's assembly where the program starts, and handed to the verb
+like the clock; tests hand in their own. NativeAOT strips the mark, so every NativeAOT binary counts as
+optimised. (c) The configuration's name: says "Debug" about code a Release NativeAOT publish compiled
+again at full speed. The evidence is in progress.md (*T7*).
+**Chosen:** (b). Not covered: a NativeAOT publish made with `-c Debug` (nothing in the repo makes one; its
+`diag-load` reads 516 µs and fails the budget, so it is not silent there).
+**To change it later:** One more fact read where the program starts (T15), with its test.

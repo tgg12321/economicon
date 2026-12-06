@@ -1016,4 +1016,315 @@ now says what this test arranges (and the sampler's ring is 1, since one sample 
 carry their reason, and the no-friends test moved from `TestModTests` into `WorkshopTests`, the fixture about
 the mod using the helper. The mutations and the full gate were repeated on that code (above). T6 passes.
 
+## 2026-12-06: T7 (spike): how a scenario is timed, and whether scenarios in one process measure the same
+
+No code changed; the prototype is throwaway under git-ignored `tmp/t7/` (A3). Start commit `0b88fdc`.
+Owner's PC: Ryzen 9 9950X3D (16 cores, 32 logical), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, runtime
+10.0.15.
+
+**What was run.** `tmp/t7/Proto`: a Release console program built against a copy of the Release engine DLLs
+(`tmp/t7/bin/`, built from `0b88fdc`; the old benchmark program is in the same folder), with the runtime
+settings of `econ` (its `runtimeconfig.json` equals the old program's, compared). It takes a clock and a list
+of scenarios and runs them one after another in its process: each scenario is made new (its own profiler,
+sampler and log), run for 100 warm-up ticks and then 10,000 measured ticks through a delegate, and reported
+as one line. Scenarios: `diag` (the old program's load: `DiagLoad.RunTick`, rings of 4,096, lines to
+`Stream.Null`), `diagalt` (the same tick on another stream type and rings of 1,024), `workshop`
+(`TestMod.Workshop.RunTick`), `compute` (no engine code: 1,000 dependent reads and writes scattered over
+32 MB per tick, about 70 µs) and `empty` (nothing, 1,000,000 ticks). `tmp/t7/run.ps1` runs every mode once
+per round, a new process each, with the old program first; `analyze.py` prints the ranges. Data:
+`tmp/t7/data/r1.txt` (25 rounds, 07:24:59 to 07:30:06), `r2.txt` (the smaller sets), `aot.txt`,
+`aot-debug.txt` (the container).
+
+During the 25 rounds nothing else was started. As in T1 that is not an idle PC: the processes that lived
+through the set used 3.1 % of the machine (`javaw` 0.6 of a processor; Steam's web helpers, Chrome, Discord,
+Scapewatch and two Claude sessions open). T1's quiet range for the old program, to judge a difference
+against: median 54.4 to 57.8 µs, 99th percentile 136.4 to 155.5 µs, maximum 449.7 to 815.0 µs.
+
+**`diag-load`, 25 runs of each, a new process per run** (µs, lowest to highest; all 525 passes of the
+prototype and the old program's 25 runs allocated 0 B on the tick's thread):
+
+| what ran in the process | median | 99th percentile | maximum | slow start ends at tick |
+|---|---|---|---|---|
+| the old benchmark program | 54.6 to 55.2 | 135.6 to 141.9 | 464.9 to 782.7 | |
+| `diag` alone | 54.6 to 56.6 | 137.8 to 143.0 | 469.8 to 740.2 | 2,552 to 2,768 |
+| `compute`, then `diag` | 54.5 to 55.7 | 138.9 to 145.4 | 300.6 to 512.6 | 2,750 to 2,920 |
+| `workshop`, then `diag` | 54.5 to 56.2 | 137.0 to 142.9 | 506.1 to 845.1 | 2,420 to 2,665 |
+| `diagalt`, then `diag` | 54.5 to 56.4 | 56.9 to 63.8 | 77.4 to 219.0 | none |
+| `diag` twice: the first | 54.6 to 55.9 | 136.5 to 142.7 | 452.1 to 721.1 | 2,543 to 2,726 |
+| `diag` twice: the second | 54.5 to 55.4 | 57.0 to 64.8 | 77.8 to 671.4 | none |
+| `diag` five times: the first | 54.6 to 57.2 | 137.0 to 152.4 | 464.0 to 694.2 | 2,527 to 2,737 |
+| `diag` five times: the second to the fifth | 54.3 to 56.5 | 56.9 to 64.8 | 76.9 to 584.8 | none |
+
+"Slow start ends" is the first tick from which 50 in a row keep under 1.5 medians. In ten further runs of
+`compute`, `diag`, `diag` the first `diag` read 54.5 to 55.2 / 139.7 to 141.3 / 326.4 to 487.2 and the
+second 54.4 to 54.8 / 57.0 to 57.5 / 85.3 to 208.0.
+
+- **The median does not care what ran before**: every row's median is within 0.1 µs of T1's quiet range.
+- **The 99th percentile and the maximum depend on whether the scenario's code has already run in the
+  process.** Cold, the 99th percentile is 137 to 152 µs; once the same code has run (the scenario itself, or
+  another scenario built from the same methods), it is 57 to 65 µs, 59 % lower, and the maximum falls from
+  450 to 850 µs to mostly under 220 µs. A scenario that shares no code with it (`compute`) or little
+  (`workshop`: 10,100 ticks of 0.4 µs) leaves it cold: after `compute` the slow start is about 7 % longer
+  and the maximum lower (300.6 to 512.6 µs, below most of T1's quiet range; the cause was not looked for).
+- **It goes both ways.** `workshop` alone: 363.5 to 389.4 ns a tick (mean; 25 runs). After `diag`: 141.0 to
+  146.8 ns, 61 % lower.
+
+**The cause is the JIT's tiers, not the load** (as M0 found for its spikes,
+`work/m0-diagnostics/progress.md`, *T2*). A cold `diag` pass is three kinds of tick: the first 1,000 have a
+median of 101.9 to 104.8 µs, 933 to 986 of the ticks after them take more than twice the pass's median
+(a warm pass has 0 to 11 such ticks), and from tick 2,552 to 2,768 on they take 55 µs. So about a quarter of the measured ticks run in code the JIT has not
+finished, and the 90th percentile (104.4 to 110.4 µs) and the 99th are the speed of that code. Ten runs
+each, `diag` alone:
+- `DOTNET_TieredCompilation=0`: no slow start; 57.5 to 57.9 / 60.1 to 63.9 / 89.4 to 148.7 µs.
+- `DOTNET_TieredPGO=0`: the slow start ends at tick 1,593 to 1,731; 57.5 to 58.2 / 102.4 to 106.7 / 467.5 to
+  678.6 µs.
+- NativeAOT (no JIT; Linux container on this PC, five runs of `diag` twice): the first pass 48.8 to 49.3 /
+  61.5 to 75.0 µs, the second 48.8 to 49.1 / 61.9 to 75.3 µs: the same. `workshop` 132.6 ns alone, 124.5 ns
+  after `diag`. The regular build in the same container shows the Windows pattern (first 49.8 to 52.0 /
+  123.3 to 125.6, second 49.8 to 50.7 / 62.2 to 63.3 µs).
+- An unmeasured pass first does not settle a short scenario: `workshop` three times in a row (ten runs) reads
+  363.9 to 372.8, 354.8 to 371.7 and 363.9 to 371.2 ns; after `diag` it reads 140.6 to 146.3 and again 142.4
+  to 145.9 ns. Three passes last 11 ms, and the runtime waits for a quiet 100 ms before it compiles a method
+  again (source below).
+- Pinned to one logical processor (2, 4, 18 or 20; three runs each) the whole pass stays slow: median 101.9
+  to 103.8 µs, 99th percentile 105.0 to 106.7 µs. The design says the second compile runs on a background
+  thread; pinned, it seems never to get the processor (inferred, not verified).
+
+**Two ways to read the time, and a third** (25 runs each, `diag` alone, µs):
+
+| clock | median | 99th percentile | maximum | empty tick, mean over 1,000,000 |
+|---|---|---|---|---|
+| `Stopwatch.GetTimestamp()` read by the harness, before and after the tick | 54.6 to 57.2 | 137.0 to 143.7 | 473.0 to 820.5 | 16.9 to 17.8 ns |
+| the `TimeProvider` handed in (`TimeProvider.System`), before and after the tick | 54.6 to 56.6 | 137.8 to 143.0 | 469.8 to 740.2 | 17.8 to 18.0 ns |
+| the `TimeProvider`, one read per tick boundary | 54.5 to 55.6 | 137.6 to 144.1 | 445.0 to 695.6 | not run |
+
+The three cannot be told apart. The two reads cost about 17 ns, 0.03 % of a 55 µs tick, and the virtual
+call through the provider under 1 ns of that.
+
+**The prototype beside the old benchmark program**, back to back in 25 pairs (the old program, then `diag`
+alone with the provider; medians in µs, difference of the prototype from the old program):
+
+```
+54.7 54.6 -0.2   55.0 54.6 -0.7   54.8 55.1 +0.5   54.7 54.7 +0.0   54.8 54.8 +0.0   54.9 55.2 +0.5
+54.8 55.0 +0.4   54.6 55.3 +1.3   54.8 55.5 +1.3   54.8 55.0 +0.4   54.8 55.0 +0.4   54.8 55.2 +0.7
+55.1 55.0 -0.2   55.2 55.0 -0.4   54.7 56.6 +3.5   54.9 55.0 +0.2   54.7 55.2 +0.9   55.1 54.9 -0.4
+55.2 55.3 +0.2   54.9 55.2 +0.5   54.7 54.9 +0.4   54.7 55.0 +0.5   54.9 55.0 +0.2   54.8 54.7 -0.2
+55.1 55.0 -0.2
+```
+
+The largest difference is 3.5 %, and 24 of 25 are within 1.3 %: inside the 10 % goal.md allows. The 99th
+percentile and the maximum agree too (table above). T19 repeats this with the verb itself.
+
+**How the program is started changes the numbers by 11 %.** Found while testing whether the program can
+start itself. Six runs each, `diag` alone, µs (the first four rows in one sitting, the last two in another):
+
+| started as | median | 99th percentile |
+|---|---|---|
+| `Proto.exe` (the SDK's default host) | 55.0 to 55.4 | 137.6 to 142.1 |
+| `dotnet Proto.dll` | 49.3 to 49.7 | 118.8 to 121.3 |
+| the old program, `Economicon.Benchmarks.exe` | 54.8 to 55.3 | 138.8 to 141.6 |
+| the old program, `dotnet Economicon.Benchmarks.dll` | 48.8 to 49.3 | 117.6 to 121.4 |
+| `Proto.exe` built with `-p:CETCompat=false --no-incremental` | 48.9 to 49.7 | 116.2 to 121.8 |
+| `Proto.exe` built again without that property, straight after | 54.9 to 55.6 | 137.5 to 141.4 |
+
+Same runtime folder in both (`C:\Program Files\dotnet\shared\Microsoft.NETCore.App\10.0.15`), same
+processors (18 or 22 at the end of every run), and the gap stays when both are pinned to one processor
+(101.9 to 103.8 against 88.4 to 89.4 µs). The cause is the executable, as the last two rows show: since
+.NET 9 the host the SDK writes is marked compatible with hardware shadow stacks (.NET 9 breaking change,
+https://learn.microsoft.com/en-us/dotnet/core/compatibility/interop/9.0/cet-support, opened this session:
+"`apphost` and `singlefilehost` are now marked as Intel CET—compatible", "You can opt out of CET by adding
+`<CETCompat>false</CETCompat>` to your app's project file"). The page names no cost and does not mention
+`dotnet.exe`; measured here the cost is 11 % of a tick, and `dotnet.exe` behaves as a host without the
+mark. (An incremental build keeps the host it had: a first `CETCompat=false` build without
+`--no-incremental` still read 54.9 to 55.3 µs.) `dotnet run` starts the executable (the prototype under
+`dotnet run` reported its process as `Proto.exe`), so goal.md's own command, and every number M0 and T1
+recorded, are with shadow stacks on. A baseline recorded through `dotnet econ.dll` would fail every run
+through `econ.exe` on the median (11 to 12 % over). See A10.
+
+### Decision: how scenarios are kept apart (T7, 2026-12-06)
+**Options:**
+- (a) *A process per scenario, started by the verb.* Every scenario is measured cold, whatever else is in
+  the suite: `diag-load` reads what "alone" reads above. A program can start itself: three children of
+  `Proto.exe` read 54.9 to 55.3 / 139.0 to 139.7 µs; started as `dotnet Proto.dll` it must pass its own DLL
+  as the first argument (`Environment.ProcessPath` is `dotnet.exe`); the NativeAOT binary started two
+  children, exit code 0, 48.8 / 60.9 and 48.8 / 74.2 µs. But a child cannot be handed what the parent was
+  handed in-process. Until the mod loader (M6) that is every mod's scenario, and it is every test of the
+  verb: a test hands in a fake clock, a machine of its own and scenarios that are objects in the test's
+  memory (A4), and the test host is not `econ`. So (a) needs a second, in-process way to run a scenario
+  beside it. The engine's scenarios would then be measured cold and a mod's warm (`workshop`: 364 to 389 ns
+  against 141 to 147 ns), which is not "run, reported and compared exactly like `diag-load`" (goal.md,
+  *Moddability*), and the tests would cover only the path the real program does not take.
+- (b) *One process, every scenario in a fixed order*, each made new, with its own warm-up and its measured
+  ticks, nothing between them. One code path for the engine's scenarios, a mod's and the tests; it runs
+  unchanged under NativeAOT. The first scenario is measured as if alone. A later one is measured in a
+  process where code it shares with the earlier ones is already compiled: its median is unchanged, its 99th
+  percentile and maximum may be up to 59 % lower than cold (table above). That is repeatable as long as the
+  same scenarios run before it.
+- (c) *One process, each scenario warmed up apart*: an unmeasured pass of the scenario before its measured
+  one, so every scenario is measured warm whatever ran before. For `diag-load` that holds (the second `diag`
+  reads 57 to 65 µs after anything). It does not hold for a short scenario (`workshop` above: three passes
+  and still cold), it doubles the run, and it changes what `diag-load`'s numbers are: goal.md keeps its M0
+  definition, which M0 measured in a cold process after 100 warm-up ticks (`work/m0-diagnostics/progress.md`:
+  "the scenario as goal.md states it (a cold process, 100 warm-up ticks)";
+  `benchmarks/Economicon.Benchmarks/Program.cs`: "a new process"). A 99th percentile of 58 µs in place of
+  140 µs is a different measurement. Changing it is the owner's (A9).
+**Sources:** the experiments above. Opened this session: BenchmarkDotNet, *Toolchains*
+(https://benchmarkdotnet.org/articles/configs/toolchains.html): "To achieve process-level isolation,
+BenchmarkDotNet generates, builds and executes a new console app per every benchmark"; its in-process
+toolchain "can be useful if want to run the benchmarks very fast or if you want to run them for framework
+which we don't support". JMH, sample 12
+(https://github.com/openjdk/jmh/blob/master/jmh-samples/src/main/java/org/openjdk/jmh/samples/JMHSample_12_Forking.java):
+"JVMs are notoriously good at profile-guided optimizations", "different tests can mix their profiles
+together", "Forking (running in a separate process) each test can help to evade this issue". The runtime's
+tiered compilation design (https://github.com/dotnet/runtime/blob/main/docs/design/features/tiered-compilation.md,
+written for .NET Core 2.1): a method "needs to be called at least 30 times", "At startup a timer is
+initiated with a 100ms timeout", "If any Tier0 jitting occurs while the timer is running then it is reset",
+and the new code is "compiled on a background thread". Runtime configuration, *Compilation*
+(https://learn.microsoft.com/en-us/dotnet/core/runtime-config/compilation): tiered PGO uses "additional
+instrumentation that's put in place during tier 0". Native AOT
+(https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/): "Native AOT apps don't use a
+just-in-time (JIT) compiler when the application runs"; the page lists no limit on starting a process.
+Both prior tools isolate by process for the reason measured here; both can, because their benchmarks are
+found by name in a build, not handed over in memory.
+**Chosen:** (b). It is the only option with one path for the engine, a mod and the tests, which the goal
+asks for, and it keeps `diag-load` exactly as M0 measured it, since `diag-load` is the first scenario of its
+suite (T14) and every `econ bench` is a new process. What it costs is written down as rules for the tasks
+that build it:
+1. A suite's scenarios run in a fixed order: the engine's in the order the suite lists them, then the ones
+   handed in, in the order they were handed in. Each is made new for its pass (T9, T13).
+2. One `econ bench` is one pass over the suite in one process. The verb never runs a scenario a second time
+   in its process: a second pass measures something else (99th percentile 57 to 65 µs against 137 to 152).
+3. So the five runs of a baseline (T1) are five processes, not five repeats in one. Replayed over the 25
+   five-pass runs, a baseline taken as the median of five repeats in one process has a 99th percentile of
+   57.0 to 63.7 µs, and the 25 plain runs (137.8 to 143.0 µs) are 116 to 151 % over it: every one fails the
+   25 % rule. T17 chooses how the verb gets five processes (it can start itself, measured above; a child
+   does not have a scenario that was handed in, so a test's recording cannot go that way).
+4. A baseline belongs to a scenario at its place in its suite. A new scenario goes at the end of its suite.
+   Moving or removing a scenario that runs before others can raise their 99th percentile and maximum to the
+   cold values, which reads as a regression; that needs the entries re-recorded, which is the owner's (A8).
+(a) becomes possible when a child process can load a mod itself (M6); the numbers here are the case for
+looking at it again then.
+
+### Decision: how a tick is timed and the numbers taken (T7, 2026-12-06)
+**Options, the clock:** (a) `Stopwatch.GetTimestamp()` read by the verb; (b) the `TimeProvider` the host
+hands in, read before and after each tick; (c) the `TimeProvider`, read once per tick boundary, each tick
+running from the read before it to the read after it. Measured above: no difference between them.
+**Options, where the times are kept:** (d) one `long[]` with a slot per measured tick, made before the
+warm-up, holding the difference of the two timestamps; (e) a `TimeSpan[]` filled through
+`GetElapsedTime`, as the old program does; (f) a fixed histogram.
+**Options, the percentile:** (g) nearest rank, the old program's rule: the k-th smallest tick time, k = the
+count times the percent over 100, rounded up; (h) interpolation between the two nearest ranks.
+**Sources:** the experiments above; the prototype's array is (d), and all 525 of its passes in the 25 rounds
+read 0 B over the measured ticks. Opened this session: `TimeProvider.cs`
+(https://github.com/dotnet/runtime/blob/main/src/libraries/Common/src/System/TimeProvider.cs):
+`public virtual long GetTimestamp() => Stopwatch.GetTimestamp();`,
+`public virtual long TimestampFrequency => Stopwatch.Frequency;`, and `GetElapsedTime` returns
+`new TimeSpan((long)((endingTimestamp - startingTimestamp) * ((double)TimeSpan.TicksPerSecond / timestampFrequency)))`,
+through a `double`. Windows, *Acquiring high-resolution time stamps*
+(https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps): "the
+System.Diagnostics.Stopwatch class uses QPC as its precise time basis"; "QPC does not go backward"; "the
+performance counter results are consistent across all processors"; its cost "ranges from 10s of CPU cycles
+to several hundred CPU cycles". `Stopwatch.Frequency` on this PC is 10,000,000: the clock steps 100 ns.
+Wikipedia, *Percentile* (https://en.wikipedia.org/wiki/Percentile), nearest rank: "the smallest value in
+the list such that at least P percent of the data is less than or equal to that value", and it "will always
+be a member of the original ordered list". HdrHistogram (https://github.com/HdrHistogram/HdrHistogram): "A
+Histogram's memory footprint is constant, with no allocation operations involved in recording data values",
+but "Value precision is expressed as the number of significant digits".
+**Chosen:**
+- **The clock is the `TimeProvider` the host hands in, read just before and just after each tick** (b).
+  `Program.Run` already takes one and the profiler already works that way; `Economicon.Core` still reads no
+  clock; a fake clock makes every tick's time exact on any machine (A4), which (a) cannot. It costs nothing
+  measurable. Two reads and not one (c): the time is then the tick's alone, the same thing the old program
+  times, so the two harnesses can be compared (T19), and what the loop does between two ticks is never
+  counted as a tick.
+- **The times are kept as (d)**: an array of timestamp differences, one slot per measured tick, made before
+  the warm-up, so nothing is allocated between the two byte-counter reads; the bytes are
+  `GC.GetAllocatedBytesForCurrentThread()` read before the first measured tick and after the last, as the
+  old program does (`econ` does not load `Economicon.Testing`; T2 chose the same counter for the helper).
+  The array is sorted and the numbers taken after the second read. Not (e): the conversion goes through a
+  `double`, exact at this PC's frequency and not at every other; keep the clock's own integer units and
+  convert the reported numbers once, in integer arithmetic (T9, T12). Not (f): T9 and T12 need the exact
+  median and an exact "just over the limit", and a histogram gives a number of digits.
+- **The percentile is nearest rank** (g): always a time some tick really took, integers only, and the old
+  program's rule, so its numbers and M0's compare like for like. For 10,000 ticks the median is the 5,000th
+  smallest and the 99th percentile the 9,900th.
+
+### Decision: what the verb does in a build that is not optimised, and how it can tell (T7, 2026-12-06)
+**Options, how it can tell:**
+- (a) A constant compiled into `econ` (`#if DEBUG`). It says how `econ` was compiled, not the code the tick
+  runs: with a Release program and a Debug `Economicon.Core` (the mix M0 saw in `tradegame-game`,
+  `work/m0-diagnostics/summary.md`, *Follow-ups*) it says "optimised" while `diag` reads 110.5 to 114.9 µs.
+  And a constant cannot be handed in: in the fast gate's Debug build no test could reach exit code 0 or 1.
+- (b) `DebuggableAttribute.IsJITOptimizerDisabled`, read from each assembly whose code the ticks run.
+  Measured (`Proto optcheck`): all four assemblies Debug: `True` on each, `diag` 118.6 to 120.2 / 150.6 to
+  153.0 µs (and no slow start); Release program with a Debug
+  `Economicon.Core`: `True` on Core alone, 110.5 to 114.9 µs; all Release: `False` on each. Under NativeAOT
+  the attribute is absent from every assembly, whatever the configuration.
+- (c) `AssemblyConfigurationAttribute` (the configuration's name; it survives NativeAOT). It is a name, not
+  a fact: a Release NativeAOT publish of Debug-compiled engine DLLs carries "Debug" on them and runs at 49.9
+  to 50.1 µs, as fast as the all-Release publish, because the publish compiles them again; and a
+  configuration with another name says nothing.
+**Options, what it does and how the tests for exit codes 0 and 1 run in a Debug build:**
+- (d) goal.md's default (say so, measure nothing, exit 2), with the fact read where the real program
+  starts and handed to the in-process entry, beside the clock, the machine and the baseline file's place
+  (A4). `Main` hands in the real reading; the verb's tests hand in their own: "optimised" for the tests of
+  exit codes 0 and 1, which judge no real time (fake clock) and so run the same in the fast gate's Debug
+  build and the full gate's Release build; "not optimised" for the test of exit code 2. The reader itself
+  gets a test that reads a real assembly, in both gates' configurations. Nothing in production code asks
+  whether a test is running.
+- (e) An argument that lets the verb measure anyway. Its only caller would be the tests, and it would let
+  anyone record a Debug baseline.
+- (f) Measure anyway and mark the report. Against a Release baseline a Debug run is 115 to 120 % over on
+  the median, so it would exit 1 and name a regression that is not one.
+- (g) Run the tests for 0 and 1 only in Release. The fast gate would then not cover the verb at all.
+**Sources:** the experiments above (`tmp/t7/data/aot.txt`, `aot-debug.txt` for the container). Opened this
+session: BenchmarkDotNet's `JitOptimizationsValidator.cs` and `AssemblyExtensions.cs`
+(https://github.com/dotnet/BenchmarkDotNet/blob/master/src/BenchmarkDotNet/Validators/JitOptimizationsValidator.cs,
+https://github.com/dotnet/BenchmarkDotNet/blob/master/src/BenchmarkDotNet/Extensions/AssemblyExtensions.cs):
+it checks the benchmark's assembly and each assembly that one references with
+`GetDebuggableAttribute(assembly)?.IsJITOptimizerDisabled`, an absent attribute giving `null` and no
+complaint, and says "Benchmark was built without optimization enabled (most probably a DEBUG
+configuration). Please, build it in RELEASE." `DebuggableAttribute.IsJITOptimizerDisabled`
+(https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.debuggableattribute.isjitoptimizerdisabled):
+"`true` if the runtime optimizer is disabled; otherwise, `false`." C# compiler options
+(https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/code-generation): "The
+*Optimize* option is enabled by default for a *Release* build configuration. It is off by default for a
+*Debug* and any other build configuration."
+**Chosen:** (b) with (d). The verb is not optimised when `IsJITOptimizerDisabled` is true on `econ`, on
+`Economicon.Core` or on the assembly a scenario came from; it then names the assembly, says to build with
+`-c Release`, measures nothing, writes nothing and exits 2. An absent attribute counts as optimised, as in
+BenchmarkDotNet; that is every NativeAOT binary. T13 gives the in-process entry its shape and T15 builds
+and tests this; both keep to (d): read at the program's start, handed in, never read inside the verb.
+**The boundary:** a NativeAOT publish made with `-c Debug` is not detected (no attribute). Nothing in the
+repo makes one (CI publishes Release). Measured, it is not quiet about it for `diag-load`: 515.2 to 521.9
+µs, over the 200 µs budget, exit 1. Noted in A11 and as a follow-up.
+
+**For the next tasks** (none is a new task):
+- *T9:* the measuring loop is the prototype's `Measure.WithProvider` (`tmp/t7/Proto/Measure.cs`): the
+  array first, the warm-up, the byte counter, then per tick a read, the tick, a read. The tick was called
+  through a delegate here and still matched the old program's direct call.
+- *T13, T14:* the order rule (1) and the one-pass rule (2). `diag-load` first in its suite.
+- *T15:* the reading above, handed in.
+- *T16:* the report does not say how `econ` was started. With shadow stacks worth 11 %, the process's name
+  (`econ.exe` or `dotnet`) is a cheap thing to carry; the choice is T16's.
+- *T17:* five processes (rule 3).
+- *T18:* on Windows the clock steps 100 ns and `workshop`'s tick is one to four steps (median 0.1 or 0.4
+  µs), so a real run cannot judge it to 10 %. The tests use the fake clock, so no *Done when* item rests on
+  it; a scenario meant to be judged on the real clock needs a tick of tens of microseconds.
+- *T19:* record and run through the same command, goal.md's `dotnet run -c Release --project
+  src/Economicon.Cli -- bench ...` (the executable), never `dotnet econ.dll` (A10). Rebuilding in between
+  is fine; a different host is not.
+
+**Not measured:** macOS; Linux outside a container on this PC; a suite of more than two scenarios; what a
+scenario that allocates does to the one after it; the verb itself (T13 on).
+
+**Follow-ups** (none is a task): turning shadow stacks off for `econ` and for a game's host would make a
+tick 11 % faster and is a security setting, so it is the owner's (A10); `diag-load`'s 99th percentile is the
+JIT's slow start, and a warm-up of about 3,000 ticks would make it the tick's (A9); a Debug NativeAOT
+publish is not detected (A11); process-per-scenario once M6 can load a mod in a child (A8).
+
+**Evidence.** `check.ps1` before the task: `GREEN in 3.8s`. Looked at: the raw lines of every mode in
+`tmp/t7/data/r1.txt` and `r2.txt`, not only the ranges; the container's full output; `Proto optcheck` in
+each of the six builds. No verb exists yet, so there is nothing to look at through `econ`.
+
 **Follow-ups noticed** (not tasks): none.
