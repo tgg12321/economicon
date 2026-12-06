@@ -1,0 +1,243 @@
+{
+  "goal": "m0-diagnostics",
+  "outcomes": [
+    "One `econ` verb runs a fixed built-in workload and writes `runs/<id>/` with `log.jsonl` (one JSON object per line carrying `world`, `tick`, `system`, a level and a message), the sampled metric series as JSON, and `trace.json` in Chrome-trace format. With `--json` it prints one JSON object with the run id and the three paths and exits 0. A test runs the verb and parses all three files.",
+    "Two runs of the verb with the same arguments give byte-identical `log.jsonl` and metric files (a test compares them).",
+    "Fast-tier allocation tests show zero bytes allocated per log call, per metric sample and per profiler zone after warm-up, and zero bytes per tick of the `diag-load` scenario after its warm-up ticks.",
+    "The `diag-load` benchmark (see *Performance*) meets its budget on the owner's PC: median at most 200 µs per tick, 99th percentile at most 400 µs, maximum at most 2 ms. The numbers of three runs are in progress.md.",
+    "A test assembly that references only `Economicon.Core`'s public API (no `InternalsVisibleTo`) registers its own metric `testmod:widgets`, logs under its own category and opens its own zone, and all three appear in the verb's output files.",
+    "The NativeAOT CI job runs the verb on the published binary and on the JIT build on the same runner and fails unless `log.jsonl` and the metric file are byte-identical between the two.",
+    "`work/m0-diagnostics/progress.md` holds a decision record for each of logging, metrics and profiling: at least two options compared, links to the sources opened, measurements where taken, and the reason for the choice.",
+    "`pwsh scripts/check.ps1 -Full` is green here; `pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree (`-p:EngineRoot=<this worktree>/` where its gate takes it, otherwise its build and test commands with that property), with no file in that repo changed; CI on the goal branch is green (three OS jobs and the NativeAOT job); and `check.ps1` without `-Full` finishes in at most 6 s on the owner's PC in the warm loop (three runs recorded in progress.md)."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: how the profiler gets elapsed time without a clock in Economicon.Core, and what 1,000 zones a tick cost",
+      "acceptance": [
+        "progress.md holds the profiling decision record: at least two ways for a zone to get elapsed time while `Economicon.Core` reads no clock itself (for example a `TimeProvider` the host passes in, a delegate or function pointer the host supplies, a clock type parameter), and at least two ways to record a zone opened by name into storage of fixed size (including what happens when it is full), with links to the sources opened in this session, the choice and why.",
+        "Each option is measured in a throwaway Release prototype on the owner's PC: time and bytes allocated for 1,000 zones per tick over 10,000 ticks after 100 warm-up ticks (median, 99th percentile and maximum per tick), recorded in progress.md; and a tier L project that uses the chosen option builds under the repo's real settings with no RS0030.",
+        "The record says how the chosen zone API leaves room to compile zones out of a retail build, and states the chosen option's share of the 200 µs median, 400 µs 99th percentile and 2 ms maximum; if that share alone cannot fit, a question is parked in questions.md with the numbers and T8's `blocked_by` names it."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7 (profiling record) and the first two risks in goal.md. `Stopwatch`, `Environment.TickCount` and the `DateTime` clocks are banned in tier L (quality/BannedSymbols.Sim.txt); `TimeProvider.System` is not on the list but reads the clock all the same, so Core may not call it (goal.md: Core never reads a wall clock itself). Design principle 4: no static mutable state, so the profiler is an instance, not the static `Profiler.Zone` of design section 9's example. Prototype code is throwaway under git-ignored `tmp/t1/` (it inherits the repo's build settings there) and is not committed; say in progress.md where it is. No owner file is touched."
+    },
+    {
+      "id": "T2",
+      "title": "Spike: System.Diagnostics.Metrics from instrument to a per-tick sample, without allocation, at 1,000 values a tick",
+      "acceptance": [
+        "progress.md holds the metrics decision record: at least two ways to get values recorded on `System.Diagnostics.Metrics` instruments into one sample per tick per series (for example a `MeterListener` measurement callback that adds into per-instrument state, against observable instruments read once per tick), with links to the sources opened in this session, the choice and why. It also settles: how one sampler sees only its own instruments when meters are visible to every listener in the process (design principle 4), which instrument kinds and value types the slice takes (tier L: no `float` or `double`) and what a tick's sample of each means, and the ring buffer size.",
+        "Each option is measured in a throwaway Release prototype on the owner's PC: time and bytes allocated for 1,000 recorded values across 100 series per tick, sampled once per tick, over 10,000 ticks after 100 warm-up ticks (median, 99th percentile and maximum per tick), recorded in progress.md.",
+        "The record states the chosen option's share of the 200 µs median, 400 µs 99th percentile and 2 ms maximum; if that share alone cannot fit, a question is parked in questions.md with the numbers and T8's `blocked_by` names it."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7 (metrics record) and goal.md's second risk. Using `System.Diagnostics.Metrics` is decided (goal.md); the spike chooses how it is listened to, not whether. Metric names are `pack:name`. Prototype under git-ignored `tmp/t2/`, not committed. No owner file is touched."
+    },
+    {
+      "id": "T3",
+      "title": "Spike: a source-generated log call to a JSONL line without allocation, and the logging package under NativeAOT",
+      "acceptance": [
+        "progress.md holds the logging decision record: which package carries the logging API (`Microsoft.Extensions.Logging.Abstractions` against the package that carries the same API) and whether `Economicon.Core` or only the host references it; at least two ways for `world`, `tick` and `system` to reach a line (for example logger scopes against context the sink holds); at least two ways to write the line as UTF-8 and when it is flushed; with links to the sources opened in this session, the choice and why.",
+        "Each option is measured in a throwaway Release prototype on the owner's PC: bytes allocated per log call after warm-up, for a message with no parameters and for one with an integer and a string parameter, and time for 100 lines per tick written to a file over 10,000 ticks after 100 warm-up ticks (median, 99th percentile and maximum per tick). progress.md then adds this share to T1's and T2's as the first estimate of a `diag-load` tick against the budget. If zero bytes per log call or the budget cannot be met, a question is parked in questions.md with the numbers and `blocked_by` is set on the tasks that need the answer.",
+        "A prototype program that logs through the chosen package with source-generated log methods is published with NativeAOT under the repo's real settings (trim and AOT warnings are errors), and its lines are byte-identical to the JIT build's on the same machine; progress.md records the commands, where they ran and the two outputs' sizes."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7 (logging record) and goal.md's third, fourth and fifth risks. Owner file granted: `quality/Packages.props`, to add the one version line of the package chosen, so the prototype builds under the repo's settings and T6 can reference it (added line only; nothing existing changes). Exactly one package: if the choice needs a second (for example a logger factory from another package), that is the owner's, so park it. From the planner's memory, unverified: the formatter a log call hands the sink returns a string, and reading a log state's values as key-value pairs boxes integers, so a parameterised message may allocate unless the sink avoids both; read the generated code of the version picked instead of assuming. NativeAOT cannot be published on this Windows PC (no C++ workload); m0-build-guarantees T3 did it in Docker with image `mcr.microsoft.com/dotnet/sdk:10.0-aot` and the command `dotnet publish <project> -c Release -r linux-x64 -p:PublishAot=true -o <folder>` (its progress.md, T3). Prototype under git-ignored `tmp/t3/`, not committed."
+    },
+    {
+      "id": "T4",
+      "title": "Profiler zones in Economicon.Core: open a zone by name, record it into fixed storage, time from the host",
+      "acceptance": [
+        "Fast-tier tests with a fake time source show that opening and closing zones through `Economicon.Core`'s public API, nested ones included, records each zone's name, start and duration, and that a full store behaves as T1's record chose.",
+        "A fast-tier allocation test shows zero bytes allocated per zone opened and closed after warm-up.",
+        "`Economicon.Core` still builds as tier L with no line added to `quality/approved-exceptions.txt` and reads no clock itself; every new public type and member is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3 (per zone) and outcome 5's zone API. Build what T1 chose; if the build shows T1's choice is wrong, say so in progress.md with the evidence and amend the record there. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines; the build fails with RS0016 until they are there). No static mutable state. Allocation is measured directly (`GC.GetAllocatedBytesForCurrentThread` or the like): the `Economicon.Testing` helper is out of scope. The Chrome-trace file is T9, not here."
+    },
+    {
+      "id": "T5",
+      "title": "Metrics in Economicon.Core: System.Diagnostics.Metrics instruments sampled once per tick into fixed-size ring buffers",
+      "acceptance": [
+        "Fast-tier tests show that an instrument created through `System.Diagnostics.Metrics` under a `pack:name` name and recorded several times in a tick gives exactly one sample for that tick in its series, with the value T2's record defines, and that an instrument whose name is not of the form `pack:name` is handled as T2's record chose, with a message naming it if it is refused.",
+        "Fast-tier tests show that after more ticks than a series' capacity the series holds the latest samples in tick order with the tick each belongs to, and that two samplers in one process each see only their own instruments.",
+        "A fast-tier allocation test shows zero bytes allocated per recorded value and per tick's sampling after warm-up; every new public type and member is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3 (per metric sample) and outcome 5's metric path. Build what T2 chose. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). Downsampling of older data and live views are out of scope. The metric file is T10, not here."
+    },
+    {
+      "id": "T6",
+      "title": "Logging: a JSONL sink behind the Microsoft.Extensions.Logging API that adds world, tick and system",
+      "acceptance": [
+        "Fast-tier tests show that a source-generated log method called on a logger of a named category writes exactly one line ending in `\\n`: one JSON object, parsed by the test, carrying `world`, `tick`, `system`, the level, the category and the message, with characters JSON must escape escaped; and that a call below the enabled level writes nothing.",
+        "A fast-tier allocation test shows zero bytes allocated per log call after warm-up, for a message with no parameters and for one with an integer and a string parameter.",
+        "The package T3 chose is referenced where T3's record put it, with its version only in `quality/Packages.props`; new public types and members are declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`; and in `../tradegame-game` the build and tests against this worktree succeed with `git -C ../tradegame-game status --porcelain` printing nothing, the commands and result lines recorded in progress.md."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3 (per log call), outcome 5's logging path and an early check of outcome 8. Build what T3 chose. Owner files granted: `quality/Packages.props` (the one version line, if T3 did not add it) and `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). Lines carry the tick, never wall-clock time. The `entity` field and a console sink are out of scope. Trap found while planning: `../tradegame-game/Directory.Packages.props` imports `quality/Packages.props` from the main `economicon` checkout whatever `EngineRoot` says, and main does not have the logging package until this goal merges; `Economicon.Core` itself is evaluated under this worktree's files, so the build should still resolve it, but prove it here. For the tradegame-game run, try its gate with the environment variable `EngineRoot` set to this worktree's path with a trailing slash (MSBuild reads environment variables as properties; unverified), otherwise `dotnet build TradeGame.Game.slnx -p:EngineRoot=<this worktree>/` and `dotnet test` with the same property. If it cannot be green without a change in that repo, park a question: commits there are out of scope."
+    },
+    {
+      "id": "T7",
+      "title": "The diag-load scenario, and a fast-tier test that a tick of it allocates nothing",
+      "acceptance": [
+        "progress.md holds a decision record for where the `diag-load` scenario lives so that the allocation test, the benchmark (T8) and the verb's workload (T11) can share what they should (at least two options), and for how allocation is counted on every thread the scenario uses.",
+        "A fast-tier test runs `diag-load` ticks (each opens 1,000 profiler zones, records 1,000 metric values across 100 series and writes 100 log lines to the JSONL sink) and asserts zero bytes allocated over the ticks after 100 warm-up ticks.",
+        "An allocating statement added to the tick by hand (for example a string built per log line) turns that test red; progress.md records the statement and the failing output, and it is reverted, never committed."
+      ],
+      "depends": [
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3 (per tick of `diag-load`). Assumption A1 (questions.md): the fast-tier test runs the full per-tick shape for fewer than the benchmark's 10,000 ticks, so that it stays under the 1 s fast-test limit in a Debug build; T8's full run also reports bytes allocated. The scenario reaches logging, metrics and zones only through `Economicon.Core`'s public API, as a mod would. The log lines should include parameterised messages, not only fixed text. If a tick cannot be made allocation-free, the cause goes back to the mechanism's code, not to a looser test."
+    },
+    {
+      "id": "T8",
+      "title": "The diag-load benchmark: median, 99th percentile and maximum per tick, three runs on the owner's PC",
+      "acceptance": [
+        "progress.md holds a decision record for the benchmark's form: BenchmarkDotNet in its own project against a slow-tier timing test (design section 9 and `.claude/rules/tests.md` and `performance.md` read against each other), how the per-tick 99th percentile and maximum are obtained, where the log lines go during the run, and what the benchmark does on a CI runner, where the budget does not apply.",
+        "The benchmark runs `diag-load` in Release for 10,000 ticks after 100 warm-up ticks and reports the median, 99th percentile and maximum time per tick and the bytes allocated over the measured ticks.",
+        "Three runs on the owner's PC are recorded in progress.md with the machine, each within median 200 µs, 99th percentile 400 µs and maximum 2 ms, and each with zero bytes allocated. If a number cannot be met after the cause was measured and what could be fixed was fixed, a question is parked in questions.md with the evidence and this task's `blocked_by` names it; no number is loosened."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 4. The numbers in goal.md *Performance* are the owner's. BenchmarkDotNet is already in `quality/Packages.props`; no other package. The slow tier may grow by at most 60 s on the owner's PC over the whole goal (baseline in progress.md, *Planned*): record what this task adds. A timing assertion that runs on shared CI runners will flake; the record must say how that is avoided without weakening what the owner's PC proves."
+    },
+    {
+      "id": "T9",
+      "title": "Write the recorded zones as Chrome-trace JSON",
+      "acceptance": [
+        "progress.md holds a decision record for the trace's form: at least two event forms the Chrome trace event format allows (for example complete events against begin and end pairs; a bare array against an object with `traceEvents`), with the format documentation opened in this session, the choice and why.",
+        "A fast-tier test writes recorded zones, nested ones and a name with characters JSON must escape included, and parses the result with `System.Text.Json`: every zone is there with its name, its start and its duration in the unit the format asks for.",
+        "The writer uses no reflection-based serialization and builds under the repo's real settings; new public types and members are declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1 (`trace.json`). Design section 11 lists Chrome-trace output as our own code in `Economicon.Core`. Tier L: no `float` or `double` arithmetic and nothing culture-dependent when times are converted and written. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). The trace holds measured times and is never compared between runs."
+    },
+    {
+      "id": "T10",
+      "title": "Write the sampled metric series as JSON",
+      "acceptance": [
+        "progress.md records the shape of the metric file and its name (at least two shapes compared), and a fast-tier test writes sampled series and parses the result with `System.Text.Json`: every series is there under its `pack:name` with its ticks and values.",
+        "A fast-tier test shows the same samples written twice give identical bytes, with series in an order that does not depend on the order instruments were created in, `\\n` line ends if there are any, and nothing that depends on the machine, the runtime or the time.",
+        "The writer uses no reflection-based serialization; new public types and members are declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1 (metric series as JSON) and the base of outcomes 2 and 6. Owner file granted: `src/Economicon.Core/PublicAPI.Unshipped.txt` (added lines). `report.json` is out of scope: this is the series alone."
+    },
+    {
+      "id": "T11",
+      "title": "The econ verb: run the built-in workload and write runs/<id>/ with log.jsonl, the metric file and trace.json",
+      "acceptance": [
+        "progress.md records the verb's name, its arguments, how the run id is formed, where `runs/` is rooted and what the built-in workload does (each an agents' decision in goal.md), with the reason for each.",
+        "A test runs the verb in-process: it exits 0 and writes `runs/<id>/log.jsonl`, the metric file and `trace.json`, and the test parses all three: every log line is one JSON object carrying `world`, `tick`, `system`, a level and a message; the metric file holds the workload's series; the trace holds the workload's zones in Chrome-trace format.",
+        "A test shows that with `--json` the verb prints exactly one JSON object holding the run id and the three paths, which exist, and exits 0; that an argument the verb does not know exits 2 and names it on standard error; and the existing `info` tests pass unchanged apart from the list of commands in the unknown-verb message."
+      ],
+      "depends": [
+        "T6",
+        "T9",
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1. The workload is a plain loop that supplies `world`, `tick` and `system` itself (World and the schedule are M1) and reaches logging, metrics and zones only through `Economicon.Core`'s public API, so T13's stand-in can take part the same way. `econ` has no tier, so it is where the real clock is read and handed to the profiler. The `--json` summary is written with source-generated `System.Text.Json` (`EconJsonContext`). Two runs with the same arguments must be able to exist side by side for T12 and the CI job (T14): decide the run id with that in mind, and keep anything that differs between runs out of `log.jsonl` and the metric file. No other verb. Tests write run folders under a temporary or git-ignored folder and remove what they made by the recursive-delete rule: resolve the folder to an absolute path, list it, confirm it is the one the test created, then delete that path. The unknown-verb message lists the commands, so its expected text in `InfoCommandTests` and `EconProcessTests` changes with the new verb: say so in the commit message."
+    },
+    {
+      "id": "T12",
+      "title": "Two runs of the verb give byte-identical log.jsonl and metric files; the built binary is tested as a process",
+      "acceptance": [
+        "A test runs the verb twice with the same arguments and compares the two `log.jsonl` files and the two metric files byte for byte: identical. `trace.json` is not compared.",
+        "A test shows `log.jsonl` and the metric file hold no `\\r`, on every OS the suite runs on.",
+        "A slow-tier test starts the built `econ` as a process with the verb and `--json`: exit code 0, exactly the one JSON object on standard output, nothing on standard error, and the three files exist at the paths printed."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2 and the base of outcome 6. The process test reuses `Command.RunAsync` and the pattern of `EconProcessTests` (tests/Economicon.Quality.Tests), with a timeout. If the two runs differ, the fix belongs in the mechanism that wrote the difference."
+    },
+    {
+      "id": "T13",
+      "title": "A mod stand-in that sees only Economicon.Core's public API takes part in the verb's run",
+      "acceptance": [
+        "progress.md holds a decision record for how the stand-in assembly is built and how it takes part in the verb's run (at least two options, for example a class library under `tests/` handed to the verb's in-process entry by a test, against an assembly the verb loads by path), given that the NativeAOT-published `econ` loads no code at run time and the mod loader is M6.",
+        "A test shows the stand-in assembly references `Economicon.Core` and no other engine assembly, and that `Economicon.Core` names it in no `InternalsVisibleTo`.",
+        "A test runs the verb with the stand-in taking part and finds in the files the verb wrote: a series `testmod:widgets` with the values the stand-in recorded, a log line under the stand-in's own category carrying `world`, `tick` and `system`, and a trace event with the stand-in's zone name."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 5 and goal.md *Moddability*. No hook, callback or option is added for modders: the stand-in uses what the built-in workload uses. If letting it take part needs a new public member in `Economicon.Core`, the built-in workload must use that same member, and it is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (granted, added lines). A new project goes into `Economicon.slnx` (added line)."
+    },
+    {
+      "id": "T14",
+      "title": "CI: the NativeAOT job runs the verb on the native binary and on the JIT build and compares log.jsonl and the metric file",
+      "acceptance": [
+        "`.github/workflows/ci.yml` gains steps in the `native-aot` job that run the verb on the published binary and on the JIT build on the same runner and fail unless the two `log.jsonl` files and the two metric files are byte-identical; no existing line of the workflow is changed or removed.",
+        "Before the push, the same commands are run in a Linux container on the owner's PC and the comparison is shown to fail on a one-byte difference; commands and exit codes are recorded in progress.md.",
+        "On the pushed goal branch the `native-aot` job and the three OS jobs are green; the run URL is recorded in progress.md."
+      ],
+      "depends": [
+        "T12"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 6. Owner file granted: `.github/workflows/ci.yml`, added lines only: the guard scan fails a removed or changed line, `continue-on-error` and `if: false`. No pipe after a command whose exit code the step relies on (the existing job's comment). `trace.json` is not compared. If the native binary's files differ from the JIT's, that is a determinism bug to fix in the mechanism, not in the comparison."
+    },
+    {
+      "id": "T15",
+      "title": "Final proof: both gates, tradegame-game, CI, the fast-gate and slow-tier times, the three decision records",
+      "acceptance": [
+        "`pwsh scripts/check.ps1 -Full` is green here, and `check.ps1` without `-Full` finishes in at most 6 s in the warm loop in three consecutive runs on the owner's PC; the summary lines are recorded in progress.md, with `tests (all)` beside the planning baseline to show the slow tier grew by at most 60 s.",
+        "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree (or, where its gate cannot take `EngineRoot`, its build and test commands with `-p:EngineRoot=<this worktree>/`), and `git -C ../tradegame-game status --porcelain` prints nothing; commands and result lines are recorded in progress.md.",
+        "CI on the goal branch's latest commit is green on the three OS jobs and the NativeAOT job, with the run URL in progress.md; and progress.md is checked to hold the logging, metrics and profiling decision records (each with at least two options, links to sources opened, measurements, the reason) and the three benchmark runs of T8."
+      ],
+      "depends": [
+        "T8",
+        "T13",
+        "T14"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 4, 7 and 8. Assumption A2 (questions.md): these depend on a sibling repo, GitHub and the owner's PC, so the proof is the recorded command output. If the fast gate is over 6 s or the slow tier grew by more than 60 s, find what is slow and fix it, or park a question; never loosen a budget or move a test out of the gate. Run the verb as the owner will (goal.md, *How the owner will check it*, steps 2 and 3) and say in progress.md what was looked at."
+    }
+  ]
+}
