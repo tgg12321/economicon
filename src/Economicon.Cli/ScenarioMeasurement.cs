@@ -60,9 +60,12 @@ public sealed record ScenarioMeasurement(
     private static long Nanoseconds(long timestamps, long frequency) =>
         (long)((Int128)timestamps * NanosecondsPerSecond / frequency);
 
-    // Nearest rank: the shortest time that at least that share of the ticks kept to, always a time some tick
-    // really took (work/m1-measurement/progress.md, T7).
-    private static long AtPercent(long[] sorted, int percent) => sorted[(((sorted.LongLength * percent) + 99) / 100) - 1];
+    /// <summary>
+    /// Nearest rank over times already sorted: the shortest time that at least that share of them kept to,
+    /// always a time something really took (work/m1-measurement/progress.md, T7). The median of a baseline's
+    /// runs is taken by the same rule (<see cref="ScenarioBaseline"/>).
+    /// </summary>
+    internal static long AtPercent(long[] sorted, int percent) => sorted[(((sorted.LongLength * percent) + 99) / 100) - 1];
 
     // A hitch is a measured tick longer than the scenario's maximum budget (work/m1-measurement/questions.md,
     // A1). Through 128 bits again: the longest TimeSpan in nanoseconds does not fit 64.

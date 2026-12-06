@@ -28,6 +28,14 @@ public sealed record ScenarioJudgement(
     public bool Passes => Failures.Count == 0;
 
     /// <summary>
+    /// Whether the pass is within the scenario's own budget and allocated nothing, and the only thing wrong
+    /// with it is that this machine has no baseline for the scenario yet: what a run must be before its times
+    /// may be stored towards one (<see cref="BaselineRecording"/>). A missing baseline is one failure, so it
+    /// is the only one when there is one failure.
+    /// </summary>
+    public bool OnlyTheBaselineIsMissing => Baseline is null && Failures.Count == 1;
+
+    /// <summary>
     /// Judges one pass of <paramref name="scenario"/> against its own budget, the zero-byte rule and
     /// <paramref name="baseline"/>, which is none when this machine has no baseline for the scenario yet.
     /// </summary>

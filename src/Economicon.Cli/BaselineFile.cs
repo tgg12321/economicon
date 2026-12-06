@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Buffers;
 using System.Text;
-using System.Text.Json;
 
 namespace Economicon.Cli;
 
@@ -16,7 +14,7 @@ public sealed class BaselineFile
     private static readonly UTF8Encoding Utf8WithoutByteOrderMark = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly string _path;
-    private readonly List<Entry> _entries = [];
+    private readonly List<BaselineEntry> _entries = [];
 
     private BaselineFile(string path) => _path = path;
 
@@ -35,7 +33,7 @@ public sealed class BaselineFile
         var lines = File.ReadAllLines(path);
         for (var line = 0; line < lines.Length; line++)
         {
-            var entry = Read(path, line + 1, lines[line]);
+            var entry = BaselineEntry.Read(path, line + 1, lines[line]);
             if (file.Find(entry.Machine, entry.Scenario) is not null)
             {
                 throw new InvalidOperationException(
@@ -67,57 +65,12 @@ public sealed class BaselineFile
                 + "is never written over: the owner removes the entry and records it again.");
         }
 
-        _entries.Add(new Entry(machine, scenario, baseline));
+        _entries.Add(new BaselineEntry(machine, scenario, baseline));
         File.WriteAllText(_path, Lines(), Utf8WithoutByteOrderMark);
     }
 
-    // Every complaint about the contents is raised as a JsonException and caught here, so the one message
-    // names the file and the line: a file that cannot be read is an error, never an empty set of baselines.
-    private static Entry Read(string path, int lineNumber, string line)
-    {
-        try
-        {
-            using var entry = JsonDocument.Parse(line);
-            var root = entry.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                throw new JsonException("a baseline is a JSON object");
-            }
-
-            var scenario = Text(root, "scenario");
-            var machine = new Machine(
-                Text(root, "cpu"),
-                Text(root, "architecture"),
-                Text(root, "os"),
-                (int)Number(root, "logicalProcessors", least: 1, most: int.MaxValue));
-            var baseline = new ScenarioBaseline(
-                Number(root, "medianNanoseconds", least: 0, most: long.MaxValue),
-                Number(root, "percentile99Nanoseconds", least: 0, most: long.MaxValue),
-                Number(root, "maximumNanoseconds", least: 0, most: long.MaxValue));
-            return new Entry(machine, scenario, baseline);
-        }
-        catch (JsonException wrong)
-        {
-            throw new InvalidOperationException(
-                $"Cannot read '{path}' as baselines: line {lineNumber} is not a baseline ({wrong.Message}).", wrong);
-        }
-    }
-
-    private static string Text(JsonElement entry, string name) =>
-        entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-        && value.GetString() is { Length: > 0 } text
-            ? text
-            : throw new JsonException($"'{name}' is missing or is not text");
-
-    private static long Number(JsonElement entry, string name, long least, long most) =>
-        entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
-        && value.TryGetInt64(out var number) && number >= least && number <= most
-            ? number
-            : throw new JsonException($"'{name}' is missing or is not a whole number from {least} to {most}");
-
-    private Entry? Find(Machine machine, string scenario) =>
-        _entries.Find(entry =>
-            entry.Machine == machine && string.Equals(entry.Scenario, scenario, StringComparison.Ordinal));
+    private BaselineEntry? Find(Machine machine, string scenario) =>
+        _entries.Find(entry => entry.Is(machine, scenario));
 
     // Sorted by machine and then scenario, with '\n' ends: a recorded baseline is one added line in the diff,
     // among the other lines of the same machine, whenever it was recorded.
@@ -136,26 +89,5 @@ public sealed class BaselineFile
         }
 
         return lines.ToString();
-    }
-
-    private sealed record Entry(Machine Machine, string Scenario, ScenarioBaseline Baseline)
-    {
-        public string Json()
-        {
-            var json = new ArrayBufferWriter<byte>();
-            using var writer = new Utf8JsonWriter(json);
-            writer.WriteStartObject();
-            writer.WriteString("scenario", Scenario);
-            writer.WriteString("cpu", Machine.Cpu);
-            writer.WriteString("architecture", Machine.Architecture);
-            writer.WriteString("os", Machine.Os);
-            writer.WriteNumber("logicalProcessors", Machine.LogicalProcessors);
-            writer.WriteNumber("medianNanoseconds", Baseline.MedianNanoseconds);
-            writer.WriteNumber("percentile99Nanoseconds", Baseline.Percentile99Nanoseconds);
-            writer.WriteNumber("maximumNanoseconds", Baseline.MaximumNanoseconds);
-            writer.WriteEndObject();
-            writer.Flush();
-            return Encoding.UTF8.GetString(json.WrittenSpan);
-        }
     }
 }

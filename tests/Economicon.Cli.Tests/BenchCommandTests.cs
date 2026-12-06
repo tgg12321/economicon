@@ -21,7 +21,7 @@ public class BenchCommandTests
     private const int EngineError = 3;
 
     private const string UsageLine =
-        "Usage: econ bench <suite> [--json] [--baselines <file>]. Got: econ bench ";
+        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>]. Got: econ bench ";
 
     private const string FileName = "baselines.jsonl";
 

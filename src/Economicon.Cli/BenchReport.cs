@@ -21,16 +21,14 @@ internal sealed record BenchReport(
     /// (work/m1-measurement/questions.md, A8).
     /// </summary>
     public static BenchReport Of(
-        string suite, Machine machine, string baselineFile, IReadOnlyList<ScenarioJudgement> judgements)
+        string suite, Machine machine, string baselineFile, IReadOnlyList<ScenarioReport> scenarios)
     {
-        var scenarios = new List<ScenarioReport>(judgements.Count);
         var failed = 0;
-        foreach (var judgement in judgements)
+        foreach (var scenario in scenarios)
         {
-            scenarios.Add(ScenarioReport.Of(judgement));
-            failed += judgement.Passes ? 0 : 1;
+            failed += scenario.Passes ? 0 : 1;
         }
 
-        return new BenchReport(suite, machine, baselineFile, judgements.Count - failed, failed, scenarios);
+        return new BenchReport(suite, machine, baselineFile, scenarios.Count - failed, failed, scenarios);
     }
 }

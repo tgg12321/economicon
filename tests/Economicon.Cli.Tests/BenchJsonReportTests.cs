@@ -24,7 +24,7 @@ public class BenchJsonReportTests
 
     private const string FileName = "baselines.jsonl";
 
-    private const string UsageLine = "Usage: econ bench <suite> [--json] [--baselines <file>].";
+    private const string UsageLine = "Usage: econ bench <suite> [--json] [--record] [--baselines <file>].";
 
     [Test]
     public void BenchJson_ASuiteWithinItsBudgetsAndBaselines_PrintsOneObjectHoldingTheTextReportsNumbers_AndExitsZero()
