@@ -3303,3 +3303,73 @@ measured moves. M1's schedule replaces both the loop and `DiagLoad`'s own drivin
 
 ### Next
 All 19 tasks pass. `finish-goal` again (adversary round 3, the last).
+
+## 2026-12-06: Adversary round 3
+
+Before the round: all 19 tasks pass; `pwsh -NoProfile -File scripts/check.ps1 -Full` on `9b2794e`:
+`GREEN in 24.3s` (`build 1.0s`, `tests (all) 22.0s`, `guard scan 1.3s`).
+
+**Verdict: SHIP.** No finding: the adversary could not show a *Done when* item unmet, and no probe or
+mutation showed behaviour that is wrong for an input the goal's own use reaches. Three risks, all follow-ups;
+no task added, nothing for the owner to settle, nothing disputed. The `adversary` agent worked in a worktree
+of its own, detached at `9b2794e`, and removed it afterwards. Checked here after its report:
+`git worktree list` shows only the main checkout and this one, `git status` here and
+`git -C ../tradegame-game status --porcelain` print nothing, and CI run
+https://github.com/tgg12321/economicon/actions/runs/47638544878 on `9b2794e` is `success`. Its own check:
+full gate `GREEN in 25.4s` (`build 1.9s`, `tests (all) 22.3s`, `guard scan 1.3s`), three warm fast gates
+`5.2s`, `4.1s`, `4.1s`. The goal was planned with 15 tasks and ends with 19.
+
+### Follow-ups (true, not reached by the goal's own use; no task)
+- Risk 1: half the built-in load's zones measure as zero. In a real `econ diag` run 5,061 of 10,000 complete
+  events have `dur: 0`: a `diag-load` step is shorter than the host clock's 100 ns step on this PC
+  (`TimestampFrequency` 10,000,000). Nothing in goal.md is broken (the trace carries the times the host's
+  clock gives), but a modder who profiles short zones sees zeros, and M1's per-system zones are where it
+  first matters. The adversary suggests a sentence in the zone API's summary, not code.
+- Risk 2: the tick budget is per world and does not add up across worlds. Eight `diag-load` worlds at once in
+  one process, a thread each (the adversary's probe, Release): median 86.9 to 105.3 µs, 99th percentile 598
+  to 630 µs, maximum 1.36 to 1.99 ms, 0 B on every tick thread, wall 1.18 s against 0.73 s for one world. So
+  nothing is bound by shared state, but the 400 µs and 2 ms are spent at eight worlds on an idle 16-core PC.
+  The goal's scenario is one world: a budget question for M1. (It also repeats round 2's risk 3, A7: the
+  2 ms maximum rests on `TieredCompilationQuickJitForLoops=false`, which only `econ` and the benchmark have.)
+- Risk 3: two mutations survive, both unreached or equal at the sizes used.
+  (a) `FileMode.CreateNew` to `FileMode.Create` in `DiagRun.CreateFile` leaves all 181 fast tests green
+  (Core 135, Benchmarks 11, Cli 35), so the comment's "a run never writes over another run's file, whatever
+  the id" has no test. It needs a run-id collision in the same second (1 in 16.7 million), and what happens
+  then is round 1's finding 4 (no error path), already a follow-up.
+  (b) Dropping the `+ 99` from `DiagLoadCost.AtPercent`'s nearest-rank rounding also leaves all 181 green:
+  the two formulas agree whenever `length * percent` is a multiple of 100, which the test (200 samples) and
+  the benchmark (10,000) both are. A one-line test with a sample count that is not would pin it.
+
+### What held (the adversary's probes, in short)
+- Outcomes 1 and 2 as the owner will check them: `dotnet run -c Release --project src/Economicon.Cli -- diag
+  --json` twice, exit 0, one JSON object each; `log.jsonl` 1,000 lines, each one object with `world`, `tick`,
+  `system`, `level`, `message`, ticks 0 to 9, ten systems; `metrics.json` ticks 0 to 9 and 100 series;
+  `trace.json` 10,000 complete events. `log.jsonl` 108,500 bytes `ff52d5c12bd44f8a...` and `metrics.json`
+  7,342 bytes `2e3011e152ba89f8...` in both runs (T15's hashes), no `\r`; `trace.json` differed (857,794 and
+  857,928 bytes). The trace parsed with exact decimals: no overlapping or badly nested events.
+- Outcome 4, three fresh runs: median 54.7, 54.8, 54.8 µs; 99th percentile 140.3, 140.3, 140.0 µs; maximum
+  614.9, 630.3, 651.9 µs; 0 B on the tick's thread and in the process; exit 0 each.
+- Outcome 8 again: slow tier 22.3 s against the 17.5 s baseline; `../tradegame-game` with `EngineRoot` at the
+  adversary's worktree `GREEN in 2.6s`, its checkout clean before and after; CI green on the head.
+- The log's escape path allocates nothing (10,000 calls with `\u0007` in the message, 10,000 with it in
+  `JsonLinesLog.System`: 0 bytes each). A 4-byte character and `\u0007\"\\` at each offset from 65,530 to
+  65,536 still give one JSON object per line (16 cases), so T18's guard holds beyond numbers.
+- Two of the records' measurements taken again and found the same: a `[LoggerMessage]` method with an `int`
+  and a `string` on a `JsonLinesLogger` allocates 72 B a call in Release (Q1: the typed call is needed), and
+  100 observable counters read once a tick allocate 7,200 B a tick (T2's reason for rejecting the pull
+  option).
+- Nine mutations, eight killed; Core's edge cases (`LogLevel.None`, bad metric names, bad templates, lone
+  surrogates, tags on a counter, overflow of a counter's sum) are already held by tests it could not break.
+- T17 and T19 closed what they claimed: round 2's surviving mutation is now red, `DiagWorkload`'s summary and
+  `DiagLoad.RunTick` agree, A10 names both tests.
+- Owner files against the grants: `ci.yml` +12, `quality/Packages.props` +2, `PublicAPI.Unshipped.txt` +57,
+  additions only (confirmed here with `git diff --numstat main...HEAD`); no other protected path changed;
+  goal.md has one commit. Tier L: Core names `TimeProvider` only as `Profiler`'s parameter. The design doc
+  on `main` (`af54c4b`) carries the owner's amendment for the typed log call.
+- Moddability: a workload with its own series, category and zone through Core's public API alone reaches all
+  three files with the same context fields; `TestMod.dll` references only Core, the logging and metrics
+  libraries and `System.Runtime`. That a mod takes part only through `Program.Run` and not the shipped
+  `econ diag` is T13's accepted limit until M6.
+
+### Next
+The summary and the pull request.
