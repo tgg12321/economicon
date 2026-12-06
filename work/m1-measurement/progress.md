@@ -3638,31 +3638,48 @@ changed number re-derived and the three acceptance criteria each tied to the raw
 
 No engine, test or data file changed: T20 runs the commands the goal's last outcome asks for and records them
 (A2). Start commit `cd91814`. Every run below is on the owner's PC (AMD Ryzen 9 9950X3D, 16 cores, 32
-logical), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, code at `cd91814` with a clean tree.
+logical), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, with a clean tree, at `cd91814` or at `69ddda2` — this
+entry's own commit, which differs from `cd91814` in nothing but this entry.
 
 ### 1. Both gates here, beside the planning baseline
 
-| gate | planning baseline (`a70caa9`, before any change) | T20 (`cd91814`), two readings |
+A gate's time depends on what else the PC is doing, so one reading is not a number. Five readings of each
+were taken on this code: three of mine (`cd91814` and `69ddda2`, which differ only in progress.md) and two the
+reviewer took independently on the same PC. The planning baseline is a single reading, which is all there is
+of it.
+
+| gate | planning baseline (`a70caa9`, one reading) | T20, the range over five readings |
 |---|---|---|
-| `check.ps1 -Full` | `build 2.1s`, `tests (all) 22.8s`, `guard scan 0.3s`, **GREEN in 25.2s** | `build 1.1s / 1.2s`, `tests (all) 24.9s / 26.2s`, `guard scan 1.3s / 1.4s`, **GREEN in 27.3s / 28.7s** |
-| `check.ps1` (fast) | `build 1.0s`, `tests (fast) 1.9s`, `guard scan 0.3s`, **GREEN in 3.2s** | `build 1.1s / 1.1s`, `tests (fast) 2.1s / 2.2s`, `guard scan 1.2s / 1.4s`, **GREEN in 4.4s / 4.7s** |
+| `check.ps1 -Full` | `build 2.1s`, `tests (all) 22.8s`, `guard scan 0.3s`, **GREEN in 25.2s** | `build 1.1 to 2.2s`, `tests (all) 24.9 to 28.6s`, `guard scan 1.3 to 1.4s`, **GREEN in 27.3 to 31.9s** |
+| `check.ps1` (fast) | `build 1.0s`, `tests (fast) 1.9s`, `guard scan 0.3s`, **GREEN in 3.2s** | `build 1.1 to 1.3s`, `tests (fast) 2.1 to 2.4s`, `guard scan 1.2 to 1.4s`, **GREEN in 4.4 to 6.1s** |
 
-The full gate is 2 to 3.5 s slower than at planning and the fast gate 1.2 to 1.5 s slower, both seconds, not
-minutes (workflow doc: *seconds of gate time are not worth a task*). Where the time went, and it is not the
-new tests alone:
+Mine were `GREEN in 27.3s`, `28.7s` and `30.9s` full, `4.4s`, `4.7s` and `5.0s` fast; the reviewer's `31.9s`
+and `31.3s` full, `6.1s` and `4.8s` fast. So the full gate is 2.1 to 6.7 s slower than the planning reading
+and the fast gate 1.2 to 2.9 s slower — seconds, not minutes (workflow doc: *seconds of gate time are not worth
+a task*). Where the time went, and it is not the new tests alone:
 
-- **Tests, +2 to 3.4 s full / +0.2 to 0.3 s fast.** The goal added tests and removed none: 131 added
-  `[Test]`/`[TestCase]` lines and 0 removed across `tests/` and `testmods/`
-  (`git diff --unified=0 origin/main...HEAD -- tests testmods`), of which the fast tier now runs 309 (counted
-  from every run's `.trx` in section 2). Each test stays inside the gate's own 1 s per-test limit, which
-  `check.ps1` enforces and which is green.
-- **Guard scan, +1.0 s, and it is the branch, not the repo.** The scan walks every added and removed line of
-  the branch's diff against `main` and every commit in `main..HEAD` (`scripts/check.ps1:259`,
-  `scripts/check.ps1:253`). This branch now holds 65 commits and `64 files changed, 8500 insertions(+), 71
-  deletions(-)` — 8,699 added-or-removed lines, 4,372 of them this goal's own `work/m1-measurement/`
-  (`git diff --shortstat origin/main...HEAD`). The reading grew with the branch through the goal: 0.3 s at
-  planning, 0.4 s at T3 (`639bf81`), 1.2 to 1.4 s now. It falls back to a near-empty diff the moment the
-  pull request is merged, so there is nothing here to fix.
+- **Tests, +2.1 to 5.8 s full / +0.2 to 0.5 s fast.** The goal added tests and removed none: across `tests/`
+  and `testmods/`, 88 added `[Test]` lines and 41 added `[TestCase` lines — 129 cases — and 0 of either
+  removed (`git diff --unified=0 origin/main...HEAD -- tests testmods`). The fast tier now runs 309 of them
+  (counted from every run's `.trx` in section 2). Each test stays inside the gate's own 1 s per-test limit,
+  which `check.ps1` enforces (`scripts/check.ps1:22`) and which is green with room to spare: over all 18,540
+  durations in the 60 runs' `.trx` files, the slowest single fast test was
+  `Diag_RunTwiceWithTheSameArguments_WritesTheSameBytes("log.jsonl")` at 78 ms.
+- **Guard scan, +1.0 s, and it is the branch's changed files, not the repo.** The scan walks the added and
+  removed lines of the branch's diff against `main`, and it does so with **one `git diff` process per changed
+  file** (`Get-AddedAndRemovedLines`, `scripts/check.ps1:177-191`, called at `scripts/check.ps1:285`). It
+  reads only the watched globs — `*.cs`, `*.csproj`, `*.props`, `*.targets`, `*.rsp`, `*.slnx`,
+  `*.globalconfig`, `*.editorconfig`, `*.yml`, `*.yaml` (`scripts/check.ps1:179`) — so this goal's markdown
+  under `work/m1-measurement/` is never walked and is not why the scan got slower. What grew is the number of
+  changed watched files: **55** of them now, against none at planning. Timed here, those 55 per-file `git
+  diff` calls take 0.80 s on their own (4,517 output lines), while the two whole-repo `git grep` passes that
+  look for removed tests (`scripts/check.ps1:322-323`) take 0.05 s together and the name-only call that lists
+  the files 0.02 s — so the per-file pass is nearly the whole reading. It grew with the branch through the
+  goal: 0.3 s at planning, 0.4 s at T3 (`639bf81`), 1.2 to 1.4 s now. For the record the branch holds 65
+  commits and `64 files changed, 8500 insertions(+), 71 deletions(-)` at `cd91814`
+  (`git diff --shortstat origin/main...HEAD`) — 8,571 added-or-removed lines, 4,364 of them in
+  `work/m1-measurement/` and so invisible to the scan. The whole cost falls back to a near-empty diff the
+  moment the pull request is merged, so there is nothing here to fix.
 
 ### 2. The fast test tier, 60 runs in a row
 
@@ -3675,27 +3692,47 @@ dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter 'TestCate
 
 **All 60 runs exited 0. 309 tests passed in every one of them; no test failed, was skipped or was
 inconclusive in any run — no allocation-test failure and no other failure at all.** Each run took 1.6 to
-1.7 s. That is 18,540 test results in all. Among them, 60 runs each of every fast-tier test that measures
-allocation through `Allocation.Measure`:
+1.7 s. That is 18,540 test results in all.
 
-- the five M0 tests T5 moved onto the helper — `OpenZone_AfterWarmUp_AllocatesNothingPerZone`,
-  `AddRecordAndSample_AfterWarmUp_AllocateNothing`,
-  `Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall`,
-  `Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall` and
+Among them, 60 runs each of **every test that calls the helper**. There are 21 such cases in the fast tier,
+across the 17 `Allocation.Measure` call sites that `git grep -n "Allocation\.Measure" -- tests testmods`
+lists (its eighteenth line is a comment):
+
+- **the five M0 tests T5 moved onto the helper** — `OpenZone_AfterWarmUp_AllocatesNothingPerZone`
+  (`tests/Economicon.Core.Tests/ProfilerTests.cs:127`), `AddRecordAndSample_AfterWarmUp_AllocateNothing`
+  (`MetricSamplerTests.cs:164`), `Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall` and
+  `Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall` (`JsonLinesLogTests.cs:334,349`), and
   `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` (`tests/Economicon.Cli.Tests/DiagLoadTests.cs:82`);
-- the helper's own — `Measure_CodeThatAllocatesNothing_ReturnsExactlyZero`,
-  `Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing` in its three cases, and
-  `Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted`;
-- the scenario measurement's two — `Of_AScenarioThatDoesNothing_AllocatesExactlyNothingOnTheTicksThread` and
-  `Of_AScenarioThatAllocatesNothing_AllocatesExactlyNothingOnTheTicksThread`;
-- the mod's, T6's — `WorkshopTests.RunTick_AfterWarmUp_AllocatesNothing`
+- **the helper's own 14 cases** in `tests/Economicon.Testing.Tests/` — `AllocationTests`' twelve
+  (`Measure_WarmUpAndMeasuredRuns_RunsTheCodeOncePerRunHandingItTheRunsNumber`,
+  `Measure_NoMeasuredRun_ThrowsNamingMeasuredRuns` × 2, `Measure_NoWarmUpRun_ThrowsNamingWarmUpRuns` × 2,
+  `Measure_NoCode_ThrowsNamingRun`, `Measure_AnEmptyPieceOfCode_ReturnsExactlyZero`,
+  `Measure_CodeThatAllocatesNothing_ReturnsExactlyZero`,
+  `Measure_OneSmallObjectInOneOfTenThousandMeasuredRuns_ReturnsMoreThanZero` × 3 and
+  `Measure_AnObjectInTheLastWarmUpRun_DoesNotCountIt`) and `AllocationBesideOtherFixturesTests`' two
+  (`Measure_InAFixtureThatRunsBesideOthers_RefusesNamingNonParallelizableAndRunsNothing`,
+  `Measure_OnAThreadNUnitDidNotStart_RunsTheCode`);
+- **T4's loud failure**, in the test host of its own that collects in the background —
+  `Measure_InAHostThatCollectsInTheBackground_RefusesNamingTheSettingAndRunsNothing`
+  (`tests/Economicon.Testing.BackgroundCollection.Tests/AllocationTests.cs:13`);
+- **the mod's, T6's** — `WorkshopTests.RunTick_AfterWarmUp_AllocatesNothing`
   (`tests/Economicon.Cli.Tests/WorkshopTests.cs:27`), which reaches the helper through its public API alone.
 
-T2's two checks (the collector's latency mode and the NUnit worker, A7) were therefore exercised 60 times over
-without one false reading. The sixth old allocation test,
-`Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`, reads the old program's own counter
-rather than the helper (progress.md, *Planned*) and ran
-60 times green as well.
+So T2's two checks (the collector's latency mode and the NUnit worker, A7) were exercised 60 times over
+without one false reading, and the two ways the helper refuses to measure fired 60 times each on purpose.
+
+The fast tier's other allocation tests do not go through the helper, and they too ran 60 times green. The
+verb's own measurement reads the counter inside `ScenarioMeasurement.Of`
+(`src/Economicon.Cli/ScenarioMeasurement.cs:32,40`), so its six cases
+(`Of_AScenarioThatDoesNothing_AllocatesExactlyNothingOnTheTicksThread`,
+`Of_AScenarioThatAllocatesNothing_AllocatesExactlyNothingOnTheTicksThread`,
+`Of_OneSmallObjectInOneMeasuredTick_AllocatesMoreThanNothing` × 3 and
+`Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted`,
+`tests/Economicon.Cli.Tests/ScenarioMeasurementTests.cs:127,139,163,187`) measure the verb, not
+`Economicon.Testing`. And the sixth old allocation test,
+`Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`
+(`tests/Economicon.Benchmarks.Tests/DiagLoadBenchmarkTests.cs:14`), reads the old program's own counter
+(progress.md, *Planned*).
 
 `git grep -n GetAllocatedBytes -- tests` **prints nothing** (exit 1). Over the whole repo the counter is left
 only where it belongs: `src/Economicon.Testing/Allocation.cs:39,45` (the helper), `src/Economicon.Cli/
@@ -3736,8 +3773,12 @@ conclusion **success**, all four jobs green:
 
 The only annotations are the runners' two standing notices (Node 20 deprecation in
 `actions/checkout@v4`/`setup-dotnet@v4`, and macOS arm64 queue capacity), both on `main` as well and neither a
-failure. T20's own commits touch `work/` only, so plan.json's note does not ask for the proof again; the run
-on this entry's commit is recorded below in *Evidence* all the same.
+failure. T20's own commits touch `work/` only, so plan.json's note does not ask for the proof again — but the
+branch's head has its own green run all the same: pushing this entry as `69ddda2` gave run
+<https://github.com/tgg12321/economicon/actions/runs/47716054877> (`headSha`
+`69ddda2954e1fbaf4311c7fafc8f8f984fd852c3`), conclusion **success**, the same four jobs green
+(`check (windows-latest)` 2m58s, `check (ubuntu-latest)` 2m4s, `check (macos-latest)` 1m22s, `native-aot`
+30s).
 
 ### 5. The owner's own steps, walked through
 
@@ -3806,12 +3847,13 @@ a sibling repo's real gate, and the CI run's real jobs. Nothing was asserted by 
 happen.
 
 ### Evidence
-- `check.ps1 -Full` twice: `GREEN in 27.3s` and `GREEN in 28.7s`; `check.ps1` twice: `GREEN in 4.4s` and
-  `GREEN in 4.7s` (section 1).
+- `check.ps1 -Full` five times, mine and the reviewer's: `GREEN in 27.3s`, `28.7s`, `30.9s`, `31.9s`,
+  `31.3s`; `check.ps1` five times: `GREEN in 4.4s`, `4.7s`, `5.0s`, `6.1s`, `4.8s` (section 1).
 - 60 of 60 fast-tier runs exit 0, 309 passed and 0 failed, skipped or inconclusive in each (section 2);
   `tmp/t20/sixty.csv`, `tmp/t20/runs/run1..60/`.
 - `tradegame-game`: `GREEN in 3.1s`, exit 0, `git status --porcelain` empty (section 3).
-- CI run `47715030260`: success, four of four jobs green (section 4).
+- CI run `47715030260` on `cd91814`: success, four of four jobs green; and run `47716054877` on this entry's
+  own commit `69ddda2`: success, the same four jobs green (section 4).
 - The verb run 3 more times by hand for the owner's steps: exit 0 against the real baseline, exit 1 twice with
   the median halved. 0 bytes and 0 hitches in all three.
 - Raw output under git-ignored `tmp/t20/` (A3).
@@ -3822,3 +3864,40 @@ happen.
 - The guard scan's cost grows with the branch's diff (section 1). It is bounded by a pull request's lifetime
   and is seconds, not minutes, so there is nothing to do; worth remembering only if a branch ever lives long
   enough for the scan to reach minutes.
+
+### Review (T20)
+Range `cd91814..69ddda2`. First pass: **CHANGES REQUIRED**, five findings, every one about the accuracy of
+the record rather than about anything measured — which is the right place to be strict, because in this task
+the record *is* the deliverable. The reviewer reproduced everything substantive independently: both gates
+green here, all 60 runs re-derived from the `.trx` files with its own parser (309 passed, no other outcome, in
+every run), the empty grep, `tradegame-game` green and clean with the DLL-identity check, the CI run exactly
+as quoted, the owner's steps 2 to 4 down to the wording and the arithmetic, and all four decision records at
+the lines cited. The findings and the fixes:
+
+1. The list of allocation tests in section 2 was built from a grep of test *names*, not from the helper's
+   callers, so it was wrong on both sides: it put `ScenarioMeasurementTests`' `Of_*` tests under "the helper's
+   own" (they go through `ScenarioMeasurement.Of`, which reads the counter itself) and left out nine cases
+   that do call `Allocation.Measure`, among them T4's background-collection test and the whole of
+   `AllocationBesideOtherFixturesTests`. Re-derived from `git grep -n "Allocation\.Measure" -- tests
+   testmods`: 21 fast-tier cases over 17 call sites, now listed in four groups with file and line, and the
+   tests that measure the verb rather than the helper named separately.
+2. Section 4 promised the CI run for this entry's own commit "below in *Evidence*" and `Evidence` held only
+   the run for `cd91814`. Run `47716054877` on `69ddda2` (success, the same four jobs) is now written out in
+   both places.
+3. The guard-scan explanation named the wrong mechanism and the wrong numbers. `scripts/check.ps1:259` is a
+   blank line; the line walk is `Get-AddedAndRemovedLines` (`:177-191`, called at `:285`), it spawns one
+   `git diff` per changed file, and it reads only ten source globs — so this goal's markdown is never walked
+   and cannot be why the scan got slower. Re-measured here: 55 changed watched files, 0.80 s for their
+   per-file diffs against 0.05 s for both `git grep` passes. The arithmetic was out too: 8,500 + 71 = 8,571
+   added-or-removed lines, not the 8,699 a `grep -c '^[+-]'` gives (it counts the `+++`/`---` headers), and
+   4,364 of them in `work/`, not 4,372. The conclusion — the branch's diff, not the repo, and it resets on
+   merge — survived; the explanation was rewritten around what was actually measured.
+4. "131 added `[Test]`/`[TestCase]` lines" counted two `[TestBench...]` collection-expression lines. It is
+   88 `[Test]` + 41 `[TestCase` = 129, and 0 removed.
+5. (nit) The reviewer's own two gate readings were slower than the two recorded (`31.9s`/`31.3s` full against
+   `27.3s`/`28.7s`), which is PC load, not a false claim — but the goal's summary will quote these as the
+   "before and after", so one reading each is not enough. A third was taken (`30.9s` full, `5.0s` fast) and
+   section 1 now reports the range over all five readings, mine and the reviewer's, and says which are whose.
+
+Everything in findings 1 to 4 was re-derived here before it was written, not copied from the report. Second
+pass: see below.
