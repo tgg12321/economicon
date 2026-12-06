@@ -48,6 +48,29 @@ static Economicon.Core.ChromeTrace.Write(Economicon.Core.Profiler! profiler, Sys
 Economicon.Core.Profiler.TimestampFrequency.get -> long
 Economicon.Core.MetricJson
 static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, System.IO.Stream! output) -> void
+Economicon.Core.BenchmarkScenario
+Economicon.Core.BenchmarkScenario.BenchmarkScenario(string! name, int warmUpTicks, int measuredTicks, Economicon.Core.TickBudget budget, System.Func<System.TimeProvider!, System.Action<long>!>! start) -> void
+Economicon.Core.BenchmarkScenario.Budget.get -> Economicon.Core.TickBudget
+Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
+Economicon.Core.BenchmarkScenario.Name.get -> string!
+Economicon.Core.BenchmarkScenario.Start(System.TimeProvider! time) -> System.Action<long>!
+Economicon.Core.BenchmarkScenario.WarmUpTicks.get -> int
+Economicon.Core.TickBudget
+Economicon.Core.TickBudget.Deconstruct(out System.TimeSpan Median, out System.TimeSpan Percentile99, out System.TimeSpan Maximum) -> void
+Economicon.Core.TickBudget.Equals(Economicon.Core.TickBudget other) -> bool
+Economicon.Core.TickBudget.Maximum.get -> System.TimeSpan
+Economicon.Core.TickBudget.Maximum.init -> void
+Economicon.Core.TickBudget.Median.get -> System.TimeSpan
+Economicon.Core.TickBudget.Median.init -> void
+Economicon.Core.TickBudget.Percentile99.get -> System.TimeSpan
+Economicon.Core.TickBudget.Percentile99.init -> void
+Economicon.Core.TickBudget.TickBudget() -> void
+Economicon.Core.TickBudget.TickBudget(System.TimeSpan Median, System.TimeSpan Percentile99, System.TimeSpan Maximum) -> void
+override Economicon.Core.TickBudget.GetHashCode() -> int
+static Economicon.Core.TickBudget.operator !=(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
+static Economicon.Core.TickBudget.operator ==(Economicon.Core.TickBudget left, Economicon.Core.TickBudget right) -> bool
+~override Economicon.Core.TickBudget.Equals(object obj) -> bool
+~override Economicon.Core.TickBudget.ToString() -> string
 Economicon.Core.JsonLinesLog
 Economicon.Core.JsonLinesLog.CreateLogger(string! category) -> Economicon.Core.JsonLinesLogger!
 Economicon.Core.JsonLinesLog.Flush() -> void

@@ -107,9 +107,6 @@ public sealed class MetricSampler : IDisposable
         ((MetricSeries)state!).Record(value);
     }
 
-    private static bool IsPackName(string name) =>
-        name.AsSpan().Count(':') == 1 && name[0] != ':' && name[^1] != ':';
-
     // A started listener is told of every instrument in the process. The meter's scope is what says an
     // instrument is this sampler's: two worlds load the same packs, so names cannot.
     private void Publish(Instrument instrument, MeterListener listener)
@@ -129,7 +126,7 @@ public sealed class MetricSampler : IDisposable
     private MetricSeries CreateSeries(Instrument instrument)
     {
         var metric = $"Metric '{instrument.Name}' (meter '{instrument.Meter.Name}')";
-        if (!IsPackName(instrument.Name))
+        if (!PackName.IsPackName(instrument.Name))
         {
             throw new ArgumentException($"{metric} must be named 'pack:name'.", nameof(instrument));
         }
