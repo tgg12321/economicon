@@ -169,8 +169,9 @@ public class MetricSamplerTests
         var stock = meter.CreateGauge<long>("testmod:stock");
         RecordAndSampleTicks(sampler, widgets, stock, firstTick: 0, ticks: 100);
 
-        var allocated = NewThread.BytesAllocatedBy(
-            () => RecordAndSampleTicks(sampler, widgets, stock, firstTick: 100, ticks: 1_000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        RecordAndSampleTicks(sampler, widgets, stock, firstTick: 100, ticks: 1_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.That(allocated, Is.Zero);
         Assert.That(SamplesOf(sampler, series: 0)[^1], Is.EqualTo((1_099L, 10L)));

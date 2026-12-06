@@ -129,7 +129,9 @@ public class ProfilerTests
         var profiler = new Profiler(TimeProvider.System, capacity: 64);
         CloseNestedZonePairs(profiler, pairs: 1_000);
 
-        var allocated = NewThread.BytesAllocatedBy(() => CloseNestedZonePairs(profiler, pairs: 10_000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        CloseNestedZonePairs(profiler, pairs: 10_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.That(allocated, Is.Zero);
         Assert.That(profiler.ZonesClosed, Is.EqualTo(22_000));

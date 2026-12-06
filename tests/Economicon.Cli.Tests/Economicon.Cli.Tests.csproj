@@ -1,11 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Cli.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- How an allocation test counts bytes: one copy, kept in Economicon.Core.Tests until Economicon.Testing has it (M1). -->
-    <Compile Include="../Economicon.Core.Tests/NewThread.cs" Link="NewThread.cs" />
-  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />

@@ -2,7 +2,6 @@
 
 using System.Text;
 using Economicon.Core;
-using Economicon.Core.Tests;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -89,8 +88,10 @@ public class DiagLoadTests
         var load = new DiagLoad(profiler, metrics, log);
         RunTicks(load, firstTick: 0, ticks: WarmUpTicks);
 
-        // The tick runs on one thread alone, so that thread's count is every byte it allocated.
-        var allocated = NewThread.BytesAllocatedBy(() => RunTicks(load, firstTick: WarmUpTicks, ticks: MeasuredTicks));
+        // The tick runs on this thread alone, so this thread's count is every byte it allocated.
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        RunTicks(load, firstTick: WarmUpTicks, ticks: MeasuredTicks);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         log.Flush();
 
         const int Ticks = WarmUpTicks + MeasuredTicks;

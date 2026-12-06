@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Benchmarks.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />

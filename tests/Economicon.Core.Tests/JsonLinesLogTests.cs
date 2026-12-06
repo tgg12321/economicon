@@ -291,7 +291,9 @@ public class JsonLinesLogTests
         var logger = log.CreateLogger("testmod.trade");
         LogMarketCleared(logger, calls: 1_000);
 
-        var allocated = NewThread.BytesAllocatedBy(() => LogMarketCleared(logger, calls: 10_000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        LogMarketCleared(logger, calls: 10_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         log.Flush();
 
         Assert.That(allocated, Is.Zero);
@@ -306,7 +308,9 @@ public class JsonLinesLogTests
         var logger = log.CreateLogger("testmod.trade");
         WriteWidgetsBuilt(logger, calls: 1_000);
 
-        var allocated = NewThread.BytesAllocatedBy(() => WriteWidgetsBuilt(logger, calls: 10_000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        WriteWidgetsBuilt(logger, calls: 10_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         log.Flush();
 
         Assert.That(allocated, Is.Zero);

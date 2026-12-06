@@ -5,6 +5,9 @@ using NUnit.Framework;
 
 namespace Economicon.Benchmarks.Tests;
 
+// Apart from the fixtures that run in parallel: this one measures allocation, and the runtime charges a table
+// it shares between threads to whichever thread is calling when another thread's calls fill it (progress.md, T16).
+[NonParallelizable]
 public class DiagLoadBenchmarkTests
 {
     [Test]
