@@ -15,9 +15,16 @@ internal static class FixtureProject
         var tier = simTier is null ? "" : $"<EconomiconSimTier>{simTier}</EconomiconSimTier>";
 
         // The tier stamp needs Economicon.Core. It is referenced as the built file beside these tests, so a
-        // fixture build never builds into src/.
+        // fixture build never builds into src/. Core's public API uses the logging package's types, which a
+        // project reference would bring along, so that assembly is referenced the same way.
         var core = Path.Combine(AppContext.BaseDirectory, "Economicon.Core.dll");
-        var reference = referencesCore ? $"""<Reference Include="Economicon.Core" HintPath="{core}" />""" : "";
+        var logging = Path.Combine(AppContext.BaseDirectory, "Microsoft.Extensions.Logging.Abstractions.dll");
+        var reference = referencesCore
+            ? $"""
+                <Reference Include="Economicon.Core" HintPath="{core}" />
+                <Reference Include="Microsoft.Extensions.Logging.Abstractions" HintPath="{logging}" />
+                """
+            : "";
         return folder.Write("Fixture.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>

@@ -333,6 +333,18 @@ public class JsonLinesLogTests
     }
 
     [Test]
+    public void Log_NoFormatter_ThrowsNamingFormatter()
+    {
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var logger = log.CreateLogger("testmod.trade");
+
+        Assert.That(
+            () => logger.Log(LogLevel.Information, default, "Market cleared", exception: null, formatter: null!),
+            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("formatter"));
+    }
+
+    [Test]
     public void Write_NoTemplate_ThrowsNamingTemplate()
     {
         using var output = new MemoryStream();
