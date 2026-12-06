@@ -63,6 +63,159 @@ public class MetricSamplerTests
         Assert.That(SamplesOf(sampler, series: 0), Is.EqualTo(new[] { (3L, 30L), (4L, 40L), (5L, 50L) }));
     }
 
+    [Test]
+    public void Sample_TwoSamplersWithTheSameMetric_EachHoldsOnlyItsOwnValues()
+    {
+        using var first = new MetricSampler(capacity: 4);
+        using var second = new MetricSampler(capacity: 4);
+        using var noSampler = new Meter("testmod");
+        var firstWidgets = first.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+        var secondWidgets = second.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+        var strays = noSampler.CreateCounter<long>("testmod:strays");
+
+        firstWidgets.Add(1);
+        secondWidgets.Add(1000);
+        strays.Add(5);
+        first.Sample(tick: 1);
+        second.Sample(tick: 1);
+
+        Assert.That(first.SeriesCount, Is.EqualTo(1));
+        Assert.That(SamplesOf(first, series: 0), Is.EqualTo(new[] { (1L, 1L) }));
+        Assert.That(second.SeriesCount, Is.EqualTo(1));
+        Assert.That(SamplesOf(second, series: 0), Is.EqualTo(new[] { (1L, 1000L) }));
+    }
+
+    [Test]
+    public void Sample_SeriesMadeAfterSamplingBegan_HasZeroForTheTicksBeforeIt()
+    {
+        using var sampler = new MetricSampler(capacity: 3);
+        var meter = sampler.CreateMeter("testmod");
+        var widgets = meter.CreateCounter<long>("testmod:widgets");
+        SampleTicks(sampler, widgets, firstTick: 1, ticks: 4);
+
+        var stock = meter.CreateGauge<long>("testmod:stock");
+        stock.Record(8);
+        sampler.Sample(tick: 5);
+
+        Assert.That(sampler.GetSeriesName(1), Is.EqualTo("testmod:stock"));
+        Assert.That(SamplesOf(sampler, series: 1), Is.EqualTo(new[] { (3L, 0L), (4L, 0L), (5L, 8L) }));
+    }
+
+    [Test]
+    public void Dispose_WithAMeterMade_TakesItsInstrumentsOutOfTheProcess()
+    {
+        var sampler = new MetricSampler(capacity: 4);
+        sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+
+        sampler.Dispose();
+
+        Assert.That(InstrumentsALaterListenerIsToldOf(sampler), Is.Empty);
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void Constructor_CapacityNotPositive_ThrowsNamingCapacity(int capacity)
+    {
+        Assert.That(
+            () => new MetricSampler(capacity),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("capacity"));
+    }
+
+    [TestCase(-1)]
+    [TestCase(1)]
+    public void GetSeriesName_NoSuchSeries_ThrowsNamingSeries(int series)
+    {
+        using var sampler = SamplerWithOneSeriesAndTwoSamples();
+
+        Assert.That(
+            () => sampler.GetSeriesName(series),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("series"));
+    }
+
+    [TestCase(-1)]
+    [TestCase(2)]
+    public void GetTick_SampleOutsideThoseHeld_ThrowsNamingSample(int sample)
+    {
+        using var sampler = SamplerWithOneSeriesAndTwoSamples();
+
+        Assert.That(
+            () => sampler.GetTick(sample),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("sample"));
+    }
+
+    [TestCase(-1, 0, "series")]
+    [TestCase(1, 0, "series")]
+    [TestCase(0, -1, "sample")]
+    [TestCase(0, 2, "sample")]
+    public void GetValue_NoSuchSeriesOrSample_ThrowsNamingIt(int series, int sample, string parameter)
+    {
+        using var sampler = SamplerWithOneSeriesAndTwoSamples();
+
+        Assert.That(
+            () => sampler.GetValue(series, sample),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo(parameter));
+    }
+
+    [Test]
+    public void AddRecordAndSample_AfterWarmUp_AllocateNothing()
+    {
+        // A capacity far below the tick count so the ring wraps, and small: T2 measured that large arrays made
+        // just before the measured ticks can move the byte counter with no allocation.
+        using var sampler = new MetricSampler(capacity: 64);
+        var meter = sampler.CreateMeter("testmod");
+        var widgets = meter.CreateCounter<long>("testmod:widgets");
+        var stock = meter.CreateGauge<long>("testmod:stock");
+        RecordAndSampleTicks(sampler, widgets, stock, firstTick: 0, ticks: 100);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        RecordAndSampleTicks(sampler, widgets, stock, firstTick: 100, ticks: 1_000);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(SamplesOf(sampler, series: 0)[^1], Is.EqualTo((1_099L, 10L)));
+        Assert.That(SamplesOf(sampler, series: 1)[^1], Is.EqualTo((1_099L, 1_099L)));
+    }
+
+    /// <summary>Each tick adds to the counter ten times and records the tick's number on the gauge ten times.</summary>
+    private static void RecordAndSampleTicks(
+        MetricSampler sampler, Counter<long> counter, Gauge<long> gauge, long firstTick, int ticks)
+    {
+        for (var tick = firstTick; tick < firstTick + ticks; tick++)
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                counter.Add(1);
+                gauge.Record(tick);
+            }
+
+            sampler.Sample(tick);
+        }
+    }
+
+    private static MetricSampler SamplerWithOneSeriesAndTwoSamples()
+    {
+        var sampler = new MetricSampler(capacity: 4);
+        var widgets = sampler.CreateMeter("testmod").CreateCounter<long>("testmod:widgets");
+        SampleTicks(sampler, widgets, firstTick: 1, ticks: 2);
+        return sampler;
+    }
+
+    /// <summary>The names of the sampler's instruments that a listener started now gets to hear of.</summary>
+    private static List<string> InstrumentsALaterListenerIsToldOf(MetricSampler sampler)
+    {
+        var names = new List<string>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, sampler))
+            {
+                names.Add(instrument.Name);
+            }
+        };
+        listener.Start();
+        return names;
+    }
+
     [TestCase("widgets")]
     [TestCase(":widgets")]
     [TestCase("testmod:")]

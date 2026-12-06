@@ -13,6 +13,10 @@ public sealed class MetricSampler : IDisposable
 {
     private readonly MeterListener _listener = new();
 
+    // The runtime keeps every meter in a process-wide list until it is disposed, so the sampler disposes the
+    // ones it made: a process that makes and drops many samplers must not keep their instruments.
+    private readonly List<Meter> _meters = [];
+
     // In the order the instruments were created, so nothing depends on the order a dictionary would give.
     private readonly List<MetricSeries> _series = [];
 
@@ -24,6 +28,8 @@ public sealed class MetricSampler : IDisposable
 
     public MetricSampler(int capacity)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+
         _ticks = new long[capacity];
         _listener.InstrumentPublished = Publish;
         _listener.SetMeasurementEventCallback<long>(Record);
@@ -37,7 +43,12 @@ public sealed class MetricSampler : IDisposable
     private int Oldest => _ticksSampled < _ticks.Length ? 0 : _next;
 
     /// <summary>A meter whose instruments this sampler samples.</summary>
-    public Meter CreateMeter(string name) => new(new MeterOptions(name) { Scope = this });
+    public Meter CreateMeter(string name)
+    {
+        var meter = new Meter(new MeterOptions(name) { Scope = this });
+        _meters.Add(meter);
+        return meter;
+    }
 
     /// <summary>Closes <paramref name="tick"/>: every series gets its sample for it.</summary>
     public void Sample(long tick)
@@ -52,16 +63,37 @@ public sealed class MetricSampler : IDisposable
         _ticksSampled++;
     }
 
-    public string GetSeriesName(int series) => _series[series].Name;
+    public string GetSeriesName(int series) => SeriesAt(series).Name;
 
     /// <summary>The tick of the sample at <paramref name="sample"/>, counted from the oldest one held.</summary>
     public long GetTick(int sample) => _ticks[SlotOf(sample)];
 
-    public long GetValue(int series, int sample) => _series[series][SlotOf(sample)];
+    public long GetValue(int series, int sample) => SeriesAt(series)[SlotOf(sample)];
 
-    public void Dispose() => _listener.Dispose();
+    public void Dispose()
+    {
+        _listener.Dispose();
+        foreach (var meter in _meters)
+        {
+            meter.Dispose();
+        }
+    }
 
-    private int SlotOf(int sample) => (Oldest + sample) % _ticks.Length;
+    private MetricSeries SeriesAt(int series)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(series);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(series, _series.Count);
+
+        return _series[series];
+    }
+
+    private int SlotOf(int sample)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(sample);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(sample, SampleCount);
+
+        return (Oldest + sample) % _ticks.Length;
+    }
 
     private static void Record(
         Instrument instrument, long value, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? state)
