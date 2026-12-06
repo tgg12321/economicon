@@ -259,7 +259,7 @@
       "depends": [
         "T15"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4. goal.md: a baseline is never re-recorded by an agent; the owner re-records by removing the stored entry and recording again, so no argument overwrites. Outcome 4's two sentences can be read two ways (recording a suite skips the entries that exist, against any existing entry in what was asked for is a usage error): choose with the reason, and log it in questions.md as an assumption if the reading is not forced. What recording exits with when it wrote is the agents' to decide and say. Tests use the fake clock and a temporary baseline file (A4). No owner file is expected to change."
     },

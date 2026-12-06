@@ -13,15 +13,11 @@ public sealed record ScenarioBaseline(
     /// The baseline several runs make: the median of their medians, of their 99th percentiles and of their
     /// maxima, each number taken on its own, so two odd runs of five move none of the others (T1).
     /// </summary>
-    internal static ScenarioBaseline MedianOf(List<ScenarioBaseline> runs)
-    {
-        ArgumentOutOfRangeException.ThrowIfZero(runs.Count, nameof(runs));
-
-        return new ScenarioBaseline(
+    internal static ScenarioBaseline MedianOf(List<ScenarioBaseline> runs) =>
+        new(
             MedianOf(runs, static run => run.MedianNanoseconds),
             MedianOf(runs, static run => run.Percentile99Nanoseconds),
             MedianOf(runs, static run => run.MaximumNanoseconds));
-    }
 
     // The median by the rule the measured times are taken with: nearest rank, a number some run really read.
     private static long MedianOf(List<ScenarioBaseline> runs, Func<ScenarioBaseline, long> number)

@@ -32,6 +32,22 @@ public class BenchRecordTests
     // The numbers every scenario of TestBench.FiftyMicrosecondTicks measures.
     private static readonly ScenarioBaseline FiftyMicroseconds = new(50_000, 50_000, 50_000);
 
+    // What ThreeNumbersApart measures: a median, a 99th percentile and a maximum no two of which are equal,
+    // so a run stored with two of them swapped cannot pass.
+    private static readonly ScenarioBaseline NumbersApart = new(10_000, 50_000, 100_000);
+
+    /// <summary>
+    /// 98 measured ticks of 10 microseconds, one of 50 and one of 100: the median is 10,000 ns, the 99th
+    /// percentile 50,000 ns and the maximum 100,000 ns.
+    /// </summary>
+    private static BenchmarkScenario ThreeNumbersApart(FakeClock clock, string name) =>
+        TestBench.ScenarioOf(clock, name, static tick => tick switch
+        {
+            TestBench.LastTick => 100,
+            TestBench.LastTick - 1 => 50,
+            _ => 10,
+        });
+
     [Test]
     public void Record_AScenarioWhoseBaselineIsMissing_StoresItsNumbersAsOneRunOfFive_AndWritesNoBaseline()
     {
@@ -47,14 +63,14 @@ public class BenchRecordTests
             error,
             clock,
             TestBench.Host,
-            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
+            ThreeNumbersApart(clock, "test:one"));
 
-        // The run is stored, but nothing yet says whether the scenario got slower: its baseline is still
-        // missing, so the pass is judged exactly as a plain run's is (T17's record).
+        // The run is stored with each of its three numbers in its own field, but nothing yet says whether the
+        // scenario got slower: its baseline is still missing, so the pass fails as a plain run's does.
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
         Assert.That(output.ToString(), Does.Contain("recorded run 1 of 5"));
         Assert.That(path, Does.Not.Exist);
-        Assert.That(RunsIn(folder), Is.EqualTo(new[] { (TestBench.Machine, "test:one", FiftyMicroseconds) }));
+        Assert.That(RunsIn(folder), Is.EqualTo(new[] { (TestBench.Machine, "test:one", NumbersApart) }));
     }
 
     [Test]
@@ -192,6 +208,78 @@ public class BenchRecordTests
 
         // Nothing read the clock, so no tick ran: the fake clock's first reading is still its first.
         Assert.That(clock.GetTimestamp(), Is.Zero);
+    }
+
+    [Test]
+    public void Record_ASuiteOfTwoScenariosNeitherWithABaseline_StoresARunOfEachUnderItsOwnName()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--record", "--baselines", path],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            ThreeNumbersApart(clock, "test:one"),
+            TestBench.FiftyMicrosecondTicks(clock, "test:two"));
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(RunsIn(folder), Is.EqualTo(new[]
+        {
+            (TestBench.Machine, "test:one", NumbersApart),
+            (TestBench.Machine, "test:two", FiftyMicroseconds),
+        }));
+        Assert.That(path, Does.Not.Exist);
+    }
+
+    // The scenarios of a suite are recorded apart: one reaching its fifth run neither writes the other's
+    // baseline nor counts, drops or keeps back the other's runs.
+    [Test]
+    public void Record_AScenarioAtItsFifthRunBesideAnotherStillBeingRecorded_WritesItsBaselineAlone()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var twoRunsOfTestTwo = new ScenarioBaseline(20_000, 20_000, 20_000);
+        WriteRuns(
+            folder,
+            (TestBench.Machine, "test:one", FiftyMicroseconds),
+            (TestBench.Machine, "test:two", twoRunsOfTestTwo),
+            (TestBench.Machine, "test:one", FiftyMicroseconds),
+            (TestBench.Machine, "test:two", twoRunsOfTestTwo),
+            (TestBench.Machine, "test:one", FiftyMicroseconds),
+            (TestBench.Machine, "test:one", FiftyMicroseconds));
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--record", "--baselines", path],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"),
+            ThreeNumbersApart(clock, "test:two"));
+
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(output.ToString(), Does.Contain("recorded the baseline of test:one from 5 runs")
+            .And.Contain("recorded run 3 of 5 of the baseline of test:two"));
+
+        // Only test:one's baseline is stored, and test:two keeps its own three runs, test:one's five gone.
+        var baselines = BaselineFile.ReadFrom(path);
+        Assert.That(baselines.Of(TestBench.Machine, "test:one"), Is.EqualTo(FiftyMicroseconds));
+        Assert.That(baselines.Of(TestBench.Machine, "test:two"), Is.Null);
+        Assert.That(RunsIn(folder), Is.EqualTo(new[]
+        {
+            (TestBench.Machine, "test:two", twoRunsOfTestTwo),
+            (TestBench.Machine, "test:two", twoRunsOfTestTwo),
+            (TestBench.Machine, "test:two", NumbersApart),
+        }));
     }
 
     [Test]

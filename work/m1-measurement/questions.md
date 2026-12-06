@@ -184,3 +184,22 @@ Windows on ARM64) `econ bench` exits 3 and says so, measuring nothing. macOS has
 run is the first real reading there.
 **To change it later:** Removing or adding a fact is a few lines where the identity is read and compared
 (T10), and every committed baseline is recorded again under the new identity.
+
+## A13 (T17, 2026-12-06): assumed
+**Question:** *Done when* outcome 4 says "asked to record, it writes a baseline only where none exists" and
+"asked to record over an existing one, it changes no file and exits 2 naming the entry". `econ bench --record`
+is asked for a suite, not for one scenario, so when is a recording run a usage error?
+**Options:** (a) Only when *no* scenario of the suite has anything left to record: the scenarios that have no
+baseline are recorded and the ones that have one are compared with it, as they are in a plain run. A suite
+that gains a scenario stays recordable without naming it, and a first recording of a two-scenario suite is
+one command, not two. (b) Any existing entry among the scenarios asked for is a usage error: then a suite can
+never be recorded again after its first scenario is done, so `engine` would need a `--record <scenario>` form
+as soon as it holds a second scenario (T18's `testmod:workshop` is already a second suite, and T19's own
+suite will grow in every later M1 child). (c) Both: record the missing ones and also exit 2. The exit code
+would then say "usage error" about a run that recorded exactly what was asked of it.
+**Chosen:** (a), with plan.json's T17 note asking for the reading to be logged. The first sentence of outcome
+4 is read as the rule for each scenario of the suite ("only where none exists") and the second as the case
+where that leaves nothing to do, which for a one-scenario suite — `engine` today, and the owner's check
+steps — is exactly the sentence's words.
+**To change it later:** One check in `Program.MeasureOnTheHost` (it already collects the scenarios that have
+a baseline) and its two tests; a `--record <scenario>` form would be a new task.

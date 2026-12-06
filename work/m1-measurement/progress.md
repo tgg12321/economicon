@@ -3023,3 +3023,225 @@ Its one nit was taken: the parser accepts `--json` and `--baselines <file>` in e
 and the record said so, but every test passed `--json` first, so a parser that only special-cased that order
 would have passed the suite. `BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_...` now hands them in
 the other way round (`--baselines <file> --json`). Full gate after the change: `GREEN in 31.1s`.
+
+## 2026-12-06 — T17: recording a baseline through the verb, a run at a time
+
+### Decision: how recording is asked for, and how the five runs of a baseline are obtained (T17, 2026-12-06)
+**The question:** T1 chose a baseline as the median of five runs, each of the three numbers on its own, and
+A8 that a baseline's five runs are five processes, leaving to T17 how `econ bench` obtains them. What does the
+command line look like, and where do the runs of a baseline live until there are five?
+**Options, the five runs:**
+- (a) *A run at a time, in a transient file beside the baselines.* `--record` measures one pass, as a plain
+  run does, and stores its three numbers in `<baselines>.recording.jsonl`; the fifth run of a machine and
+  scenario writes the median of the five as the baseline and drops them. Five invocations are five processes,
+  so every run is as cold as the plain run it will later be judged against, and a mod's scenario handed in
+  in-process records exactly like the engine's. The price is an intermediate file and a recording that can be
+  left half done.
+- (b) *Five passes in one process.* One command, no extra file — and measurably the wrong numbers: A8 measured
+  a scenario whose code already ran in the process reading up to 59 % lower on the 99th percentile and the
+  maximum (`diag-load`: 57 to 65 µs against 137 to 152 µs cold). A baseline of warm passes would fail every
+  normal run on the 99th percentile for ever.
+- (c) *Five child processes started by the verb.* Cold runs and one command, but a child cannot be handed a
+  scenario that was handed to the parent in-process, which until the mod loader (M6) is every mod's scenario
+  and every test of the verb (A8, A4): recording would exist for the engine's suite alone, and no fast test
+  could reach it.
+- (d) *One run is the baseline.* The least code, and T1's replay shows one-run baselines fail no quiet run at
+  10 % and 25 % either — but it drops T1's decision for a measurably less sensitive one (a slowdown sure to be
+  caught from 16.9 % / 42.5 % on the median and the 99th percentile, against 15.5 % / 32.2 % for the median of
+  five), and one unlucky run would set the baseline until the owner re-records. Weakening the regression check
+  is the owner's, not ours (workflow doc, *Stop for the owner*).
+**Options, the command line:** (e) `--record`, a flag of the verb beside `--json` and `--baselines`, recording
+every scenario of the suite that has no baseline here. (f) `--record <scenario>`, one scenario at a time: a
+second way to name what to run, beside the suite every other part of the verb is asked for, and the owner's
+check steps name no scenario. (g) A verb of its own, `econ baseline record <suite>`: a second command that
+would have to measure a pass exactly as `bench` does, for a one-off operation on one machine. (h) An
+environment variable: static mutable state (principle 4) that parallel fixtures would share.
+**Sources:** this session's reading of how established tools record a baseline, and T1's and A8's own
+measurements (above in this file).
+- Criterion.rs, *Command-Line Options*
+  (https://bheisler.github.io/criterion.rs/book/user_guide/command_line_options.html): "To save a baseline,
+  use `cargo bench -- --save-baseline <name>`. To compare against an existing baseline, use `cargo bench --
+  --baseline <name>`"; `--save-baseline <name>` "will compare against the named baseline, then overwrite it",
+  `--baseline <name>` "will compare against the named baseline without overwriting it". One invocation saves,
+  and nothing combines several invocations; the page documents no protection against overwriting, which is the
+  opposite of goal.md's rule that a stored baseline is never written over.
+- Go's benchstat (https://pkg.go.dev/golang.org/x/perf/cmd/benchstat): the runs of one side live in one file
+  of many lines — "go test -run='^$' -bench=. -count=10 > old.txt" — and "For each benchmark, benchstat
+  computes the median and the confidence interval for the median", with "median for summaries" and "at least
+  10, ideally 20" runs, on an otherwise idle machine. A file of runs summarised by the median afterwards is
+  exactly (a)'s shape; benchstat itself writes no stored baseline.
+- Google Benchmark, *Repetitions* and *tools*
+  (https://github.com/google/benchmark/blob/main/docs/user_guide.md#repetitions,
+  https://github.com/google/benchmark/blob/main/docs/tools.md): `--benchmark_repetitions=N` is "The number of
+  runs of each benchmark. If greater than 1, the mean and standard deviation of the runs will be reported",
+  all inside one invocation, and `compare.py` takes "either ... a benchmark executable file, or a JSON output
+  file", a recorded file standing in for a baseline. Again no tool-written, protected baseline file.
+**Chosen:** (a) and (e). `econ bench <suite> --record` measures one pass and stores its numbers as one run of
+five; the fifth run of a machine and scenario writes the median of the five, each number on its own, and drops
+the stored runs, so the file of runs is gone once nothing is being recorded (`.gitignore` keeps a half-finished
+recording out of a commit). It is the only option left that keeps every recording run cold (against (b)),
+records a mod's in-process scenario and is reachable by a fast test (against (c)), and holds T1's decision
+without the owner having to weaken it (against (d)); and the file of runs is the shape benchstat's own
+procedure has, with the combining done by the verb at the fifth run instead of by hand.
+
+**The two cases of outcome 4, told apart** (A13 logs the reading): a recording run records every scenario of
+the suite that has no baseline for this machine and leaves the ones that have one to be compared with it, as a
+plain run does. When no scenario of the suite has anything left to record, there is nothing to ask for: the
+verb says so, names the machine and the scenarios, measures nothing, writes no file and exits 2 — which for a
+one-scenario suite (`engine` today, and the owner's check steps) is outcome 4's "asked to record over an
+existing one" word for word.
+
+**What a recording run exits with** (plan.json leaves this to the agent "to decide and say"): the judgement is
+not changed by recording, so a run whose baseline was missing still fails on that and the run exits 1 while
+the baseline is being recorded, 0 only once a later plain run has a baseline to be judged against. A run is
+never judged against the baseline it recorded itself (that would be circular, and the five runs include this
+one), and the report says so in place of the stale advice to record it. Exit 0 would have claimed "all
+scenarios pass" (design §9) about a scenario nothing had judged.
+
+**A run that may not become a baseline:** only a pass within the scenario's own budget that allocated nothing
+is stored. A bad run stored as a baseline would make every good run after it read as a regression, and a
+baseline over the budget would hide a scenario that cannot meet it. Such a pass is reported as failing, with
+one line saying it was not recorded and what it must be first.
+
+### What was built
+- `src/Economicon.Cli/BaselineRecording.cs` (new, 115 lines): the runs of the baselines still being recorded.
+  `ReadFrom` reads the file beside the baselines (`Path.ChangeExtension(path, ".recording.jsonl")`), `Store`
+  appends one run and, when the machine and scenario have the five a baseline needs, records the median
+  through `BaselineFile.Record` and drops those runs. The baseline is written before the runs are dropped, so
+  a run that stops in between leaves the runs to be seen and never a baseline nothing stands behind.
+- `src/Economicon.Cli/BaselineEntry.cs` (new, 82 lines): one line of either file — a machine, a scenario and
+  three times — moved out of `BaselineFile` unchanged, because the file of runs holds lines of the same shape
+  (one per run, so a machine and scenario may have several until they make a baseline). `BaselineFile` keeps
+  its own rule, that two lines for one machine and scenario are an unreadable file.
+- `src/Economicon.Cli/RecordedRun.cs` (new, 10 lines): what a recording run stored for one scenario — which of
+  the runs this was, how many make a baseline, and the baseline it wrote when it was the last of them.
+- `ScenarioBaseline.MedianOf` (internal): the median of the runs' medians, of their 99th percentiles and of
+  their maxima, each on its own, taken by the nearest-rank rule the measured times are taken with
+  (`ScenarioMeasurement.AtPercent`, now internal and shared instead of a second copy of the one line).
+- `ScenarioJudgement.OnlyTheBaselineIsMissing`: the pass is within its own budget and allocated nothing and
+  the only thing wrong is that this machine has no baseline yet — what a run must be before it may be stored.
+- `Program.cs`: `--record` in the parse loop and the usage line, `MeasureOnTheHost` (split out of `RunSuite`,
+  which the complexity analyzer would not have at 65 lines) reading the file of runs and refusing a suite with
+  nothing left to record before anything is measured, and three report lines (a run stored, a baseline
+  written, a pass that may not be stored). `ScenarioReport` carries `recorded` into the JSON object and
+  `BenchReport.Of` now counts the reports it is given instead of building them.
+
+### Tests
+`tests/Economicon.Cli.Tests/BenchRecordTests.cs` (new, 12 tests) on `TestBench`'s rig and a baseline folder of
+its own (A4), parsing the file of runs itself so its format is held by a test and not a golden file: one run
+stored with its three numbers in their own fields (a scenario of 98 ticks of 10 µs, one of 50 and one of 100,
+so no two of the three are equal); the fifth run writing the median of five runs whose numbers are in
+different orders, and dropping only its own; a plain run afterwards compared with what was written and the
+file of runs gone; a suite of two scenarios storing a run of each; one scenario reaching its fifth run beside
+another still being recorded; a mixed suite recording the missing scenario alone with the baselines file's
+bytes unchanged; a suite with nothing left to record changing no file, measuring nothing (the fake clock is
+still unread) and exiting 2 naming the machine and both scenarios; a pass over its budget and a pass that
+allocates storing no run; an unreadable file of runs exiting 3 naming the file and the line; and the `--json`
+object's `recorded` for a scenario being recorded beside one that already had a baseline.
+
+Of the existing tests, only the two `UsageLine` constants changed (`[--record]` is now in the usage line, the
+behaviour this task changed). Nothing else was removed, renamed, skipped or loosened.
+
+**Mutation check** (`tmp/t17/mutate.py`, not committed — A3): 17 mutants of this task's code, **none
+survived**. One run makes a baseline; the lowest run instead of the median; the median run's three numbers
+instead of each number's own median; the stored run's 99th percentile and maximum swapped; a failing run
+allowed to become a baseline; the runs not dropped, or every run of the machine dropped; another scenario's
+runs counted towards this one (two ways: the count and the drop); the runs never stored; the file of runs left
+standing empty; a suite with nothing left to record measured anyway; one stored baseline enough to refuse;
+`--record` read but not acted on; `--record` eating the word after it; the runs read from the baselines file
+itself. One (counting another scenario's runs, written so that the parameter stays unused) is caught by the
+build, as three of T15's were (IDE0060 is an error here). The script restores the file it mutates, pass or
+fail, and `git status src/` was clean after it.
+
+**Not pinned by a test:** that the file of runs is written between the scenarios of a pass rather than once at
+the end (a follow-up below), and that a recording left half done is never expired (the same).
+
+### Evidence
+`check.ps1` before the task: `GREEN in 4.6s`. After: `GREEN in 5.4s`.
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.6s`, `tests (all) 28.1s`, `guard scan 1.4s`,
+`GREEN in 31.0s`.
+`dotnet test tests/Economicon.Cli.Tests`: `Passed: 131` with the first ten tests, `Passed: 133` with the two
+the review asked for. All 12 were red before the code (the first run: `Failed: 9, Passed: 0` — `--record` was
+an argument the parser did not know, so every one got exit 2).
+
+### Looked at, not only the tests
+The real `econ`, Release, this PC, a baseline file under git-ignored `tmp/t17/` (the committed baseline of
+`diag-load` is T19's). Five recording runs, then a plain run, then a sixth recording run:
+
+```
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --record --baselines tmp/t17/baselines.jsonl
+FAILED  engine:diag-load: median 56700 ns, 99th percentile 117700 ns, maximum 553300 ns, hitches 0, bytes 0
+        recorded run 1 of 5 of the baseline of engine:diag-load; this run was not judged against a baseline. Run --record again on a quiet machine.
+exit code: 1                       (runs 2 to 4 the same, median 56800, 56600, 56900 ns)
+
+run 5:  median 56300 ns, 99th percentile 158200 ns, maximum 881000 ns
+        recorded the baseline of engine:diag-load from 5 runs: median 56700 ns, 99th percentile 117700 ns, maximum 627800 ns. This run was not judged against it.
+exit code: 1
+```
+
+The five runs read median 56.7 / 56.8 / 56.6 / 56.9 / 56.3 µs, 99th percentile 117.7 / 122.5 / 113.7 / 115.2
+/ 158.2 µs and maximum 553.3 / 691.9 / 579.6 / 627.8 / 881.0 µs, so the baseline is 56.7 / 117.7 / 627.8 µs:
+the median of each number on its own, and the three come from three different runs. The medians sit with T1's
+54.6 µs and T16's 55.5 µs on this PC; the maxima are high for this PC (M0 saw 480 to 992 µs) because this
+session was building and testing beside the runs — T19 records the committed baseline on a quiet PC, and this
+one is thrown away.
+
+```
+# the file of runs, after run 1 (gone after run 5: ls tmp/t17 shows baselines.jsonl alone)
+{"scenario":"engine:diag-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":55500,"percentile99Nanoseconds":124400,"maximumNanoseconds":782000}
+
+# the baseline the fifth run wrote
+{"scenario":"engine:diag-load",...,"medianNanoseconds":56700,"percentile99Nanoseconds":117700,"maximumNanoseconds":627800}
+
+# a plain run against it
+ok      engine:diag-load: median 56000 ns, 99th percentile 119400 ns, maximum 941100 ns, hitches 0, bytes 0
+1 scenario: 1 passed, 0 failed.                                             exit code: 0
+
+# asked to record again (md5 of the baselines file the same before and after: 2e0fab38...)
+Every scenario of 'engine' already has a baseline for AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors: engine:diag-load. A stored baseline is never written over: remove the entry from '<the full path of tmp/t17/baselines.jsonl>' and record it again. Nothing was measured.
+exit code: 2
+
+# --record --json, read back through a JSON parser
+"scenario": "engine:diag-load", "baseline": null,
+"recorded": {"run": 1, "ofRuns": 5, "baseline": null}
+```
+
+That is a whole recording through the owner's own command, on the real clock and the real machine identity,
+with `0 bytes` on the tick's thread in every pass.
+
+### Follow-ups noticed (none is a task)
+- A stored run carries no mark of the build it measured, and nothing expires it. A recording abandoned at run
+  3 blends into a baseline recorded after later code changes; the only clue is "recorded run 4 of 5" on what
+  the reader thinks is a first run. Worth a build or commit fact in the run line, and a word in the report
+  when the runs are older than this build.
+- The file of runs is read, changed and written with no lock, so two `--record` processes at once would lose
+  or double-count a run. Recording is sequential on a quiet machine by its own procedure, so nothing in this
+  goal reaches it.
+- The file of runs is written between the scenarios of a recording pass, so the second scenario of a suite is
+  measured just after a write a plain run does not make. The warm-up should absorb it; a suite of many
+  scenarios would be better served by writing the runs once at the end of the pass.
+- The text report leaves out the failure line of a scenario whose run was recorded (the recorded line answers
+  it), while the JSON object still carries it in `failures`. A later child that generates one report from the
+  other should know.
+
+### Review (T17)
+Range `08d804d..HEAD` plus this entry: **CHANGES REQUIRED** on the first pass, two required findings, both
+taken.
+1. *The tests could not tell two numbers or two scenarios apart.* The reviewer built and ran two mutants that
+   survived all 131 tests: the stored run's 99th percentile and maximum swapped (every recorded run in the
+   tests was `FiftyMicrosecondTicks`, whose three numbers are all 50,000 ns), and `RemoveAll` dropping every
+   run of the machine instead of the scenario's (no test ever had two scenarios of one machine being recorded
+   at once — the shape T18 and every later suite will have). Fixed by recording a scenario whose three numbers
+   are all different and by two new tests, a suite of two scenarios neither with a baseline and one scenario
+   reaching its fifth run beside another still being recorded. Both mutants, and the matching one in the
+   counting, are now caught (17 of 17 above).
+2. *The reading of outcome 4 was unlogged*, and plan.json's note asks for it as an assumption where the
+   reading is not forced. Logged as A13, and this entry's decision record now says how the two cases are told
+   apart and what a recording run exits with.
+
+Three optional findings were taken as well: the stale "Record it on a quiet machine." reason is no longer
+printed under a run that just recorded it (the recorded line says what happened and that nothing judged the
+run); `ArgumentOutOfRangeException.ThrowIfZero` went from `MedianOf`, whose one caller cannot hand it an empty
+list; and `*.recording.jsonl` is in `.gitignore`, so T19's four intermediate runs cannot be committed by a
+`git add -A`. Its fourth optional finding, the unmarked and unexpiring runs, is a follow-up above. Full gate
+after the changes: `GREEN in 31.0s` (and `check.ps1` fast `GREEN in 5.4s`).

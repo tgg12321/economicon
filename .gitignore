@@ -11,6 +11,9 @@ tmp/
 *.trx
 *.coverage
 
+# A baseline still being recorded: econ bench --record keeps its runs here until the fifth writes the baseline
+*.recording.jsonl
+
 # IDE
 .vs/
 .vscode/

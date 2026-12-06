@@ -279,9 +279,15 @@ public static class Program
             $"{(judgement.Passes ? "ok" : "FAILED"),-8}{judgement.Scenario}: median {measured.MedianNanoseconds} ns, "
             + $"99th percentile {measured.Percentile99Nanoseconds} ns, maximum {measured.MaximumNanoseconds} ns, "
             + $"hitches {measured.Hitches}, bytes {measured.AllocatedBytes}");
-        foreach (var reason in judgement.Failures)
+        // A run that was recorded has one complaint, that this machine had no baseline for the scenario, and
+        // the line below answers it: the advice to record it would be stale, and a run is never judged
+        // against the baseline it recorded itself.
+        if (recorded is null)
         {
-            output.WriteLine(ReasonIndent + reason);
+            foreach (var reason in judgement.Failures)
+            {
+                output.WriteLine(ReasonIndent + reason);
+            }
         }
 
         if (recorded is { Baseline: { } written })
@@ -289,13 +295,13 @@ public static class Program
             output.WriteLine(
                 $"{ReasonIndent}recorded the baseline of {judgement.Scenario} from {recorded.Run} runs: "
                 + $"median {written.MedianNanoseconds} ns, 99th percentile {written.Percentile99Nanoseconds} ns, "
-                + $"maximum {written.MaximumNanoseconds} ns.");
+                + $"maximum {written.MaximumNanoseconds} ns. This run was not judged against it.");
         }
         else if (recorded is { } run)
         {
             output.WriteLine(
                 $"{ReasonIndent}recorded run {run.Run} of {run.OfRuns} of the baseline of {judgement.Scenario}; "
-                + "run --record again on a quiet machine.");
+                + "this run was not judged against a baseline. Run --record again on a quiet machine.");
         }
         else if (recording && judgement.Baseline is null)
         {
