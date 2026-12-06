@@ -371,7 +371,7 @@
       "depends": [
         "T26"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 3, finding 1. Finding 2 (Q6) is answered and done on main: read the Q6 answer. Keep the goal the size it was approved at: no further cases."
     }

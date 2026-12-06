@@ -4231,3 +4231,35 @@ whole-output literals in `InfoCommandTests` and `EconProcessTests`, the `grep` i
 **Outcome:** third round with real findings, so by the finish-goal skill no task is added. summary.md lists
 both with the status "needs owner". The adversary removed its worktree; `git worktree list` shows the main
 checkout and this one.
+
+## 2026-12-05: T27 done — `econ` with no arguments is protected by a test
+
+Adversary round 3, finding 1. Start `0b064da`, test commit `a91ba8b`. One file changed:
+`tests/Economicon.Cli.Tests/InfoCommandTests.cs`, +18 lines, nothing removed.
+
+**What changed:** `NoArguments_ExitsZero_AndWritesWhatInfoWrites` runs `Program.Run(["info"], ...)` and
+`Program.Run([], ...)` and requires exit code 0, output equal to what `info` wrote and not empty, and nothing
+on stderr. No production code changed.
+
+**Red, by the mutation the task names:** with `case [] or ["info"]:` in `src/Economicon.Cli/Program.cs:23`
+changed to `case ["info"]:`, `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~NoArguments_ExitsZero"`
+gave `Failed: 1, Passed: 0`: `System.IndexOutOfRangeException : Index was outside the bounds of the array.`
+at `Program.cs:line 34`. The line was restored with `git checkout -- src/Economicon.Cli/Program.cs` and the
+test then passed (`Passed: 1`, 30 ms). The mutation was never committed.
+
+**Choice:** a new test method in the existing fixture, not a `[TestCase]` on
+`Info_WithoutJson_ExitsZero_AndWritesTextForAPerson`. That test asserts only a prefix and "no `{`", so a case
+there would not prove "the same text `econ info` prints", and making it do so would change an existing
+test's expectation. The reviewer agreed and showed why with a second mutation of its own: a separate
+`case []:` that writes another line and returns 0 fails the new test at the equality assertion, and would
+have passed a prefix check.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 20.2s` (`build 1.2s`,
+`tests (all) 18.0s`, `guard scan 0.9s`). Looked at through the CLI: `dotnet run --project src/Economicon.Cli`
+and the same with `-- info` both exit 0 and print the same two lines (`Economicon (contract v0)`,
+`Runtime: .NET 10.0.15, 32 logical cores`).
+
+**Review:** `reviewer` on `0b064da..HEAD`: PASS, no findings; its own full gate `GREEN in 19.5s`, both
+mutations reverted, worktree clean.
+
+**Follow-ups:** none. Every task in plan.json passes (T1 to T22, T26, T27); the next step is `finish-goal`.
