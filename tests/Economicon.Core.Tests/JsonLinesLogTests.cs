@@ -2,6 +2,7 @@
 
 using System.Text;
 using System.Text.Json;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -335,11 +336,9 @@ public class JsonLinesLogTests
         using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
         var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
-        LogMarketCleared(logger, calls: 1_000);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        LogMarketCleared(logger, calls: 10_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocation.Measure(
+            warmUpRuns: 1_000, measuredRuns: 10_000, _ => LogMessages.MarketCleared(logger));
         log.Flush();
 
         Assert.That(allocated, Is.Zero);
@@ -352,11 +351,9 @@ public class JsonLinesLogTests
         using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
         var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
-        WriteWidgetsBuilt(logger, calls: 1_000);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        WriteWidgetsBuilt(logger, calls: 10_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocation.Measure(
+            warmUpRuns: 1_000, measuredRuns: 10_000, _ => WriteWidgetsBuilt(logger));
         log.Flush();
 
         Assert.That(allocated, Is.Zero);
@@ -413,27 +410,14 @@ public class JsonLinesLogTests
     /// <summary><see cref="long.MinValue"/> as a line carries it: no other number takes as many bytes.</summary>
     private const string LongestNumber = "-9223372036854775808";
 
-    /// <summary>The bytes of the line <see cref="LogMarketCleared"/> writes, its line feed included.</summary>
+    /// <summary>The bytes of the line <see cref="LogMessages.MarketCleared"/> writes, its line feed included.</summary>
     private const int MarketClearedLineBytes = 109;
 
     /// <summary>The bytes of the line <see cref="WriteWidgetsBuilt"/> writes, its line feed included.</summary>
     private const int WidgetsBuiltLineBytes = 119;
 
-    private static void LogMarketCleared(JsonLinesLogger logger, int calls)
-    {
-        for (var i = 0; i < calls; i++)
-        {
-            LogMessages.MarketCleared(logger);
-        }
-    }
-
-    private static void WriteWidgetsBuilt(JsonLinesLogger logger, int calls)
-    {
-        for (var i = 0; i < calls; i++)
-        {
-            logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana");
-        }
-    }
+    private static void WriteWidgetsBuilt(JsonLinesLogger logger) =>
+        logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana");
 
     private static string TextOf(MemoryStream output) =>
         new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(output.ToArray());

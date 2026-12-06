@@ -7,7 +7,7 @@ namespace Economicon.Benchmarks.Tests;
 
 public class TestHostTests
 {
-    // The allocation tests read GC.GetAllocatedBytesForCurrentThread before and after the measured calls. When
+    // The allocation tests read the calling thread's byte count before and after the measured calls. When
     // a background collection ends its mark phase the runtime drops every thread's allocation buffer without
     // taking the unused part off that count, so the reading rises by up to 8 KB that nobody allocated
     // (progress.md of m0-diagnostics, T16). The project file switches background collection off; the mode a

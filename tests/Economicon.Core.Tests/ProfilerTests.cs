@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
@@ -127,24 +128,19 @@ public class ProfilerTests
     {
         // The real time source, as a host passes it; the capacity is far below the zone count so the ring wraps.
         var profiler = new Profiler(TimeProvider.System, capacity: 64);
-        CloseNestedZonePairs(profiler, pairs: 1_000);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        CloseNestedZonePairs(profiler, pairs: 10_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocation.Measure(
+            warmUpRuns: 1_000, measuredRuns: 10_000, _ => CloseANestedZonePair(profiler));
 
         Assert.That(allocated, Is.Zero);
         Assert.That(profiler.ZonesClosed, Is.EqualTo(22_000));
     }
 
-    private static void CloseNestedZonePairs(Profiler profiler, int pairs)
+    private static void CloseANestedZonePair(Profiler profiler)
     {
-        for (var i = 0; i < pairs; i++)
+        using (profiler.OpenZone("outer"))
+        using (profiler.OpenZone("inner"))
         {
-            using (profiler.OpenZone("outer"))
-            using (profiler.OpenZone("inner"))
-            {
-            }
         }
     }
 

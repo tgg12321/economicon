@@ -2,6 +2,7 @@
 
 using System.Text;
 using Economicon.Core;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -86,12 +87,9 @@ public class DiagLoadTests
         using var output = new LineCountingStream();
         var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var load = new DiagLoad(profiler, metrics, log);
-        RunTicks(load, firstTick: 0, ticks: WarmUpTicks);
 
         // The tick runs on this thread alone, so this thread's count is every byte it allocated.
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        RunTicks(load, firstTick: WarmUpTicks, ticks: MeasuredTicks);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, tick => load.RunTick(tick));
         log.Flush();
 
         const int Ticks = WarmUpTicks + MeasuredTicks;
@@ -100,14 +98,6 @@ public class DiagLoadTests
         Assert.That(metrics.GetTick(metrics.SampleCount - 1), Is.EqualTo(Ticks - 1));
         Assert.That(LatestValues(metrics).Sum(), Is.EqualTo(10 * (50 + 91 + 93 + 95 + 97 + 99)));
         Assert.That(output.Lines, Is.EqualTo(Ticks * 100));
-    }
-
-    private static void RunTicks(DiagLoad load, int firstTick, int ticks)
-    {
-        for (var tick = firstTick; tick < firstTick + ticks; tick++)
-        {
-            load.RunTick(tick);
-        }
     }
 
     private static long[] LatestValues(MetricSampler metrics)

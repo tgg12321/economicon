@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.Metrics;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests;
@@ -167,11 +168,9 @@ public class MetricSamplerTests
         var meter = sampler.CreateMeter("testmod");
         var widgets = meter.CreateCounter<long>("testmod:widgets");
         var stock = meter.CreateGauge<long>("testmod:stock");
-        RecordAndSampleTicks(sampler, widgets, stock, firstTick: 0, ticks: 100);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        RecordAndSampleTicks(sampler, widgets, stock, firstTick: 100, ticks: 1_000);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocation.Measure(
+            warmUpRuns: 100, measuredRuns: 1_000, tick => RecordAndSampleATick(sampler, widgets, stock, tick));
 
         Assert.That(allocated, Is.Zero);
         Assert.That(SamplesOf(sampler, series: 0)[^1], Is.EqualTo((1_099L, 10L)));
@@ -232,20 +231,17 @@ public class MetricSamplerTests
                 "Metric 'testmod:widgets' was recorded with tags; a series has none."));
     }
 
-    /// <summary>Each tick adds to the counter ten times and records the tick's number on the gauge ten times.</summary>
-    private static void RecordAndSampleTicks(
-        MetricSampler sampler, Counter<long> counter, Gauge<long> gauge, long firstTick, int ticks)
+    /// <summary>Adds to the counter ten times, records the tick's number on the gauge ten times, and samples.</summary>
+    private static void RecordAndSampleATick(
+        MetricSampler sampler, Counter<long> counter, Gauge<long> gauge, long tick)
     {
-        for (var tick = firstTick; tick < firstTick + ticks; tick++)
+        for (var i = 0; i < 10; i++)
         {
-            for (var i = 0; i < 10; i++)
-            {
-                counter.Add(1);
-                gauge.Record(tick);
-            }
-
-            sampler.Sample(tick);
+            counter.Add(1);
+            gauge.Record(tick);
         }
+
+        sampler.Sample(tick);
     }
 
     private static MetricSampler SamplerWithOneSeriesAndTwoSamples()
