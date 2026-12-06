@@ -2592,3 +2592,159 @@ verb to the engine's suite was untested — is the test added in `f57f24d`, and 
 against it (`Failed: 1, Passed: 104`). It also confirmed the new test is not a duplicate of
 `BenchCommandTests.Bench_ASuiteNoScenarioBelongsTo_...` (that one goes through the scenario-taking overload,
 this one through the production suite list) and that no owner-controlled path was touched. T14 passes.
+
+## 2026-12-06 — T15: `econ bench`'s exit codes 2 and 3, and a build that is not optimised
+
+Start commit `0e1e449`.
+
+### Decision: how the host's two facts reach the verb, and in what order they are read (T15, 2026-12-06)
+**Question:** T8's record has the machine read for `bench` alone and exit 3 when a fact cannot be read; T7's
+record has the not-optimised fact read where the program starts and handed in. T13 left both as a follow-up:
+"Two facts about the host read in two places; T15 can settle whether both belong in one reading that only
+`bench` asks for." How are they handed in, so that a usage error is still a usage error on a machine whose
+CPU model cannot be read, and so that a test can reach exit 3?
+**Options:**
+- (a) *One value, `BenchmarkHost(Machine, UnoptimisedAssembly)`, read through a `Func<BenchmarkHost>` the verb
+  is handed.* One concept with a name and one reading, as T13's follow-up asked for. Deferring it is what
+  makes the order decidable at all: the verb reads the host only after the command line and the suite hold
+  up, so `econ bench --nonsense` and `econ bench nosuchsuite` exit 2 on a machine no baseline can be kept for
+  (T13's finding 2), and a test can hand in a reading that really fails — `Machine.Of("arm64", "linux", 4,
+  null, null)`, the production reader on the one machine that answers neither CPUID nor `sysctl`, which
+  throws the real message. `Main` hands in `BenchmarkHost.OfThisProcess`, nothing more.
+- (b) *Two parameters, `Machine machine` (as T13 had it) and `string? unoptimisedAssembly`.* A `Machine`
+  value cannot fail to be read, so the exit-3 path would be reachable only on an unsupported machine and
+  untestable; and `Main` would have to read the machine before the arguments are parsed, which is exactly
+  what makes `econ bench --nonsense` throw today. Six parameters and a `params` span, one of them a bare
+  `string?` a caller has to be told the meaning of.
+- (c) *Read both inside the verb* (`Machine.OfThisProcess()` and the assembly marks where `RunSuite` runs).
+  Nothing could be handed in, so every test of exit codes 0 and 1 would be judged on the real machine and
+  would read `econ` as unoptimised in the fast gate's Debug build: A4 and T7's (d) both rule it out.
+**Sources:** this goal's own records — T7's *what the verb does in a build that is not optimised* (option
+(d): read where the program starts, handed in beside the clock, never read inside the verb), T8's *a fact
+that cannot be read* (exit 3, read once and only for `bench`), T13's *how the in-process entry is handed the
+clock, the machine and the baseline file's place* and its two open findings, and A4. No external source: this
+is the goal's own plumbing, not a mechanism with prior art to weigh. The reading itself was decided with
+evidence in T7 (`DebuggableAttribute.IsJITOptimizerDisabled`, BenchmarkDotNet's validator, the six measured
+builds).
+**Chosen:** (a). The order is: the command line, then the suite, then the host, then the baseline file, then
+the pass. A usage error never reads the host or the file; a host that cannot be read never opens the file;
+nothing is measured or written in any of them. The two reads that can fail (`Machine.Of`,
+`BaselineFile.ReadFrom`) each name what they could not read and where, so the verb prints that message and
+exits 3 without adding a word of its own.
+**Not decided here:** the order between the not-optimised check and the baseline read (the check comes
+first, and no test pins that); whether a mod's own assembly is read for the mark. T7's rule names "the
+assembly a scenario came from", and a `BenchmarkScenario` does not carry its assembly; whoever hands a
+scenario in also hands in the host, so a mod's host can add its own anchor. Listed as a follow-up for T18.
+
+### What was built
+- `src/Economicon.Cli/BenchmarkHost.cs` (49 lines, new): the record `BenchmarkHost(Machine, string?
+  UnoptimisedAssembly)`, `OfThisProcess()` (this machine and the mark on `econ` and `Economicon.Core`) and
+  `UnoptimisedAmong(params ReadOnlySpan<Type> anchors)` — the first of those assemblies whose
+  `DebuggableAttribute.IsJITOptimizerDisabled` is true, each reached through a type it defines and never by
+  name, an absent mark counting as optimised (T7: every NativeAOT binary).
+- `src/Economicon.Cli/Program.cs`: the bench `Run` overload takes `Func<BenchmarkHost>` where it took
+  `Machine`; `Main`'s path hands it `BenchmarkHost.OfThisProcess`. `RunSuite` now checks the suite, then
+  reads the host (exit 3 on a fact it cannot read), then refuses a build that is not optimised (exit 2,
+  naming the assembly and `-c Release`), then reads the baseline file (exit 3 on a file it cannot read as
+  baselines), and hands the pass to the new `MeasureSuite` — the split MA0051 asked for at 63 lines. The
+  filter over the suite's scenarios became `ScenariosOfTheSuite`.
+
+**Exit codes, all four of design §9 now reachable:** 0 every scenario passed, 1 a scenario failed, 2 a usage
+error *or* a build that is not optimised (goal.md's default), 3 a fact the run needs and cannot read.
+
+### Tests
+`tests/Economicon.Cli.Tests/BenchmarkHostTests.cs` (new, 3 cases, fast tier): `UnoptimisedAmong` is none for
+an assembly the runtime ships optimised (`typeof(object)`); over `econ` and `Economicon.Core` it is `econ` in
+a Debug build and none in a Release one, and `OfThisProcess` reads the same two — both written against one
+`#if DEBUG` constant, so the pair runs in the fast gate's Debug build *and* the full gate's Release build and
+asserts the opposite answer in each (T7's (d) asked for exactly that). Run both ways on purpose:
+`dotnet test ... --filter BenchmarkHostTests` and the same with `-c Release`, `Passed: 3` each.
+
+Six cases added to `BenchCommandTests` (fast tier), each handed the fake clock, a host of its own and a
+baseline file in a temporary folder (A4): `Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing`,
+`Bench_AUsageErrorNamingABaselineFile_WritesNoFile`,
+`Bench_ABuildThatIsNotOptimised_ExitsTwo_NamingTheAssembly_AndMeasuresNothing`,
+`Bench_ABaselineFileThatCannotBeRead_ExitsThree_NamingTheFileAndTheLine_AndMeasuresNothing`,
+`Bench_AMachineFactThatCannotBeRead_ExitsThree_NamingTheFact_AndMeasuresNothing` and
+`Bench_AnUnknownSuiteOnAMachineThatCannotBeRead_ExitsTwo_NamingTheSuite`. The last two hand in the
+production reader on a machine it cannot read — `Machine.Of("arm64", "linux", 4, null, null)` — so the
+message asserted is the one `Machine.Of` really writes, not a fake. The nine existing calls to the bench
+overload (eight here, one in `EngineSuiteTests`) now pass a host instead of a machine; no expectation of an
+existing test changed.
+
+**Red, before the code:** `Failed: 4` of 16 — the two exit-3 cases and
+`Bench_AnUnknownSuiteOnAMachineThatCannotBeRead_...` with `InvalidOperationException` out of `RunSuite`, and
+the not-optimised case `Expected: 2, But was: 1`. `BenchmarkHostTests` was first run against a stub that
+names the first anchor's assembly without reading any mark: `Failed: 2` of 3.
+
+**Mutation check** (`tmp/t15/mutate.py`, `tmp/t15/mutate2.py`, not committed — A3): eight mutants, none
+survived. Exit code 3 changed to 2 (2 failures); the not-optimised check never taken (1); the host read
+before the suite is checked (2 — the ordering case and the exit-3 case); `bench` with no suite running the
+engine's suite (1); an argument after the baseline file ignored (1); every assembly counted as optimised (3);
+the mark read but every assembly named anyway (1); `OfThisProcess` reading the engine's mark and not `econ`'s
+(1). Two of the eight do not build as `mutate.py` writes them (they leave a `using` unused, an error here),
+so `mutate2.py` writes those two with every `using` still read. The scripts restore the file they mutate and
+`git status src/` was clean after them.
+
+**Not pinned by a test:** the order between the not-optimised check and the baseline read (a Debug build with
+an unreadable baseline file exits 2, not 3; no mutant of that order fails a test). A baseline file the OS
+refuses to open is not covered either — `BaselineFile.ReadFrom` treats "no file" as no baselines, and a file
+a test could lock is not refused on Linux, so there is nothing deterministic to assert on every runner.
+
+### Evidence
+`check.ps1` before the task: `GREEN in 4.5s`. After: `GREEN in 4.9s`.
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.6s`, `tests (all) 26.4s`, `guard scan 1.2s`,
+`GREEN in 29.2s`.
+
+### Looked at, not only the tests
+The real `econ`, both configurations, this PC:
+
+```
+# Debug build (the fast gate's)
+dotnet run --project src/Economicon.Cli -- bench engine
+econ was built without optimization, so a measured tick would not be the tick a game runs. Build with -c Release. Nothing was measured.
+exit code: 2
+
+# Release, a file that is not baselines ({"scenario":"engine:diag-load"} and nothing else)
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --baselines tmp/t15/bad.jsonl
+Cannot read 'tmp/t15/bad.jsonl' as baselines: line 1 is not a baseline ('cpu' is missing or is not text).
+exit code: 3                      (the file was unchanged afterwards)
+
+# Release, no suite
+dotnet run -c Release --project src/Economicon.Cli -- bench
+Usage: econ bench <suite> [--baselines <file>]. Got: econ bench
+exit code: 2
+
+# Release, a suite nothing belongs to
+dotnet run -c Release --project src/Economicon.Cli -- bench nosuchsuite
+Unknown suite 'nosuchsuite'. Suites: engine
+exit code: 2
+
+# Release, the measuring path unchanged: a baseline file that does not exist yet
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --baselines tmp/t15/none.jsonl
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: C:\...\tmp\t15\none.jsonl
+
+FAILED  engine:diag-load: median 56500 ns, 99th percentile 118200 ns, maximum 525100 ns, hitches 0, bytes 0
+        engine:diag-load: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+
+1 scenario: 0 passed, 1 failed.
+exit code: 1
+```
+
+`none.jsonl` was not created by that run, and `benchmarks/` holds no baseline file: the verb still writes
+nothing anywhere (recording is T17's). `diag-load`'s 56.5 µs median is the number T7 measured for the
+executable host (55 µs), well inside its 200 µs budget; T19 records its baseline. `econ info` still exits 0,
+so moving the host read into `bench` left the other commands alone.
+
+### Follow-ups noticed (none is a task)
+- A mod's own assembly is not read for the optimizer mark. T7's rule names "the assembly a scenario came
+  from", and a `BenchmarkScenario` does not carry one; the host is handed in by whoever hands the scenarios
+  in, so T18 can let TestMod's host add `typeof(Workshop)` as an anchor — one argument, no new mechanism.
+- `BaselineFile.ReadFrom` names the file as it was handed in (`tmp/t15/bad.jsonl`), while the report's header
+  prints the full path. Reading through `Path.GetFullPath` would make both absolute; it would change T11's
+  stored path and its tests, and no criterion asks for it.
+- A baseline file the OS refuses to open (a locked file, a permission) still throws out of `econ`. Catching
+  `IOException` beside `InvalidOperationException` is two lines, but there is no test for it that is
+  deterministic on every runner (see *Not pinned by a test*).
+- A NativeAOT publish made with `-c Debug` carries no mark and so counts as optimised (A11, already logged).
