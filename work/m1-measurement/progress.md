@@ -633,3 +633,94 @@ one form: 88 B and 0 B). `check.ps1 -Full` before the commit: `build 1.1s`, `tes
 `DOTNET_gcConcurrent=1` in the environment turns background collection back on, the prototype's message
 points at a project file that is already right. T4 words the message; a clause naming the environment
 variable covers that host.
+
+## 2026-12-06: T3: `Economicon.Testing`, one call that returns the bytes the measured runs allocated
+
+Start commit `4ddb10d`. Owner's PC (Ryzen 9 9950X3D, Windows 11 Pro 10.0.26200, .NET SDK 10.0.404).
+
+**What changed.**
+- New project `src/Economicon.Testing` (in `Economicon.slnx`): `Allocation.Measure(int warmUpRuns, int
+  measuredRuns, Action<int> run)`, the call T2's record chose, with the names it proposed. It runs the code
+  `warmUpRuns` times, reads the calling thread's byte counter, runs it `measuredRuns` times more, reads the
+  counter again and returns the difference. Each run is handed its number, from 0 for the first warm-up run.
+  It refuses `warmUpRuns` or `measuredRuns` below 1 (`ArgumentOutOfRangeException` naming the parameter) and
+  no code (`ArgumentNullException`): T2's two findings (no measured run would return 0, the passing answer;
+  no warm-up run puts a first run's one-off work on the count, 88 B there).
+- New test project `tests/Economicon.Testing.Tests` (in `Economicon.slnx`), 12 fast-tier tests in one
+  `[NonParallelizable]` fixture, the project with `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>`
+  (the host conditions T2 chose).
+- Owner files, both granted (`src/**/PublicAPI.*.txt`) and new: `src/Economicon.Testing/PublicAPI.Shipped.txt`
+  (`#nullable enable` only) and `PublicAPI.Unshipped.txt` (the type and the one member).
+- The project file holds its root namespace and the reference to `Microsoft.CodeAnalysis.PublicApiAnalyzers`,
+  as `Economicon.Core.csproj` does, and nothing else: every analysis setting comes from
+  `quality/Economicon.props`.
+
+**Small choices (mine, no mechanism chosen here; the mechanism is T2's record).**
+- No NUnit reference yet. T2 chose it for the worker check alone, which is T4; until a line of the helper
+  needs it the reference would be unused. The built assembly references `System.Runtime` and nothing else.
+- No fourth `TestHostTests` in the new test project. T4 puts the collector check into the helper itself,
+  which then holds the condition in every project that measures; a test added here could not be removed
+  again without the owner. Between this task and T4 the project setting alone holds it.
+- The message of a refused count is the runtime's (`warmUpRuns ('0') must be greater than or equal to '1'.`).
+
+**Red, then green (each test seen failing).**
+- The declared API (acceptance 3). `dotnet build src/Economicon.Testing` with the type and the member in the
+  code and `PublicAPI.Unshipped.txt` holding `#nullable enable` only:
+  `Allocation.cs(6,21): error RS0016: Symbol 'Economicon.Testing.Allocation' is not part of the declared
+  public API` and `Allocation.cs(8,24): error RS0016: Symbol 'static Economicon.Testing.Allocation.Measure(int
+  warmUpRuns, int measuredRuns, System.Action<int>! run) -> long' is not part of the declared public API`.
+  Green once both lines were declared.
+- `Measure_WarmUpAndMeasuredRuns_RunsTheCodeOncePerRunHandingItTheRunsNumber`: `error CS0117: 'Allocation'
+  does not contain a definition for 'Measure'` (the first use of a new member has no other red; a member
+  that ignored its parameters does not build, IDE0060). Green with the loop.
+- `Measure_OneSmallObjectInOneOfTenThousandMeasuredRuns_ReturnsMoreThanZero`: `Expected: greater than 0  But
+  was: 0` against a helper that ran the code and returned 0. Green with one reading before all the runs and
+  one after.
+- `Measure_AnObjectInTheLastWarmUpRun_DoesNotCountIt`: `Expected: 0  But was: 24` against that helper. Green
+  with the first reading moved to after the warm-up runs. The one-object test then got its three cases (the
+  first measured run, one in the middle, the last), which with the warm-up test pin both ends of the
+  measured region.
+- `Measure_AnEmptyPieceOfCode_ReturnsExactlyZero` and `Measure_CodeThatAllocatesNothing_ReturnsExactlyZero`
+  passed when written, so they were shown to be able to fail: with the helper boxing each measured run's
+  number (`object boxed = number; run((int)boxed);`, never committed) both read `Expected: 0  But was:
+  240000` (24 B x 10,000), as did the warm-up test; the change was undone by hand.
+- `Measure_NoMeasuredRun_ThrowsNamingMeasuredRuns` (0, -1) and `Measure_NoWarmUpRun_ThrowsNamingWarmUpRuns`
+  (0, -1): `But was: no exception thrown`. `Measure_NoCode_ThrowsNamingRun`: `But was:
+  <System.NullReferenceException ...>`. Green with the three checks.
+
+**AOT and trim analysis are on in the new project** (acceptance 3; nothing in its project file touches
+them). Shown by putting a call each analysis refuses into `Measure`, building, and taking it out again
+(never committed): `_ = Type.GetType(run.Method.Name)!.GetMethods();` gave `Allocation.cs(20,13): error
+IL2057: Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String)'`
+(trim); `_ = Array.CreateInstance(run.GetType(), 1);` gave `Allocation.cs(20,13): error IL3050: Using member
+'System.Array.CreateInstance(Type, Int32)' which has 'RequiresDynamicCodeAttribute' can break functionality
+when AOT compiling` (AOT).
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`, at `639bf81` with a clean tree: `build 1.6s`,
+  `tests (all) 23.1s`, `guard scan 0.4s`, `GREEN in 25.1s` (planning baseline: `GREEN in 25.2s`). The fast
+  gate: `build 1.6s`, `tests (fast) 2.0s`, `guard scan 0.4s`, `GREEN in 4.0s` (baseline 3.2 s).
+- `dotnet test tests/Economicon.Testing.Tests -c Release --no-build`: `Passed! - Failed: 0, Passed: 12,
+  Skipped: 0, Total: 12, Duration: 19 ms`; the same 12 in Debug. The longest test took 18 ms.
+- **tradegame-game** (`main`, `89dfc51`), with the environment variable `EngineRoot` set to
+  `C:/Users/Trenton/source/repos/economicon--m1-measurement/` and the working directory in that repo:
+  `pwsh -NoProfile -File scripts/check.ps1 -Full` gave `build 1.4s`, `tests (all) 1.3s`, `guard scan 0.2s`,
+  `GREEN in 2.9s`, exit 0. `git -C ../tradegame-game status --porcelain` printed nothing, before and after.
+  That it was this worktree's engine: the run rewrote this worktree's
+  `src/Economicon.Core/bin/Debug/net10.0/Economicon.Core.dll` (23,552 bytes, 06:29:01) and the game's
+  `src/Game/bin/Release/net10.0/Economicon.Core.dll` is that file (same size, same second); the main
+  checkout's copies were not touched (05:06:36 and the day before).
+
+**Looked at** (the helper is a library for tests; no verb reaches it, and `econ` does not load it):
+- The built `Economicon.Testing.dll` (Release), read with a metadata reader: it references `System.Runtime`
+  alone, its one public type is `Economicon.Testing.Allocation`, and it has no `InternalsVisibleTo`.
+- The test host's `Economicon.Testing.Tests.runtimeconfig.json`: `"System.GC.Concurrent": false`.
+- `econ info --json` (Release) is as before: `{"engine":"Economicon","contractVersion":0,"assemblies":
+  [{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`, exit 0 (goal.md's default: `econ`
+  does not list the new assembly).
+
+**Follow-ups noticed** (not tasks):
+- `tradegame-game`'s Release gate builds the engine's `Economicon.Core` in Debug (the engine project is not
+  in the game's solution, so `-c Release` does not reach it). It was so before this goal; seen in the file
+  sizes above.
+- `warmUpRuns + measuredRuns` above `int.MaxValue` would wrap; nothing in the repo comes near it.
