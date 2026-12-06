@@ -1105,3 +1105,126 @@ nothing added to the slow tier).
 itself (`GREEN in 25.1s`) and repeated two of the mutations. Its nit (a cast in a test's `foreach`) is
 applied. Its follow-up: no test writes a profiler with no closed zones; the output is `{"traceEvents":[]}` by
 construction and nothing in the repo reaches it.
+
+## 2026-12-05: T10, write the sampled metric series as JSON
+
+T6 and T7 are still blocked by Q1 (unanswered) and T8 depends on T7, so T10 was the first workable task.
+
+### Decision: the shape of the metric file and its name (T10, 2026-12-05)
+What the sampler holds is a rectangle: one tick per slot, shared by every series, and one value per series per
+tick held (T5; A4 gives a late series zeros so that it stays one).
+
+**Options, shape.** Measured at `diag-load` size with a throwaway host (below): 100 series, a full ring of
+4,096 ticks, Release, three passes in one process, each shape written with `Utf8JsonWriter` to a file.
+
+| shape | file | time | allocated |
+|---|---|---|---|
+| ticks once, a `values` array per series (chosen; the real `MetricJson`) | 2,497,353 bytes | 8.1 to 13.4 ms | 8.8 MB |
+| `[tick, value]` pairs per series | 5,354,162 bytes | 16.1 to 27.0 ms | 17.7 MB |
+| a line per tick naming every series (JSON Lines) | 9,493,695 bytes | 49.3 to 58.8 ms | 20.6 MB |
+
+- *Ticks once, values per series:* `{"ticks":[...],"series":[{"name":"pack:name","values":[...]}]}`. It is the
+  rectangle as it is held. Grafana's wide format is this: "When a collection of time series shares the same
+  _time index_ ... they can be stored together", so "less data is sent to the browser", in a frame that is "a
+  collection of fields organized as columns" where "All fields in the frame must be of the same length". The
+  condition (identical time fields) always holds here. A reader gets a series as one array to plot or sum.
+- *Pairs per series:* a Prometheus range result gives each series its own `"values" : [ [ 1435781430.781,
+  "1" ], [ 1435781445.781, "1" ] ]`. It suits series whose sample times differ, which these never do; here it
+  repeats every tick 100 times and is 2.1 times the size.
+- *A line per tick:* streams (a line can be appended as each tick closes) and matches `log.jsonl`. But the
+  file is written once from the ring after the run, a late series would change the keys from one line to the
+  next, and it is 3.8 times the size.
+
+**Options, how a series is keyed.**
+- *An array of `{"name", "values"}` objects in name order (chosen).* An array's order is part of JSON, so the
+  order written is the order every reader sees, and an object per series has room for more about it later (its
+  kind, a unit) without the shape changing.
+- *An object keyed by `pack:name`.* Shorter to look up (`.series["testmod:widgets"]`). But RFC 8259: "An object
+  is an unordered collection of zero or more name/value pairs", and "JSON parsing libraries have been observed
+  to differ as to whether or not they make the ordering of object members visible"; and the name of a metric,
+  which a mod chooses, would be a key instead of a value.
+
+**Options, line ends.** One line, as `trace.json` is (chosen: `Utf8JsonWriter` as it comes, no line end at
+all, so nothing to get wrong between OSes); or indented, which puts each of 400,000 numbers on its own line;
+or a line per series, which `Utf8JsonWriter` cannot lay out, so it means a hand-written writer. Nothing in the
+goal reads the file by line.
+
+**Order of series.** By name, ordinal (`StringComparer.Ordinal`): character codes, no culture, the same on
+every machine. The repo sets `InvariantGlobalization`, so a culture comparer happens to give the same order
+here (tried: `StringComparer.InvariantCulture` passes every test); ordinal is still what the code says, since
+a host built without that setting would differ.
+
+**Numbers.** Ticks and values are JSON integers, every digit of the `long` written. RFC 8259: "numbers that
+are integers and are in the range [-(2**53)+1, (2**53)-1] are interoperable"; beyond that a reader that keeps
+numbers as doubles (JavaScript) rounds. `System.Text.Json` reads them exactly (the tests read back
+`long.MinValue` and `long.MaxValue`). Prometheus writes its values as strings; the alternative here would be
+the same, and every reader would then have to convert. Not done: see the follow-ups.
+
+**Sources** (opened in this session):
+- Grafana, data frames: https://grafana.com/developers/plugin-tools/key-concepts/data-frames (the wide and
+  long formats; the quotes above).
+- Prometheus HTTP API: https://prometheus.io/docs/prometheus/latest/querying/api/ . The matrix example under
+  "Range queries" is quoted as read. The fetch cut the page off before its "Range vectors" section, so why its
+  values are strings was not read and is not claimed here.
+- RFC 8259: https://www.rfc-editor.org/rfc/rfc8259.txt (sections 1, 4 and 6).
+- The experiment: `tmp/t10/MetricFileProbe` (git-ignored, builds under the repo's settings with 0 warnings),
+  output in `tmp/t10/probe1.txt`, same PC as T1 to T9.
+
+**Chosen.** `metrics.json`: `{"ticks":[...],"series":[{"name":"pack:name","values":[...]}, ...]}` on one line,
+series in ordinal order of their names, `values[i]` being the series' sample for `ticks[i]`, oldest tick held
+first. It is the smallest and fastest of the three, it is what the sampler already holds, and its order does
+not rest on a parser. The name is T11's to use: Core writes to the host's stream and opens no file, as for the
+log (T3) and the trace (T9).
+
+### What was built
+- `MetricJson.Write(MetricSampler sampler, Stream output)` (`src/Economicon.Core/MetricJson.cs`, public,
+  static, 62 lines): `Utf8JsonWriter` called field by field through the sampler's public read API. No
+  reflection, no serializer, no float, nothing read from the machine or a clock.
+- `PublicAPI.Unshipped.txt` gained 2 lines (granted), none changed. `Economicon.Core.csproj` and `quality/` are
+  untouched: still tier L, no exception added, no package.
+
+**Tests** (`tests/Economicon.Core.Tests/MetricJsonTests.cs`, fast tier, 7 cases):
+- `Write_SampledSeries_WritesEachSeriesUnderItsNameWithItsTicksAndValues` (a counter and a gauge over three
+  ticks, parsed with `System.Text.Json`);
+- `Write_SameSamplesFromInstrumentsCreatedInAnotherOrder_GivesIdenticalBytes` (two samplers, instruments made
+  in opposite orders, the same values);
+- `Write_SeveralSeries_WritesThemInOrdinalOrderOfTheirNames` (`b:`, `a:`, `B:` come out `B:`, `a:`, `b:`);
+- `Write_SampledSeries_WritesExactlyTheseBytes`: the whole file as a string, with `long.MinValue` and
+  `long.MaxValue`. It runs on the three OSes in CI, so it is also the check that the bytes do not depend on
+  the machine: no line end, no byte order mark;
+- `Write_NameWithCharactersJsonMustEscape_EscapesThem` (a metric's name is a mod's input);
+- `Write_NoSampler_ThrowsNamingSampler`, `Write_NoOutput_ThrowsNamingOutput`.
+
+**Red seen for each.** The first: `CS0103: The name 'MetricJson' does not exist` (a stub cannot build here).
+Creation order: `Values differ at index [40] Expected: 119 But was: 115`. Name order: `Expected: "B:widgets"
+But was: "b:widgets"`. The null checks: `NullReferenceException`, and `ArgumentNullException` naming
+`utf8Json` instead of `output`. Two passed as soon as they were written, so each was checked by a mutation,
+reverted and never committed:
+- the writer made with `Indented = true`: the exact-bytes test `Expected string length 103 but was 193`;
+- the name written without escaping: `JsonReaderException: 'h' is invalid after a value`.
+A third mutation, sorting with `OrdinalIgnoreCase`, turned the name-order test red (`But was: "a:widgets"`).
+
+**What was looked at.** No `econ` verb reaches the metric file until T11, so the throwaway host ran the real
+`MetricSampler` and `MetricJson`. T5's small scenario (capacity 3, five ticks) wrote
+
+```
+{"ticks":[3,4,5],"series":[{"name":"testmod:stock","values":[21,21,35]},{"name":"testmod:widgets","values":[13,14,15]}]}
+```
+
+which is what T5's probe read from the sampler, with `stock` first though `widgets` was created first. The
+`diag-load`-size file from two separate processes has the same SHA-256 (`5A54E259...AD64AEC0`) and holds no
+`\r` and no `\n`.
+
+**Evidence.** `check.ps1`: `build 1.5s`, `tests (fast) 2.0s`, `guard scan 0.7s`, `GREEN in 4.3s`.
+`check.ps1 -Full`: `build 1.5s`, `tests (all) 23.7s`, `guard scan 0.7s`, `GREEN in 25.9s` (T9's was 22.8 s
+for the tests; these seven are fast-tier and add nothing to the slow tier).
+
+**Follow-ups noticed.**
+- A value or tick beyond 2^53 is exact in the file but rounded by a reader that keeps numbers as doubles (a
+  browser, some `jq` builds). Nothing in this goal reads the file that way; if a chart in a browser ever does,
+  the choice is values as strings.
+- Writing the `diag-load`-size file allocates 8.8 MB for 2.5 MB, for the reason T9 noted for the trace (the
+  writer keeps everything until it is disposed). Once, after the run.
+- The file does not say whether a series is a counter or a gauge, nor how many ticks the ring overwrote. The
+  object per series and the top-level object have room for both.
+- No test writes a sampler with no series or no samples: `{"ticks":[],"series":[]}` by construction.
