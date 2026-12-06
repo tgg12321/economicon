@@ -51,6 +51,24 @@ public class InfoCommandTests
         });
     }
 
+    [Test]
+    public void NoArguments_ExitsZero_AndWritesWhatInfoWrites()
+    {
+        using var info = new StringWriter();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Program.Run(["info"], info, error);
+
+        var exitCode = Program.Run([], output, error);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(output.ToString(), Is.EqualTo(info.ToString()).And.Not.Empty);
+            Assert.That(error.ToString(), Is.Empty);
+        });
+    }
+
     [TestCase("info", "--jsno")]
     [TestCase("info", "--json", "extra")]
     public void Info_WithAnArgumentItDoesNotKnow_ExitsTwo_AndNamesIt(params string[] args)
