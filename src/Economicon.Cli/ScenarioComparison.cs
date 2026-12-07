@@ -81,9 +81,10 @@ internal sealed record ScenarioComparison(
 
     /// <summary>
     /// Every run of the judged build held to the scenario's own budget and the zero-byte rule, a line for
-    /// each broken budget naming which run of how many broke it. Every run and not one of them: twelve
-    /// passes were measured, the zero-byte rule is exact, and a budget a pass broke is evidence of this
-    /// build whichever pass it was (work/bench-ab/progress.md, T7).
+    /// each broken budget naming which run of how many broke it. Every run, and not one chosen from them:
+    /// the pairs measured as many passes as they ran, the zero-byte rule is exact, and a budget a pass broke
+    /// is evidence about this build whichever pass broke it
+    /// (work/bench-ab/progress.md, *Decision: which of the judged build's runs is held to its own budget*).
     /// </summary>
     private static List<string> WhatItsOwnBudgetSays(
         BenchmarkScenario scenario, IReadOnlyList<ScenarioMeasurement> headRuns)

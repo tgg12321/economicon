@@ -1330,3 +1330,135 @@ above, as the reviewer proposed.
 PASS second time, with its own GREEN full gate (67.2s) over `53d4105..6713899`. It repeated its own mutation
 to check the fix: with the branch gone, 1 of 194 tests in `Economicon.Cli.Tests` now fails, where 0 of 193
 failed before, and it fails on the empty-standard-output assertion, which is the right reason.
+
+## 2026-12-07 — T7: the judged build's own runs still meet their budget and the zero-byte rule
+
+`econ bench <suite> --against <commit>` now makes two judgements of every scenario and not one: the median of
+the pairs' ratios against the base build, as T6 built it, and every one of the judged build's own runs against
+the scenario's own budget (median, 99th percentile, maximum) and the exact zero-byte rule, which `--against`
+changes nothing about (goal.md, *Done when*, item 3). A scenario is `ok` only when both say so, the report
+says which of the two failed, and `--json` carries both.
+
+### What changed
+
+- `ScenarioJudgement.WhatItsOwnBudgetSays` holds the three budget comparisons and the zero-byte rule, which
+  the plain verb and the comparison now share: one copy of those four rules, as T7's notes asked. Its lines no
+  longer carry the scenario's name - `ScenarioJudgement.Of` puts it back, so nothing the plain verb prints
+  changed - because a comparison says *which run of the judged build* broke the budget instead, and the name
+  already heads the scenario's block.
+- A pass now answers with the whole `ScenarioMeasurement` of each scenario and not its median alone
+  (`BenchPass.Measure`), and `ScenarioPairs` carries the judged build's measurement of every pair beside the
+  pairs themselves. The median is what a pair is made of; the other four numbers are what the budget and the
+  zero-byte rule read.
+- `ScenarioComparison` holds `WithinTheTolerance` and `BudgetFailures`, with `WithinItsOwnBudget` and
+  `Passes` computed from them, so the two judgements cannot disagree with the verdict. `--json` carries all
+  four.
+- `BenchComparison` and `ComparisonReport` are handed the suite as this build declares it: the builds report
+  times, and only the parent knows what a scenario's times may be.
+
+### Decision: which of the judged build's runs is held to its own budget (T7, 2026-12-07)
+
+**Question:** Without `--against`, one pass is measured and that pass is judged against the scenario's budget.
+A comparison measures twelve passes of the judged build. "As today" does not say which of the twelve is held
+to the budget. Which?
+
+**Options:**
+- *Every head run, any one failing the scenario.* The acceptance says "a head run over its budget, or one that
+  allocated a byte, fails that scenario", in the singular-indefinite. The zero-byte rule is exact (goal.md,
+  *Decisions already made*), and `ScenarioMeasurement.Of` already runs each pass's ticks twice before it
+  reports a byte above zero, so a pass that reports bytes really allocated them: medianing or sampling the
+  twelve would hide a pass that did. The cost is twelve judgements where there was one, so a budget close to
+  the measured numbers would misfire about twelve times as often.
+- *One run chosen from the twelve* (the median pair's head run, or the run whose own median is the median of
+  the twelve). Keeps the false-failure rate exactly what the plain verb's is, which is what "as today" says
+  literally. But it would let a pass that allocated through, and the run would be chosen by its *ratio* - a
+  property of the pair and not of the run's own absolute times - which is the wrong reason to pick the run an
+  absolute budget is applied to.
+
+**Sources / measurements:** this goal's own numbers, not a source read in this session. `engine:diag-load`'s
+budget is 200 µs / 400 µs / 2 ms (`EngineSuite.DiagLoadBudget`, the owner's M0 budget) against measured
+51.5-52.7 µs medians in the twelve passes of today's real `--against HEAD` run below, a 99th percentile of
+119.5 µs and a maximum of 600.3 µs in the stored baseline: 3.3-3.9x of headroom on all three. T1's contended
+regime moved a run's median by ±18 % at worst, and its harshest maximum was 479 µs - an order of magnitude
+short of what the budget forbids. Twelve judgements at that headroom are no likelier to misfire than one; the
+budget is not what this goal's noise problem was about, which is exactly why the stored *baseline* comparison
+is what T8 stops failing the run and the budget is not.
+
+**Chosen:** every head run, any one of them failing the scenario, each failure naming which run of how many
+broke what. It is the reading the acceptance's own words carry, it keeps the exact rule exact, and the
+headroom says it costs nothing in false failures. To change it later: one loop in
+`ScenarioComparison.WhatItsOwnBudgetSays` and the two fixture tests that assert the per-run lines.
+
+### The boundaries
+
+- **A scenario the suite does not declare.** Both passes are this engine's econ run on the same suite, so a
+  name the suite has no scenario for cannot arise from a real run - but the times come from another program's
+  report, and a comparison that judged such a scenario on the ratio alone would be reporting a budget it never
+  applied. `ComparisonReport.Declaring` says so and the comparison reports it as an engine error
+  (`AScenarioTheSuiteDoesNotDeclare_SaysItsBudgetIsUnknownAndExitsThree`).
+- **The base build's own budget is still not the comparison's business** (questions.md, A3). Only the judged
+  build's runs are held to a budget here: the base build is older code, and its own verdict on itself is read
+  and never obeyed.
+
+### Evidence
+
+`pwsh scripts/check.ps1 -Full`: **GREEN in 61.8s** (build 9.2s, tests (all) 51.7s, guard scan 0.9s). The
+reviewer's own run: GREEN in 60.3s.
+
+The real Release `econ`, in this worktree, on the owner's PC - not through a test:
+
+```
+bench engine                       -> 2   the usage line, now with a second line saying what --against does
+bench engine --against HEAD        -> 0   ratio 1.000, interval 0.990 to 1.004, 12 pairs, base and head
+                                          median 51900 ns, and the new report line "this build's own runs are
+                                          still held to each scenario's budget and to the zero-byte rule"
+bench engine --against HEAD --json -> 0   withinTheTolerance true, withinItsOwnBudget true, budgetFailures []
+```
+
+and the absolute judgement firing on its own, which no committed code can reach because `diag-load` has 3.9x
+of headroom: with `EngineSuite`'s median budget lowered to 40 µs in the working tree only (reverted
+afterwards, `git status --porcelain` empty), `bench engine --against HEAD` exited **1** at **ratio 1.000,
+interval 0.998 to 1.004** - the tolerance passing - with twelve lines reading
+`head run N of 12: the median of 51500..52700 ns is over its budget of 40000 ns.` and no tolerance line. That
+is the evidence that a broken absolute budget fails the real verb independently of the ratio, and that the
+report never confuses the two.
+
+Tests: four new fixture tests in `ComparedBuildsTests` (`[Category("Slow")]`) drive the whole comparison over
+real child processes - a head run over its median budget at ratio 1.000; a head build that allocated 24 bytes
+in its even-numbered runs; `--json` carrying both judgements and the reason the budget broke; a scenario the
+suite does not declare - and `Measure_ABuildWhoseTicksAllocated_AnswersTheBytesItReported` proves a pass
+carries the bytes back. `FixtureEcon` learnt an `allocating` script line for it. The three budget comparisons
+themselves stay covered by the fast `ScenarioJudgementTests`, which is what carries the 99th percentile and
+maximum for this path too, because they are now one shared copy.
+
+The reviewer mutated the implementation and watched the tests fail: `Passes => WithinTheTolerance` (the budget
+judgement dropped) and judging only the first head run instead of every one both fail 3 of 10
+`ComparedBuildsTests` - so the decision above is genuinely covered, not just implemented; `Declaring`
+returning the first scenario instead of throwing fails the boundary test; zeroing the allocated bytes in
+`BenchPass` fails two tests; mixing up the head and base measurements fails five; deleting either new line of
+prose fails the test that reads it; and deleting the 99th-percentile and maximum checks from the shared helper
+fails two fast `ScenarioJudgementTests` cases.
+
+### Follow-ups noticed
+
+- One broken budget now prints one line per head run: twelve lines for one scenario, and for a mod's suite of
+  N scenarios up to N x 12 x 4 lines where the plain verb prints 4. Every line carries its own measured
+  number, so nothing is repeated for nothing, and nothing in the repo reaches the large case - but a grouped
+  reason ("the median is over its budget of 40000 ns in 12 of 12 head runs: 51500, 51600, ... ns") would say
+  the same in one line. The reviewer raised it as a follow-up and not a change here.
+- The follow-ups T6 left stand: a child pass still reads this machine's `benchmarks/baselines.jsonl` from the
+  inherited working folder (T8 moves that ground), nothing is printed while an `--against` run measures, and a
+  base build abandoned by a killed process leaves its `building-<guid>` worktree registered.
+
+### The reviewer
+
+CHANGES REQUIRED first time, with its own GREEN full gate (60.3s), on `19aba8a..d6880d3`. One required
+finding: this entry was missing, and `ScenarioComparison`'s comment cited a decision record that did not exist
+yet and hard-coded "twelve" in a method that runs as many pairs as it was given (6 in the tests). Both are
+fixed - the citation now names this entry's decision heading and the comment says "as many passes as they
+ran". Of the three nits: `Measure_ABuildWhoseOwnScenariosFailed_...` had lost its `Is.EquivalentTo` over the
+whole dictionary on the way through the type change and has it back, which also proves the pass reported
+nothing else; the allocating test's comment said "one head run of the six" where a two-line script makes it
+every second run, and the test now asserts run 12 as well as run 2 and that runs 1 and 3 are not complained
+about; the per-run line count is the follow-up above. The reviewer agreed with the decision on its substance
+and repeated the headroom measurement itself (head median 51,500 ns against the 200 µs budget, about 4x).

@@ -245,8 +245,10 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
     }
 
-    // The exact zero-byte rule stays exact here: one head run of the six that allocated a byte fails the
-    // scenario, and the runs that allocated nothing are not complained about.
+    // The exact zero-byte rule stays exact here: a head build that allocated in some of its runs fails the
+    // scenario, and the runs that allocated nothing are not complained about. A script of two lines comes
+    // around three times over six pairs, so the head build's even-numbered runs are the ones that allocated
+    // (FixtureEcon).
     [Test]
     public void AHeadRunThatAllocated_FailsTheScenarioWhereTheRatioPasses_AndExitsOne()
     {
@@ -265,7 +267,11 @@ public class ComparedBuildsTests
                 .And.Contain(
                     $"head run 2 of {Pairs}: the measured ticks allocated 24 bytes on the tick's thread, "
                     + "where the budget is zero.")
+                .And.Contain(
+                    $"head run {Pairs} of {Pairs}: the measured ticks allocated 24 bytes on the tick's "
+                    + "thread, where the budget is zero.")
                 .And.Not.Contain("head run 1 of")
+                .And.Not.Contain("head run 3 of")
                 .And.Not.Contain("above the 5 % tolerance")
                 .And.Contain("1 scenario: 0 passed, 1 failed."));
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));

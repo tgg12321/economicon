@@ -86,7 +86,12 @@ public class BenchPassTests
 
         var measured = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
 
-        Assert.That(measured["engine:diag-load"].MedianNanoseconds, Is.EqualTo(72_000));
+        Assert.That(
+            measured,
+            Is.EquivalentTo(new Dictionary<string, ScenarioMeasurement>(StringComparer.Ordinal)
+            {
+                ["engine:diag-load"] = new(72_000, 144_000, 216_000, Hitches: 0, AllocatedBytes: 0),
+            }));
     }
 
     [TestCase("nothing", "printed no report on standard output")]
