@@ -4,6 +4,7 @@ using System.Text.Json;
 using Economicon.Cli;
 using Economicon.Core;
 using NUnit.Framework;
+using TestMod;
 
 namespace Economicon.Quality.Tests;
 
@@ -35,6 +36,16 @@ public class ComparedBuildsTests
     private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly Machine TheMachine = new("Fixture CPU", "x64", "windows", 4);
+
+    /// <summary>The stand-in mod's own scenario, declared by the mod (<see cref="WorkshopBenchmark"/>).</summary>
+    private const string Workshop = "testmod:workshop";
+
+    /// <summary>
+    /// A second scenario in the mod's suite, standing in for one a mod with two would have, as
+    /// TestModBenchTests' does: only its name and its budget reach a comparison, because both builds measure
+    /// in processes of their own.
+    /// </summary>
+    private const string OtherOfTheModsSuite = "testmod:other";
 
     /// <summary>The processors the fixture's runs were allowed to use, as a report prints them.</summary>
     private const string TheProcessors = "0-3 (mask 0xF)";
@@ -332,6 +343,93 @@ public class ComparedBuildsTests
             error.ToString(),
             Does.Contain("'engine:diag-load'").And.Contain("budget"));
         Assert.That(exitCode, Is.EqualTo(EngineError));
+    }
+
+    // goal.md, *Moddability*: a mod's scenario is compared the same way as the engine's. The mod declares
+    // testmod:workshop through Core's public API alone, with its own size and its own budget, and nothing of
+    // the comparison knows the word "engine" or "diag-load": the ratio, the interval and the test are
+    // reported for it, and a second scenario of its suite beside it with a ratio of its own.
+    [Test]
+    public void TheModsTwoScenarios_AreEachComparedOnItsOwnRatio_AndExitZero()
+    {
+        using var mod = new WorkshopBenchmark();
+        var suite = Scripts(
+            [$"ok {Workshop}=50000 {OtherOfTheModsSuite}=20000"],
+            [$"ok {Workshop}=50000 {OtherOfTheModsSuite}=24000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(
+                suite, mod.Scenario(), ScenarioWithBudget(OtherOfTheModsSuite, NothingHereReaches))
+            .Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"econ bench {suite} --against {Sha} on Fixture CPU")
+                .And.Contain(PairedComparison.Test)
+                .And.Contain(
+                    $"ok      {Workshop}: ratio 1.000, interval 1.000 to 1.000 at 968 per mille, base "
+                    + $"median 50000 ns, head median 50000 ns, {Pairs} pairs")
+                .And.Contain(
+                    $"FAILED  {OtherOfTheModsSuite}: ratio 1.200, interval 1.200 to 1.200 at 968 per mille, "
+                    + $"base median 20000 ns, head median 24000 ns, {Pairs} pairs")
+                .And.Contain("2 scenarios: 1 passed, 1 failed."));
+        Assert.That(mod.TicksRun, Is.Zero, "both builds measure in processes of their own");
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // The mod's own budget, not the engine's and not one of the verb's: 150,000 ns is over the 100,000 ns
+    // median and the 200,000 ns 99th percentile the mod declared, and a ratio of exactly one does not excuse
+    // it (goal.md, *Done when*, item 3).
+    [Test]
+    public void TheModsScenarioOverTheBudgetTheModDeclared_FailsWhereTheRatioPasses_AndExitsOne()
+    {
+        using var mod = new WorkshopBenchmark();
+        var suite = Scripts([$"ok {Workshop}=150000"], [$"ok {Workshop}=150000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(suite, mod.Scenario()).Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"FAILED  {Workshop}: ratio 1.000")
+                .And.Contain(
+                    $"head run 1 of {Pairs}: the median of 150000 ns is over its budget of 100000 ns.")
+                .And.Contain(
+                    $"head run 1 of {Pairs}: the 99th percentile of 300000 ns is over its budget of "
+                    + "200000 ns.")
+                .And.Contain(
+                    $"head run {Pairs} of {Pairs}: the median of 150000 ns is over its budget of 100000 ns.")
+                .And.Not.Contain("above the 5 % tolerance")
+                .And.Contain("1 scenario: 0 passed, 1 failed."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // The zero-byte rule is as exact for a mod's scenario as for the engine's.
+    [Test]
+    public void TheModsScenarioWhoseRunAllocated_FailsOnTheZeroByteRule_AndExitsOne()
+    {
+        using var mod = new WorkshopBenchmark();
+        var suite = Scripts(
+            [$"ok {Workshop}=50000"], [$"ok {Workshop}=50000", $"allocating {Workshop}=50000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(suite, mod.Scenario()).Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"FAILED  {Workshop}: ratio 1.000")
+                .And.Contain(
+                    $"head run 2 of {Pairs}: the measured ticks allocated 24 bytes on the tick's thread, "
+                    + "where the budget is zero.")
+                .And.Not.Contain("head run 1 of")
+                .And.Contain("1 scenario: 0 passed, 1 failed."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
     }
 
     // A scenario this build has and the base commit does not - one added since it - is in the report as not

@@ -7,5 +7,7 @@
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <!-- EconProcessTests starts the econ this puts in the output folder, built in the same configuration. -->
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+    <!-- ComparedBuildsTests compares the stand-in mod's own scenario, declared through Core's public API. -->
+    <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
   </ItemGroup>
 </Project>
