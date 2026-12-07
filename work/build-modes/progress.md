@@ -176,7 +176,10 @@ as its working directory, waits for that grandchild to exit, and then `ScratchFo
 folder in one go (`tests/Economicon.Quality.Tests/ScratchFolder.cs:31`) - on Windows the directory can still
 be held for a moment after the process is gone. The previous push of this branch (run 47748342222, `de032f2`)
 passed on the same code, so it is intermittent. `gh run rerun` needs the owner, so it was not re-run from
-here; the next push re-runs it.
+here; the next push re-ran it, and run **47750287396** on `5ee82bf` came back green on all four jobs,
+`windows-latest` included, with that test's code unchanged. So: three runs of the same `ScratchFolder`, two
+green and one red. A flake, not a standing failure - which is exactly why it needs fixing rather than
+re-running.
 
 It earns a task rather than a follow-up line: outcome 6 asks for CI green on three OS jobs, a coin flip does
 not meet it, and T2 and T5 each add another `ScratchFolder` use on top of the same race. Appended as **T9**
