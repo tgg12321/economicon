@@ -159,7 +159,6 @@ public class BaseBuildCacheTests
     public async Task Of_ACommit_LeavesNothingInTheWorktreeItRanIn()
     {
         var statusBefore = await GitAsync("status", "--porcelain");
-        var worktreesBefore = await GitAsync("worktree", "list", "--porcelain");
         var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
 
         cache.Of("HEAD");
@@ -172,8 +171,12 @@ public class BaseBuildCacheTests
             Assert.That(statusAfter, Is.EqualTo(statusBefore));
 
             // The registration a throwaway worktree leaves lives in the common git dir, which every worktree
-            // of this repository shares, so a build that forgot to remove its worktree would show up here.
-            Assert.That(worktreesAfter, Is.EqualTo(worktreesBefore));
+            // of this repository shares - including other agents' checkouts, whose own gate runs register and
+            // unregister throwaway worktrees of their own while this assertion reads the list
+            // (work/bench-ab/progress.md, T14). So what is asserted is this cache folder's own name, a guid
+            // no other run can be using, and not the whole list. The name and not the path, because git
+            // registers a worktree under the path it resolved, which is not always the path it was given.
+            Assert.That(worktreesAfter, Does.Not.Contain(Path.GetFileName(_folder)));
         });
     }
 
