@@ -4238,3 +4238,105 @@ recompute prints both.
 - **A comparison reports the worst of twelve but not which run it came from.** `JudgedRuns.WorstOf` takes each
   number independently, so a reader who sees 1,068,500 ns cannot tell whether one run was bad or several.
   A follow-up, not needed for a *Done when* item.
+
+## 2026-12-07 - T20: the sentence a comparison says about the stored baseline, pinned by its words
+
+`econ bench <suite> --against <commit>` has printed *no stored baseline is read in this mode: the base build
+is what this one is judged against* since the mode existed, and T17 made it true of every pass the mode runs.
+Adversary round 2, finding 2, showed the sentence itself was pinned by nothing: it replaced the line with its
+literal opposite and `check.ps1 -Full` stayed green. T20 pins it, and corrects what `JudgedRuns.WorstOf`
+claims about hitches.
+
+### What changed
+
+- `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs`: `NoStoredBaselineIsRead`, a `private const` holding
+  the sentence's words, asserted by
+  `TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero` beside the sibling assertion about the
+  budget and the zero-byte rule that it already made.
+- `src/Economicon.Cli/JudgedRuns.cs`: `WorstOf`'s summary no longer says all four worst numbers are "the
+  number its own verdict turned on". `ScenarioJudgement.WhatItsOwnBudgetSays` reads the median, the 99th
+  percentile, the maximum and the allocated bytes; `Economicon.Core/TickBudget.cs` has no hitch field and
+  nothing in `src/` reads `Hitches` for a verdict. The summary now says that of the four it reports, the three
+  a budget reads are the numbers a verdict turned on, and that hitches are reported so that a build whose
+  worst run stuttered can be seen whether or not it failed.
+- `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs`: the same claim in the comment on
+  `TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson`, which describes the same tuple,
+  corrected with it (reviewer, finding 2).
+
+### Decision: where the sentence's words live, so that editing the report turns a test red
+
+**The question.** T20's second criterion asks for "a named constant the report writes and the test reads, as
+`BenchCommand.TheBaselineIsInformation` already is for the plain mode, so the report and its test cannot
+drift apart".
+
+**What was tried first, and why it does not work.** A `public const` on `BenchComparison` (the record that is
+the `--against` mode), written by `ComparisonReport.WriteTo` and read by the test. It satisfies the criterion's
+words and not its purpose: with both sides naming one string, editing that string moves both, and the reviewer
+measured the result - the constant's value replaced by the adversary's literal opposite, nothing else changed,
+all 20 `ComparedBuildsTests` pass and `check.ps1 -Full` is GREEN in 67.8s. That is the same outcome the
+adversary reported and the reason T20 exists.
+
+**How the cited model is actually arranged.** `BenchCommand.TheBaselineIsInformation` is `private`
+(`src/Economicon.Cli/BenchCommand.cs:20`) and exists because the plain mode writes that sentence twice, in the
+usage and in the report, which is the drift it prevents. `BenchCommandTests` holds its **own literal copy**
+(`tests/Economicon.Cli.Tests/BenchCommandTests.cs:39`), so changing the sentence in production turns that test
+red.
+
+**Chosen:** the same arrangement. The words are a named `private const` in the test; `ComparisonReport.WriteTo`
+writes the literal, beside the sibling sentence it already wrote as a literal, with no production constant -
+this sentence has one write site, so a constant there would name a string for one reader. "Cannot drift apart"
+is then true in the sense that protects anything: they cannot drift apart *silently*.
+
+### Evidence
+
+- Red by mutation, which is the criterion: the printed sentence replaced by the adversary's exact words
+  (*this machine's stored baseline is read and judged in this mode as well*) fails
+  `TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero` at `ComparedBuildsTests.cs:99`. Restored,
+  it passes. Both halves run.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 67.6s** (build 7.6s, tests (all) 58.7s, guard
+  scan 1.3s). The reviewer's own run: GREEN in 61.2s.
+- `grep -rn "Hitches" src/` resolves only to measurement, `WorstOf` and reporting sites; `TickBudget` has no
+  hitch field. The corrected summary is true of the code at this commit.
+
+### What was looked at beyond the tests
+
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --against HEAD`, inside the agent job on
+processors 16-31 with the owner's game running, at `d774cc2`:
+
+```
+econ bench engine --against d774cc2b16e8c92066fe3d34732a3c239fc9bf78 on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+base build: built for this run
+each pair's order drawn from seed 735079249
+judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+no stored baseline is read in this mode: the base build is what this one is judged against
+this build's own runs are still held to each scenario's budget and to the zero-byte rule
+
+ok      engine:diag-load: ratio 0.998, interval 0.998 to 1.006 at 961 per mille, base median 53400 ns, head median 53300 ns, 12 pairs; this build at worst: 99th percentile 71200 ns, maximum 165600 ns, hitches 0, bytes 0
+
+1 scenario: 1 passed, 0 failed.
+```
+
+21.9 s including the base build, exit 0. The sentence the test now pins is the one a real run prints, in the
+place the test asserts it.
+
+### The reviewer
+
+Round 1: **CHANGES REQUIRED**, one required finding and two nits, all three acted on.
+
+1. *Required.* The pin pinned the print site and not the sentence, measured green with the sentence inverted.
+   The decision record above is the answer: the words now live in the test.
+2. *Nit, taken.* The same untrue claim about hitches survived in the sibling comment at
+   `ComparedBuildsTests.cs:385-390`, about the same tuple. Corrected with it.
+3. *Nit, taken.* The corrected summary cited "progress.md, T16 and T20" before a T20 entry existed. This entry
+   is it.
+
+Nothing disagreed with.
+
+### Follow-ups noticed
+
+- **The sibling sentence about the budget and the zero-byte rule is written as a literal in two places**
+  (`ComparisonReport.cs:138` and the `--against` usage line in `BenchCommand`), with the test holding a third
+  copy. The two production copies are the drift `BenchCommand.TheBaselineIsInformation` exists to prevent for
+  the plain mode's sentence, and nothing prevents it for this one. A follow-up: no *Done when* item turns on
+  it, and the owner's answer to Q3 changes what that sentence should say in any case.
