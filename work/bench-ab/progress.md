@@ -2640,3 +2640,33 @@ through `CultureInfo.InvariantCulture`.
   move - a child pass reading this machine's `benchmarks/baselines.jsonl` from the inherited working folder -
   is settled by this task either way: a child's stored-baseline difference can no longer fail it, and the
   child's verdict was already read and never obeyed (questions.md, A3).
+
+### A flake the reviewer caught on T8's commit, which belongs to T14
+
+`tests/Economicon.Quality.Tests/BaseBuildCacheTests.cs:158-178`,
+`Of_ACommit_LeavesNothingInTheWorktreeItRanIn`, failed in one of the reviewer's three `-Full` runs on
+`9c78ea4` and was green in the other two, and in all three of mine:
+
+```
+Assert.That(worktreesAfter, Is.EqualTo(worktreesBefore))
+  Expected: ... economicon-base-build-tests/67cdd24f...
+  But was:  ... economicon-base-build-tests/2977d5a9...
+```
+
+One entry *replaced* by another's, not leaked by the code under test, and `9c78ea4` touches only
+`ScenarioJudgement` and its tests, so nothing in T8 can cause it. The cause is confirmed here: the test
+byte-compares `git worktree list --porcelain`, which is global to the repository's **common git dir**, and
+`git worktree list` in this worktree right now reports four entries, one of them
+`C:/Users/Trenton/source/repos/economicon--m1-fixed-math` on `goal/m1-fixed-math`. That is a worktree of this
+same repository, so when another agent's gate runs `BaseBuildCacheTests` there, its own
+`economicon-base-build-tests/<guid>` registration appears in and disappears from *this* worktree's list
+inside the assertion's window - which is exactly the two different GUIDs above. The workflow doc guarantees a
+busy machine, so this is not a rare case.
+
+It is not a new task. The goal's last *Done when* item is "`pwsh scripts/check.ps1 -Full` is green ... CI on
+the goal branch is green", and that is T14's first acceptance criterion, which a test that reddens at random
+defeats; the fix is T14's own work, and the adversary will hit it before the owner does. The narrower
+assertion the reviewer suggests is as strong and does not depend on what other worktrees are doing: assert
+that no worktree under *this* test's own `_folder` remains, keeping the `git status --porcelain` assertion it
+already makes. `BaseBuildCache` (T5) is the only thing in the repo that makes these worktrees, so no other
+test is exposed the same way.
