@@ -3689,11 +3689,12 @@ over the same files, before the script was written; the two agree to the digits 
 from `work/bench-ab/t11/slowed-01.json` to `slowed-20.json` (`slowed-own-judgement.json` carries no interval
 and is skipped), which is the number T11's own entry already quotes.
 
-Nothing in the comparison is quoted from the record it is checking. T1's quiet bounds are derived from its own
-committed pairs (`work/bench-ab/t1-spike/pairs-unchanged.json`) and T3's from the twelve base and head medians
-its entry records inline, which is the only copy of them, each as the 3rd and 10th of 12 sorted ratios - the
-rank `PairedComparison.BoundOf(12)` returns at 961 per mille, which is the coverage every report under `t10/`
-and `t11/` prints. Both come out at the 0.9965 lower bound the restatement rests the comparison on, with
+No bound figure in the comparison is quoted from the record it is checking. T1's quiet bounds are derived
+from its own committed pairs (`work/bench-ab/t1-spike/pairs-unchanged.json`) and T3's from the twelve base and
+head medians its entry records inline, which is the only copy of them - the medians themselves are quoted, the
+bounds are not - each as the 3rd and 10th of 12 sorted ratios: the rank `PairedComparison.BoundOf(12)`
+returns at 961 per mille, which is the coverage every report under `t10/` and `t11/` prints. Both come out at the
+0.9965 lower bound the restatement rests the comparison on, with
 widths 0.0122 and 0.0052, so T1's and T3's figures are confirmed rather than assumed.
 
 ### What was restated, and where
@@ -3721,8 +3722,9 @@ widths 0.0122 and 0.0052, so T1's and T3's figures are confirmed rather than ass
    bound | 1.0117" became "the interval's **lower** bound, at its **highest** | 1.0000", both rows now read
    the lower bound, and the gap widens from 16.91 to 18.0769 points - so any tolerance from 0 % up to just
    under 18.0769 % gives 20 of 20 both ways, and 5 % leaves 5.00 points unspent on T10's side and 13.08 on
-   T11's. (Both figures are given to four places because the old line rounded 16.91 down to 16.9 and read
-   "never come within"; at 18.08 that rounding would have flipped the inequality.) This
+   T11's. (The gaps are 16.909608 and 18.076923 points exactly. The old line rounded the first to 16.9 and
+   read "never come within", which was true of 16.9096; rounding the second to 18.08 made the same sentence
+   false, so both are now given to the place where that stops mattering.) This
    is outside the T10 heading but it is the same claim in the same two sentences, and goal.md's *How the owner
    will check it* item 3 sends the owner to these numbers; correcting T10 and leaving its margin restated
    wrongly two pages later would have left the record self-contradictory. It is part of restating T10's
@@ -3738,10 +3740,11 @@ the restated reading does.
 ### Evidence
 
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 68.6s** (build 2.1s, tests (all) 64.8s, guard
-scan 1.7s) after the reviewer's nits were folded in, and **GREEN in 56.2s** (1.7 / 53.3 / 1.2) on the first
-commit, each over the tree exactly as committed bar this sentence's own figures and with nothing touching the
-tree from the moment it started. The reviewer ran it itself: GREEN in 73.1s. No test was added
-or changed: the task's own notes say so, and there is nothing here for a test to hold - the code was already
+scan 1.7s) after the reviewer's first six nits were folded in, **GREEN in 68.6s** (2.1 / 64.8 / 1.6) after
+its last two, and **GREEN in 56.2s** (1.7 / 53.3 / 1.2) on the first commit - each over the tree exactly as
+committed bar this sentence's own figures, and with nothing touching the tree from the moment it started. The
+reviewer ran it itself twice: GREEN in 73.1s and GREEN in 77.1s. No test was added or changed: the task's own notes
+say so, and there is nothing here for a test to hold - the code was already
 right, and what a progress entry says about it is prose. The check that stands in for a test is
 `work/bench-ab/t18/recompute.ps1`, which rederives every quoted figure from the committed run files and can
 be re-run by anyone.
@@ -3800,6 +3803,33 @@ No finding was disagreed with. The reviewer also checked and cleared two things 
 0.23 and 0.35 point differences are each about one 100 ns quantum of a ~51,500 ns median (0.19 points) and the
 prose claims no significance for them, and the retained upper-bound bullet is symmetrical with T11's own
 "listed for completeness" bullet and states the verdict's indifference to it.
+
+
+**Second pass: PASS**, with its own GREEN full gate (77.1s) over `05b4ffa..9452c26`, run alone on HEAD with
+`git status --porcelain` empty before and after. It verified the six fixes rather than taking them on trust,
+and its strongest check is one I had not done: it **hand-executed `BoundOf(12)`'s binomial loop**
+(`PairedComparison.cs:125-150`) at 95 % confidence - draws 4096, allowed misses 20480, cumulative misses
+1/13/79 for `below` 0/1/2 and 299 at `below` 3, which breaks - to confirm rank **3** and coverage
+`1000 × 3938 / 4096` = **961 per mille**, so `recompute.ps1`'s `$boundRank = 3` is the constant the production
+code computes and not a figure quoted back from the record. It also checked the script's index convention
+against `sorted[rank - 1]` and `sorted[^rank]` (`PairedComparison.cs:82-83`), compared T3's twelve medians in
+the script pair by pair against the twelve in T3's entry, re-derived both quiet intervals with exact
+fractions, confirmed `recomputed.txt` reproduces byte for byte and that the entry's quoted block matches it
+line for line, and recomputed the bracket exactly: 18.076923 points now against 16.909608 before.
+
+Two nits, both fixed here:
+
+1. "Both figures are given to four places" was wrong about one of them - 16.91 is two places, the true old gap
+   being 16.909608. The clause now gives both gaps exactly and says what the rounding did to the sentence
+   rather than claiming a uniform precision.
+2. "Nothing in the comparison is quoted from the record it is checking" overshot: T3's twelve base and head
+   medians *are* quoted from its entry, which is their only copy. Narrowed to "no bound figure", with the
+   distinction said out loud.
+
+It confirmed the reviewer section above does not overstate what it found, and that the sharpened follow-up
+bullet is right about both assertions - adding from T14's own record (`:2931-2937`) that T14 narrowed the
+`git worktree list` assertion and deliberately **kept** the status comparison, and that T14 hit the worktree
+one on T8's commit as well as T10's.
 
 ### Follow-ups noticed
 
