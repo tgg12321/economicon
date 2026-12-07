@@ -1106,6 +1106,19 @@ and the loser's `catch (IOException) when (Directory.Exists(...))` is right on W
 edit. It also noted, as pre-existing and not introduced here, that the 2 000-character bound has no test
 anywhere.
 
+**Second pass: PASS**, with its own GREEN full gate (62.3s) and a clean `git status` / `git worktree list`
+after it and after four more slow-test runs. It re-measured the two new assertions itself rather than taking
+the report: `Configuration = "Debug"` fails 1 of 5 and fails for the right reason - the child exits 2 with
+econ's own "was built without optimization, so a measured tick would not be the tick a game runs" on standard
+error, which `BenchPass` reports as having measured nothing - and dropping `Distinct` fails the error-lines
+test. It also checked the thing worth checking about its own suggestion: a machine with no
+`benchmarks/baselines.jsonl` does not make the new assertion fail, because a missing baseline file is not a
+failure (`BaselineFiles`) and `BenchPass` treats exit 1 with a readable report as non-fatal (A3), so the only
+fatal case the test can reach is a build that printed no report - a Debug build, a crash or a timeout.
+
+Four findings, none blocking: the three follow-ups already listed, and a readability nit (the `MeasuredBy`
+helper sat between two tests while the file's other helper is at the bottom), which was taken.
+
 ### Follow-ups the reviewer added
 
 - `ErrorsIn`'s 20-line cap and its "none it named as errors" fallback are unreached by any test.

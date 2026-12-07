@@ -71,9 +71,6 @@ public class BaseBuildCacheTests
         });
     }
 
-    private static IEnumerable<long> MeasuredBy(BaseBuild build) =>
-        new BenchPass(build.Econ, "engine", PassTimeout).Measure().Values;
-
     [Test]
     public void Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain()
     {
@@ -162,6 +159,9 @@ public class BaseBuildCacheTests
             Assert.That(worktreesAfter, Is.EqualTo(worktreesBefore));
         });
     }
+
+    private static IEnumerable<long> MeasuredBy(BaseBuild build) =>
+        new BenchPass(build.Econ, "engine", PassTimeout).Measure().Values;
 
     private static async Task<string> GitAsync(params string[] arguments)
     {
