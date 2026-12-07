@@ -11,26 +11,26 @@ namespace Economicon.Cli;
 /// </summary>
 public sealed class BaselineFile
 {
-    private static readonly UTF8Encoding Utf8WithoutByteOrderMark = new(encoderShouldEmitUTF8Identifier: false);
-
     private readonly string _path;
     private readonly List<BaselineEntry> _entries = [];
 
     private BaselineFile(string path) => _path = path;
 
     /// <summary>The baselines stored in <paramref name="path"/>, none when there is no file yet.</summary>
-    /// <exception cref="InvalidOperationException">The file is not a baseline file.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The file is not a baseline file, or what is at <paramref name="path"/> cannot be read as one.
+    /// </exception>
     public static BaselineFile ReadFrom(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
 
         var file = new BaselineFile(path);
-        if (!File.Exists(path))
+        if (!BaselineFiles.Exists(path))
         {
             return file;
         }
 
-        var lines = File.ReadAllLines(path);
+        var lines = BaselineFiles.LinesOf(path);
         for (var line = 0; line < lines.Length; line++)
         {
             var entry = BaselineEntry.Read(path, line + 1, lines[line]);
@@ -51,7 +51,9 @@ public sealed class BaselineFile
     public ScenarioBaseline? Of(Machine machine, string scenario) => Find(machine, scenario)?.Baseline;
 
     /// <summary>Stores a baseline for a machine and scenario that has none, and writes the file.</summary>
-    /// <exception cref="InvalidOperationException">A baseline is already stored for them.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A baseline is already stored for them, or the file cannot be written.
+    /// </exception>
     public void Record(Machine machine, string scenario, ScenarioBaseline baseline)
     {
         ArgumentNullException.ThrowIfNull(machine);
@@ -66,8 +68,15 @@ public sealed class BaselineFile
         }
 
         _entries.Add(new BaselineEntry(machine, scenario, baseline));
-        File.WriteAllText(_path, Lines(), Utf8WithoutByteOrderMark);
+        BaselineFiles.Write(_path, Lines());
     }
+
+    /// <summary>
+    /// Checks that the file can be written, before a run is measured to record in it
+    /// (<see cref="BaselineFiles.CheckCanBeWritten"/>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">It cannot be written.</exception>
+    internal void CheckCanBeWritten() => BaselineFiles.CheckCanBeWritten(_path);
 
     private BaselineEntry? Find(Machine machine, string scenario) =>
         _entries.Find(entry => entry.Is(machine, scenario));

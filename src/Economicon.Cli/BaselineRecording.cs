@@ -15,8 +15,6 @@ internal sealed class BaselineRecording
     /// <summary>How many runs make a baseline: the median of five, each number on its own (T1).</summary>
     public const int RunsOfABaseline = 5;
 
-    private static readonly UTF8Encoding Utf8WithoutByteOrderMark = new(encoderShouldEmitUTF8Identifier: false);
-
     private readonly BaselineFile _baselines;
     private readonly string _path;
     private readonly List<BaselineEntry> _runs = [];
@@ -33,19 +31,26 @@ internal sealed class BaselineRecording
 
     /// <summary>
     /// The runs stored beside <paramref name="baselineFilePath"/>, none when there is no file yet, ready to
-    /// record into <paramref name="baselines"/>.
+    /// record into <paramref name="baselines"/>. Both files it would write are checked here, before anything
+    /// is measured: a run that cannot store what it measures does not spend the measurement first (T22).
     /// </summary>
-    /// <exception cref="InvalidOperationException">The file of runs cannot be read.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The file of runs cannot be read, or it or the baseline file cannot be written.
+    /// </exception>
     public static BaselineRecording ReadFrom(BaselineFile baselines, string baselineFilePath)
     {
+        ArgumentNullException.ThrowIfNull(baselines);
+
         var path = FilePathBeside(baselineFilePath);
         var recording = new BaselineRecording(baselines, path);
-        if (!File.Exists(path))
+        baselines.CheckCanBeWritten();
+        BaselineFiles.CheckCanBeWritten(path);
+        if (!BaselineFiles.Exists(path))
         {
             return recording;
         }
 
-        var lines = File.ReadAllLines(path);
+        var lines = BaselineFiles.LinesOf(path);
         for (var line = 0; line < lines.Length; line++)
         {
             recording._runs.Add(BaselineEntry.Read(path, line + 1, lines[line]));
@@ -58,7 +63,9 @@ internal sealed class BaselineRecording
     /// Stores the times of one run of <paramref name="scenario"/> on <paramref name="machine"/> and, when
     /// they are the last run the baseline needed, records the median of the runs as its baseline.
     /// </summary>
-    /// <exception cref="InvalidOperationException">A baseline is already stored for them.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A baseline is already stored for them, or a file cannot be written.
+    /// </exception>
     public RecordedRun Store(Machine machine, string scenario, ScenarioMeasurement measurement)
     {
         var run = new ScenarioBaseline(
@@ -100,7 +107,7 @@ internal sealed class BaselineRecording
     {
         if (_runs.Count == 0)
         {
-            File.Delete(_path);
+            BaselineFiles.Delete(_path);
             return;
         }
 
@@ -110,6 +117,6 @@ internal sealed class BaselineRecording
             lines.Append(entry.Json()).Append('\n');
         }
 
-        File.WriteAllText(_path, lines.ToString(), Utf8WithoutByteOrderMark);
+        BaselineFiles.Write(_path, lines.ToString());
     }
 }

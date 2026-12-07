@@ -19,6 +19,9 @@ internal sealed record ScenarioReport(
     IReadOnlyList<string> Failures,
     RecordedRun? Recorded)
 {
+    // As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
+    private const string ReasonIndent = "        ";
+
     public static ScenarioReport Of(ScenarioJudgement judgement, RecordedRun? recorded) =>
         new(
             judgement.Scenario,
@@ -31,4 +34,49 @@ internal sealed record ScenarioReport(
             judgement.Baseline,
             judgement.Failures,
             recorded);
+
+    /// <summary>
+    /// Writes the scenario's line of the text report and, under it, each reason it failed and what
+    /// <c>--record</c> stored for it. <paramref name="recording"/> says whether the run was recording at all:
+    /// a run that was not says nothing about recording.
+    /// </summary>
+    public void WriteTo(TextWriter output, bool recording)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+
+        output.WriteLine(
+            $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: median {MedianNanoseconds} ns, "
+            + $"99th percentile {Percentile99Nanoseconds} ns, maximum {MaximumNanoseconds} ns, "
+            + $"hitches {Hitches}, bytes {AllocatedBytes}");
+        // A run that was recorded has one complaint, that this machine had no baseline for the scenario, and
+        // the line below answers it: the advice to record it would be stale, and a run is never judged
+        // against the baseline it recorded itself.
+        if (Recorded is null)
+        {
+            foreach (var reason in Failures)
+            {
+                output.WriteLine(ReasonIndent + reason);
+            }
+        }
+
+        if (Recorded is { Baseline: { } written })
+        {
+            output.WriteLine(
+                $"{ReasonIndent}recorded the baseline of {Scenario} from {Recorded.Run} runs: "
+                + $"median {written.MedianNanoseconds} ns, 99th percentile {written.Percentile99Nanoseconds} ns, "
+                + $"maximum {written.MaximumNanoseconds} ns. This run was not judged against it.");
+        }
+        else if (Recorded is { } run)
+        {
+            output.WriteLine(
+                $"{ReasonIndent}recorded run {run.Run} of {run.OfRuns} of the baseline of {Scenario}; "
+                + "this run was not judged against a baseline. Run --record again on a quiet machine.");
+        }
+        else if (recording && Baseline is null)
+        {
+            output.WriteLine(
+                $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and allocate "
+                + "nothing before a run of it may become its baseline.");
+        }
+    }
 }
