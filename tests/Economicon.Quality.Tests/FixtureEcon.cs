@@ -27,6 +27,16 @@ namespace Economicon.Quality.Tests;
 /// </remarks>
 internal sealed class FixtureEcon : IDisposable
 {
+    /// <summary>
+    /// How far one process's reading of another's start time may be from the reading that process took of
+    /// itself. On Linux the runtime derives <see cref="Process.StartTime"/> from the reading process's own
+    /// estimate of when the machine booted, so two processes disagree about the same start time by a
+    /// fraction of a millisecond (0.55 ms and 1.34 ms measured; work/bench-ab/progress.md, T14). A second is
+    /// far above that disagreement and far below the time an id takes to come round to another process, so
+    /// an id a stopped run left behind is still not mistaken for the run.
+    /// </summary>
+    private static readonly TimeSpan StartTimesAgreeWithin = TimeSpan.FromSeconds(1);
+
     private readonly ScratchFolder _folder;
     private readonly string _output;
     private int _scripts;
@@ -123,6 +133,8 @@ internal sealed class FixtureEcon : IDisposable
     // The one process the run named, or none when it has gone. Its start time is matched as well as its id,
     // because an id a stopped run left behind can have been given to something else of the owner's by now -
     // and during a gate run on this PC most of what starts is dotnet too, so the name alone proves nothing.
+    // The run wrote its own reading of that time and this one is a reading from another process, so the two
+    // are matched to the second and not exactly (<see cref="StartTimesAgreeWithin"/>).
     private static Process? TheRunNamedIn(string processIdFile)
     {
         var named = File.ReadAllText(processIdFile).Split(' ');
@@ -139,7 +151,7 @@ internal sealed class FixtureEcon : IDisposable
             return null;
         }
 
-        if (!run.HasExited && run.StartTime.Ticks == startedAt)
+        if (!run.HasExited && Math.Abs(run.StartTime.Ticks - startedAt) < StartTimesAgreeWithin.Ticks)
         {
             return run;
         }
