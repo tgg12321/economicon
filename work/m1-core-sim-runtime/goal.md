@@ -20,7 +20,7 @@ It also builds the two tools every later goal proves its speed with.
       and 32 worker threads and gets the same hash trail each time. A hash is a short fingerprint of a
       store's bytes. The hash trail is every store's hash at every tick. The test runs in
       `check.ps1 -Full` and in CI on all three operating systems.
-- [ ] **Many worlds.** A test advances 64 `core-load` worlds, seeds 1 to 64, together in one process on one
+- [ ] **Many worlds.** A test advances 8 `core-load` worlds, seeds 1 to 8, together in one process on one
       shared pool of worker threads. Each world's hash trail equals the trail of the same seed run alone.
       No two seeds give the same trail.
 - [ ] **Machines.** CI fails unless the `core-load` hash trail is byte-identical on Windows x64, Linux x64
@@ -129,7 +129,7 @@ and adding the numbers later (design §5 forbids building on unproven numbers).
 ## Performance
 Every number is measured on the owner's PC in a Release build by `econ bench`. Every scenario also allocates
 exactly zero bytes per tick after warm-up. The design gives the frame budget (6.9 ms), the hitch line
-(13.9 ms), the entity range (10⁴ to 10⁶), the thread counts and the 64 worlds. It gives no tick budget and
+(13.9 ms), the entity range (10⁴ to 10⁶), the thread counts and many worlds per process (64 in its M1 row, lowered to 8 by the owner on 2026-12-06). It gives no tick budget and
 no world size for M1, so most numbers below are provisional. The owner approved them on 2026-12-06 as
 provisional: each child measures its scenario early. A provisional budget that is met stands. One that
 cannot be met is parked as a question with the measurements, and the tasks that do not depend on it go on.
@@ -147,7 +147,7 @@ A child may tighten a provisional number from its measurements, never loosen one
 | 7 `m1-entities` | `entity-load`: 100,000 entities, one system updates one component of each, 1,000 spawns and 1,000 removals | median ≤ 1 ms, maximum ≤ 6.9 ms | provisional (owner, 2026-12-06) |
 | 8 `m1-jobs` | `jobs-load`: an ordered reduction over 1,000,000 elements | median with 8 threads ≤ half the median with 1 thread | provisional (owner, 2026-12-06) |
 | 9 `m1-acceptance` | `core-load` (below), 8 threads | median ≤ 4 ms, 99th percentile ≤ 6.9 ms, maximum ≤ 13.9 ms | provisional (owner, 2026-12-06) |
-| 9 `m1-acceptance` | 64 `core-load` worlds of 10,000 entities each, 100 ticks, one process | finishes in ≤ 10 s | provisional (owner, 2026-12-06) |
+| 8 `m1-jobs` | diagnostics with 8 `core-load` worlds on one pool, zone capture off and on | the cost added to the whole process's tick, not per world, inside one budget the child measures and proposes | owner, 2026-12-06 |
 
 **`core-load`** is a synthetic world with no game meaning (shape provisional, owner 2026-12-06): 100,000
 entities in 4 archetypes (an archetype is the set of entities that have the same components); 10 systems
@@ -187,8 +187,9 @@ random algorithm, chunk sizes, how hashes reach CI, how a module's version is wr
 prints what beyond the items above.
 **Owner decides (park in questions.md):** loosening any budget, provisional or not; any new package; any owner-controlled file a
 child's goal.md does not grant; anything that weakens a check; re-recording a baseline; any departure from
-the design; which functions `DMath` ships and how `Fixed64` rounds (set in `m1-fixed-math`'s goal); whether
-a tick budget is per world or per process when many worlds run (raised in `work/m0-diagnostics/summary.md`).
+the design; which functions `DMath` ships and how `Fixed64` rounds (set in `m1-fixed-math`'s goal); the diagnostics
+budget's number. Decided by the owner on 2026-12-06: diagnostics are budgeted for the whole process per tick,
+never per world; many-worlds work has no speed target until `econ sweep` exists (M2).
 
 ## Risks and unknowns
 - **Goal growth.** M0's first goal grew from 9 tasks to 24. Each child here has an explicit Out list.
@@ -252,10 +253,13 @@ The first child, `m1-measurement`, was started on 2026-12-06 under the owner's d
    `m1-table-stores-hashing`.
 8. `m1-jobs` (feature): the job scheduler (fixed chunks, ordered reductions, per-chunk random streams, many
    worlds sharing one pool), with the M0 follow-ups for threads: worker thread IDs in the trace, log
-   context per thread, log file writes off the tick thread. Proves "1/2/8/32-thread hash equality".
+   context per thread, log file writes off the tick thread; and the diagnostics cost model the owner chose on
+   2026-12-06 (design §9): zones recorded only while a capture is on, metrics kept in plain per-world fields
+   and published every N ticks instead of per change, tick-path logging rate-limited, and one budget for the
+   whole process measured with 8 worlds, capture off and on. Proves "1/2/8/32-thread hash equality".
    Expected owner files: the declared API files. Depends on `m1-entities`.
-9. `m1-acceptance` (feature): `core-load` at full size with its baseline; 64 worlds in one process; the CI
+9. `m1-acceptance` (feature): `core-load` at full size with its baseline; 8 worlds in one process; the CI
    checks that compare hashes across the three operating systems and between the regular and NativeAOT
    builds (with the M0 follow-up on line endings in compared output); the nightly benchmark job. Proves
-   "64 worlds in one process", "cross-arch equal hashes in CI" and "a steady-state tick allocates
+   "8 worlds in one process" (64 in the design, lowered by the owner on 2026-12-06), "cross-arch equal hashes in CI" and "a steady-state tick allocates
    nothing". Expected owner files: `.github/workflows/*.yml`, the declared API files. Depends on `m1-jobs`.

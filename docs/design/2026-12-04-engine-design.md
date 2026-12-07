@@ -393,6 +393,16 @@ attributed to its module and pack, so players and modders can see which mod is s
 shipped builds. **Zones** (`using var _ = Profiler.Zone("name")`) are finer-grained and compiled out of retail.
 Output: Chrome-trace JSON (viewable in Perfetto, parseable by scripts).
 
+**Diagnostics cost** (owner, 2026-12-06, after research into Unreal Trace, Unity ProfilerMarker, Tracy and .NET's
+metrics guidance; `work/m0-diagnostics` and the M1 epic carry the sources) — budgeted for the whole process per
+tick, never per world. Zones record only while a capture is on (one flag check otherwise) and stay compiled out of
+retail. Metrics accumulate in plain fields and are published every N ticks, not per change. Logging on tick paths
+is rate-limited.
+
+**Shipping compilation** (owner, 2026-12-06) — games ship as NativeAOT, so no code is compiled while a player
+plays. Development runs use the JIT with settings in `quality/Economicon.props` that keep a compile from stalling
+a tick, so every program on the engine gets them, not only `econ`.
+
 **Assertions and invariants** — modules register invariants (money conserved, no negative stock, no NaN); checked
 every N ticks in debug/test runs, failures produce a failure bundle.
 
@@ -542,7 +552,7 @@ performance budget and a moddability statement (the goal template requires both)
 | # | Milestone | Delivers | Acceptance |
 |---|-----------|----------|-----------|
 | **M0** | Foundations | Project layout, CI matrix (3 OS, plus one NativeAOT publish job), `Economicon.Analyzers` with the first banned-API rules, the tier stamp (`[SimAssembly]`), logging/metrics/profiler skeleton, declared public API files | CI green on 3 OS; a banned call fails the build; a public API change fails the build |
-| **M1** | Core sim runtime | `Fixed64` + `DMath`, counter-based RNG, IDs, World/WorldBuilder, modules (ID, version, dependencies), schedule with phases and ordering constraints, job scheduler with ordered reductions, our own entity tables and table stores, command buffers, per-store hashing, the custom determinism analyzers, `econ bench` with baselines, the allocation-test helper | 1/2/8/32-thread hash equality; 64 worlds in one process; cross-arch equal hashes in CI; a steady-state tick allocates nothing; economy-scale numbers do not overflow; benchmark baselines recorded |
+| **M1** | Core sim runtime | `Fixed64` + `DMath`, counter-based RNG, IDs, World/WorldBuilder, modules (ID, version, dependencies), schedule with phases and ordering constraints, job scheduler with ordered reductions, our own entity tables and table stores, command buffers, per-store hashing, the custom determinism analyzers, `econ bench` with baselines, the allocation-test helper | 1/2/8/32-thread hash equality; 8 worlds in one process (lowered from 64 by the owner, 2026-12-06); cross-arch equal hashes in CI; a steady-state tick allocates nothing; economy-scale numbers do not overflow; benchmark baselines recorded |
 | **M2** | Commands, persistence, tooling | Actions, commands + validation, sim events, loopback session, command log, snapshots with the ID table, saves, replays, diff, bisect, invariants, `econ run/sweep/replay/diff/bisect/inspect`, report.json, failure bundles, state queries, field images, watches, the headless control API (`econ serve`) | Record→replay hash equality; a seeded desync is bisected to the right tick/store automatically; each sample scenario passes as several in-process peers; an autosave of a large world causes no tick over budget; Claude can step a headless world, query it and get a field image |
 | **M3** | Content and data mods | Packs and manifests, defs database, validation with pack/file/line errors, inheritance, patch operations, load order, fingerprint, hot reload, `econ content validate` and `schema`, the first rules layer, loading a save with a changed pack list | Sample content round-trips; broken refs fail with precise errors; a sample data mod adds, patches and removes base content; a save loads after a mod is added, and is refused with a precise list after a mod it needs is removed |
 | **M4** | Platform and 2D rendering | SDL3 window/input, SDL_gpu renderer (quads, sprites, instanced meshes, text), sim and frame on separate threads with published view data, offscreen screenshots, 1440p frame benchmark scenes, screenshots through the control API | Sample renders on 3 OS; benchmark scenes hold 144 fps at 1440p with no hitches while the sim runs its heaviest tick; Claude can step a running instance and take screenshots |
