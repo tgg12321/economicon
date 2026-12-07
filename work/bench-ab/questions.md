@@ -61,3 +61,23 @@ flag) that makes `diag-load` spin: production code that knows it is being tested
 goal.md says.
 **To change it later:** Nothing to redo; the branch is named in progress.md and can be re-created from the
 record.
+
+## A6 (T1, 2026-12-07): assumed
+**Question:** Outcome 2 and the spike want the ratio's spread "on the owner's PC, with whatever is running".
+The owner was not playing while T1 measured (machine-wide busy share 0-9.5 %, median about 3 %), and a game
+cannot be started or reached from inside the agent job, whose affinity limit is a hard cap. What stands in for
+game load?
+**Options:** (a) Measure the PC as it was *and* add a second regime - eight cache-hungry threads on the
+agent's own processors 16-31, taking the busy share to 25-44 % - and read the game case off the owner's own
+measurement already in the repo (`scripts/agent-job.ps1`, header, 2026-12-06): work on the *other* CCD costs a
+cache-hungry thread about 1 %, against about 7x when it shares the CCD. The quiet sets then model "a game runs
+and the agent is alone on its own cores" and the contended sets model "another agent builds while the bench
+measures", which is the harsher of the two and the one the tolerance must survive. (b) Wait for a session in
+which the owner is playing: the goal stalls on the owner's leisure, and the spike is what every later task
+rests on.
+**Chosen:** (a), recorded in progress.md with both regimes side by side. It turned up the finding the spike
+existed to find - a per-run bimodal ±18 % step under co-tenancy that pairing cannot cancel - which a quiet
+measurement alone would have missed entirely.
+**To change it later:** T10 and T11 run their 20-of-20 on the PC as it is on that day and record the busy
+share; if the owner is playing then, those runs confirm or correct the 1 % figure directly and nothing in T2's
+choice has to move unless they disagree with it.
