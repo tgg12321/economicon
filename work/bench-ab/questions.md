@@ -206,3 +206,27 @@ is owner-controlled (the guard's own lists)"*. Every task from here ends red on 
 the stop gate blocks each session's end with it; nothing else in the goal is affected.
 
 **Answer:** Owner, 2026-12-07: commit the four lines on `main` (done, `7c3c631`) and merge `main` into this branch (done). The file now equals the scan base's copy; the guard rule is unchanged.
+
+## A8 (T14, 2026-12-07): assumed
+**Question:** Closing CI needed three numbers in the test suite to change, each of them a tolerance rather
+than a budget or an expectation. How wide should each be?
+**Options:** (a) *A fixture run's start time is matched to the second* (`FixtureEcon.StartTimesAgreeWithin`),
+not exactly. On Linux the runtime derives `Process.StartTime` from each reading process's own estimate of the
+boot time, so a run's reading of itself and the test host's reading of the run differ by a fraction of a
+millisecond - 0.55 ms and 1.34 ms measured. Exactly therefore matched nothing on Linux at all: the check was
+dead, not strict, and `FixtureEcon.Dispose` stopped nothing there either. A second is three orders of
+magnitude above the disagreement and far below the time an id takes to come round to another process. Tighter
+(a tenth of a second) would also work on the numbers measured but leaves one order of magnitude for a loaded
+runner; wider (a minute) starts to reach processes of the owner's that merely reused the id.
+(b) *A pass that ends by itself is given 30 s* instead of 2 s, which a cold start of the runtime on CI's
+Windows runner outstayed. Only a stuck pass costs this time, and a stuck pass has its own number, so the cost
+of being generous is nothing; 30 s is what the two fixtures that measure a real `econ` already allowed.
+(c) *A stuck pass is given 10 s* instead of 4 s, because the test that waits on it needs **two** cold starts
+of the runtime and one alone had just outstayed two seconds. This one does cost: the two tests wait it out, so
+the slow tier is 12 s longer.
+**Chosen:** all three, with the measurements in progress.md, T14. None is a performance budget, a golden file
+or an assertion: no test expects a different result than before, and the start-time tolerance is now pinned
+from both sides by `IsRunning_AProcessIdFileNamingARunningProcessStartedThatManyMillisecondsOff_...` (a
+millisecond out is still the run, three seconds out is not).
+**To change it later:** three constants and that one `[TestCase]` list. Narrowing (c) again would want the
+two stuck-pass tests to stop waiting on a fixed time, which is a different test and not a number.

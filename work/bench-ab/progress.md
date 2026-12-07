@@ -2932,7 +2932,9 @@ Only a pass that ends by itself is given `PassTimeout`, so being generous there 
 which is what the two fixtures that measure a real `econ` already allowed. `BeforeAStuckPassIsStopped`, which
 the two stuck-pass tests wait out, had four seconds to cover **two** cold starts - the child's and the one it
 starts - and one alone had just outstayed two, so it is now 10 s. `BenchPassTests` went from 9 s to 21 s
-locally; the full gate from 58 s to 82 s.
+locally. The full gate read 82 s with the temporary macOS probe in it and 70.6 s once that was taken out
+again, against 58 s before this task; the gate numbers to compare against later are the ones under *The three
+gates* below.
 
 ### Finding 4: a link in the path, and a restore that records no project reference at all
 
@@ -3090,3 +3092,51 @@ ok      engine:diag-load: ratio 1.002, interval 0.996 to 1.007 at 961 per mille,
 
 exit 0 - the base build was made in a throwaway worktree under the temp folder, through the path git reports
 for it, and the comparison read its report.
+
+### The reviewer
+
+CHANGES REQUIRED at `7ee3c0e`, with one required finding and four optional ones. All five are taken.
+
+Its required finding was that the gates entry promised a *CI after this entry* section that was not there -
+the same gap it had caught once before on this repo (`work/m0-build-guarantees/progress.md:1156`). It is below.
+
+Of the optional four, the one worth its weight: **the start-time tolerance was not pinned by any test.** The
+only test of the match writes ticks `1`, year 1 AD, so it holds for any tolerance short of two thousand years
+- it catches the check being deleted, not widened, and widening it is what would let `FixtureEcon.Dispose`
+kill a process of the owner's that merely reused an id.
+`IsRunning_AProcessIdFileNamingARunningProcessThatStartedThatManySecondsOff_IsFalse` now pins it from the
+side that matters, three seconds either way off this host's own start time.
+
+Writing it taught something the reviewer's suggestion did not foresee, and the comment now says it: the *other*
+direction cannot be pinned by naming this host. A first attempt asserted that a reading a millisecond off the
+host's own start time **is** the run - and it is, so `FixtureEcon.Dispose` then matched the test host and
+killed it: `The active test run was aborted. Reason: Test host process crashed`, 19 tests passed and the run
+destroyed. That direction is held on Linux instead, where the disagreement is real, by
+`Measure_ABuildThatNeverEndsAfterStartingAnother_...`. The new test is mutation-checked the same way: with
+`StartTimesAgreeWithin` widened to a minute the suite kills its own host and the gate goes red.
+
+The other three: the three tolerances are now an assumption the owner can read and reverse
+(`questions.md`, A8); `Build` names the path git made rather than nesting three calls on one line, which is
+exactly the point of the change; and the contradictory gate times (82 s with the temporary probe still in,
+70.6 s without) are reconciled above.
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` after all five: `build 3.8s`, `tests (all) 59.0s`,
+`guard scan 1.2s`, **GREEN in 64.1s**. The reviewer's own run at `7ee3c0e` was GREEN in 63.5s, and it checked
+the new link test can fail by cloning the branch into its own WSL checkout and mutating `Build` back to the
+path the cache spelled: **Failed 1/1** there, Passed 1/1 at HEAD.
+
+### Follow-ups noticed
+
+- **The suite can kill its own test host.** `FixtureEcon.Dispose` stops whatever a `spin` run named, and the
+  test host is a running `dotnet` with an id and a start time like any other: a pid file that names it within
+  the tolerance takes the run down. The tolerance keeps it out of reach of anything but a deliberate test, and
+  the new test's comment says so, but the shape is sharp. A later goal could have a `spin` run write something
+  only it can know - a token in the file - so identity never rests on an id and a clock.
+- **The 4 WSL failures are the shell, not the code.** That image has no `pwsh`, so three `PublicApiGateTests`
+  cases and `DotnetBuildTests.Run_OfABuildThatOutlivesItsTimeout_...` fail there and pass on CI's ubuntu job.
+  Installing `pwsh` in WSL would make that Linux a full gate rather than a test runner; nothing needs it today.
+- **CI was red for 40 runs and no task looked.** Every task of this goal ran the full check and the game
+  repo's gate and none of them opened CI, because no *Done when* item but the last one asked for it. The three
+  faults it was hiding were all real. A goal whose work is this platform-sensitive would be better served by
+  looking at CI at the end of each task rather than only at the end.
+- T6's through T13's follow-ups stand, and T8's two.

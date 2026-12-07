@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Cli;
 using NUnit.Framework;
 
@@ -186,6 +187,27 @@ public class BenchPassTests
     {
         var suite = _econ.Script("nothing");
         File.WriteAllText(_econ.ProcessIdFile(suite), FormattableString.Invariant($"{Environment.ProcessId} 1"));
+
+        Assert.That(_econ.IsRunning(suite), Is.False);
+    }
+
+    // How far the match reaches, which the test above cannot say: a start time of year 1 is false for any
+    // tolerance short of two thousand years, so it catches the check being deleted and not its being widened.
+    // Seconds either way is another process that was given the id, and this host is the case that matters -
+    // FixtureEcon.Dispose would kill it. The other direction, that a reading a fraction of a millisecond out
+    // is still the run, cannot be pinned by naming this host: a tolerance that admits it admits this process,
+    // and the teardown then stops the test run. It is held on Linux instead, where the disagreement is real,
+    // by Measure_ABuildThatNeverEndsAfterStartingAnother_... above
+    // (FixtureEcon.StartTimesAgreeWithin, work/bench-ab/progress.md, T14).
+    [TestCase(3)]
+    [TestCase(-3)]
+    public void IsRunning_AProcessIdFileNamingARunningProcessThatStartedThatManySecondsOff_IsFalse(int secondsOff)
+    {
+        var suite = _econ.Script("nothing");
+        using var host = Process.GetCurrentProcess();
+        File.WriteAllText(
+            _econ.ProcessIdFile(suite),
+            FormattableString.Invariant($"{Environment.ProcessId} {host.StartTime.AddSeconds(secondsOff).Ticks}"));
 
         Assert.That(_econ.IsRunning(suite), Is.False);
     }

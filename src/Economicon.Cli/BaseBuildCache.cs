@@ -88,7 +88,9 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         var worktree = Path.Combine(Folder, $"building-{Guid.NewGuid():N}");
         try
         {
-            return Kept(BuiltIn(CheckedOut(sha, worktree), sha), Path.Combine(Folder, sha));
+            // Not the path asked for: where git made it, which is the point of CheckedOut.
+            var made = CheckedOut(sha, worktree);
+            return Kept(BuiltIn(made, sha), Path.Combine(Folder, sha));
         }
         finally
         {
