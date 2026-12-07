@@ -71,7 +71,7 @@
         "Boundaries, each with a test: a commit-ish git does not know is a usage error naming it and builds nothing; a build that fails is an engine error carrying the build's own error lines; nothing is added to or left behind in the worktree the command ran in."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (\"builds the given commit in a throwaway worktree (Release)\") and goal.md's second risk (cache it per commit). `scripts/worktree.ps1` is the repo's worktree script but is owner-controlled and is per goal, not per commit: this is a different thing and must not change it. Traps to settle in the record: a worktree written under this repo's own `tmp/` is git-ignored but is still inside the checkout, so a build there writes `obj/` and `bin/` beside a gate that may be running and the 400-line and guard scans walk the tree; the base commit's worktree carries its own `quality/`, `global.json` and `Directory.Build.props`, so it builds standalone; `git worktree add` from a worktree shares the common git dir, and a stale entry needs `git worktree prune`. A cold build takes tens of seconds and comes out of goal.md's 5-minute budget (T10 measures it). Keep the git work behind this one type so T6's end-to-end test needs no git at all. Owner files: none."
     },

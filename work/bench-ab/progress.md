@@ -979,7 +979,8 @@ once a commit has been built, is the whole of what this costs T10.
 
 ### Evidence
 
-`pwsh scripts/check.ps1 -Full`: **GREEN in 59.7s** (build 6.4s, tests (all) 52.6s, guard scan 0.7s).
+`pwsh scripts/check.ps1 -Full`: **GREEN in 55.4s** (build 5.2s, tests (all) 49.5s, guard scan 0.7s),
+with the reviewer's required change in.
 
 `BaseBuildCacheTests` (`[Category("Slow")]`, 5 tests, 21 s), with the bug each one catches measured by breaking
 the code and re-running all five:
@@ -992,16 +993,21 @@ the code and re-running all five:
 | the failure message carries a character count instead of the error lines | `Of_ACommitThatDoesNotBuild_ThrowsCarryingTheBuildsOwnErrorLines` | 1 of 5 |
 | the throwaway worktree is never removed | `Of_ACommit_LeavesNothingInTheWorktreeItRanIn` and the reuse test | 2 of 5 |
 | the guard on a kept build with no `econ.dll` never finds one | the three tests that build | 3 of 5 |
+| the base build is made in `Debug`, not `Release` | `Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha` | 1 of 5 |
+| the build's error lines are not de-duplicated | `Of_ACommitThatDoesNotBuild_ThrowsCarryingTheBuildsOwnErrorLines` | 1 of 5 |
 
 The last row was an accident worth keeping: a mutation meant for `Of`'s cache check hit the identically
 worded guard in `Kept` as well, and three tests failed on it - so that guard is covered too.
 
-The reuse test does not take the type's own word for it. It asserts `Built` is false, that the econ's
-`LastWriteTimeUtc` has not moved, that the cache folder holds exactly the one sha folder (a second build would
-have made its own beside it, and a worktree left behind would show up there too), and - independent of
-anything the type reports - that reusing cost less than a quarter of what building cost. The measured ratio is
-about 1 in 200, so a quarter leaves a 50x margin for a busy PC, which is what the relative form is for: there
-is no absolute millisecond number in the test.
+The reuse test does not take the type's own word for it. Beside `Built` being false it asserts - independent
+of anything the type reports - that reusing cost less than a quarter of what building cost. The measured ratio
+is about 1 in 200, so a quarter leaves a 50x margin for a busy PC, which is what the relative form is for:
+there is no absolute millisecond number in the test. The reviewer was right that two of the test's other
+assertions prove less than the entry first claimed: a wrongly repeated build would build in its own
+`building-<guid>`, lose the rename and remove its worktree, so neither the econ's `LastWriteTimeUtc` nor the
+count of entries in the cache folder would move. Those two still earn their place - the entry count is what
+catches a leaked worktree (the mutation table's 2-of-5 row) - but `Built` and the ratio are what catch a
+rebuild.
 
 `Of_ACommitThatDoesNotBuild_...` needs a commit that cannot build, and `RepoCopy` is where one can be made: it
 already builds a git repository of the worktree's files in the OS temp folder, so the test breaks
@@ -1056,3 +1062,58 @@ folder away.
   by one `git worktree prune`.
 - `BaseBuildCache` builds `src/Economicon.Cli` by its path in the worktree. A base commit from before that
   path existed would fail the build rather than say so; nothing in this repo's history reaches it.
+
+### The reviewer
+
+CHANGES REQUIRED first time, with its own GREEN full gate (61.4s) and `git worktree list` / `git status`
+clean afterwards. Five findings, one required; three are folded in.
+
+1. **Required, and right.** Nothing proved `-c Release`. The reviewer ran the mutation: with
+   `Configuration = "Debug"` all five tests passed (0 failed, 5 passed, 22 s), and that bug is not cosmetic -
+   `BenchCommand` refuses to measure an unoptimised assembly and exits 2 with nothing on standard output
+   (`BenchCommand.cs:106`), so T6 would stop every comparison with `BenchPass`'s "measured nothing" naming a
+   base build that looks fine. `econ info --json` could never have caught it: `EngineDescription` holds
+   nothing about the build. Its suggestion is what was done - measure each built econ with T4's own consumer,
+   `new BenchPass(build.Econ, "engine", PassTimeout).Measure()`, and assert the medians come back - which
+   replaces the weaker `info` check, proves the configuration (the Debug mutation now fails 1 of 5), and
+   pins in a test the thing this task exists for: the kept build is one a comparison can actually measure.
+   That had lived only in the by-hand section above.
+2. **Taken, though it was offered as a follow-up.** `ErrorsIn`'s de-duplication was new behaviour no test
+   reached. It is two lines to assert that the one `CS0029` MSBuild printed twice (at the error and in its
+   summary) is carried once, so it was done here rather than deferred; dropping `Distinct` now fails 1 of 5.
+   The 20-line cap and the "none it named as errors" fallback are still untested and stay a follow-up: a
+   build that prints more than twenty distinct errors is not something a test here can produce honestly.
+3. **Nit, and a real mistake in this entry**, corrected above: two of the reuse test's assertions do not catch
+   a rebuild, because a repeated build loses the rename and leaves no trace. The entry said they did.
+4. **Nit, not taken yet.** `BaseBuild.Built` has no production consumer: only the test reads it. The reviewer
+   judged it defensible because finding 3 leaves it as the only non-timing signal the reuse criterion has, and
+   that is the view taken here - but T6 is where it has to earn its place by being printed in the report, and
+   if T6's report does not want it, it goes with T6.
+5. **Follow-up, recorded below.** `Remove` throws from the `finally`, so a removal that failed would replace
+   the build's own error with its own. Nothing reaches it today.
+
+Its answers to the three things it was asked to challenge beyond those: the relative timing assertion is not
+flaky (it is relative, so it scales with the machine; `building.Elapsed` is always a cold `git worktree add`
+plus a full Release build because the cache folder is a fresh GUID per `[SetUp]`, and nothing in the assembly
+is `[Parallelizable]` - for a false failure a `rev-parse` would have to take about a second against a 4 s
+build). The lock-free publish holds up: `built` is always inside `Folder`, so the `Directory.Move` is always a
+same-volume rename and one metadata operation, which is why `Of`'s `File.Exists` of `econ.dll` is a safe test
+for the whole build being there - the runtime configuration and the dependencies arrive with the same rename -
+and the loser's `catch (IOException) when (Directory.Exists(...))` is right on Windows (EEXIST) and on Unix
+(ENOTEMPTY). And the extraction loses nothing of T4: the per-OS kill policy and its A7 comment and the
+2 000-character bound moved verbatim, the "measured nothing" message comes out byte-identical, and
+`BenchPassTests` is untouched since `64803cd`, so T4's behaviour is pinned by tests this refactor could not
+edit. It also noted, as pre-existing and not introduced here, that the 2 000-character bound has no test
+anywhere.
+
+### Follow-ups the reviewer added
+
+- `ErrorsIn`'s 20-line cap and its "none it named as errors" fallback are unreached by any test.
+- `Printed`'s 2 000-character bound on another program's output has no test anywhere (pre-existing, from T4).
+- `Remove` throws from the `finally` in `Build`, so a `git worktree remove --force` that failed would replace
+  the exception in flight and lose the build's own error lines. The known cause of a failed removal - an
+  MSBuild node holding the output - is already handled by `WithoutMsBuildNodeReuse`, and
+  `Of_ACommitThatDoesNotBuild_...` proves removal works after a failed build, so nothing in the repo reaches
+  it; worth doing properly if anything ever does.
+- The slow tests leave the empty parent folder `<temp>/economicon-base-build-tests` behind (the per-test GUID
+  folders inside it are removed). Harmless.

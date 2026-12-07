@@ -21,8 +21,11 @@ public class BaseBuildCacheTests
     /// </summary>
     private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(2);
 
-    /// <summary>Long enough for a built econ to start the runtime and print what it knows.</summary>
-    private static readonly TimeSpan EconTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// Long enough for a base build to start the runtime cold and measure the whole <c>engine</c> suite,
+    /// which took about a second on the owner's PC (work/bench-ab/progress.md, T3).
+    /// </summary>
+    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan GitTimeout = TimeSpan.FromSeconds(30);
 
@@ -41,7 +44,7 @@ public class BaseBuildCacheTests
     public void RemoveTheCacheFolder() => FolderRemoval.Delete(_folder);
 
     [Test]
-    public async Task Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha()
+    public void Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha()
     {
         var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
 
@@ -57,16 +60,19 @@ public class BaseBuildCacheTests
             Assert.That(before.Econ, Is.EqualTo(Path.Combine(_folder, before.Sha, "econ.dll")).And.Exist);
         });
 
-        // A path to an assembly is not a build that runs: each one is started the way a bench pass starts it.
-        var headRan = await Command.RunAsync(_folder, EconTimeout, "dotnet", head.Econ, "info", "--json");
-        var beforeRan = await Command.RunAsync(_folder, EconTimeout, "dotnet", before.Econ, "info", "--json");
-
+        // A path to an assembly is not a base build. Each one is measured by what will measure it - which is
+        // also the only thing that says the configuration was Release: econ refuses to measure a build that
+        // was not optimised and exits 2 with no report, which BenchPass reports as having measured nothing
+        // (BenchCommand.RunSuite, work/m1-measurement/progress.md, T7).
         Assert.Multiple(() =>
         {
-            Assert.That(headRan.ExitCode, Is.Zero, $"The econ built for {head.Sha} did not run: {headRan.Output}");
-            Assert.That(beforeRan.ExitCode, Is.Zero, $"The econ built for {before.Sha} did not run: {beforeRan.Output}");
+            Assert.That(MeasuredBy(head), Is.Not.Empty.And.All.Positive);
+            Assert.That(MeasuredBy(before), Is.Not.Empty.And.All.Positive);
         });
     }
+
+    private static IEnumerable<long> MeasuredBy(BaseBuild build) =>
+        new BenchPass(build.Econ, "engine", PassTimeout).Measure().Values;
 
     [Test]
     public void Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain()
@@ -120,12 +126,19 @@ public class BaseBuildCacheTests
         var cannotBuild = await repository.CommitAsync("A commit that does not build");
         var cache = new BaseBuildCache(repository.Root, _folder, BuildTimeout);
 
-        Assert.That(
-            () => cache.Of(cannotBuild),
-            Throws.InvalidOperationException
-                .With.Message.Contains(cannotBuild)
-                .And.Message.Contains("CS0029")
-                .And.Message.Contains("EngineInfo.cs"));
+        var failed = Assert.Throws<InvalidOperationException>(() => cache.Of(cannotBuild));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Message, Does.Contain(cannotBuild).And.Contain("EngineInfo.cs"));
+
+            // Once, not twice: MSBuild's console logger prints every error where it happened and again in its
+            // summary, and a message that repeated each of them would be twice the length for nothing.
+            Assert.That(
+                failed.Message.Split("CS0029", StringSplitOptions.None),
+                Has.Length.EqualTo(2),
+                $"The build's one error is not carried exactly once: {failed.Message}");
+        });
     }
 
     [Test]
