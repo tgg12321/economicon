@@ -3890,15 +3890,19 @@ other half is a once-per-twelve-runs dice roll on an absolute maximum. Measured:
 with the owner's game running gave **1 exit 1** whose interval was 0.9711..1.0000, far inside the 5 %
 tolerance, so only a budget failure is left; over 50 instrumented runs the worst-of-12 maximum reached
 **1,628,100 ns, 81 % of the 2 ms budget**, with 5 of 50 over 1 ms. The mode's own alternation is what moves it
-(twelve plain passes back to back: highest worst-of-12 maximum 926,800 ns, none over 1 ms). Why no record saw
+(twelve plain passes back to back: highest worst-of-12 maximum 926,800 ns, none over 1 ms). [**Restated by
+T19:** the route and the thin margin hold, but the alternation does not explain them. Measured with the two
+interleaved in one window, the A/B median is 1.17x the plain median and the tail is the same either way, and
+the one pass of 600 that broke the 2 ms budget was a plain one at 3,163,200 ns.] Why no record saw
 it: T7's "3.3-3.9x of headroom on all three" is read off T1's **single**-pass spike files (192 passes, highest
 479,100 ns, none over 1 ms), and T10's and T11's run files predate T16 so they carry only
-`withinItsOwnBudget: true` and no maximum at all - `:2090` reads that boolean and concludes the budget "cannot
-see" a regression, which is true of a regression and says nothing about a false alarm. **The conclusion at
-`:2099` that "both halves of goal.md's *Performance* clause hold at 5 %, so nothing is parked" is therefore
-reached from the tolerance bracket alone and does not cover the exit code.** T19 re-measures and restates both
-records against the statistic the verdict reads; the decision itself is Q3, because every way out touches the
-budget, the rule that absolute budgets stay, or the count of runs a budget judges - all the owner's.
+`withinItsOwnBudget: true` and no maximum at all - T11's *The slowed build's own absolute judgement (T7)*
+reads that boolean and concludes the budget "cannot see" a regression, which is true of a regression and says
+nothing about a false alarm. **The conclusion under T11's *Both halves of goal.md's Performance clause hold*
+heading is therefore reached from the tolerance bracket alone and does not cover the exit code.** T19
+re-measures and restates both records against the statistic the verdict reads; the decision itself is Q3,
+because every way out touches the budget, the rule that absolute budgets stay, or the count of runs a budget
+judges - all the owner's.
 
 ### Finding 2 -> T20. The one sentence round 1's finding 4 was about is pinned by no test
 
@@ -3979,8 +3983,12 @@ Raw data, every figure below recomputable from it, under `work/bench-ab/t19/`: `
 window), `cpu-before.csv` / `cpu-after.csv`, `processes-after.csv` (priority, affinity mask and window title),
 `text-report.txt` (one `--against` run in text mode, verbatim, with its exit code) and
 `recompute.py` / `recomputed.txt` - `python -I work/bench-ab/t19/recompute.py` from the repository root
-reproduces every number in this entry from the committed files alone. The harness is `tmp/t19/run.ps1`,
-git-ignored as T1's, T10's and T11's were.
+reproduces every number in this entry from the committed files alone, the PC's state included: the window's
+length, the per-process CPU deltas and the core fractions read off them, the two snapshots' process counts and
+the check that no build ran, as well as the run and plain distributions. (It computed only the distributions
+at first, and the one figure this entry had wrong - a core fraction - was in the part it did not cover. The
+reviewer caught it; the computation moved into the script rather than the correction being made by hand.)
+The harness is `tmp/t19/run.ps1`, git-ignored as T1's, T10's and T11's were.
 
 ### What was running on the PC
 
@@ -3988,9 +3996,9 @@ git-ignored as T1's, T10's and T11's were.
 sample 16:29:04 to last 16:40:02, local time), `javaw(42684)`, window title *GT: New Horizons 2.9.2*, at
 `Normal` priority and affinity `0xFFFFFFFFFFFFFFFF` - unconfined, so free to land on the agent's own
 processors 16-31 - consumed **609.0 CPU seconds, 0.93 of a core continuously**. Beside it
-`Scapewatch(22048)` 272.3 s, `Scapewatch(20364)` 235.2 s and `RuneLite(28172)` 52.3 s, all unconfined:
-the four together are **1.70 cores continuously**. Every process that moved more than 1 CPU second summed to
-**1319.1 CPU seconds, 2.00 cores**, against T10's 211.8 s for the one game.
+`Scapewatch(22048)` 272.3 s (0.41), `Scapewatch(20364)` 235.2 s (0.36) and `RuneLite(28172)` 52.3 s (0.08),
+all unconfined: the four together are **1.78 cores continuously**. Every process that moved more than 1 CPU
+second summed to **1319.1 CPU seconds, 2.00 cores**, against T10's 211.8 s for the one game.
 
 Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **219 samples** through the window:
 **min 1.94 %, median 11.12 %, mean 11.77 %, 90th percentile 15.38 % (nearest rank), max 43.34 %** - about
@@ -4075,13 +4083,14 @@ the budget it is judged against - but on this window it did not fire. Against th
 the failure rate on the budget route is low, single-digit percent at worst, and nothing about it is a false
 *slowdown* verdict.
 
-### The alternation is **not** what moves the maximum, which the adversary's numbers had the other way
+### The alternation is **not** what dominates the maximum, where the adversary's numbers said it was
 
-The adversary reported twelve plain passes back to back topping out at 926,800 ns with none over 1 ms against
-the A/B runs' 1,628,100 ns, and concluded that two `dotnet` processes alternating on the same sixteen
-processors roughly doubles the maximum. **Measured in one interleaved window, it does not.** 300 head passes
-under alternation and 300 plain passes back to back, of the same build, the same scenario, the same
-processors:
+The adversary measured a median worst-of-12 maximum of 309,900 ns over twelve plain passes back to back
+against 537,650 ns for its A/B runs (1.73x), with highest values 926,800 ns and 1,628,100 ns, and concluded
+that two `dotnet` processes started and torn down alternately on the same sixteen processors "roughly doubles
+it". **Measured again, with the two interleaved in one window, the alternation moves the maximum by 1.17x and
+the tail not at all.** 300 head passes under alternation and 300 plain passes back to back, of the same build,
+the same scenario, the same processors:
 
 | | A/B (25 runs x 12 head passes) | plain (25 sets x 12 passes) |
 |---|---|---|
@@ -4094,10 +4103,19 @@ processors:
 The A/B median is **1.17x** the plain median on the maximum and **1.08x** on the 99th percentile, not 2x. And
 the one pass in the whole measurement that broke `engine:diag-load`'s 2 ms maximum was a **plain** one:
 `plain-09.jsonl` pass 9, `the maximum of 3163200 ns is over its budget of 2000000 ns`, which the plain verb
-judged and failed on its own - the recompute prints it under *plain passes over a budget of their own*. Two
+judged and failed on its own - the recompute prints it under *plain passes over a budget of their own, or
+with a hitch*. Two
 more plain passes came close under budget (`plain-09` pass 5 at 1,588,300 ns, `plain-16` pass 4 at
-1,852,300 ns), both higher than any of the 300 head passes. Run 16's own pair of numbers makes the point
-inside one minute: its A/B worst was 1,068,500 ns and the plain set measured beside it 1,852,300 ns.
+1,852,300 ns), both higher than any of the 300 head passes, and that one over-budget pass is also the only
+pass of the 600 with a hitch in it. Run 16's own pair of numbers makes the point inside one minute: its A/B
+worst was 1,068,500 ns and the plain set measured beside it 1,852,300 ns.
+
+**Why the two measurements disagree is a hypothesis, not a finding.** The adversary's raw data is not
+committed, so nothing here establishes that its two sets were taken in different windows rather than
+interleaved; what the interleaving buys is that *this* comparison cannot be explained by the hour, because
+each A/B run and the plain set it is compared with are seconds apart. The maximum of this scenario on this PC
+swings by an order of magnitude between minutes (114,000 to 1,068,500 ns across 25 comparisons of one commit
+with itself), which is enough spread for two uninterleaved sets of 50 to land 1.7x apart by load alone.
 
 **What that changes.** The exposure is the *scenario's maximum budget against this PC under game load*, not
 anything `--against` adds. The plain verb carries it too, so Q3's first option - judge a comparison on the
@@ -4128,14 +4146,15 @@ misfire than one." At 1.87x on the maximum, twelve judgements are measurably lik
 (every head run held to the budget, any one failing the scenario) stands: the zero-byte rule is exact and a
 budget a pass broke is evidence whichever pass broke it. What was wrong is the claim that it costs nothing.
 
-### `:2099`, restated
+### The "Both halves of goal.md's *Performance* clause hold" heading, restated
 
 The heading "Both halves of goal.md's *Performance* clause hold at 5 %, so nothing is parked" is about the
 tolerance only. Its bracket - T10's highest lower bound 1.0000 against T11's lowest 1.1808, 18.0769 points
 apart - is a statement about `WithinTheTolerance`, and `Passes` is a conjunction. Restated: **the tolerance
 half holds** (T10, T11, T18 and these 25 runs all agree, and no tolerance was moved to make a result come
 out), and **the budget half is a second route that no tolerance reaches**, which is Q3's and the owner's. What
-`:2090` establishes is still true as written - a 20 % regression of this scenario does not break its absolute
+T11's *The slowed build's own absolute judgement (T7)* establishes is still true as written - a 20 %
+regression of this scenario does not break its absolute
 budget, so the budget cannot *see* a real slowdown - and says nothing about a false alarm, which is the other
 direction.
 
@@ -4171,9 +4190,42 @@ median 52600 ns, 12 pairs; this build at worst: 99th percentile 71600 ns, maximu
 
 ### Evidence
 
-- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 7.1s`, `tests (all) 58.1s`, `guard scan 1.4s`, **GREEN in 66.5s**.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.9s`, `tests (all) 58.0s`, `guard scan 1.4s`,
+  **GREEN in 61.2s** after the reviewer's findings were folded in (GREEN in 66.5s before them, and the
+  reviewer's own run at `23d19e9` was GREEN in 68.7s).
 - 25 run files, 25 plain sets, `recomputed.txt` regenerated from them by `recompute.py`.
 - No test was added or changed: a measurement leaves numbers, not code (plan.json, T19; questions.md, A1).
+
+### The reviewer
+
+**CHANGES REQUIRED**, then PASS. It re-ran `recompute.py` (byte-identical output), then re-derived every
+table figure from the raw files with a script of its own, and reproduced all 25 rows exactly; it also checked
+that the run timestamps show strict A-then-plain alternation across all 50 entries with no gaps, so no failing
+run was dropped. Its findings, all taken:
+
+1. **Required, and right: a wrong number.** "the four together are 1.70 cores" was the *three* idle-game
+   processes' share; with `RuneLite`'s 0.08 it is **1.78 cores**. Corrected, and each process's own share is
+   now printed beside it.
+2. **Required: an overclaim, in the gap the wrong number was sitting in.** "reproduces every number in this
+   entry" was false of the PC's state, which was derived by hand. The window length, the per-process CPU
+   deltas, the core fractions, the two snapshots' process counts and the no-build check are now computed by
+   `recompute.py` itself, so the sentence is true and the class of error that produced finding 1 is closed
+   rather than patched.
+3. The heading "The alternation is **not** what moves the maximum" was more absolute than the section's own
+   1.17x. Reworded to "not what **dominates** the maximum" - the same heading-overstatement this entry
+   corrects two sections later.
+4. The comparison with the adversary now quotes the medians its "roughly doubles it" was based on (309,900
+   against 537,650, 1.73x) and not only its maxima, and says plainly that *why* the two measurements disagree
+   is a hypothesis: the adversary's raw data is not committed, so nothing here establishes that its sets were
+   taken in different windows. What the interleaving buys is stated instead.
+5. The adversary's finding 1 is now annotated where a reader meets it, as T7's record and the "Both halves"
+   heading already were.
+6. The `:2090` / `:2099` line references had shifted by the inserted notes. They and the ones in this entry
+   are now named by heading instead, which does not go stale.
+
+It also found the fact that makes the alternation section's point hardest, which this entry now carries: the
+one over-budget pass is also **the only pass of the 600 with a hitch in it**, and it is a plain one. The
+recompute prints both.
 
 ### Follow-ups noticed
 

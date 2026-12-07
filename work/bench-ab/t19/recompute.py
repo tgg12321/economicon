@@ -7,6 +7,7 @@
 # twelve runs of the judged build. The plain sets are twelve plain passes back to back in the same window,
 # so the two worst-of-12 distributions can be compared without the hour confounding them.
 import csv
+import datetime
 import glob
 import json
 import os
@@ -111,13 +112,15 @@ def main():
 
     # The one thing that settles whether the alternation is what exposes the maximum: a plain pass, which the
     # plain verb judges on its own against the same budget, breaking that budget in the same window.
-    print("\n--- plain passes over a budget of their own ---")
+    print("\n--- plain passes over a budget of their own, or with a hitch ---")
     for path in sorted(glob.glob(os.path.join(OUT, "plain-*.jsonl"))):
         with open(path, encoding="utf-8") as handle:
             for number, line in enumerate(handle, start=1):
                 if not line.strip():
                     continue
                 scenario = json.loads(line)["scenarios"][0]
+                if scenario["hitches"] != 0:
+                    print(f"  {os.path.basename(path)} pass {number}: hitches {scenario['hitches']}")
                 for failure in scenario["failures"]:
                     # The missing baseline is a failure of every plain pass in this worktree, for a reason
                     # that has nothing to do with a budget (questions.md, A2).
@@ -135,11 +138,43 @@ def main():
     print(f"distinct seeds {len(seeds)} of {len(reports)}; baseBuiltNow {built}; allowedProcessors {processors}")
 
     with open(os.path.join(OUT, "busy-samples.csv"), newline="", encoding="utf-8") as handle:
-        busy = [float(row["busyPercent"]) for row in csv.DictReader(handle) if row["busyPercent"]]
+        samples = [row for row in csv.DictReader(handle) if row["busyPercent"]]
+    busy = [float(row["busyPercent"]) for row in samples]
     print(
         f"machine-wide busy share, {len(busy)} samples: min {min(busy):.2f} median {statistics.median(busy):.2f} "
         f"mean {statistics.mean(busy):.2f} p90 {sorted(busy)[int(0.9 * len(busy))]:.2f} max {max(busy):.2f}"
     )
+
+    # The window's two ends, and what the PC spent it on. The entry quotes core fractions off these deltas,
+    # so they are computed here too rather than by hand: the first version of the entry had one of them wrong
+    # (T19, the reviewer's first finding).
+    first = datetime.datetime.fromisoformat(samples[0]["time"])
+    last = datetime.datetime.fromisoformat(samples[-1]["time"])
+    window = (last - first).total_seconds()
+    print(f"window {first.isoformat()} to {last.isoformat()} = {window:.0f} s")
+
+    before = cpu_seconds("cpu-before.csv")
+    after = cpu_seconds("cpu-after.csv")
+    deltas = sorted(((after[key] - before.get(key, 0.0), key) for key in after), reverse=True)
+    print("CPU seconds consumed in the window, and what that is as a share of one core:")
+    for value, key in deltas:
+        if value > 1:
+            print(f"  {key:<26} {value:8.1f} s   {value / window:.2f} of a core")
+    moved = [(value, key) for value, key in deltas if value > 1]
+    print(f"  {'everything over 1 s':<26} {sum(v for v, _ in moved):8.1f} s   {sum(v for v, _ in moved) / window:.2f} cores")
+
+    # No other agent building is T1's one condition on these runs, so the check is here and not only in prose.
+    print(f"processes over 5 CPU s: {len(before)} before, {len(after)} after")
+    print(f"  appeared: {sorted(set(after) - set(before))}")
+    print(f"  gone: {sorted(set(before) - set(after))}")
+    building = [key for key in set(before) | set(after) if any(
+        name in key.lower() for name in ("dotnet", "msbuild", "vbcscompiler", "testhost"))]
+    print(f"  a build's processes in either snapshot: {building or 'none'}")
+
+
+def cpu_seconds(name):
+    with open(os.path.join(OUT, name), newline="", encoding="utf-8") as handle:
+        return {row["Key"]: float(row["Cpu"]) for row in csv.DictReader(handle)}
 
 
 if __name__ == "__main__":
