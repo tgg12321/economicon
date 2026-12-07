@@ -328,4 +328,4 @@ under game load, not anything `--against` adds, so:
 
 Nothing here was changed in the code, and no budget was touched.
 
-**Answer:**
+**Answer:** Owner, 2026-12-07: the first option. A `--against` comparison is judged on the tolerance alone (and the zero-byte rule); it reports the judged build's budget numbers without failing on them. The plain verb keeps failing on its own budget exactly as today. This is the owner's reading of *Done when* item 3 for this goal; no budget changes.
