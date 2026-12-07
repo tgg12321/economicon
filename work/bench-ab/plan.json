@@ -149,7 +149,7 @@
         "The same comparison with base and head swapped is recorded too: the ratio reads below 1 and the run exits 0, so a speed-up is not reported as a failure."
       ],
       "depends": ["T10"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2, second half. The spin is deliberately slow code and belongs on a throwaway branch, never on the goal branch and never behind a switch in `src/` (questions.md, A5; `.claude/rules/tests.md` forbids production code that knows it is under test). `Thread.Sleep` is banned (`quality/BannedSymbols.txt`) and would be the wrong shape anyway: spin, as goal.md says. `src/Economicon.Cli/DiagLoad.cs` holds the scenario's tick; 20 % of the median is about 30 to 40 µs per tick on the numbers m1-measurement's Q1 records. Say in the record what the slowed build's own absolute judgement did (a large enough spin also breaks `diag-load`'s own budget), so T7's behaviour is visible here too. Owner files: none."
     },

@@ -1904,3 +1904,233 @@ disagreed with.
   the job already holds other busy processes; these runs did not need it, because the only real threat (another
   agent's build) was absent and provably so. If it is ever wanted, the figure the report would need is the one
   this harness samples, and a warning is cheaper than a refusal.
+
+## 2026-12-07 - T11: 20 of 20 failures against a deliberate 20 % slowdown, and no failure on the speed-up
+
+A build with a spin of 20 % of `diag-load`'s median, judged `--against` the goal branch's head, **failed 20 of
+20 times** on the owner's PC with a game running; the **same pair swapped** - the goal's head judged against
+the slowed commit - **passed 20 of 20**, with a ratio of 0.837, so a speed-up of the same size is not reported
+as a failure. No code changed on the goal branch: a measurement leaves numbers, not code (plan.json, T11;
+questions.md, A1). Starting commit: `18a3072`.
+
+Raw data, every figure below recomputable from it, under `work/bench-ab/t11/`: `slowed-01.json` ..
+`slowed-20.json` and `swapped-01.json` .. `swapped-20.json` (each run's whole `--json` object),
+`slowed-runs.csv` / `swapped-runs.csv` (exit code, wall clock and the moment each run finished),
+`slowed-text-report.txt` / `swapped-text-report.txt` (one run of each direction in text mode, verbatim, with
+its exit code), `slowed-own-judgement.json` (the slowed build's plain `econ bench engine --json`, so its own
+absolute numbers are in the record), `diag-load-spin.diff` (`git diff 18a3072 6c07d32`, the whole slowdown),
+`busy-samples.csv` (the machine-wide busy share every ~3 s through the window), `cpu-before.csv` /
+`cpu-after.csv` (every process over 5 CPU seconds at the two ends of the window) and `processes-after.csv`
+(priority, affinity mask and window title for the same processes). The harness is `tmp/t11/run.ps1` and the
+figures are recomputed by `tmp/t11/analyse.py`, both git-ignored as T1's and T10's were.
+
+### The slowdown, and the throwaway branch it lives on
+
+Branch **`throwaway/t11-slow-diag-load`**, commit **`6c07d329e4452a86c15e7a86508f007504d3e85b`**, off
+`18a3072`, in a worktree at `tmp/t11-slow` (git-ignored). It changes **one file and nothing else**
+(`git diff --stat 18a3072 6c07d32`: `src/Economicon.Cli/DiagLoad.cs | 22 ++++++++++`): `RunTick` ends with a
+busy wait of `Stopwatch.Frequency * 10_300 / 1_000_000_000` timestamp ticks, which is **10,300 ns, 20 % of
+`diag-load`'s median of 51,500 ns measured in T10**. A spin and not a sleep, because the slowdown has to cost
+the processor time real work costs and `Thread.Sleep` is banned anyway (`quality/BannedSymbols.txt`); the loop
+body is `Thread.SpinWait(1)` so it is not a bare empty statement.
+
+**It is never merged into the goal branch, and nothing of it reaches `main`.** `git branch --contains 6c07d32`
+names `throwaway/t11-slow-diag-load` alone and `git merge-base --is-ancestor 6c07d32 goal/bench-ab` is false.
+The branch is local and unpushed on purpose (questions.md, A5: named with its commit here, and re-creatable
+from the record) - and the record does not depend on the branch surviving, because the whole slowdown is
+committed on the goal branch as `work/bench-ab/t11/diag-load-spin.diff`, which `git apply` re-creates.
+
+What the spin actually cost, measured rather than assumed: across the 20 slowed runs the head median ran
+**9,600 to 10,100 ns above the base median** (median 9,900 ns), and across the 20 swapped runs the base median
+ran 9,700 to 10,300 ns above the head's (median 10,000 ns). So the realized slowdown is **19.2 %** against the
+20 % aimed for - the busy wait leaves at the first timestamp at or past its target, so it undershoots by less
+than one timestamp tick - which is "about 20 %" as goal.md asks for.
+
+### What was running on the PC
+
+**The owner was playing, as in T10.** `javaw(42684)`, window title *GT: New Horizons 2.9.2*, `Normal`
+priority, affinity `0xFFFFFFFF` - unconfined, so free to be scheduled on the agent's own processors 16-31 -
+**consumed 354.5 CPU seconds** across the 688-second window, about 0.52 of a core continuously.
+`Scapewatch(20364)` (*Scapewatch: Idle MMO*, 11.8 s), `JagexLauncher(14848)` (3.4 s) and `prismlauncher(15756)`
+ran beside it.
+
+Everything else over 1 CPU second in the window: `claude(16732)` 10.9 s and `claude(30716)` 8.5 s (two other
+sessions, unconfined and all but idle), `claude(42336)` 7.5 s (this session), `Discord(17744)` 7.1 s,
+`msedgewebview2(28096)` 7.0 s, `chrome(17936)` 5.6 s, `DCv2(23656)` 4.7 s, `Scapewatch(22048)` 4.0 s,
+`chrome(1992)` 3.2 s, `audiodg(39592)` 2.9 s, `steam(5680)` 2.8 s, `steamwebhelper(24148)` 2.4 s,
+`node(25608)` 2.2 s, `ms-teams(17704)` 1.9 s.
+
+**No other agent was building, which is T1's one condition on these runs.** `cpu-before.csv` and
+`cpu-after.csv` are point-in-time snapshots of every process over 5 CPU seconds at the two ends of the window;
+neither holds a `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process, and **no process name appears in one
+snapshot and not the other**. As T10's entry argues, that rules out a build *anywhere* in the window and not
+only at its ends, because `dotnet build` leaves its MSBuild nodes and `VBCSCompiler` resident for minutes after
+the build that started them. The bench's own `dotnet econ.dll` passes are a second apart and under the 5-second
+filter, so they are in neither snapshot either.
+
+Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **229 samples** from 2026-12-07T08:43:49 to
+08:55:17 (-06:00): **min 0.00 %, median 5.68 %, mean 5.90 %, 90th percentile 9.25 % (nearest rank), max
+16.30 %**. Three samples read 0.00 %, which is the counter returning nothing rather than an idle machine. That
+is T10's window again (median 6.04 %), and twice T1's quiet sets.
+
+`processes-after.csv` was taken about eight minutes after the last run rather than inside the window (the
+harness that wrote it printed the affinity mask as a sign-extended number instead of a bit pattern, so it was
+re-taken with the mask read as 32 bits - the same trap commit `a710abf` fixed in the engine, and in PowerShell
+an unsuffixed `0xFFFFFFFF` is `Int32` -1 and masks nothing). The same processes are in it, and the CPU-second
+deltas the paragraphs above lean on come from `cpu-before.csv` and `cpu-after.csv`, which were taken at the
+two ends of the window itself.
+
+### A: the slowed build judged against the goal's head - 20 of 20 exited 1
+
+Tolerance **5 %**, **12 pairs**, interval coverage **961 per mille**, test *median pair ratio, distribution-free
+interval from order statistics* - the defaults T1 chose and T2 and T3 built; no run was given an option to
+change them. Every run drew its own seed (**20 distinct seeds**), every run reused the cached base build
+(`baseBuiltNow: false`, base commit `18a3072e35...` in all 20) and every run reported `processors this run may
+use: 16-31 (mask 0xFFFF0000)`.
+
+| run | exit | ratio | interval | base ns | head ns | seed | wall s | busy % mean/max in the run (samples) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 1.1965 | 1.191 to 1.205 | 51400 | 61500 | 1793258124 | 17.41 | 6.7 / 9.9 (6) |
+| 2 | 1 | 1.1922 | 1.186 to 1.203 | 51500 | 61400 | 1837839014 | 17.29 | 4.4 / 6.3 (6) |
+| 3 | 1 | 1.1899 | 1.183 to 1.196 | 51600 | 61400 | 1980874909 | 17.36 | 6.3 / 10.0 (5) |
+| 4 | 1 | 1.1876 | 1.181 to 1.199 | 51700 | 61400 | 1385072663 | 17.33 | 8.9 / 16.3 (6) |
+| 5 | 1 | 1.1926 | 1.186 to 1.205 | 51400 | 61300 | 282680143 | 17.54 | 6.8 / 10.9 (6) |
+| 6 | 1 | 1.1919 | 1.183 to 1.196 | 51600 | 61500 | 1702149521 | 17.29 | 4.5 / 6.1 (6) |
+| 7 | 1 | 1.1922 | 1.186 to 1.198 | 51500 | 61400 | 1157704679 | 17.29 | 6.0 / 11.0 (5) |
+| 8 | 1 | 1.1926 | 1.186 to 1.197 | 51400 | 61300 | 1158441381 | 17.43 | 6.2 / 7.8 (6) |
+| 9 | 1 | 1.1946 | 1.188 to 1.202 | 51400 | 61400 | 74706264 | 17.32 | 5.3 / 8.4 (6) |
+| 10 | 1 | 1.1860 | 1.181 to 1.196 | 51600 | 61200 | 1598579634 | 17.48 | 6.8 / 9.3 (6) |
+| 11 | 1 | 1.1922 | 1.186 to 1.200 | 51500 | 61400 | 185074869 | 17.24 | 5.7 / 7.8 (5) |
+| 12 | 1 | 1.1899 | 1.186 to 1.197 | 51600 | 61400 | 628257001 | 17.29 | 4.0 / 6.6 (6) |
+| 13 | 1 | 1.1896 | 1.186 to 1.193 | 51700 | 61500 | 1953893580 | 17.47 | 5.3 / 7.7 (6) |
+| 14 | 1 | 1.1910 | 1.186 to 1.197 | 51300 | 61100 | 1628501559 | 17.29 | 5.1 / 7.4 (6) |
+| 15 | 1 | 1.1930 | 1.190 to 1.201 | 51300 | 61200 | 1785533208 | 17.30 | 4.7 / 6.4 (5) |
+| 16 | 1 | 1.1907 | 1.181 to 1.199 | 51400 | 61200 | 1393281985 | 17.33 | 6.3 / 12.1 (6) |
+| 17 | 1 | 1.1942 | 1.191 to 1.198 | 51500 | 61500 | 1023238663 | 17.26 | 6.9 / 9.0 (6) |
+| 18 | 1 | 1.1903 | 1.183 to 1.201 | 51500 | 61300 | 2043719445 | 17.29 | 7.8 / 10.2 (5) |
+| 19 | 1 | 1.1903 | 1.186 to 1.196 | 51500 | 61300 | 2021255936 | 17.29 | 7.6 / 11.1 (6) |
+| 20 | 1 | 1.1934 | 1.188 to 1.205 | 51700 | 61700 | 1439195267 | 17.28 | 6.0 / 9.6 (6) |
+
+Each run's busy column is the samples inside its own window, `[finishedUtc - seconds, finishedUtc]`: the stamp
+is taken after the stopwatch stops, so it is the moment a run **ended** (T10, the reviewer's first finding).
+
+- **every one of the 20 exited 1**, every one with `withinTheTolerance: false`, `failed: 1` and the reason line
+  *the whole interval is above the 5 % tolerance*.
+- **median ratio 1.1860 to 1.1965** across the 20 runs (median of the 20, 1.1920).
+- **the interval's lower bound, which is what a slowdown verdict reads, never fell below 1.1808** (its range
+  across the 20: 1.1808 to 1.1915). Against the 5 % tolerance that leaves **13.08 points of margin** at the
+  closest run: the bottom of the worst interval still sits 18.1 % above the base build.
+- the interval's upper bound ran 1.1926 to 1.2051 and is listed for completeness.
+
+### B: the same pair swapped - 20 of 20 exited 0, ratio 0.837
+
+The goal's head judged `--against 6c07d329e4...`, so the slowdown is now in the *base* build. Same defaults,
+**20 distinct seeds**, base build reused in all 20.
+
+| run | exit | ratio | interval | base ns | head ns | seed | wall s | busy % mean/max in the run (samples) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0 | 0.8369 | 0.834 to 0.842 | 61300 | 51300 | 1166096707 | 17.24 | 3.0 / 5.7 (6) |
+| 2 | 0 | 0.8352 | 0.833 to 0.845 | 61300 | 51200 | 2009538156 | 17.26 | 5.3 / 11.1 (5) |
+| 3 | 0 | 0.8374 | 0.835 to 0.839 | 61500 | 51500 | 1774303867 | 17.22 | 6.9 / 9.0 (6) |
+| 4 | 0 | 0.8393 | 0.831 to 0.843 | 61600 | 51700 | 1957900457 | 17.27 | 6.6 / 11.2 (6) |
+| 5 | 0 | 0.8360 | 0.833 to 0.840 | 61600 | 51500 | 1525564942 | 17.26 | 5.6 / 11.0 (5) |
+| 6 | 0 | 0.8360 | 0.834 to 0.843 | 61600 | 51500 | 1389417853 | 17.23 | 5.4 / 6.8 (6) |
+| 7 | 0 | 0.8377 | 0.834 to 0.845 | 61600 | 51600 | 572244850 | 17.23 | 5.2 / 6.7 (6) |
+| 8 | 0 | 0.8388 | 0.835 to 0.842 | 61400 | 51500 | 1057692148 | 17.23 | 5.2 / 7.4 (6) |
+| 9 | 0 | 0.8390 | 0.838 to 0.846 | 61500 | 51600 | 1361459159 | 17.59 | 6.3 / 8.9 (5) |
+| 10 | 0 | 0.8401 | 0.837 to 0.845 | 61300 | 51500 | 1649890044 | 17.25 | 6.8 / 9.2 (6) |
+| 11 | 0 | 0.8401 | 0.837 to 0.845 | 61300 | 51500 | 1727308565 | 17.38 | 7.1 / 10.0 (6) |
+| 12 | 0 | 0.8328 | 0.829 to 0.840 | 61600 | 51300 | 218866523 | 17.41 | 7.7 / 14.5 (6) |
+| 13 | 0 | 0.8401 | 0.837 to 0.846 | 61300 | 51500 | 611269747 | 17.26 | 5.8 / 11.0 (5) |
+| 14 | 0 | 0.8358 | 0.835 to 0.842 | 61500 | 51400 | 1096333229 | 17.37 | 5.7 / 10.0 (6) |
+| 15 | 0 | 0.8399 | 0.838 to 0.842 | 61200 | 51400 | 1620577223 | 17.18 | 5.7 / 6.4 (6) |
+| 16 | 0 | 0.8412 | 0.836 to 0.843 | 61100 | 51400 | 1120777981 | 17.24 | 5.7 / 8.4 (6) |
+| 17 | 0 | 0.8352 | 0.823 to 0.837 | 61300 | 51200 | 1551190946 | 17.32 | 5.2 / 7.0 (5) |
+| 18 | 0 | 0.8355 | 0.834 to 0.837 | 61400 | 51300 | 1371805070 | 17.25 | 5.0 / 8.1 (6) |
+| 19 | 0 | 0.8331 | 0.832 to 0.838 | 61700 | 51400 | 1103536564 | 17.23 | 5.1 / 6.5 (6) |
+| 20 | 0 | 0.8358 | 0.832 to 0.844 | 61500 | 51400 | 1264454308 | 17.28 | 5.1 / 8.9 (5) |
+
+- **every one of the 20 exited 0**, `withinTheTolerance: true`, `passed: 1`, `failed: 0`.
+- **median ratio 0.8328 to 0.8412** (median of the 20, 0.8371), and the interval's **upper bound never reached
+  0.8462** - nowhere near 1, let alone 1.05. A 19 % speed-up reads as a speed-up and not as a failure, which
+  is T11's third criterion.
+- The two directions are each other's reciprocal, as they must be: 1/1.1920 = 0.8389 against a measured 0.8371.
+
+### The slowed build's own absolute judgement (T7)
+
+This matters because `--against` still holds the judged build to each scenario's own budget and to the
+zero-byte rule (goal.md, *Done when*, item 3), and T11's notes expected a large enough spin to break
+`diag-load`'s own budget too. **It does not, and that is visible in the numbers rather than assumed:** in all
+40 runs above, `withinItsOwnBudget` is `true` and `budgetFailures` is empty, so each run's exit code is the
+tolerance verdict alone and nothing else. `diag-load`'s budget is a median of 200 µs, a 99th percentile of
+400 µs and a maximum of 2 ms (`EngineSuite`), and the slowed build's plain `econ bench engine --json`
+(`slowed-own-judgement.json`) measured **median 61,500 ns, 99th percentile 64,700 ns, maximum 117,700 ns,
+0 hitches, 0 bytes** - a third of the median budget. So a 20 % regression of this scenario is exactly the case
+the absolute budget cannot see and the A/B comparison can, which is why this goal exists. (That plain run
+exits 1 for an unrelated reason: the throwaway worktree has no `benchmarks/baselines.jsonl`, and without
+`--against` a missing baseline still fails the run - questions.md, A2.)
+
+### Both halves of goal.md's *Performance* clause hold at 5 %, so nothing is parked
+
+T10's 20 same-commit runs and T11's 20 slowed runs together bracket the tolerance:
+
+| | the figure the verdict reads | worst of 20 |
+|---|---|---|
+| same commit (T10), must pass | the interval's **upper** bound | **1.0117** |
+| 20 % slower (T11), must fail | the interval's **lower** bound | **1.1808** |
+
+The two never come within **16.9 points** of each other, so **any tolerance from 1.17 % to 18.08 % would have
+given 20 of 20 both ways** on this PC. The chosen 5 % sits inside that gap with 3.83 points of margin on T10's
+side and 13.08 on T11's. T10's third criterion is therefore answered from both sides: no question goes to the
+owner, and the tolerance was not moved to make either result come out (T1, *A condition T10 and T11 have to
+honour*).
+
+### What was looked at beyond the numbers
+
+- The real Release `econ` in text mode, both directions, not through a test and not as JSON - kept verbatim as
+  `slowed-text-report.txt` and `swapped-text-report.txt`:
+
+  ```
+  econ bench engine --against 18a3072e35563093d2f706e69ecc8e54810fa0e2 on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+  processors this run may use: 16-31 (mask 0xFFFF0000)
+  base build: built for this run
+  each pair's order drawn from seed 1842003114
+  judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+  no stored baseline is read in this mode: the base build is what this one is judged against
+  this build's own runs are still held to each scenario's budget and to the zero-byte rule
+
+  FAILED  engine:diag-load: ratio 1.190, interval 1.188 to 1.199 at 961 per mille, base median 51500 ns, head median 61300 ns, 12 pairs
+          the whole interval is above the 5 % tolerance, so this build is slower here than 18a3072e35563093d2f706e69ecc8e54810fa0e2.
+
+  1 scenario: 0 passed, 1 failed.
+  exit 1
+  ```
+
+  and swapped, `ok engine:diag-load: ratio 0.837, interval 0.831 to 0.839 at 961 per mille, base median 61800
+  ns, head median 51700 ns, 12 pairs`, `1 scenario: 1 passed, 0 failed.`, `exit 0`. A reader of the failed
+  report is told which of the two judgements failed and against which commit, and the passing one says nothing
+  about a budget because no budget was broken.
+- `pwsh -NoProfile -File scripts/agent-job.ps1 -Show` before and after the window: `agents get processors
+  16-31 (mask 0xFFFF0000)`, this session's `claude` in the job at `BelowNormal` with affinity `0xFFFF0000`, and
+  no build or test host in it - so the runs were inside the job, which is what outcome 6 says a bench run is.
+- The slowed build's plain `econ bench engine --json`, read as JSON, for the paragraph above.
+- `git branch --contains 6c07d32`, `git merge-base --is-ancestor 6c07d32 goal/bench-ab`,
+  `git diff --stat 18a3072 6c07d32` and `git worktree list` for the claims about the throwaway branch.
+- `git status --porcelain`: `work/bench-ab/t11/` and this entry alone, so no committed file outside
+  `work/bench-ab/` changed; `git check-ignore -v tmp/t11/run.ps1` confirms the harness stays out of the
+  repository, and `tmp/t11-slow` with it.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 54.6s** (build 1.8s, tests (all) 51.7s, guard scan
+1.0s), with the throwaway worktree present in the repository - `Of_ACommit_LeavesNothingInTheWorktreeItRanIn`
+compares `git worktree list` before and after, so a worktree that was there all along is not a leak, and it
+passed. No test was added or changed, as plan.json's T11 and questions.md A1 both say.
+
+### Follow-ups noticed
+
+- The wall clock of a comparison follows the slower of the two builds: 17.2-17.6 s here against T10's 16.0-16.4
+  s for two identical builds, which is the 12 slow passes of the pair (12 x 10 µs x 10,100 ticks ~ 1.2 s).
+  Nothing to fix - a comparison costs what the code it measures costs - but it is worth knowing that a build
+  under judgement that is twice as slow makes the run about half again as long, and the 5-minute allowance in
+  goal.md has room for that (a comparison of a build 10x slower would still finish in about two minutes).
