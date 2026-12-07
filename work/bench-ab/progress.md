@@ -1326,3 +1326,7 @@ missing progress record is this entry; the two nits are folded in (the seed comm
 repeat that no option reaches, and the equal-builds test now asserts the "built for this run" line, which the
 mutation table's last-but-two row confirms it catches); the child-process baselines finding is a follow-up
 above, as the reviewer proposed.
+
+PASS second time, with its own GREEN full gate (67.2s) over `53d4105..6713899`. It repeated its own mutation
+to check the fix: with the branch gone, 1 of 194 tests in `Economicon.Cli.Tests` now fails, where 0 of 193
+failed before, and it fails on the empty-standard-output assertion, which is the right reason.
