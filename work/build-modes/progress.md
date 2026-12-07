@@ -952,3 +952,159 @@ rule above, and confirmed no committed file still names the old property (the on
   two lines remains a one-line follow-up for a later goal.
 
 **T5 passes.**
+
+## 2026-12-07 - T6: the NativeAOT `diag-load` benchmark, run in CI's NativeAOT job
+
+**What changed.** `benchmarks/Economicon.Benchmarks/Program.cs` gained one flag,
+`--allocation-only` (`Program.AllocationOnlyFlag`), and split its exit code into two small pure functions:
+`JudgesTheTime(args)` (what the run was asked for) and `ExitCodeFor(cost, judgesTheTime)` (what a finished run
+is worth). With no argument nothing changes - the exit code is still `DiagLoadCost.IsWithinBudget`, the three
+time budgets and the zero-byte rule together. With the flag only a byte allocated on the tick's thread fails;
+the numbers are printed either way, so the log still carries them. A crash fails both, by the runtime's hand.
+`.github/workflows/ci.yml`'s `native-aot` job gained two steps, and lost none: the benchmark is published with
+`-p:PublishAot=true` and the native binary is run with `--allocation-only`, with no pipe after it. That is
+questions.md A2's option (a), built: nothing existing is loosened, and the owner's PC keeps the full budget
+check (outcome 5).
+
+### The benchmark was measuring its own first `Stopwatch` call: 40 B, NativeAOT only (T6, 2026-12-07)
+
+The first published Windows `win-x64` AOT binary failed its own zero-byte rule - **40 B on the tick's thread
+in 6 of 6 runs**, exactly 40 every time, while the JIT Release build of the same commit read **0 B in 6 of 6**.
+A repeatable 40 bytes is not the counter noise m0-diagnostics T16 documented (that is 0 to 8 KB and
+intermittent), so it was chased down with three probes, each a `win-x64` AOT publish of a locally modified
+`Main` (never committed, `tmp/t6/`):
+
+| Probe | Result |
+|---|---|
+| Four passes of `DiagLoadBenchmark.Run` in one process | pass 0: 40 B; passes 1, 2, 3: **0 B**. One-time per process, not per run. |
+| The same with `WarmUpTicks` at 5,000, so the rings (4,096) wrap inside the warm-up | pass 0 still 40 B. Not a ring-wrap path the warm-up had missed. |
+| A throwaway `GC.GetTotalAllocatedBytes(precise: true)` before the run | pass 0 still 40 B. Not the measuring call itself. |
+| A throwaway `Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp())` before the run | **0 B in 3 of 3, exit 0.** |
+
+The cause: the warm-up ticks are not timed, so the *measured* loop held the process's first `Stopwatch` call,
+and NativeAOT puts a type's static data on the GC heap when it is first used - there is no JIT to have
+pre-initialised it. The 40 B was the benchmark harness's own lazy initialisation, charged to the tick's
+thread, and no allocation of the engine's at all. The fix is one line in
+`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs`: warm the timing after the warm-up ticks and before
+the byte counters are read, with the reason in a comment.
+
+Why this is T6's work and not a follow-up (workflow doc, *Keep the goal the size it was approved at*): without
+it the published binary exits 1 on a byte it did not allocate, so outcome 5's step would fail the job on a
+phantom, and outcome 4's "allocation is zero" would be false for the AOT binary. Both are *Done when* items.
+
+**Its red state cannot be reached from the test suite**, and an agent must not read the fast tier's green as
+proof the fix does nothing: the test host is a JIT process that has used `Stopwatch` long before a test runs
+(NUnit times every test), so `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` reads 0 B with
+the line and without it. The evidence is the published binary, 6 of 6 runs red before and 4 of 4 green after
+(three `--allocation-only`, one default), and the new CI step is what would catch a regression of it: on a
+byte allocated the native binary exits 1 and the job fails.
+
+### Evidence: the exit code, red then green
+
+`tests/Economicon.Benchmarks.Tests/ProgramTests.cs`, 12 cases, fast tier. Red first: the file did not compile
+against `Program` as it was (`error CS0117: 'Program' does not contain a definition for 'JudgesTheTime' /
+'ExitCodeFor' / 'AllocationOnlyFlag'`), then green on the two functions above - `Passed! - Failed: 0,
+Passed: 12, Duration: 54 ms`.
+
+A compile error is weak evidence that a test can fail, so the rule itself was mutated: with the two branches
+of `ExitCodeFor` swapped (`judgesTheTime ? cost.ThreadBytes == 0 : cost.IsWithinBudget`, which still compiles
+and still uses both), exactly the two tests that pin the direction failed -
+`ExitCodeFor_ATickOverTheTimeBudget_IsNotZeroWhenTheTimeIsJudged` and
+`ExitCodeFor_ATickOverTheTimeBudget_IsZeroWhenTheTimeIsNotJudged` (`Failed: 2, Passed: 10`). Two earlier
+mutations were rejected by the analyzers before they could run, which is worth knowing for the next session:
+dropping the parameter trips IDE0060 and making both branches identical trips MA0140.
+
+What the 12 cases pin: a tick over the time budget exits non-zero by default and zero with the flag; a byte
+on the tick's thread exits non-zero either way; a run inside the budget exits zero either way; no argument
+judges the time and `--allocation-only` does not; and anything else (`--allocation`, `--help`, an empty
+string, the flag twice) throws an `ArgumentException` naming the flag it does know, before the 10,000 ticks
+rather than after them.
+
+### Evidence: the publish and the run, done locally the way the job does them
+
+Native Windows, as Q1's answer requires (no container, no WSL), inside the agent job, with the Visual Studio
+installer folder prepended to `PATH` so `vcvarsall.bat` can find `vswhere.exe`:
+
+```
+dotnet publish benchmarks/Economicon.Benchmarks -c Release -r win-x64 -p:PublishAot=true -o tmp/t6/bench-aot
+  Economicon.Core -> ...\src\Economicon.Core\bin\Release\net10.0\Economicon.Core.dll
+  Economicon.Cli -> ...\src\Economicon.Cli\bin\Release\net10.0\win-x64\econ.dll
+  Economicon.Benchmarks -> ...\benchmarks\Economicon.Benchmarks\bin\Release\net10.0\win-x64\Economicon.Benchmarks.dll
+  Generating native code
+  Economicon.Benchmarks -> ...\tmp\t6\bench-aot\
+exit=0
+```
+
+The three ways it can be run, after the harness fix (`Economicon.Benchmarks.exe`, 3,234,816 B):
+
+```
+--allocation-only, three runs, each a new process - exit 0 every time:
+  median 58.5 us, 99th percentile 61.6 us, maximum 118.8 us; allocated 0 B on the tick's thread, 0 B in the whole process
+  median 58.2 us, 99th percentile 61.8 us, maximum 180.3 us; allocated 0 B on the tick's thread, 0 B in the whole process
+  median 60.7 us, 99th percentile 63.8 us, maximum 111.3 us; allocated 0 B on the tick's thread, 0 B in the whole process
+
+no argument (the whole budget judged) - exit 0:
+  median 58.8 us, 99th percentile 62.8 us, maximum 95.3 us; allocated 0 B on the tick's thread, 0 B in the whole process
+  budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met
+
+a mistyped flag (`--allocation`) - the runtime's own non-zero exit, with the message:
+  Unhandled exception. System.ArgumentException: run it with no argument to judge the whole budget, or with
+  --allocation-only to judge only what a tick allocated (Parameter 'args')
+```
+
+These are not T7's measurement - T7 takes three AOT runs against three JIT runs with T4's setting and reports
+the 10 % comparison. They are what this task's acceptance asks for: the publish and the run, done here, the
+way the job does them. The only difference from the job is the runtime identifier, `win-x64` here against the
+job's `linux-x64`, because this PC publishes native Windows only (Q1).
+
+### Evidence: the step, green in CI on this branch
+
+Run **47765008107** on `d858d93` (https://github.com/tgg12321/economicon/actions/runs/47765008107),
+conclusion `success`: the three OS `check` jobs and `native-aot`. The `native-aot` job's 13 steps are the 11
+it had plus the two added, every one green - nothing was replaced:
+
+```
+ 4 success Build econ for the regular runtime          10 success The two log.jsonl files are byte-identical
+ 5 success Publish econ with NativeAOT                 11 success The two metrics.json files are byte-identical
+ 6 success Run info --json on both                     12 success Publish the diag-load benchmark with NativeAOT
+ 7 success The native binary reports the tier          13 success Run the diag-load benchmark as a native binary
+ 8 success The two outputs are byte-identical
+ 9 success Run diag on both
+```
+
+What step 13 printed on `ubuntu-latest`, out of the `linux-x64` native binary, exit 0:
+
+```
+diag-load, 10000 ticks after 100 warm-up ticks
+median 72.9 us, 99th percentile 103.3 us, maximum 148.2 us; allocated 0 B on the tick's thread, 0 B in the whole process
+budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met
+```
+
+The step judged none of those times, as outcome 5 requires - it printed them and took the binary's exit code,
+which was 0 because nothing crashed and the tick's thread allocated nothing. The budget line is `Describe()`
+reporting, not the step deciding: a run over the time budget there would still exit 0, which
+`ExitCodeFor_ATickOverTheTimeBudget_IsZeroWhenTheTimeIsNotJudged` pins.
+
+Note on the 40 B and the runner: this commit already carries the harness fix, so the runner's 0 B is not
+evidence about the phantom either way. T1's container run of the `linux-x64` binary *without* the fix also
+read 0 B, so on today's evidence the lazily initialised `Stopwatch` statics cost a GC allocation on
+`win-x64` and not on `linux-x64`. Either way the fix is right and costs one call: the harness must not
+measure its own first use of the clock it measures with.
+
+### Looked at it, not only at the tests
+
+The published native binary was run four ways by hand, and each is in the output above: with
+`--allocation-only` three times (the way the CI step runs it), with no argument once (the way the owner runs
+it, budget line and all), and with `--allocation` to see the message a mistyped flag gets. The fast gate and
+the full gate were run after each commit: `GREEN in 5.6s` (fast) and `GREEN in 30.6s` (full, tests 28.0s),
+unchanged from T5's `GREEN in 30.3s` within noise - this task adds no slow test.
+
+### Follow-ups noticed (not tasks)
+
+- `DiagLoadBenchmark.Run` warms the timing with one call because the warm-up ticks are not timed. Timing the
+  warm-up ticks too and discarding the times would say the same thing structurally ("the warm-up does exactly
+  what the measured loop does"), at the cost of a discard the analyzers may argue with. Not worth a change
+  now; worth knowing if the harness grows another measurement that the warm-up does not exercise.
+- The same phantom would bite any future `[Category("Slow")]` NativeAOT allocation check that measures a path
+  whose first use of a framework type falls inside the measured window. The lesson, not a task: under AOT,
+  first use allocates, so warm up everything the measurement itself touches.
