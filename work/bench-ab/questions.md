@@ -297,4 +297,35 @@ the rule that absolute budgets stay, or the count of runs a budget judges.
   the message distinguishing the two. Cheapest, and the mode is still fit for its purpose, but the owner's own
   check ("a ratio near 1.0 and exit 0") then fails about once in sixty.
 
+**T19's numbers, which correct one premise above** (2026-12-07, at `f605b65`, inside the agent job on
+processors 16-31 with the owner's game running at 2.0 cores of other work; full record in progress.md, raw
+data under `work/bench-ab/t19/`):
+
+- **25 of 25 `--against HEAD` runs exited 0**, 0 failing the tolerance and 0 failing their own budget. With
+  the adversary's 63 runs at `3007602` that is **87 of 88** same-commit comparisons passing, the one failure
+  on the absolute maximum.
+- The route is live and thin: the worst-of-12 maximum ran **114,000 to 1,068,500 ns against the 2 ms budget**
+  (median 218,600; 2 of 25 over 1 ms), so **1.87x of headroom at the worst**, where T7's record claimed 3.3x.
+  The 99th percentile (4.17x) and the median (3.77x) are not close to their budgets.
+- **The alternation is not what moves the maximum.** 300 head passes under alternation and 300 plain passes
+  back to back, interleaved in one window: median worst-of-12 maximum 218,600 ns against 186,500 ns (1.17x,
+  not the 2x the paragraph above says), the same 2 of 25 over 1 ms either way, and **the one pass in the whole
+  measurement that broke the 2 ms budget was a plain one** (`plain-09.jsonl` pass 9, 3,163,200 ns, failed by
+  the plain verb on its own), with two more plain passes over 1.5 ms and none of the 300 head passes above
+  1,068,500 ns.
+
+**What that changes for the options.** The exposure is `engine:diag-load`'s maximum budget against this PC
+under game load, not anything `--against` adds, so:
+
+- the first option (judge a comparison on the tolerance, report the budget) loses less than its own text
+  feared: the plain verb's gate is demonstrably still firing on this PC, so "nothing about absolute budgets is
+  lost on the path that exists to check them" is now measured rather than argued;
+- the third option (raise the budget) is about the **plain** verb's gate at least as much as the A/B mode's,
+  and the number to raise it against is 3,163,200 ns from a single plain pass, not the 1,628,100 ns the
+  paragraph above quotes;
+- the fourth option's "fails about once in sixty" becomes **once in eighty-eight** over everything this goal
+  has measured.
+
+Nothing here was changed in the code, and no budget was touched.
+
 **Answer:**

@@ -1384,6 +1384,13 @@ short of what the budget forbids. Twelve judgements at that headroom are no like
 budget is not what this goal's noise problem was about, which is exactly why the stored *baseline* comparison
 is what T8 stops failing the run and the budget is not.
 
+(**Restated by T19.** The headroom figures above are read off the stored baseline for the 99th percentile and
+the maximum, not off the worst of the twelve runs a comparison judges. Measured against that statistic over 25
+real comparisons on the owner's PC, the headroom is **3.77x on the median, 4.17x on the 99th percentile and
+1.87x on the maximum**, and the sentence "twelve judgements at that headroom are no likelier to misfire than
+one" is wrong: 2 of 25 comparisons spent over half the maximum budget. The *choice* stands; the claim that it
+costs nothing does not. See the T19 entry and Q3.)
+
 **Chosen:** every head run, any one of them failing the scenario, each failure naming which run of how many
 broke what. It is the reading the acceptance's own words carry, it keeps the exact rule exact, and the
 headroom says it costs nothing in false failures. To change it later: one loop in
@@ -2097,6 +2104,12 @@ exits 1 for an unrelated reason: the throwaway worktree has no `benchmarks/basel
 `--against` a missing baseline still fails the run - questions.md, A2.)
 
 ### Both halves of goal.md's *Performance* clause hold at 5 %, so nothing is parked
+
+(**Restated by T19.** "Both halves" here means both *sides of the tolerance bracket* - must-pass and
+must-fail - and not both halves of `ScenarioComparison.Passes`, which is
+`WithinTheTolerance && WithinItsOwnBudget`. The tolerance half is what everything below establishes and it
+holds. The budget half is a second route to exit 1 that no tolerance reaches, measured in T19 and parked as
+Q3. The heading overstates what the bracket can carry; the bracket itself is right and T18 made it wider.)
 
 T10's 20 same-commit runs and T11's 20 slowed runs together bracket the tolerance:
 
@@ -3945,3 +3958,229 @@ every head run and any one fails the scenario; the sentence has no test; the sev
 red run at `05b4ffa` are in `git log` and `gh run list`. Round 2 added three tasks, so by the finish-goal
 procedure this session commits and ends without a summary, and the next sessions do T19, T20 and T21 one at a
 time before a third round.
+
+## 2026-12-07 - T19: the same-commit check measured against the statistic its budget half actually reads
+
+`ScenarioComparison.Passes` is `WithinTheTolerance && WithinItsOwnBudget`
+(`src/Economicon.Cli/ScenarioComparison.cs:44`), and the tolerance this goal spent T1, T2, T10 and T11 tuning
+governs only the first half. T10's and T11's run files predate T16, so they carry `withinItsOwnBudget: true`
+and no number at all. **This is the measurement with both halves readable.** Starting commit: `f605b65`, the
+goal's head; no code changed, as in T10 and T11 (plan.json, T19; questions.md, A1).
+
+**25 of 25 `econ bench engine --against f605b65` runs exited 0**, every one of them within the tolerance
+*and* within `engine:diag-load`'s own budget. Interleaved strictly with them, in the same window, **25 sets of
+twelve plain `econ bench engine` passes back to back**, so the two worst-of-12 distributions can be compared
+without the hour confounding them.
+
+Raw data, every figure below recomputable from it, under `work/bench-ab/t19/`: `run-01.json` ..
+`run-25.json` (each `--against` run's whole `--json` object, including T16's four worst numbers),
+`plain-01.jsonl` .. `plain-25.jsonl` (each plain set's twelve pass objects, one a line), `runs.csv` and
+`plain.csv`, `warm-up.json`, `busy-samples.csv` (the machine-wide busy share every ~3 s through the whole
+window), `cpu-before.csv` / `cpu-after.csv`, `processes-after.csv` (priority, affinity mask and window title),
+`text-report.txt` (one `--against` run in text mode, verbatim, with its exit code) and
+`recompute.py` / `recomputed.txt` - `python -I work/bench-ab/t19/recompute.py` from the repository root
+reproduces every number in this entry from the committed files alone. The harness is `tmp/t19/run.ps1`,
+git-ignored as T1's, T10's and T11's were.
+
+### What was running on the PC
+
+**The owner was playing, harder than in T10's window.** Over the 658-second window (`busy-samples.csv`, first
+sample 16:29:04 to last 16:40:02, local time), `javaw(42684)`, window title *GT: New Horizons 2.9.2*, at
+`Normal` priority and affinity `0xFFFFFFFFFFFFFFFF` - unconfined, so free to land on the agent's own
+processors 16-31 - consumed **609.0 CPU seconds, 0.93 of a core continuously**. Beside it
+`Scapewatch(22048)` 272.3 s, `Scapewatch(20364)` 235.2 s and `RuneLite(28172)` 52.3 s, all unconfined:
+the four together are **1.70 cores continuously**. Every process that moved more than 1 CPU second summed to
+**1319.1 CPU seconds, 2.00 cores**, against T10's 211.8 s for the one game.
+
+Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **219 samples** through the window:
+**min 1.94 %, median 11.12 %, mean 11.77 %, 90th percentile 15.38 % (nearest rank), max 43.34 %** - about
+twice T10's median of 6.04 % and about three and a half times T1's quiet sets (about 3 %).
+
+**No other agent was building, which is T1's one condition on these runs.** `cpu-before.csv` and
+`cpu-after.csv` hold every process over 5 CPU seconds at the two ends of the window: 108 processes before and
+109 after, the one new name a third `claude` session (`claude(6900)`, 11.5 CPU s), and neither snapshot holds
+a `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process. As T10's entry argues, MSBuild's reused nodes and
+`VBCSCompiler` outlive their build by minutes, so that rules out a build anywhere in the window and not only
+at its ends.
+
+### The 25 runs, and the plain set measured beside each
+
+Tolerance **5 %**, **12 pairs**, coverage **961 per mille** - the defaults T1 chose; no run was given an
+option to change them. **25 distinct seeds**, every run reused the cached base build (`baseBuiltNow: false`)
+and every run reported `allowedProcessors: 16-31 (mask 0xFFFF0000)`.
+
+| run | exit | ratio | interval | worst p99 ns | worst max ns | % of 2 ms | plain set's worst max ns |
+|---|---|---|---|---|---|---|---|
+| 1 | 0 | 1.0038 | 1.0000 to 1.0057 | 76900 | 131600 | 7 % | 442300 |
+| 2 | 0 | 0.9962 | 0.9943 to 1.0038 | 67400 | 167700 | 8 % | 261000 |
+| 3 | 0 | 0.9981 | 0.9962 to 1.0019 | 70700 | 186100 | 9 % | 127000 |
+| 4 | 0 | 1.0000 | 0.9924 to 1.0076 | 69900 | 123100 | 6 % | 186600 |
+| 5 | 0 | 0.9944 | 0.9924 to 1.0038 | 92800 | 279200 | 14 % | 136300 |
+| 6 | 0 | 1.0000 | 0.9962 to 1.0038 | 70000 | 160300 | 8 % | 137900 |
+| 7 | 0 | 1.0019 | 0.9906 to 1.0095 | 85100 | 240700 | 12 % | 134800 |
+| 8 | 0 | 0.9943 | 0.9887 to 1.0000 | 95900 | 813200 | 41 % | 109000 |
+| 9 | 0 | 1.0019 | 0.9981 to 1.0057 | 86800 | 242200 | 12 % | **3163200** |
+| 10 | 0 | 0.9962 | 0.9924 to 1.0038 | 82800 | 359700 | 18 % | 184400 |
+| 11 | 0 | 1.0019 | 0.9944 to 1.0206 | 87900 | 927600 | 46 % | 321100 |
+| 12 | 0 | 0.9981 | 0.9943 to 1.0019 | 66600 | 138000 | 7 % | 158600 |
+| 13 | 0 | 0.9981 | 0.9925 to 1.0038 | 75200 | 615200 | 31 % | 221200 |
+| 14 | 0 | 0.9962 | 0.9943 to 1.0019 | 66800 | 207300 | 10 % | 195900 |
+| 15 | 0 | 1.0000 | 0.9981 to 1.0075 | 86400 | 321500 | 16 % | 156800 |
+| 16 | 0 | 0.9962 | 0.9925 to 1.0038 | 80400 | **1068500** | 53 % | 1852300 |
+| 17 | 0 | 0.9962 | 0.9888 to 1.0000 | 58100 | 184800 | 9 % | 147800 |
+| 18 | 0 | 1.0000 | 0.9962 to 1.0057 | 77200 | 294300 | 15 % | 883300 |
+| 19 | 0 | 0.9962 | 0.9962 to 1.0019 | 64800 | 114000 | 6 % | 186500 |
+| 20 | 0 | 1.0000 | 0.9981 to 1.0038 | 68100 | 128400 | 6 % | 254500 |
+| 21 | 0 | 0.9962 | 0.9725 to 1.0038 | 83800 | 1067600 | 53 % | 397700 |
+| 22 | 0 | 0.9981 | 0.9943 to 1.0038 | 81200 | 218600 | 11 % | 148900 |
+| 23 | 0 | 1.0000 | 0.9943 to 1.0038 | 82800 | 251800 | 13 % | 259800 |
+| 24 | 0 | 1.0000 | 0.9981 to 1.0038 | 57600 | 142300 | 7 % | 127600 |
+| 25 | 0 | 0.9962 | 0.9943 to 1.0019 | 57100 | 160800 | 8 % | 177900 |
+
+### The two routes to exit 1, counted apart
+
+This is what T19 exists to separate, because only the first is what the tolerance was tuned for:
+
+| route | the figure it reads | runs that failed on it |
+|---|---|---|
+| the tolerance (`WithinTheTolerance`) | the interval's **lower** bound against 1.05 | **0 of 25** |
+| its own budget (`WithinItsOwnBudget`) | **every** one of the twelve head runs against 200 µs / 400 µs / 2 ms and the zero-byte rule | **0 of 25** |
+
+The tolerance half, for the comparison with T10 and T18: median ratio **0.9943 to 1.0038**; the interval's
+lower bound, which is what the verdict reads, ran **0.9725 to 1.0000 and never rose above 1.0000**, so the
+whole **5.00 points** of the tolerance were unspent at the worst of the 25 - the same result T18 recomputed
+for T10, on a window twice as loaded.
+
+### The worst-of-12 distribution against `engine:diag-load`'s own budget
+
+The 2 ms maximum is the budget that can break on unchanged code, so it is given in full. Each row is the
+**worst of the twelve head runs** one comparison judges, which is the number the verdict turns on:
+
+| | worst-of-12 maximum | worst-of-12 99th percentile | head median of the median pair |
+|---|---|---|---|
+| budget | 2,000,000 ns | 400,000 ns | 200,000 ns |
+| minimum of the 25 | 114,000 | 57,100 | 52,500 |
+| median of the 25 | 218,600 | 76,900 | 52,700 |
+| 90th percentile | 927,600 | 87,900 | 52,900 |
+| **maximum of the 25** | **1,068,500 (53.4 % of budget)** | 95,900 (24.0 %) | 53,000 (26.5 %) |
+| **headroom at the worst** | **1.87x** | **4.17x** | **3.77x** |
+
+How many of the 25 ran over each fraction of the 2 ms maximum budget: over 10 % (200,000 ns) **14**, over 25 %
+(500,000 ns) **5**, over 50 % (1,000,000 ns) **2**, over 75 % **0**, over 100 % **0**. `worstHitches` and
+`worstAllocatedBytes` were **0 in all 25**.
+
+So the route is live and its margin is thin - the worst comparison of this commit with itself spent over half
+the budget it is judged against - but on this window it did not fire. Against the adversary's 63 runs at
+`3007602`, which had 1 exit 1 on it and reached 1,628,100 ns, these 25 say the same thing with a smaller tail:
+the failure rate on the budget route is low, single-digit percent at worst, and nothing about it is a false
+*slowdown* verdict.
+
+### The alternation is **not** what moves the maximum, which the adversary's numbers had the other way
+
+The adversary reported twelve plain passes back to back topping out at 926,800 ns with none over 1 ms against
+the A/B runs' 1,628,100 ns, and concluded that two `dotnet` processes alternating on the same sixteen
+processors roughly doubles the maximum. **Measured in one interleaved window, it does not.** 300 head passes
+under alternation and 300 plain passes back to back, of the same build, the same scenario, the same
+processors:
+
+| | A/B (25 runs x 12 head passes) | plain (25 sets x 12 passes) |
+|---|---|---|
+| median worst-of-12 maximum | 218,600 ns | 186,500 ns |
+| 90th percentile | 927,600 ns | 883,300 ns |
+| over 1,000,000 ns | 2 of 25 | 2 of 25 |
+| over the 2 ms budget | **0 of 25** | **1 of 25** |
+| worst single value | 1,068,500 ns | **3,163,200 ns** |
+
+The A/B median is **1.17x** the plain median on the maximum and **1.08x** on the 99th percentile, not 2x. And
+the one pass in the whole measurement that broke `engine:diag-load`'s 2 ms maximum was a **plain** one:
+`plain-09.jsonl` pass 9, `the maximum of 3163200 ns is over its budget of 2000000 ns`, which the plain verb
+judged and failed on its own - the recompute prints it under *plain passes over a budget of their own*. Two
+more plain passes came close under budget (`plain-09` pass 5 at 1,588,300 ns, `plain-16` pass 4 at
+1,852,300 ns), both higher than any of the 300 head passes. Run 16's own pair of numbers makes the point
+inside one minute: its A/B worst was 1,068,500 ns and the plain set measured beside it 1,852,300 ns.
+
+**What that changes.** The exposure is the *scenario's maximum budget against this PC under game load*, not
+anything `--against` adds. The plain verb carries it too, so Q3's first option - judge a comparison on the
+tolerance and let the plain verb keep failing on the budget - loses less than its own text feared, and Q3's
+third option (raising the budget) is about the plain verb's gate at least as much as about the A/B mode. Those
+numbers are added to Q3; the decision stays the owner's, because every way out touches a budget, the rule that
+absolute budgets stay, or the count of runs a budget judges.
+
+### T7's headroom claim, restated off the statistic the budget half reads
+
+T7's decision record (`progress.md:1381`) says `engine:diag-load`'s budget leaves "3.3-3.9x of headroom on all
+three". Where each of those figures came from, checked against the record's own words:
+
+- the **median** figure is read off a real `--against HEAD` run's twelve passes (51.5-52.7 µs against 200 µs),
+  which is the right kind of number. T19 reproduces it: **3.77x** at the worst of 25 comparisons;
+- the **99th percentile** and the **maximum** figures are read off the *stored baseline* -
+  `benchmarks/baselines.jsonl` holds 119,500 ns and 600,300 ns for this scenario, recorded unconfined at 32
+  logical processors, one pass. Neither is the worst of the twelve runs a comparison judges. T19's numbers:
+  **4.17x** on the 99th percentile, so that one was pessimistic, and **1.87x** on the maximum, so that one was
+  nearly twice as generous as the truth.
+- (The adversary's note said the whole claim was read off T1's spike files. That is where T7's *next* sentence
+  comes from - "its harshest maximum was 479 µs" over 192 single passes - not the 3.3-3.9x figures. The
+  substance of the finding holds either way: no figure in the record was the worst of twelve.)
+
+**The sentence that is wrong, and is now corrected:** "Twelve judgements at that headroom are no likelier to
+misfire than one." At 1.87x on the maximum, twelve judgements are measurably likelier to misfire than one -
+2 of 25 comparisons spent over half the budget, and the adversary's 63 saw one fire. The *choice* T7 made
+(every head run held to the budget, any one failing the scenario) stands: the zero-byte rule is exact and a
+budget a pass broke is evidence whichever pass broke it. What was wrong is the claim that it costs nothing.
+
+### `:2099`, restated
+
+The heading "Both halves of goal.md's *Performance* clause hold at 5 %, so nothing is parked" is about the
+tolerance only. Its bracket - T10's highest lower bound 1.0000 against T11's lowest 1.1808, 18.0769 points
+apart - is a statement about `WithinTheTolerance`, and `Passes` is a conjunction. Restated: **the tolerance
+half holds** (T10, T11, T18 and these 25 runs all agree, and no tolerance was moved to make a result come
+out), and **the budget half is a second route that no tolerance reaches**, which is Q3's and the owner's. What
+`:2090` establishes is still true as written - a 20 % regression of this scenario does not break its absolute
+budget, so the budget cannot *see* a real slowdown - and says nothing about a false alarm, which is the other
+direction.
+
+### *Done when* item 2's status, against what was measured
+
+- **Same commit, must pass:** `--against` the same commit as the head passed **25 of 25** at `f605b65` in this
+  window, measured after T16 with every statistic the verdict reads recorded in the committed files. The
+  larger set this goal knows of is the adversary's 63 runs at `3007602`, **62 of 63**, the one failure on the
+  absolute maximum and not on the tolerance (its interval was 0.9711..1.0000). The item's 20-of-20 is met by
+  this set; it is not met by every set this goal has run, and the residual route is Q3's.
+- **The deliberate 20 % slowdown, must fail:** unchanged, T11's 20 of 20.
+- The item is therefore reported to the owner as *met, with the residual budget route parked as Q3*, and not
+  as a bare 20-of-20 claim.
+
+### The 5-minute budget, still
+
+Wall clock over the 25 runs with the base build cached: **min 16.56 s, median 16.66 s, max 26.1 s** against
+goal.md's 5 minutes, an 18x margin at the median on a PC running 2.0 cores of other work. The twelve plain
+passes took 8.3 to 11.64 s, median 8.38 s, so about half an `--against` run, which is what measuring one
+build instead of two should cost.
+
+### What was looked at beyond the numbers
+
+The real Release `econ` in text mode, not through a test and not as JSON, kept verbatim as `text-report.txt`:
+
+```
+ok      engine:diag-load: ratio 0.998, interval 0.994 to 1.010 at 961 per mille, base median 52700 ns, head
+median 52600 ns, 12 pairs; this build at worst: 99th percentile 71600 ns, maximum 619300 ns, hitches 0, bytes 0
+```
+
+(wrapped here; one line in the file, exit 0, 16.54 s). T16 is why the maximum is on that line at all, and
+619,300 ns on a run that passed is the margin this entry is about, visible to a reader without a JSON parser.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 7.1s`, `tests (all) 58.1s`, `guard scan 1.4s`, **GREEN in 66.5s**.
+- 25 run files, 25 plain sets, `recomputed.txt` regenerated from them by `recompute.py`.
+- No test was added or changed: a measurement leaves numbers, not code (plan.json, T19; questions.md, A1).
+
+### Follow-ups noticed
+
+- **The plain verb breaks `engine:diag-load`'s 2 ms maximum about once in 300 passes on this PC under game
+  load** (1 of the 300 plain passes here, with two more over 1.5 ms). That is the plain verb's own gate doing
+  what goal.md's item 3 keeps, on a machine the owner will not keep idle; it belongs to Q3's decision and is
+  recorded there. If the owner raises the budget, this is the number to raise it against.
+- **A comparison reports the worst of twelve but not which run it came from.** `JudgedRuns.WorstOf` takes each
+  number independently, so a reader who sees 1,068,500 ns cannot tell whether one run was bad or several.
+  A follow-up, not needed for a *Done when* item.
