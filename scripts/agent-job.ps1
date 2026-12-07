@@ -213,5 +213,5 @@ if ($Show) {
     $members = [Economicon.AgentJob]::Members()
     "processes in the job: $($members.Count)"
     $members | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } |
-        ForEach-Object { '  {0}({1}) priority {2} affinity 0x{3:X}' -f $_.ProcessName, $_.Id, $_.PriorityClass, [uint64]$_.ProcessorAffinity }
+        ForEach-Object { '  {0}({1}) priority {2} affinity 0x{3:X}' -f $_.ProcessName, $_.Id, $_.PriorityClass, ($_.ProcessorAffinity.ToInt64() -band 0xFFFFFFFFL) }
 }
