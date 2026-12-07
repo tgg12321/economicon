@@ -186,6 +186,32 @@ not meet it, and T2 and T5 each add another `ScratchFolder` use on top of the sa
 at the end of plan.json, after T8, with nothing in the existing tasks changed. T8 still owns "CI green";
 T9 is the fix that lets it hold.
 
+T1's reviewer sharpened T9's acceptance in round 2, and the wording in plan.json is the sharpened one: a
+bounded retry *must* still throw when the folder is held for good, so "`Dispose` did not throw" alone could be
+passed by swallowing the failure. T9 therefore needs two tests - a handle released inside the retry window
+(no throw, folder gone) and a handle held past it (still throws) - and its record must say that the red state
+before the fix is Windows-only, since POSIX unlink succeeds with an open handle. The green Windows CI run T9
+records is a sanity check, not the evidence; the two tests are, because T1 already watched two green Windows
+runs on this very defect.
+
+### What else was running, and a question T4 and T7 must answer
+
+The merge of `main` that landed on this branch while T1 ran brought a new rule into the workflow doc: "**The
+owner games on this PC while agents work.** `scripts/autopilot.ps1` runs every session inside a Windows job
+that keeps it and everything it starts off the game's cores and below normal priority
+(`scripts/agent-job.ps1`). Never assume a quiet machine: a check that only holds on an idle PC is wrong."
+
+Honest about T1's own two runs: they are labelled as a first look and nothing is decided on them, but they do
+not record what else was on the machine, and `pwsh scripts/agent-job.ps1 -Show` says `agents get processors
+16-31 (mask 0xFFFF0000)` and `processes in the job: 0` - this is an interactive session, so it ran on all 32
+processors at normal priority, not confined the way an autopilot session is.
+
+That leaves a question T4 and T7 own, not T1: **are the measured runs taken inside the agent job or outside
+it?** Inside is what an unattended session gets and is the harsher, more honest number; outside is the
+quieter machine and the one a baseline in `benchmarks/baselines.jsonl` was probably recorded on. Whichever is
+chosen, T4's and T7's acceptance already demand "what else was running", and that now has to include whether
+the run was inside the job and which processors it had. The choice belongs in their decision records.
+
 ### Follow-ups noticed (not tasks)
 
 - The AOT publish folder carries `econ.runtimeconfig.json`, `econ.pdb` and three XML doc files from the
