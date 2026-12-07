@@ -96,9 +96,13 @@ public class ComparedBuildsTests
                 .And.Contain(
                     "this build's own runs are still held to each scenario's budget and to the zero-byte "
                     + "rule")
+                // A scenario that passed carries the judged build's own four numbers too, which here are
+                // one run's because every run measured the same (FixtureEcon: twice and three times the
+                // median, no hitch, no byte).
                 .And.Contain(
                     "ok      engine:diag-load: ratio 1.000, interval 1.000 to 1.000 at 968 per mille, "
-                    + $"base median 50000 ns, head median 50000 ns, {Pairs} pairs")
+                    + $"base median 50000 ns, head median 50000 ns, {Pairs} pairs; this build at worst: "
+                    + "99th percentile 100000 ns, maximum 150000 ns, hitches 0, bytes 0")
                 .And.Contain($"processors this run may use: {TheProcessors}")
                 .And.Contain("base build: built for this run")
                 .And.Contain("1 scenario: 1 passed, 0 failed."));
@@ -372,6 +376,54 @@ public class ComparedBuildsTests
             scenario.GetProperty("budgetFailures")[0].GetString(),
             Is.EqualTo($"head run 1 of {Pairs}: the median of 50000 ns is over its budget of 40000 ns."));
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // The four numbers the plain verb prints beside a median, for the build being judged, at the worst any
+    // of its runs reached: every run is held to the scenario's budget and the zero-byte rule and any one
+    // over them fails the scenario (work/bench-ab/progress.md, T7 and T16), so the worst is the number the
+    // verdict turns on. The head's three script lines put each of the four in a different run - the hitches
+    // in runs 2 and 5, the bytes and the longest times in runs 3 and 6 - so a report of one run's numbers,
+    // the median pair's among them, cannot pass this.
+    [Test]
+    public void TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson()
+    {
+        // Ratios 1.000, 1.040 and 1.080, twice each over six pairs: the median pair is 1.040 and the lower
+        // bound 1.000, so the tolerance is clear and only the zero-byte rule fails the scenario. Three lines
+        // over six pairs come round whole, so the second run of the comparison measures the same six
+        // (FixtureEcon).
+        var suite = Scripts(
+            ["ok engine:diag-load=50000"],
+            [
+                "ok engine:diag-load=50000",
+                "hitching engine:diag-load=52000",
+                "allocating engine:diag-load=54000",
+            ]);
+        using var output = new StringWriter();
+        using var asJson = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+        var exitCodeAsJson = Comparison(suite).Run(asJson, error, json: true);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain(
+                "FAILED  engine:diag-load: ratio 1.040, interval 1.000 to 1.080 at 968 per mille, base "
+                + $"median 50000 ns, head median 52000 ns, {Pairs} pairs; this build at worst: 99th "
+                + "percentile 108000 ns, maximum 162000 ns, hitches 3, bytes 24"));
+
+        using var report = JsonDocument.Parse(asJson.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.GetProperty("worstPercentile99Nanoseconds").GetInt64(), Is.EqualTo(108_000));
+            Assert.That(scenario.GetProperty("worstMaximumNanoseconds").GetInt64(), Is.EqualTo(162_000));
+            Assert.That(scenario.GetProperty("worstHitches").GetInt32(), Is.EqualTo(3));
+            Assert.That(scenario.GetProperty("worstAllocatedBytes").GetInt64(), Is.EqualTo(24));
+        });
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(exitCodeAsJson, Is.EqualTo(ScenarioFailed));
     }
 
     // A scenario both builds measured that the suite handed in does not declare: nothing says what its

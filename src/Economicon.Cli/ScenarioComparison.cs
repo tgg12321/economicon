@@ -14,7 +14,9 @@ namespace Economicon.Cli;
 /// own so that a slowdown against the base commit is never read as a broken absolute budget.
 /// A ratio here is a number for a reader to read; the judgement itself was made on whole nanoseconds
 /// (<see cref="MeasuredPair"/>). The two medians are the ones the median pair measured, so a reader can see
-/// what the ratio is a ratio of.
+/// what the ratio is a ratio of. Beside the two medians, the worst each of the judged build's four other
+/// numbers reached over its runs (<see cref="JudgedRuns.WorstOf"/>): the highest 99th percentile and the
+/// longest tick in nanoseconds, the most hitches and the most bytes any one run of it had.
 /// </summary>
 internal sealed record ScenarioComparison(
     string Scenario,
@@ -26,7 +28,11 @@ internal sealed record ScenarioComparison(
     long HeadMedianNanoseconds,
     double MedianRatio,
     double LowerBoundRatio,
-    double UpperBoundRatio)
+    double UpperBoundRatio,
+    long WorstPercentile99Nanoseconds,
+    long WorstMaximumNanoseconds,
+    int WorstHitches,
+    long WorstAllocatedBytes)
 {
     /// <summary>
     /// Whether every one of the judged build's runs was within the scenario's own budget and allocated
@@ -66,6 +72,7 @@ internal sealed record ScenarioComparison(
                 cannotBeJudged);
         }
 
+        var worst = JudgedRuns.WorstOf(pairs.HeadRuns);
         return new ScenarioComparison(
             pairs.Scenario,
             judged.Passes,
@@ -76,7 +83,11 @@ internal sealed record ScenarioComparison(
             judged.MedianRatio.HeadNanoseconds,
             judged.MedianRatio.Ratio,
             judged.LowerBound.Ratio,
-            judged.UpperBound.Ratio);
+            judged.UpperBound.Ratio,
+            worst.Percentile99Nanoseconds,
+            worst.MaximumNanoseconds,
+            worst.Hitches,
+            worst.AllocatedBytes);
     }
 
     /// <summary>
@@ -87,10 +98,16 @@ internal sealed record ScenarioComparison(
     {
         ArgumentNullException.ThrowIfNull(output);
 
+        // The judged build's own four numbers close the line, in the words the plain verb prints them in
+        // (ScenarioReport), at the worst any of its runs reached: every run is held to the scenario's budget
+        // and the zero-byte rule, so the worst is the number that verdict turns on, and a reader of a
+        // comparison sees what this build costs in absolute terms without running the verb again.
         output.WriteLine(
             $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: ratio {Rounded(MedianRatio)}, interval "
             + $"{Rounded(LowerBoundRatio)} to {Rounded(UpperBoundRatio)} at {CoveragePerMille} per mille, "
-            + $"base median {BaseMedianNanoseconds} ns, head median {HeadMedianNanoseconds} ns, {Pairs} pairs");
+            + $"base median {BaseMedianNanoseconds} ns, head median {HeadMedianNanoseconds} ns, {Pairs} pairs"
+            + $"; this build at worst: 99th percentile {WorstPercentile99Nanoseconds} ns, "
+            + $"maximum {WorstMaximumNanoseconds} ns, hitches {WorstHitches}, bytes {WorstAllocatedBytes}");
 
         // The two judgements are reported apart: one line for a slowdown against the base commit, one for
         // each budget of this build's own that a run of it broke. A reader of a failed scenario can then see

@@ -16,6 +16,7 @@ namespace Economicon.Quality.Tests;
 /// <item><c>ok &lt;pack:name&gt;=&lt;median ns&gt; ...</c> - a report of those scenarios, exit 0.</item>
 /// <item><c>failed ...</c> - the same report with every scenario failing, exit 1.</item>
 /// <item><c>allocating ...</c> - the same report with every scenario having allocated 24 bytes, exit 0.</item>
+/// <item><c>hitching ...</c> - the same report with every scenario having had 3 hitches, exit 0.</item>
 /// <item><c>truncated ...</c> - the first 40 characters of that report, exit 0.</item>
 /// <item><c>nothing</c> - nothing on either stream, exit 0.</item>
 /// <item><c>not-json</c> - a sentence on each stream, exit 0.</item>
@@ -238,6 +239,9 @@ internal sealed class FixtureEcon : IDisposable
                     case ["allocating", .. var scenarios]:
                         Console.Out.WriteLine(ReportOf(scenarios, passes: true, allocated: AllocatedBytes));
                         return 0;
+                    case ["hitching", .. var scenarios]:
+                        Console.Out.WriteLine(ReportOf(scenarios, passes: true, hitches: Hitches));
+                        return 0;
                     default:
                         Console.Error.WriteLine($"Fixture cannot do '{line}'.");
                         return 2;
@@ -269,8 +273,14 @@ internal sealed class FixtureEcon : IDisposable
             // would land on by chance, so a test can assert it. Named in this class's own remarks too.
             private const long AllocatedBytes = 24;
 
+            // What a `hitching` run reports as its count of measured ticks over the scenario's maximum
+            // budget. Every other kind of run reports none, so a hitch count a test reads off a report can
+            // only have come from a run of this kind.
+            private const int Hitches = 3;
+
             // One BenchReport-shaped object, a scenario per "<pack:name>=<median in nanoseconds>" given.
-            private static string ReportOf(string[] scenarios, bool passes, long allocated = 0)
+            private static string ReportOf(
+                string[] scenarios, bool passes, long allocated = 0, int hitches = 0)
             {
                 var measured = new List<string>(scenarios.Length);
                 foreach (var scenario in scenarios)
@@ -278,7 +288,8 @@ internal sealed class FixtureEcon : IDisposable
                     var named = scenario.Split('=');
                     measured.Add(
                         ScenarioOf(
-                            named[0], long.Parse(named[1], CultureInfo.InvariantCulture), passes, allocated));
+                            named[0], long.Parse(named[1], CultureInfo.InvariantCulture), passes, allocated,
+                            hitches));
                 }
 
                 var failed = passes ? 0 : measured.Count;
@@ -287,9 +298,10 @@ internal sealed class FixtureEcon : IDisposable
                     """;
             }
 
-            private static string ScenarioOf(string scenario, long median, bool passes, long allocated) =>
+            private static string ScenarioOf(
+                string scenario, long median, bool passes, long allocated, int hitches) =>
                 $$"""
-                {"scenario":"{{scenario}}","passes":{{(passes ? "true" : "false")}},"medianNanoseconds":{{median}},"percentile99Nanoseconds":{{median * 2}},"maximumNanoseconds":{{median * 3}},"hitches":0,"allocatedBytes":{{allocated}},"baseline":null,"failures":[],"recorded":null}
+                {"scenario":"{{scenario}}","passes":{{(passes ? "true" : "false")}},"medianNanoseconds":{{median}},"percentile99Nanoseconds":{{median * 2}},"maximumNanoseconds":{{median * 3}},"hitches":{{hitches}},"allocatedBytes":{{allocated}},"baseline":null,"failures":[],"recorded":null}
                 """;
 
             private static string Beside(string fileName) =>

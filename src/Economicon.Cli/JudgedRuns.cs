@@ -36,4 +36,28 @@ internal static class JudgedRuns
 
         return broken;
     }
+
+    /// <summary>
+    /// The worst each of a scenario's four other numbers reached over the judged build's runs, which is the
+    /// highest in all four cases: a longer time, more hitches and more bytes are all worse. Taken number by
+    /// number and not from one chosen run, because that is how they are judged - every run is held to the
+    /// budget and the zero-byte rule and any one over them fails the scenario - so each of these is the
+    /// number its own verdict turned on (work/bench-ab/progress.md, T16).
+    /// </summary>
+    public static (long Percentile99Nanoseconds, long MaximumNanoseconds, int Hitches, long AllocatedBytes) WorstOf(
+        IReadOnlyList<ScenarioMeasurement> runs)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+
+        var worst = (Percentile99Nanoseconds: 0L, MaximumNanoseconds: 0L, Hitches: 0, AllocatedBytes: 0L);
+        foreach (var run in runs)
+        {
+            worst.Percentile99Nanoseconds = long.Max(worst.Percentile99Nanoseconds, run.Percentile99Nanoseconds);
+            worst.MaximumNanoseconds = long.Max(worst.MaximumNanoseconds, run.MaximumNanoseconds);
+            worst.Hitches = int.Max(worst.Hitches, run.Hitches);
+            worst.AllocatedBytes = long.Max(worst.AllocatedBytes, run.AllocatedBytes);
+        }
+
+        return worst;
+    }
 }
