@@ -57,7 +57,7 @@
         "No committed file outside `work/build-modes/` changes."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3, the decision record it asks for. What is already known: with quick JIT for loops a method that loops is compiled again while it runs (on-stack replacement, synchronous), and the tick it landed in took 6 to 8 ms against a 2 ms budget (`work/m0-diagnostics/progress.md`, T8; https://github.com/dotnet/runtime/blob/main/docs/design/features/OnStackReplacement.md). `TieredCompilation=false` compiles everything optimised on first call, which costs start-up: that is the trade-off to measure, and why start-up time is one of the three numbers. Run the benchmark the way its summary says (`dotnet run -c Release --project benchmarks/Economicon.Benchmarks`, a new process per run), and strip the per-project lines locally to measure 'neither'. The PC is shared with other agents and builds: say what else was running, and use `work/m1-measurement/progress.md` T1's spread to tell a real difference from noise. Scratch scripts under git-ignored `tmp/t4/`. No owner file is touched."
     },

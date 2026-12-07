@@ -596,8 +596,7 @@ busier runs fall in B and D, never in C. And D run 10 has the worst maximum of i
 above B's whole range (572 to 688 µs) - which is the direction a busier run would push it, and it lands in the
 control variant, leaving B's and C's own ranges, and so every claim the choice rests on, untouched.
 
-No committed file changed (`git status --porcelain`
-empty); the scratch scripts are under git-ignored `tmp/t4/`.
+No committed file changed (`git status --porcelain` empty); the scratch scripts are under git-ignored `tmp/t4/`.
 
 ### Decision: which JIT setting keeps a tick from stalling (T4, 2026-12-06)
 
@@ -827,3 +826,12 @@ back. T5 will record the gate's times again after the props change is committed.
   where to look for it, and that is the shipping path T7 measures anyway; worth a glance there, not here.
 - `tmp/t1/repo/` (a 300-file repo copy T1 made for its container publish) is still on disk under git-ignored
   `tmp/`. Harmless, and left alone: this task did not create it.
+
+**T4 passes.** Reviewer: PASS on `2ee3f00` after three rounds (round 1: six findings, all of them text
+overstating what the tables show - a busy-share band, variant D's tail, the gate deltas, the PGO inference,
+one ratio and variant A's description; round 2: two more, D run 10's maximum put on the wrong side of B's
+range and "all 10 rounds" where the data say 9 of 10; round 3: PASS, one cosmetic nit, folded). No measurement
+was redone in any round and no number changed; every fix held the prose to the numbers already recorded. The
+gate: `pwsh -NoProfile -File scripts/check.ps1 -Full` -> `GREEN in 31.0s` (build 2.1s, tests (all) 28.4s,
+guard scan 0.5s), re-run by the reviewer on the final commit. The chosen setting goes into
+`quality/Economicon.props` in T5, which will record the gate's times again with it committed.
