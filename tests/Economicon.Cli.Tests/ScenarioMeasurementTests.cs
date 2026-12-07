@@ -215,7 +215,12 @@ public class ScenarioMeasurementTests
     {
         // What the runtime charges a thread for a table it shares between threads, and what a background
         // collection leaves behind: bytes nobody allocated, on one pass of the ticks and not the next
-        // (work/m1-measurement/progress.md, T21).
+        // (work/m1-measurement/progress.md, T21). That count is all the second pass contributes. It runs warm,
+        // where the first pass pays the JIT's slow start, so its tail is far shorter (A8 reads a warm
+        // `diag-load` 99th percentile up to 59 % lower); and because it reports no bytes such a run is
+        // recordable, so reporting its times would store a baseline of about half the true tail (T24).
+        const long ColdTickMicroseconds = 100;
+        const long WarmTickMicroseconds = 10;
         object? kept = null;
         var passes = 0;
         var clock = new FakeClock(default);
@@ -233,6 +238,10 @@ public class ScenarioMeasurementTests
                     {
                         kept = new object();
                     }
+
+                    // One microsecond less than the tick's length, as in ScenarioOf: the clock is a
+                    // microsecond later at each of the two readings around the tick.
+                    clock.Advance((theFirstPass ? ColdTickMicroseconds : WarmTickMicroseconds) - 1);
                 };
             });
 
@@ -241,6 +250,12 @@ public class ScenarioMeasurementTests
         Assert.That(measurement.AllocatedBytes, Is.Zero);
         Assert.That(passes, Is.EqualTo(2));
         Assert.That(kept, Is.Not.Null);
+        Assert.That(
+            (measurement.MedianNanoseconds, measurement.Percentile99Nanoseconds, measurement.MaximumNanoseconds),
+            Is.EqualTo((
+                ColdTickMicroseconds * NanosecondsPerMicrosecond,
+                ColdTickMicroseconds * NanosecondsPerMicrosecond,
+                ColdTickMicroseconds * NanosecondsPerMicrosecond)));
     }
 
     [Test]
