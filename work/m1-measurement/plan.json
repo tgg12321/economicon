@@ -415,7 +415,7 @@
       "depends": [
         "T23"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 4. The adversary itself called this a follow-up; it is a task because the behaviour T23 was created to protect (A11's mixed-configuration host, which the goal's own use reaches) has no assertion at all in the configuration the owner checks, and because the test's comment states something untrue about itself - a test the next agent will trust. Keep it to this one test: `OfThisProcess`'s reading only two assemblies stays the follow-up T23's note already parked. If the dynamic-assembly route turns out to cost more than it buys (AOT, the fast tier's 1 s, or a Debug-marked assembly the gate's own scans read as something else), correcting the comment and pinning which gate proves what is an acceptable close - say so with the evidence."
     }

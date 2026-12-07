@@ -5271,3 +5271,109 @@ that look.
   `ScenarioMeasurement.Of`'s own failure from the scenario's. Nothing in the repo reaches it
   (`BenchmarkScenario` validates the name and both tick counts at construction), and the only such throw
   today is the `OutOfMemoryException` above, which really is the scenario's declaration at fault.
+
+## 2026-12-06 — T26: the optimizer-mark test asserts something in the configuration the full gate runs
+
+T23 added `UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFound` to hold the reader to A11's
+mixed-configuration host. In the fast gate (Debug) it does. In the full gate it does not: the expected value
+is the compile-time constant `ThisBuildsUnoptimisedAssembly`, which is `null` under `#else`, so in Release the
+test is `Assert.That(null, Is.EqualTo(null))` — while its own comment claimed "the reader is tested in both
+gates' configurations". The full gate is Release and is the owner's check step 1, so the behaviour T23 exists
+to protect had no assertion there, and the comment told the next agent otherwise.
+
+### Decision: how to assert the mark past the first anchor in Release (T26, 2026-12-06)
+**Options:**
+- **(a) A dynamic assembly carrying the mark, built in the test** (the adversary's suggestion):
+  `AssemblyBuilder.DefineDynamicAssembly` + `CustomAttributeBuilder` for
+  `[Debuggable(DebuggingModes.DisableOptimizations)]`, its type handed in as the second anchor. Ten lines, no
+  new project. Measured here: it does not compile. `quality/Economicon.props:14,17` set `IsAotCompatible=true`
+  and `TreatWarningsAsErrors=true` for every project in the repo, test projects included, so the call is
+  `error IL3050: Using member 'System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(AssemblyName,
+  AssemblyBuilderAccess)' which has 'RequiresDynamicCodeAttribute' can break functionality when AOT
+  compiling.` Getting past it needs a suppression (the owner's, and the code-quality rule forbids it) or
+  `[RequiresDynamicCode]` on the test method, which makes a test assembly no longer AOT-compatible and so
+  departs from design principle 8. Rejected on the measurement.
+- **(b) An assembly built with the optimizer off whatever the gate builds**, holding the one test: the
+  compiler leaves the mark the reader looks for, in Debug and in Release alike, so a single assertion stands
+  in both gates. One csproj, one test file, one line in `Economicon.slnx`. No reflection, no new API, nothing
+  in the NativeAOT publish's closure (the job publishes `src/Economicon.Cli` only, `.github/workflows/ci.yml:40-42`),
+  and `<Optimize>` matches none of `check.ps1`'s build guards. It follows a pattern the repo already has:
+  `tests/Economicon.Testing.BackgroundCollection.Tests` exists for exactly this reason — a host property that
+  only a build setting can create, stated in the project so a later default cannot change it quietly (T4).
+- **(c) Correct the comment and pin which gate proves what.** Free, honest, and the close T26's notes allow.
+  It leaves the Release gap open: the owner's check step 1 would still prove nothing about the reader, and the
+  next change to `UnoptimisedAmong` could be made in Release with only the Debug gate to catch it.
+**Sources:** the build error above, from `dotnet build tests/Economicon.Cli.Tests -c Release` with the
+dynamic-assembly test in place; `quality/Economicon.props:14,17`; the existing precedent in
+`tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj`.
+**Chosen:** (b). It is the smallest option that makes a real assertion in Release — (a) cannot compile here
+without weakening a check, and (c) makes no assertion at all. The comment correction from (c) is kept on top
+of it, because the old comment would still be wrong about the test it sits beside.
+
+### What changed
+- New project `tests/Economicon.Cli.UnoptimisedBuild.Tests/`, with `<Optimize>false</Optimize>` stated
+  unconditionally and one test,
+  `UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFoundInEveryConfiguration`: the first anchor is
+  `typeof(object)`, whose assembly the runtime always ships optimised and which therefore can never answer, and
+  the second is the test's own type, whose assembly carries the mark in every configuration. Added to
+  `Economicon.slnx`.
+- `tests/Economicon.Cli.Tests/BenchmarkHostTests.cs`: the comment on `ThisBuildsUnoptimisedAssembly` no longer
+  claims the reader is tested in both gates' configurations. It now says that every assertion against that
+  constant is an assertion against `null` in the full gate, and names the project that holds the one standing
+  in both. No test, assertion or name in that file changed.
+- No production code changed.
+
+### Evidence
+- Red step: before `<Optimize>false</Optimize>` was added, the new test failed in Release —
+  `Expected: "Economicon.Cli.UnoptimisedBuild.Tests" But was: null`. With it: `Passed: 1` in Release (2 ms)
+  and in Debug (68 ms).
+- The mutation T23 was written against,
+  `foreach (var anchor in anchors)` → `foreach (var anchor in anchors[..1])` at
+  `src/Economicon.Cli/BenchmarkHost.cs:39`, re-run in the configuration this test runs in:
+
+```
+$ python -c "...replace 'foreach (var anchor in anchors)' with 'foreach (var anchor in anchors[..1])'..."
+$ dotnet test tests/Economicon.Cli.UnoptimisedBuild.Tests -c Release --no-build
+  Failed UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFoundInEveryConfiguration [85 ms]
+  Error Message:
+     Assert.That(BenchmarkHost.UnoptimisedAmong(typeof(object), typeof(BenchmarkHostTests)),
+                 Is.EqualTo("Economicon.Cli.UnoptimisedBuild.Tests"))
+  Expected: "Economicon.Cli.UnoptimisedBuild.Tests"
+  But was:  null
+Failed!  - Failed: 1, Passed: 0, Skipped: 0, Total: 1
+```
+
+  And through the gate the owner runs, `pwsh -NoProfile -File scripts/check.ps1 -Full` under the same
+  mutation: `RED in 26.6s`, naming this test as its first failure. Before T26 that gate went red only
+  indirectly, through `PublicApiGateTests` spawning the Debug fast gate as a subprocess. Mutation reverted.
+- The reviewer re-ran the mutation independently (`Failed: 1`) and also flipped `<Optimize>` to `true`, getting
+  `Failed: 1` in Release: the passing result comes from the build setting, so removing that setting later
+  fails loudly instead of going vacuous again — the failure mode T26 exists to end.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.9s`.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 26.6s` (build 1.4s, tests (all) 23.9s, guard
+  scan 1.3s). The reviewer's own full-gate run: `GREEN in 27.8s`.
+- The new test takes 2 ms in Release, well inside the fast tier's 1 s.
+- No existing test deleted, renamed, skipped or loosened; no production code, message, stored format or exit
+  code changed.
+
+### Looked at, not only tested
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine` on the shipped build, to confirm the verb
+is untouched by a test project added beside it:
+
+```
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: ...\benchmarks\baselines.jsonl (the default, 'benchmarks\baselines.jsonl' under the folder econ was run in)
+
+ok      engine:diag-load: median 52300 ns, 99th percentile 100800 ns, maximum 719100 ns, hitches 0, bytes 0
+
+1 scenario: 1 passed, 0 failed.    -> exit 0
+```
+
+### Follow-ups noticed (not a task)
+- **`BenchmarkHost.OfThisProcess` still reads only `econ` and `Economicon.Core`**, so a game or a mod
+  measuring its own scenario gets no optimizer check on its own assembly. T23's doc sentence says so and
+  points at `UnoptimisedAmong`; a later child can make the verb read every scenario's own assembly. Unchanged
+  by T26 — this task owed only the Release assertion.
+- **Only `Economicon.Cli.UnoptimisedBuild.Tests` is built unoptimised.** If a second reader of the mark ever
+  lands outside `Economicon.Cli`, it needs its own fixture assembly or this one has to be referenced more
+  widely; one unoptimised project is the smallest thing that proves today's reader.

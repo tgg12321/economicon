@@ -42,8 +42,6 @@ public class BenchmarkHostTests
         // econ has to be found on the second. A host that mixes configurations - a Release econ over a Debug
         // engine, the mix M0 saw in a game repo - is an input a run reaches, and a reader that stopped at its
         // first anchor would measure unoptimised engine code there without saying so (questions.md, A11).
-        // This asserts that on the fast gate's Debug build only; the same assertion for Release is in
-        // Economicon.Cli.UnoptimisedBuild.Tests, whose own assembly carries the mark in every configuration.
         Assert.That(
             BenchmarkHost.UnoptimisedAmong(typeof(object), typeof(Program)),
             Is.EqualTo(ThisBuildsUnoptimisedAssembly));
