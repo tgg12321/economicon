@@ -20,8 +20,6 @@ internal static class BaselineFiles
     // system cannot make sense of raises.
     public static string FullPathOf(string path)
     {
-        ArgumentNullException.ThrowIfNull(path);
-
         try
         {
             return Path.GetFullPath(path);

@@ -347,7 +347,7 @@
         "T15",
         "T17"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, findings 1 and 5, both reproduced in progress.md, *Adversary round 1*, on the real Release `econ.exe`. One task because both are the same subject — a baseline path the verb cannot use — and the same catch and the same message carry them. A *Done when* item (outcome 3's own example of an engine error) is not met without it, which is what makes it a task and not a follow-up. Keep to `IOException`, `UnauthorizedAccessException` and the `DirectoryNotFoundException`/`FileNotFoundException` under them: `catch (Exception)` is banned (`.claude/rules/code-quality.md`, *Trust the types*), and the existing `CannotRead(error, ...)` path already writes the exit-3 message, so reuse it rather than adding a second shape. The fourth criterion is the one with a real choice in it — resolving the default relative to the assembly changes where a developer's `--record` writes, so decide it with the evidence and record it, and if it would move the committed file's path, keep the path and improve the message instead."
     },

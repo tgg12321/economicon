@@ -4844,3 +4844,26 @@ reproduced:
 4. `econ bench engine --baselines ""`: `Cannot use '' as a baseline file: The path is empty. (Parameter
    'path')` `exit=3`. Was an unhandled `ArgumentException` — found while reading `Path.GetFullPath`'s callers
    for this task, and the same family as findings 1 and 5, so it is in the task rather than a follow-up.
+
+### Review (T22)
+PASS on the first pass, `check.ps1 -Full` → `GREEN in 33.6s` in the reviewer's own run. It confirmed by
+reading that `ScenarioReport.WriteTo` prints the removed `Program.Report` byte for byte, that
+`CheckCanBeWritten` can never create a file (`FileMode.Open` behind `!File.Exists` → return), that both
+pre-flight calls are load-bearing (deleting either breaks a named test), and that each new test was red
+before the fix. Two findings, neither required:
+- **Taken (nit).** `ArgumentNullException.ThrowIfNull(path)` in `BaselineFiles.FullPathOf` was redundant —
+  the class is internal, its one caller hands it a command-line string, and the public boundary
+  (`BaselineFile.ReadFrom`) still checks. Removed.
+- **Left as a follow-up (its own words).** Criterion 5's "the numbers are still printed before the exit-3
+  message" holds in text mode only; with `--json` the measured numbers are lost when a write fails mid-pass,
+  because standard output must hold exactly one object and `text` is `TextWriter.Null`. Listed below.
+
+### Follow-ups noticed (none is a task)
+- **`--json` loses the numbers when a write fails after the measurement.** `recording.Store` can only fail
+  mid-pass after something changed since the pre-flight check; in text mode the scenario's line is printed
+  first, but with `--json` nothing is. Writing the measured line to standard **error** before the exit-3
+  message would keep it without breaking "one object on standard output". No *Done when* item reaches
+  `--json` together with a mid-pass write failure.
+- **A permissions failure shares its clause with the held-open cases** (`UnauthorizedAccessException`) and has
+  no test of its own: a file an unprivileged user may not write is not reliably producible on a CI runner, and
+  T22's own test list does not ask for one.
