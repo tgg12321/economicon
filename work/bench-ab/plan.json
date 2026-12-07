@@ -243,7 +243,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 3, and a documentation-only task: no code or test changes. `progress.md:1754` and `:1761` describe `PairedComparison.cs:53` backwards (it reads `LowerBound`), so T10's \"3.83 points of margin\", \"4.3x inside the tolerance\" and the A6 reading built on \"the median upper bound of these 20 runs: 1.0039\" (`:1761`, `:1856`) are all computed from the wrong statistic. T2 (`:440`), T11 (`:2027`) and T12 (`:2295`) state the rule correctly, so only T10 is wrong. The lower bound ran 0.9754 to 1.0000 against a 1.05 tolerance. T10 is the evidence goal.md's *How the owner will check it* sends the owner to for *Done when* item 2, which is why a record-only error earns a task. Owner files: none."
     }

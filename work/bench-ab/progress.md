@@ -1751,23 +1751,38 @@ Every scenario in every run `passes`, `failed: 0`, one scenario (`engine:diag-lo
 
 - **median ratio 0.9922 to 1.0039** across the 20 runs (median of the 20, 0.9981). The head build measured
   between 0.8 % faster and 0.4 % slower than the identical base build.
-- **the interval's upper bound, which is what the verdict reads, never passed 1.0117** (its own range across
-  the 20: 0.998 to 1.0117). Against the 5 % tolerance that leaves **3.83 points of margin** at the worst run,
-  and the worst run was still **4.3x** inside the tolerance.
-- the interval's lower bound ran 0.9754 to 1.0000; it is never read for a slowdown verdict and is listed for
-  completeness.
+- **the interval's lower bound, which is what the verdict reads, never rose above 1.0000** (its own range
+  across the 20: 0.9754 to 1.0000; runs 2, 4 and 18 sat exactly at 1.0000 and no run went over). Against the
+  5 % tolerance that leaves the **whole 5.00 points** unspent at the worst of the 20, because the statistic
+  the verdict reads never put the head build slower than the identical base build at all.
+- the interval's upper bound ran 0.9981 to 1.0117, median 1.0039. The verdict does not read it, but it is the
+  bound T1's and T3's sets are recorded with, so it is kept for the comparison with them below.
 
-**What this says about the 1 %-per-CCD figure (A6).** The figure that carries it is the **median** upper
-bound of these 20 runs: **1.0039**. T1's quiet sets, with no game, put the upper bound at 1.0087 at worst and
-T3's randomized quiet set of real child processes at 1.0017, so with *GT: New Horizons* running unconfined -
-free to be scheduled on processors 16-31 - the typical interval is **no wider than a quiet one**, and only the
-worst of 20 draws (1.0117) creeps about 0.3 points past T1's quiet worst case. (The worst-against-worst
-comparison is the weaker of the two readings, because T1's 1.0087 came from a single 12-pair set in an
-unrandomized order whose position bias T1 itself measured.) Either way the game costs this comparison a
-fraction of a point of upper bound, the same order as the owner's own 1 %-per-CCD measurement
-(`scripts/agent-job.ps1`, header, 2026-12-06), and nowhere near the 5 % tolerance. T1's reading was right: a
-game on the other CCD is not what threatens this method; another agent compiling on processors 16-31 is, and
-none did here.
+**What this says about the 1 %-per-CCD figure (A6).** The figure that carries it is the **median lower
+bound** of these 20 runs - the statistic the verdict reads - **0.9942**, with the worst of the 20 at
+**1.0000**. T1's quiet 12-pair set, with no game, put the lower bound at **0.9965**, and so did T3's
+randomized quiet set of real child processes, so with *GT: New Horizons* running unconfined - free to be
+scheduled on processors 16-31 - the typical run's lower bound sits **0.23 points further from the tolerance**
+than a quiet one, and only the worst of 20 draws comes **0.35 points** closer to it than a quiet set did. The
+interval's width says the same from the other side, and that is the one place the upper bound is the honest
+comparison, because the width is what T1's and T3's sets are recorded with: these 20 runs' median width is
+**0.0087** against T1's **0.0122** and T3's **0.0052**, so the typical busy interval is **narrower than T1's
+quiet one** and wider than T3's, and the widest of the 20 (0.0246) is twice T1's. (Every comparison against a
+quiet figure is the weaker reading, because each quiet figure is a single 12-pair set against 20 draws here,
+and T1's came from an unrandomized order whose position bias T1 itself measured.) Either way the game costs
+this comparison a fraction of a point on the bound the verdict reads, the same order as the owner's own
+1 %-per-CCD measurement (`scripts/agent-job.ps1`, header, 2026-12-06), and nowhere near the 5 % tolerance.
+T1's reading was right: a game on the other CCD is not what threatens this method; another agent compiling on
+processors 16-31 is, and none did here.
+
+**Restated on 2026-12-07 by T18 (adversary round 1, finding 3).** As first written, the bullets and the
+paragraph above read the interval's **upper** bound, called it what the verdict reads, and said the lower
+bound is never read for a slowdown verdict; `PairedComparison.cs:53` reads the **lower** bound. The error was
+in this record alone - not in the code, not in the runs, and not in any committed number - the true margin is
+the **larger** one (the whole 5.00 points of the tolerance, not 3.83), and the 20-of-20 result now rests on
+the lower bound never rising above 1.0000 against a 1.05 tolerance. Every figure restated here is recomputed
+from `work/bench-ab/t10/run-01.json` to `run-20.json` as they were committed; the recomputation is in T18's
+own entry below.
 
 ### The 5-minute budget
 
@@ -1791,8 +1806,9 @@ recorded rather than smoothed away because a busy PC does this and the budget ha
 
 ### T10's third criterion
 
-5 % passes **20 of 20** here with 3.83 points of margin at the worst run, so nothing is parked from this half
-of goal.md's *Performance* clause. Whether 5 % also fails the deliberate 20 % slowdown 20 of 20 is T11's
+5 % passes **20 of 20** here with the whole 5.00 points of the tolerance unspent at the worst run - the lower
+bound the verdict reads never rose above 1.0000 - so nothing is parked from this half of goal.md's
+*Performance* clause. Whether 5 % also fails the deliberate 20 % slowdown 20 of 20 is T11's
 measurement; if it does not, T11 is where the question goes, with both sets of numbers, rather than moving the
 tolerance to make one of the two come out (T1, *A condition T10 and T11 have to honour*).
 
@@ -1852,9 +1868,10 @@ data independently, and found one real error and three things to tighten; all fo
 2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
    snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
    out a build anywhere in the window.
-3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
-   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
-   figure as the weaker reading it is.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It was changed to lead
+   with the median of the 20 and to keep the worst-against-worst figure as the weaker reading it is. (It led
+   with the median *upper* bound; T18 restated it to the lower bound the verdict reads, and the
+   one-draw-against-20 caveat this finding asked for is intact in the restated paragraph.)
 4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
    priority and window titles behind "the game was unconfined". Both are now committed
    (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
@@ -2082,16 +2099,19 @@ exits 1 for an unrelated reason: the throwaway worktree has no `benchmarks/basel
 
 T10's 20 same-commit runs and T11's 20 slowed runs together bracket the tolerance:
 
-| | the figure the verdict reads | worst of 20 |
+| | the figure the verdict reads | worst of the 20 |
 |---|---|---|
-| same commit (T10), must pass | the interval's **upper** bound | **1.0117** |
-| 20 % slower (T11), must fail | the interval's **lower** bound | **1.1808** |
+| same commit (T10), must pass | the interval's **lower** bound, at its **highest** | **1.0000** |
+| 20 % slower (T11), must fail | the interval's **lower** bound, at its **lowest** | **1.1808** |
 
-The two never come within **16.9 points** of each other, so **any tolerance from 1.17 % to 18.08 % would have
-given 20 of 20 both ways** on this PC. The chosen 5 % sits inside that gap with 3.83 points of margin on T10's
-side and 13.08 on T11's. T10's third criterion is therefore answered from both sides: no question goes to the
-owner, and the tolerance was not moved to make either result come out (T1, *A condition T10 and T11 have to
-honour*).
+The two never come within **18.08 points** of each other, so **any tolerance from 0 % up to just under
+18.08 % would have given 20 of 20 both ways** on this PC. The chosen 5 % sits inside that gap with the whole
+5.00 points of it unspent on T10's side and 13.08 points on T11's. T10's third criterion is therefore
+answered from both sides: no question goes to the owner, and the tolerance was not moved to make either
+result come out (T1, *A condition T10 and T11 have to honour*).
+
+(T10's row read the **upper** bound, 1.0117, until T18 restated it: the verdict reads the lower bound on both
+sides of this bracket. The gap is wider than it said, so the conclusion is unchanged and stronger.)
 
 ### What was looked at beyond the numbers
 
@@ -3231,6 +3251,7 @@ median upper bound of these 20 runs: 1.0039" (`:1761`, `:1856`). The measurement
 survives - the true margin is **larger**, the lower bound ran 0.9754 to 1.0000 against a 1.05 tolerance - but
 T10 is the evidence the owner is pointed at for *Done when* item 2, and as written it cannot serve as the
 proof. The adversary's reading that this is the most likely reason finding 1 was never probed is persuasive.
+T18 has since restated those lines; the quotations above are what they said when the adversary read them.
 
 ### Findings taken as follow-ups, not tasks
 
@@ -3604,3 +3625,125 @@ Three findings, none required, two fixed here:
 - `Printed.OnBothStreams` reads *"git said standard output '' and on standard error '…'"*: the phrase was
   written for a sentence that introduces it ("It printed on …") and reads as a stumble after "git said". One
   line and the messages that use it; nothing is wrong with what it says.
+
+## 2026-12-07 - T18: restate T10's record against the bound the verdict actually reads
+
+Documentation only: no source file, no test file and no plan task other than T18's own `passes` changed.
+`git diff --stat` for the task is `work/bench-ab/progress.md` plus two new files under `work/bench-ab/t18/`.
+
+### What was wrong
+
+`PairedComparison.Passes` is `!LowerBound.IsSlowerByMoreThan(TolerancePercent)`
+(`src/Economicon.Cli/PairedComparison.cs:53`). T10's entry said the opposite twice - "the interval's **upper
+bound, which is what the verdict reads**" and "the interval's lower bound ... is never read for a slowdown
+verdict and is listed for completeness" - and then computed T10's whole pass-side case from the upper bound:
+the "3.83 points of margin", the "4.3x inside the tolerance", and the A6 / 1 %-per-CCD reading carried by "the
+median upper bound of these 20 runs: 1.0039". T2, T11 and T12 state the rule correctly, so T10's record alone
+was backwards.
+
+**The error was in the record, not in the code and not in the measurements.** Nothing was measured wrongly and
+no committed number moves: `work/bench-ab/t10/run-01.json` to `run-20.json` are untouched, every run still
+exits 0, and the per-run table of ratios, intervals, seeds and wall-clock times is byte-identical. What changed
+is which of the two bounds those files' own figures are read off. **The true margin is the larger one** - the
+whole 5.00 points of the 5 % tolerance, not 3.83 - and the 20-of-20 result now rests on the lower bound, the
+one the verdict reads, **never rising above 1.0000** against a 1.05 tolerance in any of the 20 runs.
+
+### The recomputation
+
+`work/bench-ab/t18/recompute.ps1` reads T10's and T11's committed run files and prints every figure the
+restatement quotes; its output is committed as `work/bench-ab/t18/recomputed.txt`:
+
+```
+T10, 20 runs of the same commit
+  median ratio  min 0.9922  median 0.9981  max 1.0039
+  lower bound   min 0.9754  median 0.9942  max 1.0000   <- the verdict reads this
+  upper bound   min 0.9981  median 1.0039  max 1.0117
+  width         min 0.0039  median 0.0087  max 0.0246
+  runs whose lower bound equals 1.0000: 3; above it: 0
+  margin to the 5 % tolerance from the worst lower bound: 5.00 points
+  margin to the 5 % tolerance from the worst upper bound: 3.83 points   (what the record used to quote)
+  worst lower bound against T1's quiet 0.9965:  +0.35 points
+  median lower bound against T1's quiet 0.9965: -0.23 points
+  T1 quiet width 0.0122 (0.9965 to 1.0087); T3 quiet width 0.0052 (0.9965 to 1.0017)
+
+T11, 20 runs of the slowed build
+  lower bound   min 1.1808  max 1.1915
+
+The bracket, both sides on the bound the verdict reads
+  T10 worst (highest) lower bound 1.0000; T11 worst (lowest) lower bound 1.1808
+  gap 18.08 points, so any tolerance from 0 % up to just under 18.08 % gives 20 of 20 both ways
+  the chosen 5 % leaves 5.00 points unspent on T10's side and 13.08 on T11's
+```
+
+The upper-bound line is printed on purpose, as the check that the old 3.83 was arithmetic applied to the wrong
+statistic rather than a different reading of the data. Every figure was also derived a second time, in Python
+over the same files, before the script was written; the two agree to the digits quoted. T11's `1.1808` is read
+from `work/bench-ab/t11/slowed-01.json` to `slowed-20.json` (`slowed-own-judgement.json` carries no interval
+and is skipped), which is the number T11's own entry already quotes.
+
+### What was restated, and where
+
+1. **T10's spread bullets** (`### The 20 runs`). The lower bound is now the headline, named as what the verdict
+   reads, with its range 0.9754 to 1.0000 and the note that three runs - 2, 4 and 18 - sat exactly at 1.0000
+   and none went over, so the whole 5.00 points of the tolerance were unspent at the worst of the 20. The
+   upper bound keeps its own bullet (0.9981 to 1.0117, median 1.0039) with the verdict's indifference to it
+   stated, because it is the bound T1's and T3's sets are recorded with.
+2. **The A6 / 1 %-per-CCD reading.** Led from the median lower bound, 0.9942, with the worst of the 20 at
+   1.0000, against T1's quiet 12-pair lower bound of 0.9965 and T3's randomized quiet set at the same 0.9965:
+   the typical busy run's lower bound sits 0.23 points *further* from the tolerance than a quiet one, and only
+   the worst of 20 draws comes 0.35 points closer than a quiet set got. The upper bound is kept for the one
+   comparison where it is honest - the interval's **width**, which is what T1's and T3's intervals give both
+   ends of: 0.0087 median here against T1's 0.0122 and T3's 0.0052, widest of the 20 at 0.0246. The
+   conclusion A6 wanted is unchanged and now rests on the right statistic: the game costs this comparison a
+   fraction of a point, the same order as the owner's own 1 %-per-CCD figure, and nowhere near 5 %.
+3. **T10's third criterion.** "3.83 points of margin at the worst run" is now "the whole 5.00 points of the
+   tolerance unspent at the worst run", with the reason beside it. Nothing is parked, as before.
+4. **The reviewer's five-finding section.** Finding 3's record is kept as the finding it was - the A6 reading
+   rested on the worst of 20 against a single quiet set - with the correction noted: it led with the median
+   *upper* bound, T18 restated it to the lower, and the one-draw-against-20 caveat it asked for survives in
+   the restated paragraph. The other four findings are untouched; none of them turned on which bound.
+5. **T11's bracket table**, which quoted T10's pass side on the same wrong bound: "the interval's **upper**
+   bound | 1.0117" became "the interval's **lower** bound, at its **highest** | 1.0000", both rows now read
+   the lower bound, and the gap widens from 16.9 to 18.08 points - so any tolerance from 0 % up to just under
+   18.08 % gives 20 of 20 both ways, and 5 % leaves 5.00 points unspent on T10's side and 13.08 on T11's. This
+   is outside the T10 heading but it is the same claim in the same two sentences, and goal.md's *How the owner
+   will check it* item 3 sends the owner to these numbers; correcting T10 and leaving its margin restated
+   wrongly two pages later would have left the record self-contradictory. It is part of restating T10's
+   record, not a new task.
+6. **The adversary's finding-3 section**, which quotes `progress.md:1754` and `:1761` verbatim, now says in
+   one line that T18 has restated those lines and that the quotations are what they said when the adversary
+   read them.
+
+`work/bench-ab/questions.md`'s A6 quotes no bound figure of its own, so it needed no correction; its *To
+change it later* clause - that T10's and T11's runs confirm or correct the 1 % figure directly - is still what
+the restated reading does.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 56.2s** (build 1.7s, tests (all) 53.3s, guard
+scan 1.2s), over the tree exactly as committed bar this sentence's own figures, with nothing touching the
+tree from the moment it started; a run before plan.json's flag was set was GREEN in 56.3s. No test was added
+or changed: the task's own notes say so, and there is nothing here for a test to hold - the code was already
+right, and what a progress entry says about it is prose. The check that stands in for a test is
+`work/bench-ab/t18/recompute.ps1`, which rederives every quoted figure from the committed run files and can
+be re-run by anyone.
+
+An earlier run went **RED** on `Of_ACommit_LeavesNothingInTheWorktreeItRanIn`: it expected
+` M work/bench-ab/progress.md` and got that plus `?? work/bench-ab/t18/`. That was mine, not the code's -
+`work/bench-ab/t18/` was created while the gate was running, so the test's before-and-after
+`git status --porcelain` snapshots straddled it. It is the same invariant the T10 follow-up already records:
+the test reads the whole repository's status, so anything that changes the tree during the run is visible to
+it. (Its stage timings came out identical to the green run's to the tenth of a second - 1.7 / 53.4 / 1.2 -
+which is a coincidence of a steady machine on an unchanged build, not one run quoted twice: the red run
+differed only in that one test, and its own summary line said RED.)
+
+### Follow-ups noticed
+
+- **`Of_ACommit_LeavesNothingInTheWorktreeItRanIn` fails if the tree changes at all during the gate**, not only
+  when two gates overlap (the case T10's follow-up records). Writing an untracked file in any folder of the
+  repository while the gate runs turns it red, as it did once here. Same cause, same reason it stays a
+  follow-up: the obvious fix narrows an existing assertion, which is the owner's to approve.
+- Nothing else in the goal's record was checked bound-by-bound against `PairedComparison.cs:53` before this
+  task. T2, T11, T12 and T15 were read and are right, and T18 fixed T10 and T11's bracket table; a sweep of
+  the rest of the file for other statistics quoted from the wrong field was not done and is not needed for a
+  *Done when* item.
