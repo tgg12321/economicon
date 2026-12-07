@@ -4924,7 +4924,9 @@ measured.` and exits 2 — the Debug path the first anchor answers on is unchang
 ### Review (T23)
 CHANGES REQUIRED on the first pass, with one required finding: the mutation re-run was done but its record
 was missing from progress.md (acceptance criterion 2), which this section is. Its second finding is a
-follow-up it marked not required, listed below. Its own `check.ps1 -Full` read `GREEN in 31.2s`.
+follow-up it marked not required, listed below. Its own `check.ps1 -Full` read `GREEN in 31.2s`. PASS on the
+second pass over `7d3cef7..53bd0fb`, nothing new found, its own `check.ps1 -Full` reading `GREEN in 34.2s`. It
+re-ran the mutation itself both passes and confirmed the new test is the only one of the four that kills it.
 
 ### Follow-ups noticed (none is a task)
 - **The mutation still survives the Release gate.** In Release nothing in this repo carries the optimizer
