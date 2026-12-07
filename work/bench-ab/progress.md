@@ -350,3 +350,173 @@ Follow-ups noticed, for the summary and not for this goal unless a *Done when* i
   it would change what a baseline means, so it stays a follow-up with these numbers behind it.
 - `work/bench-ab/t1-spike/*.json` is this spike's raw data. If the real `--against` grows a `--json` report of
   its pairs (T6), these files are the shape to compare it against.
+
+## 2026-12-07 - T2 The statistic: the median pair ratio with a distribution-free interval
+
+`src/Economicon.Cli/MeasuredPair.cs` and `src/Economicon.Cli/PairedComparison.cs` are new;
+`ScenarioMeasurement.AtPercent` gave up its nearest-rank arithmetic to a shared `RankAtPercent` so the median
+ratio is taken by the rule every other percentile in a report is. No processes, no git, no clock, so both
+test files are fast tier.
+
+`PairedComparison.Of(pairs)` takes N pairs of two builds' measured medians of one scenario and answers the
+median ratio new/old, the two-sided interval for it, that interval's exact coverage in per mille, the pair
+count, the name of the test, and `Passes`. It knows nothing of `BenchmarkScenario`, of a suite or of the
+report, so T6 can hand it any suite's pairs.
+
+### Decision: how to judge the paired ratios of two builds (T2, 2026-12-07)
+
+**Options.**
+
+1. **The median of the per-pair ratios with the distribution-free interval from their order statistics.**
+   Burke's STAT COE report derives it: each sample falls above or below the population percentile by a
+   binary outcome, so "a 100(1-alpha)% CI that the 100pth percentile will fall between the jth and kth order
+   statistic" has coverage `sum_{i=j}^{k-1} n!/((n-i)!i!) p^i (1-p)^(n-i)`, a sum of binomial terms and
+   nothing about the measured values - the report calls this "a nonparametric approach, which ... does not
+   use any information about the distribution of the statistic". Its two stated weaknesses are exactly the
+   ones that matter here and both are measurable in advance: "because of the discrete nature of the binomial
+   distribution, we may not be able to get a CI with confidence exactly equal to 1-alpha", and
+   "[p]articularly when the sample size is small, the CIs may have a much smaller level of confidence than
+   desired". Its worked n=20 example (6th to 15th order statistic, actual coverage 95.86 %) is a free
+   acceptance test for an implementation.
+2. **Mann-Whitney with a TOST equivalence test, as dotnet/performance's ResultsComparer does.** Its
+   `TwoInputsComparer` calls
+   `StatisticalTestHelper.CalculateTost(MannWhitneyTest.Instance, baseValues, diffValues, args.StatisticalTestThreshold)`
+   over `Statistics.OriginalValues`, keeps a result only when the conclusion is neither `Same` nor `Base`
+   under both a user threshold and a noise threshold (`--noise`, default `0.3ns`), and prints
+   `diffResult.Statistics.Median / baseResult.Statistics.Median` as the ratio. BenchmarkDotNet exposes the
+   same shape from the other side: its `[StatisticalTestColumn("3%")]` sample legend reads
+   "MannWhitney(3%)/p-values : MannWhitney-based TOST equivalence test with 3% threshold". So this is what
+   the established .NET tooling does, and the threshold is written as a percentage just as ours is.
+   Against it here: Mann-Whitney is an unpaired test of two *samples*. T1 measured that a run's median lands
+   on one of two levels about 18 % apart under co-tenancy and that the level "tracks neither the build nor
+   the position in the pair", so pooling each build's runs into one sample throws away the only structure the
+   measurement has, and the TOST conclusion needs a p-value machine (a normal approximation or an exact U
+   distribution) where option 1 needs a sort. TOST also answers "are these equivalent?", which is a weaker
+   question than "is the new code more than 5 % slower?".
+3. **Welch's t-test on log times**, BenchmarkDotNet's other option
+   ("Welch(3%)/p-values : Welch-based TOST equivalence test with 3% threshold"). T1's own measurement rules
+   it out: the ratio under co-tenancy is bimodal, not normal, so Welch's assumption fails on the very load
+   this goal exists to survive.
+4. **A bootstrap percentile interval over the pooled medians.** T1 measured this one directly against
+   option 1 on the same data: "82 % at n=12 and 95 % at n=20 for a 2 % tolerance, 39 % at n=12 for 5 %", so
+   "it buys no power here and does cost a bootstrap engine". It would also make the reported interval depend
+   on a seeded RNG.
+
+**Sources** (all opened this session):
+- Burke, Sarah. *Confidence Intervals for the Median and Other Percentiles*. STAT COE-Report-08-2016,
+  12 December 2016, revised 22 October 2018.
+  <https://www.afit.edu/STAT/statcoe_files/Confidence%20Intervals%20for%20the%20Median%20and%20other%20Percentiles.pdf>
+  (text extracted from the PDF; the quotations above are from its pages 4-5 and its appendix).
+- dotnet/performance, `src/tools/ResultsComparer/TwoInputsComparer.cs`
+  <https://raw.githubusercontent.com/dotnet/performance/main/src/tools/ResultsComparer/TwoInputsComparer.cs>
+  and `src/tools/ResultsComparer/README.md`
+  <https://raw.githubusercontent.com/dotnet/performance/main/src/tools/ResultsComparer/README.md>.
+- BenchmarkDotNet, `IntroStatisticalTesting` sample and its output legend
+  <https://benchmarkdotnet.org/articles/samples/IntroStatisticalTesting.html>.
+- perfolizer README <https://raw.githubusercontent.com/AndreyAkinshin/perfolizer/master/README.md>:
+  "a collection of mathematical algorithms for software performance analysis ... used as a statistical engine
+  for BenchmarkDotNet" - the package the two options above would be adopted from.
+- T1's own 192 runs and 720,000 resampled draws, in `work/bench-ab/t1-spike/*.json` and the T1 entry above.
+- Pages that could not be read, so nothing is cited from them: `benchmarkdotnet.org/articles/features/statistical-testing.html`
+  and the `.md` behind it (404), `ResultsComparer/StatisticalTestHelper.cs` (404), two aakinshin.net posts on
+  nonparametric quantile intervals (404).
+
+**Chosen: option 1.** It is the only candidate that assumes nothing about the distribution of the ratio,
+which T1 measured to be bimodal under exactly the load the owner's PC has; it is a sort and three array
+indices, so questions.md A4's "build it here rather than park a package" holds with room to spare (two files,
+157 lines together) and no statistics package has to wait for the owner; it keeps the measurement's pairing,
+which is what makes background load hit both builds alike; and T1 resampled it 720,000 times without a
+single false failure. The report prints it as **"median pair ratio, distribution-free interval from order
+statistics"**. **Confidence 95 %**, the level both cited sources work at. **Default 12 pairs** and
+**tolerance 5 %**, both as T1's numbers recommend (that entry's *What this hands T2, T3 and T10/T11*); the
+default pair count itself lands in T3, where the pairing is built.
+
+Two choices inside the statistic, neither of them T1's to make:
+
+- **The judgement is "the lower bound of the interval is more than the tolerance over the base build".** The
+  comparison fails only when the whole interval lies above the tolerance, so load that catches one build
+  harder than the other widens the interval instead of failing the run. T1 resampled this exact rule and the
+  equal-code sets "produced a failure 0.00 % of the time, in every single cell".
+- **Nearest rank for the median ratio, not interpolation.** Burke's example interpolates for even n
+  (`(X(10)+X(11))/2`), and T1's Python did the same, which is why T1's reported medians read 1.0000 and
+  1.1932 where this type reads 0.9983 and 1.1923 on the same data. Nearest rank is the rule
+  `ScenarioMeasurement.AtPercent` already takes every percentile in every report by, it keeps the reported
+  median a ratio some pair really measured, and it stays an exact pair of whole nanoseconds. It changes no
+  verdict: the verdict reads the lower bound, which is an order statistic either way.
+
+**Nothing is rounded through a double where whole nanoseconds would do.** A pair keeps its two times and
+never their quotient. Ordering two pairs cross-multiplies (`a/b` against `c/d` is `a*d` against `c*b`);
+holding one to the tolerance is `head * 100 > base * (100 + percent)`, the form `ScenarioJudgement` already
+holds a time to its baseline by; the interval's coverage is a sum of binomial terms over `2^n` in whole
+numbers, floored so a printed coverage is never more than the interval really has. All three go through
+`Int128`, and `MeasuredPairTests` pins both comparisons at values whose products pass 64 bits. The only
+`double` in either type is `MeasuredPair.Ratio`, which exists for a report to print and which no judgement
+reads.
+
+**Boundaries.** 6 pairs at least: at five or fewer no pair of order statistics reaches 95 %, so a comparison
+that answered anyway would never fail however slow the new code was - Burke's "much smaller level of
+confidence than desired" made concrete. 64 pairs at most, which is already over two minutes of pure
+measurement and keeps the binomial arithmetic far inside 128 bits. Both throw `ArgumentException` naming the
+limit and the count given, and both are tested. A pair whose median is zero or negative throws naming the
+pair and its two times: the times reach this type from two child processes' reports (T4), so they are
+external data, and a pair that measured nothing would divide by zero and sort at random.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 55.8s** (build 9.1s, tests (all) 46.3s, guard
+scan 0.4s). 19 new tests, all fast tier, in `PairedComparisonTests` (16) and `MeasuredPairTests` (4 cases
+over 3 methods).
+
+The tests that carry the acceptance criteria:
+
+| criterion | test |
+|---|---|
+| identical pairs, interval contains 1.0 | `Of_PairsWhoseTwoBuildsMeasuredTheSame_PassesWithAnIntervalOfExactlyOne` |
+| a uniform 20 % slowdown, interval wholly above the tolerance | `Of_EveryPairAFifthSlower_FailsWithTheWholeIntervalOverTheTolerance` |
+| T1's measured equal-code pairs replayed, interval contains 1.0 and the verdict is pass | `Of_ThePairsMeasuredOfUnchangedCode_PassesWithAnIntervalThatContainsOne` |
+| fewer pairs than the test needs, a clear error naming the minimum | `Of_FewerPairsThanAnIntervalNeeds_ThrowsNamingTheFewest` |
+| the judgement at the tolerance boundary exactly | `Of_ALowerBoundAtTheTolerance_PassesAndOneNanosecondOverItFails` (21,000 ns over 20,000 ns passes; 21,001 ns fails) |
+| whole-nanosecond arithmetic | `MeasuredPairTests.ByRatio_...PassSixtyFourBits_...` and `...IsSlowerByMoreThan_...PassesSixtyFourBits_JudgesItExactly` |
+| the coverage and ranks are right | `Of_TwentyPairs_TakesTheBoundsFromTheSixthAndTheFifteenthAtTheCoverageTheLiteratureGives` - Burke's own worked example, 6th to 15th at 95.86 % |
+
+T1's slowed pairs are replayed too (`Of_ThePairsMeasuredOfADeliberatelySlowedBuild_...`), so both measured
+distributions are in the suite, not only the one the criterion names.
+
+The tests were checked for bite, not just for green: with `TolerancePercent` moved to 25 and the interval's
+rank off by one, **7 of the 19 failed**, including every criterion above except the error cases.
+
+### What was looked at beyond the tests
+
+The suite only replays two of T1's six data sets, so all six went through the built type instead of through
+T1's Python, in a throwaway console project in git-ignored `tmp/t2/replay/`:
+
+```
+test: median pair ratio, distribution-free interval from order statistics
+tolerance: 5 %, pairs 6-64
+
+pairs-slowed-loaded.json      n=12  median 1.1725  CI [1.0839, 1.2050] at 96.1 %  FAIL
+pairs-slowed-loaded24.json    n=24  median 1.1866  CI [1.0333, 1.1926] at 97.7 %  PASS
+pairs-slowed.json             n=12  median 1.1923  CI [1.1840, 1.1969] at 96.1 %  FAIL
+pairs-unchanged-loaded.json   n=12  median 0.9966  CI [0.8555, 1.0102] at 96.1 %  PASS
+pairs-unchanged-loaded24.json n=24  median 0.9983  CI [0.8670, 1.0072] at 97.7 %  PASS
+pairs-unchanged.json          n=12  median 0.9983  CI [0.9965, 1.0087] at 96.1 %  PASS
+```
+
+**Every one of the twelve interval bounds and all six coverage figures match T1's independently computed
+tables to the last digit printed** - two implementations, in two languages, written days apart, from the same
+raw runs. The medians differ where predicted and only there (1.1923 against T1's 1.1932, 0.9983 against
+1.0000): nearest rank against interpolation, the choice recorded above. All four equal-code sets pass and
+neither quiet set is close to its verdict.
+
+`pairs-slowed-loaded24.json` passing is T1's measured condition, not a regression: under co-tenancy the
+±18 % per-run step is larger than the 19 % signal, so no tolerance above 2 % catches it. T1 already wrote
+that into the instructions for T10 and T11 - the 20-of-20 runs must not share the bench's processors with
+another agent's build, and if they cannot get such a run the question is parked rather than the tolerance
+moved. Nothing in T2 changes that.
+
+### Follow-ups noticed
+
+- The report will want the coverage as text (`96.1 %`). `CoveragePerMille` is an integer so the formatting is
+  one division; T6 decides whether that belongs in the report or on this type.
+- `PairedComparison` judges one scenario's pairs. A suite has many, so T6 needs a comparison per scenario and
+  a run-wide verdict over them; nothing here assumes otherwise.
