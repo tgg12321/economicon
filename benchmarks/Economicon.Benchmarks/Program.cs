@@ -9,6 +9,12 @@ namespace Economicon.Benchmarks;
 /// </summary>
 public static class Program
 {
+    /// <summary>
+    /// Runs it the way CI's NativeAOT job does, where only an allocated byte may fail the run. Shared runners
+    /// are too noisy to judge a tick's time (work/build-modes/goal.md, outcome 5); the numbers are still printed.
+    /// </summary>
+    public const string AllocationOnlyFlag = "--allocation-only";
+
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 10_000;
 
@@ -16,12 +22,31 @@ public static class Program
     private const int Ok = 0;
     private const int Failed = 1;
 
-    public static int Main()
+    public static int Main(string[] args)
     {
+        // Before the run, so a mistyped flag is said in a moment and not in a minute.
+        var judgesTheTime = JudgesTheTime(args);
         var cost = DiagLoadBenchmark.Run(WarmUpTicks, MeasuredTicks);
 
         Console.WriteLine($"diag-load, {MeasuredTicks} ticks after {WarmUpTicks} warm-up ticks");
         Console.WriteLine(cost.Describe());
-        return cost.IsWithinBudget ? Ok : Failed;
+        return ExitCodeFor(cost, judgesTheTime);
     }
+
+    /// <summary>Whether the run as asked for judges a tick's time as well as what it allocated.</summary>
+    public static bool JudgesTheTime(string[] args) => args switch
+    {
+        [] => true,
+        [AllocationOnlyFlag] => false,
+        _ => throw new ArgumentException(
+            $"run it with no argument to judge the whole budget, or with {AllocationOnlyFlag} to judge only what a tick allocated",
+            nameof(args)),
+    };
+
+    /// <summary>
+    /// What a finished run's exit code is. An allocated byte on the tick's thread fails either way; a tick
+    /// over its time budget fails only a run that judges the time. A crash fails both, by the runtime's hand.
+    /// </summary>
+    public static int ExitCodeFor(DiagLoadCost cost, bool judgesTheTime) =>
+        (judgesTheTime ? cost.IsWithinBudget : cost.ThreadBytes == 0) ? Ok : Failed;
 }
