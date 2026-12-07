@@ -1,0 +1,44 @@
+# Questions for the owner
+
+## A1 (plan, 2026-12-06): assumed
+**Question:** Outcomes 4 and 5 say "the `diag-load` benchmark". Two programs now run that scenario: the
+benchmark program (`benchmarks/Economicon.Benchmarks`, one pass of 10,000 ticks after 100 warm-up ticks,
+printing median, 99th percentile, maximum and bytes) and the verb `econ bench engine` added in
+`m1-measurement`. Which one is published with NativeAOT and run in CI?
+**Options:** (a) The benchmark program. It prints exactly the four numbers outcome 4 asks for, needs nothing
+stored about the machine it runs on, and already fails on an allocated byte. (b) `econ bench engine`. It
+looks up a baseline per machine, so on a CI runner it would exit 1 for a missing baseline before measuring
+anything, and `benchmarks/baselines.jsonl` would have to gain a runner's entry; it also judges the time, which
+outcome 5 says CI must not.
+**Chosen:** (a), in T1, T6 and T7. T1 confirms it with the publish and one run before T6 writes the CI step.
+**To change it later:** The CI step and T7's recorded runs; no engine code depends on the choice.
+
+## A2 (plan, 2026-12-06): assumed
+**Question:** Outcome 5 wants the CI step to fail on the binary's exit code, where the exit code covers a
+crash and zero allocation but no time. The benchmark program's `Main` today returns 1 unless
+`DiagLoadCost.IsWithinBudget`, which is the three time budgets and the zero-byte rule together, so running it
+unchanged on a shared runner would fail the job on a noisy tick. How is that resolved?
+**Options:** (a) The program gains an explicit way to be run where only a crash and an allocated byte decide
+the exit code; the default run is untouched and still judges the time, and the new way is used by the CI step
+alone (T6). Nothing existing is loosened: the owner's PC keeps the full budget check. (b) Loosen
+`IsWithinBudget` or the budget for everyone: that weakens a check and is the owner's decision, not an agent's.
+(c) Let the CI step ignore the exit code and grep the output: then a crash passes the job, which is the
+opposite of what outcome 5 asks for.
+**Chosen:** (a), in T6, with fast-tier tests for both ways of running it.
+**To change it later:** One flag and its tests, plus the CI step's command.
+
+## A3 (plan, 2026-12-06): assumed
+**Question:** Outcome 1 asks the fixture game to reference `Economicon.Core` by path "the way
+`tradegame-game` does", and that the test also pass the engine location in from outside. `tradegame-game`'s
+default walks up for a folder holding `economicon/Economicon.slnx`, which from anywhere under this worktree
+finds the sibling `economicon` main checkout and not this worktree (the same trap `m0-build-guarantees` hit
+with package versions). What does the fixture do?
+**Options:** (a) The fixture's own `Directory.Build.props` defaults the engine root to this worktree's path,
+written in when the fixture is created, and the test's second case overrides it with a command-line property,
+the way engine goals build `tradegame-game`. Both cases then build the engine under test, and the difference
+the test covers is the one that matters for the configuration: a reference from a project in a solution that
+does not hold it, with the root set in the file or given as a global property. (b) Keep the literal walk-up:
+the test would measure the sibling checkout's props, so it would stay red after the fix and prove nothing
+about this branch.
+**Chosen:** (a), in T2 and T3; the reason is recorded in progress.md as the acceptance asks.
+**To change it later:** One line of the fixture's props and one test case.

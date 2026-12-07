@@ -1,0 +1,117 @@
+{
+  "goal": "build-modes",
+  "outcomes": [
+    "**Optimised engine in a Release game.** A slow-tier test builds a fixture game outside the engine's solution (its own `.slnx`, referencing `Economicon.Core` by path the way `tradegame-game` does) with `-c Release` through that solution, and fails unless the `Economicon.Core.dll` it compiled against and copied is an optimised build (its `DebuggableAttribute` does not disable the JIT optimiser). The same test passes the engine location in from outside (`-p:EngineRoot=...`), as engine goals do with `tradegame-game`, and holds there too. The test fails on `main` before the fix (recorded in progress.md).",
+    "`../tradegame-game` built with `dotnet build -c Release` through its `.slnx`, against this worktree, gets a Release `Economicon.Core` (the build output line or the dll's attribute, recorded), with no file in that repo changed.",
+    "**No compile stalls in development runs, for every program.** The JIT setting that keeps a tick from stalling is set once in `quality/Economicon.props` for every executable built with the engine's settings, and the per-project copies in `Economicon.Cli` and `Economicon.Benchmarks` are gone. A slow-tier test shows a fixture executable built with the engine's settings carries it (its `runtimeconfig.json`). The decision record compares at least `TieredCompilation=false` against `TieredCompilationQuickJitForLoops=false` on the `diag-load` benchmark in a new process: worst tick, median, and start-up time.",
+    "**NativeAOT is measured as the shipping path.** The `diag-load` benchmark published with NativeAOT runs on the owner's PC: three runs, each a new process, with median, 99th percentile, maximum and bytes allocated, beside three JIT runs with the chosen setting, all in progress.md. The NativeAOT maximum is under the `diag-load` budget (2 ms) and allocation is zero. If the NativeAOT median is more than 10 % slower than the JIT median, that is parked as a question with the numbers, not hidden.",
+    "CI's NativeAOT job also publishes and runs the `diag-load` benchmark as a NativeAOT binary and fails if it exits non-zero. It asserts no time (shared runners are noisy); the exit code covers zero allocation and a crash.",
+    "`pwsh scripts/check.ps1 -Full` is green here; `tradegame-game`'s full gate is green against this worktree with no file in that repo changed; CI on the goal branch is green (three OS jobs and NativeAOT)."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: publish and run the `diag-load` benchmark as a NativeAOT binary on the owner's PC",
+      "acceptance": [
+        "progress.md holds the decision record for which program is published as \"the `diag-load` benchmark\" for NativeAOT, and how it is published and run: at least two candidates (`benchmarks/Economicon.Benchmarks` and `econ bench engine`) weighed against what outcome 5 needs (an exit code that covers a crash and a byte allocated but never a time, on a machine that has no stored baseline) and what outcome 4 needs (median, 99th percentile, maximum and bytes allocated out of one new process), with the publish command that worked, the sources opened in this session, and the choice.",
+        "progress.md records whether the NativeAOT toolchain is present on the owner's PC: the publish command and its own output, and either one run of the published binary with its numbers and its exit code, or, if the toolchain is missing, the error it printed, a questions.md `Q` entry saying so, and the plan to measure in a CI job's output instead, labelled as a shared runner (goal.md, *Risks and unknowns*).",
+        "No committed file outside `work/build-modes/` changes."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 4 and 5; goal.md's third risk. Earliest task because the answer changes the shape of outcome 4. Today's AOT publish recipe is in `.github/workflows/ci.yml`'s `native-aot` job (`dotnet publish src/Economicon.Cli -c Release -r linux-x64 -p:PublishAot=true`); only CI has ever published AOT, so the C++ toolchain on the owner's PC is unproven. `benchmarks/Economicon.Benchmarks` is an `Exe` that references `src/Economicon.Cli` (another `Exe`), which an AOT publish may not like: say what happened. Its `Program.Main` already exits 1 unless `DiagLoadCost.IsWithinBudget`, which mixes the time budget with the zero-byte rule, so neither candidate satisfies outcome 5 as it stands (questions.md, A1 and A2): the record says what the chosen one needs, it does not build it (T6 does). `econ bench` refuses to measure an unoptimised host and needs a baseline for the machine it runs on (`src/Economicon.Cli/BenchCommand.cs`); `BenchmarkHost.UnoptimisedAmong` treats an assembly with no `DebuggableAttribute` mark, which is what an AOT publish compiles, as optimised. Scratch work under git-ignored `tmp/t1/`. No owner file is touched."
+    },
+    {
+      "id": "T2",
+      "title": "Build a fixture game outside the engine's solution in a slow-tier test",
+      "acceptance": [
+        "A new slow-tier test writes a fixture game to a scratch folder - its own `.slnx`, its own `Directory.Build.props` importing `$(EngineRoot)quality/Economicon.props`, and a `ProjectReference` to `Economicon.Core` by path, as `../tradegame-game` has - builds it with `dotnet build <fixture>.slnx -c Release`, and fails unless the build reported no error and `Economicon.Core.dll` was copied beside the fixture's own output.",
+        "The test covers both ways the engine is located, as cases of the one test: the engine root written into the fixture's own props, and the same fixture built with the engine root given as a command-line property. progress.md says where the fixture is written and why the walk-up default `../tradegame-game` uses cannot be used as it stands (it finds the sibling `economicon` checkout, not this worktree).",
+        "progress.md records what this test costs the slow tier on the owner's PC (the tier's time before and after), against goal.md's allowance of 60 s for the goal's two fixture builds."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1, first half: the harness alone, so T3's session spends its context on the MSBuild property. Reuse what `tests/Economicon.Quality.Tests` already has: `ScratchFolder` (a folder under git-ignored `tmp/`, removed on dispose), `FixtureProject` (a one-file project, today a class library referencing the built `Economicon.Core.dll`), `DotnetBuild` (runs `dotnet build` on a project file and parses the errors), `Command`, `Worktree.Root`, and `RepoCopy` (tracked files copied to a clean repo outside the worktree). `DotnetBuild` builds a project, not a solution, and passes no configuration or extra property: extend it rather than writing a near-duplicate. A fixture under the worktree's `tmp/` must carry its own `Directory.Build.props` (MSBuild stops at the first one walking up) and its own `Directory.Packages.props`; `../tradegame-game`'s three files are the model, and the engine root needs its trailing slash or restore fails with MSB4181 (`work/m1-measurement/progress.md`). Traps: the fixture's `.slnx` must hold only the fixture's own project, so the engine reference is the one MSBuild strips the configuration from; the build compiles this worktree's `Economicon.Core` in Release and so writes into `src/Economicon.Core/obj` and `bin/Release` beside a gate that may be running - say whether that matters and whether the output paths are redirected or a `RepoCopy` is used instead. Owner files: none (`Economicon.slnx` may gain a project; it is not protected)."
+    },
+    {
+      "id": "T3",
+      "title": "Keep a referenced engine in the parent's configuration, and prove a Release game gets an optimised engine",
+      "acceptance": [
+        "progress.md holds the decision record for keeping a project reference outside the solution in the parent's configuration: at least two mechanisms (for example `ShouldUnsetParentConfigurationAndPlatform`, `SetConfiguration` metadata on the `ProjectReference`, the engine's projects listed in the game's `.slnx`), the MSBuild sources opened in this session, what each costs a game that is given the engine root from outside and the engine's own solution build, and the choice with its reason (goal.md, *Decisions already made*, ranked the `.slnx` first and says why it does not fit).",
+        "T2's test also fails unless the `Economicon.Core.dll` the fixture compiled against and copied is an optimised build (its `DebuggableAttribute` does not disable the JIT optimiser), in both of its cases; progress.md records it failing with `quality/Economicon.props` as `main` has it and passing with the setting added (goal.md grants that file).",
+        "progress.md records `../tradegame-game` built with `dotnet build TradeGame.Game.slnx -c Release` against this worktree: the build output line or the `DebuggableAttribute` of the `Economicon.Core.dll` it copied, showing a Release engine, and `git status --porcelain` in that repo printing nothing."
+      ],
+      "depends": ["T2"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 2; goal.md's first risk ('the configuration property is barely documented; the tests are what prove it, under both a solution build and a project build'). The finding and its sources are in goal.md, *Why*: `AssignProjectConfiguration`, `ShouldUnsetParentConfigurationAndPlatform`, https://github.com/dotnet/sdk/issues/25973. The property is read while the *referencing* project builds, so a game gets it through its import of `quality/Economicon.props`. Read the dll's mark without loading it into the test process (`Economicon.Core` is already loaded there, and `MetadataLoadContext` is a package this goal does not grant): the fixture game can print what `typeof(EngineInfo).Assembly`'s `DebuggableAttribute` says, the way `BenchmarkHost.UnoptimisedAmong` reads it (`src/Economicon.Cli/BenchmarkHost.cs`), and the test can run the executable it just built. Check that the engine's own solution build, the fast gate and `testmods/TestMod` are unchanged by the setting. Owner file granted: `quality/Economicon.props` (the setting that keeps a referenced engine in the parent's configuration). Nothing in `../tradegame-game` is edited."
+    },
+    {
+      "id": "T4",
+      "title": "Measure which JIT setting keeps a tick from stalling, and choose it",
+      "acceptance": [
+        "progress.md holds the decision record comparing at least `TieredCompilation=false` against `TieredCompilationQuickJitForLoops=false`, and against neither as the baseline, on the `diag-load` benchmark in Release on the owner's PC, each run a new process: for each setting at least three runs with the worst tick, the median and the start-up time, the sources opened in this session, and the choice with its reason.",
+        "The record says what the chosen setting costs the gate when the shared props give it to every project built with the engine's settings, the engine's own test projects included: the fast and the slow tier's times with it against the times without it (goal.md's second risk), measured with the props edited locally and not committed.",
+        "No committed file outside `work/build-modes/` changes."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3, the decision record it asks for. What is already known: with quick JIT for loops a method that loops is compiled again while it runs (on-stack replacement, synchronous), and the tick it landed in took 6 to 8 ms against a 2 ms budget (`work/m0-diagnostics/progress.md`, T8; https://github.com/dotnet/runtime/blob/main/docs/design/features/OnStackReplacement.md). `TieredCompilation=false` compiles everything optimised on first call, which costs start-up: that is the trade-off to measure, and why start-up time is one of the three numbers. Run the benchmark the way its summary says (`dotnet run -c Release --project benchmarks/Economicon.Benchmarks`, a new process per run), and strip the per-project lines locally to measure 'neither'. The PC is shared with other agents and builds: say what else was running, and use `work/m1-measurement/progress.md` T1's spread to tell a real difference from noise. Scratch scripts under git-ignored `tmp/t4/`. No owner file is touched."
+    },
+    {
+      "id": "T5",
+      "title": "Set the JIT setting once in the shared props, for every program on the engine",
+      "acceptance": [
+        "A new slow-tier test builds a fixture executable with the engine's settings and fails unless its `runtimeconfig.json` carries the setting T4 chose; progress.md records the test failing before the props change and passing after.",
+        "`quality/Economicon.props` sets that setting once, and the copies in `src/Economicon.Cli/Economicon.Cli.csproj` and `benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj` are gone; `econ`'s and the benchmark's `runtimeconfig.json` still carry it, which `tests/Economicon.Cli.Tests/RuntimeSettingsTests.cs` and `DiagLoadBenchmarkTests.RuntimeSettings_AreTheOnesEconRunsWith` still assert.",
+        "`pwsh scripts/check.ps1 -Full` is green and progress.md records the fast and slow tiers' times against the numbers T4 recorded."
+      ],
+      "depends": ["T4"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3, the change itself. A condition on `OutputType` cannot be written in the props: `Directory.Build.props` is evaluated before the project's own `PropertyGroup`, so `$(OutputType)` is empty there. Setting it unconditionally reaches every project, and only a project that generates a `runtimeconfig.json` (an executable, a test project) carries it out; say which way was chosen and why. The fixture executable needs no `.slnx`: a `ScratchFolder` project with `OutputType` `Exe`, built with `dotnet build`, is enough, and `FixtureProject` already writes that shape of project (extend it rather than adding a second writer). If T4 chose `TieredCompilation=false`, the two existing tests above assert the other setting's name and must be changed to the chosen one: that is this task changing the behaviour on purpose, said so in the commit message, and it weakens nothing (same strength, same tier). `TieredPGO` and the collector settings stay where they are: out of scope. Owner file granted: `quality/Economicon.props` (the development JIT setting for executables)."
+    },
+    {
+      "id": "T6",
+      "title": "Run the NativeAOT `diag-load` benchmark in CI's NativeAOT job",
+      "acceptance": [
+        "The benchmark that job runs decides its exit code on a crash and on a byte allocated on the tick's thread, never on a time; fast-tier tests prove it, including that a run over a time budget still exits zero that way, and that the default run over a time budget still exits non-zero.",
+        "`.github/workflows/ci.yml`'s `native-aot` job publishes that benchmark with `-p:PublishAot=true` and runs the published binary with no pipe after it, so the step fails on the binary's own exit code; every check the job already makes is still there.",
+        "progress.md records the publish and the run done locally the way the job does them (the commands, their output and the exit code), or says the toolchain is missing (T1) and that the job's own output on the goal branch is the evidence."
+      ],
+      "depends": ["T1"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 5. `benchmarks/Economicon.Benchmarks/Program.cs` returns 1 unless `DiagLoadCost.IsWithinBudget`, which is the time budget and the zero-byte rule together (`DiagLoadCost.cs`); outcome 5 wants an exit code that covers only a crash and an allocated byte, so the program needs an explicit way to be run like that (questions.md, A2). The default stays exactly as it is - no existing check is loosened - and the new way is used by the CI step alone. `DiagLoadCost.Describe()` already prints the numbers, so the step can print them without judging them. Keep the job's existing steps (the two `info --json` outputs compared byte for byte, the tier line, the two `diag` files compared) untouched: a step is added, nothing is replaced. Owner file granted: `.github/workflows/ci.yml` (the NativeAOT `diag-load` benchmark step). The guard holds a granted CI file to the build guards: the job may gain a step, never lose one."
+    },
+    {
+      "id": "T7",
+      "title": "Measure NativeAOT against the JIT on `diag-load`, three runs each",
+      "acceptance": [
+        "progress.md holds, for the `diag-load` benchmark on the owner's PC, three NativeAOT runs and three JIT runs with the setting T4 chose, each run a new process: median, 99th percentile, maximum and bytes allocated for every run, with the machine and what else was running.",
+        "The record states whether the NativeAOT maximum is under the 2 ms `diag-load` budget and its allocation is zero, with the numbers; if either fails it says so and what it means for the shipping path, and the budget is not touched.",
+        "If the NativeAOT median is more than 10 % slower than the JIT median, questions.md holds a `Q` entry with both medians and all six runs, and progress.md says the same in the open (goal.md, *Owner decides*)."
+      ],
+      "depends": ["T5", "T6"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 4. Depends on T5 so the JIT runs carry the chosen setting from the shared props, and on T6 so the published binary is the one CI runs. If T1 found no toolchain on this PC, this task's numbers come from the CI job's output instead, labelled as a shared runner, and the 10 % comparison is made against that machine's own JIT runs; say so plainly. The budget and the zero-byte rule are the owner's (`benchmarks/Economicon.Benchmarks/DiagLoadCost.cs`, `work/m1-measurement/goal.md`): report against them, never change them. Baselines in `benchmarks/baselines.jsonl` are per machine and are not re-recorded here. No owner file is touched."
+    },
+    {
+      "id": "T8",
+      "title": "Green here, green in `tradegame-game`, green in CI",
+      "acceptance": [
+        "progress.md records `pwsh scripts/check.ps1 -Full` green in this worktree, with the slow tier's time and its growth over the time recorded before this goal, against goal.md's allowance of 60 s for the two fixture builds.",
+        "progress.md records `../tradegame-game`'s full gate green against this worktree (the command and the engine root it was given, as earlier engine goals ran it) and `git status --porcelain` in that repo printing nothing.",
+        "progress.md records CI on the goal branch green: the run's URL, the three OS jobs, and the NativeAOT job with its new benchmark step among them."
+      ],
+      "depends": ["T3", "T5", "T6", "T7"],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 6, and the second half of outcome 2 ('with no file in that repo changed'). The way earlier goals ran the game repo's gate is in `work/m1-measurement/progress.md`: the environment variable for the engine root set to this worktree's path **with its trailing slash**, the working directory `../tradegame-game`, and this worktree's `scripts/check.ps1 -Full`. CI's `check` job runs `main`'s gate script against the branch, so a branch cannot judge itself. Nothing in `../tradegame-game` is edited; if its gate is red for a reason this goal caused, that is a task here, not a change there. No owner file is touched."
+    }
+  ]
+}
