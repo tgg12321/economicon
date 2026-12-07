@@ -243,3 +243,58 @@ discriminating: ubuntu failed it on "start time" at `e87c30c` and has been green
 `7cca0b2`.
 **To change it later:** three constants and that one `[TestCase]` list. Narrowing (c) again would want the
 two stuck-pass tests to stop waiting on a fixed time, which is a different test and not a number.
+
+## Q3 (adversary round 2, 2026-12-07)
+**Question:** A same-commit `--against` run can fail on unchanged code through a route no tolerance reaches:
+one unlucky maximum in the twelve runs of the judged build fails the scenario. The maximum is your budget
+(goal.md, *Owner decides*: "any budget"), and goal.md's third *Done when* item says absolute budgets stay, so
+an agent may not touch either side. Which way do you want *Done when* item 2's 20-of-20 to be reached?
+
+**What happens.** `ScenarioComparison.Passes` is `WithinTheTolerance && WithinItsOwnBudget`
+(`src/Economicon.Cli/ScenarioComparison.cs:44`), and `JudgedRuns` applies `engine:diag-load`'s own budget to
+**every** one of the twelve head runs a comparison measures, failing the scenario on any one of them
+(`src/Economicon.Cli/JudgedRuns.cs:16-30`, T7's decision record, which is right that the zero-byte rule and a
+budget want every run). The tolerance this goal tuned governs only the first half. So the A/B verdict inherits
+a once-per-twelve-runs dice roll on an absolute number that the mode's own alternation makes worse.
+
+**The numbers** (the adversary's, at `3007602`, inside the agent job on processors 16-31 with the owner's game
+running; T19 re-measures and records them properly, since T16 is what made them readable at all):
+- 63 real `--against HEAD` runs: **1 exited 1**, with interval 0.9711..1.0000 - far inside the 5 % tolerance,
+  so the tolerance half passed and only a budget failure is left. Median 53.5 µs against a 200 µs budget and
+  worst p99 107 µs against 400 µs over 150 plain passes, bytes always 0, so the budget that broke is the 2 ms
+  **maximum**.
+- Worst-of-12 maximum over 50 instrumented runs: median ≈ 300,000 ns, **5 of 50 over 1,000,000 ns, highest
+  1,628,100 ns = 81 % of the 2 ms budget**.
+- The alternation is what moves it: twelve plain passes back to back give a worst-of-12 maximum of median
+  309,900 and highest 926,800 ns with none over 1 ms, against the A/B runs' median 537,650 and highest
+  1,628,100. Two `dotnet` processes started and torn down alternately on the same sixteen processors roughly
+  doubles it.
+- Why no record saw it: T7's headroom claim ("3.3-3.9x on all three") is read off T1's spike files, whose 192
+  **single** passes top out at 479,100 ns with none over 1 ms; T10's and T11's twenty run files each predate
+  T16 and carry only `withinItsOwnBudget: true`, with no maximum in them at all.
+
+**Why this is yours.** goal.md's *Performance* clause says that if no tolerance makes the same-commit check
+pass 20 of 20 while still catching the 20 % slowdown, park it with the numbers - and no tolerance can, because
+this route does not go through the tolerance. Every fix touches something an agent may not decide: the budget,
+the rule that absolute budgets stay, or the count of runs a budget judges.
+
+**Options:**
+- *Judge the comparison on the tolerance alone, and report the budget without failing on it in `--against`
+  (recommended).* The plain verb keeps failing on its budget exactly as today, so nothing about absolute
+  budgets is lost on the path that exists to check them; an A/B run then answers the question it was built for
+  ("did this change make it slower?") and prints the judged build's four numbers, which it has done since T16,
+  for a reader to see. It does mean a `--against` run stops being a budget gate, which is a change to *Done
+  when* item 3 as written ("still applied to the new build's runs") - item 3 says *applied*, and reporting is
+  arguably not applying, so I will not read it that way without you.
+- *Hold only the median and the zero-byte rule on every run, and the maximum on none.* Narrower, but it
+  singles out the one statistic that a loaded PC moves most, which is also the statistic a real hitch would
+  show up in; I would rather not have the mode blind to a hitch.
+- *Raise `engine:diag-load`'s maximum budget.* Your call alone, and it would have to roughly double to clear
+  the measured distribution with the margin the other budgets have, which weakens the plain verb's gate on the
+  one PC that reports hitches honestly.
+- *Accept it and restate item 2.* Record that the same-commit check passes about 62 of 63 under game load and
+  that the residual failure is an absolute-budget spike, not a false slowdown verdict, with the exit code and
+  the message distinguishing the two. Cheapest, and the mode is still fit for its purpose, but the owner's own
+  check ("a ratio near 1.0 and exit 0") then fails about once in sixty.
+
+**Answer:**

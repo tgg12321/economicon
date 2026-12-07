@@ -3844,3 +3844,104 @@ one on T8's commit as well as T10's.
   task. T2, T11, T12 and T15 were read and are right, and T18 fixed T10 and T11's bracket table; a sweep of
   the rest of the file for other statistics quoted from the wrong field was not done and is not needed for a
   *Done when* item.
+
+## 2026-12-07 - Adversary round 2: FIX FIRST, all three findings become tasks
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `goal/bench-ab` at `3007602` before the review:
+`build 2.2s`, `tests (all) 66.0s`, `guard scan 1.8s`, **GREEN in 69.9s**. All 18 tasks `passes`. The
+adversary ran in its own detached worktree at `3007602` and reported the gate green there too
+(**80.7s**: build 11.7s, tests (all) 67.3s, guard scan 1.6s; fast tier 17.1s).
+
+**Verdict: FIX FIRST**, three findings, all three taken as tasks (T19, T20, T21). It was asked to re-verify
+round 1's four fix tasks rather than re-find their originals, and **all four hold**: T15's pin discriminates
+(mutating `PairedComparison.cs:53` to read `UpperBound` turns two tests red, and the real verdict path is the
+one they drive); T16's four numbers come through the real verb in text and JSON; T17's route holds end to end
+(a junk line appended to `benchmarks/baselines.jsonl` leaves `--against HEAD` at exit 0 with a full report
+while the plain verb exits 3 on it, and `--baselines` exists at every commit the mode can reach, checked at
+`eba39b2e`); and T18's restatement was recomputed independently in Python from the committed run files, with
+every quoted figure reproducing (T10 lower bound min 0.9754 / median 0.9942 / max 1.0000, none above 1.0000;
+T11 lower bound min 1.1808; the 18.076923-point gap). Its other probes that held are worth reading: eleven
+usage-error command lines at exit 2 and two engine errors at exit 3 that carry the child's own stderr and the
+whole command line; the statistic exercised at every pair count from 6 to 64 with coverage always in
+[950, 1000] per mille and no rank-0 index; eight further mutations all killed; *Done when* item 5 re-run at
+HEAD after T17 changed every pass's command line (ratio 1.052, interval 1.043 to 1.058, exit 0, 17.0 s,
+consistent with T12); the 5-minute budget at 22.0 s cold with a 14x margin; and Burke's n = 20 example checked
+by hand against what the code computes.
+
+### Finding 1 -> T19 and Q3. The same-commit check can fail on unchanged code, through a route no tolerance reaches
+
+`ScenarioComparison.cs:44` is `Passes => WithinTheTolerance && WithinItsOwnBudget`, and `JudgedRuns.cs:16-30`
+applies the scenario's own budget to **every** one of the twelve head runs, failing the scenario on any one of
+them. So the tolerance this goal spent T1, T2, T10 and T11 tuning governs only half the exit code, and the
+other half is a once-per-twelve-runs dice roll on an absolute maximum. Measured: 63 real `--against HEAD` runs
+with the owner's game running gave **1 exit 1** whose interval was 0.9711..1.0000, far inside the 5 %
+tolerance, so only a budget failure is left; over 50 instrumented runs the worst-of-12 maximum reached
+**1,628,100 ns, 81 % of the 2 ms budget**, with 5 of 50 over 1 ms. The mode's own alternation is what moves it
+(twelve plain passes back to back: highest worst-of-12 maximum 926,800 ns, none over 1 ms). Why no record saw
+it: T7's "3.3-3.9x of headroom on all three" is read off T1's **single**-pass spike files (192 passes, highest
+479,100 ns, none over 1 ms), and T10's and T11's run files predate T16 so they carry only
+`withinItsOwnBudget: true` and no maximum at all - `:2090` reads that boolean and concludes the budget "cannot
+see" a regression, which is true of a regression and says nothing about a false alarm. **The conclusion at
+`:2099` that "both halves of goal.md's *Performance* clause hold at 5 %, so nothing is parked" is therefore
+reached from the tolerance bracket alone and does not cover the exit code.** T19 re-measures and restates both
+records against the statistic the verdict reads; the decision itself is Q3, because every way out touches the
+budget, the rule that absolute budgets stay, or the count of runs a budget judges - all the owner's.
+
+### Finding 2 -> T20. The one sentence round 1's finding 4 was about is pinned by no test
+
+`grep -rn "no stored baseline is read" src/ tests/` returns exactly one hit: `ComparisonReport.cs:136`, the
+source line. T17 made the sentence true of every pass and pinned the *behaviour*, but nothing asserts the
+*sentence*, while its immediate neighbour on the next line (the budget and the zero-byte rule) **is** asserted
+in the same report test - so the protection is asymmetric. The adversary replaced the line with its literal
+opposite, "this machine's stored baseline is read and judged in this mode as well", and the full gate stayed
+**GREEN in 72.8s**. The class of error round 1 found - the report stating the opposite of what the passes do,
+with A2's whole promise resting on it - can recur silently. T20 hoists the sentence to a named constant the
+test reads, as `BenchCommand.TheBaselineIsInformation` already is for the plain mode. Risk 3's last clause
+joins it: `JudgedRuns.cs:44-45` says each of the four worst numbers "is the number its own verdict turned on",
+and no budget reads `Hitches` at all (`ScenarioJudgement.WhatItsOwnBudgetSays` judges the 99th percentile, the
+maximum and the allocated bytes) - the same kind of untrue self-description, one comment away from right.
+
+### Finding 3 -> T21. The goal's only CI record describes a branch that stopped existing seven commits ago
+
+`:3175-3186` says "Three green runs in a row now" and that `4d26ab6` "is the last commit that changes code or
+tests. The one commit after it is this entry and T14's `passes` in plan.json". Seven later commits touch
+`src/` or `tests/` (`18780c0`, `9066184`, `9b35484`, `675f8db`, `b377f91`, `071a9bb`, `05b4ffa`), and one CI
+run in that stretch went **red**: 47916917603 at `05b4ffa`, `check (windows-latest)`, on **this goal's own
+test** - `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass`
+(`tests/Economicon.Cli.Tests/TestModBenchTests.cs:160`, renamed under T8) at 2.3 s against the fast tier's 1 s
+rule, inside the nested gate `PublicApiGateTests` runs over a repo copy. Nothing in progress.md mentions it.
+*Done when* item 7 does hold at the head - run 47923557096 at `3007602` is green on all four jobs - but by a
+fact the record does not contain, and the record is what the owner is sent to. Same class as T18. (The two
+other non-green runs, 47905014971 and 47919232522, are macOS jobs cancelled before their first step by
+superseded pushes, not failures.) T21 is documentation only; whether to categorise that test or narrow the
+nested gate reshapes a check and is the owner's.
+
+### Findings taken as follow-ups, not tasks
+
+The adversary's three risks. Each is true; none is needed for a *Done when* item or reached by the goal's own
+use (workflow doc, *Keep the goal the size it was approved at*).
+
+- **The fast tier the nested gate re-runs is now ~70 tests larger, and its 1 s rule is per-test on a shared
+  runner.** The mechanism is pre-existing (`PublicApiGateTests` runs `check.ps1`'s fast tier over a full repo
+  copy) and the flaking test's body is unchanged from `main` - `git diff` shows only T8's rename and its new
+  assertions - and locally it is nowhere near the slowest fast tests (the slowest is 0.133 s). Expect it to
+  recur on the pull request; categorising the test or narrowing the nested gate is the owner's, so T21 records
+  it rather than fixing it. Agreed.
+- **The processors line is read off the parent and nothing checks the passes ran with the same mask**
+  (`BenchComparison`). True inside `scripts/agent-job.ps1`, which sets the job object's affinity so members
+  inherit it, but not for a process whose own `ProcessorAffinity` was set directly on Windows. Each child's
+  `--json` already carries `allowedProcessors` and `BenchPass` discards it; cross-checking it would make the
+  claim self-verifying and let a comparison say both builds ran on the same processors. Agreed, and a good
+  next-goal line: it is one field already on the wire.
+- **A scenario only the judged build has still reports none of its own numbers** (`ScenarioNotCompared`), so
+  T16's visibility stops at the compared scenarios. Already recorded as T16's own follow-up; the adversary is
+  right that finding 1 raises its value, because those four numbers are exactly what a reader needs to see a
+  budget margin. Agreed, still a follow-up: the goal's own use compares scenarios both builds have.
+
+### Nothing disagreed with
+
+All three findings were checked against the code in this worktree before being taken: the budget is applied to
+every head run and any one fails the scenario; the sentence has no test; the seven later code commits and the
+red run at `05b4ffa` are in `git log` and `gh run list`. Round 2 added three tasks, so by the finish-goal
+procedure this session commits and ends without a summary, and the next sessions do T19, T20 and T21 one at a
+time before a third round.
