@@ -35,13 +35,20 @@ public class BaseBuildCacheTests
     /// </summary>
     private string _folder = null!;
 
+    private string? _link;
+
     [SetUp]
     public void MakeAnEmptyCacheFolder() =>
         _folder = Directory.CreateDirectory(
             Path.Combine(Path.GetTempPath(), "economicon-base-build-tests", Guid.NewGuid().ToString("N"))).FullName;
 
     [TearDown]
-    public void RemoveTheCacheFolder() => FolderRemoval.Delete(_folder);
+    public void RemoveTheCacheFolder()
+    {
+        LinkedFolder.Delete(_link);
+        _link = null;
+        FolderRemoval.Delete(_folder);
+    }
 
     // A program econ cannot start at all - no git on the machine, or a folder to run it in that is not there
     // - is an engine error naming it and the command line, and not a Win32Exception out of the top of econ
@@ -86,6 +93,22 @@ public class BaseBuildCacheTests
             Assert.That(MeasuredBy(head), Is.Not.Empty.And.All.Positive);
             Assert.That(MeasuredBy(before), Is.Not.Empty.And.All.Positive);
         });
+    }
+
+    // Every base build on macOS is this case: Path.GetTempPath() there answers $TMPDIR under /var, a link to
+    // private/var, so the worktree's path is spelled through a link. Given an absolute project path spelled
+    // that way, a restore records no project reference at all - measured: "projectReferences": {} - and the
+    // package Economicon.Cli gets through Economicon.Core never reaches the compile, which fails with CS0234
+    // on Microsoft.Extensions (work/bench-ab/progress.md, T14).
+    [Test]
+    public async Task Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures()
+    {
+        _link = await LinkedFolder.ToAsync(_folder);
+        var cache = new BaseBuildCache(Worktree.Root, _link, BuildTimeout);
+
+        var built = cache.Of("HEAD");
+
+        Assert.That(MeasuredBy(built), Is.Not.Empty.And.All.Positive);
     }
 
     [Test]

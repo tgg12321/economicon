@@ -88,8 +88,7 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         var worktree = Path.Combine(Folder, $"building-{Guid.NewGuid():N}");
         try
         {
-            CheckOut(sha, worktree);
-            return Kept(BuiltIn(worktree, sha), Path.Combine(Folder, sha));
+            return Kept(BuiltIn(CheckedOut(sha, worktree), sha), Path.Combine(Folder, sha));
         }
         finally
         {
@@ -97,7 +96,14 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         }
     }
 
-    private void CheckOut(string sha, string worktree)
+    // Checks the commit out and answers where git made the worktree, which is not always where it was asked
+    // to: git records a worktree under the path with every link resolved, and the build has to be given that
+    // path and not the one this cache spelled. Given a project path spelled through a link, a restore records
+    // no project reference at all - measured, `"projectReferences": {}` - so a package the project gets
+    // through a project reference never reaches the compile, which then fails on the package's own namespace.
+    // That is every base build on macOS, where Path.GetTempPath() answers $TMPDIR under /var, a link to
+    // private/var (work/bench-ab/progress.md, T14).
+    private string CheckedOut(string sha, string worktree)
     {
         // --detach: the worktree is thrown away, so it takes no branch with it and leaves no branch behind.
         var git = Git("worktree", "add", "--detach", "--quiet", worktree, sha);
@@ -107,6 +113,15 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
                 $"The commit {sha} could not be checked out at '{worktree}': git exited {git.ExitCode} and "
                 + $"said {git.OnBothStreams}.");
         }
+
+        // GetFullPath, because git answers with forward slashes on Windows too.
+        var top = Git("-C", worktree, "rev-parse", "--show-toplevel");
+        var made = top.ExitCode == 0 ? top.StandardOutput.Trim() : string.Empty;
+        return made.Length > 0 && Directory.Exists(made)
+            ? Path.GetFullPath(made)
+            : throw new InvalidOperationException(
+                $"git checked the commit {sha} out at '{worktree}' but then would not say where that worktree "
+                + $"is: it exited {top.ExitCode} and said {top.OnBothStreams}.");
     }
 
     // The folder the build put its output in, which is the whole build and not only the assembly: econ reads
@@ -127,9 +142,7 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         {
             throw new InvalidOperationException(
                 $"The build of {sha} at '{worktree}' failed: dotnet exited {printed.ExitCode}. Command: "
-                + $"{build.CommandLine}. Its errors:{Environment.NewLine}{ErrorsIn(printed)}"
-                + $"{Environment.NewLine}PROBE cli {Assets(worktree, "Economicon.Cli")}"
-                + $"{Environment.NewLine}PROBE core {Assets(worktree, "Economicon.Core")}");
+                + $"{build.CommandLine}. Its errors:{Environment.NewLine}{ErrorsIn(printed)}");
         }
 
         // The framework the base commit built for is the base commit's business, so it is read off the build
@@ -203,25 +216,6 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
                 + $"{child.CommandLine}.",
                 stuck);
         }
-    }
-
-    // Temporary, for T14: what the restore wrote for a project whose build then failed. CI's macOS job is the
-    // only place a base build fails, and only the failing build itself can say whether its restore named the
-    // package the compiler could not find.
-    private static string Assets(string worktree, string project)
-    {
-        const string package = "Microsoft.Extensions.Logging.Abstractions";
-        var assets = Path.Combine(worktree, "src", project, "obj", "project.assets.json");
-        if (!File.Exists(assets))
-        {
-            return "has no assets file";
-        }
-
-        var written = File.ReadAllText(assets);
-        var core = written.IndexOf("Economicon.Core/1.0.0", StringComparison.Ordinal);
-        return $"assets name the package: {written.Contains(package, StringComparison.Ordinal)}, bytes "
-            + $"{written.Length}, at the core entry: "
-            + (core < 0 ? "none" : written.Substring(core, Math.Min(500, written.Length - core)));
     }
 
     // The build's own error lines, each once: the console logger prints an error where it happened and again
