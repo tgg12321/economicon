@@ -1,0 +1,14 @@
+econ bench engine --against eba39b2e6c63ef87e550d17da176c36146f7bc5f on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+base build: already built, and reused
+each pair's order drawn from seed 196159862
+judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+no stored baseline is read in this mode: the base build is what this one is judged against
+this build's own runs are still held to each scenario's budget and to the zero-byte rule
+
+FAILED  engine:diag-load: ratio 1.060, interval 1.053 to 1.068 at 961 per mille, base median 48600 ns, head median 51500 ns, 12 pairs
+        the whole interval is above the 5 % tolerance, so this build is slower here than eba39b2e6c63ef87e550d17da176c36146f7bc5f.
+
+1 scenario: 0 passed, 1 failed.
+exit 1
+

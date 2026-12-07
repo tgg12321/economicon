@@ -2211,3 +2211,261 @@ was disagreed with.
   Nothing to fix - a comparison costs what the code it measures costs - but it is worth knowing that a build
   under judgement that is twice as slow makes the run about half again as long, and the 5-minute allowance in
   goal.md has room for that (a comparison of a build 10x slower would still finish in about two minutes).
+
+## 2026-12-07 - T12: m1-measurement's Q1 answered with the A/B method
+
+`econ bench engine --against eba39b2e6c63ef87e550d17da176c36146f7bc5f` - the commit that recorded
+`engine:diag-load`'s baseline (`git log --follow -- benchmarks/baselines.jsonl`, its only commit) - was run
+**10 times** from this goal's head (`1456dc0`) on the owner's PC inside the agent job, while the owner played.
+**9 of 10 exited 1 and 1 exited 0**, all on the same finding: the head build's median is **5.6 to 6.2 % slower**
+than the baseline-recording commit's, and the whole 961-per-mille interval sits above the 5 % tolerance in nine
+of the ten. No code changed: T12 answers a question with numbers (plan.json, T12; questions.md, A1). Starting
+commit: `1456dc0`.
+
+The comparison report carries each build's **median** and nothing else, and Q1 is a question about the
+**tail**, so a second set was measured by hand beside the verb's own: **12 pairs**, interleaved in an order
+drawn from a printed seed, each pass the same command line the verb's own `BenchPass` runs
+(`dotnet <econ.dll> bench engine --json`, `src/Economicon.Cli/BenchPass.cs:119`), keeping both builds' 99th
+percentile, maximum, hitch count and byte count. That set is what answers Q1.
+
+Raw data, every figure below recomputable from it, under `work/bench-ab/t12/`: `run-01.json` .. `run-10.json`
+(each verb run's whole `--json` object), `runs.csv` (exit code, wall clock, the moment each run finished),
+`verb-runs-summary.csv` (the ten runs' ratios, intervals and verdicts in one table), `pairs.csv` (the 12
+hand-driven pairs, both builds' whole measurement), `pairs-seed.txt`, `jit-setting-experiment.csv` (the
+experiment below), `base-econ.runtimeconfig.json` and `head-econ.runtimeconfig.json` (the two builds' runtime
+settings, which is where the difference lives), `plain-bench.json` (what the plain verb says on this machine
+today), `busy-samples.csv` (the machine-wide busy share every ~2 s through the whole window), `cpu-before.csv`
+/ `cpu-after.csv` / `processes-after.csv` (what the PC spent the window doing, with priority, affinity and
+window title) and `text-report.txt` (one `--against` run in text mode, verbatim, with its exit code). The
+harness is `tmp/t12/run.ps1`, git-ignored as T1's, T10's and T11's were.
+
+### What was running on the PC
+
+**The owner was playing.** `javaw(42684)`, window title *GT: New Horizons 2.9.2*, `Normal` priority, affinity
+`0xFFFFFFFFFFFFFFFF` - unconfined, so free to land on the agent's own processors 16-31 - consumed **98.0 CPU
+seconds** across the 178.1-second window, **0.55 of a core continuously**, the same share T10 measured (0.57).
+`Scapewatch(22048)` 2.3 s, `Scapewatch(20364)` 1.8 s and `steam`/`steamwebhelper` beside it; `msedgewebview2`
+6.4 s, `steamwebhelper(18168)` 5.9 s, `steamwebhelper(28108)` 3.5 s, two other `claude` sessions 3.0 s and
+2.3 s (unconfined, all but idle), this session's `claude(11868)` 1.5 s, `Discord` 1.5 s, `chrome(5028)` 1.5 s,
+`DCv2` 1.3 s.
+
+**No other agent was building.** `cpu-before.csv` and `cpu-after.csv` hold no `dotnet`, `msbuild`,
+`VBCSCompiler` or `testhost` process, and the same 107 processes appear in both with no name appearing or
+disappearing - which rules out a build inside the window and not only at its ends, because MSBuild's reused
+nodes and `VBCSCompiler` outlive their build by minutes (T10's entry gives the reasoning in full). Every verb
+run reused the cached base build (`baseBuiltNow: false`), so nothing in the window compiled anything.
+
+Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **60 samples** over 178.1 s: **min 0.61 %,
+median 6.41 %, mean 6.98 %, 90th percentile 10.67 %, max 24.73 %**. Two samples over 15 %, both in the pairs'
+window. Per verb run (the samples inside `[finished - seconds, finished]`, `runs.csv`'s timestamp being the
+moment a run ended - T10's reviewer's first finding): mean **3.5 % to 8.2 %**, max 15.34 %.
+
+### The verb's ten runs
+
+Tolerance **5 %**, **12 pairs**, coverage **961 per mille**, judged by the **median pair ratio with a
+distribution-free interval from order statistics** - the defaults T1 chose and T2 and T3 built; no run was
+given an option to change them. Every run drew its own seed (10 distinct seeds) and reported `processors this
+run may use: 16-31 (mask 0xFFFF0000)`.
+
+| run | exit | ratio | interval (961 per mille) | base median ns | head median ns | wall s | busy % mean/max |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 | 1.0592 | 1.0553 to 1.0617 | 49000 | 51900 | 16.30 | 7.5 / 9.6 |
+| 2 | 1 | 1.0576 | 1.0531 to 1.0657 | 48600 | 51400 | 16.31 | 7.8 / 11.5 |
+| 3 | 1 | 1.0617 | 1.0574 to 1.0682 | 48600 | 51600 | 16.26 | 6.8 / 10.9 |
+| 4 | **0** | 1.0579 | **1.0489** to 1.0702 | 48400 | 51200 | 16.29 | 6.1 / 8.7 |
+| 5 | 1 | 1.0617 | 1.0574 to 1.0658 | 48600 | 51600 | 16.26 | 7.2 / 11.0 |
+| 6 | 1 | 1.0595 | 1.0554 to 1.0678 | 48700 | 51600 | 16.37 | 6.0 / 9.7 |
+| 7 | 1 | 1.0576 | 1.0508 to 1.0660 | 48600 | 51400 | 16.34 | 6.7 / 9.7 |
+| 8 | 1 | 1.0575 | 1.0533 to 1.0661 | 48700 | 51500 | 16.29 | 7.5 / 10.7 |
+| 9 | 1 | 1.0556 | 1.0532 to 1.0600 | 48600 | 51300 | 16.25 | 8.2 / 15.3 |
+| 10 | 1 | 1.0576 | 1.0531 to 1.0683 | 48600 | 51400 | 16.33 | 3.5 / 6.3 |
+
+- **median ratio 1.0556 to 1.0617** across the ten (median of the ten, 1.0576): the head build's median tick
+  is about **5.8 % slower** than the baseline-recording commit's, measured side by side in the same session.
+- `withinItsOwnBudget: true` and `budgetFailures: []` in all ten, so the head build met `engine:diag-load`'s
+  absolute budget and the zero-byte rule in every run while losing the comparison (T7).
+- **run 4 exited 0 because its interval's lower bound fell to 1.0489**, a hundredth of a point under the 5 %
+  tolerance, and the rule is that the *whole* interval must be above the tolerance to fail. The effect is real
+  at about 5.8 % and the tolerance is 5 %: a difference that close to the line is where a verdict flickers.
+  Nothing to fix - an interval that straddles the tolerance is exactly the case the tolerance exists to leave
+  alone - but it is worth knowing that 20 of 20 is not what a 5.8 % difference buys at a 5 % tolerance, where
+  T11's 20 % slowdown failed 20 of 20 with its lower bound never under 1.17.
+- wall clock **16.25 to 16.37 s**, a nineteenth of goal.md's 5-minute allowance, base build warm in all ten.
+
+### The 12 pairs, and the tail Q1 asks about
+
+Pair order drawn from seed **473305060**; base ran first in 7 of the 12. Both builds reported `hitches 0` and
+`bytes 0` in all 24 passes, and both exited 1 in every pass - the base because its own stored baseline is
+missing for this machine, the head for the same reason (below), neither of which a comparison reads
+(questions.md, A3).
+
+| pair | first | base median | head median | ratio | base p99 | head p99 | p99 head/base | base max | head max |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | base | 49200 | 51600 | 1.0488 | 100100 | 54100 | 0.540 | 554000 | 97400 |
+| 2 | base | 48600 | 51700 | 1.0638 | 98400 | 54200 | 0.551 | 590100 | 95600 |
+| 3 | head | 48600 | 51500 | 1.0597 | 101900 | 54000 | 0.530 | 544900 | 95400 |
+| 4 | head | 48500 | 51500 | 1.0619 | 102700 | 54100 | 0.527 | 739200 | 98400 |
+| 5 | base | 48700 | 51800 | 1.0637 | 106500 | 54400 | 0.511 | 724700 | 102700 |
+| 6 | base | 48100 | 51700 | 1.0748 | 102700 | 65100 | 0.634 | 621400 | 138300 |
+| 7 | base | 51400 | 51600 | 1.0039 | 106200 | 54200 | 0.510 | 816600 | 77800 |
+| 8 | head | 48500 | 51300 | 1.0577 | 101400 | 58900 | 0.581 | 570200 | 124100 |
+| 9 | base | 49600 | 52300 | 1.0544 | 108100 | 54900 | 0.508 | 616300 | 101700 |
+| 10 | head | 49000 | 52000 | 1.0612 | 114400 | 54600 | 0.477 | 684200 | 93800 |
+| 11 | base | 49100 | 52200 | 1.0631 | 111300 | 54900 | 0.493 | 561900 | 111700 |
+| 12 | head | 50800 | 53700 | 1.0571 | 125400 | 76700 | 0.612 | 565400 | 182700 |
+
+The same statistic the verb applies, applied to these 12 pairs by hand (the 3rd smallest and 3rd largest ratio
+are the bounds at 12 pairs, `PairedComparison.BoundOf`): **median ratio 1.0604, interval 1.0544 to 1.0637 at
+961 per mille** - the verdict the verb reached in nine of its ten runs, from a set measured independently of
+them. The hand set reproduces the verb.
+
+What the two builds read, over the 12 passes each:
+
+| | base (`eba39b2`) | head (`1456dc0`) | stored baseline for this PC |
+|---|---|---|---|
+| median | 48,100 - 51,400 ns (median 48,850) | 51,300 - 53,700 ns (median 51,700) | 56,400 ns |
+| **99th percentile** | **98,400 - 125,400 ns (median 104,450)** | **54,000 - 76,700 ns (median 54,500)** | **119,500 ns** |
+| maximum | 544,900 - 816,600 ns (median 603,200) | 77,800 - 182,700 ns (median 100,050) | 600,300 ns |
+| allocated | 0 B, all 12 | 0 B, all 12 | - |
+
+Two facts answer Q1, and they point in opposite directions:
+
+1. **The 15 % is load, not code drift.** The code that recorded the baseline, rebuilt and measured today beside
+   the head build, reads a 99th percentile of **98,400 to 125,400 ns** against its own stored **119,500** -
+   **below it in 11 of the 12 passes**, median 12.6 % below - and a maximum of 544,900 to 816,600 ns against
+   the stored 600,300. The same code that read 135,600-157,200 ns in the adversary's twenty unconfined runs on
+   a loaded PC reads at or under its baseline here. Nothing in the code moved the tail; the machine did. That
+   is Q1's option (a), and it is what adversary round 3 suspected when the failure rate fell from 6 of 12 to
+   2 of 60 as the PC got quieter.
+2. **The stored 99th percentile is obsolete all the same, for a reason Q1 could not have seen.** The head build
+   reads a 99th percentile of **54,000 to 76,700 ns - 0.477 to 0.634 of the base build's, in every one of the
+   12 pairs** - and a maximum of 77,800 to 182,700 ns against the base's 544,900 to 816,600. The two builds'
+   `runtimeconfig.json` differ in exactly one property: the base carries
+   `System.Runtime.TieredCompilation.QuickJitForLoops: false` and the head carries
+   `System.Runtime.TieredCompilation: false`, which is `build-modes` T4's chosen JIT setting
+   (`work/build-modes/progress.md`, *Decision: which JIT setting keeps a tick from stalling*, 2026-12-06,
+   variant C over variant B). A 99th percentile re-recorded on this PC today would land near **55,000 ns**,
+   not 119,500.
+
+And the median moved the other way, by the same cause: head is **5.8 % slower** at the median, which is the
+cost side of that same decision (T4 measured the benchmark program's median at 58.7-59.8 µs under C against
+56.0-59.7 µs under B, and chose C for a 2.2x better 99th percentile and a 5.6x better maximum). This is the
+first measurement of that trade in the shipped `econ` binary on its own scenario, and the A/B method found it
+without being told to look.
+
+### The experiment that pins the cause on the setting and not on the code
+
+Two builds differing in one property is a correlation. The head build was therefore run with the base
+commit's JIT setting put back through the runtime's own environment knobs and nothing else changed -
+`DOTNET_TieredCompilation=1` and `DOTNET_TC_QuickJitForLoops=0` - interleaved with the head build as it ships,
+five rounds, same session, same processors (`work/bench-ab/t12/jit-setting-experiment.csv`):
+
+| round | head as shipped: median / p99 / max | head with the base commit's JIT setting: median / p99 / max |
+|---|---|---|
+| 1 | 51,900 / 54,400 / 96,600 | 48,600 / 105,800 / 786,400 |
+| 2 | 52,400 / 56,000 / 90,600 | 48,700 / 104,700 / 781,200 |
+| 3 | 51,700 / 54,200 / 96,500 | 48,200 / 104,600 / 694,400 |
+| 4 | 51,700 / 55,100 / 133,200 | 48,800 / 105,800 / 596,600 |
+| 5 | 52,200 / 57,000 / 89,900 | 49,200 / 110,300 / 714,000 |
+
+One binary, one environment variable pair, and it lands **inside the base build's measured range on all three
+numbers** (median 48,200-49,200 against the base build's 48,100-51,400; 99th percentile 104,600-110,300 against
+98,400-125,400; maximum 596,600-786,400 against 544,900-816,600). So the whole of the difference between
+`eba39b2` and this goal's head on `engine:diag-load` is that one JIT setting: **no engine code change between
+2026-12-06 and today moved this scenario at all**, in either direction. (A first attempt used
+`DOTNET_TieredCompilationQuickJitForLoops=0`, which the runtime ignores - it read 124,000-130,900 ns at the
+99th percentile and 5.1-5.3 ms at the maximum, which is build-modes T4's variant A, tiering on with quick JIT
+for loops *on*, and the on-stack-replacement stall `work/m0-diagnostics/progress.md` T8 found. The documented
+knob is `DOTNET_TC_QuickJitForLoops`; the first table was discarded and re-measured.)
+
+### A third thing the measurement found: the stored baseline is already unreachable inside the agent job
+
+`econ bench engine` with no `--against`, run in this worktree today, does not compare with the stored baseline
+at all (`work/bench-ab/t12/plain-bench.json`, and the same in all 24 pair passes):
+
+```
+FAILED  engine:diag-load: median 51800 ns, 99th percentile 54500 ns, maximum 106800 ns, hitches 0, bytes 0
+        engine:diag-load: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+```
+
+A baseline is stored under four facts, one of them `Environment.ProcessorCount` (`src/Economicon.Cli/Machine.cs`,
+`BaselineEntry`). The committed entry says `"logicalProcessors":32`; inside the agent job the runtime reports
+**16**, because the count follows the process's affinity (T9's decision record, with the Microsoft reference).
+So the entry recorded on 2026-12-06 is **not this machine** for any run an agent makes, and has not been since
+`scripts/agent-job.ps1` landed. This is the cost T9's decision named ("what it does not do is separate
+baselines by mask") arriving from the other side: the identity was not changed, and the committed baseline is
+orphaned anyway, by the count the job already changes. It does not block anything in this goal - `--against`
+reads no baseline (A2) - and T8 does not change it either, because T8 stops a *difference* from failing a run
+and a *missing* baseline is not a difference. It is written down here because it is half of what Q1 is asking
+about: on this PC, for an agent, the stored 99th percentile has not said anything for a day.
+
+### What this leaves for the owner (a recommendation, not a decision)
+
+`.claude/rules/performance.md` and goal.md both keep re-recording a baseline the owner's decision, so T12
+records numbers and recommends; it changes no baseline and no budget.
+
+- **Q1's own question - load or drift - is answered: load.** Option (a) (leave the 25 % tolerance and the
+  stored baseline as they are) is the option the evidence supports, and option (c) (re-record because the code
+  drifted) is ruled out: the code did not drift.
+- **But the stored `engine:diag-load` entry now describes a JIT setting the engine no longer ships**, and it is
+  stored under a processor count no agent run reports. If the owner wants a stored baseline that means
+  something again, re-recording it is the way, and the numbers to expect on this PC inside the agent job are
+  median ~51,500 ns, 99th percentile ~55,000 ns, maximum ~100,000-180,000 ns - a 99th percentile less than
+  half the stored one. Recommended after this goal's pull request merges, so that `--record` runs against the
+  verb T8 leaves behind.
+- **Widening the 99th-percentile tolerance to 40 % (option (b)) would now be a mistake**, which it was already
+  suspected of being: the tail it was meant to accommodate is gone, and 40 % of ~55,000 ns would hide a real
+  2.2x regression - the whole of what `TieredCompilation=false` bought.
+- The **maximum** that Q1's last note raised (one run in 60 at 4.2 ms against the 2 ms budget) is unexplained
+  by this measurement but much less likely to recur on the shipped setting: 24 passes here read 77,800 to
+  182,700 ns, where the old setting read 544,900 to 816,600 and T4's variant A read 5.5 ms. Nothing to decide.
+
+### What was looked at beyond the numbers
+
+- The real Release `econ` in text mode, not through a test and not as JSON, kept verbatim as
+  `work/bench-ab/t12/text-report.txt`:
+
+  ```
+  econ bench engine --against eba39b2e6c63ef87e550d17da176c36146f7bc5f on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+  processors this run may use: 16-31 (mask 0xFFFF0000)
+  base build: already built, and reused
+  each pair's order drawn from seed 196159862
+  judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+  no stored baseline is read in this mode: the base build is what this one is judged against
+  this build's own runs are still held to each scenario's budget and to the zero-byte rule
+
+  FAILED  engine:diag-load: ratio 1.060, interval 1.053 to 1.068 at 961 per mille, base median 48600 ns, head median 51500 ns, 12 pairs
+          the whole interval is above the 5 % tolerance, so this build is slower here than eba39b2e6c63ef87e550d17da176c36146f7bc5f.
+
+  1 scenario: 0 passed, 1 failed.
+  exit 1
+  ```
+- `econ bench engine` with no `--against`, in text and in JSON, which is how the missing-baseline finding above
+  was seen.
+- Both builds' `runtimeconfig.json` side by side, which is where the cause turned out to live, committed as
+  `base-econ.runtimeconfig.json` and `head-econ.runtimeconfig.json`.
+- `pwsh -NoProfile -File scripts/agent-job.ps1 -Show` before and after the window: `agents get processors 16-31
+  (mask 0xFFFF0000)`, this session at `BelowNormal` with affinity `0xFFFF0000`, no build or test host in the
+  job - so the runs were inside the job, which is what outcome 6 says a bench run is.
+- `git status --porcelain`: `?? work/bench-ab/t12/` alone before the commit, so no committed file outside
+  `work/` changed; `git check-ignore -v tmp/t12` confirms the harness stays out of the repository.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: **build 1.8s, tests (fast) 2.6s, guard scan RED** on
+`quality/approved-exceptions.txt : owner-controlled file changed (the guard's own lists)` - **Q2**, parked by
+T11, and nothing else. It was red before this task started and no action of T12's can reach it: the guard hook
+refuses an agent that file, which is what Q2 says. No test was added or changed: T12 answers a question with
+measurements, and a test that asserted a real time would be red on every CI runner (questions.md, A1;
+`m1-measurement`'s A2 and A4 settled the same point).
+
+### Follow-ups noticed
+
+- The committed `engine:diag-load` baseline is stored under 32 logical processors and no agent run reports
+  that count, so no agent run reads it. The owner's recommendation above covers re-recording; if the answer is
+  instead that a confined run and an unconfined one are different machines, T9's decision record says what
+  moving the mask into the identity costs.
+- A 5.8 % difference at a 5 % tolerance gives 9 of 10, not 20 of 20 (run 4). Nothing in goal.md asks for 20 of
+  20 on a difference that size - outcome 2 asks it of a same-commit comparison and of a 20 % slowdown, and both
+  hold - but if the owner ever wants a verdict that firm near the tolerance, more pairs is the lever: the
+  interval narrows with the pair count, and `--pairs` does not exist yet.
