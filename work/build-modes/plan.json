@@ -83,7 +83,7 @@
         "progress.md records the publish and the run done locally the way the job does them (the commands, their output and the exit code), or says the toolchain is missing (T1) and that the job's own output on the goal branch is the evidence."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5. `benchmarks/Economicon.Benchmarks/Program.cs` returns 1 unless `DiagLoadCost.IsWithinBudget`, which is the time budget and the zero-byte rule together (`DiagLoadCost.cs`); outcome 5 wants an exit code that covers only a crash and an allocated byte, so the program needs an explicit way to be run like that (questions.md, A2). The default stays exactly as it is - no existing check is loosened - and the new way is used by the CI step alone. `DiagLoadCost.Describe()` already prints the numbers, so the step can print them without judging them. Keep the job's existing steps (the two `info --json` outputs compared byte for byte, the tier line, the two `diag` files compared) untouched: a step is added, nothing is replaced. Owner file granted: `.github/workflows/ci.yml` (the NativeAOT `diag-load` benchmark step). The guard holds a granted CI file to the build guards: the job may gain a step, never lose one."
     },

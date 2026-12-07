@@ -1105,6 +1105,30 @@ unchanged from T5's `GREEN in 30.3s` within noise - this task adds no slow test.
   warm-up ticks too and discarding the times would say the same thing structurally ("the warm-up does exactly
   what the measured loop does"), at the cost of a discard the analyzers may argue with. Not worth a change
   now; worth knowing if the harness grows another measurement that the warm-up does not exercise.
+- **The `Main` wiring is untested** (reviewer, above): the composition of `JudgesTheTime` and `ExitCodeFor` has
+  no test, because testing it needs a seam nothing else wants. If the benchmark ever gains a second scenario
+  or a tick count from outside, the seam arrives for a real reason and this becomes testable for free.
 - The same phantom would bite any future `[Category("Slow")]` NativeAOT allocation check that measures a path
   whose first use of a framework type falls inside the measured window. The lesson, not a task: under AOT,
   first use allocates, so warm up everything the measurement itself touches.
+
+### Reviewer: PASS
+
+`GREEN in 30.5s` on its own full gate. It reproduced the work rather than reading it: it published the
+`win-x64` AOT binary twice, at HEAD and with only the `Stopwatch` warm-up line removed, and got 0 B / exit 0
+in 3 of 3 with the line and 40 B / exit 1 in 3 of 3 without it; it re-ran the recorded mutation and got the
+same two failures; it pulled run 47765008107's log and confirmed the step runs under `bash -e` as one command
+with no pipe, so the step's status is the binary's exit code, and that the job's 11 earlier steps are
+byte-for-byte unchanged.
+
+One finding, which it marked a follow-up and not a blocker, and which is left as one:
+
+- **`Main`'s wiring of the two functions is itself untested.** `Main` is the only place that composes
+  `JudgesTheTime(args)` with `ExitCodeFor(cost, judgesTheTime)`, and an inversion there
+  (`ExitCodeFor(cost, !judgesTheTime)`) would leave all 12 fast tests green, leave the CI step green on a
+  healthy run, and quietly stop the owner's default run from judging the time. Not fixed here, and the reason
+  is the same one the reviewer gives: testing that composition needs a seam that nothing else wants - the real
+  `Main` is 10,000 ticks, far past the fast tier's second, and making the tick counts or the benchmark call
+  injectable would be a parameter added for a test (code-quality rule, *Write less*). A slow-tier test running
+  the built executable would not catch the inversion either: on a healthy run both ways exit 0, and a run over
+  the time budget cannot be arranged on purpose. Listed as a follow-up below.
