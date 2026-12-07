@@ -1462,3 +1462,71 @@ nothing else; the allocating test's comment said "one head run of the six" where
 every second run, and the test now asserts run 6 of 6 - these fixture tests run the fewest pairs a comparison
 takes, six - as well as run 2, and that runs 1 and 3 are not complained about; the per-run line count is the follow-up above. The reviewer agreed with the decision on its substance
 and repeated the headroom measurement itself (head median 51,500 ns against the 200 µs budget, about 4x).
+
+## 2026-12-07 - T8 parked on Q1: the stored baseline as information
+
+**What it would change.** Built, green but for one gate, and saved as
+`work/bench-ab/T8-the-stored-baseline-as-information.patch` rather than committed, because finishing it needs
+four lines in `quality/approved-exceptions.txt` that no goal may grant (Q1). What the patch holds:
+
+- `ScenarioJudgement` keeps the comparison with the stored baseline and stops calling it a failure. The two
+  tolerances stay where they were and still decide, on whole nanoseconds through `Int128`, what is "more than
+  the 10 % tolerance"; what they decide is now a clause in a line of the report. `Failures` keeps the
+  scenario's own budget, the exact zero-byte rule and the missing baseline, so `Passes`,
+  `OnlyTheBaselineIsMissing` and with it `--record` mean exactly what they meant - a run with no baseline has
+  nothing to say against one, so the new list cannot change that count.
+- A new `AgainstTheBaseline`, a line per time, printed under the scenario's own line and carried in `--json`
+  beside `failures`, one to one with the text as `failures` already is. Printed whichever way the difference
+  went: `the median of 60100 ns is +50.3 % against its baseline of 40000 ns, more than the 10 % tolerance.`
+  and `the 99th percentile of 63000 ns is -47.3 % against its baseline of 119500 ns.`
+- One sentence, from one constant in `BenchCommand`, in both the usage block and the report header: `the
+  stored baseline is information: a difference from it does not fail the run, and --against <commit> is how a
+  slowdown is judged.`
+
+**Evidence (with the patch applied, since reverted).** `pwsh scripts/check.ps1 -Full`: `build 7.0s`,
+`tests (all) 51.3s` - 198 fast CLI tests and every slow test, the real child-process comparisons included -
+and `guard scan` red on four renamed tests and nothing else. The real Release `econ` in this worktree, not
+through a test: `bench engine` against a hand-made 40,000 ns baseline for this machine printed the two lines
+above under `ok      engine:diag-load: median 60100 ns, ...` and exited **0**, where the same run exits 1
+today; `bench engine --json` carried `passes: true`, `failures: []` and both lines in `againstTheBaseline`;
+`bench engine` with no baseline for this machine's 16 processors still printed `the baseline for this machine
+is missing` and failed, as outcome 4 leaves alone; `bench` with no suite printed all three usage lines and
+exited 2.
+
+### Decision: how much the report says about the stored baseline (T8, 2026-12-07)
+
+**Question:** Outcome 4 says the report "still shows the stored baseline and the difference". Today it shows
+them only when the difference is beyond the tolerance, as part of the failure. Show them always, or only when
+the difference is beyond the tolerance?
+
+**Options:**
+- *Always, a line per time.* The baseline becomes information a reader can act on: drift is visible at 4 %
+  instead of only after it crosses 10 %, which is the whole subject of this goal, and the owner can see on any
+  run what this machine's history says. Two lines per scenario where the plain verb prints one, so a mod suite
+  of N scenarios prints 3N lines instead of N.
+- *Only beyond the tolerance.* The report stays exactly as quiet as today and the acceptance's words are met
+  literally. But a passing run then says nothing at all about the baseline it read, and nothing shows a
+  difference growing until it is over - which is the information the goal moved this comparison into the
+  report to give.
+
+**Sources / measurements:** no source read for this; it is this repo's own rules against the goal's words.
+`.claude/rules/visibility.md` asks for output "compact by default, with a limit, a total and a way to page",
+and `engine` has one scenario and `testmod` two, so the cost measured today is two lines and three lines. The
+line-per-run follow-up T7 left is about `--against`, where the count grows with runs; this count grows only
+with scenarios, which is the same order as the report itself.
+
+**Chosen:** always, a line per time. The report's shape past the listed fields is the agent's (goal.md,
+*Agents decide*), and a baseline nobody sees until it fires is the thing this goal is taking apart. To change
+it later: one `if` in `ScenarioJudgement.AddTheDifference` and the three tests that read a within-tolerance
+line.
+
+### Follow-ups noticed
+
+- A baseline file may hold a time of 0 ns (`BaselineEntry` reads every time from 0 upwards) and nothing is a
+  percentage of zero, so that case says `has a baseline of 0 ns, which nothing can be a percentage of` and
+  still decides the tolerance on whole nanoseconds, with a test. Whether `--record` and the reader should
+  refuse a 0 ns baseline outright is a question for a later goal: nothing in the repo writes one.
+- T6's and T7's follow-ups stand. The one this task was expected to move - a child pass reading this
+  machine's `benchmarks/baselines.jsonl` from the inherited working folder - is no longer a hazard for
+  `--against` either way, because a child's stored-baseline difference can no longer fail it; the child's
+  verdict was already read and never obeyed (questions.md, A3).

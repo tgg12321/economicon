@@ -1,0 +1,534 @@
+diff --git a/src/Economicon.Cli/BenchCommand.cs b/src/Economicon.Cli/BenchCommand.cs
+index 1982e08..1784ed7 100644
+--- a/src/Economicon.Cli/BenchCommand.cs
++++ b/src/Economicon.Cli/BenchCommand.cs
+@@ -13,6 +13,14 @@ internal static class BenchCommand
+ {
+     private static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
+ 
++    // Said in the usage and again in the report, from here, so the two cannot drift apart: without --against
++    // the stored baseline is information and a difference from it fails nothing (goal.md, *Done when*,
++    // item 4). Without this line a reader would take the difference the report prints for a verdict, which is
++    // what it was until this goal.
++    private const string TheBaselineIsInformation =
++        "the stored baseline is information: a difference from it does not fail the run, and "
++        + "--against <commit> is how a slowdown is judged.";
++
+     // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
+     // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
+     // it holds what the pass made.
+@@ -108,6 +116,7 @@ private static int Usage(TextWriter error, string[] options)
+         error.WriteLine(
+             "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
+             + "build's own runs are still held to each scenario's budget and to the zero-byte rule.");
++        error.WriteLine(TheBaselineIsInformation);
+         return ExitCode.UsageError;
+     }
+ 
+@@ -310,6 +319,7 @@ private static void ReportWhereItRan(TextWriter text, BenchOptions options, Mach
+             ? $"baselines: {options.BaselineFilePath} (the default, '{DefaultBaselineFile}' under the folder "
+                 + "econ was run in)"
+             : $"baselines: {options.BaselineFilePath}");
++        text.WriteLine(TheBaselineIsInformation);
+         text.WriteLine();
+     }
+ 
+diff --git a/src/Economicon.Cli/ScenarioJudgement.cs b/src/Economicon.Cli/ScenarioJudgement.cs
+index 8899767..9df54f7 100644
+--- a/src/Economicon.Cli/ScenarioJudgement.cs
++++ b/src/Economicon.Cli/ScenarioJudgement.cs
+@@ -1,24 +1,29 @@
+ // SPDX-License-Identifier: AGPL-3.0-only
+ 
++using System.Globalization;
+ using Economicon.Core;
+ 
+ namespace Economicon.Cli;
+ 
+ /// <summary>
+ /// What `econ bench` makes of one scenario's measured ticks: nothing to say when every time is within the
+-/// scenario's own budget and within the regression budget of the baseline stored for this machine, and no
+-/// byte was allocated; one line for each of those that was broken when one was.
++/// scenario's own budget and no byte was allocated, one line for each of those that was broken when one was,
++/// and, beside either, what the baseline stored for this machine says about the same times - which is
++/// information and never a failure (goal.md, *Done when*, item 4).
+ /// </summary>
+ public sealed record ScenarioJudgement(
+     string Scenario,
+     ScenarioMeasurement Measurement,
+     ScenarioBaseline? Baseline,
+-    IReadOnlyList<string> Failures)
++    IReadOnlyList<string> Failures,
++    IReadOnlyList<string> AgainstTheBaseline)
+ {
+-    // The regression budget, one rule for every scenario: a median at most a tenth over the baseline, a 99th
+-    // percentile at most a quarter over (work/m1-measurement/progress.md, T1 — 0 of 21,170 judgements of a
+-    // quiet run fail at these). Private, because loosening it is the owner's and no scenario may set it
+-    // (goal.md, *Moddability*).
++    // The tolerance the difference from the stored baseline is read against: a median a tenth over it, a 99th
++    // percentile a quarter over (work/m1-measurement/progress.md, T1 — 0 of 21,170 judgements of a quiet run
++    // are beyond these). It decides what the report calls a difference worth a reader's eye and nothing else:
++    // a run beyond it still passes, because on this PC background load alone moves the 99th percentile about
++    // 15 % (work/m1-measurement/questions.md, Q1) and only --against can tell load from a slowdown. Private,
++    // because no scenario may set it (goal.md, *Moddability*).
+     private const int MedianPercentOfBaseline = 110;
+     private const int Percentile99PercentOfBaseline = 125;
+ 
+@@ -36,8 +41,9 @@ public sealed record ScenarioJudgement(
+     public bool OnlyTheBaselineIsMissing => Baseline is null && Failures.Count == 1;
+ 
+     /// <summary>
+-    /// Judges one pass of <paramref name="scenario"/> against its own budget, the zero-byte rule and
+-    /// <paramref name="baseline"/>, which is none when this machine has no baseline for the scenario yet.
++    /// Judges one pass of <paramref name="scenario"/> against its own budget and the zero-byte rule, and reads
++    /// it against <paramref name="baseline"/>, which is none when this machine has no baseline for the
++    /// scenario yet.
+     /// </summary>
+     public static ScenarioJudgement Of(
+         BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline)
+@@ -54,26 +60,29 @@ public sealed record ScenarioJudgement(
+             failures.Add($"{name}: {brokenBudget}");
+         }
+ 
++        var againstTheBaseline = new List<string>();
+         if (baseline is null)
+         {
++            // Still a failure, and the one failure this goal leaves alone: a run nothing can be read against
++            // measured no history at all, and --record is how the machine gets one.
+             failures.Add(
+                 $"{name}: the baseline for this machine is missing, so nothing says whether it got slower. "
+                 + "Record it on a quiet machine.");
+         }
+         else
+         {
+-            // Only the median and the 99th percentile are held to the baseline. The maximum swung between 487
+-            // and 992 µs on unchanged code in M0, so it is held to the scenario's budget alone (goal.md,
++            // Only the median and the 99th percentile are read against the baseline. The maximum swung between
++            // 487 and 992 µs on unchanged code in M0, so it is held to the scenario's budget alone (goal.md,
+             // *Performance*).
+-            AddIfOverBaseline(
+-                failures, name, Median, measurement.MedianNanoseconds, baseline.MedianNanoseconds,
++            AddTheDifference(
++                againstTheBaseline, name, Median, measurement.MedianNanoseconds, baseline.MedianNanoseconds,
+                 MedianPercentOfBaseline);
+-            AddIfOverBaseline(
+-                failures, name, Percentile99, measurement.Percentile99Nanoseconds, baseline.Percentile99Nanoseconds,
+-                Percentile99PercentOfBaseline);
++            AddTheDifference(
++                againstTheBaseline, name, Percentile99, measurement.Percentile99Nanoseconds,
++                baseline.Percentile99Nanoseconds, Percentile99PercentOfBaseline);
+         }
+ 
+-        return new ScenarioJudgement(name, measurement, baseline, failures);
++        return new ScenarioJudgement(name, measurement, baseline, failures, againstTheBaseline);
+     }
+ 
+     /// <summary>
+@@ -113,16 +122,32 @@ public sealed record ScenarioJudgement(
+         }
+     }
+ 
+-    private static void AddIfOverBaseline(
+-        List<string> failures, string scenario, string time, long nanoseconds, long baselineNanoseconds, int percent)
++    // What the stored baseline says about one of the pass's times: the baseline, the difference from it, and
++    // whether the difference is beyond the tolerance. Always a line, whichever way the difference went: the
++    // baseline is the report's information about this machine's history and a reader can only read what is
++    // printed.
++    private static void AddTheDifference(
++        List<string> againstTheBaseline, string scenario, string time, long nanoseconds, long baselineNanoseconds,
++        int percent)
+     {
+-        // Whole nanoseconds times a whole percent, so a time exactly at the limit is exactly at the limit and
+-        // not a rounded double. Through 128 bits because a stored time times 125 can pass 64.
+-        if ((Int128)nanoseconds * 100 > (Int128)baselineNanoseconds * percent)
+-        {
+-            failures.Add(
+-                $"{scenario}: the {time} of {nanoseconds} ns is more than {percent - 100} % over its baseline of "
+-                + $"{baselineNanoseconds} ns.");
+-        }
++        // Whole nanoseconds times a whole percent, so a time exactly at the tolerance is exactly at it and not
++        // a rounded double. Through 128 bits because a stored time times 125 can pass 64.
++        var beyondTheTolerance = (Int128)nanoseconds * 100 > (Int128)baselineNanoseconds * percent;
++
++        // A baseline file may hold a time of 0 ns (BaselineEntry reads every time from 0 upwards) and nothing
++        // is a percentage of zero, so that case says what it has instead of printing an infinity.
++        var difference = baselineNanoseconds == 0
++            ? $"{scenario}: the {time} of {nanoseconds} ns has a baseline of 0 ns, which nothing can be a "
++                + "percentage of"
++            : $"{scenario}: the {time} of {nanoseconds} ns is "
++                + $"{Signed(nanoseconds, baselineNanoseconds)} % against its baseline of {baselineNanoseconds} ns";
++        againstTheBaseline.Add(
++            difference + (beyondTheTolerance ? $", more than the {percent - 100} % tolerance." : "."));
+     }
++
++    // One decimal with its sign always shown, and invariantly: a tenth of a percent is finer than either
++    // tolerance, the sign is the whole point of a difference, and a report is never read through a culture.
++    private static string Signed(long nanoseconds, long baselineNanoseconds) =>
++        ((nanoseconds - baselineNanoseconds) * 100.0 / baselineNanoseconds)
++            .ToString("+0.0;-0.0", CultureInfo.InvariantCulture);
+ }
+diff --git a/src/Economicon.Cli/ScenarioReport.cs b/src/Economicon.Cli/ScenarioReport.cs
+index 33f05f9..8c860da 100644
+--- a/src/Economicon.Cli/ScenarioReport.cs
++++ b/src/Economicon.Cli/ScenarioReport.cs
+@@ -4,8 +4,9 @@ namespace Economicon.Cli;
+ 
+ /// <summary>
+ /// What <see cref="BenchReport"/> says about one scenario of the pass: the numbers the text report prints for
+-/// it, whether it passed, what failed, the baseline it was compared with, which is none when this machine
+-/// has none for it yet, and what <c>--record</c> stored for it, which is none when nothing was recorded.
++/// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
++/// which are none and nothing when this machine has no baseline for it yet, and what <c>--record</c> stored
++/// for it, which is none when nothing was recorded.
+ /// </summary>
+ internal sealed record ScenarioReport(
+     string Scenario,
+@@ -17,6 +18,7 @@ internal sealed record ScenarioReport(
+     long AllocatedBytes,
+     ScenarioBaseline? Baseline,
+     IReadOnlyList<string> Failures,
++    IReadOnlyList<string> AgainstTheBaseline,
+     RecordedRun? Recorded)
+ {
+     /// <summary>
+@@ -36,6 +38,7 @@ internal sealed record ScenarioReport(
+             judgement.Measurement.AllocatedBytes,
+             judgement.Baseline,
+             judgement.Failures,
++            judgement.AgainstTheBaseline,
+             recorded);
+ 
+     /// <summary>
+@@ -62,6 +65,13 @@ public void WriteTo(TextWriter output, bool recording)
+             }
+         }
+ 
++        // Under the reasons, because the baseline is information and the reasons are the verdict. A run with
++        // no baseline here has nothing to say against one.
++        foreach (var difference in AgainstTheBaseline)
++        {
++            output.WriteLine(ReasonIndent + difference);
++        }
++
+         if (Recorded is { Baseline: { } written })
+         {
+             output.WriteLine(
+diff --git a/tests/Economicon.Cli.Tests/BenchCommandTests.cs b/tests/Economicon.Cli.Tests/BenchCommandTests.cs
+index 7b975cd..359b60b 100644
+--- a/tests/Economicon.Cli.Tests/BenchCommandTests.cs
++++ b/tests/Economicon.Cli.Tests/BenchCommandTests.cs
+@@ -32,6 +32,14 @@ public class BenchCommandTests
+         "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
+         + "build's own runs are still held to each scenario's budget and to the zero-byte rule.";
+ 
++    /// <summary>
++    /// The line that says what the stored baseline is worth without <c>--against</c>: information, and not a
++    /// verdict (goal.md, *Done when*, item 4). The report prints the same sentence.
++    /// </summary>
++    private const string TheBaselineIsInformation =
++        "the stored baseline is information: a difference from it does not fail the run, and "
++        + "--against <commit> is how a slowdown is judged.";
++
+     private const string FileName = "baselines.jsonl";
+ 
+     private static readonly Machine AnotherMachine = new("Fake CPU 2 GHz", "arm64", "macos", 8);
+@@ -72,9 +80,14 @@ public void Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_PrintsEachO
+         [
+             "econ bench test on Fake CPU 1 GHz, x64, linux, 4 logical processors",
+             $"baselines: {path}",
++            TheBaselineIsInformation,
+             "",
+             "ok      test:two: median 10000 ns, 99th percentile 10000 ns, maximum 100000 ns, hitches 0, bytes 0",
++            "        test:two: the median of 10000 ns is +0.0 % against its baseline of 10000 ns.",
++            "        test:two: the 99th percentile of 10000 ns is +0.0 % against its baseline of 10000 ns.",
+             "ok      test:one: median 50000 ns, 99th percentile 50000 ns, maximum 50000 ns, hitches 0, bytes 0",
++            "        test:one: the median of 50000 ns is +0.0 % against its baseline of 50000 ns.",
++            "        test:one: the 99th percentile of 50000 ns is +0.0 % against its baseline of 50000 ns.",
+             "",
+             "2 scenarios: 2 passed, 0 failed.",
+             "",
+@@ -109,8 +122,10 @@ public void Bench_AScenarioWithNoBaselineForThisMachine_PrintsItsNumbers_SaysThe
+         Assert.That(output.ToString(), Does.Contain("1 scenario: 0 passed, 1 failed."));
+     }
+ 
++    // Changed by this goal's fourth *Done when* item: a difference from the stored baseline used to fail the
++    // run, and is information now. --against <commit> is what judges a slowdown.
+     [Test]
+-    public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_NamingTheScenarioAndItsMedian()
++    public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsZero_SayingTheDifferenceAndItsTolerance()
+     {
+         using var folder = BaselinesFolder.Create();
+         var path = folder.FilePath(FileName);
+@@ -131,11 +146,12 @@ public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_Naming
+             TestBench.FiftyMicrosecondTicks(clock, "test:one"),
+             TestBench.TenMicrosecondTicksAndOneLongOne(clock, "test:two"));
+ 
+-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
++        Assert.That(exitCode, Is.Zero);
+         Assert.That(output.ToString(), Does.Contain(
+-            "test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
+-        Assert.That(output.ToString(), Does.Contain("ok      test:two:"));
+-        Assert.That(output.ToString(), Does.Contain("2 scenarios: 1 passed, 1 failed."));
++            "        test:one: the median of 50000 ns is +100.0 % against its baseline of 25000 ns, more than "
++            + "the 10 % tolerance."));
++        Assert.That(output.ToString(), Does.Contain("ok      test:one:").And.Contain("ok      test:two:"));
++        Assert.That(output.ToString(), Does.Contain("2 scenarios: 2 passed, 0 failed."));
+     }
+ 
+     [Test]
+@@ -319,7 +335,10 @@ public void Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing()
+ 
+         Assert.That(exitCode, Is.EqualTo(UsageError));
+         Assert.That(
+-            error.ToString(), Is.EqualTo(UsageLine + error.NewLine + AgainstLine + error.NewLine));
++            error.ToString(),
++            Is.EqualTo(
++                UsageLine + error.NewLine + AgainstLine + error.NewLine + TheBaselineIsInformation
++                + error.NewLine));
+         Assert.That(output.ToString(), Is.Empty);
+     }
+ 
+diff --git a/tests/Economicon.Cli.Tests/BenchJsonReportTests.cs b/tests/Economicon.Cli.Tests/BenchJsonReportTests.cs
+index 0fae8da..04c7152 100644
+--- a/tests/Economicon.Cli.Tests/BenchJsonReportTests.cs
++++ b/tests/Economicon.Cli.Tests/BenchJsonReportTests.cs
+@@ -90,6 +90,7 @@ public void BenchJson_AScenarioWithNoBaselineForThisMachine_SaysThereIsNone_AndW
+         Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
+         Assert.That(scenario.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(50_000));
+         Assert.That(scenario.GetProperty("baseline").ValueKind, Is.EqualTo(JsonValueKind.Null));
++        Assert.That(scenario.GetProperty("againstTheBaseline").GetArrayLength(), Is.Zero);
+         Assert.That(scenario.GetProperty("failures").GetArrayLength(), Is.EqualTo(1));
+         Assert.That(
+             scenario.GetProperty("failures")[0].GetString(),
+@@ -97,8 +98,10 @@ public void BenchJson_AScenarioWithNoBaselineForThisMachine_SaysThereIsNone_AndW
+                 + "slower. Record it on a quiet machine."));
+     }
+ 
++    // Changed by this goal's fourth *Done when* item: the difference from the stored baseline used to be a
++    // failure and is information now, in its own field beside an empty `failures`.
+     [Test]
+-    public void BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAndTheMedianThatFailed_AndExitsOne()
++    public void BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAgainstTheBaseline_AndExitsZero()
+     {
+         using var folder = BaselinesFolder.Create();
+         var path = folder.FilePath(FileName);
+@@ -107,14 +110,20 @@ public void BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAndT
+         // --json after the baseline file: the options are read in either order after the suite.
+         var run = TestBench.Run(["bench", "test", "--baselines", path, "--json"], OneFiftyMicrosecondScenario);
+ 
+-        Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
++        Assert.That(run.ExitCode, Is.Zero);
+         using var report = JsonDocument.Parse(run.Output);
+         var scenario = report.RootElement.GetProperty("scenarios")[0];
+-        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
++        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
++        Assert.That(scenario.GetProperty("failures").GetArrayLength(), Is.Zero);
+         Assert.That(Baseline(scenario), Is.EqualTo(new ScenarioBaseline(25_000, 50_000, 50_000)));
+         Assert.That(
+-            scenario.GetProperty("failures")[0].GetString(),
+-            Is.EqualTo("test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
++            AgainstTheBaseline(scenario),
++            Is.EqualTo(new[]
++            {
++                "test:one: the median of 50000 ns is +100.0 % against its baseline of 25000 ns, more than the "
++                    + "10 % tolerance.",
++                "test:one: the 99th percentile of 50000 ns is +0.0 % against its baseline of 50000 ns.",
++            }));
+     }
+ 
+     [Test]
+@@ -217,6 +226,20 @@ private static Machine Machine(JsonElement report)
+             machine.GetProperty("logicalProcessors").GetInt32());
+     }
+ 
++    // The lines the text report prints under the scenario's own, in their order: the JSON carries exactly
++    // what a reader of the text report sees.
++    private static string[] AgainstTheBaseline(JsonElement scenario)
++    {
++        var lines = scenario.GetProperty("againstTheBaseline");
++        var said = new string[lines.GetArrayLength()];
++        for (var line = 0; line < said.Length; line++)
++        {
++            said[line] = lines[line].GetString()!;
++        }
++
++        return said;
++    }
++
+     private static ScenarioBaseline Baseline(JsonElement scenario)
+     {
+         var baseline = scenario.GetProperty("baseline");
+diff --git a/tests/Economicon.Cli.Tests/ScenarioJudgementTests.cs b/tests/Economicon.Cli.Tests/ScenarioJudgementTests.cs
+index efa5d91..0653a2a 100644
+--- a/tests/Economicon.Cli.Tests/ScenarioJudgementTests.cs
++++ b/tests/Economicon.Cli.Tests/ScenarioJudgementTests.cs
+@@ -87,29 +87,94 @@ public void Of_TicksThatAllocated_FailsNamingTheScenarioAndTheBytes()
+         Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("24").And.Contains("bytes"));
+     }
+ 
+-    [TestCase(110_001, 139_500, "median", TestName = "{m}(the median, more than a tenth over)")]
+-    [TestCase(54_600, 250_001, "99th percentile", TestName = "{m}(the 99th percentile, more than a quarter over)")]
+-    public void Of_ATimeOverTheRegressionBudgetOfItsBaseline_FailsNamingTheScenarioAndTheTime(
+-        long median, long percentile99, string time)
++    // The stored baseline is information and not a verdict: a difference beyond the tolerance says so in the
++    // report and leaves the run passing (goal.md, *Done when*, item 4). --against <commit> is what judges a
++    // slowdown.
++    [TestCase(
++        130_000,
++        139_500,
++        "economicon:diag-load: the median of 130000 ns is +30.0 % against its baseline of 100000 ns, more than "
++            + "the 10 % tolerance.",
++        TestName = "{m}(the median, a third over)")]
++    [TestCase(
++        54_600,
++        300_000,
++        "economicon:diag-load: the 99th percentile of 300000 ns is +50.0 % against its baseline of 200000 ns, "
++            + "more than the 25 % tolerance.",
++        TestName = "{m}(the 99th percentile, half over)")]
++    public void Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline(
++        long median, long percentile99, string said)
+     {
+         var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
+ 
+         var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
+ 
+-        Assert.That(judgement.Passes, Is.False);
+-        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+-        Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains(time).And.Contains("baseline"));
++        Assert.That(judgement.Failures, Is.Empty);
++        Assert.That(judgement.Passes, Is.True);
++        Assert.That(judgement.AgainstTheBaseline, Has.One.EqualTo(said));
+     }
+ 
+-    [TestCase(110_000, 139_500, TestName = "{m}(the median, exactly a tenth over)")]
+-    [TestCase(54_600, 250_000, TestName = "{m}(the 99th percentile, exactly a quarter over)")]
+-    public void Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(long median, long percentile99)
++    [TestCase(110_001, 139_500, "median", 10, TestName = "{m}(the median, a nanosecond past a tenth over)")]
++    [TestCase(54_600, 250_001, "99th percentile", 25, TestName = "{m}(the 99th percentile, past a quarter over)")]
++    public void Of_ATimeANanosecondOverTheToleranceOfItsBaseline_SaysItIsOverTheTolerance(
++        long median, long percentile99, string time, int tolerance)
++    {
++        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
++
++        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
++
++        Assert.That(
++            judgement.AgainstTheBaseline,
++            Has.One.Contains($"the {time} of").And.One.Contains($"more than the {tolerance} % tolerance."));
++    }
++
++    [TestCase(110_000, 139_500, "median", TestName = "{m}(the median, exactly a tenth over)")]
++    [TestCase(54_600, 250_000, "99th percentile", TestName = "{m}(the 99th percentile, exactly a quarter over)")]
++    public void Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(
++        long median, long percentile99, string time)
+     {
+         var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
+ 
+         var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
+ 
+         Assert.That(judgement.Failures, Is.Empty);
++        Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("tolerance"));
++        Assert.That(judgement.AgainstTheBaseline, Has.One.Contains($"the {time} of"));
++    }
++
++    // Shown whichever way the difference went and however small it is: the baseline is what the report has to
++    // say about this machine's history, and a run that got faster is as much information as one that got
++    // slower.
++    [Test]
++    public void Of_TimesUnderTheirBaseline_SaysTheStoredBaselineAndTheDifference()
++    {
++        var measurement = Measured with { MedianNanoseconds = 54_600, Percentile99Nanoseconds = 140_000 };
++
++        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
++
++        Assert.That(
++            judgement.AgainstTheBaseline,
++            Is.EqualTo(new[]
++            {
++                "economicon:diag-load: the median of 54600 ns is -45.4 % against its baseline of 100000 ns.",
++                "economicon:diag-load: the 99th percentile of 140000 ns is -30.0 % against its baseline of "
++                    + "200000 ns.",
++            }));
++    }
++
++    // A baseline file may hold a time of 0 ns (BaselineEntry reads every time from 0 upwards), and nothing is
++    // a percentage of zero. The tolerance is still decided, on whole nanoseconds.
++    [Test]
++    public void Of_ABaselineOfZeroNanoseconds_SaysNoPercentageCanDescribeIt()
++    {
++        var judgement = ScenarioJudgement.Of(Scenario, Measured, new ScenarioBaseline(0, 0, 0));
++
++        Assert.That(judgement.Failures, Is.Empty);
++        Assert.That(
++            judgement.AgainstTheBaseline,
++            Has.One.EqualTo(
++                "economicon:diag-load: the median of 54600 ns has a baseline of 0 ns, which nothing can be a "
++                + "percentage of, more than the 10 % tolerance."));
+     }
+ 
+     // The maximum swung between 487 and 992 µs on unchanged code in M0, so it is held to the scenario's own
+@@ -122,6 +187,7 @@ public void Of_AMaximumFarOverItsBaselineButWithinTheScenariosBudget_Passes()
+         var judgement = ScenarioJudgement.Of(Scenario, measurement, new ScenarioBaseline(54_600, 139_500, 100_000));
+ 
+         Assert.That(judgement.Failures, Is.Empty);
++        Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("maximum"));
+     }
+ 
+     [Test]
+@@ -135,6 +201,7 @@ public void Of_NoBaselineForThisMachine_FailsAsBaselineMissingAndKeepsItsNumbers
+             judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("baseline").And.Contains("missing"));
+         Assert.That(judgement.Measurement, Is.EqualTo(Measured));
+         Assert.That(judgement.Baseline, Is.Null);
++        Assert.That(judgement.AgainstTheBaseline, Is.Empty);
+     }
+ 
+     // Every judgement is made, so the report says all that was wrong and not only the first thing.
+diff --git a/tests/Economicon.Cli.Tests/TestModBenchTests.cs b/tests/Economicon.Cli.Tests/TestModBenchTests.cs
+index b376c8d..fb909fa 100644
+--- a/tests/Economicon.Cli.Tests/TestModBenchTests.cs
++++ b/tests/Economicon.Cli.Tests/TestModBenchTests.cs
+@@ -76,9 +76,15 @@ public void Bench_TheModsSuite_ReportsItsScenarioWithItsOwnNumbers_AndExitsZero(
+         [
+             "econ bench testmod on Fake CPU 1 GHz, x64, linux, 4 logical processors",
+             $"baselines: {path}",
++            "the stored baseline is information: a difference from it does not fail the run, and "
++            + "--against <commit> is how a slowdown is judged.",
+             "",
+             $"ok      {Workshop}: median {TickNanoseconds} ns, 99th percentile {TickNanoseconds} ns, "
+             + $"maximum {TickNanoseconds} ns, hitches 0, bytes 0",
++            $"        {Workshop}: the median of {TickNanoseconds} ns is +0.0 % against its baseline of "
++            + $"{TickNanoseconds} ns.",
++            $"        {Workshop}: the 99th percentile of {TickNanoseconds} ns is +0.0 % against its baseline "
++            + $"of {TickNanoseconds} ns.",
+             "",
+             "1 scenario: 1 passed, 0 failed.",
+             "",
+@@ -147,8 +153,10 @@ public void Bench_TheModsScenarioWithNoBaselineOfItsOwn_SaysItsBaselineIsMissing
+         Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+     }
+ 
++    // Changed by this goal's fourth *Done when* item: a mod's scenario is no longer failed by a difference
++    // from its stored baseline either, and says the difference instead.
+     [Test]
+-    public void Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_FailsItOnMedian_AndTheOtherOnePasses()
++    public void Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass()
+     {
+         using var folder = BaselinesFolder.Create();
+         var path = folder.FilePath(FileName);
+@@ -170,11 +178,11 @@ public void Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_FailsItOnMedian
+         Assert.That(
+             run.Output,
+             Does.Contain($"ok      {Other}: median 50000 ns,")
+-                .And.Contain($"FAILED  {Workshop}: median {TickNanoseconds} ns,")
++                .And.Contain($"ok      {Workshop}: median {TickNanoseconds} ns,")
+                 .And.Contain(
+-                    $"{Workshop}: the median of {TickNanoseconds} ns is more than 10 % over its baseline of "
+-                    + $"{halfTheMedian} ns.")
+-                .And.Contain("2 scenarios: 1 passed, 1 failed."));
+-        Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
++                    $"{Workshop}: the median of {TickNanoseconds} ns is +100.0 % against its baseline of "
++                    + $"{halfTheMedian} ns, more than the 10 % tolerance.")
++                .And.Contain("2 scenarios: 2 passed, 0 failed."));
++        Assert.That(run.ExitCode, Is.Zero);
+     }
+ }

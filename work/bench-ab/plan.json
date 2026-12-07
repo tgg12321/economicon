@@ -111,7 +111,7 @@
       ],
       "depends": ["T7"],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "Q1",
       "notes": "Outcome 4, and the practical answer to the misfire m1-measurement's Q1 describes. The tolerances live in `ScenarioJudgement` as `MedianPercentOfBaseline` and `Percentile99PercentOfBaseline`; the difference must still be computed and reported, so this is a move from `Failures` into the report, not a deletion of the comparison - a tolerance nobody computes could not print \"13.5 % over\". Watch `ScenarioJudgement.OnlyTheBaselineIsMissing`, which `BenchCommand` uses to decide whether a run may be recorded: with the regression failure gone it must still mean exactly what it says, or `--record` would store a run 30 % slower than the baseline it is replacing. Touches `ScenarioJudgement.cs`, `ScenarioReport.cs`, `BenchCommand.cs`'s usage line, and the tests in `tests/Economicon.Cli.Tests` (`BenchScenarioFailureTests`, `BenchCommandTests`, `BenchJsonReportTests`). Loosening a check is normally the owner's (workflow doc, *Stop for the owner*); this one is granted by that outcome and by nothing else, so the missing-baseline failure and the zero-byte rule stay as they are."
     },
     {

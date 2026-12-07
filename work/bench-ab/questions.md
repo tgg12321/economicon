@@ -109,3 +109,54 @@ tree kill on Unix - the very thing that hangs macOS - fails it. Whatever is left
 **To change it later:** One line, its comment, and that one assertion. If a pass ever does start processes of
 its own on Unix - a base build that shells out, or a mod's scenario under T13 - the choice has to be
 revisited, and option (c) is what it would cost.
+
+## Q1 (T8, 2026-12-07)
+**Question:** Four tests that exist at `main` assert that a difference from the stored baseline fails the run,
+which this goal's fourth *Done when* item says it must stop doing. Updating them means renaming them, and
+`check.ps1`'s guard scan reports a renamed test as needing you ("test removed or renamed"). May the four
+renames below go in, by your adding these four lines to `quality/approved-exceptions.txt` (the guard's own
+list, which no goal may grant - workflow doc, *Stop for the owner*)?
+
+```
+tests|removed:Of_ATimeOverTheRegressionBudgetOfItsBaseline_FailsNamingTheScenarioAndTheTime
+tests|removed:Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_NamingTheScenarioAndItsMedian
+tests|removed:BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAndTheMedianThatFailed_AndExitsOne
+tests|removed:Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_FailsItOnMedian_AndTheOtherOnePasses
+```
+
+**Context:** The work is built and was green but for this one gate, and is saved as
+`work/bench-ab/T8-the-stored-baseline-as-information.patch` (`git apply` it on this branch) so an answer costs
+nothing but the four lines. With it applied, `pwsh scripts/check.ps1 -Full` reported `build 7.0s`,
+`tests (all) 51.3s` - every test green, the slow child-process comparisons included - and `guard scan` red on
+those four names alone. The real Release `econ` in this worktree, against a hand-made baseline of 40,000 ns
+for this machine, printed
+
+```
+ok      engine:diag-load: median 60100 ns, 99th percentile 63000 ns, maximum 179300 ns, hitches 0, bytes 0
+        engine:diag-load: the median of 60100 ns is +50.3 % against its baseline of 40000 ns, more than the 10 % tolerance.
+        engine:diag-load: the 99th percentile of 63000 ns is -47.3 % against its baseline of 119500 ns.
+```
+
+and exited 0, where the same run exits 1 today. Each rename is forced by the result half of the name, which
+the goal reverses; `Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes` is still true of the new
+behaviour and keeps its name, which is why the list is four and not five. The new names are
+`Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline`,
+`Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsZero_SayingTheDifferenceAndItsTolerance`,
+`BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAgainstTheBaseline_AndExitsZero` and
+`Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass`; each keeps its
+scenario's numbers and gains assertions (the difference line, its tolerance clause, an empty `failures`), so
+no case is dropped. Nothing else in the patch touches a protected path.
+
+**Options:**
+- *Add the four lines (recommended).* It is the only route the rules leave: a goal.md may not grant the
+  guard's own lists, and the behaviour change itself is already yours - goal.md, *Done when*, item 4, says in
+  your words that a difference beyond the tolerance "no longer fails the run by itself". The tests that say
+  otherwise are the old behaviour written down, and a test named `..._ExitsOne_...` that asserts exit 0 would
+  be worse than either keeping the old behaviour or renaming it.
+- *Keep the four old names on the updated tests.* The gate stays quiet with no line from you, and four test
+  names then describe the opposite of what they assert - the names future sessions and you read first.
+- *Drop the fourth *Done when* item.* The stored baseline keeps failing the run on this PC, which is the
+  misfire `work/m1-measurement/questions.md` Q1 describes and this goal exists to end. `--against` already
+  works, so the misfire would be reachable only by not using the plain verb.
+
+**Answer:** _(owner)_
