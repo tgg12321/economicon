@@ -32,7 +32,7 @@
         "The judgement itself - slower than the tolerance, or not - is this type's answer and is tested at the tolerance boundary exactly, with nothing rounded through a double where whole nanoseconds would do."
       ],
       "depends": ["T1"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (\"the median ratio new/old with a confidence interval and the test used\" and the exit-1 rule). Research first (workflow doc, *Decide with evidence*); goal.md leaves the statistic and its parameters to agents but makes any package the owner's, and questions.md A4 records why the chosen statistic is expected to be built here rather than adopted - if the record finds otherwise, park the package as a question with the evidence and a recommendation, and keep going. Statistics only in this task: no processes, no git, no clock, so the tests are fast-tier. Order statistics of the paired ratios need no RNG and are exact, which fits `ScenarioJudgement`'s habit of whole-nanosecond comparisons through `Int128` (`src/Economicon.Cli/ScenarioJudgement.cs`); a bootstrap needs a seeded RNG and makes the reported interval depend on it. Keep the type free of `BenchmarkScenario` and of the report so T6 can hand it any suite's pairs, and under the 400-line file limit (`scripts/check.ps1`). Owner files: none."
     },

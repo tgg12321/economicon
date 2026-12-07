@@ -102,8 +102,8 @@ public class PairedComparisonTests
         // rule every percentile in a report is taken by, and 12 pairs reach 96.1 % at the 3rd and the 10th.
         MeasuredPair[] pairs =
         [
-            new(100_000, 100_700), new(100_000, 100_200), new(100_000, 101_200), new(100_000, 100_900),
-            new(100_000, 100_100), new(100_000, 100_600), new(100_000, 101_000), new(100_000, 100_300),
+            new(100_000, 100_600), new(100_000, 100_200), new(100_000, 101_200), new(100_000, 100_900),
+            new(100_000, 100_100), new(100_000, 100_700), new(100_000, 101_000), new(100_000, 100_300),
             new(100_000, 100_800), new(100_000, 100_400), new(100_000, 101_100), new(100_000, 100_500),
         ];
 
@@ -150,6 +150,24 @@ public class PairedComparisonTests
         Assert.That(comparison.LowerBound.HeadNanoseconds, Is.EqualTo(100_100));
         Assert.That(comparison.UpperBound.HeadNanoseconds, Is.EqualTo(100_600));
         Assert.That(comparison.CoveragePerMille, Is.EqualTo(968));
+    }
+
+    [Test]
+    public void Of_TheMostPairsTheComparisonTakes_TakesTheBoundsFromTheTwentyFourthAndTheFortyFirst()
+    {
+        // The largest binomial arithmetic the type permits: C(64, 32) is about 1.8e18, and the sums and
+        // products it goes into have to stay exact. 64 pairs reach 96.7 % at the 24th and the 41st.
+        var pairs = new MeasuredPair[PairedComparison.MostPairs];
+        for (var pair = 0; pair < pairs.Length; pair++)
+        {
+            pairs[pair] = new MeasuredPair(100_000, 100_100 + (pair * 100));
+        }
+
+        var comparison = PairedComparison.Of(pairs);
+
+        Assert.That(comparison.LowerBound.HeadNanoseconds, Is.EqualTo(102_400));
+        Assert.That(comparison.UpperBound.HeadNanoseconds, Is.EqualTo(104_100));
+        Assert.That(comparison.CoveragePerMille, Is.EqualTo(967));
     }
 
     [Test]

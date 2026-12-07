@@ -424,12 +424,16 @@ report, so T6 can hand it any suite's pairs.
 **Chosen: option 1.** It is the only candidate that assumes nothing about the distribution of the ratio,
 which T1 measured to be bimodal under exactly the load the owner's PC has; it is a sort and three array
 indices, so questions.md A4's "build it here rather than park a package" holds with room to spare (two files,
-157 lines together) and no statistics package has to wait for the owner; it keeps the measurement's pairing,
-which is what makes background load hit both builds alike; and T1 resampled it 720,000 times without a
-single false failure. The report prints it as **"median pair ratio, distribution-free interval from order
-statistics"**. **Confidence 95 %**, the level both cited sources work at. **Default 12 pairs** and
-**tolerance 5 %**, both as T1's numbers recommend (that entry's *What this hands T2, T3 and T10/T11*); the
-default pair count itself lands in T3, where the pairing is built.
+188 lines, of which 91 are code and the rest the SPDX headers, the doc comments and the derivation above -
+against the rule's rough 150-line mark) and no statistics package has to wait for the owner; it keeps the
+measurement's pairing, which is what makes background load hit both builds alike; and T1 resampled it
+720,000 times without a single false failure. The report prints it as **"median pair ratio,
+distribution-free interval from order statistics"**. **Confidence 95 %**, the level Burke works at
+throughout - ResultsComparer's own significance level is not citable here, because it lives in the
+`StatisticalTestHelper.cs` that 404'd, and what its README documents is an effect-size `--threshold`, not a
+confidence level. **Default 12 pairs** and **tolerance 5 %**, both as T1's numbers recommend (that entry's
+*What this hands T2, T3 and T10/T11*); the default pair count itself lands in T3, where the pairing is
+built.
 
 Two choices inside the statistic, neither of them T1's to make:
 
@@ -453,6 +457,14 @@ numbers, floored so a printed coverage is never more than the interval really ha
 `double` in either type is `MeasuredPair.Ratio`, which exists for a report to print and which no judgement
 reads.
 
+**What the printed coverage is and is not.** The binomial derivation holds for pairs drawn independently.
+Ties only push it the safe way - with a discrete ratio distribution the closed interval covers at least as
+often as the number says - but background load is correlated in time, and T1's resampling drew its pairs
+i.i.d., so it cannot see that either. So `CoveragePerMille` is the interval's *nominal* coverage under
+independence, which is what both sources report and what the report should be read as saying. Only T10's and
+T11's real 20-of-20 runs can confirm the realised rate, and that is exactly what they are for; T3's coin
+flip per pair is what keeps the order from adding a correlation of its own (T1, point 3).
+
 **Boundaries.** 6 pairs at least: at five or fewer no pair of order statistics reaches 95 %, so a comparison
 that answered anyway would never fail however slow the new code was - Burke's "much smaller level of
 confidence than desired" made concrete. 64 pairs at most, which is already over two minutes of pure
@@ -464,8 +476,8 @@ external data, and a pair that measured nothing would divide by zero and sort at
 ### Evidence
 
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 55.8s** (build 9.1s, tests (all) 46.3s, guard
-scan 0.4s). 19 new tests, all fast tier, in `PairedComparisonTests` (16) and `MeasuredPairTests` (4 cases
-over 3 methods).
+scan 0.4s), and again after the reviewer's findings were folded in (below). 20 new tests, all fast tier, in
+`PairedComparisonTests` (16) and `MeasuredPairTests` (4 cases over 3 methods).
 
 The tests that carry the acceptance criteria:
 
@@ -520,3 +532,37 @@ moved. Nothing in T2 changes that.
   one division; T6 decides whether that belongs in the report or on this type.
 - `PairedComparison` judges one scenario's pairs. A suite has many, so T6 needs a comparison per scenario and
   a run-wide verdict over them; nothing here assumes otherwise.
+
+### The reviewer
+
+PASS, with its own GREEN full gate (56.6s). It did not take the arithmetic on trust: it re-derived the
+interval from `B ~ Bin(n, 1/2)`, swept **every** n from 6 to 64 in Python and confirmed for each one that the
+loop's rank is the largest r with `2*P(B <= r-1) <= 0.05`, that `binomial` equals `C(n, k+1)` exactly at
+every step, that coverage never falls under 950 per mille, and that `rank - 1 < n - rank` always, so the two
+bounds can neither cross nor leave the array. It downloaded Burke's PDF itself and confirmed the formula, the
+n=20 worked example and both weakness quotations verbatim and in context; it re-fetched
+`TwoInputsComparer.cs` and the BenchmarkDotNet legend and confirmed every quotation attributed to them; it
+re-extracted the two fixtures from the spike JSON and matched them element for element; and it checked that
+unstable sorting cannot make a test flaky, because the only equal ratios in either fixture are between
+identical pairs.
+
+Six findings, none required. All six are folded in:
+
+1. **No test ran at `MostPairs`**, so the largest arithmetic the type permits was unproven in the suite (the
+   reviewer had verified it by hand). Added
+   `Of_TheMostPairsTheComparisonTakes_TakesTheBoundsFromTheTwentyFourthAndTheFortyFirst`: 64 pairs, bounds at
+   the 24th and the 41st, 96.7 %.
+2. **"the level both cited sources work at" over-claimed 95 % for ResultsComparer**, whose significance level
+   is in the file that 404'd and whose README documents an effect-size threshold instead. Re-attributed to
+   Burke alone, with that gap stated.
+3. **The shuffle test's median assertion also held for the unsorted input**, so only its two bound assertions
+   caught a missing `Array.Sort`. Two elements of the literal swapped; all three assertions bite now.
+4. **The line-count correction had left a mangled sentence.** Re-wrapped.
+5. **The printed coverage is nominal under independence**, and real background load is serially correlated,
+   which neither source nor T1's i.i.d. resampling can see. Said so above, under *What the printed coverage
+   is and is not*, and pointed at T10/T11 as the only thing that can confirm the realised rate.
+6. **"`PairedComparisonTests` (16)" was 15.** It is 16 now that finding 1's test is in, and the total is 20.
+
+Findings 1 and 5 are the two the reviewer marked follow-up rather than nit; both are answered here rather
+than deferred, 1 with a test and 5 with the limitation written down where the number is explained. No
+finding was disagreed with.
