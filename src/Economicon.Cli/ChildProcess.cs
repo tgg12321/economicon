@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace Economicon.Cli;
@@ -28,10 +29,10 @@ internal sealed record ChildProcess(string Program, IReadOnlyList<string> Argume
 
     /// <summary>Runs it to its end and answers what it printed.</summary>
     /// <exception cref="TimeoutException">It was still running when its time was up, and was stopped.</exception>
+    /// <exception cref="InvalidOperationException">It could not be started (<see cref="Started"/>).</exception>
     public Printed Run(TimeSpan timeout)
     {
-        using var child = Process.Start(StartInfo())
-            ?? throw new InvalidOperationException($"'{CommandLine}' started no process of its own.");
+        using var child = Started();
 
         // Both streams are read while the child runs: one that fills a pipe and waits for it to be drained
         // would never exit. Reading ends when the last process holding the output has gone, which can be
@@ -52,6 +53,28 @@ internal sealed record ChildProcess(string Program, IReadOnlyList<string> Argume
         }
 
         return new Printed(child.ExitCode, standardOutput.Result, standardError.Result);
+    }
+
+    /// <summary>Starts it, or says why it could not be started at all.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The program is not on this machine, or the folder to run it in is not there. Either is an engine error
+    /// a verb can report, rather than a Win32Exception out of the top of econ
+    /// (work/bench-ab/progress.md, T5, follow-ups).
+    /// </exception>
+    private Process Started()
+    {
+        try
+        {
+            return Process.Start(StartInfo())
+                ?? throw new InvalidOperationException($"'{CommandLine}' started no process of its own.");
+        }
+        catch (Win32Exception cannotStart)
+        {
+            throw new InvalidOperationException(
+                $"'{Program}' could not be started: {cannotStart.Message}. Command: {CommandLine}"
+                + $"{(In is null ? string.Empty : $", in '{In}'")}.",
+                cannotStart);
+        }
     }
 
     // On Windows everything the program started goes with it, so nothing of a run that was given up on keeps

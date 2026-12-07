@@ -43,6 +43,23 @@ public class BaseBuildCacheTests
     [TearDown]
     public void RemoveTheCacheFolder() => FolderRemoval.Delete(_folder);
 
+    // A program econ cannot start at all - no git on the machine, or a folder to run it in that is not there
+    // - is an engine error naming it and the command line, and not a Win32Exception out of the top of econ
+    // (work/bench-ab/progress.md, T5, follow-ups).
+    [Test]
+    public void Of_ARepositoryFolderThatIsNotThere_ThrowsNamingGitAndTheCommandLineAndTheFolder()
+    {
+        var notThere = Path.Combine(_folder, "no-such-checkout");
+        var cache = new BaseBuildCache(notThere, _folder, BuildTimeout);
+
+        Assert.That(
+            () => cache.Of("HEAD"),
+            Throws.InvalidOperationException
+                .With.Message.Contains("'git' could not be started")
+                .And.Message.Contains("git rev-parse --verify --end-of-options HEAD^{commit}")
+                .And.Message.Contains(notThere));
+    }
+
     [Test]
     public void Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha()
     {
