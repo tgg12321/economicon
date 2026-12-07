@@ -526,6 +526,31 @@ that into the instructions for T10 and T11 - the 20-of-20 runs must not share th
 another agent's build, and if they cannot get such a run the question is parked rather than the tolerance
 moved. Nothing in T2 changes that.
 
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
+
 ### Follow-ups noticed
 
 - The report will want the coverage as text (`96.1 %`). `CoveragePerMille` is an integer so the formatting is
@@ -666,6 +691,31 @@ unchanged set (which reached 1.0087) - as expected, since the coin flip has take
 second process with the same seed printed the same twelve orders exactly, and seed 7 printed
 `Base Head Head Base Base Head Base Head Head Head Base Head`: the printed seed really does let a comparison
 be run again.
+
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
 
 ### Follow-ups noticed
 
@@ -811,6 +861,31 @@ standard error 'Unknown suite 'no-such-suite'. Suites: engine'.
 Two separate processes of the real engine, two different medians, and the real `econ`'s own usage error coming
 back as the message criterion 2 asks for. This is the only evidence that the parser matches this engine's own
 `--json` output rather than only the fixture's imitation of it.
+
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
 
 ### Follow-ups noticed
 
@@ -1049,6 +1124,31 @@ extraction went in first as its own commit (`5d7c80c`) with `BenchPassTests` gre
 T4's behaviour moved untested. `ChildProcess` is where `MSBUILDDISABLENODEREUSE` is set for the base build: a
 reused MSBuild node stays alive holding the output it wrote, and `git worktree remove` cannot then take the
 folder away.
+
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
 
 ### Follow-ups noticed
 
@@ -1299,6 +1399,31 @@ else - no throwaway worktree left behind by the two base builds - and the cache 
 exactly the two shas it had built. That is the evidence that the comparison a report describes really ran two
 builds of this engine over this machine's own load, and not only two fixture programs.
 
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
+
 ### Follow-ups noticed
 
 - A child pass is `econ bench <suite> --json` with no `--baselines`, so each child still reads this machine's
@@ -1439,6 +1564,31 @@ returning the first scenario instead of throwing fails the boundary test; zeroin
 prose fails the test that reads it; and deleting the 99th-percentile and maximum checks from the shared helper
 fails two fast `ScenarioJudgementTests` cases.
 
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
+
 ### Follow-ups noticed
 
 - One broken budget now prints one line per head run: twelve lines for one scenario, and for a mod's suite of
@@ -1519,6 +1669,31 @@ with scenarios, which is the same order as the report itself.
 *Agents decide*), and a baseline nobody sees until it fires is the thing this goal is taking apart. To change
 it later: one `if` in `ScenarioJudgement.AddTheDifference` and the three tests that read a within-tolerance
 line.
+
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
 
 ### Follow-ups noticed
 
@@ -1652,6 +1827,31 @@ Its first finding is the unconfined run above: it confirmed from `scripts/agent-
 breakaway flag, so a member cannot start a process outside it, and said the record should keep the ask in the
 summary rather than "fix" it by breaking the owner's confinement.
 
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
+
 ### Follow-ups noticed
 
 - The report says which processors a run was allowed to use but not how many the machine has, so a reader who
@@ -1671,11 +1871,13 @@ running left running. **20 of 20 exited 0.** No code changed: a spike leaves num
 T10; questions.md, A1). Starting commit: `a710abf`.
 
 Raw data, every figure below recomputable from it, under `work/bench-ab/t10/`: `run-01.json` .. `run-20.json`
-(each run's whole `--json` object), `runs.csv` (exit code, wall clock, start time), `timing-cold.json` and
+(each run's whole `--json` object), `runs.csv` (exit code, wall clock, the moment each run finished), `timing-cold.json` and
 `timing-warm.json` with `timing.json`, `busy-samples.csv` (the machine-wide busy share every ~3 s through the
-whole window) and `cpu-before.csv` / `cpu-after.csv` (every process over 5 CPU seconds, before and after, so
-what the PC actually spent the window doing is in the record). The harness is
-`tmp/t10/run.ps1`, git-ignored as T1's was.
+whole window), `cpu-before.csv` / `cpu-after.csv` (every process over 5 CPU seconds, before and after, so what
+the PC actually spent the window doing is in the record), `processes-after.csv` (the same processes with their
+priority, affinity mask and window title, taken right after the runs - the evidence that the game was
+unconfined, which the paragraph below leans on) and `text-report.txt` (one `--against` run in text mode,
+verbatim, with its exit code). The harness is `tmp/t10/run.ps1`, git-ignored as T1's was.
 
 ### What was running on the PC
 
@@ -1688,15 +1890,23 @@ machine the bench does not own, while the comparison measures. A6's "To change i
 would confirm or correct the owner's 1 %-per-CCD figure directly; they do (below).
 
 Everything else over 1 CPU second in the window: `claude(16732)` 6.5 s and `claude(30716)` 5.1 s (two other
-sessions, unconfined but idle - no `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any
-point, which is T1's condition that the bench must not share its processors with another agent's build),
-`Discord(17744)` 3.4 s, `chrome(17936)` 2.9 s, `claude(36280)` 2.8 s (this session), `DCv2(23656)` 2.6 s,
+sessions, unconfined and all but idle), `Discord(17744)` 3.4 s, `chrome(17936)` 2.9 s, `claude(36280)` 2.8 s (this session), `DCv2(23656)` 2.6 s,
 `Scapewatch(22048)` 2.5 s, `chrome(1992)` 1.8 s, `audiodg(39592)` 1.7 s, `steam(5680)` 1.7 s,
 `steamwebhelper(24148)` 1.6 s, `com.docker.backend(10440)` 1.1 s.
 
-Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **123 samples** through the window:
-**min 0.0 %, median 6.1 %, mean 6.1 %, 90th percentile 8.5 %, max 14.8 %**. Twice the median of T1's quiet sets
-(about 3 %), which is the game.
+**No other agent was building, which is T1's one condition on these runs.** `cpu-before.csv` and
+`cpu-after.csv` are point-in-time snapshots of every process over 5 CPU seconds, taken at the two ends of the
+window; neither holds a `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process, and the same 104 processes
+appear in both with no name appearing or disappearing. That rules out a build during the window rather than
+only at its ends, because MSBuild's reused nodes and `VBCSCompiler` outlive the build that started them by
+minutes (`dotnet build` leaves them resident by default), so a build anywhere in these six minutes would still
+have been alive in the closing snapshot. The bench's own `dotnet econ.dll` passes are a second apart and under
+the 5-second filter, so they are in neither snapshot either.
+
+Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **123 samples** through the window, all of
+them: **min 0.00 %, median 6.01 %, mean 6.10 %, 90th percentile 8.44 % (nearest rank), max 14.75 %**. Two
+samples read 0.00 %, which is the counter returning nothing rather than an idle machine. Twice the median of
+T1's quiet sets (about 3 %), which is the game.
 
 ### The 20 runs
 
@@ -1706,31 +1916,36 @@ Every run drew its own seed (**20 distinct seeds**, so no two runs ordered their
 reused the cached base build (`baseBuiltNow: false`) and reported `processors this run may use: 16-31 (mask
 0xFFFF0000)`.
 
-| run | exit | ratio | interval | base ns | head ns | seed | wall s | busy % (mean/max in the run) |
+| run | exit | ratio | interval | base ns | head ns | seed | wall s | busy % mean/max in the run (samples) |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 0 | 1.0000 | 0.994 to 1.002 | 51500 | 51500 | 49112521 | 16.11 | 5.9 / 8.6 |
-| 2 | 0 | 1.0039 | 1.000 to 1.006 | 51600 | 51800 | 736626101 | 16.09 | 5.8 / 8.0 |
-| 3 | 0 | 0.9961 | 0.994 to 1.000 | 51800 | 51600 | 1944626627 | 16.20 | 5.2 / 7.0 |
-| 4 | 0 | 1.0019 | 1.000 to 1.006 | 51600 | 51700 | 733902730 | 16.07 | 6.0 / 8.4 |
-| 5 | 0 | 0.9981 | 0.996 to 1.006 | 51700 | 51600 | 1444746041 | 29.72 | 6.2 / 14.8 |
-| 6 | 0 | 1.0000 | 0.994 to 1.008 | 51700 | 51700 | 880553302 | 16.12 | 4.2 / 6.2 |
-| 7 | 0 | 0.9981 | 0.994 to 1.010 | 51800 | 51700 | 2113382536 | 16.08 | 7.8 / 11.8 |
-| 8 | 0 | 0.9981 | 0.994 to 1.002 | 51800 | 51700 | 711247651 | 16.38 | 5.1 / 5.9 |
-| 9 | 0 | 1.0000 | 0.998 to 1.002 | 51600 | 51600 | 787579021 | 16.04 | 6.1 / 8.0 |
-| 10 | 0 | 0.9961 | 0.975 to 1.000 | 51700 | 51500 | 1033396470 | 16.12 | 4.9 / 6.6 |
-| 11 | 0 | 0.9981 | 0.990 to 1.002 | 51500 | 51400 | 780549772 | 16.04 | 4.8 / 7.0 |
-| 12 | 0 | 0.9981 | 0.988 to 1.012 | 51900 | 51800 | 2127543968 | 16.11 | 5.9 / 9.7 |
-| 13 | 0 | 1.0019 | 0.998 to 1.006 | 51600 | 51700 | 31830294 | 16.11 | 6.0 / 7.5 |
-| 14 | 0 | 0.9981 | 0.996 to 1.002 | 51800 | 51700 | 2060297763 | 16.01 | 5.9 / 9.4 |
-| 15 | 0 | 0.9922 | 0.990 to 0.998 | 51600 | 51200 | 384168693 | 16.05 | 6.2 / 13.2 |
-| 16 | 0 | 0.9922 | 0.985 to 1.006 | 51500 | 51100 | 538598585 | 16.37 | 6.4 / 10.0 |
-| 17 | 0 | 1.0000 | 0.992 to 1.008 | 51500 | 51500 | 1891521728 | 16.08 | 5.8 / 8.5 |
-| 18 | 0 | 1.0019 | 1.000 to 1.010 | 51300 | 51400 | 1069666114 | 16.09 | 5.6 / 6.4 |
-| 19 | 0 | 0.9981 | 0.994 to 1.002 | 51500 | 51400 | 904641063 | 16.30 | 6.2 / 7.8 |
-| 20 | 0 | 0.9981 | 0.990 to 1.002 | 51500 | 51400 | 1996039426 | 16.07 | - |
+| 1 | 0 | 1.0000 | 0.994 to 1.002 | 51500 | 51500 | 49112521 | 16.11 | 6.2 / 7.9 (5) |
+| 2 | 0 | 1.0039 | 1.000 to 1.006 | 51600 | 51800 | 736626101 | 16.09 | 5.9 / 8.6 (6) |
+| 3 | 0 | 0.9961 | 0.994 to 1.000 | 51800 | 51600 | 1944626627 | 16.20 | 5.8 / 8.0 (5) |
+| 4 | 0 | 1.0019 | 1.000 to 1.006 | 51600 | 51700 | 733902730 | 16.07 | 5.2 / 7.0 (5) |
+| 5 | 0 | 0.9981 | 0.996 to 1.006 | 51700 | 51600 | 1444746041 | 29.72 | 7.9 / 14.4 (10) |
+| 6 | 0 | 1.0000 | 0.994 to 1.008 | 51700 | 51700 | 880553302 | 16.12 | 7.4 / 14.8 (6) |
+| 7 | 0 | 0.9981 | 0.994 to 1.010 | 51800 | 51700 | 2113382536 | 16.08 | 4.2 / 6.2 (5) |
+| 8 | 0 | 0.9981 | 0.994 to 1.002 | 51800 | 51700 | 711247651 | 16.38 | 7.8 / 11.8 (5) |
+| 9 | 0 | 1.0000 | 0.998 to 1.002 | 51600 | 51600 | 787579021 | 16.04 | 5.1 / 5.9 (6) |
+| 10 | 0 | 0.9961 | 0.975 to 1.000 | 51700 | 51500 | 1033396470 | 16.12 | 6.1 / 8.0 (5) |
+| 11 | 0 | 0.9981 | 0.990 to 1.002 | 51500 | 51400 | 780549772 | 16.04 | 4.9 / 6.6 (5) |
+| 12 | 0 | 0.9981 | 0.988 to 1.012 | 51900 | 51800 | 2127543968 | 16.11 | 4.8 / 7.0 (6) |
+| 13 | 0 | 1.0019 | 0.998 to 1.006 | 51600 | 51700 | 31830294 | 16.11 | 5.9 / 9.7 (5) |
+| 14 | 0 | 0.9981 | 0.996 to 1.002 | 51800 | 51700 | 2060297763 | 16.01 | 6.0 / 7.5 (5) |
+| 15 | 0 | 0.9922 | 0.990 to 0.998 | 51600 | 51200 | 384168693 | 16.05 | 5.9 / 9.4 (6) |
+| 16 | 0 | 0.9922 | 0.985 to 1.006 | 51500 | 51100 | 538598585 | 16.37 | 6.2 / 13.2 (5) |
+| 17 | 0 | 1.0000 | 0.992 to 1.008 | 51500 | 51500 | 1891521728 | 16.08 | 6.4 / 10.0 (5) |
+| 18 | 0 | 1.0019 | 1.000 to 1.010 | 51300 | 51400 | 1069666114 | 16.09 | 5.8 / 8.5 (6) |
+| 19 | 0 | 0.9981 | 0.994 to 1.002 | 51500 | 51400 | 904641063 | 16.30 | 5.6 / 6.4 (5) |
+| 20 | 0 | 0.9981 | 0.990 to 1.002 | 51500 | 51400 | 1996039426 | 16.07 | 6.2 / 7.8 (5) |
 
-Run 20's busy column is empty because the sampler was stopped as that run finished; the whole-window figures
-above include its samples.
+Each run's busy column is the samples inside its own window, `[finishedUtc - seconds, finishedUtc]`:
+`runs.csv`'s timestamp is taken after the stopwatch stops, so it is the moment a run **ended**. A first version
+of this table read it as a start time and so printed run N+1's window against run N; the reviewer caught it,
+`tmp/t10/run.ps1` now names the column `finished` and says why, and the committed `runs.csv` header is
+`finishedUtc`. Across the 20 windows the mean busy share ran **4.2 % to 7.9 %, median 5.9 %**. Nothing in the
+verdict - the ratios, the intervals, the exit codes, the wall clock, the whole-window busy figures or the CPU
+deltas - depended on that column.
 
 Every scenario in every run `passes`, `failed: 0`, one scenario (`engine:diag-load`) each. The spread:
 
@@ -1742,12 +1957,17 @@ Every scenario in every run `passes`, `failed: 0`, one scenario (`engine:diag-lo
 - the interval's lower bound ran 0.9754 to 1.0000; it is never read for a slowdown verdict and is listed for
   completeness.
 
-**What this says about the 1 %-per-CCD figure (A6).** T1's quiet sets, with no game, put the paired ratio's
-upper bound at 1.0087 at worst. With *GT: New Horizons* running unconfined - free to be scheduled on
-processors 16-31 - the worst of 20 runs reached 1.0117. The game costs this comparison **about 0.3 points of
-upper bound**, which is the same order as the owner's own 1 %-per-CCD measurement (`scripts/agent-job.ps1`,
-header, 2026-12-06) and nowhere near the 5 % tolerance. T1's reading was right: a game on the other CCD is not
-what threatens this method; another agent compiling on processors 16-31 is, and none did here.
+**What this says about the 1 %-per-CCD figure (A6).** The figure that carries it is the **median** upper
+bound of these 20 runs: **1.0039**. T1's quiet sets, with no game, put the upper bound at 1.0087 at worst and
+T3's randomized quiet set of real child processes at 1.0017, so with *GT: New Horizons* running unconfined -
+free to be scheduled on processors 16-31 - the typical interval is **no wider than a quiet one**, and only the
+worst of 20 draws (1.0117) creeps about 0.3 points past T1's quiet worst case. (The worst-against-worst
+comparison is the weaker of the two readings, because T1's 1.0087 came from a single 12-pair set in an
+unrandomized order whose position bias T1 itself measured.) Either way the game costs this comparison a
+fraction of a point of upper bound, the same order as the owner's own 1 %-per-CCD measurement
+(`scripts/agent-job.ps1`, header, 2026-12-06), and nowhere near the 5 % tolerance. T1's reading was right: a
+game on the other CCD is not what threatens this method; another agent compiling on processors 16-31 is, and
+none did here.
 
 ### The 5-minute budget
 
@@ -1761,13 +1981,13 @@ Goal.md's allowance for a default `--against` run of the `engine` suite is **fiv
 included**. The cold run is **21.04 s - a fourteenth of it**; the warm runs a nineteenth. The base build costs
 4.85 s of the cold run (21.04 - 16.19), which matches T5's measured 4.0-4.7 s and T6's 4.3 s.
 
-**The one 29.72-second run (run 5).** 13.6 s longer than its neighbours, and the only run over 17 s. The busy
-samples through it show the machine stalling and recovering - 8.3 %, then a sample that read 0.0 % (the
-counter returned nothing), then the window's maximum of 14.8 % - so something outside the bench took the
-machine for a few seconds. The measurement itself was unharmed: ratio 0.9981, interval 0.996 to 1.006, exit 0.
-That is the method behaving as intended, because a stall that hits both builds' passes alike cancels in the
-pair ratio; and 29.7 s is still a tenth of the budget. It is recorded rather than smoothed away because a
-busy PC does this and the budget has to hold when it does.
+**The one 29.72-second run (run 5).** 13.6 s longer than its neighbours, and the only run over 17 s. It is
+also **the busiest of the 20 windows**: ten samples, mean 7.9 % against the 5.9 % median of the other
+nineteen, and the only window with two spikes over 14 % (3.73, 6.33, 6.53, 7.74, 8.44, 2.99, **14.43**, 6.15,
+**14.45**, 7.78). So something outside the bench took the machine for part of it. The measurement itself was
+unharmed: ratio 0.9981, interval 0.996 to 1.006, exit 0. That is the method behaving as intended, because load
+that hits both builds' passes alike cancels in the pair ratio; and 29.7 s is still a tenth of the budget. It is
+recorded rather than smoothed away because a busy PC does this and the budget has to hold when it does.
 
 ### T10's third criterion
 
@@ -1778,26 +1998,66 @@ tolerance to make one of the two come out (T1, *A condition T10 and T11 have to 
 
 ### What was looked at beyond the numbers
 
-- The real Release `econ` in text mode, not through a test and not as JSON, to read what a human sees:
-  `econ bench engine --against a710abf3d44040c556b2b5161b2d17cbb150070b` printed the machine line, `processors
-  this run may use: 16-31 (mask 0xFFFF0000)`, `base build: already built, and reused`, the seed, the test and
-  its 5 % tolerance, the two lines saying no stored baseline is read and that the budget and zero-byte rule
-  still apply, then `ok engine:diag-load: ratio 1.000, interval 0.996 to 1.004 at 961 per mille, base median
-  51600 ns, head median 51600 ns, 12 pairs` and `1 scenario: 1 passed, 0 failed.` - exit 0.
+- The real Release `econ` in text mode, not through a test and not as JSON, to read what a human sees -
+  kept verbatim as `work/bench-ab/t10/text-report.txt`:
+
+  ```
+  econ bench engine --against a710abf3d44040c556b2b5161b2d17cbb150070b on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+  processors this run may use: 16-31 (mask 0xFFFF0000)
+  base build: already built, and reused
+  each pair's order drawn from seed 1103934680
+  judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+  no stored baseline is read in this mode: the base build is what this one is judged against
+  this build's own runs are still held to each scenario's budget and to the zero-byte rule
+
+  ok      engine:diag-load: ratio 1.000, interval 0.998 to 1.006 at 961 per mille, base median 51300 ns, head median 51300 ns, 12 pairs
+
+  1 scenario: 1 passed, 0 failed.
+  exit 0
+  ```
 - `pwsh -NoProfile -File scripts/agent-job.ps1 -Show` before and after the window: `agents get processors 16-31
   (mask 0xFFFF0000)`, this session's `claude` in the job at `BelowNormal` with affinity `0xFFFF0000`, and no
   build or test host in it - so the runs were inside the job, which is what outcome 6 says a bench run is.
-- `Get-Process` for the affinity and priority of the game and of the other two `claude` sessions, which is how
-  the paragraph above can say the game was unconfined and the other sessions idle.
+- `Get-Process` for the affinity, priority and window title of every process over 5 CPU seconds, committed as
+  `processes-after.csv`, which is how the paragraph above can say the game was unconfined: `javaw(42684)`
+  *GT: New Horizons 2.9.2* at `Normal` priority and affinity `0xFFFFFFFF`, `Scapewatch(20364)` *Scapewatch:
+  Idle MMO* and `prismlauncher(15756)` beside it, against this session's `claude(36280)` at `BelowNormal` and
+  `0xFFFF0000`. The other two `claude` sessions are `BelowNormal` but unconfined, and consumed 6.5 s and 5.1 s
+  of CPU across the window.
 - `git status --porcelain`: `?? work/bench-ab/t10/` alone, so no committed file outside `work/bench-ab/`
   changed; `git check-ignore -v tmp/t10/run.ps1` confirms the harness stays out of the repository.
 
 ### Evidence
 
-`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 54.6s** (build 1.8s, tests (all) 51.7s, guard scan
-1.0s). No test was added or changed, as plan.json's T10 and questions.md A1 both say: a test that asserted a
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 54.0s** (build 1.7s, tests (all) 51.3s, guard scan
+1.0s), after the reviewer's findings were folded in; the reviewer's own run of it: GREEN in 61.4s. No test was added or changed, as plan.json's T10 and questions.md A1 both say: a test that asserted a
 real wall-clock time would be red on every CI runner, which `m1-measurement`'s A2 and A4 settled for the same
 reason.
+
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself, recomputed every figure in this entry from the committed raw
+data independently, and found one real error and three things to tighten; all four are folded in above:
+
+1. **Required, and right.** The per-run busy column was shifted by one run and the outlier paragraph was built
+   on the following run's samples, because `runs.csv`'s timestamp is each run's *finish*, not its start. The
+   reviewer proved it two ways - `run-20.json`'s file time equals run 20's stamp, and `stamp[N] - stamp[N-1]`
+   equals `seconds[N]` for all 20 rows - and both checks reproduce here. The column is recomputed from
+   `[stamp - seconds, stamp]`, the harness and `runs.csv` now name it `finished`, and run 5 is restated as the
+   busiest of the 20 windows (7.9 % mean, two spikes over 14 %), which is a stronger version of the same
+   finding than the shifted samples gave.
+2. "No `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any point" claimed more than two
+   snapshots can show. It now says what the two snapshots hold and why lingering MSBuild nodes make that rule
+   out a build anywhere in the window.
+3. The A6 reading rested on the worst of 20 runs against a single quiet set of T1's. It now leads with the
+   median upper bound of the 20 (1.0039), which is below T1's quiet worst case, and keeps the max-against-max
+   figure as the weaker reading it is.
+4. Two things the entry leaned on were observed but not committed: the text-mode report and the affinity,
+   priority and window titles behind "the game was unconfined". Both are now committed
+   (`text-report.txt`, `processes-after.csv`) and the entry quotes the committed copies.
+
+Also noted and corrected: the busy-share median and 90th percentile were rounded off two different sample
+sets; both are now computed over all 123 samples, with the two 0.00 % counter misses called out.
 
 ### Follow-ups noticed
 
