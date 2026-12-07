@@ -69,3 +69,21 @@ of it is in progress.md under T1.
 - **(c) goal.md's written fallback: measure in a CI job's output,** labelled as a shared runner. Worse than
   (a) on every count - noisy hardware, not your PC - and it is only needed if you reject the container.
 **Answer:** (b), by the owner on 2026-12-06: "I dont want to deal with containers, WSL or anything else, lets just do it all native windows for now." Visual Studio's "Desktop development with C++" workload is being installed on this PC (started 2026-12-06 by the orchestrating session). Every measurement in this goal is native Windows: the NativeAOT `win-x64` binary against the JIT build, both run inside the agent job (`scripts/agent-job.ps1`). Do not use a container, Docker or WSL for any step; the container numbers already in progress.md stay as history only. If the toolchain is still missing when T7 starts, keep T7 blocked on this question and work on other tasks. Update the same day: the workload is installed (MSVC 14.44). A `win-x64` NativeAOT publish also needs the Visual Studio installer folder on PATH, because vcvarsall.bat calls `vswhere.exe` by name: prepend `${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer` to `$env:Path` in the command that publishes (`scripts/agent-job.ps1` on `main` now does this for new runs). The orchestrating session confirmed the publish works that way inside the agent job: `Economicon.Benchmarks.exe` 3.1 MB.
+
+## A4 (T4, 2026-12-06): assumed
+**Question:** T4 chose `TieredCompilation=false` as the development JIT setting. Dynamic profile-guided
+optimisation instruments tier-0 code, so with no tiering `TieredPGO=true` has nothing to instrument and does
+nothing. `TieredPGO=true` is set today in `src/Economicon.Cli/Economicon.Cli.csproj:8` and
+`benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj:9`. Is it removed?
+**Options:** (a) Leave it where it is. T5's notes put `TieredPGO` and the collector settings out of this
+goal's scope, and the property is not wrong - only without effect in a program that also disables tiering. It
+keeps its effect in any program built with the engine's settings that sets `TieredCompilation` back to true,
+and leaving it costs nothing at run time. (b) Remove both lines now. Tidier, but it is a change to two
+projects that no *Done when* item needs, and it would make the two settings' interaction harder to see later
+than one line in progress.md does. (c) Keep it and set it false. Worse than both: it says something untrue
+about intent.
+**Chosen:** (a). The interaction is measured and written down instead (progress.md, T4, variant D: with PGO
+off and tiering on, the median is 58.8 to 59.6 µs, exactly the no-tiering median, so the 3 µs T4 paid is
+precisely the PGO loss). Removing the two lines is listed as a follow-up.
+**To change it later:** Two deleted lines and a check that `tests/Economicon.Cli.Tests/RuntimeSettingsTests.cs`
+does not assert `System.Runtime.TieredPGO`.
