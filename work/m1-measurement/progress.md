@@ -4225,3 +4225,273 @@ off passes in 6 of 6 processes doing it), but it changes the collector for the m
   explaining, and it belongs to whoever owns that test, not to this goal.
 - **`GCSettings.LatencyMode = Batch` around the verb's measurement**, as above: it would want its own proof
   that `diag-load`'s numbers do not move, which is a measurement task, not a line of code.
+
+## 2026-12-06 — T20, second attempt: the final proof taken again after T21, on a PC that is not quiet
+
+T21 changed `src/Economicon.Cli/ScenarioMeasurement.cs`, so plan.json's note asks for T20's CI proof again,
+and the whole of T20 with it. No engine, test or data file changed in this task: it runs the commands the
+goal's last outcome asks for and records them (A2). Start commit `bbe8da8`. Every run below is on the owner's
+PC (AMD Ryzen 9 9950X3D, 16 cores, 32 logical), Windows 11 Pro 10.0.26200, .NET SDK 10.0.404, with a clean
+tree at `bbe8da8`.
+
+**The PC was not quiet, and that matters for one outcome only.** Through the whole of this task the owner was
+playing Elden Ring: `eldenring` (pid 40088, started 18:44:32) burned 28.0 processor-seconds in a 6-second
+window — 4.7 of the 32 logical processors — beside Steam, Discord, RuneLite and Docker Desktop. The machine's
+busy share read 12.4 to 18.8 % during the verb's runs, against the 5.0 to 12.5 % T1 measured over 150 quiet
+runs, so T1's chosen indicator calls every run of this task disturbed. Nothing that is pass-or-fail by a test
+is affected (sections 1 to 4 are all green), but the verb's 99th-percentile regression check fires on
+unchanged code, which section 6 is about.
+
+### 1. Both gates here, beside the planning baseline
+
+| gate | planning baseline (`a70caa9`, one reading) | T20 first attempt (five readings, quiet PC) | now, three readings, game running |
+|---|---|---|---|
+| `check.ps1 -Full` | `build 2.1s`, `tests (all) 22.8s`, `guard scan 0.3s`, **GREEN in 25.2s** | **GREEN in 27.3 to 31.9s** | `build 1.2 to 1.3s`, `tests (all) 27.2 to 29.6s`, `guard scan 1.4s`, **GREEN in 29.9s, 32.3s, 30.4s** |
+| `check.ps1` (fast) | `build 1.0s`, `tests (fast) 1.9s`, `guard scan 0.3s`, **GREEN in 3.2s** | **GREEN in 4.4 to 6.1s** | `build 1.2 to 1.3s`, `tests (fast) 2.3s`, `guard scan 1.4s`, **GREEN in 5.0s, 4.9s, 4.9s** |
+
+All six readings green. The full gate is 4.7 to 7.1 s slower than the planning reading and the fast gate 1.7
+to 1.8 s slower — seconds, not minutes (workflow doc: *seconds of gate time are not worth a task*). The two
+causes are the ones the first attempt measured and nothing new: the tests the goal added (129 cases, 0
+removed) and the guard scan's one `git diff` per changed file over a branch that now has 55 changed watched
+files, which falls back to a near-empty diff the moment the pull request is merged. T21 added two test cases
+(311 fast-tier tests now against 309), which is the whole of the fast tier's change since the first attempt.
+
+### 2. The fast test tier, 60 runs in a row
+
+The gate's own fast-tier command, one new `dotnet test` process per run, a `trx` per run kept under
+git-ignored `tmp/t20/final/runs/` with a summary in `tmp/t20/final/sixty.csv` (`tmp/t20/final/sixty.ps1`):
+
+```
+dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter 'TestCategory!=Slow'
+```
+
+**All 60 runs exited 0. 311 tests passed in every one of them; 18,660 results in all, every one `Passed` —
+no test failed, was skipped or was inconclusive in any run.** Each run took 1.8 to 2.0 s. The outcome counts
+were re-derived from the 60 `.trx` files, not from the console lines.
+
+Among them, 60 runs each of **every test that calls the helper**. There are **22 such cases over 18
+`Allocation.Measure` call sites** that `git grep -n "Allocation\.Measure" -- tests testmods` lists (its
+nineteenth line is a comment) — one call site and one case more than the first attempt, both T21's. Counted
+back out of the `.trx` files, 22 × 60 = **1,320 results**, which is what the parser found:
+
+- **the five M0 tests T5 moved onto the helper** — `OpenZone_AfterWarmUp_AllocatesNothingPerZone`
+  (`tests/Economicon.Core.Tests/ProfilerTests.cs:132`), `AddRecordAndSample_AfterWarmUp_AllocateNothing`
+  (`MetricSamplerTests.cs:172`), `Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall` and
+  `Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall` (`JsonLinesLogTests.cs:340,355`), and
+  `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` (`tests/Economicon.Cli.Tests/DiagLoadTests.cs:92`);
+- **the helper's own 14 cases** in `tests/Economicon.Testing.Tests/` — `AllocationTests`' twelve over eight
+  methods (`Measure_WarmUpAndMeasuredRuns_RunsTheCodeOncePerRunHandingItTheRunsNumber`,
+  `Measure_NoMeasuredRun_ThrowsNamingMeasuredRuns` × 2, `Measure_NoWarmUpRun_ThrowsNamingWarmUpRuns` × 2,
+  `Measure_NoCode_ThrowsNamingRun`, `Measure_AnEmptyPieceOfCode_ReturnsExactlyZero`,
+  `Measure_CodeThatAllocatesNothing_ReturnsExactlyZero`,
+  `Measure_OneSmallObjectInOneOfTenThousandMeasuredRuns_ReturnsMoreThanZero` × 3 and
+  `Measure_AnObjectInTheLastWarmUpRun_DoesNotCountIt`) and `AllocationBesideOtherFixturesTests`' two
+  (`Measure_InAFixtureThatRunsBesideOthers_RefusesNamingNonParallelizableAndRunsNothing`,
+  `Measure_OnAThreadNUnitDidNotStart_RunsTheCode`);
+- **T4's loud failure**, in the test host of its own that collects in the background —
+  `Measure_InAHostThatCollectsInTheBackground_RefusesNamingTheSettingAndRunsNothing`
+  (`tests/Economicon.Testing.BackgroundCollection.Tests/AllocationTests.cs:18`);
+- **the mod's, T6's** — `WorkshopTests.RunTick_AfterWarmUp_AllocatesNothing`
+  (`tests/Economicon.Cli.Tests/WorkshopTests.cs:36`), which reaches the helper through its public API alone;
+- **T21's** — `ScenarioMeasurementTests.Of_BytesEveryPassOfTheTicksReads_AreReportedFromOnePassAlone`
+  (`tests/Economicon.Cli.Tests/ScenarioMeasurementTests.cs:252`), which measures one `byte[1000]` through the
+  helper to check the verb reports exactly that and no more.
+
+So T2's two checks were exercised 60 times over without one false reading, and the two ways the helper
+refuses to measure fired 60 times each on purpose. The verb's own measurement reads the counter inside
+`ScenarioMeasurement.Of` rather than through the helper, so its eight cases
+(`Of_AScenarioThatDoesNothing_...`, `Of_AScenarioThatAllocatesNothing_...`,
+`Of_OneSmallObjectInOneMeasuredTick_...` × 3, `Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted` and T21's
+`Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported`) measure the verb, not `Economicon.Testing`; they too ran
+60 times green.
+
+`git grep -n GetAllocatedBytes -- tests` **prints nothing** (exit 1). Over the whole repo the counter is left
+only where it belongs: `src/Economicon.Testing/Allocation.cs:39,45` (the helper),
+`src/Economicon.Cli/ScenarioMeasurement.cs:51,59` (the verb's own measurement) and
+`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs:34,44` (the old program, which goal.md leaves alone).
+
+### 3. `tradegame-game` built against this worktree
+
+`tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before the run. With the environment
+variable `EngineRoot` set to this worktree's path and the working directory in that repo,
+`pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             1.3s
+[ok  ] tests (all)       1.8s
+[ok  ] guard scan        0.2s
+GREEN in 3.3s
+```
+
+exit 0. **`git -C ../tradegame-game status --porcelain` printed nothing after the run** — no file in that repo
+changed, and no commit was made there (goal.md, *Out*). That it was this worktree's engine and not the main
+checkout's: the game's `src/Game/bin/Release/net10.0/Economicon.Core.dll` is this worktree's
+`src/Economicon.Core/bin/Debug/net10.0/Economicon.Core.dll` — both 26,112 bytes, both `18:52:30` — while the
+main checkout's copy is a different, older file (23,552 bytes, `17:53:28`).
+
+### 4. CI on the goal branch
+
+Run <https://github.com/tgg12321/economicon/actions/runs/47724893990>, on the branch's head `bbe8da8`
+(`headSha` `bbe8da8fbd235fd65a47abe52470695e344cf275`), conclusion **success**, all four jobs green:
+
+| job | result |
+|---|---|
+| `check (windows-latest)` | ✓ 2m52s |
+| `check (ubuntu-latest)` | ✓ 2m01s |
+| `check (macos-latest)` | ✓ 1m26s |
+| `native-aot` | ✓ 28s |
+
+This is the fifth green run carrying T21's fix and the first on the branch's head since it (T21's table ends
+one commit earlier, with the `Economicon.Quality.Tests` flake on `052370e`). `check (windows-latest)` — the
+job the allocation failure of run `47717469782` was in, and the job the pre-existing flake hits — is green
+here. The `native-aot` job still publishes `econ`: `dotnet publish src/Economicon.Cli -c Release -r linux-x64
+-p:PublishAot=true` succeeded with the new verb's code in it (`Generating native code`, then
+`Economicon.Cli ->` the job's temp output folder), and the published binary's `info --json` is byte-identical
+to the JIT build's. Nothing in CI runs `bench` on that binary by design (progress.md, line 46); T16 ran it in
+the Linux container and recorded it. The only annotations are the runners' two standing notices (Node 20
+deprecation in `actions/checkout@v4`/`setup-dotnet@v4`, and macOS arm64 queue capacity), both on `main` as
+well.
+
+### 5. The owner's own steps, walked through
+
+Each step is goal.md, *How the owner will check it*. Release build, working directory the repo root, the game
+running (the note at the top of this entry).
+
+**Step 1 — `pwsh scripts/check.ps1 -Full`: green.** Section 1, three readings.
+
+**Step 2 — `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`: exit 0.**
+
+```
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32},"baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-measurement\\benchmarks\\baselines.jsonl","passed":1,"failed":0,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":57200,"percentile99Nanoseconds":136900,"maximumNanoseconds":806800,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300},"failures":[],"recorded":null}]}
+```
+
+`diag-load` with its numbers, the machine and the baseline it compared with, all inside goal.md's budget
+(median 57.2 µs of 200 µs, 99th percentile 136.9 µs of 400 µs, maximum 806.8 µs of 2 ms, 0 bytes, 0 hitches)
+and inside the regression tolerances — the median 1.4 % over its stored 56,400 ns where 10 % fails, the 99th
+percentile 14.6 % over its stored 119,500 ns where 25 % fails. On a busy PC that second margin is thin, which
+is section 6.
+
+**Step 3 — open the baseline file: one entry for this PC and `diag-load`.** `benchmarks/baselines.jsonl`, the
+whole file, one line:
+
+```
+{"scenario":"engine:diag-load","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":32,"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300}
+```
+
+**Step 4 — halve the stored median and run again: exit 1, naming `diag-load` and `median`.** With
+`"medianNanoseconds":56400` edited to `28200` and nothing else changed (`git diff --stat`:
+`1 file changed, 1 insertion(+), 1 deletion(-)`), the text form:
+
+```
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: C:\Users\Trenton\source\repos\economicon--m1-measurement\benchmarks\baselines.jsonl
+
+FAILED  engine:diag-load: median 56800 ns, 99th percentile 150000 ns, maximum 675900 ns, hitches 0, bytes 0
+        engine:diag-load: the median of 56800 ns is more than 10 % over its baseline of 28200 ns.
+        engine:diag-load: the 99th percentile of 150000 ns is more than 25 % over its baseline of 119500 ns.
+
+1 scenario: 0 passed, 1 failed.
+```
+
+exit 1, and the step's own `--json` form the same way (median 56,700 ns, 99th percentile 155,000 ns, both
+failures in the `failures` array). The step asks for `diag-load` and the word `median`, and both are there.
+**The 99th-percentile line is not part of the step and was not expected**: its stored number was untouched,
+and the run was over it anyway — the disturbed tail of section 6, caught here by accident. **The edit was then
+undone** (`git checkout -- benchmarks/baselines.jsonl`); the file reads `56400` again and
+`git status --porcelain` prints nothing.
+
+**Step 5 — the decision records.** *Scope* asks for four, and progress.md holds each:
+
+| what *Scope* asks | the record |
+|---|---|
+| how bytes are counted exactly | *how bytes are counted and how the measured code is handed over* (T2, line 344), with *how the helper stays exact beside fixtures that run in parallel* (T2, line 470) and T21's *what the verb does with a byte count it cannot stand behind* (line 4061) |
+| how a scenario is timed and kept apart from the others | *how a tick is timed and the numbers taken* (T7, line 1208) and *how scenarios are kept apart* (T7, line 1144) |
+| what identifies a machine | *what identifies a machine* (T8, line 1475), with *how each fact is read on Windows, Linux and macOS ARM64* (line 1537) and *a fact that cannot be read* (line 1632) |
+| how a baseline is taken from noisy runs | *how a baseline is taken from noisy runs* (T1, line 198), with *the regression tolerances* (T1, line 247) |
+
+**Step 6 — GitHub Actions.** Section 4.
+
+### 6. The 99th-percentile check on a PC that is not quiet: 11 of 35 runs flagged, and it is the machine
+
+Walking the owner's steps turned up a 99th-percentile failure nobody asked for, so it was measured rather
+than noted. **35 Release runs of the verb on unchanged code today, 11 of them exit 1 — every one on the 99th
+percentile alone, none on the median, the maximum, the hitch count or a byte.** `allocatedBytes` was 0 in all
+35.
+
+| series | runs | exit 1 | median (ns) | 99th percentile (ns) |
+|---|---|---|---|---|
+| 20 `econ.exe bench engine --json` back to back (`tmp/t20/final/twenty-exe.csv`) | 20 | 5 | 56,400 to 57,400 | 136,400 to 159,800 |
+| 10 alternating pairs with the old benchmark program (`tmp/t20/final/pairs.csv`) | 10 | 6 | 56,200 to 56,700 | 140,200 to 156,300 |
+| 5 runs with the machine's busy share sampled during each | 5 | 0 | 56,700 to 56,900 | 135,800 to 146,200 |
+
+The stored 99th percentile is 119,500 ns, so the check fails above 149,375 ns.
+
+**The cause is the machine, and the old benchmark program proves it.** In the ten alternating pairs the old
+program — M0's code, which this goal never touched and which T21 did not change — read a 99th percentile of
+**152.2 to 174.9 µs, mean 157.7**, against **140.7 to 151.5 µs** over T19's quiet pairs and **136.4 to
+155.5 µs** over T1's 150 quiet runs. Both harnesses' tails are up together while **both medians are
+unmoved** (old 56.2 to 57.6 µs, verb 56.2 to 56.7 µs, against 56.3 to 56.9 µs quiet in T19) — which is
+exactly what T1 measured a busy PC doing: "the harm arrives through shared hardware (the other thread of the
+core, caches, clock speed), and a slower tick from that looks exactly like slower code". T1's chosen
+indicator agrees: the machine's busy share read 12.4 to 18.8 % during the five sampled runs, above the 5.0 to
+12.5 % of its 150 quiet runs. So the verb is reporting a real slowdown in the tail, not a defect of its own;
+what it cannot do is say the PC was busy (A6, which chose exactly that and parked the reading).
+
+**Why it bites the verb and not the old program.** The old program has no baseline — it is judged against the
+400 µs budget and passes with room. The verb's 99th-percentile baseline was recorded on a quiet PC at
+119,500 ns, so 25 % leaves **29.9 µs** of absolute headroom on a number whose quiet spread is already 14 %
+(T19) and whose disturbed value rises by about 30 µs. The budget check is nowhere near: 136 to 160 µs against
+400 µs.
+
+### Decision: whether the 99th percentile's 25 % stands after today's disturbed runs (T20, 2026-12-06)
+**Options:**
+- (a) **Keep 25 %.** It holds with room on a quiet PC: 0 of 21,170 judgements in T1's replay over 150 quiet
+  runs, 20 of 20 clean in T19 (highest 3.6 % over the stored number) and 20 of 20 clean in T21 on exactly the
+  code that ships. It fails 11 of 35 runs beside a game using 4.7 processors.
+- (b) **Widen to about 40 %**, the tightest round value that would have passed all 35 of today's runs (the
+  worst was 159,800 ns, 33.7 % over). Cost, from T1's replay arithmetic: the slowdown a run is *sure* to be
+  caught at moves from 32.2 % to about 48 % on the one number that already catches the least, for a condition
+  the goal says to avoid rather than tolerate (a baseline is "recorded on a quiet machine", and the verb's own
+  missing-baseline message says so).
+- (c) Widen only when the PC is busy: that needs A6's reading, which this goal does not build.
+**Sources:** today's three series above (`tmp/t20/final/twenty-exe.csv`, `pairs.csv`), the old program's own
+numbers in the same ten pairs, T1's quiet and disturbed sets and its replay table (progress.md lines 150 to
+270), T19's twenty quiet runs and ten pairs (lines 3472 to 3577), T21's twenty quiet runs (line 4122).
+**Chosen:** **(a), 25 % stands.** The criterion goal.md sets for a tolerance is "20 runs in a row on unchanged
+code exit 0", and that was met twice on a quiet PC, the second time on the shipping code; today's failures are
+a correct reading of a machine T1's own indicator calls disturbed, and both harnesses show it. `econ bench` is
+never part of the gate, so a false alarm costs a re-run on a quiet PC (A6's rule) and never a blocked
+developer loop. Taking (b) would spend half the check's remaining sensitivity to make the tool quiet while a
+game runs. Logged for the owner as A15, who may reverse it.
+
+### Looked at, not only the tests
+
+The whole of T20 is looking rather than testing: 60 real runs of the gate's own test command, 35 real runs of
+the real `econ.exe` and `dotnet run` against the real committed baseline file, 10 runs of the old benchmark
+program beside them, the real baseline file opened and edited by hand, a sibling repo's real gate, the CI
+run's real jobs and the `native-aot` job's publish log. The one thing the tests could not have told me — that
+the verb's 99th-percentile check fires on a busy PC, and that the old program's tail moves with it — came out
+of looking.
+
+### Evidence
+- `check.ps1 -Full` three times: `GREEN in 29.9s`, `32.3s`, `30.4s`; `check.ps1` three times: `GREEN in 5.0s`,
+  `4.9s`, `4.9s` (section 1).
+- 60 of 60 fast-tier runs exit 0; 18,660 results, all `Passed`; 311 tests in every run; 1,320 of those results
+  are the 22 helper cases (section 2). `tmp/t20/final/sixty.csv`, `tmp/t20/final/runs/run1..60/`.
+- `git grep -n GetAllocatedBytes -- tests` prints nothing (exit 1).
+- `tradegame-game`: `GREEN in 3.3s`, exit 0, `git status --porcelain` empty (section 3).
+- CI run `47724893990` on the branch's head `bbe8da8`: success, four of four jobs green (section 4).
+- The owner's steps 2 to 4 by hand: exit 0 against the real baseline, exit 1 twice with the median halved, the
+  edit undone and the tree clean (section 5).
+- 35 Release runs of the verb, 11 exit 1 on the 99th percentile, 0 bytes in all 35, and the old program's own
+  tail elevated in the same ten pairs (section 6).
+- Raw output under git-ignored `tmp/t20/final/` (A3).
+
+### Follow-ups noticed (none is a task)
+- `.claude/rules/performance.md` and `.claude/rules/tests.md` still say "until `econ bench` exists". It
+  exists now; agents cannot edit those files, so the summary reminds the owner (goal.md, *Out*).
+- **A6's reading is worth more than it looked.** The machine-wide busy share would have labelled all 11 of
+  today's failures and cost one per-OS read. It is the follow-up T1 already named; today is the first time it
+  would have saved a reader from a wrong conclusion.
+- The guard scan's cost grows with the branch's diff (section 1); it resets when the pull request is merged.
+- The windows flake in `Economicon.Quality.Tests` (T21's follow-up) did not recur in this task's CI run.

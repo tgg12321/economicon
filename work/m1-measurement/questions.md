@@ -227,3 +227,25 @@ time its ticks ever run in a process reads zero. That is one-off work a warm-up 
 scenario that allocates per tick — what the rule is for — is reported as it always was.
 **To change it later:** Six lines in `ScenarioMeasurement.Of` and the two tests named in progress.md; no
 baseline and no stored number depends on it.
+
+## A15 (T20, 2026-12-06): assumed
+**Question:** The 99th percentile's regression tolerance is 25 % over the stored baseline (provisional,
+yours to reverse). Measured again at the end of the goal, 11 of 35 Release runs of `econ bench engine` on
+unchanged code exited 1 on that check alone — because the PC was not quiet: the owner was playing a game
+using 4.7 of its 32 processors. goal.md's criterion for a tolerance is "20 runs in a row on unchanged code
+exit 0". Does the 25 % stand, or is the criterion read as covering a PC with other heavy work on it?
+**Options:** (a) Keep 25 % and read the criterion as a quiet PC, which is how every baseline is recorded and
+what the verb's own missing-baseline message asks for. Evidence: 0 of 21,170 judgements failed in T1's replay
+over 150 quiet runs, 20 of 20 runs clean in T19, and 20 of 20 clean in T21 on exactly the code that ships.
+The cost is that a run on a busy PC can report a regression that is the machine; the old M0 benchmark
+program's own 99th percentile rose with it in the same ten pairs (152.2 to 174.9 µs against 140.7 to 151.5 µs
+quiet), so the verb is reading the machine correctly and cannot say so. (b) Widen to about 40 %, the tightest
+round value that would have passed all 35 of today's runs. By T1's replay arithmetic the slowdown a run is
+sure to be caught at moves from 32.2 % to about 48 % on the one number that already catches the least.
+(c) Report the machine's busy share and let a reader judge: that is A6, which this goal does not build.
+**Chosen:** (a). `econ bench` is never part of the gate, so a false alarm on a busy PC costs a re-run on a
+quiet one (A6's own rule) and never a blocked developer loop, while (b) would spend half the check's
+remaining sensitivity to keep the tool quiet beside a game. The evidence is in progress.md (*T20, second
+attempt*, section 6 and its decision record).
+**To change it later:** One number in the regression check and its test; no stored baseline and no measured
+number changes. Building A6's reading instead would add one per-OS read and one field in both reports.
