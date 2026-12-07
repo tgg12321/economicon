@@ -216,3 +216,199 @@ the run was inside the job and which processors it had. The choice belongs in th
 
 - The AOT publish folder carries `econ.runtimeconfig.json`, `econ.pdb` and three XML doc files from the
   referenced `Economicon.Cli`. Harmless for a benchmark; it would matter the day a game is published AOT.
+
+## 2026-12-06 - T2: a fixture game outside the engine's solution, built in Release
+
+Two slow-tier tests in `tests/Economicon.Quality.Tests/GameOutsideTheSolutionTests.cs` write a game with the
+shape `../tradegame-game` has and build it through its own solution in Release:
+
+- `ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_ShipsTheEngineBesideTheGame`
+- `ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame`
+
+Both go through one helper, so T3's assertion about the engine being optimised lands in both cases at once.
+`FixtureGame` writes the game: `Game.slnx` holding only `Game.csproj` (so the engine reference is one the
+solution does not hold - the whole point), its own props importing the engine's shared settings, its own
+packages props for central package management, and a one-file `Program` that uses `EngineInfo`.
+`DotnetBuild.RunAsync` gained `params string[] arguments` so a test can pass the configuration and any
+property; it now takes a solution as readily as a project.
+
+### Decision: where the game builds the engine, so a fixture build never writes into the worktree (T2, 2026-12-06)
+
+The fixture game references the engine by project path, so building the game builds `Economicon.Core` too.
+Left alone that compiles into this worktree's `src/Economicon.Core/obj` and `bin/<configuration>` - the same
+folders the gate's own build uses. Within one `check.ps1 -Full` the build finishes before the tests start, so
+it is not a race inside one run; it is a race against anything else building this worktree, and it leaves the
+engine's `obj` keyed to a different set of global properties (`EngineRoot`) than the gate's build left it, so
+the next gate build redoes work. Both options below measured the same, so there was no reason to accept it.
+
+**Options:**
+
+- **Redirect the output with `ArtifactsPath` as a global property on the fixture build.** Measured here: the
+  game's build with `-p:ArtifactsPath=` pointed at the scratch folder put both projects' `obj` and `bin` under
+  that folder (`artifacts/obj/Economicon.Core/`, `artifacts/bin/Game/release/`), left the worktree untouched,
+  took **1.18 s** cold (artifacts folder deleted first) and still showed the defect: the engine landed in
+  `artifacts\bin\Economicon.Core\debug` while the game landed in `artifacts\bin\Game\release`. Against it: the
+  SDK documents `ArtifactsPath` and `UseArtifactsOutput` only as properties "to your *Directory.Build.props*
+  file", never as a command-line or global property, and the folder layout is given with examples rather than
+  as a contract - the configuration segment is lower-case in every example and the page states no casing rule.
+  A test that finds its evidence through that layout rests on undocumented behaviour, and a real game sets no
+  such property.
+- **Build the engine out of a `RepoCopy`.** `tests/Economicon.Quality.Tests/RepoCopy.cs` already exists for
+  exactly this ("A test changes the copy and runs the real gate on it, so the worktree it runs in is never
+  touched"): the worktree's tracked *and* untracked files as they are on disk, copied into a fresh git repo in
+  the OS temp folder and removed on dispose - so an uncommitted edit to `quality/Economicon.props`, which is
+  what T3 makes, is in the copy. 199 files; a `git archive | tar -x` stand-in for the copy took **0.12 s**,
+  and the fixture game built against that copy in **1.17 s** cold, with the engine compiling into
+  `<copy>/src/Economicon.Core/bin/Debug/net10.0/` and nothing written in the worktree. The game then needs no
+  property a real game would not set, and its output sits in the documented `bin/<configuration>/<tfm>/`.
+
+**Sources (opened this session):**
+
+- https://learn.microsoft.com/en-us/dotnet/core/sdk/artifacts-output (page updated 2026-09-25): "To opt in to
+  the centralized output path format, add one of the following MSBuild properties to your
+  *Directory.Build.props* file"; `ArtifactsPath` is "To set a custom output location"; the layout is
+  `artifacts/<Type of output>/<Project name>/<Pivot>` with the pivot "a combination of target framework
+  moniker (TFM), configuration, and runtime identifier (RID). Any that aren't present are omitted". Nothing
+  about the command line, global properties, or project references.
+- The two measurements above, run in this session on the owner's PC.
+
+**Chosen:** the `RepoCopy`. Same cost, an existing purpose-built helper rather than a second mechanism, no
+undocumented property, and the fixture stays exactly the shape a real game has - which matters because T3 uses
+it to claim that a real game gets an optimised engine. What it adds over building in place is a `git init`,
+`add` and `commit` in the copy (part of `RepoCopy`) and a cold engine compile per test; both are inside the
+measurement below.
+
+### Where the fixture is written, and why the walk-up default cannot be used
+
+The game goes in a `ScratchFolder` - `tmp/quality-tests/<guid>` under this worktree, git-ignored, removed on
+dispose - and the engine it builds against is the `RepoCopy` in the OS temp folder. Under the worktree the
+game inherits the worktree's `global.json`, so it builds on the same pinned SDK the gate uses, and it carries
+its own `Directory.Build.props` and `Directory.Packages.props` because MSBuild walks up only as far as the
+first of each: without them the worktree's own would apply and the game would not be a game repo at all.
+
+`../tradegame-game` finds the engine by walking up for a folder holding `economicon/Economicon.slnx`. The
+fixture cannot use that default as it stands: from anywhere under this worktree the walk-up lands on the
+sibling `economicon` main checkout, not on this branch, so the test would measure `main`'s
+`quality/Economicon.props` and would stay red after T3's fix while proving nothing about this branch. This is
+questions.md A3, confirmed: the fixture writes an absolute engine root into its own props, and the second case
+overrides it with `-p:EngineRoot=`, the way engine goals build `../tradegame-game`. In that second case the
+game's own default points at `no-engine-here/`, so the case cannot pass unless the property is honoured.
+
+One note for whoever works in this fixture by hand: `.claude/hooks/guard.py` blocks an agent from writing any
+file called `Directory.Build.props` or `Directory.Packages.props`, including one under `tmp/`. The test
+process is not hooked, so the tests are unaffected, but a by-hand copy of the fixture has to live outside the
+repo (the OS temp folder is allowed) - which is where the two measurements above were taken.
+
+### Evidence
+
+The red states, both seen:
+
+- `ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_...`, before `DotnetBuild` could be told a configuration:
+  the build reported no error but produced Debug output, so
+  `Assert.That(..., Does.Exist)` failed with "The game's Release output does not hold the engine it compiled
+  against. Expected: file or directory exists".
+- `ReleaseBuild_WithTheEngineRootGivenFromOutside_...`, with the `-p:EngineRoot=` argument taken back out:
+  `error MSB4181: The "RestoreTask" task returned false but did not log an error.` - the game found no engine
+  at all, which is what makes the case able to fail.
+
+Green: `pwsh -NoProfile -File scripts/check.ps1 -Full` -> `build 2.0s`, `tests (all) 29.4s`,
+`guard scan 0.5s`, **GREEN in 31.9s**. The two tests alone, run narrow: 4 s for both.
+
+Looked at, not only tested: the same game written by hand outside the repo and built the way the second test
+builds it printed
+
+```
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+```
+
+its Release output folder held `Economicon.Core.dll`, `Economicon.Core.pdb`, `Economicon.Core.xml`, the two
+logging assemblies, and `Game.exe`, and running `Game.exe` printed `Economicon contract v0` - the engine's own
+`EngineInfo`, so the game really did compile against the engine. The engine had compiled into the copy's
+`src/Economicon.Core/bin/Debug/` and nowhere else: `Debug` is the only folder under the copy's `bin`, which is
+both the proof that the worktree is untouched and the defect T3 fixes - a Release game, a Debug engine.
+
+### What the test costs the slow tier
+
+Measured on the owner's PC (32 processors, this session interactive and so on all of them at normal priority,
+not inside the agent job; CPU at 6 % while idle, with Steam, Scapewatch, Chrome and Docker Desktop running).
+Three pairs of runs of the whole suite in Release, `--no-build`, with and without the new fixture:
+
+| run | all tests | without `GameOutsideTheSolutionTests` | delta |
+|-----|-----------|----------------------------------------|-------|
+| 1 | 28.4 s | 27.6 s | +0.8 s |
+| 2 | 30.4 s | 28.0 s | +2.4 s |
+| 3 | 28.2 s | 27.8 s | +0.4 s |
+
+Median +0.8 s, worst +2.4 s, against goal.md's allowance of 60 s for the goal's two fixture builds. The two
+tests do about 4 s of work between them, but `quality/TestAssemblyInfo.cs` makes fixtures run in parallel, so
+most of it hides behind the suite's longest fixture. For the record, the whole gate before this task was
+`tests (all) 33.5s` (T1's entry) and after it is 29.4 s: run-to-run noise on this machine is larger than what
+the task added, which is why the paired runs above are the measurement and the gate line is not.
+
+
+### Reviewer round 1: the fixture game could be pointed at another checkout by the environment
+
+The reviewer found a hole in case 1 and it was real. The fixture's props guarded the engine root with
+`Condition="'$(EngineRoot)' == ''"`, copied from `../tradegame-game`. MSBuild reads environment variables as
+properties, and the `EngineRoot` *environment variable* is this repo's own way of building a game against a
+worktree (`work/m1-measurement/progress.md`, and T8 of this goal does it), so an ambient value would silently
+replace the engine under test: the game would build another checkout, write into that checkout's `obj` and
+`bin` - the very harm the decision above claims to prevent - and T3 would be asserting about another copy of
+`quality/Economicon.props`.
+
+Checked by hand before changing anything, in a scratch game outside the repo, with
+`EngineRoot=<engine copy>/` in the environment and the game's own default pointing at `no-engine-here/`:
+
+| the game's props | environment | command line | result |
+|---|---|---|---|
+| guarded | `EngineRoot=<copy>/` | - | **build succeeds** - the environment's engine was used |
+| unconditional | `EngineRoot=<copy>/` | - | build fails, 1 error - the props value wins |
+| unconditional | `EngineRoot=<copy>/` | `-p:EngineRoot=<copy>/` | build succeeds - a global property still wins |
+
+So the fix is to drop the condition: the game is then immune to the environment, and case 2 keeps both its
+meaning (the root arriving as a global property) and its ability to fail (without `-p:` the root stays
+`no-engine-here/`).
+
+Two changes, in commit `61bae23`:
+
+- `FixtureGame` sets `EngineRoot` unconditionally, with the measurement above as the comment's reason.
+- The test also fails unless the engine the game shipped was built **in the copy it was pointed at**
+  (`<copy>/src/Economicon.Core/bin` exists), so a root leaking in from anywhere cannot pass unnoticed again.
+
+That second assertion was seen failing: with the guard put back and an engine in the environment,
+`ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_...` failed with "The game built an engine somewhere other
+than the copy it was pointed at. Expected: file or directory exists". With the guard gone, both tests pass
+with `EngineRoot` set in the environment, and the decoy checkout gained no `Release` folder at all - the
+tests built their own copies.
+
+The reviewer's second finding (a nit) was the hard-coded `net10.0` in `FixtureGame`, the only one in the
+repo's C#: when the engine moves framework these tests fail saying the game's output holds no engine, which
+is not the reason. Taken as a comment on the constant rather than a lookup, because the alternative - finding
+the dll by searching `bin/Release/*` - would also pass if the build put output somewhere unexpected.
+
+
+### Reviewer round 2: PASS
+
+`GREEN in 30.8s` (`build 2.3s`, `tests (all) 28.0s`, `guard scan 0.5s`), the reviewer's own `-Full` run. It
+re-derived the ambient-`EngineRoot` fix instead of taking the table above on trust (both tests pass with
+`EngineRoot="C:/no-such-engine-decoy/"` in the environment, which the guarded form would have failed on),
+checked the new assertion is not vacuous (`RepoCopy` copies only what git lists, so the copy's
+`src/Economicon.Core/bin` exists only because the fixture build compiled the engine inside the copy), and
+mutated the test to prove it can fail (dropping `-c Release` from the build arguments: `Failed: 2, Passed: 0`,
+then `git checkout --` to restore).
+
+### Follow-ups noticed (not tasks)
+
+- **For T9:** `RepoCopy.Dispose()` (`tests/Economicon.Quality.Tests/RepoCopy.cs`) deletes its copy in one
+  `Directory.Delete(recursive: true)`, the same Windows race T9 is planned to fix in `ScratchFolder.Dispose()`,
+  and T2 makes it the first copy with a *compiler* running inside it. The exposure is pre-existing
+  (`RepoCopyTests` already runs a gate inside a copy) and T9's acceptance names `ScratchFolder` only, so this
+  is not a new task: when T9 writes the bounded retry, put it where both disposers use it. The reviewer also
+  found a leaked copy from an earlier session under the OS temp folder's `economicon-quality-tests`
+  (source only, no `bin`, 1.6 MB) - evidence the race is not theoretical. Left in place, not deleted.
+- `FixtureProject` (a one-file class library referencing the *built* `Economicon.Core.dll`) and `FixtureGame`
+  (a game referencing the engine *project*) are deliberately separate: the first exists to compile source
+  against the shipped assembly, the second to exercise MSBuild's project-reference behaviour. If a third
+  fixture shape appears, the three are worth one writer with a shape argument.
