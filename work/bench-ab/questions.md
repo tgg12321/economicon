@@ -159,4 +159,4 @@ no case is dropped. Nothing else in the patch touches a protected path.
   misfire `work/m1-measurement/questions.md` Q1 describes and this goal exists to end. `--against` already
   works, so the misfire would be reachable only by not using the plain verb.
 
-**Answer:** _(owner)_
+**Answer:** Add the four lines, by the owner on 2026-12-07 ("Approved that question"). The orchestrating session added them to `quality/approved-exceptions.txt` on this branch. Apply `work/bench-ab/T8-the-stored-baseline-as-information.patch` and carry on with T8.
