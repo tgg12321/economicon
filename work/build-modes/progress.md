@@ -1622,9 +1622,9 @@ own full gate run, and the two gates then run **back to back, main first, branch
 The branch's gate is **+2.1 to +2.9 s** over `main`'s, row by row (28.6 -> 30.7, 28.6 -> 31.5, 28.7 -> 30.9):
 about +1.9 s on `tests (all)` and **+0.4 s on the guard scan**, which is not test time at all - the scan diffs
 every changed file against `main`, and this branch has 18 of them. The reviewer built its own detached
-worktree and interleaved three more pairs on a busier session: main 29.0, 28.8 s warm against branch 33.3,
-31.7 s, so +2.9 and +4.3 s. The growth is between two and four seconds depending on the session; it is not a
-number good to a tenth.
+worktree and interleaved three more pairs on a busier session: main 29.0 -> branch 33.3 s (+4.3) and
+main 28.8 -> branch 31.7 s (+2.9), both warm. The growth is between two and four seconds depending on the
+session; it is not a number good to a tenth.
 
 **How much of the test time is the tests this goal added.** `tmp/t8/slow-tier-cost.ps1` runs the whole suite
 in Release `--no-build` twice per pair, once with everything and once with the four test classes this goal
@@ -1796,3 +1796,20 @@ All three findings were the prose claiming more than the data:
 
 Same lesson as T7 and T9 for the third time in this goal: in a task whose only product is a record, a sentence
 that runs ahead of its table is the defect, and no gate in the repo can catch it.
+
+### Reviewer round 2: PASS
+
+`GREEN in 32.5s` on its own full gate at `b1c087e`. It re-walked all three fixes against the data they cite -
+`git log --name-only 015c260..HEAD` to confirm the three commits since `015c260` touch only
+`work/build-modes/`, the precedent's phrasing at `work/m1-measurement/progress.md:3765`, `gh run view` on
+47776231882, its own two `slow-tier-cost.ps1` deltas quoted verbatim with the same 364/347 counts, and the
+four T4/T2 quotes the residual paragraph now rests on - and it checked the round-1 section sentence by
+sentence against what it had actually run, which is the thing this goal has twice gone back for.
+
+One nit, fixed: its two warm pairs were written "main 29.0, 28.8 s against branch 33.3, 31.7 s, so +2.9 and
++4.3 s", which pairs positionally the wrong way round (29.0 -> 33.3 is +4.3, 28.8 -> 31.7 is +2.9). Both
+numbers and the range were right; the rows are now written one per pair so they cannot be mis-read.
+
+**T8 passes.** Every *Done when* item of the goal now has its evidence: the full gate green here, the game
+repo's gate green against this worktree with nothing in it changed, and CI green on four jobs with the
+NativeAOT benchmark step among them.

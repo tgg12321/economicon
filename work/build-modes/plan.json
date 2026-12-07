@@ -109,7 +109,7 @@
         "progress.md records CI on the goal branch green: the run's URL, the three OS jobs, and the NativeAOT job with its new benchmark step among them."
       ],
       "depends": ["T3", "T5", "T6", "T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6, and the second half of outcome 2 ('with no file in that repo changed'). The way earlier goals ran the game repo's gate is in `work/m1-measurement/progress.md`: the environment variable for the engine root set to this worktree's path **with its trailing slash**, the working directory `../tradegame-game`, and this worktree's `scripts/check.ps1 -Full`. CI's `check` job runs `main`'s gate script against the branch, so a branch cannot judge itself. Nothing in `../tradegame-game` is edited; if its gate is red for a reason this goal caused, that is a task here, not a change there. No owner file is touched."
     },
