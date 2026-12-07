@@ -4331,12 +4331,36 @@ Round 1: **CHANGES REQUIRED**, one required finding and two nits, all three acte
 3. *Nit, taken.* The corrected summary cited "progress.md, T16 and T20" before a T20 entry existed. This entry
    is it.
 
+Round 2: **PASS**, with one nit taken. It measured both halves of the pin itself - the print site mutated, and
+the test's own constant mutated with production untouched - and both are red, where it had measured the first
+arrangement green. It also checked every load-bearing claim in this entry against the code. Its nit: the
+restored literal had been wrapped over two lines, so this production file's only net change across the task
+would have been whitespace; un-wrapped (119 characters against `.editorconfig`'s 120), `ComparisonReport.cs`
+is byte-identical to its pre-task state and the task's production diff is exactly the one comment it meant to
+change. It also corrected the follow-up below, which said the tests hold a third copy of the sibling sentence
+where they hold two.
+
 Nothing disagreed with.
+
+### Not part of T20: the owner answered Q3 while this task was running
+
+`e79b813`, *docs: owner answers bench-ab Q3 (compare on tolerance alone)*, landed in this worktree mid-task.
+The answer is the first option: **a `--against` comparison is judged on the tolerance alone (and the zero-byte
+rule); it reports the judged build's budget numbers without failing on them. The plain verb keeps failing on
+its own budget exactly as today.** The owner states it as their own reading of *Done when* item 3, and no
+budget changes.
+
+No task in plan.json carried it: `ScenarioComparison.Passes` is still `WithinTheTolerance &&
+WithinItsOwnBudget` (`src/Economicon.Cli/ScenarioComparison.cs:44`), `WithinItsOwnBudget` counts a broken time
+budget as well as a byte (`ScenarioJudgement.WhatItsOwnBudgetSays`), and three sentences in the shipped text
+say so (`ComparisonReport.cs:139`, `BenchCommand.cs:118`, and `BenchCommandTests.AgainstLine` pinning the
+second). So **T22** is appended for it. Nothing about it was built under T20: this task is the sentence and the
+comment, and the verdict it describes is the verdict the code has at this commit.
 
 ### Follow-ups noticed
 
 - **The sibling sentence about the budget and the zero-byte rule is written as a literal in two places**
-  (`ComparisonReport.cs:138` and the `--against` usage line in `BenchCommand`), with the test holding a third
-  copy. The two production copies are the drift `BenchCommand.TheBaselineIsInformation` exists to prevent for
+  (`ComparisonReport.cs:139` and the `--against` usage line at `BenchCommand.cs:118`), with two more copies
+  in the tests (`BenchCommandTests.AgainstLine` and the inline literal at `ComparedBuildsTests.cs:106`). The two production copies are the drift `BenchCommand.TheBaselineIsInformation` exists to prevent for
   the plain mode's sentence, and nothing prevents it for this one. A follow-up: no *Done when* item turns on
   it, and the owner's answer to Q3 changes what that sentence should say in any case.

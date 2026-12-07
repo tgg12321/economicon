@@ -310,7 +310,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 2, and risk 3's last clause. T17 made the sentence true of every pass and pinned the behaviour, but not the sentence: `grep -rn \"no stored baseline is read\" src/ tests/` returns one hit, the source line. The adversary replaced it with \"this machine's stored baseline is read and judged in this mode as well\" - the literal opposite - and `check.ps1 -Full` stayed GREEN in 72.8s. The class of error round 1's finding 4 was about (the report claiming something untrue of the passes) can therefore recur silently, and the neighbouring line is asserted, so the protection is asymmetric. Small and closed: one constant, one assertion, one comment. Owner files: none."
     },
@@ -328,6 +328,22 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 3, and a documentation-only task: no code or test changes. Same class as T18 - the record the owner is sent to for a *Done when* item describes something that is not so. Item 7 does hold at the head (run 47923557096 at `3007602`, green on all four jobs), but by a fact the record does not contain, and a red run on the goal's own test is unmentioned anywhere. Whether to categorise that test or narrow the nested gate is the owner's (it weakens or reshapes a check); this task only records what happened. Owner files: none."
+    },
+    {
+      "id": "T22",
+      "title": "Judge a comparison on the tolerance and the zero-byte rule alone, as the owner answered Q3",
+      "acceptance": [
+        "`ScenarioComparison.Passes` (`src/Economicon.Cli/ScenarioComparison.cs:44`) no longer fails a scenario on a time budget: a comparison is judged on the tolerance and the zero-byte rule alone, and a head run over the scenario's median, 99th percentile or maximum budget is reported without failing the run (owner's answer to Q3, `work/bench-ab/questions.md`). `ScenarioNotCompared.Passes` (`ScenarioNotCompared.cs:25`), which has no ratio to read, is judged by the zero-byte rule alone on the same reading. Tests drive both: a head build over a time budget inside the tolerance exits 0 with the broken budget in the report, and one that allocates still exits 1.",
+        "The existing tests that assert the old verdict are changed with it, not deleted or skipped, and the commit message says which behaviour the owner's answer changed: at least `AHeadRunOverItsOwnMedianBudget_...` and the `--json` assertions on `withinItsOwnBudget` / `budgetFailures` in `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs`.",
+        "The three sentences that currently claim otherwise say what is now true, each still pinned by the test that reads its words: the report's sibling line (`ComparisonReport.cs:139`), the `--against` usage line (`BenchCommand.cs:118`) and `BenchCommandTests.AgainstLine`. The plain verb's own sentence and its budget gate are untouched.",
+        "`JudgedRuns.WorstOf`'s summary and the sibling comment at `ComparedBuildsTests.cs:393-399`, which T20 corrected for hitches, are corrected again for the time budgets, so neither claims a verdict turns on a number that no longer fails anything.",
+        "progress.md records the owner's answer as the reason, and restates *Done when* item 2's 20-of-20 and T19's two routes to exit 1 against the new verdict: the absolute-budget route the adversary's one failure in 88 came through is no longer a route to exit 1 in `--against` mode.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "The owner answered Q3 on 2026-12-07 (commit `e79b813`, landed mid-T20): \"the first option. A `--against` comparison is judged on the tolerance alone (and the zero-byte rule); it reports the judged build's budget numbers without failing on them. The plain verb keeps failing on its own budget exactly as today. This is the owner's reading of *Done when* item 3 for this goal; no budget changes.\" No task in this plan carried it, so this one does. It is the owner's own reading of item 3, so it is not an agent weakening a check: the code change is to the A/B mode's verdict only, and no budget moves. Owner files: none."
     }
   ]
 }
