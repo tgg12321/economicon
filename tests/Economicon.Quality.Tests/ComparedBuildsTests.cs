@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Cli;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
@@ -34,6 +35,16 @@ public class ComparedBuildsTests
     private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly Machine TheMachine = new("Fixture CPU", "x64", "windows", 4);
+
+    /// <summary>
+    /// A budget wide enough that only a test that means to break it does: a fixture build reports tens of
+    /// microseconds, and its 99th percentile and maximum are twice and three times its median
+    /// (<see cref="FixtureEcon"/>).
+    /// </summary>
+    private static readonly TickBudget NothingHereReaches = new(
+        Median: TimeSpan.FromMilliseconds(1),
+        Percentile99: TimeSpan.FromMilliseconds(2),
+        Maximum: TimeSpan.FromMilliseconds(10));
 
     private FixtureEcon _base = null!;
     private FixtureEcon _head = null!;
@@ -152,6 +163,9 @@ public class ComparedBuildsTests
         var scenario = root.GetProperty("scenarios")[0];
         Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo("engine:diag-load"));
         Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("withinTheTolerance").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("withinItsOwnBudget").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("budgetFailures").GetArrayLength(), Is.Zero);
         Assert.That(scenario.GetProperty("pairs").GetInt32(), Is.EqualTo(Pairs));
         Assert.That(scenario.GetProperty("coveragePerMille").GetInt32(), Is.EqualTo(968));
         Assert.That(scenario.GetProperty("baseMedianNanoseconds").GetInt64(), Is.EqualTo(50_000));
@@ -199,15 +213,143 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.EqualTo(EngineError));
     }
 
+    // Outcome 3: in --against mode the head build's own runs are still held to the scenario's budget, and a
+    // ratio of exactly one does not excuse a run over it. Every one of the pairs' head runs is judged, so a
+    // build that is over its budget in all six of them says so six times.
+    [Test]
+    public void AHeadRunOverItsOwnMedianBudget_FailsTheScenarioWhereTheRatioPasses_AndExitsOne()
+    {
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(
+                suite,
+                ScenarioWithBudget("engine:diag-load", NothingHereReaches with
+                {
+                    Median = TimeSpan.FromMicroseconds(40),
+                }))
+            .Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain("FAILED  engine:diag-load: ratio 1.000")
+                .And.Contain($"head run 1 of {Pairs}: the median of 50000 ns is over its budget of 40000 ns.")
+                .And.Contain($"head run {Pairs} of {Pairs}: the median of 50000 ns is over its budget of 40000 ns.")
+                .And.Not.Contain("above the 5 % tolerance")
+                .And.Contain("1 scenario: 0 passed, 1 failed."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // The exact zero-byte rule stays exact here: one head run of the six that allocated a byte fails the
+    // scenario, and the runs that allocated nothing are not complained about.
+    [Test]
+    public void AHeadRunThatAllocated_FailsTheScenarioWhereTheRatioPasses_AndExitsOne()
+    {
+        var suite = Scripts(
+            ["ok engine:diag-load=50000"],
+            ["ok engine:diag-load=50000", "allocating engine:diag-load=50000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain("FAILED  engine:diag-load: ratio 1.000")
+                .And.Contain(
+                    $"head run 2 of {Pairs}: the measured ticks allocated 24 bytes on the tick's thread, "
+                    + "where the budget is zero.")
+                .And.Not.Contain("head run 1 of")
+                .And.Not.Contain("above the 5 % tolerance")
+                .And.Contain("1 scenario: 0 passed, 1 failed."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // The two judgements are never confused: --json carries each of them and the reason the absolute one
+    // failed, so a reader can tell a slowdown against the base commit from a broken budget.
+    [Test]
+    public void AComparisonOverItsBudgetAskedForJson_CarriesBothJudgementsAndWhyTheBudgetBroke()
+    {
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(
+                suite,
+                ScenarioWithBudget("engine:diag-load", NothingHereReaches with
+                {
+                    Median = TimeSpan.FromMicroseconds(40),
+                }))
+            .Run(output, error, json: true);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var root = report.RootElement;
+        Assert.That(root.GetProperty("passed").GetInt32(), Is.Zero);
+        Assert.That(root.GetProperty("failed").GetInt32(), Is.EqualTo(1));
+
+        var scenario = root.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
+        Assert.That(scenario.GetProperty("withinTheTolerance").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("withinItsOwnBudget").GetBoolean(), Is.False);
+        Assert.That(scenario.GetProperty("budgetFailures").GetArrayLength(), Is.EqualTo(Pairs));
+        Assert.That(
+            scenario.GetProperty("budgetFailures")[0].GetString(),
+            Is.EqualTo($"head run 1 of {Pairs}: the median of 50000 ns is over its budget of 40000 ns."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // A scenario both builds measured that the suite handed in does not declare: nothing says what its
+    // budget is, so the head build's runs cannot be held to one. Reported as an engine error naming the
+    // scenario rather than a scenario quietly judged on the ratio alone.
+    [Test]
+    public void AScenarioTheSuiteDoesNotDeclare_SaysItsBudgetIsUnknownAndExitsThree()
+    {
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(suite, ScenarioWithBudget("engine:tick", NothingHereReaches))
+            .Run(output, error, json: false);
+
+        Assert.That(
+            error.ToString(),
+            Does.Contain("'engine:diag-load'").And.Contain("budget"));
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+    }
+
+    /// <summary>
+    /// A comparison of the two fixture builds whose suite holds both scenario names these tests measure,
+    /// each with a budget nothing here reaches: a test that is not about the absolute budget then sees the
+    /// ratio alone.
+    /// </summary>
     private BenchComparison Comparison(string suite) =>
+        ComparisonHolding(
+            suite,
+            ScenarioWithBudget("engine:diag-load", NothingHereReaches),
+            ScenarioWithBudget("engine:tick", NothingHereReaches));
+
+    /// <summary>
+    /// A comparison that holds the head build's runs to <paramref name="scenarios"/>: the suite the parent
+    /// knows, which is where the absolute budgets come from. The scenarios' ticks never run - both builds
+    /// measure in processes of their own - so only their names and budgets matter here.
+    /// </summary>
+    private BenchComparison ComparisonHolding(string suite, params BenchmarkScenario[] scenarios) =>
         new(
             suite,
             TheMachine,
             () => new BaseBuild(Sha, _base.Econ, Built: true),
             _head.Econ,
+            scenarios,
             Pairs,
             Seed,
             PassTimeout);
+
+    // A scenario of one tick that is never run, declared only so the comparison knows a name's budget.
+    private static BenchmarkScenario ScenarioWithBudget(string name, TickBudget budget) =>
+        new(name, warmUpTicks: 0, measuredTicks: 1, budget, static _ => static _ => { });
 
     /// <summary>
     /// Writes one script of runs to each build and answers the suite name both of them answer to. A

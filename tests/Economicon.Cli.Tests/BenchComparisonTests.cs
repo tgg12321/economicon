@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -26,6 +27,13 @@ public class BenchComparisonTests
     /// is about. It is never run: no test here gets as far as a pass.
     /// </summary>
     private static readonly string AnEconThatExists = Path.Combine(AppContext.BaseDirectory, "econ.dll");
+
+    /// <summary>
+    /// The suite the comparison holds the judged build's runs to. Never reached either: no test here
+    /// measures, so nothing looks up a scenario's budget.
+    /// </summary>
+    private static readonly BenchmarkScenario[] TheSuite =
+        [new("engine:diag-load", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget, static _ => static _ => { })];
 
     [Test]
     public void Run_ACommitishTheBaseBuildDoesNotKnow_SaysSoAndExitsTwo()
@@ -68,6 +76,7 @@ public class BenchComparisonTests
             TestBench.Machine,
             static () => new BaseBuild("09c406d", AnEconThatExists, Built: false),
             Path.Combine(Path.GetTempPath(), "no-such-econ-6f2a1c.dll"),
+            TheSuite,
             PairedComparison.LeastPairs,
             Seed,
             PassTimeout);
@@ -96,6 +105,7 @@ public class BenchComparisonTests
             TestBench.Machine,
             baseBuild,
             AnEconThatExists,
+            TheSuite,
             PairedComparison.LeastPairs,
             Seed,
             PassTimeout);

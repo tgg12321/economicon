@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -22,18 +24,29 @@ internal sealed record ComparisonReport(
 {
     /// <summary>
     /// What <paramref name="runs"/> pairs of runs of two builds say about every scenario they measured.
+    /// <paramref name="ofTheSuite"/> is the suite as this build declares it, which is where each scenario's
+    /// own budget comes from: the builds report the times, and only the parent knows what they may be.
     /// </summary>
-    /// <exception cref="ArgumentException">A scenario's pairs cannot be judged (<see cref="ScenarioComparison.Of"/>).</exception>
-    public static ComparisonReport Of(string suite, Machine machine, BaseBuild baseBuild, PairedRuns runs)
+    /// <exception cref="ArgumentException">
+    /// A scenario's pairs cannot be judged (<see cref="ScenarioComparison.Of"/>), or the builds measured a
+    /// scenario the suite does not declare, so nothing says what its budget is.
+    /// </exception>
+    public static ComparisonReport Of(
+        string suite,
+        Machine machine,
+        BaseBuild baseBuild,
+        PairedRuns runs,
+        IReadOnlyList<BenchmarkScenario> ofTheSuite)
     {
         ArgumentNullException.ThrowIfNull(baseBuild);
         ArgumentNullException.ThrowIfNull(runs);
+        ArgumentNullException.ThrowIfNull(ofTheSuite);
 
         var scenarios = new List<ScenarioComparison>(runs.Scenarios.Count);
         var failed = 0;
         foreach (var pairs in runs.Scenarios)
         {
-            var compared = ScenarioComparison.Of(pairs);
+            var compared = ScenarioComparison.Of(pairs, Declaring(ofTheSuite, pairs.Scenario));
             failed += compared.Passes ? 0 : 1;
             scenarios.Add(compared);
         }
@@ -49,6 +62,26 @@ internal sealed record ComparisonReport(
             scenarios.Count - failed,
             failed,
             scenarios);
+    }
+
+    // The scenario of the suite the two builds both measured under this name. Both passes are this engine's
+    // econ run on the same suite, so a name neither build's suite declares cannot arise from a pass - but
+    // the times come from another program's report, and a comparison that judged a scenario on the ratio
+    // alone would be reporting a budget it never applied.
+    private static BenchmarkScenario Declaring(IReadOnlyList<BenchmarkScenario> ofTheSuite, string scenario)
+    {
+        foreach (var declared in ofTheSuite)
+        {
+            if (string.Equals(declared.Name, scenario, StringComparison.Ordinal))
+            {
+                return declared;
+            }
+        }
+
+        throw new ArgumentException(
+            $"The builds measured '{scenario}', which this build's suite does not declare, so nothing says "
+            + "what its budget is and it cannot be judged.",
+            nameof(scenario));
     }
 
     /// <summary>

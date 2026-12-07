@@ -25,12 +25,12 @@ public sealed record PairedRuns(
 
     /// <summary>
     /// Runs <paramref name="pairs"/> pairs, each pair one pass of each build in an order drawn from
-    /// <paramref name="seed"/>. A pass answers with the median tick, in whole nanoseconds, of every scenario
-    /// it measured, under the scenario's <c>pack:name</c>.
+    /// <paramref name="seed"/>. A pass answers with what it measured for every scenario it measured, under
+    /// the scenario's <c>pack:name</c> (<see cref="BenchPass.Measure"/>).
     /// </summary>
     public static PairedRuns Of(
-        Func<IReadOnlyDictionary<string, long>> runTheBase,
-        Func<IReadOnlyDictionary<string, long>> runTheHead,
+        Func<IReadOnlyDictionary<string, ScenarioMeasurement>> runTheBase,
+        Func<IReadOnlyDictionary<string, ScenarioMeasurement>> runTheHead,
         int pairs,
         int seed)
     {
@@ -51,8 +51,8 @@ public sealed record PairedRuns(
         // is reported, which is the comparison's record of how its pairs were ordered.
         var draw = new Random(seed);
         var ranFirst = new ComparedBuild[pairs];
-        var basePasses = new IReadOnlyDictionary<string, long>[pairs];
-        var headPasses = new IReadOnlyDictionary<string, long>[pairs];
+        var basePasses = new IReadOnlyDictionary<string, ScenarioMeasurement>[pairs];
+        var headPasses = new IReadOnlyDictionary<string, ScenarioMeasurement>[pairs];
         for (var pair = 0; pair < pairs; pair++)
         {
             // One coin flip a pair, not a shuffle of all the runs: the two builds still alternate inside the
@@ -73,8 +73,8 @@ public sealed record PairedRuns(
         return new PairedRuns(seed, ranFirst, PairsOfEachScenario(basePasses, headPasses));
     }
 
-    private static IReadOnlyDictionary<string, long> PassOf(
-        Func<IReadOnlyDictionary<string, long>> run, ComparedBuild build, int pair, int pairs)
+    private static IReadOnlyDictionary<string, ScenarioMeasurement> PassOf(
+        Func<IReadOnlyDictionary<string, ScenarioMeasurement>> run, ComparedBuild build, int pair, int pairs)
     {
         try
         {
@@ -101,7 +101,8 @@ public sealed record PairedRuns(
     /// name, which is an order a report can rely on whatever a pass's own dictionary enumerates in.
     /// </remarks>
     private static List<ScenarioPairs> PairsOfEachScenario(
-        IReadOnlyDictionary<string, long>[] basePasses, IReadOnlyDictionary<string, long>[] headPasses)
+        IReadOnlyDictionary<string, ScenarioMeasurement>[] basePasses,
+        IReadOnlyDictionary<string, ScenarioMeasurement>[] headPasses)
     {
         var measured = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var pass in basePasses)
@@ -125,23 +126,29 @@ public sealed record PairedRuns(
         foreach (var scenario in measured)
         {
             var pairs = new MeasuredPair[basePasses.Length];
+            var headRuns = new ScenarioMeasurement[basePasses.Length];
             for (var pair = 0; pair < pairs.Length; pair++)
             {
+                var ofTheBase = MeasurementOf(basePasses[pair], scenario, ComparedBuild.Base, pair, pairs.Length);
+                headRuns[pair] = MeasurementOf(headPasses[pair], scenario, ComparedBuild.Head, pair, pairs.Length);
                 pairs[pair] = new MeasuredPair(
-                    MedianOf(basePasses[pair], scenario, ComparedBuild.Base, pair, pairs.Length),
-                    MedianOf(headPasses[pair], scenario, ComparedBuild.Head, pair, pairs.Length));
+                    ofTheBase.MedianNanoseconds, headRuns[pair].MedianNanoseconds);
             }
 
-            scenarios.Add(new ScenarioPairs(scenario, pairs));
+            scenarios.Add(new ScenarioPairs(scenario, pairs, headRuns));
         }
 
         return scenarios;
     }
 
-    private static long MedianOf(
-        IReadOnlyDictionary<string, long> pass, string scenario, ComparedBuild build, int pair, int pairs) =>
-        pass.TryGetValue(scenario, out var median)
-            ? median
+    private static ScenarioMeasurement MeasurementOf(
+        IReadOnlyDictionary<string, ScenarioMeasurement> pass,
+        string scenario,
+        ComparedBuild build,
+        int pair,
+        int pairs) =>
+        pass.TryGetValue(scenario, out var measurement)
+            ? measurement
             : throw new InvalidOperationException(
                 $"The {Named(build)} build's pass in pair {WhichPair(pair, pairs)} measured nothing for "
                 + $"'{scenario}', which other passes of this comparison measured. The comparison stopped "

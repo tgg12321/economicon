@@ -47,16 +47,11 @@ public sealed record ScenarioJudgement(
 
         var name = scenario.Name;
         var failures = new List<string>();
-        AddIfOverBudget(failures, name, Median, measurement.MedianNanoseconds, scenario.Budget.Median);
-        AddIfOverBudget(failures, name, Percentile99, measurement.Percentile99Nanoseconds, scenario.Budget.Percentile99);
-        AddIfOverBudget(failures, name, "maximum", measurement.MaximumNanoseconds, scenario.Budget.Maximum);
-
-        // Exact: zero bytes on the tick's thread, no tolerance (goal.md, *Decisions already made*).
-        if (measurement.AllocatedBytes != 0)
+        foreach (var brokenBudget in WhatItsOwnBudgetSays(scenario, measurement))
         {
-            failures.Add(
-                $"{name}: the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
-                + "where the budget is zero.");
+            // Which scenario it was is said once here, where the name is: the lines themselves do not carry
+            // it, because an A/B comparison says whose run it was instead (ScenarioComparison).
+            failures.Add($"{name}: {brokenBudget}");
         }
 
         if (baseline is null)
@@ -81,14 +76,40 @@ public sealed record ScenarioJudgement(
         return new ScenarioJudgement(name, measurement, baseline, failures);
     }
 
+    /// <summary>
+    /// What the scenario's own budget and the zero-byte rule make of one pass: a line for each of them it
+    /// broke, and nothing at all when it broke none. This is the whole of what
+    /// <c>--against</c> holds the judged build's runs to, where no stored baseline takes part
+    /// (work/bench-ab/questions.md, A2). The lines do not name the scenario: whoever reports them says which
+    /// pass they are about.
+    /// </summary>
+    internal static List<string> WhatItsOwnBudgetSays(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement)
+    {
+        var broken = new List<string>();
+        AddIfOverBudget(broken, Median, measurement.MedianNanoseconds, scenario.Budget.Median);
+        AddIfOverBudget(broken, Percentile99, measurement.Percentile99Nanoseconds, scenario.Budget.Percentile99);
+        AddIfOverBudget(broken, "maximum", measurement.MaximumNanoseconds, scenario.Budget.Maximum);
+
+        // Exact: zero bytes on the tick's thread, no tolerance (goal.md, *Decisions already made*).
+        if (measurement.AllocatedBytes != 0)
+        {
+            broken.Add(
+                $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
+                + "where the budget is zero.");
+        }
+
+        return broken;
+    }
+
     private static void AddIfOverBudget(
-        List<string> failures, string scenario, string time, long nanoseconds, TimeSpan budget)
+        List<string> failures, string time, long nanoseconds, TimeSpan budget)
     {
         // Through 128 bits: the longest TimeSpan in nanoseconds does not fit 64 (ScenarioMeasurement).
         var budgetNanoseconds = (Int128)budget.Ticks * TimeSpan.NanosecondsPerTick;
         if (nanoseconds > budgetNanoseconds)
         {
-            failures.Add($"{scenario}: the {time} of {nanoseconds} ns is over its budget of {budgetNanoseconds} ns.");
+            failures.Add($"the {time} of {nanoseconds} ns is over its budget of {budgetNanoseconds} ns.");
         }
     }
 

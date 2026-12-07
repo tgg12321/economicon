@@ -30,20 +30,35 @@ public class BenchPassTests
     [OneTimeTearDown]
     public void RemoveTheFixtureEcon() => _econ.Dispose();
 
+    // Every number of the report is answered with, not the median alone: the median is what a pair is made
+    // of, and the rest is what the build being judged is held to its own budget by (ScenarioComparison). The
+    // fixture's 99th percentile and maximum are twice and three times its median (FixtureEcon).
     [Test]
-    public void Measure_AReportOfTwoScenarios_AnswersTheMedianOfEachUnderItsName()
+    public void Measure_AReportOfTwoScenarios_AnswersWhatItMeasuredForEachUnderItsName()
     {
         var suite = _econ.Script("ok engine:diag-load=57600 engine:tick=1200");
 
-        var medians = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
+        var measured = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
 
         Assert.That(
-            medians,
-            Is.EquivalentTo(new Dictionary<string, long>(StringComparer.Ordinal)
+            measured,
+            Is.EquivalentTo(new Dictionary<string, ScenarioMeasurement>(StringComparer.Ordinal)
             {
-                ["engine:diag-load"] = 57_600,
-                ["engine:tick"] = 1_200,
+                ["engine:diag-load"] = new(57_600, 115_200, 172_800, Hitches: 0, AllocatedBytes: 0),
+                ["engine:tick"] = new(1_200, 2_400, 3_600, Hitches: 0, AllocatedBytes: 0),
             }));
+    }
+
+    // The bytes a build reported its ticks allocated come back with the times, because the exact zero-byte
+    // rule still holds the build being judged in --against mode (goal.md, *Done when*, item 3).
+    [Test]
+    public void Measure_ABuildWhoseTicksAllocated_AnswersTheBytesItReported()
+    {
+        var suite = _econ.Script("allocating engine:diag-load=57600");
+
+        var measured = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
+
+        Assert.That(measured["engine:diag-load"].AllocatedBytes, Is.EqualTo(24));
     }
 
     // The pass is one process per run, so the n-th run reads the n-th line of the script: a comparison that
@@ -58,7 +73,8 @@ public class BenchPassTests
         var runs = new[] { pass.Measure(), pass.Measure(), pass.Measure() };
 
         Assert.That(
-            runs.Select(static run => run["engine:diag-load"]), Is.EqualTo(new long[] { 57_600, 60_100, 57_500 }));
+            runs.Select(static run => run["engine:diag-load"].MedianNanoseconds),
+            Is.EqualTo(new long[] { 57_600, 60_100, 57_500 }));
     }
 
     // The base build is older code judged against this machine's stored baseline, so its own failure is not
@@ -68,9 +84,9 @@ public class BenchPassTests
     {
         var suite = _econ.Script("failed engine:diag-load=72000");
 
-        var medians = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
+        var measured = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
 
-        Assert.That(medians, Is.EquivalentTo(new Dictionary<string, long>(StringComparer.Ordinal) { ["engine:diag-load"] = 72_000 }));
+        Assert.That(measured["engine:diag-load"].MedianNanoseconds, Is.EqualTo(72_000));
     }
 
     [TestCase("nothing", "printed no report on standard output")]

@@ -2,6 +2,7 @@
 
 using System.Reflection;
 using System.Text.Json;
+using Economicon.Core;
 
 namespace Economicon.Cli;
 
@@ -22,6 +23,10 @@ namespace Economicon.Cli;
 /// The <c>econ.dll</c> of the build being judged: this one. A pass is another process, so this build cannot
 /// measure itself in the process it is already in.
 /// </param>
+/// <param name="Scenarios">
+/// The suite as this build declares it, which is where each scenario's own budget and the zero-byte rule
+/// come from: those still hold in this mode, and only the parent knows them (goal.md, *Done when*, item 3).
+/// </param>
 /// <param name="Pairs">How many pairs to run (<see cref="PairedRuns.DefaultPairs"/>).</param>
 /// <param name="Seed">The seed each pair's order is drawn from, which the report prints.</param>
 /// <param name="PassTimeout">How long one pass of one build may take (<see cref="BenchPass"/>).</param>
@@ -30,6 +35,7 @@ public sealed record BenchComparison(
     Machine Machine,
     Func<BaseBuild> TheBaseBuild,
     string HeadEcon,
+    IReadOnlyList<BenchmarkScenario> Scenarios,
     int Pairs,
     int Seed,
     TimeSpan PassTimeout)
@@ -59,7 +65,8 @@ public sealed record BenchComparison(
     /// throwaway worktree and kept per commit, this build's own econ, and the pairs run in an order drawn
     /// afresh every time the verb is run.
     /// </summary>
-    public static BenchComparison Against(string commitish, string suite, Machine machine)
+    public static BenchComparison Against(
+        string commitish, string suite, Machine machine, IReadOnlyList<BenchmarkScenario> scenarios)
     {
         // The repository is the one econ was run in, which is the checkout whose history a commit-ish names.
         var cache = new BaseBuildCache(Directory.GetCurrentDirectory(), BaseBuilds, BuildTimeout);
@@ -68,6 +75,7 @@ public sealed record BenchComparison(
             machine,
             () => cache.Of(commitish),
             EconOfThisBuild(),
+            scenarios,
             PairedRuns.DefaultPairs,
             // Economicon.Cli is not a simulation assembly, so a random seed is allowed here. It is drawn
             // afresh every run, which is what makes the orders not fixed (goal.md, outcome 1), and printed,
@@ -146,11 +154,11 @@ public sealed record BenchComparison(
             PassOf(baseBuild.Econ).Measure, PassOf(HeadEcon).Measure, Pairs, Seed);
         try
         {
-            return ComparisonReport.Of(Suite, Machine, baseBuild, runs);
+            return ComparisonReport.Of(Suite, Machine, baseBuild, runs, Scenarios);
         }
         catch (ArgumentException cannotBeJudged)
         {
-            // The medians come from two other programs' reports, so a pair that cannot be judged is an
+            // The numbers come from two other programs' reports, so what cannot be judged about them is an
             // engine error about the measurement and not a mistake in this command line, which is what an
             // ArgumentException out of the verb would read as.
             throw new InvalidOperationException(cannotBeJudged.Message, cannotBeJudged);

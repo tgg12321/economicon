@@ -142,7 +142,8 @@ internal static class BenchCommand
         // Against another build, nothing is measured in this process: both builds measure the suite in
         // processes of their own, and this machine's stored baseline takes no part in it (questions.md, A2).
         return options.Against is { } commitish
-            ? BenchComparison.Against(commitish, options.Suite, host.Machine).Run(output, error, options.Json)
+            ? BenchComparison.Against(commitish, options.Suite, host.Machine, ofTheSuite)
+                .Run(output, error, options.Json)
             : MeasureOnTheHost(options, host.Machine, ofTheSuite, output, error, time);
     }
 

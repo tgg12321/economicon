@@ -177,8 +177,11 @@ public class BaseBuildCacheTests
         });
     }
 
+    // The medians of what a build measured, which is what a pair is made of: a build that really ran the
+    // suite answers with a time for each of its scenarios.
     private static IEnumerable<long> MeasuredBy(BaseBuild build) =>
-        new BenchPass(build.Econ, "engine", PassTimeout).Measure().Values;
+        new BenchPass(build.Econ, "engine", PassTimeout).Measure().Values
+            .Select(static measured => measured.MedianNanoseconds);
 
     private static async Task<string> GitAsync(params string[] arguments)
     {

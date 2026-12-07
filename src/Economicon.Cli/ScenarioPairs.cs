@@ -4,6 +4,9 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// One scenario's paired medians, pair by pair in the order the pairs ran, which is what
-/// <see cref="PairedComparison.Of"/> judges.
+/// <see cref="PairedComparison.Of"/> judges, and beside them what the build being judged measured in each of
+/// those pairs, which is what its own budget and the zero-byte rule are applied to
+/// (<see cref="ScenarioComparison.Of"/>). Both lists are one entry a pair, in the same order.
 /// </summary>
-public sealed record ScenarioPairs(string Scenario, IReadOnlyList<MeasuredPair> Pairs);
+public sealed record ScenarioPairs(
+    string Scenario, IReadOnlyList<MeasuredPair> Pairs, IReadOnlyList<ScenarioMeasurement> HeadRuns);

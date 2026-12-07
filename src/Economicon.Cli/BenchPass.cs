@@ -26,25 +26,26 @@ namespace Economicon.Cli;
 public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
 {
     /// <summary>
-    /// Runs the pass and answers the median tick, in whole nanoseconds, of every scenario the build reported,
-    /// under the scenario's <c>pack:name</c>.
+    /// Runs the pass and answers what the build measured for every scenario it reported, under the
+    /// scenario's <c>pack:name</c>. The median is what a pair is made of; the rest is what the build being
+    /// judged is held to its own budget by (<see cref="ScenarioComparison"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The build measured nothing a comparison can use: it did not start, did not end within
     /// <see cref="Timeout"/>, exited with neither 0 nor 1, or printed something that is not one report.
     /// </exception>
-    public IReadOnlyDictionary<string, long> Measure()
+    public IReadOnlyDictionary<string, ScenarioMeasurement> Measure()
     {
         var printed = WhatItPrinted();
 
         // 0 is a pass and 1 is a scenario failing its own check, which this comparison does not judge by.
         // Any other code is a build that never got as far as measuring (design section 9).
         return printed.ExitCode is ExitCode.Ok or ExitCode.ScenarioFailed
-            ? MediansIn(printed)
+            ? MeasurementsIn(printed)
             : throw MeasuredNothing(printed, $"it exited {printed.ExitCode}");
     }
 
-    private Dictionary<string, long> MediansIn(Printed printed)
+    private Dictionary<string, ScenarioMeasurement> MeasurementsIn(Printed printed)
     {
         // The report is the whole of standard output under --json, so the output is read as one object and
         // not searched for one: anything else there means this is not a report of this engine's econ.
@@ -71,7 +72,7 @@ public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
             throw MeasuredNothing(printed, "what it printed is not a report of this engine's econ: no scenarios");
         }
 
-        var medians = new Dictionary<string, long>(report.Scenarios.Count, StringComparer.Ordinal);
+        var measured = new Dictionary<string, ScenarioMeasurement>(report.Scenarios.Count, StringComparer.Ordinal);
         foreach (var scenario in report.Scenarios)
         {
             if (scenario is null || string.IsNullOrWhiteSpace(scenario.Scenario))
@@ -81,14 +82,24 @@ public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
 
             // A scenario reported twice would leave the comparison judging one of two numbers and saying
             // nothing about the other, so it is the end of this pass rather than a number quietly dropped.
-            if (!medians.TryAdd(scenario.Scenario, scenario.MedianNanoseconds))
+            if (!measured.TryAdd(scenario.Scenario, MeasurementOf(scenario)))
             {
                 throw MeasuredNothing(printed, $"it reported '{scenario.Scenario}' more than once");
             }
         }
 
-        return medians;
+        return measured;
     }
+
+    // The five numbers a report gives for a scenario are the five a measurement holds, so a pass answers
+    // with what econ bench itself judges a measurement by (ScenarioMeasurement, ScenarioReport).
+    private static ScenarioMeasurement MeasurementOf(ScenarioReport scenario) =>
+        new(
+            scenario.MedianNanoseconds,
+            scenario.Percentile99Nanoseconds,
+            scenario.MaximumNanoseconds,
+            scenario.Hitches,
+            scenario.AllocatedBytes);
 
     private Printed WhatItPrinted()
     {

@@ -180,25 +180,29 @@ public class PairedRunsTests
         first == ComparedBuild.Base ? ComparedBuild.Head : ComparedBuild.Base;
 
     // What one pass measured: the median of `TheScenario` and, where a second number is given, of
-    // `AnotherScenario` too. No number at all is a pass that measured nothing.
-    private static Dictionary<string, long> Measured(params long[] medians)
+    // `AnotherScenario` too. No number at all is a pass that measured nothing. Only the median matters to
+    // pairing, so the rest of a measurement is built from it and nothing here allocated.
+    private static Dictionary<string, ScenarioMeasurement> Measured(params long[] medians)
     {
-        var pass = new Dictionary<string, long>(StringComparer.Ordinal);
+        var pass = new Dictionary<string, ScenarioMeasurement>(StringComparer.Ordinal);
         if (medians.Length > 0)
         {
-            pass[TheScenario] = medians[0];
+            pass[TheScenario] = MeasurementOf(medians[0]);
         }
 
         if (medians.Length > 1)
         {
-            pass[AnotherScenario] = medians[1];
+            pass[AnotherScenario] = MeasurementOf(medians[1]);
         }
 
         return pass;
     }
 
+    private static ScenarioMeasurement MeasurementOf(long median) =>
+        new(median, median * 2, median * 3, Hitches: 0, AllocatedBytes: 0);
+
     // A build whose every pass measures the same medians, for a test that cares only about the order.
-    private static Func<IReadOnlyDictionary<string, long>> APassOf(params long[] medians) =>
+    private static Func<IReadOnlyDictionary<string, ScenarioMeasurement>> APassOf(params long[] medians) =>
         () => Measured(medians);
 
     /// <summary>
@@ -206,11 +210,13 @@ public class PairedRunsTests
     /// that it ran, so a test can see the order the pairs really ran in.
     /// </summary>
     private sealed class FakeBuild(
-        ComparedBuild build, List<ComparedBuild> ran, Func<int, IReadOnlyDictionary<string, long>> pass)
+        ComparedBuild build,
+        List<ComparedBuild> ran,
+        Func<int, IReadOnlyDictionary<string, ScenarioMeasurement>> pass)
     {
         private int _passes;
 
-        public IReadOnlyDictionary<string, long> Pass()
+        public IReadOnlyDictionary<string, ScenarioMeasurement> Pass()
         {
             ran.Add(build);
             return pass(_passes++);
