@@ -15,7 +15,11 @@ internal static class FixtureGame
     /// <summary>A fixture game build takes a few seconds; a minute means something is stuck.</summary>
     public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
 
-    /// <summary>The framework the engine's shared settings target, and so the folder the output lands in.</summary>
+    /// <summary>
+    /// The framework the engine's shared settings target, and so the folder the output lands in. Kept in step
+    /// with <c>TargetFramework</c> in quality/Economicon.props by hand: when that moves, these tests fail
+    /// saying the game's output holds no engine, which is not the reason.
+    /// </summary>
     private const string TargetFramework = "net10.0";
 
     private const string TheGame = """
@@ -71,10 +75,18 @@ internal static class FixtureGame
 
         // MSBuild walks up only as far as the first Directory.Build.props, so these two stop it inside the
         // scratch folder and the worktree's own settings never reach the game.
+        //
+        // EngineRoot is set unconditionally, unlike ../tradegame-game, which guards it with
+        // Condition="'$(EngineRoot)' == ''". MSBuild reads the environment as properties, and this repo's own
+        // way of building a game against a worktree is the EngineRoot *environment variable*
+        // (work/m1-measurement/progress.md), so the guarded form would let an ambient value replace the
+        // engine under test and build some other checkout. Measured this session: with the guard and
+        // EngineRoot in the environment the build succeeds against the environment's engine; without the
+        // guard it fails, and -p:EngineRoot still wins, because a global property beats a project assignment.
         folder.Write("Directory.Build.props", $"""
             <Project>
               <PropertyGroup>
-                <EngineRoot Condition="'$(EngineRoot)' == ''">{EngineRootFor(engineRoot)}</EngineRoot>
+                <EngineRoot>{EngineRootFor(engineRoot)}</EngineRoot>
               </PropertyGroup>
               <Import Project="$(EngineRoot)quality/Economicon.props" />
             </Project>

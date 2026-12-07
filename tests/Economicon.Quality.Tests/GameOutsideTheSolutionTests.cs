@@ -23,7 +23,7 @@ public class GameOutsideTheSolutionTests
     {
         using var engine = await RepoCopy.CreateAsync();
 
-        await AssertTheGameBuildsAndShipsTheEngineAsync(engine.Root);
+        await AssertTheGameBuildsAndShipsTheEngineAsync(engine, engine.Root);
     }
 
     // How engine goals build ../tradegame-game against a worktree: the root arrives as a global property,
@@ -34,11 +34,11 @@ public class GameOutsideTheSolutionTests
         using var engine = await RepoCopy.CreateAsync();
 
         await AssertTheGameBuildsAndShipsTheEngineAsync(
-            NoEngine, $"-p:EngineRoot={FixtureGame.EngineRootFor(engine.Root)}");
+            engine, NoEngine, $"-p:EngineRoot={FixtureGame.EngineRootFor(engine.Root)}");
     }
 
     private static async Task AssertTheGameBuildsAndShipsTheEngineAsync(
-        string engineRootInTheGamesProps, params string[] extraArguments)
+        RepoCopy engine, string engineRootInTheGamesProps, params string[] extraArguments)
     {
         using var folder = ScratchFolder.Create();
         var solution = FixtureGame.Write(folder, engineRootInTheGamesProps);
@@ -52,5 +52,12 @@ public class GameOutsideTheSolutionTests
             Path.Combine(FixtureGame.OutputFolder(folder, Configuration), "Economicon.Core.dll"),
             Does.Exist,
             $"The game's {Configuration} output does not hold the engine it compiled against.");
+
+        // The engine the game shipped has to be the copy's. If an EngineRoot ever reached the game from
+        // somewhere else, it would quietly build another checkout and leave this folder unmade.
+        Assert.That(
+            Path.Combine(engine.PathOf("src/Economicon.Core"), "bin"),
+            Does.Exist,
+            "The game built an engine somewhere other than the copy it was pointed at.");
     }
 }
