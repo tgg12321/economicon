@@ -201,7 +201,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1. `PairedComparison.cs:53` is `Passes => !LowerBound.IsSlowerByMoreThan(TolerancePercent)` and nothing in the suite can tell that from the median or the upper bound: the adversary made both mutations and the full gate stayed GREEN (68.9s, 68.6s). Its probe is quoted in progress.md's round-1 entry and works - 12 pairs on one base time of 100,000 ns with head times 100,000/101,000/102,000/106,000..111,000/112,000/113,000/114,000 puts the bounds at the 3rd (1.020) and the 10th (1.120) and the median by nearest rank at the 6th (1.080). Take it or derive your own, but keep the comment that says why the numbers are what they are, and prove the mutation yourself rather than trusting the report. T2's decision record (progress.md:366-500) is what this is pinning; its own bite check moved `TolerancePercent` and the interval's rank and never touched this line. Owner files: none."
     },

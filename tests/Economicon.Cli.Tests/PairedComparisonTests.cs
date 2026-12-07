@@ -245,8 +245,9 @@ public class PairedComparisonTests
     {
         // The same 12 pairs on one base time, moved up by one so the 3rd smallest ratio - the lower bound -
         // is 6 % over the base build while the two pairs below it, at 0 % and 2 %, are inside the tolerance.
-        // A judgement that read the fastest pair, or any one pair, rather than the order statistic the
-        // interval is drawn from would pass this; a slowdown this consistent must fail.
+        // Which rank the bound is taken from is pinned by the tests above; what this case adds is the
+        // verdict's consequence of that rank: a run fails on a slowdown this consistent even though pairs of
+        // it came in inside the tolerance.
         MeasuredPair[] pairs =
         [
             new(100_000, 100_000), new(100_000, 102_000), new(100_000, 106_000), new(100_000, 107_000),

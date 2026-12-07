@@ -3281,3 +3281,79 @@ scoped to the numbers the plain verb already prints, not to per-pair data (that 
 
 Four tasks added: T15, T16, T17, T18. One round per session, so this session commits and ends without a
 summary; the next sessions do the tasks and `finish-goal` runs again from step 1.
+
+## 2026-12-07 - T15: the verdict's rule pinned - only an interval wholly above the tolerance fails
+
+`PairedComparison.Passes` reads the interval's **lower bound** (`src/Economicon.Cli/PairedComparison.cs:53`),
+and until this task nothing in the suite could tell that from the median or the upper bound: the adversary
+made both mutations and the full gate stayed green (round 1, finding 1). Three tests now fail when it is
+made to read either. No production code changed: T2's rule was already right, only unpinned. Starting commit:
+`47badb3`.
+
+### What was added
+
+- `tests/Economicon.Cli.Tests/PairedComparisonTests.cs`,
+  `Of_AMedianRatioOverTheToleranceWhoseIntervalStraddlesIt_Passes`: 12 pairs on one base time of 100,000 ns
+  with head times 100,000 / 101,000 / 102,000 / 106,000 .. 111,000 / 112,000 / 113,000 / 114,000. `BoundOf(12)`
+  gives rank 3 at 961 per mille, so the bounds are the 3rd and the 10th sorted pairs and
+  `ScenarioMeasurement.RankAtPercent(12, 50) = 5` puts the median at the 6th: **lower bound 1.02, median 1.08,
+  upper bound 1.12** against a 5 % tolerance. It asserts all three as whole `MeasuredPair`s, each one's
+  `IsSlowerByMoreThan(5)` answer, and `Passes` true. This is the adversary's own probe, kept because it is
+  the smallest arrangement in which the three statistics fall on different sides of the tolerance.
+- `Of_ALowerBoundOverTheToleranceWithFasterPairsUnderIt_Fails`: the same pairs moved up by one, so the lower
+  bound is 1.06 while the two pairs under it are 1.00 and 1.02. It asserts the lower bound and `Passes` false.
+- `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs`,
+  `AMedianOverTheToleranceWhoseIntervalStraddlesIt_IsReportedAsOk_AndExitsZero`: the same straddling interval
+  end to end through two fixture builds. At `LeastPairs` = 6 the bounds are the extremes and the median the
+  3rd, so head times 50,000 / 51,000 / 56,000 / 57,000 / 58,000 / 59,000 against a base of 50,000 give
+  **interval 1.000 to 1.180 with a median of 1.120**. It pins the text verdict line
+  (`ok      engine:diag-load: ratio 1.120, interval 1.000 to 1.180 at 968 per mille, base median 50000 ns,
+  head median 56000 ns, 6 pairs`), the absence of the slowdown reason line, the summary count, and `--json`'s
+  `withinTheTolerance`, `passes`, the three ratios, `failed` and the exit code. The comparison is run twice
+  from the same scripts, once in each mode; that is only sound because the fixture's script comes round again
+  at its end and the pair count equals the script's six lines, which the test's comment says.
+
+### The mutation run
+
+Each mutation was made in `PairedComparison.cs:53` by hand, the tests run, and the file restored with
+`git checkout --`. The reviewer reproduced every count below independently on its own restored tree.
+
+| Mutation | `PairedComparisonTests` | `ComparedBuildsTests` straddling case |
+|---|---|---|
+| `Passes => !MedianRatio.IsSlowerByMoreThan(TolerancePercent)` | 1 of 18 failed: `Of_AMedianRatioOverTheToleranceWhoseIntervalStraddlesIt_Passes` | FAILED (`FAILED … the whole interval is above the 5 % tolerance`, `1 scenario: 0 passed, 1 failed.`) |
+| `Passes => !UpperBound.IsSlowerByMoreThan(TolerancePercent)` | 1 of 18 failed: the same test | FAILED, the same way |
+| unmutated | 18 of 18 passed | passed, exit 0 |
+
+**The second case cannot fail under either of those two mutations, and no test could.** Sorted by ratio,
+`BoundOf` returns `rank <= pairs / 2`, so the lower bound's index `rank - 1` is at or below the median's and
+the upper bound's index `pairs - rank` is at or above it: `LowerBound <= MedianRatio <= UpperBound` by ratio,
+always. A lower bound over the tolerance therefore puts all three over it and all three readings of `Passes`
+answer false. So criterion 1's "Each fails when `Passes` is made to read `MedianRatio` or `UpperBound`" is
+achievable for the straddling case and unachievable for this one; the pair of mutations is killed by the
+straddling case and by the end-to-end case, which is what the criterion was for. Recorded here rather than
+quietly skipped.
+
+What the second case does pin was checked by a third mutation, the bounds taken from the extremes instead of
+the rth order statistic (`sorted[0]` / `sorted[^1]`): 7 of 18 failed, including it. The reviewer then showed
+that three of those seven predate T15 (`:41`, `:113`, `:133`), so that rank is already pinned and this case's
+own contribution is the verdict's consequence of the rank, not the rank. Its comment was corrected to say
+only that (reviewer finding 1, a nit, accepted).
+
+### Looked at through the real verb
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --against HEAD` on the owner's PC,
+committed verbatim as `work/bench-ab/t15/against-head.txt`: exit 0, **ratio 1.000, interval 0.996 to 1.004 at
+961 per mille, base median 53,100 ns, head median 53,100 ns, 12 pairs**, on 16 logical processors with mask
+`0xFFFF0000`, seed 339312271. 0.996 is the lower bound the verdict read, and it is the number a real noise
+floor puts there - the unit tests' straddling intervals are arrangements real hardware will not produce on
+demand, which is why the fixture builds are how the rule is driven end to end.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 67.1s** (build 9.7s, tests (all) 56.2s, guard scan
+1.3s); the reviewer's own run after restoring the tree: GREEN in 61.8s. Reviewer verdict: PASS, two findings,
+both answered above (the comment corrected, this entry written).
+
+### Follow-ups noticed
+
+None new. The second case's redundancy is answered in place and not left open.
