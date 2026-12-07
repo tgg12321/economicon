@@ -1662,3 +1662,150 @@ summary rather than "fix" it by breaking the owner's confinement.
   inside the agent job reports its baseline missing (seen again today). That is A12 working as designed and
   T8's work makes it the only stored-baseline failure left; whether the owner wants a confined baseline
   recorded is theirs to say, and the summary will ask.
+
+## 2026-12-07 - T10: 20 of 20 against the same commit, with a game running, and the 5-minute budget
+
+`econ bench engine --against a710abf3d44040c556b2b5161b2d17cbb150070b` - the goal branch's own head, so the two
+builds are the same code - was run **20 times** on the owner's PC inside the agent job, with whatever was
+running left running. **20 of 20 exited 0.** No code changed: a spike leaves numbers, not code (plan.json,
+T10; questions.md, A1). Starting commit: `a710abf`.
+
+Raw data, every figure below recomputable from it, under `work/bench-ab/t10/`: `run-01.json` .. `run-20.json`
+(each run's whole `--json` object), `runs.csv` (exit code, wall clock, start time), `timing-cold.json` and
+`timing-warm.json` with `timing.json`, `busy-samples.csv` (the machine-wide busy share every ~3 s through the
+whole window) and `cpu-before.csv` / `cpu-after.csv` (every process over 5 CPU seconds, before and after, so
+what the PC actually spent the window doing is in the record). The harness is
+`tmp/t10/run.ps1`, git-ignored as T1's was.
+
+### What was running on the PC
+
+**The owner was playing.** `javaw(42684)`, window title *GT: New Horizons 2.9.2*, at `Normal` priority and
+affinity `0xFFFFFFFF` - unconfined, so free to land on the agent's own processors 16-31 - **consumed 211.8 CPU
+seconds** across the ~370-second window, about 0.57 of a core continuously. `Scapewatch(20364)` (*Scapewatch:
+Idle MMO*, 6.7 s) and `JagexLauncher(14848)` (2.1 s) ran beside it. That makes these 20 runs the case
+goal.md's second outcome asks for and the case questions.md A6 could not reach in T1: a game running, on a
+machine the bench does not own, while the comparison measures. A6's "To change it later" said T10's runs
+would confirm or correct the owner's 1 %-per-CCD figure directly; they do (below).
+
+Everything else over 1 CPU second in the window: `claude(16732)` 6.5 s and `claude(30716)` 5.1 s (two other
+sessions, unconfined but idle - no `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process existed at any
+point, which is T1's condition that the bench must not share its processors with another agent's build),
+`Discord(17744)` 3.4 s, `chrome(17936)` 2.9 s, `claude(36280)` 2.8 s (this session), `DCv2(23656)` 2.6 s,
+`Scapewatch(22048)` 2.5 s, `chrome(1992)` 1.8 s, `audiodg(39592)` 1.7 s, `steam(5680)` 1.7 s,
+`steamwebhelper(24148)` 1.6 s, `com.docker.backend(10440)` 1.1 s.
+
+Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **123 samples** through the window:
+**min 0.0 %, median 6.1 %, mean 6.1 %, 90th percentile 8.5 %, max 14.8 %**. Twice the median of T1's quiet sets
+(about 3 %), which is the game.
+
+### The 20 runs
+
+Tolerance **5 %**, **12 pairs**, interval coverage **961 per mille** - the defaults T1 chose and T2 and T3 built
+(`PairedComparison.TolerancePercent`, `PairedRuns.DefaultPairs`); no run was given an option to change them.
+Every run drew its own seed (**20 distinct seeds**, so no two runs ordered their pairs alike) and every run
+reused the cached base build (`baseBuiltNow: false`) and reported `processors this run may use: 16-31 (mask
+0xFFFF0000)`.
+
+| run | exit | ratio | interval | base ns | head ns | seed | wall s | busy % (mean/max in the run) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0 | 1.0000 | 0.994 to 1.002 | 51500 | 51500 | 49112521 | 16.11 | 5.9 / 8.6 |
+| 2 | 0 | 1.0039 | 1.000 to 1.006 | 51600 | 51800 | 736626101 | 16.09 | 5.8 / 8.0 |
+| 3 | 0 | 0.9961 | 0.994 to 1.000 | 51800 | 51600 | 1944626627 | 16.20 | 5.2 / 7.0 |
+| 4 | 0 | 1.0019 | 1.000 to 1.006 | 51600 | 51700 | 733902730 | 16.07 | 6.0 / 8.4 |
+| 5 | 0 | 0.9981 | 0.996 to 1.006 | 51700 | 51600 | 1444746041 | 29.72 | 6.2 / 14.8 |
+| 6 | 0 | 1.0000 | 0.994 to 1.008 | 51700 | 51700 | 880553302 | 16.12 | 4.2 / 6.2 |
+| 7 | 0 | 0.9981 | 0.994 to 1.010 | 51800 | 51700 | 2113382536 | 16.08 | 7.8 / 11.8 |
+| 8 | 0 | 0.9981 | 0.994 to 1.002 | 51800 | 51700 | 711247651 | 16.38 | 5.1 / 5.9 |
+| 9 | 0 | 1.0000 | 0.998 to 1.002 | 51600 | 51600 | 787579021 | 16.04 | 6.1 / 8.0 |
+| 10 | 0 | 0.9961 | 0.975 to 1.000 | 51700 | 51500 | 1033396470 | 16.12 | 4.9 / 6.6 |
+| 11 | 0 | 0.9981 | 0.990 to 1.002 | 51500 | 51400 | 780549772 | 16.04 | 4.8 / 7.0 |
+| 12 | 0 | 0.9981 | 0.988 to 1.012 | 51900 | 51800 | 2127543968 | 16.11 | 5.9 / 9.7 |
+| 13 | 0 | 1.0019 | 0.998 to 1.006 | 51600 | 51700 | 31830294 | 16.11 | 6.0 / 7.5 |
+| 14 | 0 | 0.9981 | 0.996 to 1.002 | 51800 | 51700 | 2060297763 | 16.01 | 5.9 / 9.4 |
+| 15 | 0 | 0.9922 | 0.990 to 0.998 | 51600 | 51200 | 384168693 | 16.05 | 6.2 / 13.2 |
+| 16 | 0 | 0.9922 | 0.985 to 1.006 | 51500 | 51100 | 538598585 | 16.37 | 6.4 / 10.0 |
+| 17 | 0 | 1.0000 | 0.992 to 1.008 | 51500 | 51500 | 1891521728 | 16.08 | 5.8 / 8.5 |
+| 18 | 0 | 1.0019 | 1.000 to 1.010 | 51300 | 51400 | 1069666114 | 16.09 | 5.6 / 6.4 |
+| 19 | 0 | 0.9981 | 0.994 to 1.002 | 51500 | 51400 | 904641063 | 16.30 | 6.2 / 7.8 |
+| 20 | 0 | 0.9981 | 0.990 to 1.002 | 51500 | 51400 | 1996039426 | 16.07 | - |
+
+Run 20's busy column is empty because the sampler was stopped as that run finished; the whole-window figures
+above include its samples.
+
+Every scenario in every run `passes`, `failed: 0`, one scenario (`engine:diag-load`) each. The spread:
+
+- **median ratio 0.9922 to 1.0039** across the 20 runs (median of the 20, 0.9981). The head build measured
+  between 0.8 % faster and 0.4 % slower than the identical base build.
+- **the interval's upper bound, which is what the verdict reads, never passed 1.0117** (its own range across
+  the 20: 0.998 to 1.0117). Against the 5 % tolerance that leaves **3.83 points of margin** at the worst run,
+  and the worst run was still **4.3x** inside the tolerance.
+- the interval's lower bound ran 0.9754 to 1.0000; it is never read for a slowdown verdict and is listed for
+  completeness.
+
+**What this says about the 1 %-per-CCD figure (A6).** T1's quiet sets, with no game, put the paired ratio's
+upper bound at 1.0087 at worst. With *GT: New Horizons* running unconfined - free to be scheduled on
+processors 16-31 - the worst of 20 runs reached 1.0117. The game costs this comparison **about 0.3 points of
+upper bound**, which is the same order as the owner's own 1 %-per-CCD measurement (`scripts/agent-job.ps1`,
+header, 2026-12-06) and nowhere near the 5 % tolerance. T1's reading was right: a game on the other CCD is not
+what threatens this method; another agent compiling on processors 16-31 is, and none did here.
+
+### The 5-minute budget
+
+| | wall clock | exit |
+|---|---|---|
+| `--against` with the base build **cold** (its cache folder deleted first, so the commit is checked out into a throwaway worktree and built in Release) | **21.04 s** | 0 |
+| the same, base build **warm** in the cache | **16.19 s** | 0 |
+| the 20 counted runs, all warm | **16.01 s to 16.38 s**, median 16.10 s; one run at **29.72 s** | all 0 |
+
+Goal.md's allowance for a default `--against` run of the `engine` suite is **five minutes, base build
+included**. The cold run is **21.04 s - a fourteenth of it**; the warm runs a nineteenth. The base build costs
+4.85 s of the cold run (21.04 - 16.19), which matches T5's measured 4.0-4.7 s and T6's 4.3 s.
+
+**The one 29.72-second run (run 5).** 13.6 s longer than its neighbours, and the only run over 17 s. The busy
+samples through it show the machine stalling and recovering - 8.3 %, then a sample that read 0.0 % (the
+counter returned nothing), then the window's maximum of 14.8 % - so something outside the bench took the
+machine for a few seconds. The measurement itself was unharmed: ratio 0.9981, interval 0.996 to 1.006, exit 0.
+That is the method behaving as intended, because a stall that hits both builds' passes alike cancels in the
+pair ratio; and 29.7 s is still a tenth of the budget. It is recorded rather than smoothed away because a
+busy PC does this and the budget has to hold when it does.
+
+### T10's third criterion
+
+5 % passes **20 of 20** here with 3.83 points of margin at the worst run, so nothing is parked from this half
+of goal.md's *Performance* clause. Whether 5 % also fails the deliberate 20 % slowdown 20 of 20 is T11's
+measurement; if it does not, T11 is where the question goes, with both sets of numbers, rather than moving the
+tolerance to make one of the two come out (T1, *A condition T10 and T11 have to honour*).
+
+### What was looked at beyond the numbers
+
+- The real Release `econ` in text mode, not through a test and not as JSON, to read what a human sees:
+  `econ bench engine --against a710abf3d44040c556b2b5161b2d17cbb150070b` printed the machine line, `processors
+  this run may use: 16-31 (mask 0xFFFF0000)`, `base build: already built, and reused`, the seed, the test and
+  its 5 % tolerance, the two lines saying no stored baseline is read and that the budget and zero-byte rule
+  still apply, then `ok engine:diag-load: ratio 1.000, interval 0.996 to 1.004 at 961 per mille, base median
+  51600 ns, head median 51600 ns, 12 pairs` and `1 scenario: 1 passed, 0 failed.` - exit 0.
+- `pwsh -NoProfile -File scripts/agent-job.ps1 -Show` before and after the window: `agents get processors 16-31
+  (mask 0xFFFF0000)`, this session's `claude` in the job at `BelowNormal` with affinity `0xFFFF0000`, and no
+  build or test host in it - so the runs were inside the job, which is what outcome 6 says a bench run is.
+- `Get-Process` for the affinity and priority of the game and of the other two `claude` sessions, which is how
+  the paragraph above can say the game was unconfined and the other sessions idle.
+- `git status --porcelain`: `?? work/bench-ab/t10/` alone, so no committed file outside `work/bench-ab/`
+  changed; `git check-ignore -v tmp/t10/run.ps1` confirms the harness stays out of the repository.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 54.6s** (build 1.8s, tests (all) 51.7s, guard scan
+1.0s). No test was added or changed, as plan.json's T10 and questions.md A1 both say: a test that asserted a
+real wall-clock time would be red on every CI runner, which `m1-measurement`'s A2 and A4 settled for the same
+reason.
+
+### Follow-ups noticed
+
+- The busy-share sampler is a `Start-Job` inside the agent job, so it runs on the bench's own processors. At
+  one `Get-Counter` every three seconds the cost is far below what the runs measure, and the 20-of-20 result
+  with it running is if anything the harder case - but a future measurement that wants the PC's state without
+  touching the bench's processors would have to read the counter from outside the job.
+- `--against` prints the machine's busy share nowhere. T1 asked whether the mode should warn or refuse when
+  the job already holds other busy processes; these runs did not need it, because the only real threat (another
+  agent's build) was absent and provably so. If it is ever wanted, the figure the report would need is the one
+  this harness samples, and a warning is cheaper than a refusal.
