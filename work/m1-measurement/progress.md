@@ -4586,3 +4586,151 @@ steps 2 to 4 and the ten decision-record citations all reproduced independently.
 when the task closed. It changes `work/` only, so plan.json's note does not ask for the CI proof again, and
 section 4 already carries two green runs — `47724893990` on `bbe8da8` and `47727171025` on `94d0812`, the
 tree this record proves. `finish-goal` checks this last run before the pull request.
+
+## Adversary round 1 (2026-12-06)
+
+**Verdict: FIX FIRST.** Five findings. The adversary ran its own detached worktree at `67f13d6`
+(`check.ps1 -Full` → `GREEN in 31.8s`, fast → `GREEN in 6.7s`), left the goal worktree untouched, and
+reproduced by mutation or by probe test everything it claimed. Its own confirmations that *held* are worth
+recording because they are the goal's exactness claims, independently attacked: the exact-zero rule survives
+being weakened to `> 8192` (killed by two tests); the background-collection refusal survives being turned into
+`== GCLatencyMode.NoGCRegion` (killed in the **fast** tier); A14's two-pass byte confirmation is pinned in both
+directions; `ScenarioMeasurement.Of` reports `AllocatedBytes` exactly 0 at 10 k, 100 k, 1 M and 10 M measured
+ticks; the machine key really includes the processor count (`DOTNET_PROCESSOR_COUNT=8` → "8 logical processors"
+and "baseline missing"); the five moved M0 tests are byte-for-byte unchanged in name and assertion; and a mod
+reaches both tools through the public API alone. The nearest-rank percentile, the `Int128` overflow guards and
+every documented exit-2/exit-3 command line held too.
+
+### 1. Only malformed *content* maps to exit 3; any I/O failure escapes as a stack trace — **task T22**
+
+`Program.cs:195` catches `InvalidOperationException` alone. `File.ReadAllLines` (`BaselineFile.cs:33`),
+`File.WriteAllText` (`BaselineFile.cs:69`) and `File.WriteAllText`/`File.Delete`
+(`BaselineRecording.cs:113, 103`) can all throw `IOException`, `UnauthorizedAccessException` or
+`DirectoryNotFoundException`, and none is caught. *Done when* outcome 3 names this exact case for exit 3: "an
+engine error (for example a baseline file that cannot be read)". So a *Done when* item is not met, and it is a
+task.
+
+Reproduced here, not only taken from the report. `DefaultBaselineFile` is
+`Path.Combine("benchmarks", "baselines.jsonl")` — relative to the current directory — so from a subdirectory:
+
+```
+$ cd tmp/finish && ../../src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine --record
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: ...\tmp\finish\benchmarks\baselines.jsonl
+Unhandled exception. System.IO.DirectoryNotFoundException ...
+   at Economicon.Cli.BaselineRecording.Write() ... BaselineRecording.cs:line 113
+   at Economicon.Cli.Program.MeasureSuite(...) Program.cs:line 239
+```
+
+The whole measurement runs first and is then thrown away with a CLR stack trace. The adversary's other case is
+goal.md's words literally — a baseline file another process holds open — which gives
+`System.IO.IOException ... being used by another process` and exit `-532462766`.
+
+### 2. Finding 5 is the same subject, and goes in the same task — **task T22**
+
+A `--baselines` path that is not a readable file is reported as "the baseline is missing", because
+`File.Exists` is false for a directory (`BaselineFile.cs:29`). Reproduced here:
+
+```
+$ ./src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine --baselines benchmarks
+baselines: ...\economicon--m1-measurement\benchmarks
+FAILED  engine:diag-load: median 56800 ns, 99th percentile 143600 ns, maximum 634100 ns, hitches 0, bytes 0
+        engine:diag-load: the baseline for this machine is missing, so nothing says whether it got slower.
+1 scenario: 0 passed, 1 failed.   exit=1
+```
+
+And because the default path is relative, a plain `econ bench engine` from any directory but the repo root
+silently ignores the committed baselines and tells the reader to record one. The owner's own check steps run
+from the repo root, so this never bit, but the NativeAOT `econ` that CI publishes is normally run from
+somewhere else. One task with finding 1: both are "a baseline path the verb cannot use", and the same catch
+and the same message carry them.
+
+### 3. Nothing tests the optimizer mark on an anchor after the first — **task T23**
+
+`BenchmarkHost.UnoptimisedAmong` (`BenchmarkHost.cs:35-49`) loops over its anchors, and A11 rejected its
+option (a) precisely because `econ` can be Release while `Economicon.Core` is Debug — "the mix M0 saw in
+`tradegame-game`". The adversary mutated `foreach (var anchor in anchors)` to `anchors[..1]` and **both gates
+stayed green** (`GREEN in 6.7s` fast, `GREEN in 34.5s` full): in this repo the two assemblies always share a
+configuration, so in Debug the first anchor already answers and in Release both answer null. On a mixed host
+the verb would measure unoptimised engine code silently and a baseline recorded from it is permanent, because
+only the owner re-records. The goal's own use reaches that host (A11 says so), the behaviour is real and the
+test costs one line, so it is a task with the adversary's probe.
+
+### 4. The 99th percentile's 25 % and the possibly stale stored p99 — **parked as Q1, with one disagreement**
+
+The adversary ran 20 consecutive Release `econ.exe bench engine --json` on `67f13d6`: **3 exited 1**, every one
+on the 99th percentile alone, `allocatedBytes` 0 and the median within 1 % in all 20. Worse than the count: the
+*lowest* p99 of the 20 was 135,600 ns against a stored baseline of 119,500 ns — 13.5 % over, so **not one run
+got near the baseline**, and only 11.5 points of the nominal 25 remained. T19's twenty quiet runs read
+108,200 to 127,700 ns. The whole distribution has moved up by about 15 %.
+
+It says goal.md's *Performance* gives a mechanical remedy — "if one cannot hold without false alarms, choose
+the tightest value that gives 20 clean runs in a row on unchanged code" — and that A15 instead kept 25 % and
+read the *Done when* item as meaning a quiet PC.
+
+**Where I agree:** the *Done when* item "20 runs in a row on unchanged code all exit 0" is not reproducible on
+the owner's PC in the state it is actually in, and the 20 runs above are a second independent demonstration
+after T20's 11 of 35. A15 records that, but a reader who stops at *Done when* would not expect it.
+
+**Where I disagree, recorded for the owner:** its fix (A15 option (b), widen to 40 %) is the wrong one to take
+on this evidence, and taking it would answer the wrong question. By T1's replay arithmetic 40 % moves the
+slowdown a run is *sure* to be caught at from 32.2 % to about 48 % on the one number that already catches the
+least — half the check's remaining sensitivity spent so the tool stays quiet beside a game — and it would do
+that without knowing whether the 15 % shift is load or drift. If it is drift, 40 % hides a real 15 % regression
+permanently; the fix then is the owner re-recording, not a wider tolerance.
+
+**Why an agent cannot settle it today.** Separating the two needs 20 runs on a quiet PC, and the PC is not
+quiet: sampled while writing this, `\Processor(_Total)\% Processor Time` read 20.2, 17.8 and 19.0 %, with
+`eldenring` resident at 1.6 GB, two `steamwebhelper`, Docker Desktop and a second game. The adversary's 20 runs
+were taken under that load too (it reports 8 to 12 % and the same processes), so they cannot tell load from
+drift either. And the remedy that the evidence may point to — re-recording the stored p99 — is the owner's
+alone (workflow doc, *Stop for the owner*; goal.md *Owner decides*). Parked as **Q1** with both options and
+the recommendation, rather than a task: no task an agent may do would settle it.
+
+### 5. The later M1 children will have to reopen what this goal stored — follow-up, not a task
+
+The adversary checked this goal's shapes against the parent epic's own budget table
+(`work/m1-core-sim-runtime/goal.md` lines 146 to 150) and found three of the eight approved budgets
+inexpressible. It says itself this is not this goal's work; it is a follow-up for the owner and for whoever
+plans the next child, listed below. I agree with all of it: nothing here is wrong for an input *this* goal
+reaches, and goal.md's *Out* scopes worker-thread counting and later scenarios out.
+
+### Follow-ups noticed in this round (none is a task)
+
+- **The next children reopen `TickBudget`, `ScenarioMeasurement` and the stored baseline format.** `m1-jobs`
+  wants a *relative* budget ("median with 8 threads at most half the median with 1"), which `TickBudget`'s
+  three absolute `TimeSpan`s and `ScenarioJudgement.Of`'s one-scenario-one-baseline shape cannot express;
+  `m1-acceptance` wants a whole-run wall-clock budget, which `ScenarioMeasurement` (per-tick median, p99, max,
+  hitches, bytes) does not report; `m1-table-stores-hashing` wants a *count* ("an unwritten store is hashed 0
+  times"), and adding a non-time measure changes `ScenarioMeasurement`, `ScenarioReport`, `BenchReport`'s JSON,
+  `ScenarioBaseline` and `BaselineEntry.Json` — the last two being the committed format, so every stored
+  baseline would be re-recorded, which is the owner's. **The cheapest moment to widen the stored format is
+  before baselines exist on three operating systems.**
+- **`econ bench` under-reports allocation from `m1-jobs` on.** `ScenarioMeasurement.PassOf` reads
+  `GC.GetAllocatedBytesForCurrentThread()` only, so a scenario whose work runs on job workers reports
+  `bytes 0` and passes the exact-zero rule. goal.md scopes worker-thread counting out of the *helper* and says
+  nothing about the verb; `m1-jobs` extends both.
+- **`EngineSuite` holds per-scenario state inline** (`_diagLoadProfiler`, `_diagLoadMetrics`,
+  `DiagLoadTicksRun`, `StartDiagLoad`) and `Dispose()` disposes exactly `_diagLoadMetrics`
+  (`EngineSuite.cs:50`). Each of the eight remaining children adds three members and must remember to extend
+  `Dispose`, or the sampler's process-wide meters leak.
+- **One engine suite, no `--scenario`.** `Program.SuiteOf` makes the suite the pack part of the name, so all
+  nine children's scenarios land in `engine`, and A8 ties each scenario's numbers to the ones that ran before
+  it in the same pass. By `m1-acceptance` one `econ bench engine` runs every scenario and a child cannot
+  measure its own alone — nor fix the fallout, since re-recording is the owner's. A `--scenario` form is the
+  obvious answer and would be a task in whichever child first needs it.
+- **`OfThisProcess` reads only `econ` and `Economicon.Core`.** A11's "each scenario's assembly" holds only
+  because today's one engine scenario lives in `econ`; a game or mod calling `BenchmarkHost.OfThisProcess()`
+  with its own scenario gets no optimizer check on its own assembly. One sentence in that doc comment pointing
+  callers at `UnoptimisedAmong` would say so (folded into T23, which is already in that file).
+- **Nothing ever *runs* `econ bench` from the NativeAOT binary.** The CI job publishes it; the tests run the
+  managed build. *Done when* asks only that the job "still publishes `econ` with the new verb in it", so the
+  item is met, but an AOT-only failure in `Machine.OfThisProcess` (CPUID through `X86Base`) or in the
+  `DebuggableAttribute` read would ship unseen. `m1-acceptance`'s nightly job is where that belongs.
+- **The budget and the baseline are valid at 10,000 measured ticks only.** At ten times the size the adversary
+  read `max 5,871,800 ns, hitches 1` against the committed 2 ms maximum, and the median *fell* to 49,100 ns
+  (from 56,800) because the JIT start is diluted — A9's point, now measured at another size. Any later child
+  that lengthens a scenario reopens its maximum.
+- Still open from earlier tasks: `.claude/rules/performance.md` and `.claude/rules/tests.md` say "until
+  `econ bench` exists"; A6's machine-wide busy share is the reading that would have labelled the failures in
+  this round and the last.

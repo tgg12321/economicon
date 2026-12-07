@@ -249,3 +249,50 @@ remaining sensitivity to keep the tool quiet beside a game. The evidence is in p
 attempt*, section 6 and its decision record).
 **To change it later:** One number in the regression check and its test; no stored baseline and no measured
 number changes. Building A6's reading instead would add one per-OS read and one field in both reports.
+
+## Q1 (adversary round 1, 2026-12-06): open
+**Question:** `econ bench engine`'s 99th-percentile check fires on your PC in the state it is normally in, and
+the stored baseline may simply be stale. Which is it, and what do you want done?
+
+The stored p99 baseline for your PC is **119,500 ns**. Two independent sets of twenty Release runs on unchanged
+code, taken while you had a game running, read:
+
+| set | p99 range | runs that exited 1 | on which check |
+|-----|-----------|--------------------|----------------|
+| T19, quiet PC, mid-goal | 108,200 – 127,700 ns | 0 of 20 | — |
+| T20, 2026-12-06 | — | 11 of 35 | 99th percentile alone |
+| adversary round 1, 20 runs on `67f13d6` | 135,600 – 157,200 ns | 3 of 20 | 99th percentile alone |
+
+In the adversary's twenty, the **lowest** p99 was 13.5 % over the stored baseline, so no run came near it and
+only 11.5 of the nominal 25 points of tolerance were left. The medians were within 1 % of baseline in all
+twenty and every run read `bytes 0`: it is the tail alone that moved. T20's evidence that this is the machine
+and not the code is that the old M0 benchmark program's own 99th percentile rose in the same ten back-to-back
+pairs (152.2–174.9 µs against 140.7–151.5 µs quiet) — two separate processes measuring the same unchanged
+scenario, both reading the tail higher.
+
+**Why we cannot settle it.** Separating load from drift needs twenty runs on a quiet PC, and the PC has not
+been quiet: sampled 2026-12-06 while writing this, `\Processor(_Total)\% Processor Time` read 20.2, 17.8 and
+19.0 % with `eldenring` resident at 1.6 GB, two `steamwebhelper`, Docker Desktop and a second game. And the
+remedy the evidence may point to — replacing the stored p99 — is yours alone (goal.md, *Owner decides*).
+
+**Options:**
+(a) **Leave both as they are** (what ships today, A15). 25 % stands and the stored baseline stands. A run on a
+busy PC can report a regression that is the machine; `econ bench` is never part of the gate, so that costs a
+re-run on a quiet PC and never a blocked developer loop. Keeps the check's full sensitivity: a slowdown is
+certain to be caught from about 32 % on the p99.
+(b) **Widen the p99 tolerance to 40 %** (the adversary's fix, A15 option (b)): the tightest round value that
+would have passed all 35 of T20's runs and all 20 of the adversary's. It makes the *Done when* item literally
+true on a busy PC, at the price of moving the sure-catch threshold from 32.2 % to about 48 % on the number that
+already catches the least — and if the 15 % shift turns out to be drift, it hides that drift permanently.
+(c) **Re-record `engine:diag-load`'s baseline on a quiet PC** (`econ bench engine --record` five times after
+removing the entry), and keep 25 %. Right if the shift is drift; wrong, and a quiet 15 % slower than before, if
+it is load and you record while anything heavy is resident.
+(d) **Build A6's reading first** (the machine-wide busy share, one per-OS read and one field in both reports),
+then decide with the share printed beside every run. It is the follow-up T1 named and round 1 named again; it
+would turn "was this run trustworthy?" from a guess into a number.
+
+**Recommendation:** run step 2 of goal.md's *How the owner will check it* twenty times on a genuinely quiet PC
+and look at the p99 range. In T19's 108–128 µs band it is load: take (a). Clustered near today's 136–157 µs it
+is drift: take (c). Either way we would not take (b) first — widening before knowing which spends half the
+check's remaining sensitivity on a question it does not answer.
+**Answer:**
