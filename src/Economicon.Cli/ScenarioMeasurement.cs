@@ -15,9 +15,28 @@ public sealed record ScenarioMeasurement(
 
     /// <summary>
     /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, each timed alone with
-    /// <paramref name="time"/>: the host's clock, which the scenario is handed too.
+    /// <paramref name="time"/>: the host's clock, which the scenario is handed too. The times are the first
+    /// pass's; the byte count is only reported once a second pass of the same ticks has read it too.
     /// </summary>
     public static ScenarioMeasurement Of(BenchmarkScenario scenario, TimeProvider time)
+    {
+        var pass = PassOf(scenario, time);
+        if (pass.AllocatedBytes == 0)
+        {
+            return pass;
+        }
+
+        // A thread's byte counter only ever rises, so nothing can make a reading of zero too low and zero is
+        // proof that the ticks allocated nothing. Above zero it is not proof of the opposite: the runtime
+        // charges the thread that happens to be casting when a table it shares between threads grows
+        // (12,336 to 98,352 bytes, the whole ladder of its sizes), and a background collection leaves up to
+        // 8 KB of a dropped allocation buffer on the count. Either can happen only a handful of times in a
+        // process, while ticks that really allocate allocate again, so a second pass of the same ticks tells
+        // the two apart and its count is the one reported (work/m1-measurement/progress.md, T21).
+        return pass with { AllocatedBytes = PassOf(scenario, time).AllocatedBytes };
+    }
+
+    private static ScenarioMeasurement PassOf(BenchmarkScenario scenario, TimeProvider time)
     {
         var runTick = scenario.Start(time);
 

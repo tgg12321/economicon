@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Testing;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using TestMod;
@@ -56,7 +57,9 @@ public class ScenarioMeasurementTests
 
         var measurement = ScenarioMeasurement.Of(scenario, clock);
 
-        Assert.That(ticksRun, Is.EqualTo(Enumerable.Range(0, 8)));
+        // Twice over: the list the ticks add to allocates, and a byte count above zero is only reported once a
+        // second pass of the same ticks has read it too (Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported).
+        Assert.That(ticksRun, Is.EqualTo(Enumerable.Range(0, 8).Concat(Enumerable.Range(0, 8))));
         Assert.That(measurement.MaximumNanoseconds, Is.EqualTo(10 * NanosecondsPerMicrosecond));
     }
 
@@ -205,6 +208,64 @@ public class ScenarioMeasurementTests
 
         Assert.That(measurement.AllocatedBytes, Is.Zero);
         Assert.That(kept, Is.Not.Null);
+    }
+
+    [Test]
+    public void Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported()
+    {
+        // What the runtime charges a thread for a table it shares between threads, and what a background
+        // collection leaves behind: bytes nobody allocated, on one pass of the ticks and not the next
+        // (work/m1-measurement/progress.md, T21).
+        object? kept = null;
+        var passes = 0;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 10,
+            measuredTicks: 100,
+            Budget,
+            _ =>
+            {
+                var theFirstPass = ++passes == 1;
+                return tick =>
+                {
+                    if (theFirstPass && tick == 50)
+                    {
+                        kept = new object();
+                    }
+                };
+            });
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.Zero);
+        Assert.That(passes, Is.EqualTo(2));
+        Assert.That(kept, Is.Not.Null);
+    }
+
+    [Test]
+    public void Of_BytesEveryPassOfTheTicksReads_AreReportedFromOnePassAlone()
+    {
+        // A second pass confirms the count; it never adds to it.
+        object? kept = null;
+        var clock = new FakeClock(default);
+        var ofOneArray = Allocation.Measure(warmUpRuns: 1, measuredRuns: 1, _ => kept = new byte[1_000]);
+        var scenario = new BenchmarkScenario(
+            "test:ticks",
+            warmUpTicks: 10,
+            measuredTicks: 100,
+            Budget,
+            _ => tick =>
+            {
+                if (tick == 50)
+                {
+                    kept = new byte[1_000];
+                }
+            });
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(measurement.AllocatedBytes, Is.EqualTo(ofOneArray));
     }
 
     // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its length
