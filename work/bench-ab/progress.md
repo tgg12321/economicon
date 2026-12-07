@@ -2933,3 +2933,160 @@ which is what the two fixtures that measure a real `econ` already allowed. `Befo
 the two stuck-pass tests wait out, had four seconds to cover **two** cold starts - the child's and the one it
 starts - and one alone had just outstayed two, so it is now 10 s. `BenchPassTests` went from 9 s to 21 s
 locally; the full gate from 58 s to 82 s.
+
+### Finding 4: a link in the path, and a restore that records no project reference at all
+
+Every base build on CI's macOS job failed, and on no other machine. The error was always the same: `CS0234`,
+`'Extensions' does not exist in the namespace 'Microsoft'`, in the three `src/Economicon.Cli` files that use
+`ILogger`, with nothing said about `Economicon.Core` - which uses the same namespace in two files of its own
+and compiled. So the package was missing from *one* project of a build that resolved the other, and the
+reference between them is a `ProjectReference`.
+
+**What it is not.** A temporary probe that ran the same `dotnet build` of the same commit in a throwaway
+worktree with the same environment, three times, **passed on macOS** - so it was not the build, the commit,
+the environment or `MSBUILDDISABLENODEREUSE`. Three cores, which is what a macOS runner has, does not do it
+either (`taskset -c 0,1,2` on Linux: 7 of 7 green). An early experiment that put the cache folder behind a
+symlink and built a *relative* project path from inside the worktree also passed, which is what made the
+symlink look innocent for several hours; it is not, and that experiment was simply not the case the code runs.
+
+**What it is.** Giving the Linux suite a `TMPDIR` shaped like the macOS runner's -
+`$HOME/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/` with `$HOME/var` a link to `$HOME/private/var`, as
+`/var` is a link to `private/var` on macOS - **reproduces it exactly**, the same three files, the same
+`CS0234`. With the failing build's own `obj/project.assets.json` read out:
+
+```
+net10.0 libraries: ['Meziantou.Analyzer/3.0.344', 'Microsoft.CodeAnalysis.BannedApiAnalyzers/5.6.0',
+                    'Microsoft.NET.ILLink.Tasks/10.0.15', 'Roslynator.Analyzers/5.0.1']
+restore projectPath: /home/trenton/var/folders/.../T/wt-assets/src/Economicon.Cli/Economicon.Cli.csproj
+restore projectReferences: { "net10.0": { ..., "projectReferences": {} } }
+```
+
+**`"projectReferences": {}`** - the restore recorded no project reference at all, so `Economicon.Core` was not
+in NuGet's graph for `Economicon.Cli` and the package it carries never flowed. `Economicon.Core` still built
+and its types still resolved, because a `ProjectReference` is MSBuild's business and not NuGet's; only the
+transitive *package* goes through the restore. That is why exactly one project's files failed, and why they
+failed on a namespace rather than on a missing assembly.
+
+The trigger is a project path spelled **through a link** while the process's working directory is the
+physical path (`getcwd` resolves links, so `pwd` was `/home/trenton/var/...` and `pwd -P`
+`/home/trenton/private/var/...`). Build the same worktree through the resolved path and the restore records
+the reference and the package:
+
+```
+net10.0 libraries: ['Economicon.Core/1.0.0', ..., 'Microsoft.Extensions.Logging.Abstractions/10.0.15', ...]
+projectReferences: {'/home/trenton/private/var/.../T/wt-fix/src/Economicon.Core/Economicon.Core.csproj': ...}
+build exit=0
+```
+
+**The fix.** git already knows: it records a worktree under the path with every link resolved, which is why
+`git worktree list --porcelain` reports `/home/trenton/private/var/...` for a worktree added as
+`/home/trenton/var/...`. So `BaseBuildCache` now asks it - `git -C <worktree> rev-parse --show-toplevel`,
+through `Path.GetFullPath` because git answers with forward slashes on Windows - and builds there. `Remove`
+still takes the path the cache spelled, which git resolves itself.
+
+This is a fault in the product and not only in a test: `BenchComparison` keeps its base builds under
+`Path.GetTempPath()` too, so `econ bench <suite> --against <commit>` could not have worked on a Mac at all.
+
+### Decision: how the worktree's real path is found (T14, 2026-12-07)
+**Options:** (a) ask git, which already resolved it - one call, no new code, and git is the authority on where
+it put the worktree; measured on Linux, `rev-parse --show-toplevel` answers the physical path for a worktree
+added through a link. (b) Resolve the path in .NET: there is no realpath for a path whose *middle* components
+are links - `Directory.ResolveLinkTarget` resolves the leaf only - so this means walking the components and
+resolving each, about 20 lines of path code to get right on three operating systems. (c) `SetCurrentDirectory`
+then `GetCurrentDirectory`, which is what resolves the path for free on Unix: a process-wide side effect a
+library may not take.
+**Sources:** the measurements above (the three assets dumps and the two builds), and `git worktree list
+--porcelain` reporting a resolved path in this worktree and in WSL.
+**Chosen:** (a). The guarantee is not an assumption about git but the new test: a base build whose cache
+folder is reached through a link has to produce an econ that measures, on whatever machine runs it. If git ever
+answered with the path it was given, that test is where it would be seen.
+
+### Driving it test-first
+
+`Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures` reaches the cache folder through a
+link beside it (`LinkedFolder`), which is the same shape as macOS's `$TMPDIR` and needs no deep path. It is
+**red on Linux before the change** - the same three `CS0234` lines - and green after; green on Windows both
+ways, because Windows keeps the path it was given in its working directory and never had the fault. No
+`[Platform]` gate and no skip: the test runs everywhere and asserts the same thing everywhere, which is how
+the Unix behaviour stays watched (questions.md, A7 took the same shape).
+
+`LinkedFolder` makes a symbolic link on Unix and a **junction** on Windows: a Windows symbolic link needs a
+privilege this machine does not hand out (`CreateSymbolicLink` -> "A required privilege is not held by the
+client", not elevated, Developer Mode off), a junction needs none, and a path through either resolves the
+same way. .NET has no junction API, so that one line is `cmd /c mklink /J`.
+
+### The three gates
+
+**1. The full check in this worktree**, `pwsh -NoProfile -File scripts/check.ps1 -Full` at `248260f`:
+
+```
+[ok  ] build             8.8s
+[ok  ] tests (all)      60.4s
+[ok  ] guard scan        1.4s
+GREEN in 70.6s
+```
+
+It was `GREEN in 58.0s` at the start of this task and is 70.6 s now; the 12 s is
+`BeforeAStuckPassIsStopped` going from 4 s to 10 s in two tests, plus the new link test's own base build.
+
+**2. `tradegame-game`'s gate against this worktree.** That repo on `main` at `89dfc51`,
+`git status --porcelain` empty before the run. With the environment variable `EngineRoot` set to this
+worktree's path **with its trailing slash** (without it the game's `Directory.Build.props:7` import of
+`$(EngineRoot)quality/Economicon.props` fails restore with `MSB4181`) and the working directory in that repo,
+`pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             3.5s
+[ok  ] tests (all)       1.7s
+[ok  ] guard scan        0.1s
+GREEN in 5.3s
+```
+
+exit 0, and `git -C ../tradegame-game status --porcelain` printed nothing afterwards - **no file in that repo
+changed and no commit was made there**. That it was *this* worktree's engine: the game's
+`src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+`src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5 `8A28078D6FE36B9F27A779209AC0AB4C`,
+25,600 bytes), while the main checkout's copy is a different file (`4458C9F7287F1377E9B7B54B9AD92617`). One
+side effect to know, as `build-modes` recorded: that repo's git-ignored `src/Game/bin/Release` now holds an
+engine compiled from this worktree, and any rebuild puts it back.
+
+**3. CI on the goal branch.** Run <https://github.com/tgg12321/economicon/actions/runs/47893783871>, on
+`248260f`, conclusion **success**, all four jobs green:
+
+| job | result |
+|---|---|
+| `check (windows-latest)` | ok 4m51s |
+| `check (ubuntu-latest)` | ok 2m18s |
+| `check (macos-latest)` | ok 1m46s |
+| `native-aot` | ok 1m1s |
+
+This is the first green run on this branch. Recording it makes a new commit, so no entry can hold the run of
+the commit that contains it; the run of the commit that adds this entry is under *CI after this entry* below.
+
+**A note on the macOS runner, for whoever reads a red run next.** Between 17:45 and 18:30 the macOS job was
+cancelled on three pushes in a row, each after 15 minutes of `The job was not acquired by Runner of type
+hosted even after multiple attempts`, with GitHub's own notice that "jobs targeting macOS arm64 runners may
+experience longer queue times". That is capacity, not this branch: the other three jobs ran normally
+throughout, and `gh run rerun` is not a command an agent may run, so each retry cost a push. Capacity came
+back by 19:30 and the job then took 1m46s.
+
+**What I looked at, not only the tests.** The real Release `econ` in this worktree,
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --against HEAD~1`, which is the owner's own
+check 2 and the path the macOS fault sat in:
+
+```
+econ bench engine --against 87090a623bd1f4f2c7e2c1073026d4a6fda00467 on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+base build: built for this run
+each pair's order drawn from seed 1932597392
+judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+no stored baseline is read in this mode: the base build is what this one is judged against
+this build's own runs are still held to each scenario's budget and to the zero-byte rule
+
+ok      engine:diag-load: ratio 1.002, interval 0.996 to 1.007 at 961 per mille, base median 53700 ns, head median 53800 ns, 12 pairs
+
+1 scenario: 1 passed, 0 failed.
+```
+
+exit 0 - the base build was made in a throwaway worktree under the temp folder, through the path git reports
+for it, and the comparison read its report.
