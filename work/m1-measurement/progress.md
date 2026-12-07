@@ -4160,6 +4160,21 @@ percentile 109,100 to 145,200 ns, maximum 572,800 to 870,100 ns, **`allocatedByt
 recorded the baseline at median 56,400 ns from runs of 56,400 to 56,800 ns, so the fix moved nothing: the
 second pass is never run when the first reads zero, and nothing in the verb read anything else in 20 runs.
 
+### CI on the branch, three consecutive green runs
+One green run cannot tell a fixed intermittent fault from a lucky one (this task's own note), so the three
+pushes of T21 are all here, every one **success** on all four jobs:
+
+| run | head | code in it | native-aot | check (windows-latest) | check (ubuntu-latest) | check (macos-latest) |
+|---|---|---|---|---|---|---|
+| <https://github.com/tgg12321/economicon/actions/runs/47720496054> | `312d574` | the fix | success 30s | success 2m38s | success 1m30s | success 1m49s |
+| <https://github.com/tgg12321/economicon/actions/runs/47721981628> | `464c8e8` | the same, `work/` only on top | success 40s | success 2m35s | success 1m33s | success 2m06s |
+| <https://github.com/tgg12321/economicon/actions/runs/47723525056> | `866823c` | the review's comment fix | success 35s | success 2m53s | success 2m08s | success 1m44s |
+
+`check (windows-latest)` is the job that went red on run `47717469782`, and it is the slow tier of this
+goal's own code that failed there, so these are three runs of exactly the thing that was broken. The commit
+that adds this section changes `work/` alone, so the tree the last run proved is the tree that ships; its own
+run is noted in the summary for the owner.
+
 ### The shipped `econ` and its background collection
 `src/Economicon.Cli/Economicon.Cli.csproj:6-7` still turns server and background collection on, so every real
 `econ bench` run measures under the condition `Allocation.Measure` refuses outright. That is **covered, not

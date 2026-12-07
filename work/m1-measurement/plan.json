@@ -327,7 +327,7 @@
         "T13",
         "T14"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Discovered by T20's review, not planned: a *Done when* item (CI green on the goal branch) is not met without it and the verb reads bytes wrong for an input the goal's own use reaches, which is what the workflow doc's *Keep the goal the size it was approved at* makes a task rather than a follow-up. Start from T2's record (progress.md, the two decision records on how bytes are counted) and A7: the fixture is already `[NonParallelizable]` and the test host already has `System.GC.Concurrent: false`, so both of the helper's guards would have passed and neither known mechanism is proven. The failing run is reproducible only under load, so load the machine on purpose (T1's `disturbed.ps1` shows how) rather than repeating a quiet run. Beware the three remedies that are the owner's and not yours: widening the byte assertion, turning background collection off in `econ` (it changes what `diag-load` measures, so every committed baseline would be re-recorded) and re-recording a baseline. Parking this with good evidence is a complete outcome for the task; a weakened check is not. When it is done, T20's CI proof is taken again on the branch's head."
     }
