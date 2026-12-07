@@ -4537,7 +4537,8 @@ from 47941238694's. Job start and completion times came from the same JSON, whic
 **GREEN in 6.0s** before the entry; `-Full` after it: `build 1.9s`, `tests (all) 58.7s`, `guard scan 1.4s`,
 **GREEN in 62.0s**; `build 1.9s`, `tests (all) 57.5s`, `guard scan 1.4s`, **GREEN in 60.8s** after the
 reviewer's four; and `build 1.9s`, `tests (all) 57.1s`, `guard scan 1.4s`, **GREEN in 60.4s** after its last
-word. The reviewer's own `-Full` runs were GREEN in 68.3s at `fc31853` and GREEN in 69.4s at `e1fec31`.
+word; and `build 1.9s`, `tests (all) 59.0s`, `guard scan 1.4s`, **GREEN in 62.3s** after its last nit. The
+reviewer's own `-Full` runs were GREEN in 68.3s at `fc31853`, 69.4s at `e1fec31` and 73.6s at `5262a12`.
 
 ### Decision: how a CI record should name a run, since line numbers and counts both rot (T21, 2026-12-07)
 
@@ -4592,9 +4593,10 @@ The re-review at `e1fec31` came back CHANGES REQUIRED once more, for one word: a
 "the four non-green runs the old section hid", four lines above the heading that corrects it. Its own class of
 error twice over, and the reason it is worth recording rather than quietly fixing - a count written in six
 places is six chances to disagree with the evidence, which is exactly what the decision record below chose
-against. It is six everywhere now; `grep -n "four non-green\|four runs\|four of them"` leaves three hits, all
-of them right (the four non-test causes, the four of six, and the reviewer's quotation of the old wording).
-PASS after that, with no other objection outstanding.
+against. It is six everywhere now: every remaining "four" in this file counts causes, not runs, or quotes the
+wording that was wrong. PASS after that, with no other objection outstanding - and one last nit from the same
+family, which is why the sentence above no longer carries a number: the first version of it said that grep
+"leaves three hits", and writing the sentence made it four.
 
 It also notes for the record that `fc31853`'s own run, 47946248844, completed **success** on all four jobs -
 the run this entry could not hold, now held by the reviewer's report instead.
