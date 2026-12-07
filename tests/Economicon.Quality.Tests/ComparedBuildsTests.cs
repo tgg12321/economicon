@@ -80,6 +80,9 @@ public class ComparedBuildsTests
                 .And.Contain(PairedComparison.Test)
                 .And.Contain("tolerance 5 %")
                 .And.Contain(
+                    "this build's own runs are still held to each scenario's budget and to the zero-byte "
+                    + "rule")
+                .And.Contain(
                     "ok      engine:diag-load: ratio 1.000, interval 1.000 to 1.000 at 968 per mille, "
                     + $"base median 50000 ns, head median 50000 ns, {Pairs} pairs")
                 .And.Contain("base build: built for this run")

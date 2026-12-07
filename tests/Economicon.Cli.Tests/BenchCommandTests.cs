@@ -24,6 +24,14 @@ public class BenchCommandTests
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
         + "Got: econ bench ";
 
+    /// <summary>
+    /// The line under the usage line that says what <c>--against</c> does, which is the only option of the
+    /// verb whose meaning a reader cannot guess from its name (goal.md, outcome 1).
+    /// </summary>
+    private const string AgainstLine =
+        "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
+        + "build's own runs are still held to each scenario's budget and to the zero-byte rule.";
+
     private const string FileName = "baselines.jsonl";
 
     private static readonly Machine AnotherMachine = new("Fake CPU 2 GHz", "arm64", "macos", 8);
@@ -310,7 +318,8 @@ public class BenchCommandTests
             ["bench"], output, error, clock, TestBench.Host, TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
-        Assert.That(error.ToString(), Is.EqualTo(UsageLine + error.NewLine));
+        Assert.That(
+            error.ToString(), Is.EqualTo(UsageLine + error.NewLine + AgainstLine + error.NewLine));
         Assert.That(output.ToString(), Is.Empty);
     }
 

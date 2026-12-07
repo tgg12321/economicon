@@ -102,6 +102,12 @@ internal static class BenchCommand
             $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
             + "Got: econ bench "
             + string.Join(' ', options));
+
+        // --against is the one option of this verb whose meaning a reader cannot guess from its name: it
+        // builds other code and changes what the verb judges by, so the usage says what it does.
+        error.WriteLine(
+            "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
+            + "build's own runs are still held to each scenario's budget and to the zero-byte rule.");
         return ExitCode.UsageError;
     }
 
