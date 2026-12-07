@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Core;
+
+namespace Economicon.Cli;
+
+/// <summary>
+/// The verb <c>econ bench &lt;suite&gt;</c>: one pass over the scenarios of one suite, each measured, judged
+/// against the baseline stored for this machine, and reported. <see cref="Program"/> dispatches to it.
+/// </summary>
+internal static class BenchCommand
+{
+    private static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
+
+    // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
+    // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
+    // it holds what the pass made.
+    internal static int OfTheEnginesSuite(string[] options, TextWriter output, TextWriter error, TimeProvider time)
+    {
+        using var engine = new EngineSuite();
+        return Run(options, output, error, time, BenchmarkHost.OfThisProcess, engine.Scenarios());
+    }
+
+    // The suite first, then the options, as the usage line says: a word starting with '-' in the suite's place
+    // is a mistyped option and not a suite nothing belongs to.
+    internal static int Run(
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
+        ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        if (options is not [var suite, .. var afterTheSuite] || suite.StartsWith('-'))
+        {
+            return Usage(error, options);
+        }
+
+        var json = false;
+        var record = false;
+        var baselineFile = DefaultBaselineFile;
+        var theDefaultBaselineFile = true;
+        var rest = afterTheSuite.AsSpan();
+        while (rest.Length > 0)
+        {
+            switch (rest)
+            {
+                case ["--json", ..]:
+                    json = true;
+                    rest = rest[1..];
+                    break;
+                case ["--record", ..]:
+                    record = true;
+                    rest = rest[1..];
+                    break;
+                case ["--baselines", var file, ..]:
+                    baselineFile = file;
+                    theDefaultBaselineFile = false;
+                    rest = rest[2..];
+                    break;
+                default:
+                    return Usage(error, options);
+            }
+        }
+
+        return RunSuite(
+            new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record),
+            output,
+            error,
+            time,
+            host,
+            scenarios);
+    }
+
+    private static int Usage(TextWriter error, string[] options)
+    {
+        error.WriteLine(
+            $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>]. Got: econ bench "
+            + string.Join(' ', options));
+        return ExitCode.UsageError;
+    }
+
+    // Nothing is measured and no file is touched until the command line, the suite and the host all hold up.
+    private static int RunSuite(
+        BenchOptions options, TextWriter output, TextWriter error, TimeProvider time,
+        Func<BenchmarkHost> readHost, ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        var ofTheSuite = ScenariosOfTheSuite(options.Suite, scenarios);
+        if (ofTheSuite.Count == 0)
+        {
+            error.WriteLine($"Unknown suite '{options.Suite}'. Suites: {SuiteNames(scenarios)}");
+            return ExitCode.UsageError;
+        }
+
+        // The host and the baselines are read only once the command line and the suite hold up, so a usage
+        // error is reported as one even on a machine the verb could not have measured on.
+        BenchmarkHost host;
+        try
+        {
+            host = readHost();
+        }
+        catch (InvalidOperationException cannotRead)
+        {
+            return AnEngineError(error, cannotRead);
+        }
+
+        // A tick of code the JIT did not optimise is not the tick a game runs, so nothing is measured on such
+        // a build (work/m1-measurement/progress.md, T7).
+        if (host.UnoptimisedAssembly is { } unoptimised)
+        {
+            error.WriteLine(
+                $"{unoptimised} was built without optimization, so a measured tick would not be the tick a "
+                + "game runs. Build with -c Release. Nothing was measured.");
+            return ExitCode.UsageError;
+        }
+
+        return MeasureOnTheHost(options, host.Machine, ofTheSuite, output, error, time);
+    }
+
+    // The baselines of this machine, and what recording asks of them, are read before anything is measured:
+    // a file that cannot be read, or a suite with nothing left to record, stops the run before its first tick.
+    private static int MeasureOnTheHost(
+        BenchOptions options, Machine machine, List<BenchmarkScenario> ofTheSuite, TextWriter output,
+        TextWriter error, TimeProvider time)
+    {
+        BaselineFile baselines;
+        BaselineRecording? recording = null;
+        try
+        {
+            // The path is made absolute here and nowhere else: every message, the report and both files name
+            // the one path, and a path the operating system cannot make sense of is an engine error before
+            // anything is measured.
+            options = options with { BaselineFilePath = BaselineFiles.FullPathOf(options.BaselineFilePath) };
+            baselines = BaselineFile.ReadFrom(options.BaselineFilePath);
+
+            // Recording needs somewhere to record: a suite whose every scenario already has a baseline here
+            // has nothing to ask for, and a stored baseline is never written over (goal.md, *Decisions
+            // already made*).
+            if (options.Record)
+            {
+                if (BaselinesOfEveryScenario(baselines, machine, ofTheSuite) is { } alreadyStored)
+                {
+                    error.WriteLine(
+                        $"Every scenario of '{options.Suite}' already has a baseline for {machine}: "
+                        + $"{alreadyStored}. A stored baseline is never written over: remove the entry from "
+                        + $"'{options.BaselineFilePath}' and record it again. Nothing was measured.");
+                    return ExitCode.UsageError;
+                }
+
+                recording = BaselineRecording.ReadFrom(baselines, options.BaselineFilePath);
+            }
+        }
+        catch (InvalidOperationException cannotRead)
+        {
+            return AnEngineError(error, cannotRead);
+        }
+
+        return MeasureSuite(options, baselines, recording, machine, ofTheSuite, output, error, time);
+    }
+
+    // The scenarios of the suite, named in one line, when every one of them has a baseline for this machine;
+    // none when at least one has not.
+    private static string? BaselinesOfEveryScenario(
+        BaselineFile baselines, Machine machine, List<BenchmarkScenario> ofTheSuite)
+    {
+        var stored = new List<string>(ofTheSuite.Count);
+        foreach (var scenario in ofTheSuite)
+        {
+            if (baselines.Of(machine, scenario.Name) is null)
+            {
+                return null;
+            }
+
+            stored.Add(scenario.Name);
+        }
+
+        return string.Join(", ", stored);
+    }
+
+    // Every one of them names what it could not read or write and where (Machine.Of, BaselineFiles), so the
+    // message it raises is the whole of what an engine error has to say.
+    private static int AnEngineError(TextWriter error, InvalidOperationException failure) =>
+        AnEngineError(error, failure.Message);
+
+    private static int AnEngineError(TextWriter error, string message)
+    {
+        error.WriteLine(message);
+        return ExitCode.EngineError;
+    }
+
+    // A scenario is a mod's code or a game's and may throw anything, so the pass over the suite catches
+    // anything: it is the verb's own boundary and the catch belongs there and never deeper
+    // (.claude/rules/code-quality.md). What it threw is named and what it said is carried whole; the numbers
+    // of the scenarios measured before it stay on standard output.
+    private static string WhatTheScenarioThrew(BenchmarkScenario scenario, Exception threw) =>
+        $"Scenario '{scenario.Name}' threw {threw.GetType().Name}: '{threw.Message}'. Nothing was measured "
+        + "for it.";
+
+    // One econ bench is one new process and one pass over the suite, its scenarios in the order they were
+    // handed in, each made new for its pass (work/m1-measurement/questions.md, A8).
+    private static int MeasureSuite(
+        BenchOptions options, BaselineFile baselines, BaselineRecording? recording, Machine machine,
+        List<BenchmarkScenario> ofTheSuite, TextWriter output, TextWriter error, TimeProvider time)
+    {
+        // The text report is written as the pass goes, so a long suite says what it has already done. One JSON
+        // object cannot begin before the last scenario has run, so --json writes the text nowhere and prints
+        // the object at the end: standard output then holds exactly one object, and nothing else.
+        var text = options.Json ? TextWriter.Null : output;
+        ReportWhereItRan(text, options, machine);
+
+        var scenarios = new List<ScenarioReport>(ofTheSuite.Count);
+        foreach (var scenario in ofTheSuite)
+        {
+            ScenarioMeasurement measurement;
+            try
+            {
+                measurement = ScenarioMeasurement.Of(scenario, time);
+            }
+            catch (Exception threw)
+            {
+                return AnEngineError(error, WhatTheScenarioThrew(scenario, threw));
+            }
+
+            var judgement = ScenarioJudgement.Of(scenario, measurement, baselines.Of(machine, scenario.Name));
+
+            // Only a run that is within its own budget and allocated nothing may become a baseline: a bad run
+            // stored as one would make every good run after it look like a regression.
+            RecordedRun? recorded;
+            try
+            {
+                recorded = recording is not null && judgement.OnlyTheBaselineIsMissing
+                    ? recording.Store(machine, scenario.Name, judgement.Measurement)
+                    : null;
+            }
+            catch (InvalidOperationException cannotWrite)
+            {
+                // The files were checked before the first tick, so only something that happened since can
+                // bring us here. What the scenario measured is printed before the error all the same: it cost
+                // the whole pass and nothing is left of it otherwise.
+                ScenarioReport.Of(judgement, recorded: null).WriteTo(text, recording: false);
+                return AnEngineError(error, cannotWrite);
+            }
+
+            var reported = ScenarioReport.Of(judgement, recorded);
+            scenarios.Add(reported);
+            reported.WriteTo(text, recording is not null);
+        }
+
+        return ReportTheSuite(options, machine, scenarios, output, text);
+    }
+
+    // The last lines of a pass that got all the way through: how many of the suite's scenarios passed, and
+    // with --json the one object that is then the whole of standard output.
+    private static int ReportTheSuite(
+        BenchOptions options, Machine machine, List<ScenarioReport> scenarios, TextWriter output, TextWriter text)
+    {
+        var report = BenchReport.Of(options.Suite, machine, options.BaselineFilePath, scenarios);
+        text.WriteLine();
+        var scenarioOrScenarios = scenarios.Count == 1 ? "scenario" : "scenarios";
+        text.WriteLine(
+            $"{scenarios.Count} {scenarioOrScenarios}: {report.Passed} passed, {report.Failed} failed.");
+
+        if (options.Json)
+        {
+            output.WriteLine(JsonSerializer.Serialize(report, EconJsonContext.Default.BenchReport));
+        }
+
+        return report.Failed == 0 ? ExitCode.Ok : ExitCode.ScenarioFailed;
+    }
+
+    // The machine the numbers below it were measured on, and the file they were judged against. The default
+    // is read under the folder econ was run in, so the line says so: a reader told only that a baseline is
+    // missing would not know that running econ somewhere else is why (work/m1-measurement/progress.md, T22).
+    private static void ReportWhereItRan(TextWriter text, BenchOptions options, Machine machine)
+    {
+        text.WriteLine($"econ bench {options.Suite} on {machine}");
+        text.WriteLine(options.TheDefaultBaselineFile
+            ? $"baselines: {options.BaselineFilePath} (the default, '{DefaultBaselineFile}' under the folder "
+                + "econ was run in)"
+            : $"baselines: {options.BaselineFilePath}");
+        text.WriteLine();
+    }
+
+    private static List<BenchmarkScenario> ScenariosOfTheSuite(string suite, ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        var ofTheSuite = new List<BenchmarkScenario>();
+        foreach (var scenario in scenarios)
+        {
+            if (string.Equals(SuiteOf(scenario), suite, StringComparison.Ordinal))
+            {
+                ofTheSuite.Add(scenario);
+            }
+        }
+
+        return ofTheSuite;
+    }
+
+    // A suite is a pack: the part of a scenario's pack:name before the colon, which BenchmarkScenario has
+    // already checked is there.
+    private static string SuiteOf(BenchmarkScenario scenario) => scenario.Name[..scenario.Name.IndexOf(':')];
+
+    private static string SuiteNames(ReadOnlySpan<BenchmarkScenario> scenarios)
+    {
+        var suites = new List<string>();
+        foreach (var scenario in scenarios)
+        {
+            var suite = SuiteOf(scenario);
+            if (!suites.Contains(suite, StringComparer.Ordinal))
+            {
+                suites.Add(suite);
+            }
+        }
+
+        return suites.Count == 0 ? "none" : string.Join(", ", suites);
+    }
+
+    /// <summary>What one command line of <c>bench</c> asked for.</summary>
+    private readonly record struct BenchOptions(
+        string Suite, string BaselineFilePath, bool TheDefaultBaselineFile, bool Json, bool Record);
+}
