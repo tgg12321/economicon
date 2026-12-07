@@ -23,7 +23,7 @@ internal sealed class RepoCopy : IDisposable
         try
         {
             await copy.CopyTheWorktreeAsync();
-            await copy.CommitAsync();
+            await copy.InitialiseAsync();
             return copy;
         }
         catch
@@ -34,6 +34,22 @@ internal sealed class RepoCopy : IDisposable
     }
 
     public string PathOf(string file) => Path.Combine(Root, file);
+
+    /// <summary>
+    /// Commits everything the copy now holds and answers the commit's full sha, so a test can make a commit
+    /// of its own - one that does not build, say - and name it to whatever reads this repository.
+    /// </summary>
+    public async Task<string> CommitAsync(string message)
+    {
+        await GitAsync(Root, "add", "--all");
+
+        // The copy is thrown away: it borrows no identity or signing key from the machine, which CI lacks.
+        await GitAsync(
+            Root,
+            "-c", "user.name=Economicon tests", "-c", "user.email=tests@economicon.invalid", "-c", "commit.gpgsign=false",
+            "commit", "--quiet", "--message", message);
+        return (await GitAsync(Root, "rev-parse", "HEAD")).Trim();
+    }
 
     /// <summary>Runs the copy's own gate, fast tier, the way a developer runs it in the worktree.</summary>
     public Task<CommandResult> CheckAsync() =>
@@ -87,16 +103,10 @@ internal sealed class RepoCopy : IDisposable
     // The gate finds its repo with git and scans what changed since a commit. On a branch named main it scans
     // against HEAD and skips the goal-branch rules, so the copy's gate does not depend on the branch the
     // worktree is on.
-    private async Task CommitAsync()
+    private async Task InitialiseAsync()
     {
         await GitAsync(Root, "init", "--quiet", "--initial-branch=main");
-        await GitAsync(Root, "add", "--all");
-
-        // The copy is thrown away: it borrows no identity or signing key from the machine, which CI lacks.
-        await GitAsync(
-            Root,
-            "-c", "user.name=Economicon tests", "-c", "user.email=tests@economicon.invalid", "-c", "commit.gpgsign=false",
-            "commit", "--quiet", "--message", "The worktree as the test found it");
+        await CommitAsync("The worktree as the test found it");
     }
 
     private static async Task<string> GitAsync(string folder, params string[] arguments)
