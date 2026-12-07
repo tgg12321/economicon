@@ -7,11 +7,12 @@ namespace Economicon.Cli.Tests;
 
 public class RuntimeSettingsTests
 {
-    // With quick JIT for loops the runtime starts a method that loops in unoptimized code and compiles it
-    // again while it runs (on-stack replacement), on the thread that is running it. With tiered PGO that
-    // happens a second time some 0.3 s into the process, and the tick it lands in took 6 to 8 ms against a
-    // 2 ms budget (progress.md of m0-diagnostics, T8). Without it such a method is compiled once, when first
-    // called.
+    // With tiered compilation the runtime starts a method in unoptimized code and compiles it again later,
+    // and for a method that loops that second compile happens on the thread that is running it (on-stack
+    // replacement): the tick it landed in took 6 to 8 ms against a 2 ms budget (progress.md of
+    // m0-diagnostics, T8). Without tiering every method is compiled once, when first called. econ gets the
+    // setting from the engine's shared settings (quality/Economicon.props), which every program on the engine
+    // imports; this test holds it to the program the owner actually runs.
     [Test]
     public void Econ_CompilesAMethodThatLoopsOnce_WhenItIsFirstCalled()
     {
@@ -20,8 +21,8 @@ public class RuntimeSettingsTests
 
         var properties = settings.RootElement.GetProperty("runtimeOptions").GetProperty("configProperties");
         Assert.That(
-            properties.TryGetProperty("System.Runtime.TieredCompilation.QuickJitForLoops", out var quickJitForLoops)
-                && quickJitForLoops.ValueKind == JsonValueKind.False,
+            properties.TryGetProperty("System.Runtime.TieredCompilation", out var tieredCompilation)
+                && tieredCompilation.ValueKind == JsonValueKind.False,
             Is.True,
             properties.GetRawText());
     }
