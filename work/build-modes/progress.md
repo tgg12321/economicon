@@ -1813,3 +1813,112 @@ numbers and the range were right; the rows are now written one per pair so they 
 **T8 passes.** Every *Done when* item of the goal now has its evidence: the full gate green here, the game
 repo's gate green against this worktree with nothing in it changed, and CI green on four jobs with the
 NativeAOT benchmark step among them.
+
+## 2026-12-07 - Adversary round 1: SHIP
+
+`finish-goal` step 1: all nine tasks in plan.json carry `passes: true`, and
+`pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree at `7f7c062` read
+`[ok] build 1.1s / [ok] tests (all) 28.9s / [ok] guard scan 0.7s` -> **GREEN in 30.7s**, exit 0.
+
+**Verdict: SHIP. No findings.** The `adversary` agent worked in its own detached worktree at `7f7c062` and ran
+its own full gate there: `GREEN in 32.7s` (build 2.1s, tests (all) 29.9s, guard scan 0.7s), exit 0. It could
+not break a *Done when* item, could not make a new test pass on broken code, and found no input the goal's own
+use reaches that this code gets wrong. What it did, in its own words "probes that held":
+
+- **Outcome 1 can fail, in both cases.** Deleted `quality/Economicon.props:25` and ran
+  `GameOutsideTheSolutionTests`: `Failed: 2, Passed: 0`, both `Expected: String containing "engine
+  Economicon.Core optimised True" / But was: "...optimised False"`. Neither case is a vacuous pass.
+- **Outcome 3's test can fail.** Deleted `quality/Economicon.props:39`: `DevelopmentJitSettingTests` red, and
+  the failure printed the fixture's real `configProperties` with `System.Globalization.Invariant` present and
+  `System.Runtime.TieredCompilation` absent - so the test reads what the props produced, not something the SDK
+  writes anyway.
+- **Three game layouts this goal never tried, all optimised.** Against a `RepoCopy` engine, in its own probe
+  class since removed: (a) the engine reached **transitively** through a `Shared` project the game's `.slnx`
+  *does* list -> exit 0, `optimised True`; (b) **`dotnet publish`** of the solution instead of `dotnet build`
+  -> exit 0, `optimised True`; (c) a `.slnx` with `<Platforms>x64</Platforms>` built `-c Release -p:Platform=x64`
+  -> exit 0, `optimised True`, engine still from `bin\Release\net10.0`. A bare `-p:Platform=x64` on a solution
+  with no x64 configuration fails at `MSB4126` before the property is ever consulted - pre-existing MSBuild
+  solution behaviour, identical with and without the fix.
+- **Outcome 2, re-done rather than read.** In the game repo: `dotnet build TradeGame.Game.slnx -c Release
+  -p:EngineRoot=<its worktree>/ -t:Rebuild` -> `Economicon.Core -> ...\bin\Release\net10.0\Economicon.Core.dll`,
+  0 warnings and 0 errors, and the md5 of the dll the game copied equal to the engine's `bin/Release` dll
+  (`5031435f00a895a5d5a73edf56a5b4cf`); `git status --porcelain` in that repo empty before and after. One side
+  effect to know: that repo's git-ignored `src/Game/bin/Release` now holds an engine compiled from the
+  adversary's throwaway worktree, so its bytes no longer match the sha T8 recorded - any rebuild fixes it and
+  nothing tracked changed, which is the same point T8's reviewer made about a hash being an identity check
+  inside one run and nothing more.
+- **Outcome 3 seen from outside the engine repo, twice over.** The game's
+  `src/Game/bin/Release/net10.0/tradegame.runtimeconfig.json` carries
+  `"System.Runtime.TieredCompilation": false` although nothing in that repo mentions it, and this repo's
+  `Economicon.Quality.Tests.runtimeconfig.json` carries it too - so "every program built with the engine's
+  settings" holds both for a real game and for the gate's own test hosts.
+- **Outcome 6 independently.** `EngineRoot=<its worktree>/ pwsh -NoProfile -File scripts/check.ps1 -Full` with
+  the game repo as the working directory -> `GREEN in 3.0s`, exit 0, `git status --porcelain` empty.
+- **Outcome 5 read off the CI log.** `gh run view 47778923777 --log` on the `native-aot` job: the step runs
+  `"$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --allocation-only` under `shell: /usr/bin/bash -e {0}` with
+  no pipe, printing `median 88.7 us ... allocated 0 B on the tick's thread, 0 B in the whole process`. Diffed
+  against `origin/main`, `.github/workflows/ci.yml` has **two steps added and none removed or changed**; all
+  eight prior `native-aot` checks are present and green, and all four jobs are green on the branch head.
+- **The allocation-only exit code is not weaker than it looks.** `DiagLoadCost.IsWithinBudget` already excludes
+  `ProcessBytes` (it tests `ThreadBytes == 0`), so `ExitCodeFor(..., judgesTheTime: false)`'s
+  `cost.ThreadBytes == 0` is exactly the allocation half of the full budget - nothing about allocation was
+  dropped to make the CI mode. Three runs of the Release binary: default -> exit 0 with the budget judged;
+  `--allocation-only` -> exit 0; `--bogus` -> unhandled `ArgumentException` naming the flag, non-zero exit.
+- **T9's two tests, mutated both ways.** Replacing the post-window `Directory.Delete` in `FolderRemoval.Delete`
+  with a swallow -> `Dispose_OfAFolderThatStaysHeld_Throws` fails ("no exception thrown"); setting
+  `WhileAFolderIsLetGoOf` to `TimeSpan.Zero` -> `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`
+  fails. Removing the `SpinUntil` block outright does not even compile (IDE0051/IDE0052 on the now-unused
+  members). It also confirmed `DirectoryNotFoundException` sits outside the `when` filter, so a delete of an
+  absent folder throws at once rather than waiting out the window.
+- **Repeatability on a loaded PC.** `ScratchFolderTests`, `GameOutsideTheSolutionTests` and
+  `DevelopmentJitSettingTests` three times back to back while other work ran: `Passed: 5, Total: 5` each time,
+  4 s each, no flake in the released-hold timer test.
+- **The decision records check out against their own sources.**
+  `Microsoft.Common.CurrentVersion.targets:1584-1585` on this machine's SDK 10.0.404 is verbatim what T3
+  quotes; `AssignProjectConfiguration.cs`, fetched in its session, declares
+  `public bool ShouldUnsetParentConfigurationAndPlatform { get; set; } = false;` at line 126 and reads it once,
+  at line 212, inside the `else` of `if (resolveSuccess)` - so "a project the solution does list is unaffected"
+  is literally true and the engine's own `Economicon.slnx` build is untouched. MSBuild's
+  `FileUtilities.DeleteWithoutTrailingBackslash` really is 3 tries 10 ms apart with a rethrow on the last, as
+  T9's record quotes. T4's claim that the `runtime-config/compilation` docs page is wrong about the
+  `QuickJitForLoops` default is supported by its own variant A/B split and is correct for .NET 7+.
+- **No benchmark regression.** `econ bench engine --json` in Release: median 57,600 ns, 99th 60,300 ns, maximum
+  112,000 ns, 0 B - against the stored `engine:diag-load` baseline (56,400 / 119,500 / 600,300 ns) that is
+  +2.1 % on the median against a +10 % limit, and a large improvement on the tail. (`econ bench` reported
+  "baseline missing" only because inside the agent job the machine identity reads 16 logical processors instead
+  of 32 - pre-existing from `m1-measurement`, nothing this goal touched.)
+- **Repo rules.** Of the owner-controlled paths in `quality/protected-paths.txt` only `quality/Economicon.props`
+  (+25 lines, 0 removed) and `.github/workflows/ci.yml` (+10, 0 removed) are touched, both inside their stated
+  grant; every new `.cs` carries the SPDX header; no package reference or version added anywhere;
+  `RuntimeSettingsTests`'s one changed expectation is the behaviour change T5 declares, with the test's name
+  unchanged, so nothing reads as a removed or skipped test.
+
+### The three risks it raised, all follow-ups and none a task
+
+None of the three stops a *Done when* item or is reached by the goal's own use, so by the workflow doc
+(*Keep the goal the size it was approved at*) each is a follow-up line here and in the summary, not a task:
+
+- **`HeldFolder`'s POSIX hold is wrong under root.** `tests/Economicon.Quality.Tests/HeldFolder.cs:31-39` holds
+  the folder by two different mechanisms - an open handle without `FILE_SHARE_DELETE` on Windows, a cleared
+  write bit on the directory on POSIX. A POSIX runner running as **root** bypasses the permission check, so
+  `Dispose_OfAFolderThatStaysHeld_Throws` would fail on correct code and the other test would pass vacuously.
+  GitHub-hosted ubuntu and macos runners are non-root, which is why this is unseen today; it would bite a
+  container or a self-hosted root runner. T9's follow-up list says the POSIX hold "fails loudly rather than
+  vacuously", which is right for the mode it considered (a future .NET refusing a directory path) and only
+  half the story for root: there it fails *wrongly*. The fix is a root check that skips or inverts, or a hold
+  that does not rely on permissions; worth doing the day a root runner appears.
+- **The `Stopwatch` warm-up that keeps the AOT run at 0 B is protected only by CI.**
+  `benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs:38` can be deleted with the full gate still green,
+  because the JIT build never charged those 40 B (T6 measured exactly that). CI's `native-aot` step does catch
+  it - real protection, and outcome 5's own step - but a reader of the test suite cannot see it and the line
+  looks deletable. A comment naming the AOT-only consequence is the cheap half of a fix; a `[Category("Slow")]`
+  AOT allocation check is the expensive half and would need an AOT publish inside the gate.
+- **The released-hold test's slack.** `ScratchFolderTests.cs:18` releases the hold from a thread-pool `Timer`
+  200 ms into a 1 s window while `quality/TestAssemblyInfo.cs` runs fixtures in parallel with ones that drive
+  whole builds; on a two-core runner under thread-pool pressure the 800 ms of slack is all that keeps it green.
+  Already T9's own third follow-up with the same remedy (release from a dedicated thread, or shorten the hold -
+  never widen `WhileAFolderIsLetGoOf`, which is the thing under test); the adversary reaching it independently
+  is why it is repeated here.
+
+No task was added and nothing was changed in response to this round. One round, verdict SHIP, so `finish-goal`
+goes on to the summary.
