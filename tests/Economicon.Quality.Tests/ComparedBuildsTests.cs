@@ -142,6 +142,54 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
     }
 
+    // The rule the verdict turns on, end to end: a run whose median and upper bound are both well over the
+    // tolerance still passes, because the interval straddles it. Load that hits the judged build harder in
+    // most pairs but not all looks exactly like this, and that is what the interval is for.
+    [Test]
+    public void AMedianOverTheToleranceWhoseIntervalStraddlesIt_IsReportedAsOk_AndExitsZero()
+    {
+        // Six pairs put the bounds at the fastest and the slowest and the median by nearest rank at the
+        // third: the interval runs from 1.000 to 1.180 and the median is 1.120, so only the lower bound is
+        // inside the 5 % tolerance. The script's six lines come round again for a second run of the same
+        // comparison (FixtureEcon), so the text report and the json report are of the same six pairs.
+        var suite = Scripts(
+            ["ok engine:diag-load=50000"],
+            [
+                "ok engine:diag-load=50000",
+                "ok engine:diag-load=51000",
+                "ok engine:diag-load=56000",
+                "ok engine:diag-load=57000",
+                "ok engine:diag-load=58000",
+                "ok engine:diag-load=59000",
+            ]);
+        using var output = new StringWriter();
+        using var asJson = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+        var exitCodeAsJson = Comparison(suite).Run(asJson, error, json: true);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain(
+                    "ok      engine:diag-load: ratio 1.120, interval 1.000 to 1.180 at 968 per mille, "
+                    + $"base median 50000 ns, head median 56000 ns, {Pairs} pairs")
+                .And.Not.Contain("the whole interval is above the")
+                .And.Contain("1 scenario: 1 passed, 0 failed."));
+
+        using var report = JsonDocument.Parse(asJson.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("withinTheTolerance").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("medianRatio").GetDouble(), Is.EqualTo(1.12).Within(1e-12));
+        Assert.That(scenario.GetProperty("lowerBoundRatio").GetDouble(), Is.EqualTo(1.00).Within(1e-12));
+        Assert.That(scenario.GetProperty("upperBoundRatio").GetDouble(), Is.EqualTo(1.18).Within(1e-12));
+        Assert.That(report.RootElement.GetProperty("failed").GetInt32(), Is.Zero);
+        Assert.That(exitCode, Is.Zero);
+        Assert.That(exitCodeAsJson, Is.Zero);
+    }
+
     [Test]
     public void AComparisonAskedForJson_PrintsOneObjectCarryingTheRatioTheIntervalTheTestThePairsAndTheSeed()
     {

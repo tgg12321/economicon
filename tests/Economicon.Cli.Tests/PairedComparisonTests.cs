@@ -210,6 +210,60 @@ public class PairedComparisonTests
         Assert.That(thrown.Message, Does.Contain($"{baseNanoseconds} ns against {headNanoseconds} ns"));
     }
 
+    [Test]
+    public void Of_AMedianRatioOverTheToleranceWhoseIntervalStraddlesIt_Passes()
+    {
+        // One base time throughout, so the pair with the nth smallest head time has the nth smallest ratio,
+        // and 12 pairs put the bounds at the 3rd and the 10th and the median by nearest rank at the 6th. The
+        // three ratios are chosen to fall on either side of the 5 % tolerance: the lower bound 2 % over the
+        // base build, the median 8 % and the upper bound 12 %. Load that hit the new build harder in most
+        // pairs looks exactly like this, and a judgement that read the median or the upper bound would call
+        // it a slowdown; only the whole interval being above the tolerance may fail a run.
+        MeasuredPair[] pairs =
+        [
+            new(100_000, 100_000), new(100_000, 101_000), new(100_000, 102_000), new(100_000, 106_000),
+            new(100_000, 107_000), new(100_000, 108_000), new(100_000, 109_000), new(100_000, 110_000),
+            new(100_000, 111_000), new(100_000, 112_000), new(100_000, 113_000), new(100_000, 114_000),
+        ];
+
+        var comparison = PairedComparison.Of(pairs);
+
+        Assert.That(comparison.LowerBound, Is.EqualTo(new MeasuredPair(100_000, 102_000)));
+        Assert.That(comparison.MedianRatio, Is.EqualTo(new MeasuredPair(100_000, 108_000)));
+        Assert.That(comparison.UpperBound, Is.EqualTo(new MeasuredPair(100_000, 112_000)));
+        Assert.That(
+            comparison.LowerBound.IsSlowerByMoreThan(PairedComparison.TolerancePercent),
+            Is.False,
+            "the lower bound is inside the tolerance, which is what the verdict turns on");
+        Assert.That(comparison.MedianRatio.IsSlowerByMoreThan(PairedComparison.TolerancePercent), Is.True);
+        Assert.That(comparison.UpperBound.IsSlowerByMoreThan(PairedComparison.TolerancePercent), Is.True);
+        Assert.That(comparison.Passes, Is.True);
+    }
+
+    [Test]
+    public void Of_ALowerBoundOverTheToleranceWithFasterPairsUnderIt_Fails()
+    {
+        // The same 12 pairs on one base time, moved up by one so the 3rd smallest ratio - the lower bound -
+        // is 6 % over the base build while the two pairs below it, at 0 % and 2 %, are inside the tolerance.
+        // A judgement that read the fastest pair, or any one pair, rather than the order statistic the
+        // interval is drawn from would pass this; a slowdown this consistent must fail.
+        MeasuredPair[] pairs =
+        [
+            new(100_000, 100_000), new(100_000, 102_000), new(100_000, 106_000), new(100_000, 107_000),
+            new(100_000, 108_000), new(100_000, 109_000), new(100_000, 110_000), new(100_000, 111_000),
+            new(100_000, 112_000), new(100_000, 113_000), new(100_000, 114_000), new(100_000, 115_000),
+        ];
+
+        var comparison = PairedComparison.Of(pairs);
+
+        Assert.That(comparison.LowerBound, Is.EqualTo(new MeasuredPair(100_000, 106_000)));
+        Assert.That(
+            comparison.LowerBound.IsSlowerByMoreThan(PairedComparison.TolerancePercent),
+            Is.True,
+            "the lower bound is over the tolerance even though the two fastest pairs are not");
+        Assert.That(comparison.Passes, Is.False);
+    }
+
     [TestCase(21_000L, true, TestName = "{m}(exactly at the tolerance)")]
     [TestCase(21_001L, false, TestName = "{m}(one nanosecond over it)")]
     public void Of_ALowerBoundAtTheTolerance_PassesAndOneNanosecondOverItFails(long headNanoseconds, bool passes)
