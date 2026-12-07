@@ -5171,3 +5171,103 @@ twenty the recommendation in Q1 asks for, so nothing in Q1 changes.
   pass forces it with a deliberate pass-1-only allocation; a real `econ bench` run reaches it only when the
   runtime charges the tick thread for something it did not allocate, which is a race (19 of 160 processes in
   T21). Nothing can be asserted about a race, so this stays a note.
+
+## 2026-12-06 — T25: a scenario that throws is an engine error naming it
+
+Adversary round 2, finding 2: a scenario's `Start` or one of its ticks could throw straight out of
+`Program.Run`. The probes read the verb's report header on standard output and then a CLR stack trace and an
+exit code outside the documented 0/1/2/3. This is the class round 1 found for I/O (T22) in the one place T22
+did not reach: the baseline files are all guarded, the scenario itself was bare. The input is the goal's own
+— *Done when* "A mod can use both" means a mod writes the `Func<TimeProvider, Action<long>>`, and a modder's
+first version of one throws.
+
+### What changed
+- `src/Economicon.Cli/BenchCommand.cs`: the pass over the suite wraps `ScenarioMeasurement.Of(scenario,
+  time)` in `try`/`catch (Exception threw)` and returns the existing `AnEngineError` path with the message
+  `Scenario '<pack:name>' threw <ExceptionType>: '<its message>'. Nothing was measured for it.` The
+  scenarios measured before it keep their lines on standard output, as the write that fails after a pass
+  already does (T22).
+- `tests/Economicon.Cli.Tests/BenchScenarioFailureTests.cs` (new, 3 tests): a tick that throws, a `Start`
+  that throws, and a throw after a scenario that passed. The first two assert `run.Error.Trim()` **equals**
+  the whole message, so a leaked stack trace, a lost scenario name or a dropped exception text fails them
+  too; the third asserts `test:one`'s `ok ...` line is still on standard output with exit 3.
+- `AnEngineError(TextWriter, InvalidOperationException)` is gone: its three call sites pass `.Message` to the
+  one `AnEngineError(TextWriter, string)`, so every engine error of the verb has one shape (the reviewer's
+  nit 2).
+
+### Which exceptions the catch covers, and why it is `catch (Exception)`
+- **Anything a scenario's `Start` or a tick throws**, of any type, from the warm-up ticks or the measured
+  ticks, on either of the two passes `ScenarioMeasurement.Of` makes. A scenario is a mod's code or a game's,
+  so the set of types cannot be listed — which is exactly the boundary `.claude/rules/code-quality.md`
+  allows a broad catch at: "a top-level host boundary", here the verb's own pass over the suite. It is the
+  only `catch (Exception)` in `src/` (`grep -rn "catch (" src/`), it is outside the tick loop so it costs
+  nothing per tick, and it never swallows: the exception's own text is carried whole.
+- **`OutOfMemoryException` out of `PassOf`**, which `new long[scenario.MeasuredTicks]`
+  (`ScenarioMeasurement.cs:48`) raises for an unbounded `MeasuredTicks` (say 500 million). The task asked
+  for no test here and none was written: nothing in the repo declares such a scenario, and provoking a real
+  out-of-memory allocation in the gate would cost far more than it proves.
+- **Not covered, and cannot be:** `StackOverflowException`, and the other failures the CLR lets nobody catch
+  (`ExecutionEngineException`, a failing `AccessViolationException`). Those end the process, so no exit code
+  of ours applies. Nor a throw on a thread a scenario started itself: that tears the process down before any
+  catch here. Nothing in the repo starts one, and worker threads arrive with `m1-jobs`, which extends the
+  helper anyway.
+
+### Decision: where the bench verb lives (T25, 2026-12-06)
+**Options:** (a) keep the catch in `Program.cs` — the file was 381 lines and the catch, its message helper
+and the `AnEngineError` overload took it to 409, over the guard's 400-line limit (`scripts/check.ps1`), and
+`MeasureSuite` itself over MA0051's 50 lines; (b) shorten the comments until it fits — gets green by
+deleting the reasoning the next agent needs, which is what the guard exists to prevent; (c) split the verb
+out by responsibility, which is what the guard's message asks for.
+**Sources:** the two gate failures themselves (`src/Economicon.Cli/Program.cs : 409 lines (limit 400); split
+it by responsibility`, and `MA0051: Method is too long (63 lines; maximum allowed: 50)`), and
+`.claude/rules/code-quality.md` ("One idea per method. If a method needs a comment to separate its parts,
+split it").
+**Chosen:** (c). `Program.cs` (108 lines) is now the entry point and the dispatch of `econ`'s verbs plus
+`diag`; `src/Economicon.Cli/BenchCommand.cs` (316 lines) is the `bench` verb, which was already two thirds
+of the old file; `src/Economicon.Cli/ExitCode.cs` holds the four codes of design §9 that both files read,
+which were a private copy in `Program` before. The move is behaviour-preserving: `BenchTheEnginesSuite` →
+`BenchCommand.OfTheEnginesSuite`, `Bench` → `BenchCommand.Run`, `BenchUsage` → `Usage` (the `Bench` prefix
+is the class's name now), and the tail of `MeasureSuite` became `ReportTheSuite` for MA0051. The reviewer
+diffed the moved region against `e567def:src/Economicon.Cli/Program.cs` with only those renames applied and
+found no other difference.
+
+### Evidence
+- The three new tests, run against `MeasureSuite` with the catch removed: `Failed: 3, Passed: 0`, with the
+  escaping `InvalidOperationException` from `PassOf` in the output. With the catch: `Passed: 3`. The reviewer
+  re-ran the same mutation independently and got `Failed: 3, Passed: 0`.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.6s`.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 26.1s` (build 1.2s, tests (all) 23.6s, guard
+  scan 1.3s). The reviewer's own full-gate run: `GREEN in 26.9s`.
+- No existing test deleted, renamed, skipped or loosened; no message, stored format or exit code an existing
+  test holds changed.
+
+### Looked at, not only tested
+The shipped `econ.exe` (Release), to prove the split changed nothing a user sees — all four documented exit
+codes still come out of the moved verb:
+
+```
+$ econ info                        -> exit 0   Economicon (contract v0) / .NET 10.0.15, 32 logical cores
+$ econ bench engine --json         -> exit 0   {"suite":"engine",...,"passed":1,"failed":0,"scenarios":[
+    {"scenario":"engine:diag-load","passes":true,"medianNanoseconds":52500,
+     "percentile99Nanoseconds":103100,"maximumNanoseconds":733500,"hitches":0,"allocatedBytes":0,
+     "baseline":{"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300},
+     "failures":[],"recorded":null}]}
+$ econ bench nosuch                -> exit 2   Unknown suite 'nosuch'. Suites: engine
+$ econ bench engine --baselines "" -> exit 3   Cannot use '' as a baseline file: The path is empty.
+```
+
+The text report of the same build reads `ok      engine:diag-load: median 53300 ns, 99th percentile 102800
+ns, maximum 791300 ns, hitches 0, bytes 0` against the committed baseline, exit 0. A throwing scenario cannot
+be reached through the shipped binary — only a mod or a game hands one in, in-process, until the mod loader
+exists (M6) — so the three tests, which go through `Program.Run` exactly as TestMod's do, are the whole of
+that look.
+
+### Follow-ups noticed (neither is a task)
+- **An exit-3 run writes no JSON.** With `--json`, a scenario that throws (like every other engine error,
+  T15 and T22) leaves standard output empty and a prose line on standard error, so an agent parsing the
+  report sees nothing structured. The goal asks for JSON on the report only, so this is the owner's call: one
+  JSON shape for engine errors would be a verb-wide change.
+- **A throw out of the harness's own code would be reported as the scenario's.** The catch cannot tell
+  `ScenarioMeasurement.Of`'s own failure from the scenario's. Nothing in the repo reaches it
+  (`BenchmarkScenario` validates the name and both tick counts at construction), and the only such throw
+  today is the `OutOfMemoryException` above, which really is the scenario's declaration at fault.

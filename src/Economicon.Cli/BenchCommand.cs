@@ -98,7 +98,7 @@ internal static class BenchCommand
         }
         catch (InvalidOperationException cannotRead)
         {
-            return AnEngineError(error, cannotRead);
+            return AnEngineError(error, cannotRead.Message);
         }
 
         // A tick of code the JIT did not optimise is not the tick a game runs, so nothing is measured on such
@@ -149,7 +149,7 @@ internal static class BenchCommand
         }
         catch (InvalidOperationException cannotRead)
         {
-            return AnEngineError(error, cannotRead);
+            return AnEngineError(error, cannotRead.Message);
         }
 
         return MeasureSuite(options, baselines, recording, machine, ofTheSuite, output, error, time);
@@ -174,21 +174,15 @@ internal static class BenchCommand
         return string.Join(", ", stored);
     }
 
-    // Every one of them names what it could not read or write and where (Machine.Of, BaselineFiles), so the
-    // message it raises is the whole of what an engine error has to say.
-    private static int AnEngineError(TextWriter error, InvalidOperationException failure) =>
-        AnEngineError(error, failure.Message);
-
+    // What could not be read or written, and where, is already the whole of what an engine error has to say:
+    // every message handed in here names both (Machine.Of, BaselineFiles, WhatTheScenarioThrew).
     private static int AnEngineError(TextWriter error, string message)
     {
         error.WriteLine(message);
         return ExitCode.EngineError;
     }
 
-    // A scenario is a mod's code or a game's and may throw anything, so the pass over the suite catches
-    // anything: it is the verb's own boundary and the catch belongs there and never deeper
-    // (.claude/rules/code-quality.md). What it threw is named and what it said is carried whole; the numbers
-    // of the scenarios measured before it stay on standard output.
+    // What it threw is named and what it said is carried whole, so nothing of it is lost on the way out.
     private static string WhatTheScenarioThrew(BenchmarkScenario scenario, Exception threw) =>
         $"Scenario '{scenario.Name}' threw {threw.GetType().Name}: '{threw.Message}'. Nothing was measured "
         + "for it.";
@@ -215,6 +209,8 @@ internal static class BenchCommand
             }
             catch (Exception threw)
             {
+                // A scenario is a mod's code or a game's and may throw anything, so anything is caught here
+                // and nowhere deeper: this pass is the verb's own boundary (.claude/rules/code-quality.md).
                 return AnEngineError(error, WhatTheScenarioThrew(scenario, threw));
             }
 
@@ -235,7 +231,7 @@ internal static class BenchCommand
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
                 ScenarioReport.Of(judgement, recorded: null).WriteTo(text, recording: false);
-                return AnEngineError(error, cannotWrite);
+                return AnEngineError(error, cannotWrite.Message);
             }
 
             var reported = ScenarioReport.Of(judgement, recorded);

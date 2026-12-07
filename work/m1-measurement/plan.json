@@ -399,7 +399,7 @@
         "T18",
         "T22"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 2. This is the class round 1 found for I/O (finding 1 -> T22) in the one place T22 did not reach: T22 closed every baseline-file path, the scenario itself is still bare. The input is the goal's own - *Done when* \"A mod can use both\" means a mod writes the `Func<TimeProvider, Action<long>>`, and a modder's first version of one throws - so this is the boundary the workflow doc asks for (*Keep the goal the size it was approved at*: \"handle what the repo uses and fail with a clear message on anything else, with a test for that failure\"). On catching: a mod's code can throw anything, so this needs `catch (Exception)`, which `.claude/rules/code-quality.md` permits only \"at a top-level host boundary\" - `Program.Run` (and `Main` around it) is that boundary and the catch belongs there or in `MeasureSuite` as the verb's own boundary, never deeper. Reuse the existing `AnEngineError(error, ...)` path rather than adding a second shape, and never swallow: the message must carry the exception's own text."
     },
