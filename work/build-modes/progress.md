@@ -1619,13 +1619,16 @@ own full gate run, and the two gates then run **back to back, main first, branch
 | interleaved round 2 | 28.7s (build 1.1s, tests 27.4s, guard 0.3s) | 30.9s (tests 29.1s, guard 0.7s) |
 
 (main's first run, `GREEN in 32.4s` with `build 2.1s`, was its cold build and is not part of the comparison.)
-The branch's gate is **+2.2 to +2.9 s** over `main`'s: about +1.9 s on `tests (all)` and **+0.4 s on the guard
-scan**, which is not test time at all - the scan diffs every changed file against `main`, and this branch has
-18 of them.
+The branch's gate is **+2.1 to +2.9 s** over `main`'s, row by row (28.6 -> 30.7, 28.6 -> 31.5, 28.7 -> 30.9):
+about +1.9 s on `tests (all)` and **+0.4 s on the guard scan**, which is not test time at all - the scan diffs
+every changed file against `main`, and this branch has 18 of them. The reviewer built its own detached
+worktree and interleaved three more pairs on a busier session: main 29.0, 28.8 s warm against branch 33.3,
+31.7 s, so +2.9 and +4.3 s. The growth is between two and four seconds depending on the session; it is not a
+number good to a tenth.
 
-What the +1.9 s of test time is made of, measured and not inferred. `tmp/t8/slow-tier-cost.ps1` runs the whole
-suite in Release `--no-build` twice per pair, once with everything and once with the four test classes this
-goal added filtered out (`GameOutsideTheSolutionTests`, `DevelopmentJitSettingTests`, `ScratchFolderTests`,
+**How much of the test time is the tests this goal added.** `tmp/t8/slow-tier-cost.ps1` runs the whole suite
+in Release `--no-build` twice per pair, once with everything and once with the four test classes this goal
+added filtered out (`GameOutsideTheSolutionTests`, `DevelopmentJitSettingTests`, `ScratchFolderTests`,
 `Economicon.Benchmarks.Tests.ProgramTests`), three pairs back to back:
 
 | pair | all (364 tests) | without the 17 new tests (347) | delta |
@@ -1634,13 +1637,20 @@ goal added filtered out (`GameOutsideTheSolutionTests`, `DevelopmentJitSettingTe
 | 2 | 29.1s | 28.3s | +0.8s |
 | 3 | 28.9s | 28.3s | +0.6s |
 
-So **+0.7 s median is the tests this goal added** - the two fixture builds included, which cost about 4 s of
-work between them but hide behind the suite's longest fixture (`quality/TestAssemblyInfo.cs` runs fixtures in
-parallel), exactly as T2 measured (+0.8 s median). The remaining ~1.2 s is `TieredCompilation=false` reaching
-every test host from the shared props, which is the shape T4 predicted ("+0.5 to +1.7 s" on the full tier,
-+15 ms of start-up per process) and T5 could not separate from noise with three unpaired readings. Against
-goal.md's allowance of **60 s for the goal's two fixture builds**, the whole goal costs the gate about two
-seconds.
+The reviewer ran the same script twice more at HEAD, same test counts: +0.5 / +0.1 / -0.2 s and
++0.3 / +0.5 / +0.4 s. So across nine pairs the 17 added tests cost **somewhere between nothing measurable and
++0.8 s**, which is all the measurement supports: the two fixture builds do about 4 s of work between them
+(T2) but hide behind the suite's longest fixture, since `quality/TestAssemblyInfo.cs` runs fixtures in
+parallel, and how much of it shows up depends on what else the suite is doing that minute. T2 read +0.8 s
+median for its one fixture and got the same answer.
+
+The rest of the ~+1.9 s is therefore a **residual, not something T8 measured**: subtracting an added-test cost
+that is itself under a second from a gate delta that moves by two seconds between sessions cannot resolve it.
+What makes the residual credible is T4's own direct measurement of `TieredCompilation=false` - +15 ms of
+start-up per process, "+0.5 to +1.7 s" on the full tier - and the setting now reaching every test host from
+the shared props, which T5 could not separate from noise with three unpaired readings. Against goal.md's
+allowance of **60 s for the goal's two fixture builds**, every reading here leaves the gate's growth an order
+of magnitude inside it.
 
 ### 2. `../tradegame-game` built against this worktree
 
@@ -1697,8 +1707,9 @@ against this worktree and the engine beside the game is optimised (outcome 2).
 ### 3. CI on the goal branch
 
 Run <https://github.com/tgg12321/economicon/actions/runs/47773989940>, triggered by the push of `cddb953`
-(`headSha` `cddb953152ce3d2005d4d341881c9e476f54cc2d`, the branch's last commit that changes code; this entry
-adds only files under `work/`), conclusion **success**, all four jobs green:
+(`headSha` `cddb953152ce3d2005d4d341881c9e476f54cc2d`, the branch's latest commit before this entry; the
+branch's code has been unchanged since `015c260` - `cddb953` is T9's record), conclusion **success**, all four
+jobs green:
 
 | job | result |
 |---|---|
@@ -1735,6 +1746,10 @@ The `windows-latest` job is the one T9's flake took down. It is green here and o
 (`015c260`, `d5ddb14`, `aca1834`, `63b9127`) - a sanity check only, exactly as T9's record says: two green
 Windows runs on the broken code is why green runs are not the evidence and T9's two tests are.
 
+The push of this entry's own first commit (`96a55ed`, progress.md only) ran as
+<https://github.com/tgg12321/economicon/actions/runs/47776231882>: conclusion **success**, the same four jobs
+green. The review's fixes below add one more commit after it, and its run is the one `finish-goal` records.
+
 ### Follow-ups noticed (not tasks)
 
 - A from-scratch build of `../tradegame-game` can only be forced from the engine's side while the hook refuses
@@ -1743,3 +1758,41 @@ Windows runs on the broken code is why green runs are not the evidence and T9's 
   is the other way, since it needs no deletion at all.
 - `tmp/t1/repo/` and now `tmp/t8/` are still on disk under git-ignored `tmp/`. Harmless; nothing cleans `tmp/`
   between goals.
+
+### Reviewer round 1: three findings, all of them the record overstating its own numbers
+
+It reproduced the task rather than reading it: its own `-Full` runs (`GREEN in 31.3s`, then 31.3, 33.3, 31.7 s
+in its own interleaved pairs against a detached `origin/main` worktree), its own `tradegame-game` gate
+(`GREEN in 3.3s`, exit 0, that repo still `89dfc51` with an empty porcelain), its own `DebuggableAttribute`
+reads through `tmp/t8/read-debuggable.ps1` (and it checked the blob decode itself - Int32 at offset 2, `& 0x100`
+is `DisableOptimizations`), two more runs of `tmp/t8/slow-tier-cost.ps1`, and `gh run view` on the run and the
+`native-aot` job including the log of the new step. It also confirmed the hook refusal the entry describes is
+real, and that the 17 added tests are exactly 17 (364 against 347, the four classes all new against `main`,
+`RuntimeSettingsTests.cs` having changed an assertion without adding a test).
+
+It added one piece of evidence the entry did not have, and a better one than the hash table: **the game's
+`Economicon.Core.dll` contains the string `cddb953152ce3d2005d4d341881c9e476f54cc2d`** and not `96a55ed...`,
+because the informational version carries the revision - so the dll was compiled from this branch at the
+commit the entry names, which a size and a timestamp can only suggest. After its own re-run the dll embeds
+`96a55ed...` and is byte-identical to this worktree's current Release engine under a new hash. That is also
+why the recorded `DC9F244D` no longer matches today's build: the bytes move with every commit, so a hash is an
+identity check inside one run and nothing more (T3's record says the same).
+
+All three findings were the prose claiming more than the data:
+
+- **The CI run's commit was labelled wrong.** `cddb953` is T9's record - `work/` only; the branch's code has
+  not changed since `015c260`. "The branch's last commit that changes code" was simply false, even though the
+  evidence it supports is sound. Reworded to the precedent's phrasing (`work/m1-measurement/progress.md`,
+  T20), and the run on this entry's own commit (`96a55ed`, 47776231882, also green) is now recorded beside it.
+- **"Measured and not inferred" was true of one half of the split and not the other.** The +0.7 s for the
+  added tests is measured; the ~1.2 s attributed to `TieredCompilation=false` is a subtraction, and the
+  reviewer's two extra runs of the same script read +0.5 / +0.1 / -0.2 s and +0.3 / +0.5 / +0.4 s - so the
+  added-test cost itself moves between sessions and the residual moves with it. The section now gives all nine
+  pairs, says the added tests cost between nothing measurable and +0.8 s, and names the residual a residual
+  whose credibility comes from T4's direct measurement rather than from T8's arithmetic.
+- **A rounding the reader could catch (nit).** "+2.2 to +2.9 s" against a table whose first row gives
+  30.7 - 28.6 = 2.1 s. Now +2.1 to +2.9 with the three rows spelled out, and the reviewer's busier pairs
+  (+2.9 and +4.3 s) beside them, so the honest range is two to four seconds and not a figure good to a tenth.
+
+Same lesson as T7 and T9 for the third time in this goal: in a task whose only product is a record, a sentence
+that runs ahead of its table is the defect, and no gate in the repo can catch it.
