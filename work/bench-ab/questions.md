@@ -205,4 +205,4 @@ this one line and nothing else (`build 2.0s`, `tests (all) 57.3s`), and tried th
 is owner-controlled (the guard's own lists)"*. Every task from here ends red on this line until you choose, and
 the stop gate blocks each session's end with it; nothing else in the goal is affected.
 
-**Answer:** _(owner)_
+**Answer:** Owner, 2026-12-07: commit the four lines on `main` (done, `7c3c631`) and merge `main` into this branch (done). The file now equals the scan base's copy; the guard rule is unchanged.
