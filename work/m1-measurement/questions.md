@@ -203,3 +203,24 @@ where that leaves nothing to do, which for a one-scenario suite â€” `engine` tod
 steps â€” is exactly the sentence's words.
 **To change it later:** One check in `Program.MeasureOnTheHost` (it already collects the scenarios that have
 a baseline) and its two tests; a `--record <scenario>` form would be a new task.
+
+## A14 (T21, 2026-12-06): assumed
+**Question:** The byte count the verb reads is not only the ticks' own: the runtime charges the thread that
+happens to be casting when a table it shares between threads grows (12,336 to 98,352 bytes, measured in 19 of
+160 processes), and a background collection leaves up to 8 KB behind. The rule for those bytes is exact zero
+with no tolerance, which is yours. What does the verb do with a reading it cannot stand behind?
+**Options:** (a) Confirm a reading above zero by running the pass again and report the second pass's count
+beside the first pass's times. Zero is already proof of zero — a thread's counter only rises — so nothing
+changes for a scenario that keeps to its budget, and a charge nobody made cannot repeat while a per-tick
+allocation does. Measured: 19 of 160 processes read bytes nobody allocated before it, 0 of 160 after; 20
+Release runs of `econ bench engine` unchanged, all exit 0 with `bytes 0`. (b) Fill the runtime's tables before
+measuring: 4,096 type pairs and a private growth rule, and no help against a collection. (c) Recognise the
+ladder's six values and excuse them: a tolerance for six numbers, which is the exact-zero rule weakened and
+yours to weaken. (d) Turn background collection off in `econ`: it changes what `diag-load` measures, so every
+committed baseline would be re-recorded, and it does nothing about the cast cache. The evidence is in
+progress.md (*T21*).
+**Chosen:** (a). It excuses one thing a reader should know about: a scenario that allocates only the first
+time its ticks ever run in a process reads zero. That is one-off work a warm-up is meant to cover, and a
+scenario that allocates per tick — what the rule is for — is reported as it always was.
+**To change it later:** Six lines in `ScenarioMeasurement.Of` and the two tests named in progress.md; no
+baseline and no stored number depends on it.

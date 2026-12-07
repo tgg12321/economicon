@@ -3987,3 +3987,188 @@ fixed above: the fast-gate row now carries the parts of the reviewer's two readi
 retrospective count is 14 cases over 10 methods, not nine. I re-derived both before writing them. On the
 estimate of how often the allocation failure happens I did not take the report's number: it is 1 windows run
 in 40 on this branch, with six of the eight red runs a pre-existing flake in `Economicon.Quality.Tests`.
+
+## 2026-12-06 — T21: the bytes nobody allocated, found and shut out
+
+The 98,352 bytes of CI run `47717469782` are the runtime's **cast cache growing to its largest size**, charged
+to the thread that happened to be casting. Not a background collection. `ScenarioMeasurement.Of` now reports a
+byte count above zero only once a second pass of the same ticks has read it too, which takes a reproduction of
+19 processes in 160 down to 0 in 160. The exact-zero rule did not move, no test was deleted, skipped or
+loosened, and no baseline was re-recorded.
+
+### Experiment 1: what size is a charge nobody made? (`tmp/t21/Cast`)
+A console program with 72 generated interfaces and 72 generated classes, each class implementing every
+interface: 5,184 distinct `(source, target)` casts, more than the runtime's cast cache can hold. The measuring
+thread first casts its own 8 to 64 pairs until they are in the cache, so it inserts nothing new afterwards and
+allocates nothing at all; then four churn threads start walking all 5,184 pairs, and the measuring thread
+reads `GC.GetAllocatedBytesForCurrentThread()` around passes of 200 to 1,000 casts of its own pairs. Release,
+`ConcurrentGarbageCollection=false`, so `GCSettings.LatencyMode` is `Batch` in every run below.
+
+**60 processes, 40,000 passes each: 29 processes read bytes on a thread that allocated nothing.** Every
+reading, and no other value appeared:
+
+| bytes read | processes | what it is |
+|---|---|---|
+| 98,352 | 2 | the cast cache's table at 4,096 entries |
+| 49,200 | 15 | the same at 2,048 |
+| 24,624 | 10 | the same at 1,024 |
+| 12,336 | 2 | the same at 512 |
+
+Every one is `24 + 24 × (size + 1)`: `CastCache.CreateCastCache` allocates `new int[(size + 1) *
+sizeof(CastCacheEntry) / sizeof(int)]` and `CastCacheEntry` is `uint _version` plus two `nuint` = 24 bytes, so
+a table of 4,096 entries is `24 + 24 × 4,097 = 98,352` bytes — **the CI reading to the byte**. 4,096 is the
+cache's maximum (`castcache.h:188`: "4096 * sizeof(CastCacheEntry) is 98304 bytes on 64bit"), which is why the
+ladder stops there and why a process can be charged this at most once. The other table of the same shape, the
+generic one T2 measured at 12,360 B, is the one M0 saw on its red ubuntu and macOS CI runs
+(`work/m0-diagnostics/plan.json:255`): the same mechanism, a different table. `GC.CollectionCount(0/1/2)` was 0 in
+every one of those processes: nothing was collected, so nothing about collection can explain them.
+
+### Experiment 2: ruling out a background collection (same program, `--alloc`)
+Candidate A is the mechanism the helper already refuses. It is ruled out here three ways, two of them numbers:
+- **Size.** It can only leave behind the unused part of a dropped allocation buffer, at most 8 KB; T2
+  measured 104 to 7,912 B over eight processes. 98,352 B is twelve times the ceiling, and the four values
+  above are a ladder of a table's sizes, not a spread.
+- **The host.** `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj:5` sets
+  `ConcurrentGarbageCollection=false` and the built `runtimeconfig.json` carries it, so the failing test host
+  was in `Batch`, where T2 measured 0 off passes in 20 of 20 processes.
+- **A try at reproducing one here.** With `DOTNET_gcConcurrent=1` and a thread making 1 MB arrays beside it
+  (46,960 to 50,311 collections per process), the measuring thread read **0 bytes in 9,000 passes over 3
+  processes**, with and without a small allocation of its own before each pass. On a thread whose measured
+  region allocates nothing, there is no fresh allocation buffer in it for a collection to drop.
+
+### Experiment 3: the same thing through `ScenarioMeasurement.Of` (`tmp/t21/Pass`)
+A probe that references `Economicon.Cli` and measures a real `BenchmarkScenario` whose ticks allocate nothing
+and cast (what diag-load's logging path does through the runtime's helpers), beside the same four churn
+threads. `--old 1` measures the way `Of` did before this task — one pass, the counter read around the measured
+ticks; `--old 0` calls `ScenarioMeasurement.Of` itself. 50 measured ticks, 200 passes per process.
+
+| the measurement | processes | processes that read bytes nobody allocated | readings |
+|---|---|---|---|
+| one pass (`Of` before T21) | 160 | **19** | 98,352 × 13, 49,200 × 2, 24,624 × 1, 147,552 × 2, 172,176 × 1 |
+| `Of` with the second pass | 160 | **0** | — |
+
+The two larger readings are sums of the same ladder (`49,200 + 98,352` and `24,624 + 49,200 + 98,352`): two
+and three growths inside one measured region. **19 in 160 is 1 in 8.4**; the fault on CI was 1 windows run in
+40, in a host whose other threads cast far less eagerly than four threads doing nothing else.
+
+### Decision: what the verb does with a byte count it cannot stand behind (T21, 2026-12-06)
+**Options:**
+- *(a) Confirm a reading above zero with a second pass of the same ticks, and report the second.* A thread's
+  byte counter only ever rises, so nothing can make a reading of zero too low: **zero is proof of zero**, and
+  only a reading above zero needs a second opinion. Each known charge nobody made can happen only a bounded
+  number of times in a process — the cast cache has six sizes and stops at the largest, a background
+  collection drops a buffer once — while ticks that really allocate allocate again on every pass. Measured:
+  19 of 160 processes down to 0 of 160 (experiment 3), and `Of_BytesEveryPassOfTheTicksReads_...` holds the
+  report of a scenario that does allocate to exactly one pass's bytes. Costs a second pass only when the
+  first reads something, which on a scenario that keeps to its budget is never: all 20 Release runs of
+  `econ bench engine` below read 0 and paid nothing.
+- *(b) Fill the tables before measuring.* 4,096 distinct type pairs and the private growth rule of a table the
+  runtime may change in any release; T2 rejected the same idea for the generic table (option (c) there). It
+  also cannot help with a background collection.
+- *(c) Detect the charge and subtract or excuse it.* Would need the ladder's values hard-coded — a tolerance
+  for six particular numbers, which is the exact-zero rule weakened, and the owner's to weaken.
+- *(d) Refuse to measure where it cannot be exact*, as `Allocation.Measure` does. The verb cannot: the
+  condition is another thread casting at that moment, which nothing can read, and `econ` itself has no way to
+  stop the runtime's own threads.
+- *(e) Park it all for the owner.* The two remedies that are his (background collection off in `econ`, a wider
+  assertion) are not needed once (a) holds, and leaving a known-wrong reading in the verb for a release is
+  worse than fixing it.
+
+**Sources:** the three experiments above and their scripts under `tmp/t21/`. Opened in this session:
+<https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/CastCache.cs>
+(`CastCacheEntry`'s three fields at line 63-88, `CreateCastCache`'s `new int[(size + 1) * sizeof(CastCacheEntry)
+/ sizeof(int)]` at 216-228, `TryGrow`'s doubling at 417-424),
+<https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/coreclr/vm/castcache.h> (`INITIAL_CACHE_SIZE
+= 128`, `MAXIMUM_CACHE_SIZE = 4096` and the comment naming 98,304 bytes, lines 184-188),
+<https://raw.githubusercontent.com/dotnet/runtime/release/10.0/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/GenericCache.cs>
+(the same shape for the generic table T2 measured: `new Entry[size + 1]` at 220, `TryGrow` at 413).
+**Chosen:** (a). `ScenarioMeasurement.Of` runs the pass; if its byte count is zero it is reported as it always
+was, and if it is not, the whole pass is run again from `scenario.Start` and **the second pass's count** is
+reported beside the **first pass's times**. The times are never the second pass's: a scenario whose code has
+already run in the process reads up to 59 % faster at the 99th percentile (A8), so a baseline would mean
+nothing. It cannot hide a scenario that allocates on every pass, which is what a per-tick allocation is; it
+does excuse one that allocates only the first time its ticks ever run, which is one-off work a warm-up is
+meant to cover.
+
+### What was built
+- `src/Economicon.Cli/ScenarioMeasurement.cs`: `Of` is now the rule above over `PassOf`, which is the body it
+  had. Six lines and the comment that says why.
+- `tests/Economicon.Cli.Tests/ScenarioMeasurementTests.cs`: two tests, and the second pass written into the
+  expectation of `Of_WarmUpTicks_RunBeforeTheMeasuredOnesAndAreNotTimed`, whose ticks add to a `List<long>`
+  and therefore allocate — the one existing test the new behaviour reaches. Its assertion still holds every
+  tick number and their order; it now holds both passes' and says why. Nothing else in it changed.
+
+### Tests
+- `Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported`: a scenario that allocates one object in a measured tick
+  of its first pass alone reads 0 bytes, and the scenario was started twice. **Red before the fix**
+  (`Expected: 0, But was: 24`), green after. It is the mechanism of experiment 3 in a test: a byte charged to
+  one pass and not the next.
+- `Of_BytesEveryPassOfTheTicksReads_AreReportedFromOnePassAlone`: a scenario that allocates a `byte[1000]` in
+  a measured tick of every pass is reported with exactly the bytes of one such array, measured through
+  `Allocation.Measure` in the test. It catches the fix adding the two passes together, and it is the proof
+  that a real allocation is still reported.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.8s` (build 1.2s, tests (fast) 2.1s, guard scan 1.4s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 29.3s` (build 1.7s, tests (all) 26.2s, guard scan
+  1.4s).
+- **The slow-tier test at issue, 180 runs in a row** on the owner's PC
+  (`dotnet test tests/Economicon.Cli.Tests -c Debug --no-build --filter
+  FullyQualifiedName~Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad`, `tmp/t21/runs.ps1`): **120 quiet runs, 0
+  not green; 60 runs beside `tmp/t1/burn-bin/Burn.exe` on 24 threads, 0 not green**
+  (`tmp/t21/out/slow-quiet.log`, `slow-burn.log`). What this can and cannot say: at 1 run in 40 one would
+  expect 4 or 5 failures in 180 and the chance of none is 1.0 %, so the fault is gone or far rarer here —
+  but it was never seen on this PC before the fix either (the reviewer's 6 of 6), because the charge needs
+  another thread of the same process to be casting, and a windows CI runner's test host interleaves
+  differently. The 160-process reproduction of experiment 3 is what tests the fix; these 180 runs test that
+  nothing else broke.
+- **The fast tier, 30 runs in a row** (`dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter
+  'TestCategory!=Slow'`): all five test projects printed `Passed!` in all 30, no failure line anywhere
+  (`tmp/t21/out/fast-30.log`).
+- `git grep -n GetAllocatedBytes -- tests` still prints nothing: no test reads the counter itself. The three
+  places that read it are `src/Economicon.Testing/Allocation.cs`, `src/Economicon.Cli/ScenarioMeasurement.cs`
+  and the old benchmark program (`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs:34,44`, which this
+  goal leaves alone).
+
+### Looked at, not only the tests
+`src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine` on the owner's PC, against the committed
+baseline:
+
+```
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 32 logical processors
+baselines: C:\Users\Trenton\source\repos\economicon--m1-measurement\benchmarks\baselines.jsonl
+
+ok      engine:diag-load: median 58100 ns, 99th percentile 111000 ns, maximum 711900 ns, hitches 0, bytes 0
+
+1 scenario: 1 passed, 0 failed.
+```
+
+Exit 0, and `--json` the same numbers in one object with the machine and the baseline. **Twenty `econ bench
+engine --json` runs in a row, all exit 0** (`tmp/t21/out/bench-20.txt`): median 55,800 to 56,500 ns, 99th
+percentile 109,100 to 145,200 ns, maximum 572,800 to 870,100 ns, **`allocatedBytes` 0 in all twenty**. T19
+recorded the baseline at median 56,400 ns from runs of 56,400 to 56,800 ns, so the fix moved nothing: the
+second pass is never run when the first reads zero, and nothing in the verb read anything else in 20 runs.
+
+### The shipped `econ` and its background collection
+`src/Economicon.Cli/Economicon.Cli.csproj:6-7` still turns server and background collection on, so every real
+`econ bench` run measures under the condition `Allocation.Measure` refuses outright. That is **covered, not
+parked**: the same second pass separates a background collection's charge from ticks that allocate, for the
+same reason (it happens once, the ticks allocate every pass). Neither of the owner's two remedies is needed —
+background collection stays on, so `diag-load` measures exactly what T19's committed baseline was recorded
+against, and the byte assertion stays exact. What is left is the chance of a charge in both passes of one run:
+each pass of `diag-load` allocates nothing, so nothing in the measured region triggers a collection, and 63
+Release runs of the verb now read `bytes 0` (T19's 43 and the 20 above). Raising the latency mode to `Batch`
+inside the verb would shut even that out (T2 measured 0 off passes in 6 of 6 processes doing it), but it
+changes the collector for the measured region and so what `diag-load` measures, and the second pass already
+holds the line; it is written down here as a follow-up rather than done.
+
+### Follow-ups noticed (none is a task)
+- **`Allocation.Measure` has the same hole as the verb had.** Its two checks catch a background-collecting
+  host and a parallel NUnit worker, and neither catches the cast cache: a `[NonParallelizable]` fixture in a
+  host with `ConcurrentGarbageCollection=false` can still be charged 12,336 to 98,352 bytes by another thread
+  of the test host. No allocation test has been seen to fail that way (T20's 60 fast-tier runs, the 30 above),
+  because the five moved tests measure small pieces of code in passes of microseconds. The same second-pass
+  rule would fit the helper, and it would need every call site re-read for code that allocates only the first
+  time it runs.
+- **`GCSettings.LatencyMode = Batch` around the verb's measurement**, as above: it would want its own proof
+  that `diag-load`'s numbers do not move, which is a measurement task, not a line of code.
