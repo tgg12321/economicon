@@ -84,7 +84,13 @@ public sealed record ScenarioMeasurement(
     /// always a time something really took (work/m1-measurement/progress.md, T7). The median of a baseline's
     /// runs is taken by the same rule (<see cref="ScenarioBaseline"/>).
     /// </summary>
-    internal static long AtPercent(long[] sorted, int percent) => sorted[(((sorted.LongLength * percent) + 99) / 100) - 1];
+    internal static long AtPercent(long[] sorted, int percent) => sorted[RankAtPercent(sorted.LongLength, percent)];
+
+    /// <summary>
+    /// Where in <paramref name="count"/> sorted numbers the one at <paramref name="percent"/> sits by that
+    /// same rule, for the percentiles taken of something other than a long (<see cref="PairedComparison"/>).
+    /// </summary>
+    internal static long RankAtPercent(long count, int percent) => (((count * percent) + 99) / 100) - 1;
 
     // A hitch is a measured tick longer than the scenario's maximum budget (work/m1-measurement/questions.md,
     // A1). Through 128 bits again: the longest TimeSpan in nanoseconds does not fit 64.
