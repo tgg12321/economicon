@@ -4734,3 +4734,113 @@ reaches, and goal.md's *Out* scopes worker-thread counting and later scenarios o
 - Still open from earlier tasks: `.claude/rules/performance.md` and `.claude/rules/tests.md` say "until
   `econ bench` exists"; A6's machine-wide busy share is the reading that would have labelled the failures in
   this round and the last.
+
+## 2026-12-06 — T22: a baseline path the verb cannot use is an engine error
+
+`econ bench` no longer throws a CLR stack trace at a baseline path it cannot use. A folder that is not there,
+a path that is a folder, a file something else holds open, a path the operating system cannot make sense of:
+each is exit 3 with one line naming the path and what was wrong with it, and each is decided **before the
+first tick** wherever it can be. A path nothing is at yet still reads as a machine without a baseline, exactly
+as before. The default path stays relative to the folder `econ` was run in, and the report now says so.
+
+### Decision: whether the default baseline path keeps depending on the current folder (T22, 2026-12-06)
+**The question.** `DefaultBaselineFile` is `Path.Combine("benchmarks", "baselines.jsonl")`, resolved against
+the current folder, so `econ bench engine` from anywhere but the repo root ignored the committed baselines and
+asked the reader to record one (*Adversary round 1*, finding 5).
+
+**Options**
+- **(a) Resolve the default against the assembly** (`AppContext.BaseDirectory`), so the path no longer depends
+  on where `econ` was started. Measured here: the Release build's folder is
+  `src/Economicon.Cli/bin/Release/net10.0/`, and `ls` of `benchmarks` under it is
+  `No such file or directory` — the committed `benchmarks/baselines.jsonl` is not there and nothing copies it
+  there. So (a) does not find the committed file either; it would make the default a path **inside `bin/`**,
+  where a developer's `--record` would write baselines that are deleted by the next `dotnet clean` and are
+  never committed. For the NativeAOT `econ` the publish folder is a third place again. It would move the
+  committed file's path, which T22's own note rules out.
+- **(b) Keep the default relative to the folder `econ` was run in, and say so in the report.** The path the
+  baselines were read from was already printed as a full path; what a reader could not tell was that the
+  default is relative, so running `econ` elsewhere is why a baseline looked missing.
+
+**Sources and measurements** (experiments in this session, Release `econ.exe` 2026-12-06, after the fix):
+- From the repo root: `baselines: C:\...\economicon--m1-measurement\benchmarks\baselines.jsonl (the default,
+  'benchmarks\baselines.jsonl' under the folder econ was run in)`, `ok engine:diag-load`, exit 0.
+- From `tmp/t22`: the same line naming `C:\...\tmp\t22\benchmarks\baselines.jsonl`, then
+  `the baseline for this machine is missing`, exit 1 — the reader is now told which file was looked in and
+  that the path it came from is relative.
+- `ls src/Economicon.Cli/bin/Release/net10.0/benchmarks` → `No such file or directory` (the evidence against
+  (a) above).
+
+**Chosen: (b).** The committed baselines keep the one path the owner's check steps, CI and
+`work/m1-measurement` all name, `--record` keeps writing where the developer is standing, and the one thing
+that was really missing — *where it looked, and relative to what* — is now in the report. Pinned by
+`Bench_WithNoBaselineFileNamed_ReadsTheDefaultUnderTheFolderItWasRunIn_AndSaysWhichFileThatWas`.
+
+### What was built
+- `src/Economicon.Cli/BaselineFiles.cs` (new, internal): the file system under the baselines. `FullPathOf`,
+  `Exists`, `LinesOf`, `CheckCanBeWritten`, `Write`, `Delete`, each turning `IOException`,
+  `UnauthorizedAccessException` (and for a path that is no path, `ArgumentException` /
+  `NotSupportedException`) into the `InvalidOperationException` the verb already reports as exit 3. No
+  `catch (Exception)`: one clause per type, as `.claude/rules/code-quality.md` requires.
+  `Exists` refuses a path that is a folder, which is what told "not a usable file" apart from "no file yet".
+- `BaselineFile.ReadFrom` / `Record` and `BaselineRecording.ReadFrom` / `Write` go through it.
+  `BaselineRecording.ReadFrom` now checks that **both** files it would write can be written, before anything
+  is measured (`BaselineFile.CheckCanBeWritten`, `BaselineFiles.CheckCanBeWritten`). The check opens an
+  existing file and closes it and never creates one, so a folder that passes the check is left as it was —
+  which is what keeps `Record_AScenarioWhoseBaselineIsMissing_...`'s `Does.Not.Exist` true.
+- `Program.cs`: the baseline path is made absolute once, in `MeasureOnTheHost`, so every message, the report
+  and both files name the one path; `BenchOptions` carries whether that path came from the default;
+  `CannotRead` became `AnEngineError` because it now carries writes too; and the one write that can only fail
+  after the measurement (`recording.Store`) is caught in the pass, which prints what the scenario measured
+  before the error.
+- Program.cs passed the 400-line guard, so the per-scenario report lines moved to
+  `ScenarioReport.WriteTo(TextWriter, bool)` — the record that already holds exactly what those lines print.
+  No wording changed: every existing assertion on the text report still passes byte for byte.
+
+### Tests
+`tests/Economicon.Cli.Tests/BenchBaselinePathTests.cs` (new, 8 cases). All 8 red on `a2f990b~1` with
+unhandled `DirectoryNotFoundException`, `IOException` or `ArgumentException`, green after.
+- `Bench_ABaselineFileInAFolderThatDoesNotExist_ExitsThree` — the adversary's probe, `--record` under a folder
+  that is not there: exit 3, the path in the message, standard output empty (nothing measured), the folder
+  still not there.
+- `Bench_ABaselineFileThatIsAFolder_ExitsThree_NamingIt_AndMeasuresNothing([Values] bool recording)` — the
+  directory case of finding 5, with and without `--record`: exit 3, `a folder, not a file`, nothing measured,
+  nothing written in the folder.
+- `Bench_ABaselineFileHeldOpenBySomethingElse_ExitsThree_NamingIt_AndMeasuresNothing` — goal.md's own words,
+  a file held with `FileShare.None`: exit 3, nothing measured, the file still zero bytes long.
+- `Bench_RecordingBesideAFileOfRunsHeldOpenBySomethingElse_ExitsThree_AndMeasuresNothing` — the same for the
+  *file of runs* beside the baselines, which is the other file `--record` writes.
+- `Bench_AFileOfRunsHeldOpenAfterItWasChecked_PrintsWhatItMeasured_ThenExitsThree` — the write that cannot be
+  judged in advance: the file of runs is writable when the verb checks it and is held open from the first
+  **warm-up** tick (so nothing it allocates is on the measured ticks' count). The scenario's measured line is
+  on standard output, the error names the file of runs, exit 3, and no baseline file was written.
+- `Bench_ABaselinePathThatIsNoPath_ExitsThree_AndMeasuresNothing` — `--baselines ""` was an unhandled
+  `ArgumentException` out of `Path.GetFullPath`; it is now `Cannot use '' as a baseline file: The path is
+  empty.` and exit 3.
+- `Bench_WithNoBaselineFileNamed_ReadsTheDefaultUnderTheFolderItWasRunIn_AndSaysWhichFileThatWas` — pins the
+  decision above: the full path of the default and that it is read under the folder `econ` was run in.
+- `BaselineFileTests.Record_IntoAFileSomethingElseHoldsOpen_ThrowsNamingTheFile` — the write failure at the
+  level of the public `BaselineFile.Record`, where the fifth recording run writes the baseline.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 6.3s` (build 2.0s, tests (fast) 2.7s, guard scan 1.6s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 32.8s` (build 1.8s, tests (all) 29.4s, guard
+  scan 1.5s).
+- No existing test was deleted, renamed, skipped or loosened; no message, exit code or stored format an
+  existing test holds changed. Only additions, plus the move of the report lines into `ScenarioReport`.
+
+### Looked at, not only the tests
+Release `econ.exe` (`src/Economicon.Cli/bin/Release/net10.0/econ.exe`), the four cases the adversary
+reproduced:
+1. `econ bench engine --baselines benchmarks` (a folder):
+   `Cannot read 'C:\...\economicon--m1-measurement\benchmarks' as baselines: it is a folder, not a file.`
+   `exit=3`. Was: the whole scenario measured, then `the baseline for this machine is missing`, exit 1.
+2. `econ bench engine` from the repo root: `ok engine:diag-load: median 56800 ns, 99th percentile 143500 ns,
+   maximum 640400 ns, hitches 0, bytes 0`, `exit=0` — the committed baseline is still read from the one place
+   it lives, and the header now names it with `(the default, …)`.
+3. `econ bench engine --record` from `tmp/t22`: `Cannot write 'C:\...\tmp\t22\benchmarks\baselines.jsonl': its
+   folder 'C:\...\tmp\t22\benchmarks' does not exist.` `exit=3`, and `ls -a` of `tmp/t22` shows nothing was
+   written. Was: 10,000 ticks measured and thrown away under
+   `Unhandled exception. System.IO.DirectoryNotFoundException … at BaselineRecording.Write()`.
+4. `econ bench engine --baselines ""`: `Cannot use '' as a baseline file: The path is empty. (Parameter
+   'path')` `exit=3`. Was an unhandled `ArgumentException` — found while reading `Path.GetFullPath`'s callers
+   for this task, and the same family as findings 1 and 5, so it is in the task rather than a follow-up.
