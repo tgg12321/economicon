@@ -1943,30 +1943,37 @@ committed on the goal branch as `work/bench-ab/t11/diag-load-spin.diff`, which `
 What the spin actually cost, measured rather than assumed: across the 20 slowed runs the head median ran
 **9,600 to 10,100 ns above the base median** (median 9,900 ns), and across the 20 swapped runs the base median
 ran 9,700 to 10,300 ns above the head's (median 10,000 ns). So the realized slowdown is **19.2 %** against the
-20 % aimed for - the busy wait leaves at the first timestamp at or past its target, so it undershoots by less
-than one timestamp tick - which is "about 20 %" as goal.md asks for.
+20 % aimed for. The spin's target is exact and cannot fall short by itself: `Stopwatch.Frequency` is
+10,000,000 on this PC, so 103 timestamp ticks is 10,300.0 ns with nothing lost to the integer division, and a
+busy wait that leaves at the first timestamp at or past its target can only overshoot. The 300 to 400 ns the
+measured difference falls short by is smaller than the spread of the medians being differenced - the base
+median alone ranged 51,300 to 51,700 ns across the 20 runs, and every median is quantized to 100 ns - so
+what it says is that two medians differenced at this resolution are good to a few hundred nanoseconds, not
+that the spin was short. 19.2 % is "about 20 %", which is what goal.md asks for.
 
 ### What was running on the PC
 
 **The owner was playing, as in T10.** `javaw(42684)`, window title *GT: New Horizons 2.9.2*, `Normal`
 priority, affinity `0xFFFFFFFF` - unconfined, so free to be scheduled on the agent's own processors 16-31 -
 **consumed 354.5 CPU seconds** across the 688-second window, about 0.52 of a core continuously.
-`Scapewatch(20364)` (*Scapewatch: Idle MMO*, 11.8 s), `JagexLauncher(14848)` (3.4 s) and `prismlauncher(15756)`
-ran beside it.
+`Scapewatch(20364)` (*Scapewatch: Idle MMO*, 11.8 s), `JagexLauncher(14848)` (3.4 s) and
+`prismlauncher(15756)` ran beside it.
 
-Everything else over 1 CPU second in the window: `claude(16732)` 10.9 s and `claude(30716)` 8.5 s (two other
-sessions, unconfined and all but idle), `claude(42336)` 7.5 s (this session), `Discord(17744)` 7.1 s,
-`msedgewebview2(28096)` 7.0 s, `chrome(17936)` 5.6 s, `DCv2(23656)` 4.7 s, `Scapewatch(22048)` 4.0 s,
+Everything else over 1 CPU second in the window, all of it: `claude(16732)` 10.9 s and `claude(30716)` 8.5 s
+(two other sessions, unconfined and all but idle), `claude(42336)` 7.5 s (this session), `Discord(17744)`
+7.1 s, `msedgewebview2(28096)` 7.0 s, `chrome(17936)` 5.6 s, `DCv2(23656)` 4.7 s, `Scapewatch(22048)` 4.0 s,
 `chrome(1992)` 3.2 s, `audiodg(39592)` 2.9 s, `steam(5680)` 2.8 s, `steamwebhelper(24148)` 2.4 s,
-`node(25608)` 2.2 s, `ms-teams(17704)` 1.9 s.
+`node(25608)` 2.2 s, `ms-teams(17704)` 1.9 s, `msedgewebview2(22724)` 1.4 s, `com.docker.backend(10440)`
+1.3 s, `chrome(32976)` 1.3 s, `chrome(38028)` 1.1 s. Of those, `com.docker.backend` is the only one that is
+not a game, a browser or an agent session; nothing in the list is a build.
 
 **No other agent was building, which is T1's one condition on these runs.** `cpu-before.csv` and
 `cpu-after.csv` are point-in-time snapshots of every process over 5 CPU seconds at the two ends of the window;
-neither holds a `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process, and **no process name appears in one
-snapshot and not the other**. As T10's entry argues, that rules out a build *anywhere* in the window and not
-only at its ends, because `dotnet build` leaves its MSBuild nodes and `VBCSCompiler` resident for minutes after
-the build that started them. The bench's own `dotnet econ.dll` passes are a second apart and under the 5-second
-filter, so they are in neither snapshot either.
+neither holds a `dotnet`, `msbuild`, `VBCSCompiler` or `testhost` process, and **no process name appears in
+one snapshot and not the other**. As T10's entry argues, that rules out a build *anywhere* in the window and
+not only at its ends, because `dotnet build` leaves its MSBuild nodes and `VBCSCompiler` resident for minutes
+after the build that started them. The bench's own `dotnet econ.dll` passes are a second apart and under the
+5-second filter, so they are in neither snapshot either.
 
 Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **229 samples** from 2026-12-07T08:43:49 to
 08:55:17 (-06:00): **min 0.00 %, median 5.68 %, mean 5.90 %, 90th percentile 9.25 % (nearest rank), max
@@ -1982,11 +1989,11 @@ two ends of the window itself.
 
 ### A: the slowed build judged against the goal's head - 20 of 20 exited 1
 
-Tolerance **5 %**, **12 pairs**, interval coverage **961 per mille**, test *median pair ratio, distribution-free
-interval from order statistics* - the defaults T1 chose and T2 and T3 built; no run was given an option to
-change them. Every run drew its own seed (**20 distinct seeds**), every run reused the cached base build
-(`baseBuiltNow: false`, base commit `18a3072e35...` in all 20) and every run reported `processors this run may
-use: 16-31 (mask 0xFFFF0000)`.
+Tolerance **5 %**, **12 pairs**, interval coverage **961 per mille**, test *median pair ratio,
+distribution-free interval from order statistics* - the defaults T1 chose and T2 and T3 built; no run was
+given an option to change them. Every run drew its own seed (**20 distinct seeds**), every run reused the
+cached base build (`baseBuiltNow: false`, base commit `18a3072e35...` in all 20) and every run reported
+`processors this run may use: 16-31 (mask 0xFFFF0000)`.
 
 | run | exit | ratio | interval | base ns | head ns | seed | wall s | busy % mean/max in the run (samples) |
 |---|---|---|---|---|---|---|---|---|
@@ -2014,8 +2021,8 @@ use: 16-31 (mask 0xFFFF0000)`.
 Each run's busy column is the samples inside its own window, `[finishedUtc - seconds, finishedUtc]`: the stamp
 is taken after the stopwatch stops, so it is the moment a run **ended** (T10, the reviewer's first finding).
 
-- **every one of the 20 exited 1**, every one with `withinTheTolerance: false`, `failed: 1` and the reason line
-  *the whole interval is above the 5 % tolerance*.
+- **every one of the 20 exited 1**, every one with `withinTheTolerance: false`, `failed: 1` and the reason
+  line *the whole interval is above the 5 % tolerance*.
 - **median ratio 1.1860 to 1.1965** across the 20 runs (median of the 20, 1.1920).
 - **the interval's lower bound, which is what a slowdown verdict reads, never fell below 1.1808** (its range
   across the 20: 1.1808 to 1.1915). Against the 5 % tolerance that leaves **13.08 points of margin** at the
@@ -2054,7 +2061,8 @@ The goal's head judged `--against 6c07d329e4...`, so the slowdown is now in the 
 - **median ratio 0.8328 to 0.8412** (median of the 20, 0.8371), and the interval's **upper bound never reached
   0.8462** - nowhere near 1, let alone 1.05. A 19 % speed-up reads as a speed-up and not as a failure, which
   is T11's third criterion.
-- The two directions are each other's reciprocal, as they must be: 1/1.1920 = 0.8389 against a measured 0.8371.
+- The two directions are each other's reciprocal, as they must be: 1/1.1920 = 0.8389 against a measured
+  0.8371.
 
 ### The slowed build's own absolute judgement (T7)
 
@@ -2111,8 +2119,9 @@ honour*).
   report is told which of the two judgements failed and against which commit, and the passing one says nothing
   about a budget because no budget was broken.
 - `pwsh -NoProfile -File scripts/agent-job.ps1 -Show` before and after the window: `agents get processors
-  16-31 (mask 0xFFFF0000)`, this session's `claude` in the job at `BelowNormal` with affinity `0xFFFF0000`, and
-  no build or test host in it - so the runs were inside the job, which is what outcome 6 says a bench run is.
+  16-31 (mask 0xFFFF0000)`, this session's `claude` in the job at `BelowNormal` with affinity `0xFFFF0000`,
+  and no build or test host in it - so the runs were inside the job, which is what outcome 6 says a bench run
+  is.
 - The slowed build's plain `econ bench engine --json`, read as JSON, for the paragraph above.
 - `git branch --contains 6c07d32`, `git merge-base --is-ancestor 6c07d32 goal/bench-ab`,
   `git diff --stat 18a3072 6c07d32` and `git worktree list` for the claims about the throwaway branch.
@@ -2123,14 +2132,58 @@ honour*).
 ### Evidence
 
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 54.6s** (build 1.8s, tests (all) 51.7s, guard scan
-1.0s), with the throwaway worktree present in the repository - `Of_ACommit_LeavesNothingInTheWorktreeItRanIn`
-compares `git worktree list` before and after, so a worktree that was there all along is not a leak, and it
-passed. No test was added or changed, as plan.json's T11 and questions.md A1 both say.
+1.0s) before the review, the reviewer's own run **GREEN in 59.5s**, and **GREEN in 60.4s** after its findings
+were folded in - all with the throwaway worktree present in the repository, because
+`Of_ACommit_LeavesNothingInTheWorktreeItRanIn` compares `git worktree list` before and after and a worktree
+that was there all along is not a leak. No test was added or changed, as plan.json's T11 and questions.md A1
+both say.
+
+One run in between went RED on that same test for a new reason, worth recording because it is not the one
+T10's entry describes: the listing it compares holds **every** worktree's HEAD, and another session committed
+`17e169f` in the main checkout while the test was running, so the before and after differed at the main
+checkout's HEAD line and not at any worktree of its own. Same root cause as T10's follow-up (the assertion is
+repository-wide), one more trigger, and the same owner-side fix; the follow-up below says so.
+
+### The reviewer
+
+The `reviewer` agent re-ran the full gate itself (**GREEN in 59.5s**, alone in this repository), recomputed
+every cell of both 20-row tables and every summary figure from the committed raw data independently, checked
+the busy column both ways round to prove it is not shifted (reading the stamp as a start time would print each
+row's successor's samples), verified that `work/bench-ab/t11/diag-load-spin.diff` is byte-identical to
+`git diff 18a3072 6c07d32` and applies cleanly, measured `Stopwatch.Frequency` on this PC itself (10,000,000,
+so the spin is 10,300.0 ns exactly), and confirmed the entry is a pure append with no earlier entry touched.
+It raised three findings; all three are folded in above:
+
+1. **Required.** "Everything else over 1 CPU second in the window" was not everything: recomputing every
+   `cpu-after - cpu-before` delta of 1.0 s or more turned up four more processes the list had dropped
+   (`msedgewebview2(22724)` 1.4 s, `com.docker.backend(10440)` 1.3 s, `chrome(32976)` 1.3 s,
+   `chrome(38028)` 1.1 s). The load record is goal.md's "with whatever is running (recorded)", so a list the
+   raw data refutes is the same class of overclaim T10's review had to correct. The four are added, with
+   `com.docker.backend` called out as the only entry that is not a game, a browser or an agent session. The
+   cause was mine: `tmp/t11/analyse.py` printed only the eighteen largest deltas, and it now prints every one
+   of 1.0 s or more.
+2. **Required.** The explanation of the 19.2 % realized slowdown was backwards. A busy wait that leaves at
+   the first timestamp at or past its target can only *over*shoot, and the integer division loses nothing at a
+   10 MHz frequency, so "undershoots by less than one timestamp tick" was wrong twice over - and the shortfall
+   is 300 to 400 ns, three to four ticks, not less than one. The sentence now says what the data supports: the
+   gap is smaller than the spread of the medians being differenced, which are quantized to 100 ns. The 19.2 %
+   figure itself was right and is unchanged.
+3. The wall-clock follow-up quoted T10's typical range as if it were its full range; T10 had one 29.72 s run,
+   which its own entry records separately. The clause now says nineteen of twenty and names the outlier.
 
 ### Follow-ups noticed
 
-- The wall clock of a comparison follows the slower of the two builds: 17.2-17.6 s here against T10's 16.0-16.4
-  s for two identical builds, which is the 12 slow passes of the pair (12 x 10 µs x 10,100 ticks ~ 1.2 s).
+- **`Of_ACommit_LeavesNothingInTheWorktreeItRanIn` is sensitive to more than a second gate run.** T10 recorded
+  that two full gates in one repository make it red. It also goes red when any *other* session commits in any
+  worktree of the repository while it runs, which happened here (`17e169f` in the main checkout): it compares
+  `git worktree list --porcelain` before and after, and that listing carries every worktree's HEAD sha
+  (`tests/Economicon.Quality.Tests/BaseBuildCacheTests.cs:162`, `:176`). The owner's question that T10 parked
+  already recommends narrowing the assertion to the test's own temp folder, which fixes this trigger too; this
+  is one more reason for it, not a new question.
+- The wall clock of a comparison follows the slower of the two builds: 17.2-17.6 s here (no outlier in the 40
+  runs) against T10's 16.0-16.4 s for nineteen of its twenty runs of two identical builds, with one run at
+  29.7 s that T10's entry records and explains on its own. The difference is the 12 slow passes of the pair
+  (12 x 10 µs x 10,100 ticks ~ 1.2 s).
   Nothing to fix - a comparison costs what the code it measures costs - but it is worth knowing that a build
   under judgement that is twice as slow makes the run about half again as long, and the 5-minute allowance in
   goal.md has room for that (a comparison of a build 10x slower would still finish in about two minutes).
