@@ -3185,18 +3185,110 @@ path the cache spelled: **Failed 1/1** there, Passed 1/1 at HEAD.
   looking at CI at the end of each task rather than only at the end.
 - T6's through T13's follow-ups stand, and T8's two.
 
-### CI after this entry
+### CI after this entry, through this goal's head
 
-Three green runs in a row now, each on the branch's head as it moved:
+Restated under T21: the three-row table this section first held, and its claim that `4d26ab6` "is the last
+commit that changes code or tests", were true for about twelve minutes. Ten later commits touch `src/` or
+`tests/` (`18780c0`, `9066184`, `9b35484`, `675f8db`, `b377f91`, `071a9bb`, `05b4ffa`, `d774cc2`, `8f2dac1`,
+`2fb3cfd`), and four runs in that stretch were not green. The whole branch's run table from the fix onward,
+each row the run of its own commit's push, with every job that is not green in bold and its cause below:
 
 | run | commit | windows | ubuntu | macos | native-aot |
 |---|---|---|---|---|---|
-| [47893783871](https://github.com/tgg12321/economicon/actions/runs/47893783871) | `248260f` the fix | ok 4m51s | ok 2m18s | ok 1m46s | ok 1m1s |
-| [47896269268](https://github.com/tgg12321/economicon/actions/runs/47896269268) | `7ee3c0e` the record | ok | ok | ok | ok |
+| [47893783871](https://github.com/tgg12321/economicon/actions/runs/47893783871) | `248260f` the link fix | ok 4m51s | ok 2m18s | ok 1m46s | ok 1m1s |
+| [47896269268](https://github.com/tgg12321/economicon/actions/runs/47896269268) | `7ee3c0e` T14's record | ok | ok | ok | ok |
 | [47898687191](https://github.com/tgg12321/economicon/actions/runs/47898687191) | `4d26ab6` the reviewer's five | ok 3m56s | ok 2m49s | ok 3m16s | ok 40s |
+| [47900111305](https://github.com/tgg12321/economicon/actions/runs/47900111305) | `cc0d1a1` T14 closed | **startup_failure: no job was ever created** | | | |
+| [47904155296](https://github.com/tgg12321/economicon/actions/runs/47904155296) | `47badb3` adversary round 1 | ok 2m | ok 2m | ok 3m | ok |
+| [47905014971](https://github.com/tgg12321/economicon/actions/runs/47905014971) | `18780c0` T15's test | ok 2m | ok 2m | **cancelled 15m01s** | ok |
+| [47906104754](https://github.com/tgg12321/economicon/actions/runs/47906104754) | `9066184` T15 closed | ok 2m | ok 2m | ok 3m | ok |
+| [47907838866](https://github.com/tgg12321/economicon/actions/runs/47907838866) | `9b35484` T16's four numbers | ok 3m | ok 2m | ok 3m | ok |
+| [47908906128](https://github.com/tgg12321/economicon/actions/runs/47908906128) | `de572ce` T16's record | ok 2m | ok 2m | ok 3m | ok |
+| [47910259258](https://github.com/tgg12321/economicon/actions/runs/47910259258) | `675f8db` T16 closed | ok 4m | ok 2m | ok 2m | ok |
+| [47912417445](https://github.com/tgg12321/economicon/actions/runs/47912417445) | `b377f91` T17's message | ok 3m | ok 3m | ok 1m | ok |
+| [47913771729](https://github.com/tgg12321/economicon/actions/runs/47913771729) | `071a9bb` T17's baseline | ok 3m | ok 2m | ok 2m | ok |
+| [47914536087](https://github.com/tgg12321/economicon/actions/runs/47914536087) | `e30272e` T17's record | ok 2m | ok 2m | ok 3m | ok |
+| [47916917603](https://github.com/tgg12321/economicon/actions/runs/47916917603) | `05b4ffa` T17 closed | **FAILED 3m** | ok 2m | ok 3m | ok 1m |
+| [47919232522](https://github.com/tgg12321/economicon/actions/runs/47919232522) | `82d7f76` T18's margin | ok 2m | ok 2m | **cancelled 15m01s** | ok |
+| [47921884069](https://github.com/tgg12321/economicon/actions/runs/47921884069) | `9452c26` T18's six nits | ok 3m | ok 1m | ok 2m | ok |
+| [47923557096](https://github.com/tgg12321/economicon/actions/runs/47923557096) | `3007602` T18 closed | ok 4m | ok 2m | ok 3m | ok 1m |
+| [47933707868](https://github.com/tgg12321/economicon/actions/runs/47933707868) | `f605b65` adversary round 2 | ok 2m | ok 2m | **cancelled 15m01s** | ok |
+| [47937551516](https://github.com/tgg12321/economicon/actions/runs/47937551516) | `23d19e9` T19's measurement | ok 3m | ok 2m | ok 1m | ok |
+| [47939522322](https://github.com/tgg12321/economicon/actions/runs/47939522322) | `7ec75d0` T19's six findings | ok 3m | ok 1m | ok 1m | ok |
+| [47940309151](https://github.com/tgg12321/economicon/actions/runs/47940309151) | `f5d06c6` T19 closed | ok 4m | ok 2m | ok 3m | ok |
+| [47941077046](https://github.com/tgg12321/economicon/actions/runs/47941077046) | `e79b813` the owner's Q3 answer | ok 2m | ok 2m | ok 2m | ok |
+| [47941238694](https://github.com/tgg12321/economicon/actions/runs/47941238694) | `d774cc2` T20's first test | **FAILED 4m** | ok 2m | ok 2m | ok |
+| [47943015741](https://github.com/tgg12321/economicon/actions/runs/47943015741) | `8f2dac1` T20's second test | ok 3m | ok 2m | ok 3m | ok |
+| [47943202159](https://github.com/tgg12321/economicon/actions/runs/47943202159) | `72821bb` T20's record | ok 2m | ok 2m | ok 3m | ok |
+| [47944285555](https://github.com/tgg12321/economicon/actions/runs/47944285555) | `2fb3cfd` T20 closed, T22 added | ok 4m | ok 2m | ok 3m | ok |
 
-`4d26ab6` is the last commit that changes code or tests. The one commit after it is this entry and T14's
-`passes` in plan.json, so its own run is the goal's to record when `finish-goal` opens the pull request.
+**Where *Done when* item 7 stands.** On the run of the head commit this entry's restatement was written
+against: run [47944285555](https://github.com/tgg12321/economicon/actions/runs/47944285555) at `2fb3cfd`,
+conclusion **success**, all four jobs green (`check` on windows, ubuntu and macos, and `native-aot`). That is
+the claim - a named run and its conclusion, not a count of green runs in a row, which the four non-green runs
+below show a count cannot carry. Recording this makes a new commit, so the run of the commit that carries it
+is the next one to name; `finish-goal` names the run of the pull request's head.
+
+**The red run, 47916917603 at `05b4ffa`, `check (windows-latest)`.** The gate's own line, from the job log:
+
+```
+Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(a constant added to
+EngineInfo): [ok ] build 20.9s [FAIL] tests (fast) 13.5s
+Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass: took 2.3s; fast tests must
+take <= 1s. Speed it up or mark it [Category("Slow")]. [ok ] guard scan 0.5s RED in 34.9s
+Assert.That(reverted.ExitCode, Is.Zero) Expected: 0 But was: 1
+```
+
+So: `PublicApiGateTests` (`tests/Economicon.Quality.Tests/PublicApiGateTests.cs:53`) copies the repo and runs
+the copy's own `scripts/check.ps1` **fast** tier (`RepoCopy.CheckAsync`, `RepoCopy.cs:55`), where
+`check.ps1:101` holds every passing test to `$FastTestLimitSeconds = 1.0`. Inside that nested run, this goal's
+own test `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass`
+(`tests/Economicon.Cli.Tests/TestModBenchTests.cs:160`, renamed and re-asserted under T8) took 2.3 s, so the
+nested gate went red, so `reverted.ExitCode` was 1 where the outer test asserts 0.
+
+What that test is and is not: `git diff origin/main..HEAD` on `TestModBenchTests.cs` changes its **name**, a
+comment and its expected strings - T8's new verdict - and nothing it *does*: the same `BaselinesFolder`, the
+same two `Record` calls, the same `WorkshopBenchmark` and the same one `TestBench.Run`. Its cost is unchanged
+from `main`; only what it asserts is. (Round 2's first risk says the body is unchanged, which is
+right about the work and loose about the words.) Measured here on 2026-12-07, fast tier in Debug,
+TRX durations: that test takes **0.004 s**, 85th of 396 fast tests by duration, and the slowest fast test in
+the whole tier is `Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem` at
+**0.082 s** - twelve times under the rule. 2.3 s on the runner is ~575x this machine's reading of the same
+test, which is what a shared Windows runner does to a per-test wall-clock rule inside a nested gate that is
+itself building a repo copy.
+
+And the tier the nested copy re-runs is larger because of this goal: **337** fast tests at the branch point
+(`7c3c631`, measured in a detached worktree) against **396** at `2fb3cfd`, +59. The rule is per-test, not a
+total, so the growth does not break it by itself - it adds 59 more draws of the same lottery, which is why the
+adversary's first risk expects this to recur on the pull request. Whether to categorise the test
+`[Category("Slow")]` or narrow the nested gate reshapes a check and is the owner's; T21 records it.
+
+**The second red run, 47941238694 at `d774cc2`, `check (windows-latest)` - not this goal's code.**
+`Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`
+(`tests/Economicon.Quality.Tests/ScratchFolderTests.cs:14`) threw
+`IOException: The process cannot access the file 'held.txt' because it is being used by another process`. That
+test holds a folder, releases the hold from a `Timer` at 200 ms, and asserts `ScratchFolder.Dispose` removes
+it; `FolderRemoval.Delete` waits 1 s for the release. On a loaded runner the callback did not land inside the
+second. The test and its wait window come from `d5ddb14` ("fix: wait out a scratch folder Windows still
+holds"), which is on `main` and an ancestor of this branch's own branch point, and no commit on this branch
+touches either file - the same Windows handle-release behaviour the `build-modes` goal already recorded, in a
+narrower window. The next push, `8f2dac1`, was green on all four jobs.
+
+**The three macOS `cancelled` jobs are the runner pool, not a superseded push.** 47905014971, 47919232522 and
+47933707868 each have **zero steps** on `check (macos-latest)` and each was cancelled **15m01s** after the job
+started (19:54:24 -> 20:09:25, 21:07:24 -> 21:22:25, 22:24:27 -> 22:39:28), which is the acquisition timeout
+T14's own macOS note describes ("The job was not acquired by Runner of type hosted even after multiple
+attempts"). Round 2's finding 3 calls them cancelled by superseded pushes; they are not, and cannot be -
+`.github/workflows/ci.yml` has no `concurrency:` block, so a later push does not cancel an earlier run on this
+repo. The other three jobs ran normally in each of the three, and each was followed by a green run on the next
+commit (`9066184`, `9452c26`, `23d19e9`). A run whose only non-green job never started is not evidence about
+the branch.
+
+**The startup failure, 47900111305 at `cc0d1a1`.** No job was created, no log was retained
+(`gh run view --log`: "log not found"), and GitHub's own note is "This run likely failed because of a workflow
+file issue". There was none: `git diff cc0d1a1 47badb3 -- .github/` is empty, no commit on this branch touches
+`.github/` at all, and the same file ran green at `4d26ab6` before it and at `47badb3` after it. GitHub-side,
+with nothing on the branch to fix.
 
 ## 2026-12-07 - Adversary round 1: FIX FIRST, four of its seven findings become tasks
 
@@ -3920,8 +4012,9 @@ maximum and the allocated bytes) - the same kind of untrue self-description, one
 
 ### Finding 3 -> T21. The goal's only CI record describes a branch that stopped existing seven commits ago
 
-`:3175-3186` says "Three green runs in a row now" and that `4d26ab6` "is the last commit that changes code or
-tests. The one commit after it is this entry and T14's `passes` in plan.json". Seven later commits touch
+T14's *CI after this entry* section said "Three green runs in a row now" and that `4d26ab6` "is the last
+commit that changes code or tests. The one commit after it is this entry and T14's `passes` in plan.json".
+Seven later commits touch
 `src/` or `tests/` (`18780c0`, `9066184`, `9b35484`, `675f8db`, `b377f91`, `071a9bb`, `05b4ffa`), and one CI
 run in that stretch went **red**: 47916917603 at `05b4ffa`, `check (windows-latest)`, on **this goal's own
 test** - `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass`
@@ -4364,3 +4457,106 @@ comment, and the verdict it describes is the verdict the code has at this commit
   in the tests (`BenchCommandTests.AgainstLine` and the inline literal at `ComparedBuildsTests.cs:106`). The two production copies are the drift `BenchCommand.TheBaselineIsInformation` exists to prevent for
   the plain mode's sentence, and nothing prevents it for this one. A follow-up: no *Done when* item turns on
   it, and the owner's answer to Q3 changes what that sentence should say in any case.
+
+## 2026-12-07 - T21: the goal's CI record, restated through its head and including the run that went red
+
+Documentation only, as the task says: no file under `src/` or `tests/` changed, so there is no red-green cycle
+here - the thing being corrected is a record, and what checks it is the evidence each sentence names. The gate
+is green before and after (below).
+
+**What changed.** T14's `### CI after this entry` section is replaced by *CI after this entry, through this
+goal's head*. What it used to say and why it was wrong:
+
+- "Three green runs in a row now" and "`4d26ab6` is the last commit that changes code or tests. The one commit
+  after it is this entry and T14's `passes` in plan.json." Both were true when written and stopped being true
+  twelve minutes later. `git rev-list 4d26ab6..HEAD` with a per-commit `git show --name-only` filter on
+  `^(src|tests)/` gives **ten** later commits that touch code or tests, not zero: `18780c0`, `9066184`,
+  `9b35484`, `675f8db`, `b377f91`, `071a9bb`, `05b4ffa`, `d774cc2`, `8f2dac1`, `2fb3cfd`. (Round 2's finding 3
+  named seven; the three after it - T20's two test commits and T20's close - landed while that round was being
+  written.)
+- A count of green runs was carrying *Done when* item 7. It now rests on a named run and its conclusion:
+  run 47944285555 at `2fb3cfd`, **success**, all four jobs green. A count cannot carry it, which is the point
+  of the four non-green runs the old section hid.
+
+**The four non-green runs, each with its cause, all now in the record.** Two are real failures on
+`check (windows-latest)` and two classes of non-failure were being counted as if they did not exist:
+
+| run | commit | what | this goal's? |
+|---|---|---|---|
+| 47916917603 | `05b4ffa` | windows **failure**: the goal's own mod-bench test at 2.3 s against the nested fast gate's 1 s rule | yes |
+| 47941238694 | `d774cc2` | windows **failure**: `Dispose_OfAFolderReleasedWhileItWaits_...`, a 200 ms-vs-1 s timing window from `d5ddb14` on `main` | no |
+| 47905014971, 47919232522, 47933707868 | `18780c0`, `82d7f76`, `f605b65` | macOS **cancelled**, zero steps, 15m01s each: runner acquisition | no |
+| 47900111305 | `cc0d1a1` | **startup_failure**, no job created, no log: GitHub-side | no |
+
+**Measurements I ran for the record, not quoted from the review.**
+
+- The flaking test's local cost and rank: `dotnet test Economicon.slnx -c Debug --filter 'TestCategory!=Slow'`
+  with a TRX logger, durations read out of the TRX files.
+  `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass` takes **0.004 s**, is
+  **85th of 396** fast tests by duration, and the tier's slowest is
+  `Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem` at **0.082 s**. Round 2
+  put the slowest at 0.133 s; this machine reads 0.082 s now. Either way the whole tier sits an order of
+  magnitude under the 1 s rule and 2.3 s is ~575x this test's own reading.
+- The fast tier's growth, which is what the nested copy re-runs: the same command in a detached worktree at
+  the branch point `7c3c631` counts **337** fast tests against **396** at `2fb3cfd`, **+59**. The rule is
+  per-test, so growth does not break it by itself - it adds 59 more draws.
+- Whether the test's body changed: `git diff origin/main..HEAD` on
+  `tests/Economicon.Cli.Tests/TestModBenchTests.cs` changes the name, one comment and the expected strings,
+  and nothing it does. "Unchanged from `main`" is right
+  about the cost and loose about the words, and the record now says which.
+- Why the macOS cancellations cannot be superseded pushes: `.github/workflows/ci.yml` has **no `concurrency:`
+  block**, so a later push cannot cancel an earlier run here; and all three jobs ran zero steps and were
+  cancelled 15m01s after starting, which is the acquisition timeout T14's own macOS note quotes. Round 2's
+  finding 3 said superseded pushes and counted two; it is three, and the cause is the pool.
+- Why `cc0d1a1`'s startup failure is not the branch's: `git diff cc0d1a1 47badb3 -- .github/` is empty and
+  `git log 7c3c631..HEAD -- .github/` is empty, so the workflow file that failed to start is byte for byte the
+  one that ran green at `4d26ab6` before it and `47badb3` after it.
+
+**Two rotting pointers fixed while restating.** Round 2's finding 3 cited the old section as `` `:3175-3186` ``
+and my own text first cited round 2 by line; a line number into a file that grows by a hundred lines a task is
+a pointer to whatever lands there. Both now name the section and the finding. The adversary's entries are
+otherwise left as they were reported - where round 2 was loose (the test body, the cancellations) the
+correction is in the restated section and above, not written back over what the review said.
+
+**What I looked at, not only the record.** The runs themselves, through `gh run view --json jobs` for every run
+from `47893783871` to `47944285555`, job by job, and `gh run view --log` / `--log-failed` for both windows
+failures - the quoted gate line in the restated section is from 47916917603's own log, and the `IOException` is
+from 47941238694's. Job start and completion times came from the same JSON, which is where the three identical
+15m01s cancellations came from.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `build 1.9s`, `tests (fast) 2.8s`, `guard scan 1.4s`,
+**GREEN in 6.0s** before the entry; `-Full` after it: `build 1.9s`, `tests (all) 58.7s`, `guard scan 1.4s`,
+**GREEN in 62.0s**.
+
+### Decision: how a CI record should name a run, since line numbers and counts both rot (T21, 2026-12-07)
+
+**Options:** (a) a count of green runs in a row, which is what the old section used - cheap to write, and
+wrong the moment the branch moves, as it was here twelve minutes later and for ten commits after that; it also
+cannot distinguish a job that failed from a job that never started, so it silently counted a red run as part
+of a streak. (b) a named run id with its conclusion and its commit, plus a table of every run from the first
+green one through the head and a cause for each non-green row - longer, and verifiable by anyone with the run
+id; it says what held at a point in the history rather than asserting a property of a moving branch.
+**Sources:** this branch's own runs, read with `gh run list --branch goal/bench-ab` and `gh run view --json
+headSha,conclusion,jobs` in this session: 26 runs from `248260f` to `2fb3cfd`, four of them not green, three of
+those four non-green on a job that ran no step at all. The old section's claim held for 12 minutes of a 5-hour
+stretch.
+**Chosen:** (b). *Done when* item 7 is stated against run 47944285555 at `2fb3cfd` by id and conclusion, and
+every non-green run is in the table with its cause, so a reader can tell a failure from a cancelled job
+without re-deriving it. The cost is that each entry that records CI must name the run of a commit that is not
+its own; the section says so, and `finish-goal` names the pull request's head run.
+
+### Follow-ups noticed
+
+- **The mod-bench test will flake again on the pull request.** It is the nested gate's 1 s per-test rule
+  against a shared Windows runner, and the tier the nested gate re-runs is 59 tests larger because of this
+  goal. Categorising the test `[Category("Slow")]` or narrowing `PublicApiGateTests` to something cheaper than
+  a full nested fast gate both reshape a check, so both are the owner's. Round 2's first risk already records
+  it; this task adds the numbers (0.004 s locally, 2.3 s there, 337 -> 396 tests).
+- **`ScratchFolderTests`' 200 ms-against-1 s window is too tight for a loaded shared runner.** It comes from
+  `main` (`d5ddb14`), not this goal, and it took a windows job down once here. A later goal could release the
+  hold on a signal the test waits for rather than on a `Timer` deadline, so the assertion does not race the
+  runner. Out of this goal's scope: nothing in `bench-ab` reaches it.
+- **No entry can hold the run of its own commit**, so every CI record in this file is one commit behind. If a
+  later goal wants the record to close itself, the gate or a hook would have to read the run after the push -
+  which is a change to `scripts/`, the owner's.
+- T6's through T13's follow-ups stand, T8's two, T14's three, and T15's through T20's.

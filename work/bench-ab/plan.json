@@ -325,7 +325,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 3, and a documentation-only task: no code or test changes. Same class as T18 - the record the owner is sent to for a *Done when* item describes something that is not so. Item 7 does hold at the head (run 47923557096 at `3007602`, green on all four jobs), but by a fact the record does not contain, and a red run on the goal's own test is unmentioned anywhere. Whether to categorise that test or narrow the nested gate is the owner's (it weakens or reshapes a check); this task only records what happened. Owner files: none."
     },
