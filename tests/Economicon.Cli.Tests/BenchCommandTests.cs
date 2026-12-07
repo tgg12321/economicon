@@ -21,7 +21,8 @@ public class BenchCommandTests
     private const int EngineError = 3;
 
     private const string UsageLine =
-        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>]. Got: econ bench ";
+        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
+        + "Got: econ bench ";
 
     private const string FileName = "baselines.jsonl";
 
@@ -226,6 +227,8 @@ public class BenchCommandTests
     [TestCase("test", "--baselnies", "x.jsonl")]
     [TestCase("test", "--baselines")]
     [TestCase("test", "extra")]
+    [TestCase("test", "--against")]
+    [TestCase("test", "--against", "--json")]
     public void Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing(params string[] options)
     {
         var clock = new FakeClock(default);
@@ -239,6 +242,35 @@ public class BenchCommandTests
         Assert.That(
             error.ToString(),
             Does.StartWith(UsageLine).And.Contain(options[^1]));
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    // --against judges this build against another build of the code and reads no stored baseline at all
+    // (work/bench-ab/questions.md, A2), so an option that says something only about a stored baseline is a
+    // mistake here rather than something quietly ignored.
+    [TestCase("--record", "--record")]
+    [TestCase("--baselines", "x.jsonl")]
+    public void Bench_AgainstACommitTogetherWithAnOptionAboutAStoredBaseline_ExitsTwo_AndMeasuresNothing(
+        string option, string andItsValue)
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--against", "HEAD~1", option, andItsValue],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(
+            error.ToString(),
+            Does.Contain("econ bench --against HEAD~1")
+                .And.Contain($"'{option}' says nothing in this mode")
+                .And.Contain("Nothing was measured."));
         Assert.That(output.ToString(), Is.Empty);
     }
 

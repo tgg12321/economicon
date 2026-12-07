@@ -33,8 +33,34 @@ internal static class BenchCommand
             return Usage(error, options);
         }
 
+        if (WhatWasAskedFor(suite, afterTheSuite) is not { } asked)
+        {
+            return Usage(error, options);
+        }
+
+        // --against judges this build against another build of the code and reads no stored baseline at all
+        // (questions.md, A2), so an option that says something only about a stored baseline is a mistake here
+        // rather than something quietly ignored.
+        if (asked.Against is { } commitish && (asked.Record || !asked.TheDefaultBaselineFile))
+        {
+            error.WriteLine(
+                $"econ bench --against {commitish} judges this build against that commit and reads no stored "
+                + $"baseline, so '{(asked.Record ? "--record" : "--baselines")}' says nothing in this mode. "
+                + "Nothing was measured.");
+            return ExitCode.UsageError;
+        }
+
+        return RunSuite(asked, output, error, time, host, scenarios);
+    }
+
+    /// <summary>
+    /// What the options after the suite asked for, or none when one of them is not an option of this verb.
+    /// </summary>
+    private static BenchOptions? WhatWasAskedFor(string suite, string[] afterTheSuite)
+    {
         var json = false;
         var record = false;
+        string? against = null;
         var baselineFile = DefaultBaselineFile;
         var theDefaultBaselineFile = true;
         var rest = afterTheSuite.AsSpan();
@@ -55,24 +81,26 @@ internal static class BenchCommand
                     theDefaultBaselineFile = false;
                     rest = rest[2..];
                     break;
+
+                // A word starting with '-' in the commit's place is a missing commit and not a commit-ish:
+                // git's own revisions never start with one.
+                case ["--against", var commitish, ..] when !commitish.StartsWith('-'):
+                    against = commitish;
+                    rest = rest[2..];
+                    break;
                 default:
-                    return Usage(error, options);
+                    return null;
             }
         }
 
-        return RunSuite(
-            new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record),
-            output,
-            error,
-            time,
-            host,
-            scenarios);
+        return new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record, against);
     }
 
     private static int Usage(TextWriter error, string[] options)
     {
         error.WriteLine(
-            $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>]. Got: econ bench "
+            $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
+            + "Got: econ bench "
             + string.Join(' ', options));
         return ExitCode.UsageError;
     }
@@ -111,7 +139,11 @@ internal static class BenchCommand
             return ExitCode.UsageError;
         }
 
-        return MeasureOnTheHost(options, host.Machine, ofTheSuite, output, error, time);
+        // Against another build, nothing is measured in this process: both builds measure the suite in
+        // processes of their own, and this machine's stored baseline takes no part in it (questions.md, A2).
+        return options.Against is { } commitish
+            ? BenchComparison.Against(commitish, options.Suite, host.Machine).Run(output, error, options.Json)
+            : MeasureOnTheHost(options, host.Machine, ofTheSuite, output, error, time);
     }
 
     // The baselines of this machine, and what recording asks of them, are read before anything is measured:
@@ -309,5 +341,10 @@ internal static class BenchCommand
 
     /// <summary>What one command line of <c>bench</c> asked for.</summary>
     private readonly record struct BenchOptions(
-        string Suite, string BaselineFilePath, bool TheDefaultBaselineFile, bool Json, bool Record);
+        string Suite,
+        string BaselineFilePath,
+        bool TheDefaultBaselineFile,
+        bool Json,
+        bool Record,
+        string? Against);
 }

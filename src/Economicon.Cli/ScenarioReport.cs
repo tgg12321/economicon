@@ -19,8 +19,11 @@ internal sealed record ScenarioReport(
     IReadOnlyList<string> Failures,
     RecordedRun? Recorded)
 {
-    // As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
-    private const string ReasonIndent = "        ";
+    /// <summary>
+    /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
+    /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
+    /// </summary>
+    internal const string ReasonIndent = "        ";
 
     public static ScenarioReport Of(ScenarioJudgement judgement, RecordedRun? recorded) =>
         new(

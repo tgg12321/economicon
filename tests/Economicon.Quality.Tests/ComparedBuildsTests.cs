@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using Economicon.Cli;
+using NUnit.Framework;
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// `econ bench &lt;suite&gt; --against &lt;commit&gt;` end to end: two builds measured alternately in processes
+/// of their own, judged on the median of the pairs' ratios, and reported. Driven against two fixture builds
+/// and no git (<see cref="FixtureEcon"/>), so every number of both builds is the test's own choice and the
+/// comparison is the only thing under test.
+/// </summary>
+[Category("Slow")]
+public class ComparedBuildsTests
+{
+    // Design section 9: 0 ok, 1 a scenario failed, 2 a usage error, 3 an engine error.
+    private const int ScenarioFailed = 1;
+    private const int EngineError = 3;
+
+    /// <summary>The sha the comparison is told its base build is of, as a report names it.</summary>
+    private const string Sha = "09c406dac6a9b4f9a75d3238385d4f5641f796b2";
+
+    private const int Seed = 4242;
+
+    /// <summary>
+    /// The fewest pairs a comparison can be judged from, which is what these tests run: every pair of a
+    /// fixture build measures the same numbers, so more pairs would only cost more processes.
+    /// </summary>
+    private static readonly int Pairs = PairedComparison.LeastPairs;
+
+    /// <summary>A fixture pass takes about 0.1 s; thirty seconds means something is stuck.</summary>
+    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
+
+    private static readonly Machine TheMachine = new("Fixture CPU", "x64", "windows", 4);
+
+    private FixtureEcon _base = null!;
+    private FixtureEcon _head = null!;
+
+    [OneTimeSetUp]
+    public async Task BuildTheTwoFixtureBuilds()
+    {
+        var builds = await Task.WhenAll(FixtureEcon.BuildAsync(), FixtureEcon.BuildAsync());
+        (_base, _head) = (builds[0], builds[1]);
+    }
+
+    [OneTimeTearDown]
+    public void RemoveTheTwoFixtureBuilds()
+    {
+        _base.Dispose();
+        _head.Dispose();
+    }
+
+    [Test]
+    public void TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero()
+    {
+        var suite = Scripts("ok engine:diag-load=50000", "ok engine:diag-load=50000");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"econ bench {suite} --against {Sha} on Fixture CPU, x64, windows, 4 logical processors")
+                .And.Contain($"seed {Seed}")
+                .And.Contain(PairedComparison.Test)
+                .And.Contain("tolerance 5 %")
+                .And.Contain(
+                    "ok      engine:diag-load: ratio 1.000, interval 1.000 to 1.000 at 968 per mille, "
+                    + $"base median 50000 ns, head median 50000 ns, {Pairs} pairs")
+                .And.Contain("1 scenario: 1 passed, 0 failed."));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // Outcome 2's deliberate slowdown, as a fixture: a head build a fifth slower than the base must fail.
+    [Test]
+    public void AHeadBuildAFifthSlowerThanTheBase_FailsTheScenarioSayingWhy_AndExitsOne()
+    {
+        var suite = Scripts("ok engine:diag-load=50000", "ok engine:diag-load=60000");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(
+            output.ToString(),
+            Does.Contain("FAILED  engine:diag-load: ratio 1.200, interval 1.200 to 1.200")
+                .And.Contain($"the whole interval is above the 5 % tolerance, so this build is slower here than {Sha}")
+                .And.Contain("1 scenario: 0 passed, 1 failed."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // Each scenario is judged on its own pairs: one slower scenario fails the run and says which.
+    [Test]
+    public void OneOfTwoScenariosSlower_FailsOnlyThatOne_AndExitsOne()
+    {
+        var suite = Scripts(
+            "ok engine:diag-load=50000 engine:tick=1000", "ok engine:diag-load=50000 engine:tick=1200");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(
+            output.ToString(),
+            Does.Contain("ok      engine:diag-load: ratio 1.000")
+                .And.Contain("FAILED  engine:tick: ratio 1.200")
+                .And.Contain("2 scenarios: 1 passed, 1 failed."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    [Test]
+    public void AComparisonAskedForJson_PrintsOneObjectCarryingTheRatioTheIntervalTheTestThePairsAndTheSeed()
+    {
+        var suite = Scripts("ok engine:diag-load=50000", "ok engine:diag-load=51000");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: true);
+
+        Assert.That(error.ToString(), Is.Empty);
+
+        // Parsing the whole of standard output: anything after the object, or a second one, is a JsonException.
+        using var report = JsonDocument.Parse(output.ToString());
+        var root = report.RootElement;
+        Assert.That(root.GetProperty("suite").GetString(), Is.EqualTo(suite));
+        Assert.That(root.GetProperty("baseCommit").GetString(), Is.EqualTo(Sha));
+        Assert.That(root.GetProperty("baseBuiltNow").GetBoolean(), Is.True);
+        Assert.That(root.GetProperty("test").GetString(), Is.EqualTo(PairedComparison.Test));
+        Assert.That(root.GetProperty("tolerancePercent").GetInt32(), Is.EqualTo(PairedComparison.TolerancePercent));
+        Assert.That(root.GetProperty("seed").GetInt32(), Is.EqualTo(Seed));
+        Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(1));
+        Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
+        Assert.That(Machine(root), Is.EqualTo(TheMachine));
+
+        var scenario = root.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo("engine:diag-load"));
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("pairs").GetInt32(), Is.EqualTo(Pairs));
+        Assert.That(scenario.GetProperty("coveragePerMille").GetInt32(), Is.EqualTo(968));
+        Assert.That(scenario.GetProperty("baseMedianNanoseconds").GetInt64(), Is.EqualTo(50_000));
+        Assert.That(scenario.GetProperty("headMedianNanoseconds").GetInt64(), Is.EqualTo(51_000));
+        Assert.That(scenario.GetProperty("medianRatio").GetDouble(), Is.EqualTo(1.02).Within(1e-12));
+        Assert.That(scenario.GetProperty("lowerBoundRatio").GetDouble(), Is.EqualTo(1.02).Within(1e-12));
+        Assert.That(scenario.GetProperty("upperBoundRatio").GetDouble(), Is.EqualTo(1.02).Within(1e-12));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // A child that never measured is an engine error naming the build and the pair it happened in, whatever
+    // the other build did (work/bench-ab/questions.md, A3).
+    [Test]
+    public void ABuildThatMeasuredNothing_SaysSoAndExitsThree()
+    {
+        var suite = Scripts("exit 2", "ok engine:diag-load=50000");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(
+            error.ToString(),
+            Does.Contain($"The base build's pass in pair 1 of {Pairs}")
+                .And.Contain("measured nothing")
+                .And.Contain("it exited 2"));
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+    }
+
+    // A median of zero is a report a comparison cannot divide by, and it comes from another program: an
+    // engine error about the measurement, not a mistake in this command line.
+    [Test]
+    public void APassThatReportedAMedianOfZero_SaysItCannotBeJudgedAndExitsThree()
+    {
+        var suite = Scripts("ok engine:diag-load=0", "ok engine:diag-load=50000");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(
+            error.ToString(),
+            Does.Contain("measured for 'engine:diag-load' cannot be judged")
+                .And.Contain("Pair 1 measured 0 ns against 50000 ns"));
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+    }
+
+    private BenchComparison Comparison(string suite) =>
+        new(
+            suite,
+            TheMachine,
+            () => new BaseBuild(Sha, _base.Econ, Built: true),
+            _head.Econ,
+            Pairs,
+            Seed,
+            PassTimeout);
+
+    /// <summary>
+    /// Writes one script of runs to each build and answers the suite name both of them answer to. A
+    /// comparison runs one suite in both builds, so the two scripts have to be the same number of scripts
+    /// into their own build: every test here writes exactly one.
+    /// </summary>
+    private string Scripts(string ofTheBase, string ofTheHead)
+    {
+        var baseSuite = _base.Script(ofTheBase);
+        var headSuite = _head.Script(ofTheHead);
+        Assert.That(headSuite, Is.EqualTo(baseSuite), "both fixture builds must answer the same suite name");
+        return baseSuite;
+    }
+
+    private static Machine Machine(JsonElement report)
+    {
+        var machine = report.GetProperty("machine");
+        return new Machine(
+            machine.GetProperty("cpu").GetString()!,
+            machine.GetProperty("architecture").GetString()!,
+            machine.GetProperty("os").GetString()!,
+            machine.GetProperty("logicalProcessors").GetInt32());
+    }
+}

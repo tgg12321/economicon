@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The ways an A/B comparison ends before it has measured anything: a base build that cannot be had, and a
+/// build of this engine with no econ.dll of its own to measure. Nothing here starts a process, so these are
+/// in the fast tier; the comparison itself is driven end to end against two fixture builds, in
+/// Economicon.Quality.Tests' ComparedBuildsTests.
+/// </summary>
+public class BenchComparisonTests
+{
+    // Design section 9: 0 ok, 1 a scenario failed, 2 a usage error, 3 an engine error.
+    private const int UsageError = 2;
+    private const int EngineError = 3;
+
+    private const int Seed = 4242;
+
+    /// <summary>Never reached: every test here fails before a pass is run.</summary>
+    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// A file that is really there, so the guard on this build's own econ passes and the test reaches what it
+    /// is about. It is never run: the base build these tests hand in throws first.
+    /// </summary>
+    private static readonly string AnEconThatExists = Path.Combine(AppContext.BaseDirectory, "econ.dll");
+
+    [Test]
+    public void Run_ACommitishTheBaseBuildDoesNotKnow_SaysSoAndExitsTwo()
+    {
+        var comparison = ComparisonWhoseBaseBuild(
+            static () => throw NotACommit("nosuchcommit"));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = comparison.Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Does.Contain("'nosuchcommit' is not a commit"));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+    }
+
+    [Test]
+    public void Run_ABaseBuildThatCouldNotBeMade_SaysSoAndExitsThree()
+    {
+        var comparison = ComparisonWhoseBaseBuild(
+            static () => throw new InvalidOperationException("The build of 09c406d at 'there' failed."));
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = comparison.Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Does.Contain("The build of 09c406d at 'there' failed."));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+    }
+
+    // A published single-file or ahead-of-time econ has no econ.dll beside it, and a pass is `dotnet
+    // econ.dll`: such a build can measure itself but cannot be measured in a process of its own.
+    [Test]
+    public void Run_ThisBuildHasNoEconOfItsOwn_SaysSoAndExitsThreeWithoutMakingTheBaseBuild()
+    {
+        var baseBuildsMade = 0;
+        var comparison = new BenchComparison(
+            "engine",
+            TestBench.Machine,
+            () =>
+            {
+                baseBuildsMade++;
+                return new BaseBuild("09c406d", AnEconThatExists, Built: false);
+            },
+            Path.Combine(Path.GetTempPath(), "no-such-econ-6f2a1c.dll"),
+            PairedComparison.LeastPairs,
+            Seed,
+            PassTimeout);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = comparison.Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Does.Contain("no-such-econ-6f2a1c.dll").And.Contain("econ.dll"));
+        Assert.That(baseBuildsMade, Is.Zero);
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+    }
+
+    // What BaseBuildCache.Of throws for a commit-ish git does not know, word for word and with the same
+    // parameter name, so what the verb does with it is tested against the real thing.
+    private static ArgumentException NotACommit(string commitish) =>
+        new(
+            $"'{commitish}' is not a commit that the repository at 'here' knows. Nothing was built.",
+            nameof(commitish));
+
+    private static BenchComparison ComparisonWhoseBaseBuild(Func<BaseBuild> baseBuild) =>
+        new(
+            "engine",
+            TestBench.Machine,
+            baseBuild,
+            AnEconThatExists,
+            PairedComparison.LeastPairs,
+            Seed,
+            PassTimeout);
+}
