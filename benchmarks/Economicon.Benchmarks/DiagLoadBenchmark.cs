@@ -31,6 +31,12 @@ public static class DiagLoadBenchmark
             load.RunTick(tick);
         }
 
+        // The warm-up ticks are not timed, so the measured loop below would hold the process's first
+        // Stopwatch call - and NativeAOT puts a type's static data on the GC heap when it is first used, which
+        // charged 40 B to the tick's thread in 6 of 6 runs of the published binary and none to the JIT's
+        // (progress.md, T6). Warm the timing here, where nothing is counted yet.
+        _ = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp());
+
         var threadBytes = GC.GetAllocatedBytesForCurrentThread();
         var processBytes = GC.GetTotalAllocatedBytes(precise: true);
         for (var tick = 0; tick < measuredTicks; tick++)
