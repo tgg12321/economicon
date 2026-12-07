@@ -355,7 +355,7 @@ public class ComparedBuildsTests
         using var mod = new WorkshopBenchmark();
         var suite = Scripts(
             [$"ok {Workshop}=50000 {OtherOfTheModsSuite}=20000"],
-            [$"ok {Workshop}=50000 {OtherOfTheModsSuite}=24000"]);
+            [$"ok {Workshop}=50000 {OtherOfTheModsSuite}=20200"]);
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -371,12 +371,13 @@ public class ComparedBuildsTests
                 .And.Contain(
                     $"ok      {Workshop}: ratio 1.000, interval 1.000 to 1.000 at 968 per mille, base "
                     + $"median 50000 ns, head median 50000 ns, {Pairs} pairs")
+                // A ratio of its own and not the workshop's, which is what the second scenario is here for.
                 .And.Contain(
-                    $"FAILED  {OtherOfTheModsSuite}: ratio 1.200, interval 1.200 to 1.200 at 968 per mille, "
-                    + $"base median 20000 ns, head median 24000 ns, {Pairs} pairs")
-                .And.Contain("2 scenarios: 1 passed, 1 failed."));
+                    $"ok      {OtherOfTheModsSuite}: ratio 1.010, interval 1.010 to 1.010 at 968 per mille, "
+                    + $"base median 20000 ns, head median 20200 ns, {Pairs} pairs")
+                .And.Contain("2 scenarios: 2 passed, 0 failed."));
         Assert.That(mod.TicksRun, Is.Zero, "both builds measure in processes of their own");
-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(exitCode, Is.Zero);
     }
 
     // The mod's own budget, not the engine's and not one of the verb's: 150,000 ns is over the 100,000 ns
@@ -519,7 +520,9 @@ public class ComparedBuildsTests
         var exitCode = ComparisonHolding(
                 suite,
                 ScenarioWithBudget("engine:diag-load", NothingHereReaches),
-                ScenarioWithBudget("engine:tick", NothingHereReaches))
+                // 500 ns, against the 1,000 ns the script measures: the uncompared scenario of this build
+                // breaks its own budget, so the object carries the reason as the compared ones do.
+                ScenarioWithBudget("engine:tick", NothingHereReaches with { Median = TimeSpan.FromTicks(5) }))
             .Run(output, error, json: true);
 
         using var report = JsonDocument.Parse(output.ToString());
@@ -532,12 +535,18 @@ public class ComparedBuildsTests
             Assert.That(notCompared[0].GetProperty("measuredBy").GetString(), Is.EqualTo("Base"));
             Assert.That(notCompared[0].GetProperty("runs").GetInt32(), Is.EqualTo(Pairs));
             Assert.That(notCompared[0].GetProperty("passes").GetBoolean(), Is.True);
+            Assert.That(notCompared[0].GetProperty("budgetFailures").GetArrayLength(), Is.Zero);
             Assert.That(notCompared[1].GetProperty("scenario").GetString(), Is.EqualTo("engine:tick"));
             Assert.That(notCompared[1].GetProperty("measuredBy").GetString(), Is.EqualTo("Head"));
-            Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(3));
-            Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
+            Assert.That(notCompared[1].GetProperty("passes").GetBoolean(), Is.False);
+            Assert.That(notCompared[1].GetProperty("budgetFailures").GetArrayLength(), Is.EqualTo(Pairs));
+            Assert.That(
+                notCompared[1].GetProperty("budgetFailures")[0].GetString(),
+                Is.EqualTo($"head run 1 of {Pairs}: the median of 1000 ns is over its budget of 500 ns."));
+            Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(2));
+            Assert.That(root.GetProperty("failed").GetInt32(), Is.EqualTo(1));
         });
-        Assert.That(exitCode, Is.Zero);
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
     }
 
     // Two suites with nothing in common: nothing of this build was judged, so the run may not answer "no
