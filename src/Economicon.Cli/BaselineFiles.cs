@@ -46,7 +46,7 @@ internal static class BaselineFiles
     {
         if (Directory.Exists(path))
         {
-            throw CannotRead(path, "it is a folder, not a file");
+            throw CannotRead(path, "it is a folder, not a file.");
         }
 
         return File.Exists(path);
@@ -80,12 +80,12 @@ internal static class BaselineFiles
     {
         if (Directory.Exists(path))
         {
-            throw CannotWrite(path, "it is a folder, not a file");
+            throw CannotWrite(path, "it is a folder, not a file.");
         }
 
         if (Path.GetDirectoryName(path) is { Length: > 0 } folder && !Directory.Exists(folder))
         {
-            throw CannotWrite(path, $"its folder '{folder}' does not exist");
+            throw CannotWrite(path, $"its folder '{folder}' does not exist.");
         }
 
         // Nothing is there to be written over, and the folder it would be written in is there.

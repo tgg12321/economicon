@@ -51,6 +51,22 @@ public class BaselineFileTests
         });
     }
 
+    // A file that cannot be written is told the same way as one that cannot be read: what could not be done
+    // and to which file, never a stack trace out of econ bench (work/m1-measurement/progress.md, T22).
+    [Test]
+    public void Record_IntoAFileSomethingElseHoldsOpen_ThrowsNamingTheFile()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        using var held = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+
+        var refused = Assert.Throws<InvalidOperationException>(
+            () => baselines.Record(ThisPc, "economicon:diag-load", DiagLoad));
+
+        Assert.That(refused!.Message, Does.StartWith($"Cannot write '{path}'"));
+    }
+
     // Two entries for one machine and scenario would make the stored baseline whichever line came first.
     [Test]
     public void ReadFrom_AFileHoldingTwoEntriesForOneMachineAndScenario_ThrowsNamingTheFile()
