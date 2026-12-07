@@ -93,6 +93,10 @@ public class ComparedBuildsTests
                 .And.Contain($"seed {Seed}")
                 .And.Contain(PairedComparison.Test)
                 .And.Contain("tolerance 5 %")
+                // Both halves of what an --against run says it judges on, read from the report's own
+                // constant: the sentence about the stored baseline was true of every pass since T17 but
+                // pinned by nothing, so its opposite could be printed and the gate stay green.
+                .And.Contain(BenchComparison.NoStoredBaselineIsRead)
                 .And.Contain(
                     "this build's own runs are still held to each scenario's budget and to the zero-byte "
                     + "rule")
