@@ -19,7 +19,7 @@
         "The record says what the two distributions imply for T2's choices - candidate tolerances with the numbers that support them, and how many pairs the spread needs - and how long a cold and a warm base build took. No committed file outside `work/bench-ab/` changes; the prototype stays under git-ignored `tmp/t1/`."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 and outcome 2, and goal.md's *Approach* and first risk: the spread of the ratio under game load is unmeasured and every later choice (the test, the pair count, the tolerance) rests on it. Nothing is built here (questions.md, A1, following m1-measurement's A3): the spike leaves its numbers, not code. Today one `econ bench engine --json` process measures the whole suite and prints one `BenchReport` (`src/Economicon.Cli/BenchReport.cs`), so a run is `dotnet build -c Release` once per commit and then the built `econ` started twice per pair; the head build must be Release or the verb refuses to measure (`BenchmarkHost.UnoptimisedAssembly`). Two traps worth recording: an old `econ` may exit 1 on its own stored baseline check (m1-measurement's Q1) while still printing a full report, so read the numbers from the JSON and not from the exit code; and `benchmarks/baselines.jsonl` must not be written (no `--record`). Run everything inside the agent job (`. scripts/agent-job.ps1; Enter-AgentJob`), which is what outcome 6 says a bench run is, so the numbers are the confined numbers. The spin for the slowed build goes on a throwaway branch off this goal's branch and is never merged (questions.md, A5). No owner file is touched."
     },

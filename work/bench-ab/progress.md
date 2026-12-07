@@ -125,6 +125,8 @@ build's runs, then their ratio.
 
 #### A quiet PC, unchanged code (head/base), 12 pairs, seed 20261207
 
+`t1-spike/pairs-unchanged.json`
+
 | pair | first | base median / p99 / max us | head median / p99 / max us | ratio of medians | busy % |
 |---|---|---|---|---|---|
 | 1 | head | 57.9 / 61.0 / 99.9 | 57.7 / 60.5 / 109.4 | 0.997 | 9.5 |
@@ -144,6 +146,8 @@ build's runs, then their ratio.
 - ratio of 99th percentiles: min 0.8222, median 0.9968, max 1.0850; CI [0.9740, 1.0298] at 96.1%
 
 #### A quiet PC, slowed build (slow/base), 12 pairs, seed 20261208
+
+`t1-spike/pairs-slowed.json`
 
 | pair | first | base median / p99 / max us | slow median / p99 / max us | ratio of medians | busy % |
 |---|---|---|---|---|---|
@@ -165,6 +169,8 @@ build's runs, then their ratio.
 
 #### Contended processors, unchanged code, 12 pairs, seed 20261209
 
+`t1-spike/pairs-unchanged-loaded.json`
+
 | pair | first | base median / p99 / max us | head median / p99 / max us | ratio of medians | busy % |
 |---|---|---|---|---|---|
 | 1 | head | 71.2 / 76.8 / 127.1 | 60.1 / 67.0 / 167.6 | 0.844 | 30.4 |
@@ -184,6 +190,8 @@ build's runs, then their ratio.
 - ratio of 99th percentiles: min 0.7928, median 0.9375, max 1.2142; CI [0.8505, 1.1104] at 96.1%
 
 #### Contended processors, slowed build, 12 pairs, seed 20261210
+
+`t1-spike/pairs-slowed-loaded.json`
 
 | pair | first | base median / p99 / max us | slow median / p99 / max us | ratio of medians | busy % |
 |---|---|---|---|---|---|
@@ -205,12 +213,16 @@ build's runs, then their ratio.
 
 #### Contended processors, unchanged code, 24 pairs, seed 20261211
 
+`t1-spike/pairs-unchanged-loaded24.json` - summary only; every run's own numbers are in the file.
+
 
 - ratio of medians: min 0.8388, median 0.9992, max 1.1720; CI [0.8670, 1.0072] at 97.7%; pooled 0.9983
 - ratio of 99th percentiles: min 0.8056, median 1.0000, max 1.1873; CI [0.9428, 1.0682] at 97.7%
 - per-pair ratios: 1.003 1.000 1.012 1.172 1.000 1.169 0.992 0.867 1.002 1.000 0.851 1.010 0.839 0.858 0.997 1.029 0.842 0.852 0.995 1.008 0.998 0.995 0.850 1.007
 
 #### Contended processors, slowed build, 24 pairs, seed 20261212
+
+`t1-spike/pairs-slowed-loaded24.json` - summary only; every run's own numbers are in the file.
 
 
 - ratio of medians: min 1.0085, median 1.1869, max 1.3574; CI [1.0333, 1.1926] at 97.7%; pooled 1.1856
@@ -239,9 +251,18 @@ property of a run, so pairing cannot cancel it, but it hits both builds equally 
 ratios is unbiased. The ratio of **pooled** medians is better still - 0.9983 against the quiet 1.0017, within
 0.2 %, because pooling lets both builds sample both steps.
 
-**3. The rule "fail when the lower bound of the interval exceeds the tolerance" never cries wolf.** Resampling
-the 24-pair contended sets 10,000 times at every n from 6 to 40 and every tolerance from 2 % to 15 %: the
-unchanged set produced a failure **0.00 % of the time, in every single cell**. The interval's conservatism is
+**3. On the quiet PC the order within a pair, not the tick noise, is most of what spread there is.** Taking
+each quiet unchanged pair as second run over first instead of head over base: the second run is the slower one
+in **10 of 12 pairs**, median 1.0035. That is about a third of the whole quiet noise floor (whose interval
+reaches 1.0087), and it is a property of the position, not the build - an unrandomized order would have handed
+whichever build ran second a free 0.35 %. Under contention the effect is gone (second slower in 9 of 24,
+median 0.9983), swamped by the step. So T3's coin flip per pair is load-bearing and not cosmetic, and some of
+the quiet interval's width at small n is this bias rather than noise.
+
+**4. The rule "fail when the lower bound of the interval exceeds the tolerance" never cries wolf.** Resampling
+the 24-pair contended sets 10,000 times at n = 6, 10, 12, 16, 20, 24, 30 and 40 against tolerances of 2, 3, 5,
+8, 10 and 15 % - 480,000 draws of each set - the unchanged set produced a failure **0.00 % of the time, in
+every single cell**. The interval's conservatism is
 free in that direction. What it costs is power under contention:
 
 | tolerance | n=6 | n=10 | n=12 | n=16 | n=20 | n=24 | n=30 | n=40 |
@@ -259,8 +280,9 @@ running.** That is not a defect of the statistic: the ±18 % step is simply larg
 
 On the quiet PC the same resampling is perfect. Tolerances 1 %, 2 %, 5 %, 10 % and 15 %, at n = 6, 10, 12 and
 20, 10,000 draws each: the slowed set failed **100.00 %** of the time and the unchanged set **0.00 %**, in all
-twenty cells. Only at a 17 % tolerance does power start to go (92.3 % at n=12), which is simply the tolerance
-closing on the 19.4 % signal.
+twenty of those cells. A sixth tolerance, 17 %, was swept over the same four pair counts for 240,000 quiet
+draws in all, and only there does power start to go (92.3 % at n=12), which is simply the tolerance closing on
+the 19.4 % signal.
 
 ### What this hands T2, T3 and T10/T11
 
@@ -277,12 +299,54 @@ closing on the 19.4 % signal.
   already reaches 1.0087). 2 % is the only one with real power under contention (93 % at n=12) but leaves just
   1.1 points of margin over the quiet noise floor. **5 % is the recommendation**: nearly six times the 0.87 %
   the quiet noise floor's upper bound reaches, about a quarter of the 19.4 % signal, 0.00 % false failures in
-  all 480,000 contended and 240,000 quiet resampled draws, and it sits in the middle of the untouched
-  1.0228-1.1658 gap. 10 % would still catch this
+  all 480,000 contended and 240,000 quiet resampled draws, and it sits inside the untouched 1.0228-1.1658
+  gap, 2.7 points clear of its lower end and 11.6 points below its upper one. 10 % would still catch this
   19.4 % slowdown on a quiet PC but halves the margin to the signal and would miss a 12 % regression.
 - **A condition T10 and T11 have to honour, and the real cost of this measurement.** The method is correct
   under contention but loses power, so the 20-of-20 runs must not share the bench's processors with another
   agent's build or test host. At 5 % and 12 pairs the quiet-PC margin is wide enough that a game on the other
   CCD (about 1 %, by the owner's own measurement) is nowhere near it; another agent compiling on processors
   16-31 is. Whether `--against` should refuse to measure, or warn, when the job already holds other busy
-  processes is T9's and T10's to settle with the busy share it prints.
+  processes is T9's and T10's to settle with the busy share it prints. If T10 or T11 cannot get a run free of
+  another agent's build - the autopilot can have two agents working - then on the contended numbers above no
+  tolerance both passes 20 of 20 unchanged and fails 20 of 20 slowed, and goal.md's *Performance* clause
+  applies literally: park it as a question for the owner with the numbers rather than widening or narrowing
+  the tolerance to make one of the two come out.
+
+### T1 done
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 55.7s** (build 8.1s, tests (all) 47.2s, guard
+scan 0.4s). No test was added or changed: a spike leaves numbers, not code (plan.json, T1; questions.md, A1),
+and the proof is the 192 runs committed under `work/bench-ab/t1-spike/`, every figure in the entry above
+recomputable from them. The `reviewer` agent PASSed, re-ran the full gate itself, recomputed every table cell
+and summary figure from the raw JSON independently, re-measured the base build on its own worktree, and raised
+five non-blocking findings; all five are folded in above (the wording of where 5 % sits in the gap, the swept
+n and tolerance sets against the draw counts, the data file named under each section, the position-in-pair
+finding as point 3, and the explicit instruction to T10/T11 to park the question rather than move the
+tolerance).
+
+What was looked at beyond the numbers: `econ bench engine --json` from all three builds, read as JSON rather
+than by exit code; `pwsh scripts/agent-job.ps1 -Show` for the processors and priority the runs were confined
+to; the `machine` block of every report; and `git diff --stat`, `git status` and `git check-ignore` to confirm
+nothing outside `work/bench-ab/` moved and the harness stayed git-ignored.
+
+Decisions this task recorded, all of them T2's and T3's to confirm or overturn with their own tests: the
+statistic (the median of the per-pair ratios with the distribution-free interval from its order statistics),
+the floor of 6 pairs and the default of 12, and 5 % as the recommended tolerance. The evidence for each is in
+*What this hands T2, T3 and T10/T11* above. The assumption about standing in for game load is
+`work/bench-ab/questions.md`, A6.
+
+Follow-ups noticed, for the summary and not for this goal unless a *Done when* item needs them:
+
+- **The one stored baseline is unreachable from inside the agent job.** `benchmarks/baselines.jsonl`'s single
+  entry was recorded at `logicalProcessors: 32`; a run inside the job reports 16, so the machine identity does
+  not match and every confined run fails on "the baseline for this machine is missing". That is outcome 6's
+  question (T9) and the reason T12 cannot simply re-read the old entry - but note it also means that today,
+  *every* `econ bench` an agent runs on this PC fails, whatever the code does. Whether the stored entry should
+  be re-recorded or the identity widened is T9's call; re-recording an owner-approved baseline is not an
+  agent's to make (goal.md, *Owner decides*).
+- The per-run ±18 % step under co-tenancy would mostly vanish if the bench process pinned itself to a fixed
+  pair of processors inside the job's mask. That is a different mechanism from this goal's A/B comparison and
+  it would change what a baseline means, so it stays a follow-up with these numbers behind it.
+- `work/bench-ab/t1-spike/*.json` is this spike's raw data. If the real `--against` grows a `--json` report of
+  its pairs (T6), these files are the shape to compare it against.
