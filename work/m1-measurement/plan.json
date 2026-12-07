@@ -366,6 +366,58 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 3. A11 rejected its own option (a) precisely because `econ` can be Release while `Economicon.Core` is Debug — the mix M0 saw in `tradegame-game` — so a mixed host is an input the goal's own use reaches, and on it the verb would measure unoptimised engine code silently and a baseline recorded from that is permanent, because only the owner re-records. The code is right; only the test is missing, so this is one test plus one doc sentence and should stay that size. Do not widen it into a second host-reading task: the follow-up about `OfThisProcess` reading only two assemblies is listed in progress.md for a later child and the doc sentence is all this task owes it."
+    },
+    {
+      "id": "T24",
+      "title": "The reported times come from the first pass, not the warmed second one",
+      "acceptance": [
+        "A test in the fast tier fails when `ScenarioMeasurement.Of` (`src/Economicon.Cli/ScenarioMeasurement.cs:36`) reports the *second* pass's times instead of its byte count alone. A14 is \"report the second pass's count beside the first pass's times\" and only the count half is protected: the adversary mutated `return pass with { AllocatedBytes = PassOf(scenario, time).AllocatedBytes };` to `return PassOf(scenario, time);` and both gates stayed green (`GREEN in 5.7s` fast, `GREEN in 33.7s` full).",
+        "The adversary's probe is in `tests/Economicon.Cli.Tests/ScenarioMeasurementTests.cs` and is the existing `Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported` with a tick length that differs between the passes (99 ticks of the fake clock on the first pass, 9 on the second), asserting `passes == 2`, `AllocatedBytes` zero, and median, 99th percentile and maximum all exactly 100,000 ns. It passes on `d8ccf7d` and fails on the mutation (`Failed Of_BytesOnlyOnePassOfTheTicksReads_ReportsTheFirstPassesTimes`). Extend the existing test or add this one beside it, whichever the tests rule prefers (`.claude/rules/tests.md`, *Extend an existing test or `[TestCase]` before adding a near-duplicate*).",
+        "The mutation is re-run after the test is added and the test fails under it, with the command and its output in progress.md. A test that cannot fail is why this task exists, so proving the new one can is the task.",
+        "No existing test, message, format or exit code changes, and `pwsh scripts/check.ps1 -Full` is green here."
+      ],
+      "depends": [
+        "T21"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 2, finding 1. Why this is a task and not a follow-up: the second pass runs warm, and A8's own measurement reads a warm `diag-load` 99th percentile and maximum up to 59 % lower (57-65 us against 137-152 us); the adversary's scale probe reproduced the gap in-process (10,000 ticks cold p99 201,700 ns against 63,200 and 66,900 ns warm at 50,000 and 200,000). Because the second pass reports 0 bytes such a run is *recordable*, so the regression would quietly store a baseline of roughly half the true tail - and a stored baseline is permanent, only the owner re-records (goal.md, *Decisions already made*). The *Baselines* and *Regressions* outcomes and the owner's own check steps 3 and 4 all rest on the stored numbers being the cold pass's. The code is right; only the test is missing, so this is one test and should stay that size."
+    },
+    {
+      "id": "T25",
+      "title": "A scenario that throws is an engine error naming it, not an escaped stack trace",
+      "acceptance": [
+        "`econ bench` exits 3 and writes a message naming the scenario and what went wrong when a scenario's `Start` or one of its ticks throws. Today `ScenarioMeasurement.Of(scenario, time)` in `MeasureSuite` (`src/Economicon.Cli/Program.cs:241`) is not wrapped at all and `Main` has no top-level handler, so through the shipped binary this is a CLR stack trace and an exit code outside the documented 0/1/2/3 - the adversary's probes read `exit=999` (its sentinel for `Program.Run` never returning) with the report header already printed.",
+        "Two tests in `tests/Economicon.Cli.Tests/` cover it, failing on `d8ccf7d`: a scenario whose tick throws, and a scenario whose `Start` throws. Each calls `Program.Run([\"bench\", \"test\"], ...)` with `TestBench.Host` and a scenario built from `_ => _ => throw new InvalidOperationException(...)`, and asserts exit code 3 and that the error names the scenario (`test:boom`) and carries the thrown message. The adversary's `Bench_AScenarioWhoseTickThrows_ExitsThree_NamingTheScenario` is the shape to take.",
+        "The measured numbers of the scenarios that already ran are kept: those reported before the one that threw stay on standard output, as the existing `InvalidOperationException` path at `Program.cs:260-268` already does for a write that fails after a pass.",
+        "An unbounded `MeasuredTicks` is closed by the same catch: `new long[scenario.MeasuredTicks]` (`ScenarioMeasurement.cs:48`) is allocated per pass, so a scenario declaring, say, 500 million measured ticks throws `OutOfMemoryException` out of `PassOf` and escapes the same way. A test is not required for that case (nothing in the repo reaches it and the allocation is not worth provoking in the gate), but the catch must cover it and the task says in progress.md which exception types it covers and why.",
+        "No existing test is deleted, renamed, skipped or loosened; no exit code, message or stored format an existing test holds changes except as the criteria above require; and `pwsh scripts/check.ps1 -Full` is green here."
+      ],
+      "depends": [
+        "T13",
+        "T15",
+        "T18",
+        "T22"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 2, finding 2. This is the class round 1 found for I/O (finding 1 -> T22) in the one place T22 did not reach: T22 closed every baseline-file path, the scenario itself is still bare. The input is the goal's own - *Done when* \"A mod can use both\" means a mod writes the `Func<TimeProvider, Action<long>>`, and a modder's first version of one throws - so this is the boundary the workflow doc asks for (*Keep the goal the size it was approved at*: \"handle what the repo uses and fail with a clear message on anything else, with a test for that failure\"). On catching: a mod's code can throw anything, so this needs `catch (Exception)`, which `.claude/rules/code-quality.md` permits only \"at a top-level host boundary\" - `Program.Run` (and `Main` around it) is that boundary and the catch belongs there or in `MeasureSuite` as the verb's own boundary, never deeper. Reuse the existing `AnEngineError(error, ...)` path rather than adding a second shape, and never swallow: the message must carry the exception's own text."
+    },
+    {
+      "id": "T26",
+      "title": "The optimizer-mark test asserts something in the configuration the full gate runs",
+      "acceptance": [
+        "`UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFound` (`tests/Economicon.Cli.Tests/BenchmarkHostTests.cs:38-47`) asserts the mark is found past the first anchor in **both** gates' configurations, or its comment stops claiming it does. Today `ThisBuildsUnoptimisedAssembly` is `null` under `#else` (same file, lines 17-21), so in Release the test is `Assert.That(null, Is.EqualTo(null))` while its own comment says \"the reader is tested in both gates' configurations\". The full gate is Release, so the behaviour T23 added is untested in the configuration the owner's check step 1 runs.",
+        "The `anchors[..1]` mutation of `BenchmarkHost.UnoptimisedAmong` (`src/Economicon.Cli/BenchmarkHost.cs:35-49`) is caught **directly**, by this test, in the configuration the test runs in, and the re-run is in progress.md with its output. It is caught in the full gate today only by accident: `PublicApiGateTests` spawns the *Debug* fast gate as a subprocess and that is what goes red (`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted` fails on `Assert.That(reverted.ExitCode, Is.Zero)`).",
+        "The way chosen is recorded in progress.md with the options. The adversary's suggestion is an assembly emitted at test time carrying `[Debuggable(DebuggableAttribute.DebuggingModes.DisableOptimizations)]`, passed as the second anchor, so the test asserts that assembly's name in both configurations; weigh it against the cheaper honest option (correct the comment and say which gate proves what) and against anything a Debug-marked fixture assembly can do, and take the smallest one that makes an assertion in Release. `Assembly.Load`/`AssemblyBuilder` must not break the NativeAOT publish or the AOT analyzers - check that before choosing it.",
+        "No existing test is deleted, renamed, skipped or loosened, no production code changes, and `pwsh scripts/check.ps1 -Full` is green here."
+      ],
+      "depends": [
+        "T23"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 2, finding 4. The adversary itself called this a follow-up; it is a task because the behaviour T23 was created to protect (A11's mixed-configuration host, which the goal's own use reaches) has no assertion at all in the configuration the owner checks, and because the test's comment states something untrue about itself - a test the next agent will trust. Keep it to this one test: `OfThisProcess`'s reading only two assemblies stays the follow-up T23's note already parked. If the dynamic-assembly route turns out to cost more than it buys (AOT, the fast tier's 1 s, or a Debug-marked assembly the gate's own scans read as something else), correcting the comment and pinning which gate proves what is an acceptable close - say so with the evidence."
     }
   ]
 }

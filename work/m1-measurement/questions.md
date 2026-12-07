@@ -262,6 +262,7 @@ code, taken while you had a game running, read:
 | T19, quiet PC, mid-goal | 108,200 – 127,700 ns | 0 of 20 | — |
 | T20, 2026-12-06 | — | 11 of 35 | 99th percentile alone |
 | adversary round 1, 20 runs on `67f13d6` | 135,600 – 157,200 ns | 3 of 20 | 99th percentile alone |
+| adversary round 2, 12 runs on `d8ccf7d` | 143,100 – 182,800 ns | 6 of 12 | 99th percentile alone |
 
 In the adversary's twenty, the **lowest** p99 was 13.5 % over the stored baseline, so no run came near it and
 only 11.5 of the nominal 25 points of tolerance were left. The medians were within 1 % of baseline in all
@@ -295,4 +296,11 @@ would turn "was this run trustworthy?" from a guess into a number.
 and look at the p99 range. In T19's 108–128 µs band it is load: take (a). Clustered near today's 136–157 µs it
 is drift: take (c). Either way we would not take (b) first — widening before knowing which spends half the
 check's remaining sensitivity on a question it does not answer.
+
+**Note (adversary round 2, 2026-12-06):** a third set, twelve Release runs on `d8ccf7d`, is in the table
+above: six exited 1, all on the 99th percentile, the *lowest* p99 19.8 % over the stored baseline, the
+medians within 1 % and `bytes 0` in all twelve. The PC was again loaded (18.8–24.5 % processor time,
+`eldenring` resident at 2.3 GB), so it agrees with the two sets above without separating load from drift.
+Nothing in this question changes; the recommendation stands.
+
 **Answer:**

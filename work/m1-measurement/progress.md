@@ -4937,3 +4937,158 @@ re-ran the mutation itself both passes and confirmed the new test is the only on
 - **`OfThisProcess` reads two assemblies only** (already listed for a later child): a game or a mod measuring
   its own scenario gets no optimizer check on its own assembly. T23's doc sentence tells callers what to do
   about it; reading the scenario's own assembly is the fix, and it needs the scenario API to carry an anchor.
+
+## Adversary round 2 (2026-12-06)
+
+**Verdict: FIX FIRST.** Seven findings on `d8ccf7d`, the tree whose full gate reads `GREEN in 33.1s` here. The
+adversary worked in its own detached worktree (`check.ps1 -Full` → `GREEN in 32.2s`, green again before,
+between and after every mutation), left this worktree untouched (`git status --porcelain` empty, HEAD still
+`d8ccf7d`) and removed the worktree at the end. It was told round 1's five findings and asked not to
+re-litigate them; it verified the two fixes instead and then attacked ground round 1 did not reach.
+
+**Round 1's fixes hold.** T22: removing `Exists`'s refusal of a folder is killed by
+`Bench_ABaselineFileThatIsAFolder_...(False)` (exit 1 where 3 was expected), and dropping the up-front
+"the baseline file can be written" check is killed by `Bench_ABaselineFileInAFolderThatDoesNotExist_ExitsThree`.
+T23: `anchors[..1]` is killed in the fast tier. Both round-1 subjects are closed for the cases they named;
+findings 2, 4 and 6 below are the three places next to them that are still open.
+
+**Its confirmations that held** are the goal's exactness claims attacked a second time, and are worth the
+record: the hitch boundary (`tick > budget` → `>=` killed by `Of_TicksLongerThanTheMaximumBudget_...`), the
+nearest-rank percentile (`((n*p)+99)/100-1` → `(n*p)/100-1` killed by `Record_TheFifthRunOfAScenario_...`),
+every malformed-baseline line (not JSON, not an object, `{}`, a missing time, an empty CPU, zero processors, a
+negative time: each exits 3 naming the file and the line), `econ info --json` still listing only
+`Economicon.Core` and `econ` (goal.md's stated default), `git grep -n GetAllocatedBytes -- tests` still
+printing nothing with the five moved tests' names and exact-zero assertions byte-for-byte unchanged, and both
+of the helper's refusals really being tested (the background-collection host is a project of its own with
+`<ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>`; the parallel-worker refusal rides on
+`quality/TestAssemblyInfo.cs`'s `[assembly: Parallelizable(ParallelScope.Fixtures)]`; both assert the code ran
+nothing). It checked the decision records against their sources and found none whose own evidence contradicts
+it and no mechanism chosen without one — the load-bearing one, `GCSettings.LatencyMode == Batch` as the fact
+that identifies a host that never collects in the background, is carried both by T2's own 20-process
+measurement and by the API reference it opened ("Batch 0 — Disables garbage collection concurrency"). On the
+grant: the only protected path touched is `src/**/PublicAPI.*.txt`, which goal.md grants, and the 23 added
+Core entries are exactly `BenchmarkScenario` and `TickBudget`, the scenario API the grant names.
+
+**Scale.** `diag-load` at 1×, 5× and 20× its shipped size, Release, in-process: wall 941 / 2,571 / 10,420 ms —
+4.05× the time for 4× the ticks, so linear, with no super-linear cost — and `AllocatedBytes` exactly 0 at every
+size. The harness's own allocation is the one `long[measuredTicks]` (8 B/tick), taken before the counter is
+read, so nothing of it is charged to the ticks.
+
+### 1. Nothing pins that the reported *times* come from the first pass — **task T24**
+
+A14 is "report the second pass's count beside the first pass's times" and only the count half is protected.
+The mutation `return pass with { AllocatedBytes = PassOf(scenario, time).AllocatedBytes };` →
+`return PassOf(scenario, time);` (`ScenarioMeasurement.cs:36`) **survives both gates** (`GREEN in 5.7s` fast,
+`GREEN in 33.7s` full). The second pass runs warm, and A8's own measurement reads a warm `diag-load` 99th
+percentile and maximum up to 59 % lower (57–65 µs against 137–152 µs); the adversary reproduced the size of the
+gap in-process on this PC (10,000 ticks cold p99 201,700 ns against 63,200 and 66,900 ns at 50,000 and 200,000
+warm ticks). Because the second pass reports 0 bytes, such a run is *recordable*, so the regression would
+quietly store a baseline of roughly half the true tail — and only the owner re-records. The *Baselines* and
+*Regressions* outcomes and the owner's own check steps 3 and 4 all rest on the stored numbers being the cold
+pass's, so this is a task with the adversary's probe (the existing
+`Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported` with a tick length that differs between the passes; it
+passes on `d8ccf7d` and fails on the mutation).
+
+### 2. A scenario that throws escapes the verb entirely — **task T25**
+
+`ScenarioMeasurement.Of(scenario, time)` in `MeasureSuite` (`Program.cs:241`) is not wrapped and `Main` has no
+top-level handler, so a scenario whose `Start` or whose tick throws gives a CLR stack trace, nothing on
+standard error and an exit code outside the documented 0/1/2/3, with the report header already printed. The
+adversary's two probes read `exit=999` (its sentinel for `Program.Run` never returning) for both cases. This is
+round 1's finding-1 class in the one place T22 did not reach, and the input is the goal's own: *Done when* "A
+mod can use both" means a mod writes the `Func<TimeProvider, Action<long>>`, and a modder's first version of
+one throws. The workflow doc's boundary rule names exactly this ("handle what the repo uses and fail with a
+clear message on anything else, with a test for that failure"), so it is a task. The unbounded `MeasuredTicks`
+under *Risks* below is the same catch and goes in the same task.
+
+### 3. Two scenarios of one name in a suite are accepted — follow-up, not a task
+
+`BaselineFile.ReadFrom` already refuses two entries for one machine and scenario in the *file*, but
+`ScenariosOfTheSuite` accepts a suite holding the name twice: both run, both are reported under it, both are
+judged against the one stored baseline, and with `--record` one invocation stores **two** runs — so a baseline
+is written after 3 processes from "5 runs", against A8's "a baseline's five runs are five processes", and the
+duplicate is judged against the baseline its twin wrote in the same process while the report prints "This run
+was not judged against it". Reproduced with three `--record` passes over a two-instance suite. The adversary
+calls it a follow-up itself and I agree: nothing in the repo hands in a duplicate, and it is reached only by a
+mod prefixing its scenario `engine:`.
+
+### 4. T23's test asserts nothing in the configuration the full gate runs — **task T26**
+
+`ThisBuildsUnoptimisedAssembly` is `null` under `#else`, so in Release
+`UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFound` is `Assert.That(null, Is.EqualTo(null))`, while its
+own comment says "the reader is tested in both gates' configurations". The `anchors[..1]` mutation is still
+caught in the full gate, but only by accident: `PublicApiGateTests` spawns the *Debug* fast gate as a
+subprocess and that is what goes red (`Assert.That(reverted.ExitCode, Is.Zero)` → "Expected: 0 But was: 1").
+The adversary calls this a follow-up. **I am making it a task**, for two reasons: the behaviour T23 was created
+to protect — A11's mixed-configuration host, which the goal's own use reaches — has no assertion at all in the
+configuration the owner's check step 1 runs, and the test's comment states something untrue about itself, which
+the next agent will trust. T23's own follow-up note had already seen this and closed it as needing "a new
+project, which T23's notes forbid"; the adversary's route avoids that — an assembly emitted at test time
+carrying `[Debuggable(DisableOptimizations)]` as the second anchor — so there is a new option to weigh, with
+correcting the comment as the honest cheap close if the dynamic assembly costs more than it buys.
+
+### 5. The scenario overload replaces the engine's scenarios instead of adding to them — follow-up
+
+`Program.Run(["bench", "engine"], ..., mod.Scenario())` exits 2 with "Unknown suite 'engine'. Suites: testmod",
+so a host that loads a mod in-process can no longer run the engine's own suite — while in `econ diag`, the
+model goal.md names ("a mod's scenario is handed to `econ` in-process, as `econ diag` does"), the mods are
+*added* and the engine's workload still runs. I agree with the finding and with its classification: the *Done
+when* item asks only that the mod's scenario be reported, judged against its own baseline, and it is (T18), and
+nothing in the repo or in the owner's check steps reaches the mixed call. Follow-up for the child that adds the
+second engine scenario.
+
+### 6. A `--baselines` path under a folder that does not exist still reads as "no baseline yet" — follow-up
+
+T22 closed this for a path that *is* a folder and for every `--record` path, but a plain run whose
+`--baselines` folder (or drive) does not exist measures the scenario and then says "the baseline for this
+machine is missing ... Record it on a quiet machine" and exits 1 (`econ bench engine --baselines
+no-such-folder/baselines.jsonl`, and `Q:/nope/baselines.jsonl`, both on the Release `econ.exe`).
+`Bench_ABaselineFileInAFolderThatDoesNotExist_ExitsThree` covers `--record` only. The adversary calls it
+defensible and a follow-up and I agree — the file genuinely is not there, and `--record` catches the typo —
+but the reading is accidental rather than chosen, so the follow-up is to add the `[Values] bool recording` case
+to that test and make whichever answer is kept deliberate.
+
+### 7. A baseline does not record the scenario's position in its suite — follow-up
+
+A8 makes a baseline belong to a scenario's position (a scenario running after another reads up to 59 % lower),
+and `BaselineEntry.Json()`/`Read` carry machine + scenario + three times and no order, while
+`EngineSuite.Scenarios()` holds the order as an array literal with nothing asserting it. Every later M1 child
+adds a scenario to the `engine` suite; one inserted *before* another silently makes the later ones' stored
+numbers wrong in either direction, and re-recording is owner-only. This is the concrete failure inside round
+1's finding 5, which named the format generally. I agree, and agree it is a follow-up: no reorder has happened
+and this goal ships one engine scenario. Cheapest guard for a later child: pin the suite's order with a test so
+a reorder is a deliberate act; the fuller fix is to carry the index in the entry.
+
+### Q1: a third data set, the same conclusion
+
+Twelve Release `econ bench engine --json` runs on `d8ccf7d`: **6 exited 1, every one on the 99th percentile
+alone**, p99 143,100–182,800 ns against the stored 119,500 (the *lowest* 19.8 % over), medians 56,800–58,200 ns
+(within 1 % of baseline in all twelve) and `bytes 0` in all twelve. The PC was again not quiet
+(`\Processor(_Total)\% Processor Time` 18.8, 24.5, 19.9 %, `eldenring` resident at 2.3 GB). This neither
+settles nor changes Q1 — it is a third independent set agreeing with T20 and round 1 that the whole p99
+distribution sits 15–20 % above the stored number on a loaded PC — so Q1 stays open with its recommendation
+unchanged, and the set is added to its table. Round 1's recorded disagreement (widening to 40 % before knowing
+load from drift is the wrong fix) stands; the adversary did not re-argue it.
+
+### Follow-ups noticed in this round (none is a task)
+
+- **Duplicate scenario names in one suite are accepted** (finding 3): reject them in `ScenariosOfTheSuite`
+  with a message naming the name, the rule `BaselineFile.ReadFrom` already applies to the file.
+- **The scenario overload replaces rather than adds** (finding 5): have it prepend `EngineSuite`'s scenarios,
+  disposing the suite as `BenchTheEnginesSuite` does, with a test that `bench engine` and `bench testmod` both
+  work from one call.
+- **A `--baselines` path under a missing folder on a plain run** (finding 6): make the reading deliberate, with
+  the `[Values] bool recording` case on the existing test.
+- **A baseline carries no scenario position** (finding 7): pin `EngineSuite`'s order with a test, or carry the
+  index in `BaselineEntry`.
+- **Concurrent `--record` can lose a run.** Two `econ bench --record` processes against one baseline file each
+  read the runs file before measuring and write it after, so one run can be lost or one process's baseline
+  overwritten by the other's. Recording is five sequential runs by a person today, so nothing reaches it; the
+  committed baseline is what is at stake if it ever is.
+
+### Risks it recorded (not findings)
+
+- **An unbounded `measuredTicks` sizes an array.** `new long[scenario.MeasuredTicks]` is allocated per pass, so
+  a mod declaring, say, 500 million measured ticks gets an `OutOfMemoryException` out of `PassOf` which — like
+  finding 2 — escapes with no exit code. Nothing in the repo reaches it and the same catch closes it, so it is
+  folded into T25 rather than left as a risk.
