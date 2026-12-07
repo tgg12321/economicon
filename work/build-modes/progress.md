@@ -31,12 +31,12 @@ Research the tasks need is listed in each task's `notes`, with the sources `goal
   99th percentile, maximum, bytes on the tick's thread and in the process). It stores and reads nothing about
   the machine it runs on, so a runner with no entry anywhere is fine. Its exit code today is
   `DiagLoadCost.IsWithinBudget`, which is the three time budgets *and* the zero-byte rule together
-  (`benchmarks/Economicon.Benchmarks/DiagLoadCost.cs:22-23`), so as it stands it still judges a time: outcome
+  (`benchmarks/Economicon.Benchmarks/DiagLoadCost.cs:23-24`), so as it stands it still judges a time: outcome
   5 needs an explicit second way of running it, which is T6's work (questions.md, A2).
 - **`econ bench engine`.** It judges each scenario against the baseline stored for the machine it runs on, and
   a missing baseline is itself a failure: `ScenarioJudgement.Of` adds "the baseline for this machine is
-  missing" to `Failures` (`src/Economicon.Cli/ScenarioJudgement.cs:66-70`), and `BenchCommand.ReportTheSuite`
-  returns `ExitCode.ScenarioFailed` when anything failed (`src/Economicon.Cli/BenchCommand.cs:246`). On a CI
+  missing" to `Failures` (`src/Economicon.Cli/ScenarioJudgement.cs:62-67`), and `BenchCommand.ReportTheSuite`
+  returns `ExitCode.ScenarioFailed` when anything failed (`src/Economicon.Cli/BenchCommand.cs:261`). On a CI
   runner that means exit 1 before any time is even looked at, unless `benchmarks/baselines.jsonl` gains a
   runner's entry - and the verb also judges the median and the 99th percentile against budget and baseline,
   which outcome 5 forbids. It would take more work to make it *not* judge a time than the benchmark program
@@ -68,7 +68,9 @@ Research the tasks need is listed in each task's `notes`, with the sources `goal
 
 **Chosen:** `benchmarks/Economicon.Benchmarks`, published with
 `dotnet publish benchmarks/Economicon.Benchmarks -c Release -r linux-x64 -p:PublishAot=true -o <out>` and run
-as the native binary `<out>/Economicon.Benchmarks`. It prints outcome 4's four numbers out of one new process
+as the native binary `<out>/Economicon.Benchmarks`. That command is for CI's Linux runner and for the `-aot`
+container described below; on this PC's Windows it fails for want of a linker, so a future session must not
+run it bare here. It prints outcome 4's four numbers out of one new process
 with nothing stored per machine, and outcome 5's exit code needs one addition to it (T6) rather than the
 removal of two judgements from a verb whose whole purpose is to judge. This confirms questions.md A1 with the
 publish and the run the acceptance asked for, and leaves A2's flag to T6.
@@ -82,8 +84,10 @@ Three things the publish showed that T6 needs:
   removing.
 - No trim or AOT warning anywhere: `quality/Economicon.props` sets `IsAotCompatible` and
   `TreatWarningsAsErrors`, so a warning would have failed this publish.
-- A clean publish (obj and bin deleted first, NuGet cache warm) took **16.3 s** real, 11.1 s user, on 16
-  cores. The CI step is seconds, not minutes.
+- A clean publish (obj and bin deleted first, NuGet cache warm) took **16.3 s** real, 11.1 s user, on this
+  PC's 16 cores. For what it costs CI, the runner's own log is the evidence, not this number: the `native-aot`
+  job's existing step "Publish econ with NativeAOT" took **15 s** on `ubuntu-latest` in run 47749323009. So a
+  second AOT publish is seconds on the runner too, which T6 will see for itself.
 
 ### The NativeAOT toolchain on the owner's PC: not for Windows, yes through the official `-aot` container
 
@@ -127,14 +131,18 @@ budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick'
 
 The maximum is under the 2 ms budget and the tick's thread allocated zero, which is what outcome 4 asks of the
 AOT binary. One JIT run in the same image, for a first look at outcome 4's 10 % comparison (not T7's
-measurement - T7 takes the three and three):
+measurement - T7 takes the three and three), from `dotnet run -c Release --project
+benchmarks/Economicon.Benchmarks` in the same container and mount:
 
 ```
 median 52.4 us, 99th percentile 129.7 us, maximum 483.6 us; allocated 0 B on the tick's thread, 0 B in the whole process
 ```
 
 NativeAOT's median is 4 % *faster* than the JIT's here, so the 10 % question in outcome 4 looks unlikely to
-bite. T7 decides it on three runs each.
+bite. T7 decides it on three runs each. Note for T4 and T7: that JIT run is **not** a neutral baseline - the
+benchmark project still carries `TieredCompilationQuickJitForLoops=false` of its own
+(`benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj:10`), so it is already one of the two settings
+T4 compares. T4 strips that line locally to measure "neither".
 
 **The plan for T7, in place of goal.md's shared-runner fallback:** measure both AOT and JIT in this image, on
 this PC. It is the owner's own CPU, both sides run under the same OS and the same SDK, and `diag-load` is pure
@@ -147,6 +155,33 @@ owner whether they also want Windows-native numbers.
 The repo is not built inside the container directly: `git archive HEAD` is unpacked into git-ignored
 `tmp/t1/repo/` and that copy is mounted, so a Linux build never writes into the worktree's `obj`/`bin` beside
 a gate that may be running. Nothing outside `tmp/` and `work/build-modes/` changed.
+
+### CI on this commit went red on a pre-existing Windows flake - new task T9
+
+`pwsh scripts/check.ps1 -Full` is green here (`build 3.3s`, `tests (all) 33.5s`, `guard scan 0.4s`, GREEN in
+37.3s). CI on the push of this commit (run 47749323009, `dc44e85`) came back: `macos-latest` success,
+`ubuntu-latest` success, `native-aot` success, **`windows-latest` failure**:
+
+```
+[FAIL] tests (all)     110.5s
+  Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning: System.IO.IOException : The process
+  cannot access the file '\\?\D:\a\economicon\economicon\tmp\quality-tests\b6b6f2436d1d4f59ad4e27834f9ff8e3'
+  because it is being used by another process.
+     at Economicon.Quality.Tests.ScratchFolder.Dispose() in \tests\Economicon.Quality.Tests\ScratchFolder.cs:line 31
+```
+
+This commit changes two markdown files under `work/build-modes/` and nothing else, so it did not cause this.
+It is a race in existing code: the test kills a `dotnet build` whose grandchild `pwsh` has the scratch folder
+as its working directory, waits for that grandchild to exit, and then `ScratchFolder.Dispose()` deletes the
+folder in one go (`tests/Economicon.Quality.Tests/ScratchFolder.cs:31`) - on Windows the directory can still
+be held for a moment after the process is gone. The previous push of this branch (run 47748342222, `de032f2`)
+passed on the same code, so it is intermittent. `gh run rerun` needs the owner, so it was not re-run from
+here; the next push re-runs it.
+
+It earns a task rather than a follow-up line: outcome 6 asks for CI green on three OS jobs, a coin flip does
+not meet it, and T2 and T5 each add another `ScratchFolder` use on top of the same race. Appended as **T9**
+at the end of plan.json, after T8, with nothing in the existing tasks changed. T8 still owns "CI green";
+T9 is the fix that lets it hold.
 
 ### Follow-ups noticed (not tasks)
 
