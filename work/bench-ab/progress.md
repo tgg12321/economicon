@@ -2506,6 +2506,13 @@ the record and none touching the conclusion, every one of them folded in:
    the resolution (the base build's own 48,100-51,400 ns spread), in both files.
 6. A follow-up it raised - per-pair numbers in the comparison report - is in the list below.
 
+**PASS on the second round** (its own gate run at `486533d`: `build 9.5s`, `tests (all) 61.3s`, guard scan red
+on Q2's line alone), after it had recomputed all six replacement figures as the nearest-rank values of their
+columns, re-derived the 14.1 % from them, checked the three pass counts against `pairs.csv` and
+`jit-setting-experiment.csv`, placed both over-15 % samples in their own windows, matched the plain-bench
+block to `plain-bench.json` verbatim, and confirmed `work/m1-measurement/questions.md` is still
+additions-only with that goal's goal.md and plan.json untouched.
+
 ### Follow-ups noticed
 
 - The committed `engine:diag-load` baseline is stored under 32 logical processors and no agent run reports

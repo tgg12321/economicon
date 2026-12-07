@@ -162,7 +162,7 @@
         "If the answer implies re-recording or widening a stored baseline, that stays the owner's decision: it is written as a recommendation with the numbers, not made (goal.md, *Owner decides*)."
       ],
       "depends": ["T10"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5. The commit to compare against is the one that recorded `engine:diag-load`'s baseline in `benchmarks/baselines.jsonl`: find it with `git log --follow -- benchmarks/baselines.jsonl` and name it in the record. That commit is from `m1-measurement`, so its `econ` predates `--against` - which is fine, because the base build is only ever asked for `bench <suite> --json` (T4), and its exit 1 on its own baseline check is not fatal. A goal's `questions.md` is not an owner-controlled path (per `quality/protected-paths.txt`, only a goal's own goal statement is), so writing the answer there is allowed; the owner answers `Q` entries by filling in an answer line, so add the evidence as a dated answer section and leave the decision to them. Owner files: none."
     },
