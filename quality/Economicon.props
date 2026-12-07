@@ -24,6 +24,20 @@
          with these settings, so the engine builds in the configuration the game was asked for. -->
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
 
+    <!-- Development runs: the JIT compiles every method optimised when it is first called, and never again
+         while it runs. With tiered compilation on, a method that loops starts in unoptimized code and is
+         re-compiled on the thread running it (on-stack replacement is synchronous,
+         https://github.com/dotnet/runtime/blob/main/docs/design/features/OnStackReplacement.md), and that
+         transition was a 6 to 8 ms tick against a 2 ms budget (work/m0-diagnostics/progress.md, T8). Measured
+         on the diag-load benchmark (work/build-modes/progress.md, T4): this setting takes the worst tick from
+         572-688 us to 97-147 us and the 99th percentile from 138-141 us to 62-63 us, and costs about 15 ms of
+         process start-up, paid once per process. Set here so every program built with these settings gets it -
+         a game, a mod and the engine's own tools alike - and not only the projects that remembered to. It is
+         unconditional because Directory.Build.props is evaluated before a project's own PropertyGroup, so
+         $(OutputType) cannot be read here; only a project that generates a runtimeconfig.json carries it out.
+         A shipped NativeAOT build has no JIT and ignores it. -->
+    <TieredCompilation>false</TieredCompilation>
+
     <!-- Analysis: pinned level so SDK upgrades never add rules silently; style is enforced at build. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>10.0-recommended</AnalysisLevel>

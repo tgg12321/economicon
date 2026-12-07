@@ -19,13 +19,6 @@ internal static class FixtureGame
     public static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The framework the engine's shared settings target, and so the folder the output lands in. Kept in step
-    /// with <c>TargetFramework</c> in quality/Economicon.props by hand: when that moves, these tests fail
-    /// saying the game's output holds no engine, which is not the reason.
-    /// </summary>
-    private const string TargetFramework = "net10.0";
-
-    /// <summary>
     /// What the game prints when the engine it shipped was compiled with the JIT's optimizer on. A game that
     /// built the engine in Debug prints the same line ending in <c>False</c>.
     /// </summary>
@@ -115,7 +108,7 @@ internal static class FixtureGame
 
     /// <summary>Where the game's build output lands, in <paramref name="configuration"/>.</summary>
     public static string OutputFolder(ScratchFolder folder, string configuration) =>
-        Path.Combine(folder.Root, "bin", configuration, TargetFramework);
+        Path.Combine(folder.Root, "bin", configuration, FixtureProject.TargetFramework);
 
     /// <summary>The game's own assembly in <paramref name="configuration"/>, to run with <c>dotnet</c>.</summary>
     public static string AssemblyPath(ScratchFolder folder, string configuration) =>
