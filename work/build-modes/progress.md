@@ -1375,3 +1375,205 @@ of the kind, and it found none. It is recorded here because it is the same failu
 apart", one step worse: in a task whose whole deliverable is a record, an unrun command written as a result is
 the one defect that cannot be caught by a gate. Both were caught by the reviewer, which is the argument for
 the review step on a task that changes no code at all.
+
+## 2026-12-07 - T9: stop the Windows flake that takes CI's gate down with a scratch folder still held
+
+`tests/Economicon.Quality.Tests/ScratchFolder.cs` deleted its folder in one `Directory.Delete(recursive:
+true)` on dispose. On Windows that call can fail on a folder nothing is using any more, which took CI's gate
+down on a two-markdown-file commit (T1's record: run 47749323009 on `dc44e85`, `windows-latest` only,
+`IOException : The process cannot access the file '...tmp/quality-tests/<guid>' because it is being used by
+another process` at `ScratchFolder.cs:31`, while run 47748342222 on the parent commit passed). `Dispose` now
+polls the delete for up to a second and lets the attempt after the window throw.
+
+- `tests/Economicon.Quality.Tests/FolderRemoval.cs` (new): `Delete(folder)` is
+  `SpinWait.SpinUntil(() => DeletedUnlessHeld(folder), WhileAFolderIsLetGoOf)` over a 1 s window, then one
+  more `Directory.Delete` whose exception the caller sees. `DeletedUnlessHeld` returns false on `IOException`
+  (but not `DirectoryNotFoundException`) and `UnauthorizedAccessException`, and true when the folder is gone.
+- `tests/Economicon.Quality.Tests/ScratchFolder.cs`: `Dispose` is now `FolderRemoval.Delete(Root)`.
+- `tests/Economicon.Quality.Tests/RepoCopy.cs`: `Dispose` ends in `FolderRemoval.Delete(Root)` instead of its
+  own one-shot delete, after the read-only sweep it already did. T3's review left this directive for T9
+  (progress.md, T3 follow-ups: "when T9 writes the bounded retry, put it where both disposers use it"), and
+  the copy is the more exposed of the two - `GameOutsideTheSolutionTests` and `PublicApiGateTests` run a whole
+  build or the gate *inside* it, and T3's reviewer found a leaked copy under the OS temp folder.
+- `tests/Economicon.Quality.Tests/ScratchFolderTests.cs`: the two tests the task asks for, on
+  `ScratchFolder.Dispose` as the acceptance names it.
+- `tests/Economicon.Quality.Tests/HeldFolder.cs`: a real hold on a scratch folder, released on dispose.
+- `Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning` is untouched: nothing about what
+  it asserts was wrong.
+
+### Decision: how should a scratch folder survive being held for a moment? (T9, 2026-12-07)
+
+**Options:**
+- **A bounded poll in `Dispose` that still throws at the end.** MSBuild's own test-side directory delete does
+  exactly this: `DeleteWithoutTrailingBackslash` has `const int NUM_TRIES = 3;` and `Thread.Sleep(10);`,
+  catches `ex is IOException || ex is UnauthorizedAccessException`, and on the last try `if (i == NUM_TRIES -
+  1) { throw; }`. Its comment says the retry was added because FileMatcher and Evaluation tests failed with
+  `UnauthorizedAccessException` or "directory not empty". Cost: a held folder delays the test by the window.
+- **A retry that swallows the failure.** MSBuild's general-purpose `DeleteDirectoryNoThrow(path, recursive,
+  retryCount = 0, retryTimeOut = 0)` defaults to `retryCount = retryCount < 1 ? 2 : retryCount;` and
+  `retryTimeOut = retryTimeOut < 1 ? 500 : retryTimeOut;`, and its loop is `for (int i = 0; i < retryCount;
+  i++) { ... if (i + 1 < retryCount) Thread.Sleep(retryTimeOut); }` with the comment "should not wait for the
+  final iteration since we not gonna check anyway" - so 2 tries with one 500 ms sleep between them, about
+  500 ms of waiting in all - and when they run out it returns with no throw. Roslyn's `TempRoot.Dispose` goes
+  further: it disposes each temp item inside a
+  bare `catch` whose whole body is `// ignore`, with no retry at all. Rejected: a swallowed failure leaves
+  folders accumulating under `tmp/` in silence, and the task asks for the opposite.
+- **Make the one test that races wait longer instead of fixing the helper.** Rejected: `DotnetBuildTests`
+  asserts the right thing already, and T2's and T5's fixture builds put two more `ScratchFolder` uses over
+  the same race, so every future use would have to repeat the wait.
+
+**Sources:** `https://raw.githubusercontent.com/dotnet/msbuild/vs17.12/src/Shared/FileUtilities.cs`
+(`DeleteWithoutTrailingBackslash`, `DeleteDirectoryNoThrow`, with the constants quoted above);
+`https://raw.githubusercontent.com/dotnet/roslyn/main/src/Compilers/Test/Core/TempFiles/TempRoot.cs`
+(`Dispose`, bare `catch` with `// ignore`);
+`https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-removedirectoryw` - "The
+**RemoveDirectory** function marks a directory for deletion on close. Therefore, the directory is not removed
+until the last handle to the directory is closed.";
+`https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew` - "The **DeleteFile**
+function fails if an application attempts to delete a file that has other handles open for normal I/O or as a
+memory-mapped file (**FILE_SHARE_DELETE** must have been specified when other handles were opened)." and "The
+**DeleteFile** function marks a file for deletion on close. Therefore, the file deletion does not occur until
+the last handle to the file is closed." Those two sentences are the mechanism: the name stays in the
+namespace until the last handle goes, and a killed process's handles are closed by the kernel after the
+process object is gone, which is the gap the test fell into.
+
+**Chosen:** the bounded poll that throws. It is MSBuild's own shape for the same failure, it keeps the
+helper's contract (a folder that cannot be removed is an error), and it costs nothing when the folder is free
+on the first try.
+
+**Why `SpinWait.SpinUntil` and not a sleeping loop:** `Thread.Sleep` is banned repo-wide
+(`quality/BannedSymbols.txt:6-7`, "Never sleep; wait on a real condition"), and the ban is in force in test
+projects too - `quality/Tests.globalconfig` relaxes CA1707, CA1515 and MA0051 and nothing else. `SpinUntil`
+is a bounded wait on a real condition: the condition is the delete going through. Measured, it is not a busy
+spin - with the folder held for the whole window it made **85, 84 and 85** delete attempts in the second (a
+temporary counter in `DeletedUnlessHeld`, three runs of `Dispose_OfAFolderThatStaysHeld_Throws`, then
+reverted), about one attempt every 12 ms, each one a real recursive-delete syscall rather than a spin on
+nothing.
+
+### Decision: how long to wait (T9, 2026-12-07)
+
+**Measured first, and the measurement is a negative result worth recording.** `tmp/t9/measure-hold.ps1`
+reproduces the shape of the race - a grandchild `pwsh` whose working directory is the scratch folder, killed
+with its parent, waited for, then the folder deleted in a loop timing how long it stays undeletable - and in
+**20 of 20 rounds the first delete succeeded**, in 0.4 to 3 ms. So this PC did not reproduce the flake, which
+matches T1's two green Windows CI runs on the broken code: the race is rare and this experiment does not size
+its hold. The window therefore comes from the published budgets, not from a measured hold: MSBuild's two are
+about 500 ms (`DeleteDirectoryNoThrow`: 2 tries, one 500 ms sleep between them) and about 20 ms
+(`DeleteWithoutTrailingBackslash`: 3 tries, 10 ms apart), so 1 s is deliberately about twice the longer of
+them, and ~300x the longest release this PC did show. The cost of being generous is paid only when the folder
+is held, and then the gate is failing anyway.
+
+### Evidence
+
+- **Red, then green.** `dotnet test tests/Economicon.Quality.Tests --filter
+  "FullyQualifiedName~ScratchFolderTests"` before the change: `Failed: 1, Passed: 1` -
+  `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` failed with the same exception text as the
+  CI failure, `IOException : The process cannot access the file 'held.txt' because it is being used by
+  another process` at `ScratchFolder.Dispose() ... ScratchFolder.cs:line 31`.
+  `Dispose_OfAFolderThatStaysHeld_Throws` passed before the change as well as after - that is its job: it is
+  the guard that a bounded wait is not satisfied by swallowing the failure, and it would fail the moment
+  `Dispose` stopped throwing on a folder held for good. After the change: `Passed: 2, Total: 2, Duration: 1 s`
+  (the held-for-good test waits out the window).
+- **The red state is Windows-only, and an agent must not read a green Linux run as proof.** POSIX `unlink`
+  succeeds with a handle open, so the Windows hold (an open handle without `FILE_SHARE_DELETE`) would not
+  block a delete on Linux or macOS at all and both tests would be green there either way. `HeldFolder`
+  therefore holds the folder differently on POSIX - a subdirectory with its write bit cleared, since unlink
+  needs write on the directory holding the file, not on the file - so both tests exercise a real refusal on
+  all three CI OSes. Only Windows was run locally: `File.SetUnixFileMode` on a *directory* is not documented
+  (the page says "the path to the file" and has no Remarks on directories; there is no
+  `Directory.SetUnixFileMode`), so the POSIX half of the hold is proven by the ubuntu and macos CI jobs on
+  this branch and by nothing on this PC. Containers and WSL are out by the owner's answer to Q1.
+- **Full gate:** `pwsh -NoProfile -File scripts/check.ps1 -Full` -> `GREEN in 32.2s` (build 1.6s, tests (all)
+  29.9s, guard scan 0.6s) at `d5ddb14`, and `GREEN in 31.6s` (build 1.9s, tests (all) 29.1s, guard scan 0.6s)
+  at `015c260` with the shared helper, against T7's `GREEN in 30.0s` with `tests (all) 27.8s`. The slow tier
+  grows by about 1.3 to 2.1 s, of which about 1.25 s is the two new tests (1 s of it the held-for-good test
+  waiting out its window). goal.md's 60 s allowance is for T2's and T5's fixture builds; this is 3.5 % of it.
+- **CI on this branch, green on all four jobs, twice.**
+  `https://github.com/tgg12321/economicon/actions/runs/47770626972` on `d5ddb14` and
+  `https://github.com/tgg12321/economicon/actions/runs/47772871315` on `015c260`: `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`. **This is a sanity check,
+  not proof the flake is gone** - T1 recorded two green Windows runs on the broken code, so a green run is
+  exactly "merely unseen". The two tests are the evidence.
+  What the run does prove, and the owner's PC cannot, is **the POSIX half of `HeldFolder`**: CI runs main's
+  `check.ps1 -Full`, so the ubuntu and macos jobs ran both new tests, and
+  `Dispose_OfAFolderThatStaysHeld_Throws` can only pass there if `File.SetUnixFileMode` on a *directory*
+  really cleared the write bit and the delete really was refused. Had the call thrown, done nothing, or been
+  bypassed (a root runner would bypass it), that test would have failed instead.
+
+### Looked at it, not only at the tests
+
+The experiment above is the looking: 20 rounds of the real race driven by hand, each one killing a process
+tree and timing the folder, and the three instrumented runs that counted the 84-85 delete attempts inside the
+window. Both told me something the tests could not - that this PC does not reproduce the flake, and that the
+wait is not a busy spin.
+
+### Follow-ups noticed (not tasks)
+
+- `HeldFolder`'s POSIX hold relies on `File.SetUnixFileMode` accepting a directory path, which Microsoft's
+  reference does not document either way. If a future .NET tightens that to files only, the two tests fail
+  loudly on the POSIX jobs rather than passing vacuously, which is the right way round.
+- `tmp/quality-tests/` keeps a folder behind whenever a test fails before its `Dispose` (the red run above
+  left one, removed by hand). Nothing cleans that directory between runs; harmless, it is git-ignored.
+- The released-hold test leans on a thread-pool `Timer` callback firing inside 800 ms of slack while
+  `quality/TestAssemblyInfo.cs` runs fixtures in parallel with ones that drive whole builds (the reviewer's
+  third finding). It fails loudly rather than vacuously, so it is not a defect; if it ever flakes on a loaded
+  two-core runner, release the hold from a dedicated thread or shorten the hold - never widen
+  `WhileAFolderIsLetGoOf`, which is the thing under test.
+
+### Reviewer round 1: two findings required, both fixed
+
+It replayed the task rather than reading it: restored `ScratchFolder.cs` to its `aca1834` content and got the
+red state back (`Failed: 1, Passed: 1`, the same `IOException ... 'held.txt' ... ScratchFolder.cs:line 31`),
+then **made the guard test fail on purpose** by replacing the post-window `Directory.Delete` with a swallowing
+`try/catch` - which is the proof that `Dispose_OfAFolderThatStaysHeld_Throws` cannot be satisfied by hiding
+the failure. It re-measured the attempt count with its own counter (84 attempts in 999 ms held, 35 in 217 ms
+released), proved the `Thread.Sleep` ban in the test project with a probe file that failed the build with
+`error RS0030: The symbol 'Thread.Sleep(int)' is banned in this project`, re-ran a copy of
+`tmp/t9/measure-hold.ps1` (5 rounds, attempts=1, 0.5-2.7 ms, leaving `hold.csv` untouched), re-fetched the
+two quoted source files (MSBuild's `FileUtilities.cs`, Roslyn's `TempRoot.cs`), and confirmed
+`DotnetBuildTests.cs` is not in the diff at all. Its own gate: `GREEN in 31.7s`.
+
+- **The one number it could not confirm was wrong, twice, and it was the number the window is justified by.**
+  MSBuild's `DeleteDirectoryNoThrow` sleeps `if (i + 1 < retryCount)`, so 2 tries means **one** 500 ms sleep,
+  about 500 ms of waiting - not "2 tries about 1 s apart", and so 1 s is not "the larger of MSBuild's two" but
+  about twice it. Both sentences now give the loop and the 500 ms, and the window is stated for what it is: a
+  deliberately generous ~2x MSBuild's longest. The lesson is T7's again - a quantity read off a source must be
+  the source's quantity, and in this goal a misquoted constant in a decision record is the defect that no gate
+  catches.
+- **A recorded directive from T3's review had been dropped.** T3's follow-ups said, for T9, "when T9 writes
+  the bounded retry, put it where both disposers use it", with a leaked copy under the OS temp folder as
+  evidence that `RepoCopy` races too. The wait had landed as a private method on `ScratchFolder` alone. Fixed
+  in `015c260`: `FolderRemoval.Delete` is the one implementation and both disposers call it. The reviewer was
+  right that this was the finding to block on - silently dropping a directive left by an earlier review is
+  invisible to every check in the repo.
+
+### Reviewer round 2: PASS
+
+`GREEN in 31.5s` on its own full gate at `015c260`. It re-fetched MSBuild's `FileUtilities.cs` and compared
+the corrected sentences character by character (and checked the arithmetic of "about twice the longer"), then
+went after the thing a refactor can quietly break: it **mutated `FolderRemoval.Delete` to a single attempt**
+and `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` went red again (`Failed: 1, Passed: 1`),
+so the two tests still bind to the shared helper and not to code that has moved out from under them.
+
+It answered two questions put to it:
+
+- **`FolderRemoval` needs no test of its own.** One would execute the same lines as the two tests above and be
+  a duplicate under the test rules; the mutation shows the existing pair already fails when the helper loses
+  its wait, and `RepoCopy.Dispose` is a one-line call to it. It also looked for a third site the directive
+  should reach: the only other single-shot recursive deletes are `tests/Economicon.Cli.Tests/RunsFolder.cs:39`
+  and `BaselinesFolder.cs:39`, and that project starts no processes at all, so nothing external can hold those
+  folders - not even a follow-up line.
+- **The POSIX inference holds, and it checked all four links in it:** both runs' `headSha` and four `success`
+  jobs through `gh run view`; that the branch's own tests are what CI runs (`scripts/check.ps1` resolves the
+  repo with `git rev-parse --show-toplevel` from the branch checkout, main's copy supplying only the script
+  and the guard lists) and that `-Full` really includes the `Slow` category, with `Get-TestProblems` turning
+  any non-Passed/Failed outcome into a problem so a skipped test cannot hide behind a green job; that a broken
+  hold could not masquerade as the asserted throw (`Take` runs before the assert, so a throwing
+  `SetUnixFileMode` fails there; a silent no-op or a root runner would let the delete succeed and fail the
+  `Throws` constraint; and a broken *release* would throw out of the `finally`); and that the record still
+  frames the green run as unseen-not-absent.
+
+One nit, fixed: this section had said the reviewer "re-fetched both cited sources" when it re-fetched the two
+GitHub source files and not the two Microsoft Learn pages, and that it re-ran `tmp/t9/measure-hold.ps1` when
+it ran a copy. Same family as the two corrections above, and worth fixing for the same reason: a review
+section is a record of what was run.
