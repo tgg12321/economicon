@@ -204,6 +204,12 @@ function Enter-AgentJob([int]$ProcessId = $PID) {
     # unconfined, so agent builds start their own and keep none: seconds per build, not minutes.
     $env:MSBUILDDISABLENODEREUSE = '1'
     $env:UseSharedCompilation = 'false'
+    # A NativeAOT publish on Windows finds the C++ linker through vcvarsall.bat, which calls vswhere.exe by
+    # name; the Visual Studio installer does not put its folder on PATH, so the publish fails without this.
+    $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+    if ((Test-Path (Join-Path $installer 'vswhere.exe')) -and -not (($env:Path -split ';') -contains $installer)) {
+        $env:Path = $env:Path.TrimEnd(';') + ';' + $installer
+    }
 }
 
 if ($Show) {
