@@ -4568,3 +4568,21 @@ findings and the fixes, each re-derived here before it was written:
 5. (nit) Section 3 said `EngineRoot` was "set to this worktree's path" without the trailing slash the import
    needs; the reviewer hit `MSB4181` on its first attempt because of it. The slash and the reason are now in
    the sentence.
+
+### Review (T20, second attempt), second pass
+Range `94d0812..9122b86`. **PASS.** The reviewer re-derived each of the five fixes rather than taking them
+on trust: it recomputed the five per-run busy-share means from `busy-5.csv`'s sample triples (49.0/3, 47.7/3,
+45.7/3, 42.9/3, 49.2/3 → 16.3, 15.9, 15.2, 14.3, 16.4) and confirmed every number the corrected prose gives,
+including that 18.8 % stays under T1's 21.8 % quiet outlier and that all five means sit above its 12.5 %
+quiet maximum; it re-counted 90 `[Test]` + 41 `[TestCase` = 131 added, 0 removed; it counted the eight
+`AllocatedBytes` cases over six methods at the six cited lines; it verified run `47727171025` on `94d0812`
+green on four jobs with the durations matching the API to the second, and that `94d0812` differs from
+`bbe8da8` in `work/` alone; and it confirmed `Directory.Build.props:7` is the import that needs the trailing
+slash. Its own full gate on this commit: `GREEN in 33.1s`. Nothing it had verified in the first pass was
+disturbed. All three acceptance criteria proven, with the sibling repo's gate, the 60 trx sets, the owner's
+steps 2 to 4 and the ten decision-record citations all reproduced independently.
+
+**CI for `9122b86`.** Run <https://github.com/tgg12321/economicon/actions/runs/47728474445> was still running
+when the task closed. It changes `work/` only, so plan.json's note does not ask for the CI proof again, and
+section 4 already carries two green runs — `47724893990` on `bbe8da8` and `47727171025` on `94d0812`, the
+tree this record proves. `finish-goal` checks this last run before the pull request.
