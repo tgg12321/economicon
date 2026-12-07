@@ -14,6 +14,7 @@
     <Project Path="tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj" />
     <Project Path="tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj" />
     <Project Path="tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj" />
+    <Project Path="tests/Economicon.Cli.UnoptimisedBuild.Tests/Economicon.Cli.UnoptimisedBuild.Tests.csproj" />
     <Project Path="tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj" />
     <Project Path="tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj" />
     <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />

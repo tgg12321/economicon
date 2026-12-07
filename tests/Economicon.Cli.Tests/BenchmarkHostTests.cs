@@ -12,8 +12,9 @@ namespace Economicon.Cli.Tests;
 public class BenchmarkHostTests
 {
     // The gate builds the tests and the engine in one configuration, so this is what the engine's assemblies
-    // are marked with here: the fast gate reads econ as unoptimised and the full gate reads nothing at all
-    // (T7's record: the reader is tested in both gates' configurations).
+    // are marked with here: the fast gate reads econ as unoptimised and the full gate reads nothing at all.
+    // Every assertion against it is therefore against null in the full gate, which is Release; the project
+    // Economicon.Cli.UnoptimisedBuild.Tests holds the one assertion that stands in both (T7, T26).
 #if DEBUG
     private const string? ThisBuildsUnoptimisedAssembly = "econ";
 #else
@@ -41,6 +42,8 @@ public class BenchmarkHostTests
         // econ has to be found on the second. A host that mixes configurations - a Release econ over a Debug
         // engine, the mix M0 saw in a game repo - is an input a run reaches, and a reader that stopped at its
         // first anchor would measure unoptimised engine code there without saying so (questions.md, A11).
+        // This asserts that on the fast gate's Debug build only; the same assertion for Release is in
+        // Economicon.Cli.UnoptimisedBuild.Tests, whose own assembly carries the mark in every configuration.
         Assert.That(
             BenchmarkHost.UnoptimisedAmong(typeof(object), typeof(Program)),
             Is.EqualTo(ThisBuildsUnoptimisedAssembly));

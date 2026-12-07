@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Cli.UnoptimisedBuild.Tests</RootNamespace>
+    <!-- Off, where every other project in the repo leaves it to the configuration: this assembly is the
+         unoptimised one the mark reader must find, and the full gate builds Release, where nothing else in
+         the repo carries the compiler's mark (work/m1-measurement/progress.md, T26). Stated here, not left
+         to the configuration, so the one test in this project asserts the same thing in both gates. -->
+    <Optimize>false</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
+  </ItemGroup>
+</Project>
