@@ -96,7 +96,7 @@
         "If the NativeAOT median is more than 10 % slower than the JIT median, questions.md holds a `Q` entry with both medians and all six runs, and progress.md says the same in the open (goal.md, *Owner decides*)."
       ],
       "depends": ["T5", "T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4. Depends on T5 so the JIT runs carry the chosen setting from the shared props, and on T6 so the published binary is the one CI runs. If T1 found no toolchain on this PC, this task's numbers come from the CI job's output instead, labelled as a shared runner, and the 10 % comparison is made against that machine's own JIT runs; say so plainly. The budget and the zero-byte rule are the owner's (`benchmarks/Economicon.Benchmarks/DiagLoadCost.cs`, `work/m1-measurement/goal.md`): report against them, never change them. Baselines in `benchmarks/baselines.jsonl` are per machine and are not re-recorded here. No owner file is touched."
     },

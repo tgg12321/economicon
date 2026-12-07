@@ -1132,3 +1132,144 @@ One finding, which it marked a follow-up and not a blocker, and which is left as
   injectable would be a parameter added for a test (code-quality rule, *Write less*). A slow-tier test running
   the built executable would not catch the inversion either: on a healthy run both ways exit 0, and a run over
   the time budget cannot be arranged on purpose. Listed as a follow-up below.
+
+## 2026-12-07 - T7: NativeAOT against the JIT on `diag-load`, three runs each
+
+Start commit `8a5d07c`. No committed file changed (`git status --porcelain` empty); the publish and run
+scripts are under git-ignored `tmp/t7/`. No owner file touched. The budget and the zero-byte rule in
+`benchmarks/Economicon.Benchmarks/DiagLoadCost.cs` are reported against, never edited, and
+`benchmarks/baselines.jsonl` is not re-recorded (it is per machine and per build, and nothing here judges
+against it).
+
+**Machine.** The owner's PC: AMD Ryzen 9 9950X3D (16 cores / 32 logical), Windows 11 Pro 10.0.26200,
+.NET SDK 10.0.404, MSVC 14.44 for the native link, everything inside the agent job
+(`scripts/agent-job.ps1`: below normal priority, off the game's cores). Native Windows throughout, as Q1's
+answer requires - no container, no WSL. The PC was not idle and nothing was started or stopped for the
+measurement: 26 `chrome`, 8 `steamwebhelper`, 6 `Discord`, 4 `Docker Desktop` (idle), 11 `dotnet`, 3 `claude`
+(this session among them), 3 `Scapewatch`, `RuneLite`/`javaw`, `JagexLauncher`, `prismlauncher`, `ms-teams`,
+`ChatGPT`, `WindowsTerminal`, `VBCSCompiler`. The machine-wide busy share over the 26 runs below was
+**4.9 % to 10.2 %**: 25 of the 26 runs are inside the 5.0 to 12.5 % quiet band
+`work/m1-measurement/progress.md` T1 recorded for this scenario, and the one outside it is *below* it
+(4.9 %, set 2 round 1's AOT run). No run came near T1's disturbed regime, which began at 12.9 %.
+
+### How the two builds were made and run
+
+Both from this one commit, by `tmp/t7/publish.ps1`, with the Visual Studio installer folder prepended to
+`PATH` so `vcvarsall.bat` can find `vswhere.exe` (questions.md Q1):
+
+```
+dotnet publish benchmarks/Economicon.Benchmarks -c Release -o tmp/t7/bench-jit                              exit=0
+dotnet publish benchmarks/Economicon.Benchmarks -c Release -r win-x64 -p:PublishAot=true -o tmp/t7/bench-aot exit=0
+```
+
+- **JIT**: the framework-dependent Release build, the way the owner runs the benchmark and the way T4
+  measured it. Its `runtimeconfig.json` carries `"System.Runtime.TieredCompilation": false` - T4's chosen
+  setting, arriving from `quality/Economicon.props` where T5 put it, not from the project - beside
+  `System.GC.Server`, `System.GC.Concurrent` and `TieredPGO` (inert with tiering off, questions.md A4).
+  `Economicon.Benchmarks.exe` 162,816 B plus the framework.
+- **NativeAOT**: the same publish line CI's `native-aot` job runs, with `win-x64` for this PC.
+  `Economicon.Benchmarks.exe` 3,234,816 B, no framework.
+
+Runs were **interleaved**, one round at a time (AOT, JIT, AOT, JIT, ...), each a new process, which spreads
+any drift in the machine's load over both builds instead of over one (T4's method). Every run was the
+**default** invocation with no argument, so the benchmark judged the whole budget itself and its exit code is
+the budget verdict. `tmp/t7/run-set.ps1` reads the four numbers out of the program's own output, times the
+whole process from outside, and samples `GetSystemTimes` around each run for the busy share.
+
+### The three runs each that outcome 4 asks for (set 1)
+
+| run | median µs | 99th µs | maximum µs | thread B | process B | wall ms | busy % | verdict | exit |
+|---|---|---|---|---|---|---|---|---|---|
+| **AOT 1** | 57.7 | 60.6 | 95.7 | 0 | 0 | 643 | 7.7 | met | 0 |
+| **AOT 2** | 58.8 | 71.4 | 147.7 | 0 | 0 | 617 | 9.9 | met | 0 |
+| **AOT 3** | 57.9 | 70.7 | 135.5 | 0 | 0 | 609 | 8.3 | met | 0 |
+| **JIT 1** | 57.6 | 70.6 | 163.7 | 0 | 0 | 808 | 8.9 | met | 0 |
+| **JIT 2** | 58.2 | 70.2 | 310.8 | 0 | 0 | 668 | 10.2 | met | 0 |
+| **JIT 3** | 57.6 | 69.8 | 137.6 | 0 | 0 | 665 | 5.7 | met | 0 |
+
+Median of the three medians: **AOT 57.9 µs, JIT 57.6 µs - AOT 0.5 % slower.**
+
+### Seven more rounds, so the medians rest on more than one set (set 2)
+
+Three runs each cannot separate a 1 % difference from noise, so the interleaved set was run again at ten
+rounds. Both sets are reported; nothing was discarded.
+
+| round | AOT median | AOT 99th | AOT max | AOT wall | JIT median | JIT 99th | JIT max | JIT wall | busy AOT/JIT % |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 58.4 | 61.4 | 99.2 | 614 | 57.7 | 61.5 | 96.3 | 664 | 4.9 / 5.7 |
+| 2 | 57.9 | 60.9 | 108.8 | 602 | 57.8 | 60.8 | 95.2 | 661 | 5.7 / 8.7 |
+| 3 | 58.6 | 61.7 | 94.7 | 611 | 57.6 | 60.6 | 97.0 | 660 | 6.7 / 5.6 |
+| 4 | 58.6 | 61.5 | 96.9 | 609 | 57.8 | 61.0 | 103.6 | 674 | 6.8 / 8.9 |
+| 5 | 58.7 | 61.5 | 101.5 | 627 | 57.5 | 60.6 | 100.5 | 666 | 7.2 / 7.9 |
+| 6 | 60.3 | 63.5 | 100.7 | 624 | 60.4 | 63.2 | 103.9 | 692 | 8.6 / 10.1 |
+| 7 | 58.8 | 72.4 | 124.3 | 616 | 58.0 | 61.0 | 104.1 | 661 | 6.9 / 7.2 |
+| 8 | 58.3 | 61.5 | 140.4 | 608 | 58.0 | 60.8 | 133.4 | 666 | 6.4 / 7.0 |
+| 9 | 58.0 | 60.8 | 93.8 | 603 | 58.0 | 61.2 | 98.3 | 663 | 7.4 / 6.1 |
+| 10 | 58.0 | 61.0 | 110.5 | 602 | 58.0 | 60.9 | 164.5 | 662 | 5.9 / 6.1 |
+
+Times in µs, wall in ms. **Every one of the 20 runs allocated 0 B on the tick's thread and 0 B in the whole
+process, met the budget and exited 0.**
+
+| over the ten rounds | NativeAOT | JIT, `TieredCompilation=false` |
+|---|---|---|
+| median, middle two of ten | 58.4 and 58.6 -> **58.5** | 57.8 and 58.0 -> **57.9** |
+| median, range | 57.9 to 60.3 | 57.5 to 60.4 |
+| 99th percentile, range | 60.8 to 72.4 | 60.6 to 63.2 |
+| **maximum, range** | **93.8 to 140.4** | 95.2 to 164.5 |
+| allocated on the tick's thread | 0 B, all 10 | 0 B, all 10 |
+| whole process, ms | **602 to 627** | 660 to 692 |
+| budget verdict | met, all 10 | met, all 10 |
+
+### What the numbers say
+
+1. **The NativeAOT maximum is far under the 2 ms `diag-load` budget and its allocation is zero.** Over all 13
+   AOT runs of both sets the worst tick was **147.7 µs, 7.4 % of the 2 ms maximum budget**, and the median
+   and 99th percentile are as comfortable (58.5 µs against a 200 µs budget, 61.5 µs against 400 µs). Thread
+   bytes were 0 in 13 of 13 and process bytes 0 in 13 of 13; the AOT binary judged itself against the whole
+   budget and exited 0 every time. Both of outcome 4's conditions on the shipping path are met.
+2. **NativeAOT is not more than 10 % slower than the JIT: it is 1.0 % slower on the median, which is inside
+   this PC's noise.** 58.5 µs against 57.9 µs over ten rounds (0.5 % over the three rounds of set 1), against
+   the 6.2 % run-to-run median spread `work/m1-measurement/progress.md` T1 measured over 150 quiet runs of
+   this scenario, and the two medians' ranges overlap almost completely (57.9-60.3 against 57.5-60.4). So no
+   question is parked: goal.md's *Owner decides* threshold of 10 % is not approached, let alone crossed.
+   The gap is worth writing down rather than dismissing, because it points the same way in 7 of the 10
+   rounds, is a tie in 2 and reverses in 1 (round 6, where both builds rose together on the busiest pair of
+   runs in the set) - the direction is consistent, the size is not established. The largest single-round gap
+   is 1.2 µs, 2.1 %.
+3. **The AOT binary's worst tick is no worse than the JIT's, and its whole run is 9 % shorter.** Maxima
+   93.8-140.4 µs against 95.2-164.5 µs - overlapping ranges, so this set establishes no difference in the
+   worst tick either, which is the point: with tiering off there is nothing left to re-compile on the tick's
+   path in *either* build, and the 5.5 ms stall T4 measured with no setting is absent from both. The whole
+   process is reliably shorter under AOT (602-627 ms against 660-692 ms, ranges apart), which is the JIT work
+   the AOT build does not do at all - the same effect T4 saw when it compared no tiering against tiering, one
+   step further.
+4. **Set 1's 99th percentiles sat near 70 µs and set 2's near 61 µs, for both builds together.** Within each
+   set the two builds agree; between the sets both moved by the same ~9 µs. That is the machine's state
+   between the two sets, not a property of either build, and it is why the comparison is interleaved and why
+   the tail is read as a range rather than a number.
+5. **A glance at T4's open question** (progress.md, T4 follow-ups: whether a NativeAOT build recovers the 3 µs
+   that dynamic PGO may have been buying back). It does not: the AOT median, 58.5 µs, is the no-tiering JIT
+   median, 57.9 µs, within noise, and both sit at the 58.7-59.8 µs T4's variant C read - not at variant B's
+   56.0-59.7 µs. Nothing here was published with instrumented PGO data, so this is a glance and not a
+   measurement of PGO-optimised AOT; it says only that plain AOT does not hand the reading back.
+
+### Looked at it, not only at the tests
+
+T7 is a measurement task and has no test of its own; the looking *is* the 26 runs above, done by hand through
+`tmp/t7/run-set.ps1` with the program's own output read each time. On top of the 20 recorded rounds the
+published AOT binary was also run once with `--allocation-only`, the way CI's new step runs it - `median 57.7
+us, 99th percentile 60.9 us, maximum 112.7 us; allocated 0 B on the tick's thread, 0 B in the whole process`,
+exit 0 - so the binary T7 measured is the one T6's job step runs, in both of its modes. The full gate on this
+commit: `pwsh -NoProfile -File scripts/check.ps1 -Full` -> `GREEN in 30.0s` (build 1.6s, tests (all) 27.8s,
+guard scan 0.6s), against T6's `GREEN in 30.6s` - this task adds no test and no slow-tier time.
+
+### Follow-ups noticed (not tasks)
+
+- **PGO-optimised NativeAOT is unmeasured.** `PublishAot` with `MibcProfilePath` (or the SDK's instrumented
+  profile flow) is how a shipping build would recover whatever dynamic PGO buys, and finding 5 above says
+  plain AOT does not recover it. Worth one measurement when a game actually publishes; no *Done when* item
+  asks for it, and it would need a profile-collection step this repo has none of.
+- The AOT publish writes 15 MB of `.pdb` beside a 3.2 MB binary. Irrelevant here; worth knowing when a game
+  packages a build for a player.
+
+**T7 passes.**
