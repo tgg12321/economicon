@@ -149,10 +149,23 @@ public class BaseBuildCacheTests
     {
         var cache = new BaseBuildCache(Worktree.Root, _folder, BuildTimeout);
 
-        Assert.That(
-            () => cache.Of("no-such-commit"),
-            Throws.ArgumentException.With.Message.Contains("no-such-commit"));
-        Assert.That(Directory.GetFileSystemEntries(_folder), Is.Empty);
+        var notACommit = Assert.Throws<NotACommitException>(() => cache.Of("no-such-commit"))!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                notACommit.Message,
+                Does.StartWith(
+                    $"'no-such-commit' is not a commit that the repository at '{Worktree.Root}' knows. "
+                    + "Nothing was built. git said "));
+
+            // What the verb prints is this message and nothing else (BenchComparison.Run). It used to be an
+            // ArgumentException, whose Message .NET ends with " (Parameter '<name>')": the owner who mistyped
+            // a ref was told the name of a C# parameter of this engine's (work/bench-ab/progress.md, T17).
+            Assert.That(notACommit, Is.Not.InstanceOf<ArgumentException>());
+            Assert.That(notACommit.Message, Does.Not.Contain("Parameter"));
+            Assert.That(Directory.GetFileSystemEntries(_folder), Is.Empty);
+        });
     }
 
     [Test]

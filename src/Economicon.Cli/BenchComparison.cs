@@ -112,7 +112,7 @@ public sealed record BenchComparison(
         {
             baseBuild = TheBaseBuild();
         }
-        catch (ArgumentException notACommit)
+        catch (NotACommitException notACommit)
         {
             // The caller named something the repository does not know: a usage error, and nothing was built
             // (BaseBuildCache.Of).

@@ -36,7 +36,7 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
     /// <summary>
     /// The base build of <paramref name="commitish"/>, built now if this folder does not have it yet.
     /// </summary>
-    /// <exception cref="ArgumentException">
+    /// <exception cref="NotACommitException">
     /// Git does not know <paramref name="commitish"/> as a commit. Nothing was built.
     /// </exception>
     /// <exception cref="InvalidOperationException">
@@ -61,10 +61,9 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         var git = Git("rev-parse", "--verify", "--end-of-options", $"{commitish}^{{commit}}");
         if (git.ExitCode != 0)
         {
-            throw new ArgumentException(
+            throw new NotACommitException(
                 $"'{commitish}' is not a commit that the repository at '{Repository}' knows. Nothing was "
-                + $"built. git said {git.OnBothStreams}.",
-                nameof(commitish));
+                + $"built. git said {git.OnBothStreams}.");
         }
 
         var sha = git.StandardOutput.Trim();

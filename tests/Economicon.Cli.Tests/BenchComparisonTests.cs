@@ -60,7 +60,14 @@ public class BenchComparisonTests
 
         var exitCode = comparison.Run(output, error, json: false);
 
-        Assert.That(error.ToString(), Does.Contain("'nosuchcommit' is not a commit"));
+        // The whole of what the owner is told, and not a part of it: what was printed here used to end with
+        // " (Parameter 'commitish')", the name of a C# parameter of this engine's, which no reader of a
+        // mistyped ref can make anything of (work/bench-ab/progress.md, T17).
+        Assert.That(
+            error.ToString(),
+            Is.EqualTo(
+                "'nosuchcommit' is not a commit that the repository at 'here' knows. Nothing was built."
+                + Environment.NewLine));
         Assert.That(output.ToString(), Is.Empty);
         Assert.That(exitCode, Is.EqualTo(UsageError));
     }
@@ -108,12 +115,11 @@ public class BenchComparisonTests
         Assert.That(exitCode, Is.EqualTo(EngineError));
     }
 
-    // What BaseBuildCache.Of throws for a commit-ish git does not know, word for word and with the same
-    // parameter name, so what the verb does with it is tested against the real thing.
-    private static ArgumentException NotACommit(string commitish) =>
-        new(
-            $"'{commitish}' is not a commit that the repository at 'here' knows. Nothing was built.",
-            nameof(commitish));
+    // What BaseBuildCache.Of throws for a commit-ish git does not know, word for word and carrying no
+    // parameter name, as the real one carries none (BaseBuildCacheTests): its message is then the whole of
+    // what the verb prints.
+    private static NotACommitException NotACommit(string commitish) =>
+        new($"'{commitish}' is not a commit that the repository at 'here' knows. Nothing was built.");
 
     private static BenchComparison ComparisonWhoseBaseBuild(Func<BaseBuild> baseBuild) =>
         new(
