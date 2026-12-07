@@ -2670,3 +2670,180 @@ assertion the reviewer suggests is as strong and does not depend on what other w
 that no worktree under *this* test's own `_folder` remains, keeping the `git status --porcelain` assertion it
 already makes. `BaseBuildCache` (T5) is the only thing in the repo that makes these worktrees, so no other
 test is exposed the same way.
+
+## 2026-12-07 - T13: a mod's scenario compared like the engine's, and a suite that moved between the commits
+
+**What changed.** Two things, one of them production code.
+
+*Criteria 1 and 2, tests only.* `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs` gained three tests
+that drive the stand-in mod's real `WorkshopBenchmark.Scenario()` - `testmod:workshop`, declared through
+`Economicon.Core`'s public API with the mod's own size (100 + 1,000 ticks) and the mod's own budget
+(100 us median, 200 us 99th percentile, 1 ms maximum) - through the same `--against` path the engine's
+scenarios go through, against two fixture builds. The project reference to `testmods/TestMod` is new in
+`tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj`; nothing else was needed, which is the point:
+no production line had to change for a mod's scenario to be compared, so nothing in the comparison was
+special-cased to `engine` or to `diag-load`.
+
+*Criterion 3, production code.* A scenario **no** pass of one build measured is no longer an error. It is a
+scenario the two commits disagree about - added, renamed or removed since the base commit - and
+`src/Economicon.Cli/PairedRuns.cs` now keeps it apart from the pairs in `OnlyOneBuildMeasured`
+(`ScenarioOfOneBuild`: the name, which build has it, and that build's runs), so the scenarios both builds do
+have are still compared. `ScenarioNotCompared` is its side of the report: no ratio, because there is no pair
+to take one from, and - where it is the judged build that has it - every one of its runs still held to the
+scenario's own budget and the zero-byte rule. `ComparisonReport` carries them in a `NotCompared` list, counts
+them in `passed`/`failed`, prints them after the compared ones and ends its count line with
+", N of them not compared." `JudgedRuns` is the per-run budget loop `ScenarioComparison` used to hold
+privately, now shared by both report types.
+
+Two boundaries kept, and they are different facts:
+
+- A scenario **some** of a build's passes measured and others did not is still an error, because that is a
+  pass that went wrong and not a suite that moved. Its message now says which:
+  `the base build's pass in pair 3 of 6 measured nothing for 'engine:diag-load', which 5 of its own passes
+  measured.`
+- Two builds with **no** scenario in common stop too, naming what each measured alone, so a comparison that
+  compared nothing can never answer "no slowdown".
+
+### Decision: a scenario only one of the two builds has - report it or stop?
+
+**Options:** (a) *Report it and compare the rest.* Criterion 3's own words are "is reported as such and does
+not silently disappear from the comparison", and a report is what has a line to disappear from. The goal's own
+use reaches this: `goal.md`'s *How the owner will check it* runs `--against main~1`, T12 ran `--against` a
+commit from `m1-measurement`, and the first time an engine scenario is added or renamed every such run would
+otherwise be unusable - including for the scenarios that are in both builds. (b) *Stop with a clear message*,
+which is what the code did before and what the workflow doc's *boundary, not completeness* rule allows in
+general. But the message it stopped with - `the base build's pass in pair 1 of 12 measured nothing for
+'engine:spin', which other passes of this comparison measured` - reads as a broken pass, and the judgement it
+threw away was every other scenario's.
+
+**Sources:** criterion 3 and goal.md's outcome 1 ("A test drives this with two fixture builds"); the two real
+runs below, which are what option (b) costs in practice.
+
+**Chosen:** (a). With the hole it opens closed in the same change: a comparison that compared nothing at all
+exits 3 rather than 0, because exit 0 from `--against` has to mean that something of this build was really
+judged. A *renamed* scenario still becomes one base-only and one head-only entry, so a slowdown inside it has
+no ratio - it is on its own line, in `notCompared`, and in the count line, which is what the criterion asks
+and as far as a comparison of two names can go.
+
+### Two choices of mine inside that, which the criterion does not dictate
+
+- **Exit 3, not 2, when the two builds share no scenario.** The names come from two other programs' reports,
+  not from this command line, which is the same reading `questions.md` A3 gave a child that measured nothing.
+- **A base-only scenario counts inside `passed`.** There is nothing of this build in it to fail: this build
+  never ran it and its suite declares no budget for it. It is still in the total and said on its own line, so
+  nothing is hidden by counting it as passing.
+
+### What was looked at beyond the tests
+
+The real Release `econ` of this worktree, inside the agent job (`processors this run may use: 16-31 (mask
+0xFFFF0000)`), on `AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors`. The mod's suite
+cannot be run by the real `econ` until the mod loader exists (M6), so the engine suite stood in, with a
+throwaway second scenario `engine:spin` (10 + 100 ticks of `diag-load`, the same budget) to make the two
+builds' suites differ - the only way to reach criterion 3's case on real binaries.
+
+- **A scenario only this build has.** `engine:spin` added in the working tree, Release built,
+  `bench engine --against HEAD`:
+
+  ```
+  ok      engine:diag-load: ratio 1.000, interval 0.998 to 1.006 at 961 per mille, base median 52300 ns, head median 52300 ns, 12 pairs
+  ok      engine:spin: not compared, 12 runs of this build measured
+          only this build measured it, so there is nothing of 82dbd1183c2c9a4e70227d2fa7dbe626889019f2 to compare with; its own budget and the zero-byte rule still hold.
+
+  2 scenarios: 2 passed, 0 failed, 1 of them not compared.
+  ```
+
+  exit 0. `--json` on the same run: `passed: 2`, `failed: 0`, `scenarios` holding `engine:diag-load` alone and
+  `notCompared: [{"scenario":"engine:spin","measuredBy":"Head","runs":12,"budgetFailures":[],"passes":true}]`.
+- **A scenario only the base build has.** The same edit committed on the throwaway branch
+  `throwaway/t13-second-engine-scenario` (`2df7858f3f369875becc0f31a651ba0fc2c4bc8a`, never merged, never
+  pushed - `questions.md` A5's pattern), the worktree back to the goal branch and rebuilt,
+  `bench engine --against 2df7858`:
+
+  ```
+  ok      engine:diag-load: ratio 1.000, interval 0.996 to 1.008 at 961 per mille, base median 52100 ns, head median 52100 ns, 12 pairs
+  ok      engine:spin: not compared, 12 runs of 2df7858f3f369875becc0f31a651ba0fc2c4bc8a measured
+          only 2df7858f3f369875becc0f31a651ba0fc2c4bc8a measured it, so there is nothing of this build to compare or to judge.
+
+  2 scenarios: 2 passed, 0 failed, 1 of them not compared.
+  ```
+
+  exit 0. Both of these runs exit 3 with no report at all before this task.
+- **The ordinary run is untouched.** `bench engine --against HEAD` on the unmodified worktree:
+  `ok engine:diag-load: ratio 1.002, interval 0.998 to 1.008 at 961 per mille, base median 52400 ns, head
+  median 52500 ns, 12 pairs` and `1 scenario: 1 passed, 0 failed.` - the count line still ends with a full
+  stop and no clause, and the base build was reused from the cache on the second run
+  (`base build: already built, and reused`).
+
+### The three acceptance criteria, each against the test that proves it
+
+1. *`testmod:workshop` compared through the same path, with its own numbers and its own budget.*
+   `TheModsTwoScenarios_AreEachComparedOnItsOwnRatio_AndExitZero` (the ratio, the interval, the per-mille
+   coverage and `PairedComparison.Test` all reported for the mod's scenario),
+   `TheModsScenarioOverTheBudgetTheModDeclared_FailsWhereTheRatioPasses_AndExitsOne` (a head median of
+   150,000 ns against the mod's own 100,000 ns median and 200,000 ns 99th percentile, at a ratio of exactly
+   1.000, and asserting that no line says "above the 5 % tolerance": an engine budget or no budget at all
+   reddens it), `TheModsScenarioWhoseRunAllocated_FailsOnTheZeroByteRule_AndExitsOne` (24 bytes on head run 2
+   of 6, and nothing said about run 1). The budget is never written in the test: it comes from
+   `mod.Scenario()`, so it is the mod's own number or nothing.
+2. *A second scenario of the mod's suite beside the first, each with its own ratio.* The same
+   `TheModsTwoScenarios_...`: `testmod:workshop` at 1.000 and `testmod:other` at 1.010, both lines asserted
+   whole, both within the tolerance, `2 scenarios: 2 passed, 0 failed.` Two ratios that differ is what the
+   test is for; the two-scenario tolerance case stays with the engine's
+   `OneOfTwoScenariosSlower_FailsOnlyThatOne_AndExitsOne`.
+3. *A scenario one build does not have, reported and not silently gone.* At the report's level,
+   `AScenarioTheBaseBuildDoesNotHave_IsReportedAsNotCompared_AndTheRestStillAre`,
+   `AScenarioThisBuildNoLongerHas_IsReportedAsNotCompared_WithNothingOfThisBuildToJudge`,
+   `AScenarioOnlyThisBuildHasOverItsOwnBudget_FailsTheRunSayingWhichRun` (its budget still applied, run 1 and
+   run 6 both named), `AComparisonWithAScenarioOnlyOneBuildHasAskedForJson_CarriesItUnderNotCompared` (both an
+   empty and a full `budgetFailures` in the object) and
+   `TwoBuildsWithNoScenarioInCommon_SaysNothingCouldBeCompared_AndExitsThree`. At the pairing's level,
+   `Of_AScenarioOnlyTheHeadBuildMeasured_KeepsItApartFromThePairsWithItsRuns`,
+   `Of_AScenarioOnlyTheBaseBuildMeasured_KeepsItApartFromThePairsWithItsRuns`,
+   `Of_TwoBuildsWithNoScenarioInCommon_StopsSayingWhatEachOfThemMeasuredAlone`, and the still-present
+   `Of_APassThatMeasuredNothingForAScenarioAnotherPassDid_...`, which holds the other boundary.
+
+`Of_ABuildThatNeverMeasuredAScenarioTheOtherDid_StopsNamingTheBuildThePairAndTheScenario` asserted the
+behaviour this criterion reverses and is replaced by the first two of those, as `1693be9`'s commit message
+says. The guard scan is green over the rename because neither `PairedRunsTests.cs` nor `ComparedBuildsTests.cs`
+exists at the scan base (`merge-base HEAD origin/main` = `7c3c631`), so no approved exception was owed; the
+reviewer checked that with `git cat-file -e`.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at `c53bfdc`: `build 3.8s`, `tests (all) 53.0s`,
+`guard scan 1.2s`, **GREEN in 58.0s**. (At `82dbd11`: GREEN in 63.8s; the reviewer's own run at that commit
+was GREEN in 56.2s, and its re-run at `c53bfdc` GREEN in 65.4s.) `ComparedBuildsTests` alone: 18 of 18
+passed in 8s.
+
+The three mod tests are green from the moment they compile, because nothing was special-cased to the engine -
+so they were seen red under two deliberate mutations instead, both reverted: `ComparisonReport.WriteTo`
+printing only the first compared scenario (which reddens criterion 2's test), and `ScenarioComparison.Of`
+handing in no budget failures (which reddens the mod's budget and zero-byte tests). All three went red. The
+criterion-3 tests were red for the right reason before the change was written: the uncompared scenario was
+missing from the report entirely, and the report ended `1 scenario: 1 passed, 0 failed.`
+
+### The reviewer
+
+CHANGES REQUIRED at `82dbd11`, PASS after `c53bfdc`. Its required finding was a test whose name said the
+opposite of its assertions - `TheModsTwoScenarios_AreEachComparedOnItsOwnRatio_AndExitZero` scripted the
+second scenario at 1.200 and asserted exit 1 - which is now 1.010 and exit 0, so the name holds and the test
+is about criterion 2 alone. Its second finding, that `notCompared[].budgetFailures` was never asserted
+non-empty in `--json`, is fixed in the same commit - it now asserts both ends, an empty `budgetFailures` for
+the base-only scenario and a full one for the head-only, which the reviewer checked against
+`ComparisonReport.Of`'s own arithmetic. It also walked every path by which a report could reach
+exit 0 without judging this build and found only the renamed-scenario case named in the decision record above,
+and confirmed that the one scenario which escapes a budget is one the head build measured in zero passes, which
+is one it does not have.
+
+### Follow-ups noticed
+
+- **A renamed scenario is two entries, not one rename.** `--against` sees two names and cannot know they are
+  the same scenario, so a slowdown across a rename has no ratio. Nothing in the repo needs it today and the
+  report says plainly that neither name was compared; a later goal that wants it would need the suite to carry
+  a scenario's previous name as data.
+- `ScenarioOfOneBuild.Runs` is carried for a base-only scenario only to be counted (`OfTheBaseBuild` keeps
+  `only.Runs.Count` and nothing else). One shape for both directions was worth the unused list; a report that
+  ever wants to print what the base build measured for it already has it.
+- `PairedRuns.OnlyOneBuildMeasured` reads as a predicate rather than as a list of scenarios. The parameter's
+  doc carries it and renaming it would touch the tests of three tasks, so it stays.
+- T6's through T12's follow-ups stand, and T8's two.

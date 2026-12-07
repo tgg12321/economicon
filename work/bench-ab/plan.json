@@ -175,7 +175,7 @@
         "A scenario the base build does not have, or one the head build does not have, is reported as such and does not silently disappear from the comparison; a test covers it."
       ],
       "depends": ["T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md, *Moddability*: \"A mod's scenario (`testmod:workshop`) is compared the same way as the engine's; a test shows it.\" The stand-in mod is `testmods/TestMod` and the existing test is `tests/Economicon.Cli.Tests/TestModBenchTests.cs`, which hands the mod's scenario to `Program.Run`'s overload in-process. The mod loader does not exist until M6, so the real `econ` cannot run a `testmod` suite in a child process: the test hands the scenario in and fakes the child runs, which is what T4's and T6's seams are for. What this proves is that nothing in the comparison is special-cased to `engine` or to `diag-load`. The third criterion is the boundary for a suite that differs between the two builds (a scenario added or renamed since the base commit), which a real `--against main~20` will hit. Owner files: none."
     },
