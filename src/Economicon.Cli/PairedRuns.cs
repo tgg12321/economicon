@@ -9,8 +9,18 @@ namespace Economicon.Cli;
 /// every time - on a quiet PC the run that goes second is the slower one in 10 of 12 pairs, worth 0.35 %, a
 /// third of the whole noise floor (work/bench-ab/progress.md, T1, finding 3).
 /// </summary>
+/// <param name="Seed">The seed each pair's order was drawn from.</param>
+/// <param name="RanFirst">Which build went first in each pair, in the order the pairs ran.</param>
+/// <param name="Scenarios">The scenarios both builds measured, which are the ones that can be compared.</param>
+/// <param name="OnlyOneBuildMeasured">
+/// The scenarios only one of the builds has (<see cref="ScenarioOfOneBuild"/>), ordered by name as
+/// <paramref name="Scenarios"/> is.
+/// </param>
 public sealed record PairedRuns(
-    int Seed, IReadOnlyList<ComparedBuild> RanFirst, IReadOnlyList<ScenarioPairs> Scenarios)
+    int Seed,
+    IReadOnlyList<ComparedBuild> RanFirst,
+    IReadOnlyList<ScenarioPairs> Scenarios,
+    IReadOnlyList<ScenarioOfOneBuild> OnlyOneBuildMeasured)
 {
     /// <summary>
     /// The pairs a comparison runs unless it is told otherwise: above goal.md's floor of ten pairs, at 96.1 %
@@ -70,7 +80,8 @@ public sealed record PairedRuns(
             }
         }
 
-        return new PairedRuns(seed, ranFirst, PairsOfEachScenario(basePasses, headPasses));
+        var (compared, onlyOneBuild) = OfEachScenario(basePasses, headPasses);
+        return new PairedRuns(seed, ranFirst, compared, onlyOneBuild);
     }
 
     private static IReadOnlyDictionary<string, ScenarioMeasurement> PassOf(
@@ -93,14 +104,63 @@ public sealed record PairedRuns(
     }
 
     /// <summary>
-    /// The pairs of every scenario any pass measured, each scenario's pairs in the order the pairs ran.
+    /// Every scenario any pass measured, sorted into the ones both builds measured - each one's pairs in the
+    /// order the pairs ran - and the ones only one build has.
     /// </summary>
     /// <remarks>
-    /// The scenarios are those of all the passes together, so a pass that is missing one another pass
-    /// measured is an error rather than a scenario quietly dropped from the comparison. They are ordered by
-    /// name, which is an order a report can rely on whatever a pass's own dictionary enumerates in.
+    /// The scenarios are those of all the passes together, so a scenario is never quietly dropped from the
+    /// comparison. They are ordered by name, which is an order a report can rely on whatever a pass's own
+    /// dictionary enumerates in.
     /// </remarks>
-    private static List<ScenarioPairs> PairsOfEachScenario(
+    /// <exception cref="InvalidOperationException">
+    /// A pass measured nothing for a scenario its build's other passes measured, or the two builds have no
+    /// scenario in common.
+    /// </exception>
+    private static (List<ScenarioPairs> Compared, List<ScenarioOfOneBuild> OnlyOneBuild) OfEachScenario(
+        IReadOnlyDictionary<string, ScenarioMeasurement>[] basePasses,
+        IReadOnlyDictionary<string, ScenarioMeasurement>[] headPasses)
+    {
+        var measured = EveryScenarioMeasured(basePasses, headPasses);
+        var compared = new List<ScenarioPairs>(measured.Count);
+        var onlyOneBuild = new List<ScenarioOfOneBuild>();
+        foreach (var scenario in measured)
+        {
+            var ofTheBase = RunsOf(basePasses, scenario, ComparedBuild.Base);
+            var ofTheHead = RunsOf(headPasses, scenario, ComparedBuild.Head);
+            if (ofTheBase is null || ofTheHead is null)
+            {
+                // One of the two is there: the scenario came from the union of what the passes measured.
+                onlyOneBuild.Add(ofTheBase is null
+                    ? new ScenarioOfOneBuild(scenario, ComparedBuild.Head, ofTheHead!)
+                    : new ScenarioOfOneBuild(scenario, ComparedBuild.Base, ofTheBase));
+                continue;
+            }
+
+            var pairs = new MeasuredPair[basePasses.Length];
+            for (var pair = 0; pair < pairs.Length; pair++)
+            {
+                pairs[pair] = new MeasuredPair(
+                    ofTheBase[pair].MedianNanoseconds, ofTheHead[pair].MedianNanoseconds);
+            }
+
+            compared.Add(new ScenarioPairs(scenario, pairs, ofTheHead));
+        }
+
+        if (compared.Count == 0)
+        {
+            // A comparison that compared nothing may not answer "no slowdown": the two suites have moved
+            // apart far enough that nothing of this build was judged at all.
+            var apart = onlyOneBuild.Select(only => $"'{only.Scenario}' ({Named(only.MeasuredBy)})");
+            throw new InvalidOperationException(
+                $"No scenario was measured by both builds over {basePasses.Length} pairs, so there is "
+                + $"nothing to compare: {string.Join(", ", apart)}.");
+        }
+
+        return (compared, onlyOneBuild);
+    }
+
+    // The names of all the passes of both builds together, in one order a report can rely on.
+    private static SortedSet<string> EveryScenarioMeasured(
         IReadOnlyDictionary<string, ScenarioMeasurement>[] basePasses,
         IReadOnlyDictionary<string, ScenarioMeasurement>[] headPasses)
     {
@@ -122,37 +182,48 @@ public sealed record PairedRuns(
                 + "to compare.");
         }
 
-        var scenarios = new List<ScenarioPairs>(measured.Count);
-        foreach (var scenario in measured)
-        {
-            var pairs = new MeasuredPair[basePasses.Length];
-            var headRuns = new ScenarioMeasurement[basePasses.Length];
-            for (var pair = 0; pair < pairs.Length; pair++)
-            {
-                var ofTheBase = MeasurementOf(basePasses[pair], scenario, ComparedBuild.Base, pair, pairs.Length);
-                headRuns[pair] = MeasurementOf(headPasses[pair], scenario, ComparedBuild.Head, pair, pairs.Length);
-                pairs[pair] = new MeasuredPair(
-                    ofTheBase.MedianNanoseconds, headRuns[pair].MedianNanoseconds);
-            }
-
-            scenarios.Add(new ScenarioPairs(scenario, pairs, headRuns));
-        }
-
-        return scenarios;
+        return measured;
     }
 
-    private static ScenarioMeasurement MeasurementOf(
-        IReadOnlyDictionary<string, ScenarioMeasurement> pass,
-        string scenario,
-        ComparedBuild build,
-        int pair,
-        int pairs) =>
-        pass.TryGetValue(scenario, out var measurement)
-            ? measurement
+    /// <summary>
+    /// One build's runs of one scenario, one a pair: all of them, or none at all when that build does not
+    /// have the scenario.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Some of that build's passes measured the scenario and others did not, which is a pass that went wrong
+    /// and not a scenario the build does not have.
+    /// </exception>
+    private static ScenarioMeasurement[]? RunsOf(
+        IReadOnlyDictionary<string, ScenarioMeasurement>[] passes, string scenario, ComparedBuild build)
+    {
+        var runs = new ScenarioMeasurement[passes.Length];
+        var measured = 0;
+        var firstWithout = -1;
+        for (var pass = 0; pass < passes.Length; pass++)
+        {
+            if (passes[pass].TryGetValue(scenario, out var measurement))
+            {
+                runs[pass] = measurement;
+                measured++;
+            }
+            else if (firstWithout < 0)
+            {
+                firstWithout = pass;
+            }
+        }
+
+        if (measured == passes.Length)
+        {
+            return runs;
+        }
+
+        return measured == 0
+            ? null
             : throw new InvalidOperationException(
-                $"The {Named(build)} build's pass in pair {WhichPair(pair, pairs)} measured nothing for "
-                + $"'{scenario}', which other passes of this comparison measured. The comparison stopped "
-                + "there.");
+                $"The {Named(build)} build's pass in pair {WhichPair(firstWithout, passes.Length)} measured "
+                + $"nothing for '{scenario}', which {measured} of its own passes measured. The comparison "
+                + "stopped there.");
+    }
 
     // Pairs are counted from one in anything a reader sees, and the total is said with it: a comparison is a
     // run of minutes, so which pair of how many is what tells a reader how far it had got.

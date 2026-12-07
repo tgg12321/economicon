@@ -69,7 +69,7 @@ internal sealed record ScenarioComparison(
         return new ScenarioComparison(
             pairs.Scenario,
             judged.Passes,
-            WhatItsOwnBudgetSays(scenario, pairs.HeadRuns),
+            JudgedRuns.WhatTheirOwnBudgetSays(scenario, pairs.HeadRuns),
             judged.Pairs,
             judged.CoveragePerMille,
             judged.MedianRatio.BaseNanoseconds,
@@ -77,30 +77,6 @@ internal sealed record ScenarioComparison(
             judged.MedianRatio.Ratio,
             judged.LowerBound.Ratio,
             judged.UpperBound.Ratio);
-    }
-
-    /// <summary>
-    /// Every run of the judged build held to the scenario's own budget and the zero-byte rule, a line for
-    /// each broken budget naming which run of how many broke it. Every run, and not one chosen from them:
-    /// the pairs measured as many passes as they ran, the zero-byte rule is exact, and a budget a pass broke
-    /// is evidence about this build whichever pass broke it
-    /// (work/bench-ab/progress.md, *Decision: which of the judged build's runs is held to its own budget*).
-    /// </summary>
-    private static List<string> WhatItsOwnBudgetSays(
-        BenchmarkScenario scenario, IReadOnlyList<ScenarioMeasurement> headRuns)
-    {
-        var broken = new List<string>();
-        for (var run = 0; run < headRuns.Count; run++)
-        {
-            foreach (var brokenBudget in ScenarioJudgement.WhatItsOwnBudgetSays(scenario, headRuns[run]))
-            {
-                // Runs are counted from one in anything a reader sees, with the total beside them, as the
-                // pairs of a comparison are (PairedRuns).
-                broken.Add($"head run {run + 1} of {headRuns.Count}: {brokenBudget}");
-            }
-        }
-
-        return broken;
     }
 
     /// <summary>

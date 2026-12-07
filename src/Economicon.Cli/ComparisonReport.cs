@@ -22,7 +22,8 @@ internal sealed record ComparisonReport(
     int Seed,
     int Passed,
     int Failed,
-    IReadOnlyList<ScenarioComparison> Scenarios)
+    IReadOnlyList<ScenarioComparison> Scenarios,
+    IReadOnlyList<ScenarioNotCompared> NotCompared)
 {
     /// <summary>
     /// What <paramref name="runs"/> pairs of runs of two builds say about every scenario they measured.
@@ -45,14 +46,10 @@ internal sealed record ComparisonReport(
         ArgumentNullException.ThrowIfNull(runs);
         ArgumentNullException.ThrowIfNull(ofTheSuite);
 
-        var scenarios = new List<ScenarioComparison>(runs.Scenarios.Count);
-        var failed = 0;
-        foreach (var pairs in runs.Scenarios)
-        {
-            var compared = ScenarioComparison.Of(pairs, Declaring(ofTheSuite, pairs.Scenario));
-            failed += compared.Passes ? 0 : 1;
-            scenarios.Add(compared);
-        }
+        var scenarios = Compared(runs.Scenarios, ofTheSuite);
+        var notCompared = NotComparable(runs.OnlyOneBuildMeasured, ofTheSuite);
+        var failed = scenarios.Count(static compared => !compared.Passes)
+            + notCompared.Count(static only => !only.Passes);
 
         return new ComparisonReport(
             suite,
@@ -63,9 +60,39 @@ internal sealed record ComparisonReport(
             PairedComparison.Test,
             PairedComparison.TolerancePercent,
             runs.Seed,
-            scenarios.Count - failed,
+            scenarios.Count + notCompared.Count - failed,
             failed,
-            scenarios);
+            scenarios,
+            notCompared);
+    }
+
+    private static List<ScenarioComparison> Compared(
+        IReadOnlyList<ScenarioPairs> pairedScenarios, IReadOnlyList<BenchmarkScenario> ofTheSuite)
+    {
+        var scenarios = new List<ScenarioComparison>(pairedScenarios.Count);
+        foreach (var pairs in pairedScenarios)
+        {
+            scenarios.Add(ScenarioComparison.Of(pairs, Declaring(ofTheSuite, pairs.Scenario)));
+        }
+
+        return scenarios;
+    }
+
+    // The scenarios only one build has. The one this build has is still held to its own budget, so its name
+    // must be a name this build's suite declares - it measured it, after all; the one only the base build
+    // has is not, because this build's suite has no such scenario to declare.
+    private static List<ScenarioNotCompared> NotComparable(
+        IReadOnlyList<ScenarioOfOneBuild> onlyOneBuildMeasured, IReadOnlyList<BenchmarkScenario> ofTheSuite)
+    {
+        var scenarios = new List<ScenarioNotCompared>(onlyOneBuildMeasured.Count);
+        foreach (var only in onlyOneBuildMeasured)
+        {
+            scenarios.Add(only.MeasuredBy == ComparedBuild.Head
+                ? ScenarioNotCompared.OfThisBuild(only, Declaring(ofTheSuite, only.Scenario))
+                : ScenarioNotCompared.OfTheBaseBuild(only));
+        }
+
+        return scenarios;
     }
 
     // The scenario of the suite the two builds both measured under this name. Both passes are this engine's
@@ -116,8 +143,19 @@ internal sealed record ComparisonReport(
             scenario.WriteTo(output, BaseCommit);
         }
 
+        // After the compared ones, so a reader meets the ratios the run was for first.
+        foreach (var scenario in NotCompared)
+        {
+            scenario.WriteTo(output, BaseCommit);
+        }
+
         output.WriteLine();
-        var scenarioOrScenarios = Scenarios.Count == 1 ? "scenario" : "scenarios";
-        output.WriteLine($"{Scenarios.Count} {scenarioOrScenarios}: {Passed} passed, {Failed} failed.");
+        var measured = Scenarios.Count + NotCompared.Count;
+        var scenarioOrScenarios = measured == 1 ? "scenario" : "scenarios";
+        var andNotCompared = NotCompared.Count == 0
+            ? "."
+            : $", {NotCompared.Count} of them not compared.";
+        output.WriteLine(
+            $"{measured} {scenarioOrScenarios}: {Passed} passed, {Failed} failed{andNotCompared}");
     }
 }

@@ -118,21 +118,51 @@ public class PairedRunsTests
         Assert.That(
             threw.Message,
             Is.EqualTo(
-                "The base build's pass in pair 3 of 6 measured nothing for 'engine:diag-load', which other "
-                + "passes of this comparison measured. The comparison stopped there."));
+                "The base build's pass in pair 3 of 6 measured nothing for 'engine:diag-load', which 5 of "
+                + "its own passes measured. The comparison stopped there."));
+    }
+
+    // A scenario one build does not have at all - added, renamed or removed between the two commits - is not
+    // a broken pass. It is kept apart from the pairs with the build that measured it, so the scenarios both
+    // builds do have are still compared and this one still reaches the report (goal.md, outcome 1).
+    [Test]
+    public void Of_AScenarioOnlyTheHeadBuildMeasured_KeepsItApartFromThePairsWithItsRuns()
+    {
+        var runs = PairedRuns.Of(APassOf(57_000), APassOf(58_000, 13_000), pairs: 6, seed: 3);
+
+        Assert.That(runs.Scenarios.Single().Scenario, Is.EqualTo(TheScenario));
+        var only = runs.OnlyOneBuildMeasured.Single();
+        Assert.That(only.Scenario, Is.EqualTo(AnotherScenario));
+        Assert.That(only.MeasuredBy, Is.EqualTo(ComparedBuild.Head));
+        Assert.That(only.Runs, Is.EqualTo(Enumerable.Repeat(MeasurementOf(13_000), 6)));
     }
 
     [Test]
-    public void Of_ABuildThatNeverMeasuredAScenarioTheOtherDid_StopsNamingTheBuildThePairAndTheScenario()
+    public void Of_AScenarioOnlyTheBaseBuildMeasured_KeepsItApartFromThePairsWithItsRuns()
+    {
+        var runs = PairedRuns.Of(APassOf(57_000, 12_000), APassOf(58_000), pairs: 6, seed: 3);
+
+        Assert.That(runs.Scenarios.Single().Scenario, Is.EqualTo(TheScenario));
+        var only = runs.OnlyOneBuildMeasured.Single();
+        Assert.That(only.Scenario, Is.EqualTo(AnotherScenario));
+        Assert.That(only.MeasuredBy, Is.EqualTo(ComparedBuild.Base));
+        Assert.That(only.Runs, Is.EqualTo(Enumerable.Repeat(MeasurementOf(12_000), 6)));
+    }
+
+    // Two builds whose suites have nothing in common: a comparison that compared nothing may not answer
+    // "no slowdown", so it stops and says what each build measured alone.
+    [Test]
+    public void Of_TwoBuildsWithNoScenarioInCommon_StopsSayingWhatEachOfThemMeasuredAlone()
     {
         var threw = Assert.Throws<InvalidOperationException>(
-            () => PairedRuns.Of(APassOf(57_000), APassOf(58_000, 13_000), pairs: 6, seed: 3));
+            () => PairedRuns.Of(
+                APassOfOnly(TheScenario, 57_000), APassOfOnly(AnotherScenario, 13_000), pairs: 6, seed: 3));
 
         Assert.That(
             threw.Message,
             Is.EqualTo(
-                "The base build's pass in pair 1 of 6 measured nothing for 'engine:clearing', which other "
-                + "passes of this comparison measured. The comparison stopped there."));
+                "No scenario was measured by both builds over 6 pairs, so there is nothing to compare: "
+                + "'engine:clearing' (head), 'engine:diag-load' (base)."));
     }
 
     [Test]
@@ -204,6 +234,15 @@ public class PairedRunsTests
     // A build whose every pass measures the same medians, for a test that cares only about the order.
     private static Func<IReadOnlyDictionary<string, ScenarioMeasurement>> APassOf(params long[] medians) =>
         () => Measured(medians);
+
+    // A build whose every pass measures one named scenario and nothing else, for the suites that have
+    // nothing in common.
+    private static Func<IReadOnlyDictionary<string, ScenarioMeasurement>> APassOfOnly(
+        string scenario, long median) =>
+        () => new Dictionary<string, ScenarioMeasurement>(StringComparer.Ordinal)
+        {
+            [scenario] = MeasurementOf(median),
+        };
 
     /// <summary>
     /// A build whose passes answer in turn from <paramref name="pass"/>, counted from zero, and which records

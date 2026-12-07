@@ -334,6 +334,135 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.EqualTo(EngineError));
     }
 
+    // A scenario this build has and the base commit does not - one added since it - is in the report as not
+    // compared rather than stopping the comparison or vanishing from it, and the scenario both builds have is
+    // still judged on its ratio (goal.md, outcome 1). A real `--against main~20` meets this.
+    [Test]
+    public void AScenarioTheBaseBuildDoesNotHave_IsReportedAsNotCompared_AndTheRestStillAre()
+    {
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000 engine:tick=1000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain("ok      engine:diag-load: ratio 1.000")
+                .And.Contain($"ok      engine:tick: not compared, {Pairs} runs of this build measured")
+                .And.Contain(
+                    $"only this build measured it, so there is nothing of {Sha} to compare with; its own "
+                    + "budget and the zero-byte rule still hold.")
+                .And.Contain($"2 scenarios: 2 passed, 0 failed, 1 of them not compared."));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The other way round: a scenario the base commit has and this build does not, renamed or removed since.
+    // There is nothing of this build to judge, so it passes, and it is still said.
+    [Test]
+    public void AScenarioThisBuildNoLongerHas_IsReportedAsNotCompared_WithNothingOfThisBuildToJudge()
+    {
+        var suite = Scripts(["ok engine:diag-load=50000 engine:tick=1000"], ["ok engine:diag-load=50000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain("ok      engine:diag-load: ratio 1.000")
+                .And.Contain($"ok      engine:tick: not compared, {Pairs} runs of {Sha} measured")
+                .And.Contain(
+                    $"only {Sha} measured it, so there is nothing of this build to compare or to judge.")
+                .And.Contain($"2 scenarios: 2 passed, 0 failed, 1 of them not compared."));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // A scenario added since the base commit has no ratio, and that is no excuse: its own budget and the
+    // zero-byte rule are applied to every run of it, so a new scenario cannot escape them in --against mode
+    // (goal.md, *Done when*, item 3).
+    [Test]
+    public void AScenarioOnlyThisBuildHasOverItsOwnBudget_FailsTheRunSayingWhichRun()
+    {
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000 engine:tick=1000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(
+                suite,
+                ScenarioWithBudget("engine:diag-load", NothingHereReaches),
+                // 500 ns, against the 1,000 ns the script measures.
+                ScenarioWithBudget("engine:tick", NothingHereReaches with { Median = TimeSpan.FromTicks(5) }))
+            .Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"FAILED  engine:tick: not compared, {Pairs} runs of this build measured")
+                .And.Contain($"head run 1 of {Pairs}: the median of 1000 ns is over its budget of 500 ns.")
+                .And.Contain($"head run {Pairs} of {Pairs}: the median of 1000 ns is over its budget of 500 ns.")
+                .And.Contain("ok      engine:diag-load: ratio 1.000")
+                .And.Contain($"2 scenarios: 1 passed, 1 failed, 1 of them not compared."));
+        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+    }
+
+    // --json carries the uncompared scenario too, so an agent reading the object sees it without the text.
+    [Test]
+    public void AComparisonWithAScenarioOnlyOneBuildHasAskedForJson_CarriesItUnderNotCompared()
+    {
+        var suite = Scripts(
+            ["ok engine:diag-load=50000 engine:clearing=2000"],
+            ["ok engine:diag-load=50000 engine:tick=1000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(
+                suite,
+                ScenarioWithBudget("engine:diag-load", NothingHereReaches),
+                ScenarioWithBudget("engine:tick", NothingHereReaches))
+            .Run(output, error, json: true);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var root = report.RootElement;
+        Assert.That(root.GetProperty("scenarios").GetArrayLength(), Is.EqualTo(1));
+        var notCompared = root.GetProperty("notCompared").EnumerateArray().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(notCompared[0].GetProperty("scenario").GetString(), Is.EqualTo("engine:clearing"));
+            Assert.That(notCompared[0].GetProperty("measuredBy").GetString(), Is.EqualTo("Base"));
+            Assert.That(notCompared[0].GetProperty("runs").GetInt32(), Is.EqualTo(Pairs));
+            Assert.That(notCompared[0].GetProperty("passes").GetBoolean(), Is.True);
+            Assert.That(notCompared[1].GetProperty("scenario").GetString(), Is.EqualTo("engine:tick"));
+            Assert.That(notCompared[1].GetProperty("measuredBy").GetString(), Is.EqualTo("Head"));
+            Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(3));
+            Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
+        });
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // Two suites with nothing in common: nothing of this build was judged, so the run may not answer "no
+    // slowdown". An engine error naming what each build measured alone.
+    [Test]
+    public void TwoBuildsWithNoScenarioInCommon_SaysNothingCouldBeCompared_AndExitsThree()
+    {
+        var suite = Scripts(["ok engine:clearing=2000"], ["ok engine:tick=1000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = ComparisonHolding(suite, ScenarioWithBudget("engine:tick", NothingHereReaches))
+            .Run(output, error, json: false);
+
+        Assert.That(
+            error.ToString(),
+            Does.Contain($"No scenario was measured by both builds over {Pairs} pairs")
+                .And.Contain("'engine:clearing' (base)")
+                .And.Contain("'engine:tick' (head)"));
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(exitCode, Is.EqualTo(EngineError));
+    }
+
     /// <summary>
     /// A comparison of the two fixture builds whose suite holds both scenario names these tests measure,
     /// each with a budget nothing here reaches: a test that is not about the absolute budget then sees the
