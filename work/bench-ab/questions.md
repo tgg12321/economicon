@@ -177,6 +177,15 @@ and `main`'s are the same. Everything else is green: `build 1.7s`, `tests (all) 
 reports this one line and nothing else. The four `tests|removed:` lines themselves work as intended - the
 guard reads the approved list from the working tree, so T8's four renames will pass once its patch is applied.
 
+**Neither way out is an agent's to take.** The gate's message offers two ("Revert them, or park the question"),
+and I tried the first: `git checkout 75c1847^ -- quality/approved-exceptions.txt`, to put the file back to the
+content `main` still has and leave your answer in questions.md untouched. The guard hook refused the command -
+*"quality/approved-exceptions.txt is owner-controlled (the guard's own lists)"* - which is right, and means an
+agent can neither add those lines nor take them away. So the branch stays red until you choose below; this
+turn ends red with everything else green and nothing uncommitted, which is what the stop gate allows for a
+session that cannot reach green. Nothing is lost either way: `75c1847` keeps the four lines in history, and
+Q1 above holds their exact text.
+
 **Options:**
 - *Commit the four lines on `main` and merge `main` into this branch (recommended).* The branch's copy then
   equals the scan base's, the file stops counting as changed, and the guard's own rule is left exactly as it

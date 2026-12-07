@@ -2188,8 +2188,11 @@ was disagreed with.
   changed file matching `quality/protected-paths.txt:6` and that rule is not grantable, so the branch is now
   red on `quality/approved-exceptions.txt : owner-controlled file changed (the guard's own lists)` whatever a
   task does, with everything else green (`build 1.7s`, `tests (all) 50.6s`, that one violation and no other).
-  Q1 is answered, so T8 is unblocked and its `blocked_by` cleared; T14, which has to close a green gate, is
-  blocked on **Q2**, whose recommendation is to put the four lines on `main` and merge `main` in. T11's own
+  Reverting the file is not an agent's to do either: `git checkout 75c1847^ -- quality/approved-exceptions.txt`
+  was refused by the guard hook, which is the same rule from the other side. So **T8 and T14 are both blocked
+  on Q2**, whose recommendation is to put the four lines on `main` and merge `main` in - Q1's answer stands,
+  and Q2 only asks where its four lines should live. T8's work itself is ready: its patch is in the goal
+  folder and the four renames will pass the guard the moment the lines are in place. T11's own
   evidence predates the commit: GREEN at `5b1c2ad`, GREEN at `7ed6041`, and the reviewer's own GREEN at
   `7ed6041`.
 - **`Of_ACommit_LeavesNothingInTheWorktreeItRanIn` is sensitive to more than a second gate run.** T10 recorded
