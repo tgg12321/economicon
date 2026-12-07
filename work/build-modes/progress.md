@@ -1222,11 +1222,13 @@ process, met the budget and exited 0.**
 
 ### What the numbers say
 
-1. **The NativeAOT maximum is far under the 2 ms `diag-load` budget and its allocation is zero.** Over all 13
-   AOT runs of both sets the worst tick was **147.7 µs, 7.4 % of the 2 ms maximum budget**, and the median
-   and 99th percentile are as comfortable (58.5 µs against a 200 µs budget, 61.5 µs against 400 µs). Thread
-   bytes were 0 in 13 of 13 and process bytes 0 in 13 of 13; the AOT binary judged itself against the whole
-   budget and exited 0 every time. Both of outcome 4's conditions on the shipping path are met.
+1. **The NativeAOT maximum is far under the 2 ms `diag-load` budget and its allocation is zero.** Taking the
+   worst of all 13 AOT runs of both sets for each of the three times: the worst tick was **147.7 µs, 7.4 % of
+   the 2 ms maximum budget**, the worst 99th percentile 72.4 µs of a 400 µs budget (18 %), and the worst
+   median 60.3 µs of a 200 µs budget (30 %). The middle readings are more comfortable still (median of the 13
+   medians 58.4 µs, median of the 13 99th percentiles 61.5 µs). Thread bytes were 0 in 13 of 13 and process
+   bytes 0 in 13 of 13; the AOT binary judged itself against the whole budget and exited 0 every time. Both
+   of outcome 4's conditions on the shipping path are met.
 2. **NativeAOT is not more than 10 % slower than the JIT: it is 1.0 % slower on the median, which is inside
    this PC's noise.** 58.5 µs against 57.9 µs over ten rounds (0.5 % over the three rounds of set 1), against
    the 6.2 % run-to-run median spread `work/m1-measurement/progress.md` T1 measured over 150 quiet runs of
@@ -1236,22 +1238,31 @@ process, met the budget and exited 0.**
    rounds, is a tie in 2 and reverses in 1 (round 6, where both builds rose together on the busiest pair of
    runs in the set) - the direction is consistent, the size is not established. The largest single-round gap
    is 1.2 µs, 2.1 %.
-3. **The AOT binary's worst tick is no worse than the JIT's, and its whole run is 9 % shorter.** Maxima
+3. **The AOT binary's worst tick is no worse than the JIT's, and its whole run is about 8 % shorter.** Maxima
    93.8-140.4 µs against 95.2-164.5 µs - overlapping ranges, so this set establishes no difference in the
    worst tick either, which is the point: with tiering off there is nothing left to re-compile on the tick's
    path in *either* build, and the 5.5 ms stall T4 measured with no setting is absent from both. The whole
    process is reliably shorter under AOT (602-627 ms against 660-692 ms, ranges apart), which is the JIT work
    the AOT build does not do at all - the same effect T4 saw when it compared no tiering against tiering, one
-   step further.
-4. **Set 1's 99th percentiles sat near 70 µs and set 2's near 61 µs, for both builds together.** Within each
-   set the two builds agree; between the sets both moved by the same ~9 µs. That is the machine's state
-   between the two sets, not a property of either build, and it is why the comparison is interleaved and why
-   the tail is read as a range rather than a number.
+   step further. The 8 % is set 2's ten rounds, middle to middle (610 against 663.5 ms, 8.1 %; 8.3 % averaged
+   per round). Set 1 reads higher, 9.4 % over all 13 runs, but one of its three JIT runs took 808 ms - the
+   longest wall in the task - so the ten-round figure is the one quoted.
+4. **A second tail mode near 70 µs appears in both builds, and in neither more than the other.** The 99th
+   percentile reads either about 61 µs or about 70 µs, and the higher mode occurs in **3 of the 13 AOT runs**
+   (71.4, 70.7, 72.4 µs) and **3 of the 13 JIT runs** (70.6, 70.2, 69.8 µs). It is not spread evenly over the
+   two sets: all six of set 1's runs but one read the high mode (the exception is AOT run 1 at 60.6 µs) and
+   only one of set 2's twenty does (AOT round 7 at 72.4 µs), so whatever causes it was mostly present while
+   set 1 ran and mostly absent while set 2 ran. Equal counts for the two builds is what says it is not a
+   property of either, and it is why the tail is read as a range rather than a number - and why the
+   comparison is interleaved, which is what keeps a mode like this from landing on one build alone.
 5. **A glance at T4's open question** (progress.md, T4 follow-ups: whether a NativeAOT build recovers the 3 µs
-   that dynamic PGO may have been buying back). It does not: the AOT median, 58.5 µs, is the no-tiering JIT
-   median, 57.9 µs, within noise, and both sit at the 58.7-59.8 µs T4's variant C read - not at variant B's
-   56.0-59.7 µs. Nothing here was published with instrumented PGO data, so this is a glance and not a
-   measurement of PGO-optimised AOT; it says only that plain AOT does not hand the reading back.
+   that dynamic PGO may have been buying back). It does not, and the evidence is this task's own pair and not
+   a comparison with T4's: the AOT median, 58.5 µs, is the no-tiering JIT median, 57.9 µs, to within 1.0 %,
+   inside this PC's 6.2 % median spread. T4's absolute medians are deliberately not read against these -
+   finding 4's ~9 µs shift between two sets an hour apart on this same machine is why absolute microseconds
+   from another session are not comparable; only a gap measured inside one interleaved set is. Nothing here
+   was published with instrumented PGO data either, so this is a glance and not a measurement of
+   PGO-optimised AOT; it says only that plain AOT, measured beside the JIT, does not hand the reading back.
 
 ### Looked at it, not only at the tests
 
@@ -1271,5 +1282,38 @@ guard scan 0.6s), against T6's `GREEN in 30.6s` - this task adds no test and no 
   asks for it, and it would need a profile-collection step this repo has none of.
 - The AOT publish writes 15 MB of `.pdb` beside a 3.2 MB binary. Irrelevant here; worth knowing when a game
   packages a build for a player.
+
+### Reviewer round 1: four findings, all of them prose ahead of the numbers
+
+No number changed and no run was redone because of a finding; every fix held a sentence to the table above
+it, which is the same failure mode T4's review found six times. It verified the work rather than reading it:
+every number in both tables against `tmp/t7/runs-set1.csv` and `tmp/t7/runs.csv` row for row, the arithmetic
+of both median comparisons and all four range rows, `git log main..HEAD` on `DiagLoadCost.cs` and
+`baselines.jsonl` (empty, so the budget and the baselines are untouched), that `TieredCompilation=false` is in
+`quality/Economicon.props:39` and not in the benchmark's csproj, and it re-published the AOT binary itself
+(byte-identical, 3,234,816 B) and ran 6 more interleaved rounds of its own - AOT medians 57.8 to 58.8, JIT
+57.4 to 57.7, maxima 94 to 141 µs, 0 B every run, exit 0 - which is the same 1 % reading in the same
+direction. Its own full gate: `GREEN in 30.4s`.
+
+- **Finding 5's PGO glance claimed a discrimination its own numbers do not support.** It said both T7 medians
+  "sit at the 58.7-59.8 µs T4's variant C read - not at variant B's 56.0-59.7 µs", when 58.5 and 57.9 µs are
+  *below* C's range and *inside* B's. Fixed by removing the comparison with T4's absolute medians and saying
+  why it cannot be made: finding 4's own ~9 µs shift between two sets on this machine is the reason absolute
+  microseconds do not travel between sessions. The claim that survives is the one this task measured - the
+  AOT median is the no-tiering JIT median to within 1.0 %, so plain AOT does not hand the 3 µs back.
+- **Finding 4 said "within each set the two builds agree" and two rows of the tables disagree** (set 1's AOT
+  run 1 at 60.6 µs, 10 µs below its set's JIT band; set 2's AOT round 7 at 72.4 µs, 11 µs above its set's JIT
+  band). Rewritten as counts: the high tail mode is in 3 of 13 AOT runs and 3 of 13 JIT runs, which is what
+  actually says it belongs to neither build, with where the six fall between the sets.
+- **"its whole run is 9 % shorter" is not reachable from the set-2 numbers quoted beside it** (602-627 against
+  660-692 ms is 8.1 % middle to middle). Now "about 8 %", with the ten-round figure named and set 1's 9.4 %
+  explained by one 808 ms JIT run.
+- **Finding 1 was framed "over all 13 AOT runs" but quoted set 2's middle readings.** Now it gives the worst
+  of the 13 for each of the three times (147.7 µs maximum, 72.4 µs 99th percentile, 60.3 µs median, against
+  2000, 400 and 200 µs) and the middle readings separately. The budget conclusion is unchanged.
+
+It raised no finding on the three things the task turns on: the budget claim, the budget and baselines being
+untouched, and the 1.0 % median gap being correctly below goal.md's 10 % threshold, so `questions.md` rightly
+gains no `Q` entry.
 
 **T7 passes.**
