@@ -28,11 +28,17 @@ internal static class TestBench
     public static readonly Machine Machine = new("Fake CPU 1 GHz", "x64", "linux", 4);
 
     /// <summary>
+    /// The processors that machine's runs were allowed to use: all four of them, so the report's line is the
+    /// same on every machine the tests run on (<see cref="AllowedProcessors"/>).
+    /// </summary>
+    public const string AllowedProcessors = "0-3 (mask 0xF)";
+
+    /// <summary>
     /// An optimised host on that machine: the verb is handed a way to read its host, as the real program hands
     /// it <see cref="BenchmarkHost.OfThisProcess"/>.
     /// </summary>
     public static readonly Func<BenchmarkHost> Host =
-        static () => new BenchmarkHost(Machine, UnoptimisedAssembly: null);
+        static () => new BenchmarkHost(Machine, AllowedProcessors, UnoptimisedAssembly: null);
 
     /// <summary>
     /// One <c>econ bench</c> on this rig: a fake clock the scenarios are built around, this machine's host,

@@ -48,6 +48,8 @@ public class BenchJsonReportTests
         Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
         Assert.That(root.GetProperty("suite").GetString(), Is.EqualTo("test"));
         Assert.That(Machine(root), Is.EqualTo(TestBench.Machine));
+        Assert.That(
+            root.GetProperty("allowedProcessors").GetString(), Is.EqualTo(TestBench.AllowedProcessors));
         Assert.That(root.GetProperty("baselineFile").GetString(), Is.EqualTo(Path.GetFullPath(path)));
         Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(2));
         Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);

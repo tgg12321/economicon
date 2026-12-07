@@ -36,6 +36,9 @@ public class ComparedBuildsTests
 
     private static readonly Machine TheMachine = new("Fixture CPU", "x64", "windows", 4);
 
+    /// <summary>The processors the fixture's runs were allowed to use, as a report prints them.</summary>
+    private const string TheProcessors = "0-3 (mask 0xF)";
+
     /// <summary>
     /// A budget wide enough that only a test that means to break it does: a fixture build reports tens of
     /// microseconds, and its 99th percentile and maximum are twice and three times its median
@@ -85,6 +88,7 @@ public class ComparedBuildsTests
                 .And.Contain(
                     "ok      engine:diag-load: ratio 1.000, interval 1.000 to 1.000 at 968 per mille, "
                     + $"base median 50000 ns, head median 50000 ns, {Pairs} pairs")
+                .And.Contain($"processors this run may use: {TheProcessors}")
                 .And.Contain("base build: built for this run")
                 .And.Contain("1 scenario: 1 passed, 0 failed."));
         Assert.That(exitCode, Is.Zero);
@@ -162,6 +166,7 @@ public class ComparedBuildsTests
         Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(1));
         Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
         Assert.That(Machine(root), Is.EqualTo(TheMachine));
+        Assert.That(root.GetProperty("allowedProcessors").GetString(), Is.EqualTo(TheProcessors));
 
         var scenario = root.GetProperty("scenarios")[0];
         Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo("engine:diag-load"));
@@ -349,6 +354,7 @@ public class ComparedBuildsTests
         new(
             suite,
             TheMachine,
+            TheProcessors,
             () => new BaseBuild(Sha, _base.Econ, Built: true),
             _head.Econ,
             scenarios,

@@ -75,6 +75,7 @@ public class TestModBenchTests
         string[] report =
         [
             "econ bench testmod on Fake CPU 1 GHz, x64, linux, 4 logical processors",
+            $"processors this run may use: {TestBench.AllowedProcessors}",
             $"baselines: {path}",
             "",
             $"ok      {Workshop}: median {TickNanoseconds} ns, 99th percentile {TickNanoseconds} ns, "

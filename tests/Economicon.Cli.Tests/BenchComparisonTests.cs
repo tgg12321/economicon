@@ -74,6 +74,7 @@ public class BenchComparisonTests
         var comparison = new BenchComparison(
             "engine",
             TestBench.Machine,
+            TestBench.AllowedProcessors,
             static () => new BaseBuild("09c406d", AnEconThatExists, Built: false),
             Path.Combine(Path.GetTempPath(), "no-such-econ-6f2a1c.dll"),
             TheSuite,
@@ -103,6 +104,7 @@ public class BenchComparisonTests
         new(
             "engine",
             TestBench.Machine,
+            TestBench.AllowedProcessors,
             baseBuild,
             AnEconThatExists,
             TheSuite,

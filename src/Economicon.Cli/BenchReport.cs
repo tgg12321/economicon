@@ -4,13 +4,15 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// What <c>econ bench &lt;suite&gt; --json</c> prints: one object holding what the text report prints, the
-/// machine it ran on and, per scenario, the baseline it was compared with. Every time is a whole number of
+/// machine it ran on, the processors it was allowed to use and, per scenario, the baseline it was compared
+/// with. Every time is a whole number of
 /// nanoseconds, the unit its field name states, so nothing is rounded and nothing is read through a culture.
 /// Its <c>baselineFile</c> is the full path of the file the baselines were read from.
 /// </summary>
 internal sealed record BenchReport(
     string Suite,
     Machine Machine,
+    string AllowedProcessors,
     string BaselineFile,
     int Passed,
     int Failed,
@@ -21,7 +23,8 @@ internal sealed record BenchReport(
     /// (work/m1-measurement/questions.md, A8).
     /// </summary>
     public static BenchReport Of(
-        string suite, Machine machine, string baselineFile, IReadOnlyList<ScenarioReport> scenarios)
+        string suite, Machine machine, string allowedProcessors, string baselineFile,
+        IReadOnlyList<ScenarioReport> scenarios)
     {
         var failed = 0;
         foreach (var scenario in scenarios)
@@ -29,6 +32,7 @@ internal sealed record BenchReport(
             failed += scenario.Passes ? 0 : 1;
         }
 
-        return new BenchReport(suite, machine, baselineFile, scenarios.Count - failed, failed, scenarios);
+        return new BenchReport(
+            suite, machine, allowedProcessors, baselineFile, scenarios.Count - failed, failed, scenarios);
     }
 }

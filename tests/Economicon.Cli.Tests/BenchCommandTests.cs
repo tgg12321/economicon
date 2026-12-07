@@ -40,7 +40,9 @@ public class BenchCommandTests
     // answers neither CPUID nor sysctl, and Machine.Of refuses it (questions.md, A12).
     private static readonly Func<BenchmarkHost> AHostWhoseMachineCannotBeRead =
         static () => new BenchmarkHost(
-            Machine.Of("arm64", "linux", 4, cpuIdLeaf: null, macOsCpuBrandString: null), UnoptimisedAssembly: null);
+            Machine.Of("arm64", "linux", 4, cpuIdLeaf: null, macOsCpuBrandString: null),
+            TestBench.AllowedProcessors,
+            UnoptimisedAssembly: null);
 
     private const string CannotReadTheCpuModel =
         "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers sysctl, "
@@ -71,6 +73,7 @@ public class BenchCommandTests
         string[] report =
         [
             "econ bench test on Fake CPU 1 GHz, x64, linux, 4 logical processors",
+            $"processors this run may use: {TestBench.AllowedProcessors}",
             $"baselines: {path}",
             "",
             "ok      test:two: median 10000 ns, 99th percentile 10000 ns, maximum 100000 ns, hitches 0, bytes 0",
@@ -359,7 +362,7 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            static () => new BenchmarkHost(TestBench.Machine, "Economicon.Core"),
+            static () => new BenchmarkHost(TestBench.Machine, TestBench.AllowedProcessors, "Economicon.Core"),
             TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));

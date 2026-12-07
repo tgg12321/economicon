@@ -14,6 +14,10 @@ namespace Economicon.Cli;
 /// </summary>
 /// <param name="Suite">The suite to measure, which both builds are asked for by name.</param>
 /// <param name="Machine">The machine this is measured on, for the report to name.</param>
+/// <param name="AllowedProcessors">
+/// The processors both builds' runs were allowed to use, for the report to name
+/// (<see cref="Cli.AllowedProcessors"/>). Each pass is a child of this process and inherits them.
+/// </param>
 /// <param name="TheBaseBuild">
 /// The build to judge against, made or found when the comparison runs (<see cref="BaseBuildCache.Of"/>).
 /// Making it is seconds of work on a commit that has not been built here, and nothing at all on one that
@@ -33,6 +37,7 @@ namespace Economicon.Cli;
 public sealed record BenchComparison(
     string Suite,
     Machine Machine,
+    string AllowedProcessors,
     Func<BaseBuild> TheBaseBuild,
     string HeadEcon,
     IReadOnlyList<BenchmarkScenario> Scenarios,
@@ -66,13 +71,15 @@ public sealed record BenchComparison(
     /// afresh every time the verb is run.
     /// </summary>
     public static BenchComparison Against(
-        string commitish, string suite, Machine machine, IReadOnlyList<BenchmarkScenario> scenarios)
+        string commitish, string suite, Machine machine, string allowedProcessors,
+        IReadOnlyList<BenchmarkScenario> scenarios)
     {
         // The repository is the one econ was run in, which is the checkout whose history a commit-ish names.
         var cache = new BaseBuildCache(Directory.GetCurrentDirectory(), BaseBuilds, BuildTimeout);
         return new BenchComparison(
             suite,
             machine,
+            allowedProcessors,
             () => cache.Of(commitish),
             EconOfThisBuild(),
             scenarios,
@@ -154,7 +161,7 @@ public sealed record BenchComparison(
             PassOf(baseBuild.Econ).Measure, PassOf(HeadEcon).Measure, Pairs, Seed);
         try
         {
-            return ComparisonReport.Of(Suite, Machine, baseBuild, runs, Scenarios);
+            return ComparisonReport.Of(Suite, Machine, AllowedProcessors, baseBuild, runs, Scenarios);
         }
         catch (ArgumentException cannotBeJudged)
         {

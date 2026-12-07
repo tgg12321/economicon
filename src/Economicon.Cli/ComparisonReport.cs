@@ -6,13 +6,15 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// What <c>econ bench &lt;suite&gt; --against &lt;commit&gt;</c> reports: the commit this build was judged
-/// against, how the pairs were ordered and judged, and what the pairs said about each scenario. Every time is
+/// against, the processors the runs were allowed to use, how the pairs were ordered and judged, and what the
+/// pairs said about each scenario. Every time is
 /// a whole number of nanoseconds, the unit its field name states, as <see cref="BenchReport"/>'s are. No
 /// stored baseline takes any part in it (work/bench-ab/questions.md, A2).
 /// </summary>
 internal sealed record ComparisonReport(
     string Suite,
     Machine Machine,
+    string AllowedProcessors,
     string BaseCommit,
     bool BaseBuiltNow,
     string Test,
@@ -34,6 +36,7 @@ internal sealed record ComparisonReport(
     public static ComparisonReport Of(
         string suite,
         Machine machine,
+        string allowedProcessors,
         BaseBuild baseBuild,
         PairedRuns runs,
         IReadOnlyList<BenchmarkScenario> ofTheSuite)
@@ -54,6 +57,7 @@ internal sealed record ComparisonReport(
         return new ComparisonReport(
             suite,
             machine,
+            allowedProcessors,
             baseBuild.Sha,
             baseBuild.Built,
             PairedComparison.Test,
@@ -92,6 +96,7 @@ internal sealed record ComparisonReport(
         ArgumentNullException.ThrowIfNull(output);
 
         output.WriteLine($"econ bench {Suite} --against {BaseCommit} on {Machine}");
+        output.WriteLine($"processors this run may use: {AllowedProcessors}");
         output.WriteLine(BaseBuiltNow
             ? "base build: built for this run"
             : "base build: already built, and reused");

@@ -53,6 +53,7 @@ public class BenchmarkHostTests
         var host = BenchmarkHost.OfThisProcess();
 
         Assert.That(host.Machine, Is.EqualTo(Machine.OfThisProcess()));
+        Assert.That(host.AllowedProcessors, Is.EqualTo(AllowedProcessors.OfThisProcess()));
         Assert.That(host.UnoptimisedAssembly, Is.EqualTo(ThisBuildsUnoptimisedAssembly));
     }
 }
