@@ -4480,7 +4480,7 @@ goal's head*. What it used to say and why it was wrong:
   written.)
 - A count of green runs was carrying *Done when* item 7. It now rests on a named run and its conclusion:
   run 47944285555 at `2fb3cfd`, **success**, all four jobs green. A count cannot carry it, which is the point
-  of the four non-green runs the old section hid.
+  of the six non-green runs the old section hid.
 
 **The six non-green runs, in four causes, all now in the record.** Two are real failures on
 `check (windows-latest)` and four runs failed on something that is not a test: a job cancelled before its
@@ -4535,8 +4535,9 @@ from 47941238694's. Job start and completion times came from the same JSON, whic
 
 **Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `build 1.9s`, `tests (fast) 2.8s`, `guard scan 1.4s`,
 **GREEN in 6.0s** before the entry; `-Full` after it: `build 1.9s`, `tests (all) 58.7s`, `guard scan 1.4s`,
-**GREEN in 62.0s**, and `build 1.9s`, `tests (all) 57.5s`, `guard scan 1.4s`, **GREEN in 60.8s** after the
-reviewer's four. The reviewer's own `-Full` run at `fc31853` was GREEN in 68.3s.
+**GREEN in 62.0s**; `build 1.9s`, `tests (all) 57.5s`, `guard scan 1.4s`, **GREEN in 60.8s** after the
+reviewer's four; and `build 1.9s`, `tests (all) 57.1s`, `guard scan 1.4s`, **GREEN in 60.4s** after its last
+word. The reviewer's own `-Full` runs were GREEN in 68.3s at `fc31853` and GREEN in 69.4s at `e1fec31`.
 
 ### Decision: how a CI record should name a run, since line numbers and counts both rot (T21, 2026-12-07)
 
@@ -4586,6 +4587,14 @@ The three nits, all taken:
   jobs were "cancelled by superseded pushes (47905014971, 47919232522)", which the record it accepts disproves
   and which undercounts them at two of three. A reader of plan.json alone got the wrong cause, so the
   criterion now carries the correction in a parenthetical, with the original wording left standing.
+
+The re-review at `e1fec31` came back CHANGES REQUIRED once more, for one word: a sixth place still said
+"the four non-green runs the old section hid", four lines above the heading that corrects it. Its own class of
+error twice over, and the reason it is worth recording rather than quietly fixing - a count written in six
+places is six chances to disagree with the evidence, which is exactly what the decision record below chose
+against. It is six everywhere now; `grep -n "four non-green\|four runs\|four of them"` leaves three hits, all
+of them right (the four non-test causes, the four of six, and the reviewer's quotation of the old wording).
+PASS after that, with no other objection outstanding.
 
 It also notes for the record that `fc31853`'s own run, 47946248844, completed **success** on all four jobs -
 the run this entry could not hold, now held by the reviewer's report instead.
