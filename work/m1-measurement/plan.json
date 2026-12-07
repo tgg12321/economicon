@@ -363,7 +363,7 @@
       "depends": [
         "T15"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 3. A11 rejected its own option (a) precisely because `econ` can be Release while `Economicon.Core` is Debug — the mix M0 saw in `tradegame-game` — so a mixed host is an input the goal's own use reaches, and on it the verb would measure unoptimised engine code silently and a baseline recorded from that is permanent, because only the owner re-records. The code is right; only the test is missing, so this is one test plus one doc sentence and should stay that size. Do not widen it into a second host-reading task: the follow-up about `OfThisProcess` reading only two assemblies is listed in progress.md for a later child and the doc sentence is all this task owes it."
     }

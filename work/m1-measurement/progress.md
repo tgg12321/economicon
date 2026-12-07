@@ -4867,3 +4867,71 @@ before the fix. Two findings, neither required:
 - **A permissions failure shares its clause with the held-open cases** (`UnauthorizedAccessException`) and has
   no test of its own: a file an unprivileged user may not write is not reliably producible on a CI runner, and
   T22's own test list does not ask for one.
+
+## 2026-12-06 — T23: the optimizer mark is read on every anchor, not only the first
+
+Adversary round 1, finding 3: `BenchmarkHost.UnoptimisedAmong` could be cut to its first anchor and both
+gates stayed green, because in this repo `econ` and `Economicon.Core` always share a configuration — in Debug
+the first anchor already answers, in Release both answer null. The code was right; the test was missing. This
+task is that one test plus one doc sentence, and nothing else: one new test, one comment, no production
+behaviour changed.
+
+### What changed
+- `tests/Economicon.Cli.Tests/BenchmarkHostTests.cs`: new fast-tier test
+  `UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFound`. It passes `typeof(object)` first —
+  `System.Private.CoreLib` is always optimised, so the first anchor can never answer — and `typeof(Program)`
+  second, and asserts the result is the file's existing `ThisBuildsUnoptimisedAssembly`.
+- `src/Economicon.Cli/BenchmarkHost.cs`: `OfThisProcess`'s doc comment now says it reads `econ` and
+  `Economicon.Core` only, so a game or a mod measuring a scenario of its own gets no optimizer check on the
+  assembly that scenario lives in and should call `UnoptimisedAmong` with a type of its own among the anchors.
+  A11 chose "each scenario's assembly where the program starts", which holds today only because the one
+  engine scenario lives in `econ`.
+
+### Evidence: the mutation is re-run and the new test dies with it
+With the test committed, the adversary's mutation applied to `src/Economicon.Cli/BenchmarkHost.cs:39`
+(`foreach (var anchor in anchors)` → `foreach (var anchor in anchors[..1])`):
+
+```
+$ dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~BenchmarkHostTests"
+  Failed UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFound [18 ms]
+  Error Message:
+     Assert.That(BenchmarkHost.UnoptimisedAmong(typeof(object), typeof(Program)), Is.EqualTo(ThisBuildsUnoptimisedAssembly))
+  Expected: "econ"
+  But was:  null
+Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4
+```
+
+The other three host tests pass under the mutation (the reviewer re-ran it and confirmed the same, and that
+the new test is the only one that kills it). Mutation reverted, then:
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 5.3s` (build 1.4s, tests (fast) 2.4s, guard scan 1.5s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 32.2s` (build 2.0s, tests (all) 28.7s, guard
+  scan 1.5s).
+- No existing test was deleted, renamed, skipped or loosened; no message or exit code changed. Additions only.
+
+### Decision: assert the stored value, not a second call to the same method
+The acceptance named the adversary's probe, which asserted `UnoptimisedAmong(typeof(object), typeof(Program))`
+equals `UnoptimisedAmong(typeof(Program))`. The committed test asserts it equals `ThisBuildsUnoptimisedAssembly`
+instead ("econ" in Debug, null in Release). Both kill `anchors[..1]` in Debug, but the self-referential form
+also passes under any mutation that breaks both calls equally — `return null` unconditionally, for one —
+because it compares the method with itself. Pinning the expected value keeps the reader's answer under test as
+well as the loop. The reviewer checked both forms and agreed the departure is right.
+
+### Looked at, not only the tests
+`dotnet run -c Debug --project src/Economicon.Cli -- bench engine` still prints `econ was built without
+optimization, so a measured tick would not be the tick a game runs. Build with -c Release. Nothing was
+measured.` and exits 2 — the Debug path the first anchor answers on is unchanged.
+
+### Review (T23)
+CHANGES REQUIRED on the first pass, with one required finding: the mutation re-run was done but its record
+was missing from progress.md (acceptance criterion 2), which this section is. Its second finding is a
+follow-up it marked not required, listed below. Its own `check.ps1 -Full` read `GREEN in 31.2s`.
+
+### Follow-ups noticed (none is a task)
+- **The mutation still survives the Release gate.** In Release nothing in this repo carries the optimizer
+  mark, so `ThisBuildsUnoptimisedAssembly` is null and the new test is null-equals-null there. Criterion 1
+  asks for a fast-tier test and the fast tier is Debug, where the mutation dies. Killing it in Release too
+  would need an assembly deliberately compiled without optimization — a new project, which T23's notes
+  forbid. A later child that adds a test fixture assembly could take it.
+- **`OfThisProcess` reads two assemblies only** (already listed for a later child): a game or a mod measuring
+  its own scenario gets no optimizer check on its own assembly. T23's doc sentence tells callers what to do
+  about it; reading the scenario's own assembly is the fix, and it needs the scenario API to carry an anchor.
