@@ -47,8 +47,8 @@ public sealed record PairedRuns(
                 nameof(pairs));
         }
 
-        // Economicon.Cli is not a simulation assembly, so a seeded System.Random is allowed here; the seed is
-        // reported so a comparison can be run again in the same orders.
+        // Economicon.Cli is not a simulation assembly, so a seeded System.Random is allowed here. The seed
+        // is reported, which is the comparison's record of how its pairs were ordered.
         var draw = new Random(seed);
         var ranFirst = new ComparedBuild[pairs];
         var basePasses = new IReadOnlyDictionary<string, long>[pairs];

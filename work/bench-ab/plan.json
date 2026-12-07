@@ -84,7 +84,7 @@
         "The exit codes are design section 9's: 0 pass, 1 a scenario fails, 2 a usage error (`--against` with no commit, `--against` together with `--record`), 3 an engine error from the base build or from a child that measured nothing; a test covers each."
       ],
       "depends": ["T2", "T3", "T4", "T5"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1, all of it, including the \"A test drives this with two fixture builds\" clause. The command line is parsed in `src/Economicon.Cli/BenchCommand.cs` (the `rest` loop and `BenchOptions`); keep that file under the 400-line limit by putting the comparison in its own type. The base build and the child run are reached through T5's and T4's seams, so this task's own test hands in two fixture `econ` paths and never touches git - and the production code must not learn that it is under test (`.claude/rules/tests.md`). The running build is the head: `Environment.ProcessPath` is the `econ` apphost. In this mode the stored baseline is not consulted and a missing baseline does not fail the run (questions.md, A2); the head's own budget and the zero-allocation check are T7's. The suite is still the first word and an option in its place is still a usage error. `--json` means standard output holds exactly one object and nothing else (`MeasureSuite`'s rule), so a long `--against` run writes its progress to standard error or nowhere, never to standard output. Owner files: none expected; if a new type must be public for the tests to drive it, `src/**/PublicAPI.*.txt` is granted."
     },

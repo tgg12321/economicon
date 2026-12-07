@@ -22,8 +22,8 @@ public class BenchComparisonTests
     private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// A file that is really there, so the guard on this build's own econ passes and the test reaches what it
-    /// is about. It is never run: the base build these tests hand in throws first.
+    /// A file that is really there, so the guard on this build's own econ passes and a test reaches what it
+    /// is about. It is never run: no test here gets as far as a pass.
     /// </summary>
     private static readonly string AnEconThatExists = Path.Combine(AppContext.BaseDirectory, "econ.dll");
 
@@ -58,19 +58,15 @@ public class BenchComparisonTests
     }
 
     // A published single-file or ahead-of-time econ has no econ.dll beside it, and a pass is `dotnet
-    // econ.dll`: such a build can measure itself but cannot be measured in a process of its own.
+    // econ.dll`: such a build can measure itself but cannot be measured in a process of its own. Said in
+    // those words and not as a pass that measured nothing, which is what running one anyway would report.
     [Test]
-    public void Run_ThisBuildHasNoEconOfItsOwn_SaysSoAndExitsThreeWithoutMakingTheBaseBuild()
+    public void Run_ThisBuildHasNoEconOfItsOwn_SaysSoAndExitsThreeWithoutRunningAPass()
     {
-        var baseBuildsMade = 0;
         var comparison = new BenchComparison(
             "engine",
             TestBench.Machine,
-            () =>
-            {
-                baseBuildsMade++;
-                return new BaseBuild("09c406d", AnEconThatExists, Built: false);
-            },
+            static () => new BaseBuild("09c406d", AnEconThatExists, Built: false),
             Path.Combine(Path.GetTempPath(), "no-such-econ-6f2a1c.dll"),
             PairedComparison.LeastPairs,
             Seed,
@@ -80,8 +76,10 @@ public class BenchComparisonTests
 
         var exitCode = comparison.Run(output, error, json: false);
 
-        Assert.That(error.ToString(), Does.Contain("no-such-econ-6f2a1c.dll").And.Contain("econ.dll"));
-        Assert.That(baseBuildsMade, Is.Zero);
+        Assert.That(
+            error.ToString(),
+            Does.Contain("needs its econ.dll").And.Contain("no-such-econ-6f2a1c.dll"));
+        Assert.That(output.ToString(), Is.Empty);
         Assert.That(exitCode, Is.EqualTo(EngineError));
     }
 

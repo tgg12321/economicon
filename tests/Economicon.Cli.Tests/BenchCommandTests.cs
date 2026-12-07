@@ -274,6 +274,31 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Is.Empty);
     }
 
+    // The one line --against adds to the verb itself: with it, nothing is measured in this process at all,
+    // and what the run answers is the comparison's (BenchComparisonTests). What proves the branch is taken
+    // is that the suite's own report, which the same command line without --against prints, is not there.
+    // Slow because resolving the commit-ish runs git, which the fast tier starts no process for.
+    [Test]
+    [Category("Slow")]
+    public void Bench_AgainstACommitTheRepositoryDoesNotKnow_MeasuresNothingInThisProcess_AndExitsTwo()
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--against", "nosuchcommit-zzz"],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.Contain("'nosuchcommit-zzz' is not a commit"));
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+    }
+
     [Test]
     public void Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing()
     {

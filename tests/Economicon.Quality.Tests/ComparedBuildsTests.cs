@@ -71,6 +71,7 @@ public class ComparedBuildsTests
                 .And.Contain(
                     "ok      engine:diag-load: ratio 1.000, interval 1.000 to 1.000 at 968 per mille, "
                     + $"base median 50000 ns, head median 50000 ns, {Pairs} pairs")
+                .And.Contain("base build: built for this run")
                 .And.Contain("1 scenario: 1 passed, 0 failed."));
         Assert.That(exitCode, Is.Zero);
     }

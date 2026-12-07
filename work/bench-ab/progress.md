@@ -1130,3 +1130,199 @@ helper sat between two tests while the file's other helper is at the bottom), wh
   it; worth doing properly if anything ever does.
 - The slow tests leave the empty parent folder `<temp>/economicon-base-build-tests` behind (the per-test GUID
   folders inside it are removed). Harmless.
+
+## 2026-12-07 - T6: `econ bench <suite> --against <commit>` is wired through to the ratio report
+
+`econ bench <suite> --against <commit>` now builds that commit (T5), runs it and this build alternately in
+pairs of child processes (T3, T4), judges each scenario on the median pair ratio (T2) and reports the ratio,
+the interval, the test, the pair count and the seed - in text and in `--json` - with design section 9's exit
+codes. The comparison is `BenchComparison`; its report is `ComparisonReport` and `ScenarioComparison`.
+`BenchCommand` parses the option and branches to it, and nothing is measured in econ's own process in this
+mode.
+
+Starting commit: `53d4105`.
+
+### What the report looks like
+
+Driven on the owner's PC (Ryzen 9 9950X3D, Release build, machine as it was), `--against` the goal branch's
+own head:
+
+```
+econ bench engine --against f7297f5cd6ad5f2310a00a708beb154725a9db8c on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+base build: built for this run
+each pair's order drawn from seed 1651397993
+judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+no stored baseline is read in this mode: the base build is what this one is judged against
+
+ok      engine:diag-load: ratio 1.002, interval 0.998 to 1.012 at 961 per mille, base median 51900 ns, head median 52000 ns, 12 pairs
+
+1 scenario: 1 passed, 0 failed.
+```
+
+and `--json` is one object with the same numbers:
+
+```
+{"suite":"engine","machine":{...},"baseCommit":"5d7c80c71f27a2ce29fb85bfae5b020d908d5db9",
+"baseBuiltNow":true,"test":"median pair ratio, distribution-free interval from order statistics",
+"tolerancePercent":5,"seed":877641529,"passed":1,"failed":0,"scenarios":[{"scenario":"engine:diag-load",
+"passes":true,"pairs":12,"coveragePerMille":961,"baseMedianNanoseconds":51700,"headMedianNanoseconds":51900,
+"medianRatio":1.0038684719535784,"lowerBoundRatio":1,"upperBoundRatio":1.0077220077220077}]}
+```
+
+The run's own numbers, measured here twice over the day: **20.5 s and 20.3 s** for a whole `--against` run
+with a cold base build, **16.0 s** with the base build already in the cache. Goal.md's budget for a default
+`--against` run of the `engine` suite is five minutes, base build included; this is a fourteenth of it. The
+difference between the two, 4.3 s, is the base build, which matches T5's measured 4.0-4.7 s.
+
+### Decision: how the command line reaches the comparison, and what `--against` refuses (T6, 2026-12-07)
+
+**The question:** three choices this task had to make: whether the stored-baseline options stay accepted in
+`--against` mode, which repository a commit-ish is resolved in, and how long a base build and a pass may take.
+
+**`--record` and `--baselines` with `--against`.** Questions.md A2 settled that the stored baseline is not
+consulted in this mode; it did not say what the options that name one then do.
+
+- *Accept and ignore them.* One fewer branch, and `--baselines` does no harm because nothing reads the file.
+  Against it: `econ bench engine --against HEAD~1 --baselines mine.jsonl` would then measure for half a minute
+  and never touch `mine.jsonl`, which reads as a bug in the verb. `--record` is worse: it asks for a baseline
+  to be written and nothing would be.
+- *Refuse them, naming the one that was given.* Both are a usage error before anything is measured
+  (`Nothing was measured.`), which is how the verb already treats `--record` on a suite that has nothing left
+  to record (`BenchCommand.MeasureOnTheHost`).
+
+**Chosen:** refuse them. It costs one branch and one `[TestCase]`-driven test, and the owner's own check line
+(goal.md, *How the owner will check it*) uses neither option, so nothing the goal asks for is closed off. It
+is reversible in one `if`.
+
+**Which repository a commit-ish is resolved in.** `Directory.GetCurrentDirectory()`: the folder econ was run
+in, which is what `BaselineFiles.FullPathOf` already resolves the default baseline file against, so one
+`econ` invocation reads the repository and the baselines from the same place. The alternative, the folder
+econ's own assembly sits in, would resolve a commit-ish against whichever checkout the binary came from and
+not the one the owner is standing in - wrong for a game repo that runs the engine's `econ` from a package.
+
+**The two timeouts.** They are stuck-detectors, not budgets, so each is set well above what was measured:
+the base build may take **5 minutes** (T5 measured 4.0 s cold; five minutes covers a machine that has to
+restore its packages first), and one pass of one build **2 minutes** (T3 measured a pass of the `engine`
+suite at about a second; a mod's suite is as long as the mod made it). Neither is reached in any run recorded
+above or in any test.
+
+**The seed.** Drawn afresh from `Random.Shared` on every run, which is what makes the order "not fixed"
+(goal.md, outcome 1), and printed. There is no `--seed` option: nothing asks for one, and a flag with no
+caller is bloat (`.claude/rules/code-quality.md`). The printed seed is the report's record of how the pairs
+were ordered, not an invitation to repeat them.
+
+### The boundaries
+
+- **The order in which `--against` gives up.** The commit-ish is resolved first, because it is the caller's
+  own input and one `git rev-parse` settles it before a worktree or a build is made. Only then is this
+  build's own `econ.dll` looked for, where the passes need it. The reviewer's first finding is what moved it:
+  with the econ guard first, the only test that could prove the verb's `--against` branch had to rely on the
+  test runner's entry assembly happening to be a real dll beside the tests. Resolving the caller's input
+  first is the better order on its own merits and leaves the test resting on nothing but git.
+- **A build with no `econ.dll` of its own.** A pass is `dotnet econ.dll`, so a single-file or ahead-of-time
+  published econ can measure itself but cannot be measured in a second process. That is an engine error
+  saying so in those words, not a pass that "measured nothing", which is what running one anyway would
+  report. The path is the entry assembly's own name beside this build (`AppContext.BaseDirectory`), never
+  `Assembly.Location`, which IL3000 bans because it is empty in a single-file app.
+- **What a child exits with is read, never obeyed** (questions.md, A3): 0 and 1 both carry numbers, anything
+  else is a build that never measured. That is T4's rule and this task only reports what it throws.
+- **A pair that cannot be judged** - a build that reported a median of 0 ns - comes from another program's
+  report, so it is an engine error about the measurement and not an `ArgumentException` out of the top of
+  econ. `ScenarioComparison.Of` adds the scenario's name, which the judgement itself cannot know and a
+  comparison of a whole suite needs.
+- **A program econ cannot start at all** (T5's own follow-up, handed to T6): `ChildProcess` let
+  `Process.Start`'s `Win32Exception` out, so `econ bench --against` on a machine without git - or with a
+  folder to run in that is not there - crashed with no design section 9 exit code at all, because `Program`
+  has no top-level catch. It is now an `InvalidOperationException` naming the program, the command line and
+  the folder, which the comparison reports as an engine error.
+
+### Evidence
+
+`pwsh scripts/check.ps1 -Full`: **GREEN in 57.5s** (build 5.2s, tests (all) 51.3s, guard scan 0.9s), with the
+reviewer's required change in. The reviewer's own run of it: GREEN in 61.0s.
+
+The whole comparison is driven end to end against **two fixture builds and no git**
+(`ComparedBuildsTests`, `[Category("Slow")]`, 6 tests, 2 s): each test writes a script of runs to each build,
+so every number both builds measure is the test's own choice, and the comparison runs the real `BenchPass`,
+`PairedRuns` and `PairedComparison` over 6 pairs of 12 real child processes.
+
+Eighteen mutations of this task's code, each with the test that caught it, measured by breaking the code and
+re-running `BenchComparisonTests`, `BenchCommandTests` and `ComparedBuildsTests` (30 tests):
+
+| Mutation | Test that failed | Failed |
+|---|---|---|
+| the `--against` branch is gone: the verb measures in this process as before | `Bench_AgainstACommitTheRepositoryDoesNotKnow_MeasuresNothingInThisProcess_AndExitsTwo` | 1 of 30 |
+| a scenario over the tolerance still exits 0 | `AHeadBuildAFifthSlowerThanTheBase_...`, `OneOfTwoScenariosSlower_...` | 2 of 30 |
+| the scenarios that failed are counted as scenarios that passed | the same two | 2 of 30 |
+| a commit-ish the repository does not know is an engine error | `Run_ACommitishTheBaseBuildDoesNotKnow_SaysSoAndExitsTwo` | 1 of 30 |
+| a base build that could not be made fails the scenario instead | `Run_ABaseBuildThatCouldNotBeMade_SaysSoAndExitsThree` | 1 of 30 |
+| the guard on this build's own econ never finds one missing | `Run_ThisBuildHasNoEconOfItsOwn_SaysSoAndExitsThreeWithoutRunningAPass` | 1 of 30 |
+| a pair that measured nothing is let out as an `ArgumentException` | `APassThatReportedAMedianOfZero_SaysItCannotBeJudgedAndExitsThree` | 1 of 30 |
+| the scenario whose pairs cannot be judged is not named | the same | 1 of 30 |
+| the median pair's two medians are reported the wrong way round | `AComparisonAskedForJson_...` | 1 of 30 |
+| the interval's lower end is reported as the median ratio | the same | 1 of 30 |
+| `--json` writes the text report instead of one object | the same | 1 of 30 |
+| a failed scenario's reason is never printed | `AHeadBuildAFifthSlowerThanTheBase_FailsTheScenarioSayingWhy_AndExitsOne` | 1 of 30 |
+| the seed the orders were drawn from is not reported | `TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero` | 1 of 30 |
+| the pair count is not reported per scenario | the same | 1 of 30 |
+| whether the base build was built now or reused is reported the wrong way round | the same | 1 of 30 |
+| `--against` together with `--record` is accepted | `Bench_AgainstACommitTogetherWithAnOptionAboutAStoredBaseline_...` | 1 of 30 |
+| the option that says nothing in `--against` mode is always named `--record` | the same | 1 of 30 |
+| a program econ cannot start at all is let out as a `Win32Exception` | `Of_ARepositoryFolderThatIsNotThere_ThrowsNamingGitAndTheCommandLineAndTheFolder` | 1 of 1 |
+
+The JSON test earned its place only after the first mutation run: with both fixture builds measuring one
+number, the median ratio and the two ends of the interval were the same number, so mutating one of those
+three report fields into another failed nothing. Its head build now measures a different number in every
+pair (ratios 1.000 .. 1.050), which makes the three fields three distinct values - median 1.020 by nearest
+rank, lower 1.000, upper 1.050 - and no field can stand in for another.
+
+### What was looked at beyond the tests
+
+The real verb, on the owner's PC, built in Release, inside this worktree - every exit code the acceptance
+names, through `econ.exe` itself and not through a test:
+
+```
+bench engine --against HEAD           -> 0   ratio 1.002, interval 0.998 to 1.012, 12 pairs, 20.5 s
+bench engine --against HEAD~6 --json -> 0   one object, ratio 1.0039, interval 1.0000 to 1.0077
+bench engine --against HEAD~6        -> 0   "base build: already built, and reused", 16.0 s (the cache hit)
+bench engine --against no-such-commit-> 2   "'no-such-commit' is not a commit that the repository at
+                                             'C:\Users\Trenton\source\repos\economicon--bench-ab' knows.
+                                             Nothing was built. git said ... 'fatal: Needed a single revision'"
+bench engine --against HEAD --record -> 2   "... reads no stored baseline, so '--record' says nothing in
+                                             this mode. Nothing was measured."
+bench engine --against               -> 2   the usage line, now with [--against <commit>]
+bench nosuch --against HEAD          -> 2   "Unknown suite 'nosuch'. Suites: engine"
+```
+
+Afterwards `git status --porcelain` was empty, `git worktree list` held the two real worktrees and nothing
+else - no throwaway worktree left behind by the two base builds - and the cache in the OS temp folder held
+exactly the two shas it had built. That is the evidence that the comparison a report describes really ran two
+builds of this engine over this machine's own load, and not only two fixture programs.
+
+### Follow-ups noticed
+
+- A child pass is `econ bench <suite> --json` with no `--baselines`, so each child still reads this machine's
+  `benchmarks/baselines.jsonl` from the inherited working folder. A child that exits 1 on it is tolerated
+  (A3), but a baselines file that cannot be *read* makes the child exit 3, which `BenchPass` turns into an
+  engine error and aborts a comparison that reads no stored baseline of its own. Nothing in the repo reaches
+  it (the committed file is well formed) and T8 moves this ground anyway, so it is a follow-up and not a
+  change here. The reviewer raised it.
+- Nothing is printed while an `--against` run measures. Thirty seconds of silence is tolerable and the task's
+  notes allow it ("to standard error or nowhere"), but a mod's long suite would be a quiet few minutes. A
+  progress line on standard error is a small follow-up if anyone wants one.
+- A base build abandoned by a killed process still leaves its `building-<guid>` worktree registered (T5's
+  follow-up). Nothing blocks a later build and the folder is in the OS temp folder; no econ verb runs
+  `git worktree prune`. Still a follow-up.
+
+### The reviewer
+
+CHANGES REQUIRED first time, with its own GREEN full gate (61.0s). Five findings, one required: the verb's
+own `--against` branch was proven by no test, which the reviewer demonstrated by mutating it away and
+watching all 193 tests of `Economicon.Cli.Tests` still pass. That is fixed by
+`Bench_AgainstACommitTheRepositoryDoesNotKnow_MeasuresNothingInThisProcess_AndExitsTwo` (marked
+`[Category("Slow")]`: it resolves a commit-ish, so it starts git, which the fast tier starts no process for),
+and by the reorder under *The boundaries* that lets that test rest on nothing but git. Of the rest: the
+missing progress record is this entry; the two nits are folded in (the seed comments no longer promise a
+repeat that no option reaches, and the equal-builds test now asserts the "built for this run" line, which the
+mutation table's last-but-two row confirms it catches); the child-process baselines finding is a follow-up
+above, as the reviewer proposed.

@@ -15,8 +15,8 @@ namespace Economicon.Cli;
 /// <param name="Machine">The machine this is measured on, for the report to name.</param>
 /// <param name="TheBaseBuild">
 /// The build to judge against, made or found when the comparison runs (<see cref="BaseBuildCache.Of"/>).
-/// Making it is minutes of work on a commit that has not been built here, so it is not done until this
-/// build's own econ has been found.
+/// Making it is seconds of work on a commit that has not been built here, and nothing at all on one that
+/// has.
 /// </param>
 /// <param name="HeadEcon">
 /// The <c>econ.dll</c> of the build being judged: this one. A pass is another process, so this build cannot
@@ -69,8 +69,9 @@ public sealed record BenchComparison(
             () => cache.Of(commitish),
             EconOfThisBuild(),
             PairedRuns.DefaultPairs,
-            // Economicon.Cli is not a simulation assembly, so a random seed is allowed here; it is printed,
-            // so a comparison can be run again in the same orders (PairedRuns).
+            // Economicon.Cli is not a simulation assembly, so a random seed is allowed here. It is drawn
+            // afresh every run, which is what makes the orders not fixed (goal.md, outcome 1), and printed,
+            // which is the report's record of how the pairs were ordered.
             Random.Shared.Next(),
             PassLimit);
     }
@@ -88,15 +89,9 @@ public sealed record BenchComparison(
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
 
-        if (!File.Exists(HeadEcon))
-        {
-            error.WriteLine(
-                $"econ bench --against measures this build in a process of its own and needs its econ.dll, "
-                + $"and there is none at '{HeadEcon}'. A single-file or ahead-of-time published econ has "
-                + "none. Nothing was measured.");
-            return ExitCode.EngineError;
-        }
-
+        // The commit-ish the caller named is resolved before anything else is looked at: it is the
+        // caller's own input, and one git call settles it before a worktree or a build is made
+        // (BaseBuildCache.Of).
         BaseBuild baseBuild;
         try
         {
@@ -132,10 +127,21 @@ public sealed record BenchComparison(
 
     /// <summary>Runs the pairs and judges them, which is the whole of what a comparison measures.</summary>
     /// <exception cref="InvalidOperationException">
-    /// A build measured nothing a comparison can use, or what the builds measured cannot be judged.
+    /// This build has no econ.dll to be measured in a process of its own, a build measured nothing a
+    /// comparison can use, or what the builds measured cannot be judged.
     /// </exception>
     private ComparisonReport Measured(BaseBuild baseBuild)
     {
+        // A pass is `dotnet econ.dll`, so this build has to be one dotnet can be pointed at. A single-file
+        // or ahead-of-time published econ is not: it can measure itself, but not in a second process.
+        if (!File.Exists(HeadEcon))
+        {
+            throw new InvalidOperationException(
+                "econ bench --against measures this build in a process of its own and needs its econ.dll, "
+                + $"and there is none at '{HeadEcon}'. A single-file or ahead-of-time published econ has "
+                + "none. Nothing was measured.");
+        }
+
         var runs = PairedRuns.Of(
             PassOf(baseBuild.Econ).Measure, PassOf(HeadEcon).Measure, Pairs, Seed);
         try
