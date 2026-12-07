@@ -412,3 +412,170 @@ then `git checkout --` to restore).
   (a game referencing the engine *project*) are deliberately separate: the first exists to compile source
   against the shipped assembly, the second to exercise MSBuild's project-reference behaviour. If a third
   fixture shape appears, the three are worth one writer with a shape argument.
+
+## 2026-12-06 - T3: a Release game gets an optimised engine
+
+### Decision: how a project reference outside the solution keeps the parent's configuration (T3, 2026-12-06)
+
+**Options:**
+
+- **`ShouldUnsetParentConfigurationAndPlatform=false` in the engine's shared props (chosen).** MSBuild's
+  `AssignProjectConfiguration` target defaults the property to `true` when `BuildingSolutionFile` or
+  `BuildingInsideVisualStudio` is `true`, and to `false` otherwise
+  (`Microsoft.Common.CurrentVersion.targets:1584-1585`, the SDK on this machine). The task reads it in exactly
+  one place: the branch for a reference it could **not** resolve from the solution being built, where `true`
+  appends `Configuration;Platform` to that reference's `GlobalPropertiesToRemove`
+  (`AssignProjectConfiguration.cs`, the single `if (ShouldUnsetParentConfigurationAndPlatform)` in
+  `Execute()`). That metadata is handed to every `<MSBuild>` call on the reference as `RemoveProperties`
+  (`Microsoft.Common.CurrentVersion.targets:1044`, 1073, 1102, 2140...), so the engine builds with no
+  `Configuration` global property and falls back to its own default, `Debug`. A reference the solution *does*
+  list goes down `ResolveProject`, which never reads the property, so the engine's own solution build is
+  untouched - and so is a plain `dotnet build <project>.csproj`, where the default is already `false`.
+  Cost to a game given the engine root from outside: none. The root is an ordinary global property and is
+  orthogonal to this one. The removal covers `Platform` as well as `Configuration`, so with the property
+  false a game built with a non-default `-p:Platform=...` would pass that down to the engine reference too -
+  which is the same answer this change wants for the same reason, and nothing in this repo or in
+  `../tradegame-game` builds with a `Platform` other than the default, so nothing reaches it today.
+- **`SetConfiguration` metadata on the `ProjectReference`.** Rejected on a measurement, not on reading. The
+  metadata cannot be written in `Directory.Build.props` (item groups there are evaluated before the project's
+  own items), so it needs a target in the shared props running `BeforeTargets="AssignProjectConfiguration"`.
+  Written that way and measured on `../tradegame-game` (below), the metadata *is* set and the engine *still*
+  builds Debug: `RemoveProperties` and `Properties` are both passed to the same `<MSBuild>` call for the same
+  property name, and the removal wins. It also costs every game a target it cannot see in its own files.
+- **The engine's projects listed in the game's `.slnx`** - the ranking goal.md inherited from the research,
+  and the only workaround dotnet/sdk#25973 ever got from a maintainer (keep the solution in sync, or generate
+  it with slngen/nosln; the issue was closed "not planned" by the stale bot on 2026-11-27 with no fix).
+  Rejected, and now measured rather than argued: a `.slnx` project path is literal text, not MSBuild, so an
+  engine root cannot reach it. Putting the engine project in the fixture game's solution behind the
+  `EngineRoot` property failed restore with `error MSB3202: The project file
+  "...\tmp\quality-tests\<guid>\$(EngineRoot)src\Economicon.Core\Economicon.Core.csproj" was not found` - the
+  property printed back verbatim as a folder name. A game could hard-code the sibling checkout's relative
+  path, but then no engine goal could build it against a worktree, which is how `../tradegame-game` is built
+  here and in `work/m1-measurement`.
+
+**Sources (opened this session):**
+
+- `Microsoft.Common.CurrentVersion.targets` from the SDK `global.json` pins (10.0.404): the
+  `AssignProjectConfiguration` target (lines 1578-1630) with the two default lines above, and the
+  `RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"`
+  calls that consume the metadata (1044, 1073, 1102, 1852, 1868, 2140, 2160, 2181, 2799, 5268, 5972).
+- https://raw.githubusercontent.com/dotnet/msbuild/main/src/Tasks/AssignProjectConfiguration.cs: the property
+  declared `public bool ShouldUnsetParentConfigurationAndPlatform { get; set; } = false;` and read once, on
+  the unresolved-reference path only, where it appends `Configuration;Platform` to `GlobalPropertiesToRemove`.
+- https://github.com/dotnet/sdk/issues/25973: the report (`dotnet build` on a solution builds
+  out-of-solution project references as Debug), baronfel's explanation naming `RemoveProperties` in
+  `ResolveProjectReferences` as the cause, and the only workaround offered - keep the solution in sync with
+  the project graph. No property or metadata fix is given anywhere in the thread.
+- The three measurements below, run in this session.
+
+**Chosen:** the property, set once in `quality/Economicon.props`. It is the only mechanism of the three that
+works through a shared props file, follows an engine root given from outside, and leaves the engine's own
+solution build and a bare project build exactly as they were.
+
+### The property off and on, measured on `../tradegame-game`
+
+`dotnet build TradeGame.Game.slnx -c Release -p:EngineRoot=<this worktree>/ -t:Rebuild`, run from
+`../tradegame-game` with nothing in that repo edited. For each build: the build's own output line for the
+engine, and the `DebuggableAttribute` of the `Economicon.Core.dll` the game copied into
+`src/Game/bin/Release/net10.0/`, read out of the file's metadata without loading it (`pwsh`, `PEReader` and
+`MetadataReader` from the BCL, no package, decoding the assembly-level attribute blob's `DebuggingModes`).
+The three builds and the two reference readings below were run back to back in one script, so the hashes are
+comparable with each other; a hash is only an identity check inside this run, since the engine's bytes move
+with any recompile.
+
+| shared props | build output line for `Economicon.Core` | the dll the game copied |
+|---|---|---|
+| with the setting (committed) | `...\bin\Release\net10.0\Economicon.Core.dll` | `DebuggingModes=0x2`, `IsJITOptimizerDisabled=False`, `6e3a9b88` |
+| `-p:ShouldUnsetParentConfigurationAndPlatform=true` (what `main` leaves a solution build at) | `...\bin\Debug\net10.0\Economicon.Core.dll` | `DebuggingModes=0x107`, `IsJITOptimizerDisabled=True`, `be0aafbf` |
+| with the setting again, so the repo is left as a developer would find it | `...\bin\Release\net10.0\Economicon.Core.dll` | `DebuggingModes=0x2`, `IsJITOptimizerDisabled=False`, `6e3a9b88` |
+
+The two engines those builds chose between, read the same way in the same run: this worktree's
+`src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` is `0x2` / `False` / `6e3a9b88` and its
+`bin/Debug/...` counterpart is `0x107` / `True` / `be0aafbf`. So the game copied the Release engine with the
+setting and the Debug engine without it, byte for byte, and what is in that repo now is the optimised one.
+
+`git status --porcelain` in `../tradegame-game` printed nothing, before and after all of it.
+
+A third build, earlier in the session, measured mechanism 2 the same way: with
+`SetConfiguration="Configuration=$(Configuration)"` put on the reference by a target in the shared props and
+the property left at its solution-build default, the engine came out of `bin\Debug`. The probe's own
+`<Message>` confirmed the metadata was really there before the engine was built -
+`PROBE Game: .../Economicon.Core.csproj=[Configuration=Release]`. That is the measurement that rejects
+mechanism 2. Both probes were local edits to `quality/Economicon.props`, reverted with `git checkout --` and
+never committed.
+
+### Evidence: the test red on `main`'s props, green with the setting
+
+The fixture game now prints what the engine it loaded says about itself (`FixtureGame`, reading the mark the
+way `BenchmarkHost.UnoptimisedAmong` does), and the test runs the game it just built and fails unless that
+line says the engine is optimised. The game reads it rather than the test because the test process has its own
+`Economicon.Core` loaded; only the game can see the assembly the game compiled against.
+
+Red, with `quality/Economicon.props` exactly as `main` has it, both cases:
+
+```
+Failed ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame [2 s]
+   The engine beside the Release game is not an optimised build.
+  Expected: String containing "engine Economicon.Core optimised True"
+  But was:  "Economicon contract v0
+engine Economicon.Core optimised False
+"
+Failed ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_ShipsTheEngineBesideTheGame [2 s]
+   ... the same message
+Failed!  - Failed: 2, Passed: 0
+```
+
+Green with the setting added: `Passed!  - Failed: 0, Passed: 2, Total: 2, Duration: 6 s`.
+
+Looked at, not only tested: the game's own stdout above is the inspection - `Economicon contract v0` proves it
+compiled against the engine, and `engine Economicon.Core optimised False` turning into `True` is the defect
+and the fix. `econ info --json` still reports
+`{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`,
+unchanged by the setting.
+
+### What the setting does not change
+
+- The engine's own solution build: every project in `Economicon.slnx` is listed there, `testmods/TestMod`
+  included, so each engine-internal reference resolves from the solution and the task never reads the
+  property. `pwsh scripts/check.ps1 -Full` green (`build 2.6s`, `tests (all) 34.8s`, `guard scan 0.5s`,
+  **GREEN in 37.9s**); the fast gate green in 5.2s.
+- `tests/Economicon.Cli.UnoptimisedBuild.Tests` states `<Optimize>false</Optimize>` outright rather than
+  taking it from the configuration, so the assembly its one test needs to find unoptimised stays unoptimised
+  in both gates.
+
+### Reviewer round 1: the recorded `tradegame-game` evidence had gone stale
+
+The reviewer re-derived the whole change instead of taking the record on trust - it flipped the property to
+`true` itself and saw both slow tests go red with exactly the recorded message, then green again, and it
+reproduced the Release engine on a scratch copy of `../tradegame-game`'s tracked files rather than building
+that repo. Two findings, both taken.
+
+1. **The `tradegame-game` measurement could no longer be re-checked from the artefacts, and one sentence about
+   it was false.** By the time the review ran, neither hash in the table existed on disk any more and the
+   Release output in that repo held a Debug engine, so the closing claim that its Release output had been
+   rebuilt against the committed setting was wrong. The cause is that a hash is not a stable fact about this
+   change: the engine's bytes move with any recompile, and several ran between the measurement and the review
+   (both engine dlls had new hashes). The whole measurement was therefore re-run as one script - the build
+   with the setting, the build with the property forced true, the build with the setting again, then both
+   reference engines read - so every number in the table above comes from one run and the repo is left
+   holding the optimised engine. The evidence is now the `DebuggableAttribute` the game shipped, which is a
+   fact about the build mode; the hash is kept only as the identity check inside that run.
+2. **Nit, taken:** `FixtureGame.EngineLineFor(bool)` was only ever called with `true`, so it is now the
+   constant `FixtureGame.OptimisedEngineLine`, with the comment still saying what a Debug engine prints.
+
+The reviewer's own gate: `GREEN in 29.4s` (`build 1.1s`, `tests (all) 27.8s`, `guard scan 0.4s`).
+
+### Follow-ups noticed (not tasks)
+
+- The setting now reaches every game repo through the shared props. A game that *wants* its engine reference
+  at a configuration other than its own has no way to say so; nothing here or in `../tradegame-game` wants
+  that, so it stays unbuilt (code-quality rule: no speculative options).
+
+### Reviewer round 2: PASS
+
+`GREEN in 30.3s`, the reviewer's own `-Full` run. It read the `DebuggableAttribute` out of the three dlls
+itself and got the recorded numbers off the bytes on disk, confirmed `git status --porcelain` in
+`../tradegame-game` is empty without building that repo, reproduced the red state by flipping the property
+(`Failed: 2, Passed: 0`, both cases), and re-checked the SDK lines the decision record cites. Its one
+finding was a follow-up rather than a change: the property also stops `Platform` being removed, which is now
+said in the decision record above.

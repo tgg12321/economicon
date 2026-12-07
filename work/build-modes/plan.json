@@ -44,7 +44,7 @@
         "progress.md records `../tradegame-game` built with `dotnet build TradeGame.Game.slnx -c Release` against this worktree: the build output line or the `DebuggableAttribute` of the `Economicon.Core.dll` it copied, showing a Release engine, and `git status --porcelain` in that repo printing nothing."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 2; goal.md's first risk ('the configuration property is barely documented; the tests are what prove it, under both a solution build and a project build'). The finding and its sources are in goal.md, *Why*: `AssignProjectConfiguration`, `ShouldUnsetParentConfigurationAndPlatform`, https://github.com/dotnet/sdk/issues/25973. The property is read while the *referencing* project builds, so a game gets it through its import of `quality/Economicon.props`. Read the dll's mark without loading it into the test process (`Economicon.Core` is already loaded there, and `MetadataLoadContext` is a package this goal does not grant): the fixture game can print what `typeof(EngineInfo).Assembly`'s `DebuggableAttribute` says, the way `BenchmarkHost.UnoptimisedAmong` reads it (`src/Economicon.Cli/BenchmarkHost.cs`), and the test can run the executable it just built. Check that the engine's own solution build, the fast gate and `testmods/TestMod` are unchanged by the setting. Owner file granted: `quality/Economicon.props` (the setting that keeps a referenced engine in the parent's configuration). Nothing in `../tradegame-game` is edited."
     },

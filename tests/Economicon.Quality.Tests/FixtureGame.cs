@@ -26,10 +26,10 @@ internal static class FixtureGame
     private const string TargetFramework = "net10.0";
 
     /// <summary>
-    /// The line the game prints about the engine it shipped: whether the compiler left the mark that turns
-    /// the JIT's optimizer off. A game that built the engine in Debug prints <c>optimised False</c>.
+    /// What the game prints when the engine it shipped was compiled with the JIT's optimizer on. A game that
+    /// built the engine in Debug prints the same line ending in <c>False</c>.
     /// </summary>
-    public static string EngineLineFor(bool optimised) => $"engine Economicon.Core optimised {optimised}";
+    public const string OptimisedEngineLine = "engine Economicon.Core optimised True";
 
     // The game reads the mark off the engine it loaded, the way BenchmarkHost.UnoptimisedAmong does
     // (src/Economicon.Cli/BenchmarkHost.cs). Read here rather than in the test, because the test process has

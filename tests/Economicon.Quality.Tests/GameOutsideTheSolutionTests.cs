@@ -68,7 +68,7 @@ public class GameOutsideTheSolutionTests
         Assert.That(run.ExitCode, Is.Zero, run.Output);
         Assert.That(
             run.StandardOutput,
-            Does.Contain(FixtureGame.EngineLineFor(optimised: true)),
+            Does.Contain(FixtureGame.OptimisedEngineLine),
             $"The engine beside the {Configuration} game is not an optimised build.");
     }
 }
