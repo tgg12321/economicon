@@ -199,4 +199,10 @@ Q1 above holds their exact text.
 - *Revert `75c1847` on the branch.* Green at once, but T8 is blocked again on the question you have already
   answered, and the fourth *Done when* item with it.
 
+**Still true at T12 (2026-12-07).** T12 ran its measurements, its record and its review with the branch red on
+this one line and nothing else (`build 2.0s`, `tests (all) 57.3s`), and tried the revert again before reporting:
+`git checkout 75c1847^ -- quality/approved-exceptions.txt` is still refused by the guard hook - *"quality/approved-exceptions.txt
+is owner-controlled (the guard's own lists)"*. Every task from here ends red on this line until you choose, and
+the stop gate blocks each session's end with it; nothing else in the goal is affected.
+
 **Answer:** _(owner)_
