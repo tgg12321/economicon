@@ -4023,8 +4023,8 @@ generic one T2 measured at 12,360 B, is the one M0 saw on its red ubuntu and mac
 (`work/m0-diagnostics/plan.json:255`): the same mechanism, a different table. `GC.CollectionCount(0/1/2)` was 0 in
 every one of those processes: nothing was collected, so nothing about collection can explain them.
 
-### Experiment 2: ruling out a background collection (same program, `--alloc`)
-Candidate A is the mechanism the helper already refuses. It is ruled out here three ways, two of them numbers:
+### Experiment 2: a background collection, reproduced and bounded (same program, `--alloc`)
+Candidate A is the mechanism the helper already refuses. It is reproduced here, and ruled out as the cause of the CI reading three ways, all three with numbers:
 - **Size.** It can only leave behind the unused part of a dropped allocation buffer, at most 8 KB; T2
   measured 104 to 7,912 B over eight processes. 98,352 B is twelve times the ceiling, and the four values
   above are a ladder of a table's sizes, not a spread.
@@ -4160,20 +4160,22 @@ percentile 109,100 to 145,200 ns, maximum 572,800 to 870,100 ns, **`allocatedByt
 recorded the baseline at median 56,400 ns from runs of 56,400 to 56,800 ns, so the fix moved nothing: the
 second pass is never run when the first reads zero, and nothing in the verb read anything else in 20 runs.
 
-### CI on the branch, three consecutive green runs
-One green run cannot tell a fixed intermittent fault from a lucky one (this task's own note), so the three
-pushes of T21 are all here, every one **success** on all four jobs:
+### CI on the branch, four consecutive green runs
+One green run cannot tell a fixed intermittent fault from a lucky one (this task's own note), so every
+push of T21 is here, each one **success** on all four jobs:
 
 | run | head | code in it | native-aot | check (windows-latest) | check (ubuntu-latest) | check (macos-latest) |
 |---|---|---|---|---|---|---|
 | <https://github.com/tgg12321/economicon/actions/runs/47720496054> | `312d574` | the fix | success 30s | success 2m38s | success 1m30s | success 1m49s |
 | <https://github.com/tgg12321/economicon/actions/runs/47721981628> | `464c8e8` | the same, `work/` only on top | success 40s | success 2m35s | success 1m33s | success 2m06s |
 | <https://github.com/tgg12321/economicon/actions/runs/47723525056> | `866823c` | the review's comment fix | success 35s | success 2m53s | success 2m08s | success 1m44s |
+| <https://github.com/tgg12321/economicon/actions/runs/47723962718> | `773a244` | the same, this record on top | success 37s | success 3m05s | success 1m59s | success 1m30s |
 
 `check (windows-latest)` is the job that went red on run `47717469782`, and it is the slow tier of this
-goal's own code that failed there, so these are three runs of exactly the thing that was broken. The commit
-that adds this section changes `work/` alone, so the tree the last run proved is the tree that ships; its own
-run is noted in the summary for the owner.
+goal's own code that failed there, so these are four runs of exactly the thing that was broken. The last two
+runs differ from the fix by comment text and `work/` alone, so the tree they proved is the tree that ships.
+The commit that writes this table's last row is itself `work/`-only; a run can never record its own id, so its
+result is in the summary for the owner.
 
 ### The shipped `econ` and its background collection
 `src/Economicon.Cli/Economicon.Cli.csproj:6-7` still turns server and background collection on, so every real
