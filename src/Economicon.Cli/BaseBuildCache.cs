@@ -127,7 +127,9 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
         {
             throw new InvalidOperationException(
                 $"The build of {sha} at '{worktree}' failed: dotnet exited {printed.ExitCode}. Command: "
-                + $"{build.CommandLine}. Its errors:{Environment.NewLine}{ErrorsIn(printed)}");
+                + $"{build.CommandLine}. Its errors:{Environment.NewLine}{ErrorsIn(printed)}"
+                + $"{Environment.NewLine}PROBE cli {Assets(worktree, "Economicon.Cli")}"
+                + $"{Environment.NewLine}PROBE core {Assets(worktree, "Economicon.Core")}");
         }
 
         // The framework the base commit built for is the base commit's business, so it is read off the build
@@ -201,6 +203,25 @@ public sealed record BaseBuildCache(string Repository, string Folder, TimeSpan B
                 + $"{child.CommandLine}.",
                 stuck);
         }
+    }
+
+    // Temporary, for T14: what the restore wrote for a project whose build then failed. CI's macOS job is the
+    // only place a base build fails, and only the failing build itself can say whether its restore named the
+    // package the compiler could not find.
+    private static string Assets(string worktree, string project)
+    {
+        const string package = "Microsoft.Extensions.Logging.Abstractions";
+        var assets = Path.Combine(worktree, "src", project, "obj", "project.assets.json");
+        if (!File.Exists(assets))
+        {
+            return "has no assets file";
+        }
+
+        var written = File.ReadAllText(assets);
+        var core = written.IndexOf("Economicon.Core/1.0.0", StringComparison.Ordinal);
+        return $"assets name the package: {written.Contains(package, StringComparison.Ordinal)}, bytes "
+            + $"{written.Length}, at the core entry: "
+            + (core < 0 ? "none" : written.Substring(core, Math.Min(500, written.Length - core)));
     }
 
     // The build's own error lines, each once: the console logger prints an error where it happened and again
