@@ -1763,7 +1763,8 @@ bound** of these 20 runs - the statistic the verdict reads - **0.9942**, with th
 **1.0000**. T1's quiet 12-pair set, with no game, put the lower bound at **0.9965**, and so did T3's
 randomized quiet set of real child processes, so with *GT: New Horizons* running unconfined - free to be
 scheduled on processors 16-31 - the typical run's lower bound sits **0.23 points further from the tolerance**
-than a quiet one, and only the worst of 20 draws comes **0.35 points** closer to it than a quiet set did. The
+than a quiet one, and the worst of the 20 - runs 2, 4 and 18, tied at 1.0000 - comes only **0.35 points**
+closer to it than a quiet set did, with **5 of the 20** above the quiet figure at all. The
 interval's width says the same from the other side, and that is the one place the upper bound is the honest
 comparison, because the width is what T1's and T3's sets are recorded with: these 20 runs' median width is
 **0.0087** against T1's **0.0122** and T3's **0.0052**, so the typical busy interval is **narrower than T1's
@@ -2104,8 +2105,8 @@ T10's 20 same-commit runs and T11's 20 slowed runs together bracket the toleranc
 | same commit (T10), must pass | the interval's **lower** bound, at its **highest** | **1.0000** |
 | 20 % slower (T11), must fail | the interval's **lower** bound, at its **lowest** | **1.1808** |
 
-The two never come within **18.08 points** of each other, so **any tolerance from 0 % up to just under
-18.08 % would have given 20 of 20 both ways** on this PC. The chosen 5 % sits inside that gap with the whole
+The two sit **18.0769 points** apart, so **any tolerance from 0 % up to just under 18.0769 % would have
+given 20 of 20 both ways** on this PC. The chosen 5 % sits inside that gap with the whole
 5.00 points of it unspent on T10's side and 13.08 points on T11's. T10's third criterion is therefore
 answered from both sides: no question goes to the owner, and the tolerance was not moved to make either
 result come out (T1, *A condition T10 and T11 have to honour*).
@@ -3629,7 +3630,8 @@ Three findings, none required, two fixed here:
 ## 2026-12-07 - T18: restate T10's record against the bound the verdict actually reads
 
 Documentation only: no source file, no test file and no plan task other than T18's own `passes` changed.
-`git diff --stat` for the task is `work/bench-ab/progress.md` plus two new files under `work/bench-ab/t18/`.
+`git diff --stat` for the task is four files: `work/bench-ab/progress.md`, the one line of `plan.json` above,
+and two new files under `work/bench-ab/t18/`.
 
 ### What was wrong
 
@@ -3638,8 +3640,9 @@ Documentation only: no source file, no test file and no plan task other than T18
 bound, which is what the verdict reads**" and "the interval's lower bound ... is never read for a slowdown
 verdict and is listed for completeness" - and then computed T10's whole pass-side case from the upper bound:
 the "3.83 points of margin", the "4.3x inside the tolerance", and the A6 / 1 %-per-CCD reading carried by "the
-median upper bound of these 20 runs: 1.0039". T2, T11 and T12 state the rule correctly, so T10's record alone
-was backwards.
+median upper bound of these 20 runs: 1.0039". T2, T11 and T12 all *state* the rule correctly, so T10's record
+alone was backwards about it - though T11's bracket table quoted T10's pass-side figure off the same wrong
+bound, which is why item 5 below corrects it too.
 
 **The error was in the record, not in the code and not in the measurements.** Nothing was measured wrongly and
 no committed number moves: `work/bench-ab/t10/run-01.json` to `run-20.json` are untouched, every run still
@@ -3659,19 +3662,24 @@ T10, 20 runs of the same commit
   lower bound   min 0.9754  median 0.9942  max 1.0000   <- the verdict reads this
   upper bound   min 0.9981  median 1.0039  max 1.0117
   width         min 0.0039  median 0.0087  max 0.0246
-  runs whose lower bound equals 1.0000: 3; above it: 0
+  at the worst lower bound 1.0000: run-02, run-04, run-18
+  runs whose lower bound is above 1.0000: 0
   margin to the 5 % tolerance from the worst lower bound: 5.00 points
   margin to the 5 % tolerance from the worst upper bound: 3.83 points   (what the record used to quote)
-  worst lower bound against T1's quiet 0.9965:  +0.35 points
-  median lower bound against T1's quiet 0.9965: -0.23 points
-  T1 quiet width 0.0122 (0.9965 to 1.0087); T3 quiet width 0.0052 (0.9965 to 1.0017)
+
+The quiet sets this is compared with, derived the same way
+  T1 unchanged, 12 pairs: lower 0.9965  upper 1.0087  width 0.0122
+  T3 randomized, 12 pairs: lower 0.9965  upper 1.0017  width 0.0052
+  worst T10 lower bound against T1's quiet lower bound:  +0.35 points
+  median T10 lower bound against T1's quiet lower bound: -0.23 points
+  T10 runs whose lower bound is above the quiet 0.9965: 5 of 20
 
 T11, 20 runs of the slowed build
   lower bound   min 1.1808  max 1.1915
 
 The bracket, both sides on the bound the verdict reads
   T10 worst (highest) lower bound 1.0000; T11 worst (lowest) lower bound 1.1808
-  gap 18.08 points, so any tolerance from 0 % up to just under 18.08 % gives 20 of 20 both ways
+  they are 18.0769 points apart, so any tolerance from 0 % up to just under 18.0769 % gives 20 of 20 both ways
   the chosen 5 % leaves 5.00 points unspent on T10's side and 13.08 on T11's
 ```
 
@@ -3680,6 +3688,13 @@ statistic rather than a different reading of the data. Every figure was also der
 over the same files, before the script was written; the two agree to the digits quoted. T11's `1.1808` is read
 from `work/bench-ab/t11/slowed-01.json` to `slowed-20.json` (`slowed-own-judgement.json` carries no interval
 and is skipped), which is the number T11's own entry already quotes.
+
+Nothing in the comparison is quoted from the record it is checking. T1's quiet bounds are derived from its own
+committed pairs (`work/bench-ab/t1-spike/pairs-unchanged.json`) and T3's from the twelve base and head medians
+its entry records inline, which is the only copy of them, each as the 3rd and 10th of 12 sorted ratios - the
+rank `PairedComparison.BoundOf(12)` returns at 961 per mille, which is the coverage every report under `t10/`
+and `t11/` prints. Both come out at the 0.9965 lower bound the restatement rests the comparison on, with
+widths 0.0122 and 0.0052, so T1's and T3's figures are confirmed rather than assumed.
 
 ### What was restated, and where
 
@@ -3704,8 +3719,10 @@ and is skipped), which is the number T11's own entry already quotes.
    the restated paragraph. The other four findings are untouched; none of them turned on which bound.
 5. **T11's bracket table**, which quoted T10's pass side on the same wrong bound: "the interval's **upper**
    bound | 1.0117" became "the interval's **lower** bound, at its **highest** | 1.0000", both rows now read
-   the lower bound, and the gap widens from 16.9 to 18.08 points - so any tolerance from 0 % up to just under
-   18.08 % gives 20 of 20 both ways, and 5 % leaves 5.00 points unspent on T10's side and 13.08 on T11's. This
+   the lower bound, and the gap widens from 16.91 to 18.0769 points - so any tolerance from 0 % up to just
+   under 18.0769 % gives 20 of 20 both ways, and 5 % leaves 5.00 points unspent on T10's side and 13.08 on
+   T11's. (Both figures are given to four places because the old line rounded 16.91 down to 16.9 and read
+   "never come within"; at 18.08 that rounding would have flipped the inequality.) This
    is outside the T10 heading but it is the same claim in the same two sentences, and goal.md's *How the owner
    will check it* item 3 sends the owner to these numbers; correcting T10 and leaving its margin restated
    wrongly two pages later would have left the record self-contradictory. It is part of restating T10's
@@ -3720,9 +3737,10 @@ the restated reading does.
 
 ### Evidence
 
-`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 56.2s** (build 1.7s, tests (all) 53.3s, guard
-scan 1.2s), over the tree exactly as committed bar this sentence's own figures, with nothing touching the
-tree from the moment it started; a run before plan.json's flag was set was GREEN in 56.3s. No test was added
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 68.6s** (build 2.1s, tests (all) 64.8s, guard
+scan 1.7s) after the reviewer's nits were folded in, and **GREEN in 56.2s** (1.7 / 53.3 / 1.2) on the first
+commit, each over the tree exactly as committed bar this sentence's own figures and with nothing touching the
+tree from the moment it started. The reviewer ran it itself: GREEN in 73.1s. No test was added
 or changed: the task's own notes say so, and there is nothing here for a test to hold - the code was already
 right, and what a progress entry says about it is prose. The check that stands in for a test is
 `work/bench-ab/t18/recompute.ps1`, which rederives every quoted figure from the committed run files and can
@@ -3731,18 +3749,67 @@ be re-run by anyone.
 An earlier run went **RED** on `Of_ACommit_LeavesNothingInTheWorktreeItRanIn`: it expected
 ` M work/bench-ab/progress.md` and got that plus `?? work/bench-ab/t18/`. That was mine, not the code's -
 `work/bench-ab/t18/` was created while the gate was running, so the test's before-and-after
-`git status --porcelain` snapshots straddled it. It is the same invariant the T10 follow-up already records:
-the test reads the whole repository's status, so anything that changes the tree during the run is visible to
-it. (Its stage timings came out identical to the green run's to the tenth of a second - 1.7 / 53.4 / 1.2 -
-which is a coincidence of a steady machine on an unchanged build, not one run quoted twice: the red run
-differed only in that one test, and its own summary line said RED.)
+`git status --porcelain` snapshots straddled it. The assertion that fired is that comparison
+(`tests/Economicon.Quality.Tests/BaseBuildCacheTests.cs:197`, `:207`), which reads the whole repository's
+status - not the `git worktree list` assertion the T10 follow-up records and T14 has since narrowed to the
+test's own guid folder (`:215`). Same test, different assertion, same cause: something other than the cache
+changed the tree while the gate ran. (Its stage timings came out identical to the green run's to the tenth
+of a second - 1.7 / 53.4 / 1.2 - which is a coincidence of a steady machine on an unchanged build, not one
+run quoted twice: the red run differed only in that one test, and its own summary line said RED.)
+
+### The reviewer
+
+**PASS first time**, with its own GREEN full gate (73.1s) over `05b4ffa..82d7f76`, run alone with a clean
+tree. It took the instruction not to trust `recompute.ps1` and recomputed all 20 of T10's runs and all 20 of
+T11's in Python straight from the committed JSON, re-derived T1's quiet interval from `pairs-unchanged.json`
+with exact fractions (3rd and 10th of 12 = 0.996522 and 1.008696), re-ran `recompute.ps1` and diffed it
+against the committed `recomputed.txt` byte for byte, and confirmed `git diff 05b4ffa..HEAD --
+work/bench-ab/t10/ work/bench-ab/t11/` is empty and T10's per-run table outside every hunk. It also checked
+the one thing the restatement turns on that is not arithmetic: `MeasuredPair.cs:25-26` compares strictly
+(`head * 100 > base * (100 + percent)`), so a lower bound of exactly 1.0000 passes even at a 0 % tolerance,
+which is what makes "from 0 % up to just under 18.0769 %" the true admissible range. It agreed the T11
+bracket-table correction belongs to this task rather than a new one, and found the kept upper bound justified:
+T1's and T3's quiet lower bounds are *the same* 0.9965, so the width is the only figure that distinguishes
+them, and the upper bound is what the width needs.
+
+Six findings, all nits, none blocking. All six are fixed:
+
+1. **"The two never come within 18.08 points of each other" flips the inequality** - the distance is 18.0769,
+   so they do come within 18.08. The old line survived the same rounding (16.9 against a true 16.91) without
+   being wrong; at 18.08 it became wrong. Both places now give four places, and the line reads "sit 18.0769
+   points apart".
+2. **"only the worst of 20 draws comes 0.35 points closer"** read as exclusive while three runs tie at 1.0000
+   and five of the 20 sit above the quiet 0.9965. Restated with both counts, which the bullet above it
+   already gave.
+3. The entry's own `git diff --stat` line omitted `plan.json`; it is four files, not three.
+4. "T2, T11 and T12 state the rule correctly, so T10's record alone was backwards" read as if it disagreed
+   with item 5, which corrects T11's bracket table. T11's *statement* of the rule is right and its table was
+   not; the sentence now says so.
+5. **The RED-gate account named the wrong assertion.** What fired is the `git status --porcelain` comparison
+   (`BaseBuildCacheTests.cs:197`, `:207`); the T10 follow-up records the `git worktree list` assertion, which
+   T14 has since narrowed to the test's own guid folder (`:215`). Same test, different assertion. The
+   narrative sentence now draws the distinction its own follow-up bullet already did.
+6. **The recomputation was not complete as a stand-in for a test:** it printed the count of runs at the worst
+   lower bound but not which, and hard-coded T1's and T3's quiet bounds instead of deriving them from T1's
+   committed pairs. `recompute.ps1` now names the three runs (`run-02, run-04, run-18`), counts the runs above
+   the quiet figure, and derives both quiet intervals as the 3rd and 10th of 12 sorted ratios - the rank
+   `PairedComparison.BoundOf(12)` returns at 961 per mille. Both come out at 0.9965 with widths 0.0122 and
+   0.0052, so the figures the restatement rested on are now confirmed by the script rather than asserted.
+
+No finding was disagreed with. The reviewer also checked and cleared two things it might have raised: the
+0.23 and 0.35 point differences are each about one 100 ns quantum of a ~51,500 ns median (0.19 points) and the
+prose claims no significance for them, and the retained upper-bound bullet is symmetrical with T11's own
+"listed for completeness" bullet and states the verdict's indifference to it.
 
 ### Follow-ups noticed
 
-- **`Of_ACommit_LeavesNothingInTheWorktreeItRanIn` fails if the tree changes at all during the gate**, not only
-  when two gates overlap (the case T10's follow-up records). Writing an untracked file in any folder of the
-  repository while the gate runs turns it red, as it did once here. Same cause, same reason it stays a
-  follow-up: the obvious fix narrows an existing assertion, which is the owner's to approve.
+- **`Of_ACommit_LeavesNothingInTheWorktreeItRanIn` fails if the tree changes at all during the gate.** Its
+  `git status --porcelain` comparison (`BaseBuildCacheTests.cs:197`, `:207`) reads the whole repository, so
+  writing an untracked file in any folder of it while the gate runs turns the test red, as it did once here.
+  This is the second of the test's two assertions to meet the same problem: T14 narrowed the `git worktree
+  list` one to the test's own guid folder (`:215`) after T10 hit it with two overlapping gates. Narrowing the
+  status comparison the same way would be the obvious fix, and narrowing an existing assertion is the owner's
+  to approve, so it stays a follow-up.
 - Nothing else in the goal's record was checked bound-by-bound against `PairedComparison.cs:53` before this
   task. T2, T11, T12 and T15 were read and are right, and T18 fixed T10 and T11's bracket table; a sweep of
   the rest of the file for other statistics quoted from the wrong field was not done and is not needed for a
