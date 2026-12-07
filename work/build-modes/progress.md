@@ -19,3 +19,136 @@ Order and why:
   takes the six measured runs, **T8** closes the gates.
 
 Research the tasks need is listed in each task's `notes`, with the sources `goal.md` already cites.
+
+## 2026-12-06 - T1: the NativeAOT `diag-load` benchmark, published and run
+
+### Decision: which program is "the `diag-load` benchmark" for NativeAOT, and how it is published and run (T1, 2026-12-06)
+
+**Options:**
+
+- **`benchmarks/Economicon.Benchmarks`.** One `Main` (`Program.cs`), one pass of 10,000 ticks after 100
+  warm-up ticks, printing exactly the four numbers outcome 4 asks for (`DiagLoadCost.Describe()`: median,
+  99th percentile, maximum, bytes on the tick's thread and in the process). It stores and reads nothing about
+  the machine it runs on, so a runner with no entry anywhere is fine. Its exit code today is
+  `DiagLoadCost.IsWithinBudget`, which is the three time budgets *and* the zero-byte rule together
+  (`benchmarks/Economicon.Benchmarks/DiagLoadCost.cs:22-23`), so as it stands it still judges a time: outcome
+  5 needs an explicit second way of running it, which is T6's work (questions.md, A2).
+- **`econ bench engine`.** It judges each scenario against the baseline stored for the machine it runs on, and
+  a missing baseline is itself a failure: `ScenarioJudgement.Of` adds "the baseline for this machine is
+  missing" to `Failures` (`src/Economicon.Cli/ScenarioJudgement.cs:66-70`), and `BenchCommand.ReportTheSuite`
+  returns `ExitCode.ScenarioFailed` when anything failed (`src/Economicon.Cli/BenchCommand.cs:246`). On a CI
+  runner that means exit 1 before any time is even looked at, unless `benchmarks/baselines.jsonl` gains a
+  runner's entry - and the verb also judges the median and the 99th percentile against budget and baseline,
+  which outcome 5 forbids. It would take more work to make it *not* judge a time than the benchmark program
+  takes to gain one flag. One thing in its favour, checked and kept for T6:
+  `BenchmarkHost.UnoptimisedAmong` counts an assembly with no `DebuggableAttribute` mark as optimised,
+  "which is every assembly a NativeAOT publish compiles" (`src/Economicon.Cli/BenchmarkHost.cs:33-48`), so
+  the verb would not refuse an AOT host. That is not enough to outweigh the baseline and the time judging.
+
+**Sources (opened this session):**
+
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/ (page updated 2026-12-03): Windows needs
+  "Visual Studio 2022 or later, including the **Desktop development with C++** workload with all default
+  components"; Ubuntu 18.04+ needs `sudo apt-get install clang`; the page documents building with each
+  platform's own toolchain and never states that a `linux-x64` binary can be published from Windows, so
+  cross-OS publishing is unconfirmed. On performance it says only "Native AOT apps have faster startup time
+  and smaller memory footprints" and gives no throughput comparison, which is why outcome 4 measures instead
+  of citing.
+- https://github.com/dotnet/dotnet-docker/blob/main/README.sdk.md and
+  https://github.com/dotnet/dotnet-docker/blob/main/src/sdk/10.0/noble-aot/amd64/Dockerfile: the official
+  `-aot` SDK image tags (`10.0-noble-aot` among them) are the plain SDK image plus `clang llvm zlib1g-dev`,
+  and nothing else. That is the published way to get the AOT prerequisites without installing them on a
+  machine.
+- The ILCompiler targets of package `microsoft.dotnet.ilcompiler` 10.0.15,
+  `build/Microsoft.NETCore.Native.Windows.targets` lines 125-142 (read this session): `SetupOSSpecificProps`
+  shells out to `findvcvarsall.bat` and errors with "Platform linker not found" when it fails. `IlcCompile`
+  depends on `$(IlcCompileDependsOn)`, which reaches that target, so **no** part of an AOT publish runs on
+  Windows without the C++ toolchain - not even the managed ILC compile. Measured: `dotnet msbuild ...
+  -t:IlcCompile` fails with the same error and the `native` folder under `obj` is never created.
+
+**Chosen:** `benchmarks/Economicon.Benchmarks`, published with
+`dotnet publish benchmarks/Economicon.Benchmarks -c Release -r linux-x64 -p:PublishAot=true -o <out>` and run
+as the native binary `<out>/Economicon.Benchmarks`. It prints outcome 4's four numbers out of one new process
+with nothing stored per machine, and outcome 5's exit code needs one addition to it (T6) rather than the
+removal of two judgements from a verb whose whole purpose is to judge. This confirms questions.md A1 with the
+publish and the run the acceptance asked for, and leaves A2's flag to T6.
+
+Three things the publish showed that T6 needs:
+
+- The project references `src/Economicon.Cli`, another `Exe`. The AOT publish handles it: both managed
+  assemblies build, ILC runs ("Generating native code"), and the publish folder holds the native binary
+  `Economicon.Benchmarks` (3,428,792 B) beside leftovers of the referenced `Exe` (`econ.runtimeconfig.json`,
+  `econ.pdb`, the XML doc files). The binary to run is `Economicon.Benchmarks`; nothing in the folder needs
+  removing.
+- No trim or AOT warning anywhere: `quality/Economicon.props` sets `IsAotCompatible` and
+  `TreatWarningsAsErrors`, so a warning would have failed this publish.
+- A clean publish (obj and bin deleted first, NuGet cache warm) took **16.3 s** real, 11.1 s user, on 16
+  cores. The CI step is seconds, not minutes.
+
+### The NativeAOT toolchain on the owner's PC: not for Windows, yes through the official `-aot` container
+
+**Windows: missing.** `dotnet publish benchmarks/Economicon.Benchmarks -c Release -r win-x64
+-p:PublishAot=true -o tmp/t1/bench-aot` restored and built all three managed assemblies and then failed, exit
+1:
+
+```
+Microsoft.NETCore.Native.Windows.targets(142,5): error : Platform linker not found. Ensure you have all the
+required prerequisites documented at https://aka.ms/nativeaot-prerequisites, in particular the Desktop
+Development for C++ workload in Visual Studio. For ARM64 development also install C++ ARM64 build tools.
+```
+
+Why: Visual Studio 2022 Community is installed but without the C++ tools. `vswhere -products * -requires
+Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath` prints nothing, there is no
+`VC/Tools/MSVC` folder under the installation, and the Windows 10 SDK's `Lib` folder does not exist.
+Installing the "Desktop development with C++" workload is a change to the owner's machine, so it is parked as
+Q1 and not done here.
+
+**Through the official container: present, and it is the owner's own hardware.** Docker Desktop 29.4.3 (Linux
+containers) and WSL2 Ubuntu 24.04 are both already on this PC. The published `-aot` SDK image carries exactly
+the Linux prerequisites, so nothing is installed on the machine itself. The publish, run from a copy of the
+worktree mounted at `/work` with a named volume for the NuGet cache:
+
+```
+docker run --rm -v "<repo copy>:/work" -v econ-nuget:/root/.nuget/packages -w /work
+  mcr.microsoft.com/dotnet/sdk:10.0-noble-aot
+  bash -c "dotnet publish benchmarks/Economicon.Benchmarks -c Release -r linux-x64 -p:PublishAot=true -o /work/aot-out"
+```
+
+`dotnet --version` in the image: 10.0.404, the same SDK as the host. Output: the three managed assemblies,
+"Generating native code", `Economicon.Benchmarks -> /work/aot-out/`, exit 0.
+
+One run of the published binary, a new process (`/work/aot-out/Economicon.Benchmarks`), exit code **0**:
+
+```
+diag-load, 10000 ticks after 100 warm-up ticks
+median 50.4 us, 99th percentile 78.9 us, maximum 791.4 us; allocated 0 B on the tick's thread, 0 B in the whole process
+budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met
+```
+
+The maximum is under the 2 ms budget and the tick's thread allocated zero, which is what outcome 4 asks of the
+AOT binary. One JIT run in the same image, for a first look at outcome 4's 10 % comparison (not T7's
+measurement - T7 takes the three and three):
+
+```
+median 52.4 us, 99th percentile 129.7 us, maximum 483.6 us; allocated 0 B on the tick's thread, 0 B in the whole process
+```
+
+NativeAOT's median is 4 % *faster* than the JIT's here, so the 10 % question in outcome 4 looks unlikely to
+bite. T7 decides it on three runs each.
+
+**The plan for T7, in place of goal.md's shared-runner fallback:** measure both AOT and JIT in this image, on
+this PC. It is the owner's own CPU, both sides run under the same OS and the same SDK, and `diag-load` is pure
+CPU with its log going to `Stream.Null` (`DiagLoadBenchmark`), so no container filesystem is in the measured
+path. That is strictly better evidence than goal.md's fallback of a shared CI runner, and better than
+comparing a Linux AOT binary against a Windows JIT process. Labelled as what it is wherever the numbers
+appear: *the owner's PC, inside the `mcr.microsoft.com/dotnet/sdk:10.0-noble-aot` container*. Q1 asks the
+owner whether they also want Windows-native numbers.
+
+The repo is not built inside the container directly: `git archive HEAD` is unpacked into git-ignored
+`tmp/t1/repo/` and that copy is mounted, so a Linux build never writes into the worktree's `obj`/`bin` beside
+a gate that may be running. Nothing outside `tmp/` and `work/build-modes/` changed.
+
+### Follow-ups noticed (not tasks)
+
+- The AOT publish folder carries `econ.runtimeconfig.json`, `econ.pdb` and three XML doc files from the
+  referenced `Economicon.Cli`. Harmless for a benchmark; it would matter the day a game is published AOT.

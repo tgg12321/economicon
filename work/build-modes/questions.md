@@ -42,3 +42,30 @@ the test would measure the sibling checkout's props, so it would stay red after 
 about this branch.
 **Chosen:** (a), in T2 and T3; the reason is recorded in progress.md as the acceptance asks.
 **To change it later:** One line of the fixture's props and one test case.
+
+## Q1 (T1, 2026-12-06)
+**Question:** The Windows NativeAOT toolchain is not on this PC, so no AOT binary can be built for Windows
+here. T7's three AOT runs will be measured in the official `mcr.microsoft.com/dotnet/sdk:10.0-noble-aot`
+container on this PC (Linux, your own CPU), with the three JIT runs taken the same way so the comparison is
+fair. Is that the evidence you want for outcome 4, or do you want Windows-native numbers as well - which means
+installing Visual Studio's "Desktop development with C++" workload on this machine?
+**Context:** `dotnet publish benchmarks/Economicon.Benchmarks -c Release -r win-x64 -p:PublishAot=true` fails
+with "Platform linker not found" from `Microsoft.NETCore.Native.Windows.targets(142,5)`. VS 2022 Community is
+installed without the C++ tools: `vswhere -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64` prints
+nothing and there is no `VC/Tools/MSVC` folder. Not even the managed ILC compile runs without it (`IlcCompile`
+depends on the target that checks for the linker), and the docs do not support publishing a `linux-x64` AOT
+binary from Windows. The container route is proven: published in 16.3 s, and one run of the native binary gave
+median 50.4 us, 99th percentile 78.9 us, maximum 791.4 us, 0 B allocated, exit 0 - inside the 2 ms budget. All
+of it is in progress.md under T1.
+**Options:**
+- **(a) The container numbers, as T7 will take them (recommended).** Your own CPU, both sides on one OS and
+  one SDK, `diag-load` is pure CPU with its log going to `Stream.Null`, and it costs nothing to install. It is
+  strictly better than goal.md's fallback of a shared CI runner. The gap it leaves: the shipping path for a PC
+  game is Windows, and this measures the Linux AOT binary, so Windows-specific AOT behaviour stays unmeasured
+  until a game is actually published.
+- **(b) Also install the "Desktop development with C++" workload** (several GB, a VS installer run) and
+  measure Windows-native AOT against Windows-native JIT. Closest to the shipping path, but it is your machine
+  and your decision; it would also make the AOT publish runnable from the gate on Windows later.
+- **(c) goal.md's written fallback: measure in a CI job's output,** labelled as a shared runner. Worse than
+  (a) on every count - noisy hardware, not your PC - and it is only needed if you reject the container.
+**Answer:** _(owner)_
