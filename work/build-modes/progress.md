@@ -591,10 +591,12 @@ recorded for its 150 quiet runs, and **three are above it** - 12.7 % (B run 2), 
 (B run 1). That matters because T1 also found every one of its 108 *disturbed* runs read 12.9 % or more and
 called the gap thin ("12.5 % against 12.9 %", `work/m1-measurement/progress.md:186-188`), so D run 10 sits
 exactly at that floor. It does not move anything decided below. The two numbers the choice turns on are the
-maximum and the 99th percentile, and there the variants are separated by factors, not percentages; the three
-busier runs are spread over two variants that were not chosen; and D run 10 is the one run of its variant
-whose maximum (769 µs) is the worst of its ten, still far outside - below - B's range, which is the direction
-that would weaken no claim here. No committed file changed (`git status --porcelain`
+maximum and the 99th percentile, and there the variants are separated by factors, not percentages. All three
+busier runs fall in B and D, never in C. And D run 10 has the worst maximum of its ten (769 µs), sitting just
+above B's whole range (572 to 688 µs) - which is the direction a busier run would push it, and it lands in the
+control variant, leaving B's and C's own ranges, and so every claim the choice rests on, untouched.
+
+No committed file changed (`git status --porcelain`
 empty); the scratch scripts are under git-ignored `tmp/t4/`.
 
 ### Decision: which JIT setting keeps a tick from stalling (T4, 2026-12-06)
@@ -695,8 +697,9 @@ Three findings, each from ranges that do not overlap:
    deterministic event (one loop re-compiled once) rather than of noise.
 2. **`TieredCompilation=false` beats `TieredCompilationQuickJitForLoops=false` on the worst tick by 5.6×
    median to median** (C's median maximum 109.0 µs against B's 606.9 µs; comparing the extremes instead,
-   3.9× from B's best run to C's worst and 7.1× the other way - C 97 to 147 µs against B 572 to 688 µs, ranges
-   nowhere near each other) **and on the 99th percentile by 2.2×** (C 62 to 63 µs against B 138 to 141 µs). Setting quick JIT for loops off stops a
+   3.9× from B's best run to C's worst and 7.1× the other way - C 97 to 147 µs against B 572 to 688 µs,
+   ranges nowhere near each other) **and on the 99th percentile by 2.2×** (C 62 to 63 µs against
+   B 138 to 141 µs). Setting quick JIT for loops off stops a
    *loop* method from starting at tier 0, so no OSR transition happens - that is why B's maximum is 0.6 ms and
    not 5.6 ms - but every *loop-free* method on the tick's path is still quick-JITted first and re-compiled in
    the background later, and B's residual 0.6 ms worst tick and 140 µs 99th percentile are what that costs.
@@ -723,11 +726,12 @@ So `TieredCompilation=false` costs **+15 ms** against the setting used today and
 per process start, on a program that does nothing but start. That is the documented trade-off, and it is the
 real cost of the choice.
 
-**Why C's median is 3 µs worse, and why that is not an argument against it.** C's median (58.7 to 59.8 µs)
+**C's 3 µs median reading, and why it is not an argument against it.** C's median (58.7 to 59.8 µs)
 sits just above B's (56.0 to 59.7 µs) - 4.9 % median to median (59.10 µs against 56.35 µs). By the rule
 stated above that is **inside this PC's 6.2 % median noise, and the two ranges overlap**, so the 3 µs is not
-a difference this set establishes at all. It was still worth probing rather than dismissing, because it was
-consistent across all 10 interleaved runs. Variant D is that probe: **B with `TieredPGO` turned off** has a
+a difference this set establishes at all. It was still worth probing rather than dismissing, because it
+pointed the same way in 9 of the 10 interleaved rounds (in round 7 B's median, 59.7 µs, is above C's,
+58.8 µs - which is why the ranges overlap). Variant D is that probe: **B with `TieredPGO` turned off** has a
 median of 58.8 to 59.6 µs, which is C's median (medians of medians 59.05 against 59.10 µs). So the 3 µs is
 **consistent with the loss of dynamic profile-guided optimisation rather than of tiering** - PGO instruments
 tier-0 code and feeds what it learns into tier 1, so with no tiering there is no instrumentation and
@@ -779,7 +783,8 @@ far outside this PC's measured noise. Against a 6.9 ms frame at 144 fps, B's wor
 C's is 2 %, and the engine's rule is that the frame never waits for the sim. What it costs is listed and
 accepted: **+15 ms of process start-up** against the setting used today (`econ info --json`, 85.5 ms against
 70.7 ms), **a 3 µs median reading** - a 4.9 % gap, inside this PC's 6.2 % median noise, and variant D points
-at the loss of dynamic PGO rather than of tiering as its cause - and the gate times below. Start-up is paid once per process, by a game at launch and by a test host; a stalled tick is paid
+at the loss of dynamic PGO rather than of tiering as its cause - and the gate times below. Start-up is paid
+once per process, by a game at launch and by a test host; a stalled tick is paid
 while a player is watching. Rejected: *neither*, which fails the `diag-load` budget in every run;
 *`TieredCompilationQuickJitForLoops=false`*, which fixes the 5.5 ms OSR stall but leaves a 0.6 ms worst tick
 and a 140 µs 99th percentile, both of which C more than halves.
@@ -795,8 +800,8 @@ warm runs are the comparison. Every run was green.
 
 | gate | without the setting | with it | cost |
 |---|---|---|---|
-| fast (`check.ps1`), 4 runs | 4.9, **4.1, 4.1, 4.1** s | 5.9, **4.5, 4.5, 4.6** s | **+0.4 to +0.5 s** (the three warm runs, each against its own position) |
-| full (`check.ps1 -Full`), 3 runs | 30.8, **30.2, 32.1** s | 33.4, **31.9, 32.6** s | **+0.5 to +1.7 s** (the two warm runs: 30.2 -> 31.9 and 32.1 -> 32.6) |
+| fast, 4 runs | 4.9, **4.1, 4.1, 4.1** s | 5.9, **4.5, 4.5, 4.6** s | **+0.4 to +0.5 s**, the three warm runs each against its own position |
+| full, 3 runs | 30.8, **30.2, 32.1** s | 33.4, **31.9, 32.6** s | **+0.5 to +1.7 s**, the two warm runs: 30.2 -> 31.9, 32.1 -> 32.6 |
 
 The full tier's two warm pairs disagree by more than the cost itself (+1.7 s and +0.5 s), which is what three
 runs on a PC with other work on it buys; the honest statement is that the full gate grew by **under two
