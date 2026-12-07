@@ -11,7 +11,10 @@ namespace Economicon.Quality.Tests;
 /// test fixture: each test writes its own script of runs and passes the script's name as the suite.
 /// </summary>
 /// <remarks>
-/// A line of a script is one run, and a script shorter than the runs starts again at its first line:
+/// It answers <c>bench &lt;script&gt; --json --baselines &lt;file&gt;</c>, which is the whole of what a pass is
+/// asked (<see cref="Economicon.Cli.BenchPass"/>), and writes down what it was asked
+/// (<see cref="ArgumentsOf"/>). A line of a script is one run, and a script shorter than the runs starts
+/// again at its first line:
 /// <list type="bullet">
 /// <item><c>ok &lt;pack:name&gt;=&lt;median ns&gt; ...</c> - a report of those scenarios, exit 0.</item>
 /// <item><c>failed ...</c> - the same report with every scenario failing, exit 1.</item>
@@ -87,6 +90,12 @@ internal sealed class FixtureEcon : IDisposable
         File.WriteAllLines(Beside(suite + ".txt"), runs);
         return suite;
     }
+
+    /// <summary>
+    /// The arguments the last run of <paramref name="suite"/> was given, one per element: every run of one
+    /// script is asked the same, so this is what the build was asked for that suite.
+    /// </summary>
+    public string[] ArgumentsOf(string suite) => File.ReadAllLines(Beside(suite + ".args"));
 
     /// <summary>The file a <c>spin</c> run of <paramref name="suite"/> named itself in.</summary>
     public string ProcessIdFile(string suite) => Beside(suite + ".pid");
@@ -187,14 +196,18 @@ internal sealed class FixtureEcon : IDisposable
             public static int Main(string[] arguments)
             {
                 ArgumentNullException.ThrowIfNull(arguments);
-                if (arguments is not ["bench", var script, "--json"])
+                if (arguments is not ["bench", var script, "--json", "--baselines", var baselines])
                 {
                     Console.Error.WriteLine(
-                        $"Usage: Fixture bench <script> --json. Got: {string.Join(' ', arguments)}");
+                        $"Usage: Fixture bench <script> --json --baselines <file>. Got: "
+                        + string.Join(' ', arguments));
                     return 2;
                 }
 
-                return Do(script, TheLineOfThisRun(script));
+                // Written down before anything is measured, so a test can read what a pass asks a build for
+                // whatever the run then does - a run that never ends included.
+                File.WriteAllLines(Beside(script + ".args"), arguments);
+                return Do(script, baselines, TheLineOfThisRun(script));
             }
 
             // The n-th line for the n-th run, around again at the end so a shorter script still answers.
@@ -209,7 +222,7 @@ internal sealed class FixtureEcon : IDisposable
                 return lines[run % lines.Length];
             }
 
-            private static int Do(string script, string line)
+            private static int Do(string script, string baselines, string line)
             {
                 switch (line.Split(' '))
                 {
@@ -229,7 +242,7 @@ internal sealed class FixtureEcon : IDisposable
                         Console.Out.WriteLine(line["print ".Length..]);
                         return 0;
                     case ["spin", .. var next]:
-                        return Spin(script, next);
+                        return Spin(script, baselines, next);
                     case ["failed", .. var scenarios]:
                         Console.Out.WriteLine(ReportOf(scenarios, passes: false));
                         return 1;
@@ -252,14 +265,16 @@ internal sealed class FixtureEcon : IDisposable
             // it. It names itself - its id and the ticks it started at, so an id given to something else
             // later cannot be mistaken for it - and starts itself on the script named after it first, so a
             // test can see what becomes of what a pass started.
-            private static int Spin(string script, string[] next)
+            private static int Spin(string script, string baselines, string[] next)
             {
                 using var self = Process.GetCurrentProcess();
                 File.WriteAllText(
                     Beside(script + ".pid"),
                     FormattableString.Invariant($"{Environment.ProcessId} {self.StartTime.Ticks}"));
                 using var started = next is [var child]
-                    ? Process.Start("dotnet", [Beside("Fixture.dll"), "bench", child, "--json"])
+                    ? Process.Start(
+                        "dotnet",
+                        [Beside("Fixture.dll"), "bench", child, "--json", "--baselines", baselines])
                     : null;
 
                 var spun = 0L;

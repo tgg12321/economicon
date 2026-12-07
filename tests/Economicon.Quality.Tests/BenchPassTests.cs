@@ -40,6 +40,34 @@ public class BenchPassTests
     [OneTimeTearDown]
     public void RemoveTheFixtureEcon() => _econ.Dispose();
 
+    // No stored baseline of this machine takes any part in a comparison (questions.md, A2), and a pass is
+    // the only thing in the mode that ever read one: it is given a baseline file nothing is at, so a machine
+    // that has recorded none can still judge a slowdown and a baselines file that cannot be read cannot end
+    // a comparison at exit 3, which is what a whole A/B run died of once (work/bench-ab/progress.md, T17).
+    // The pass then fails its own missing-baseline check and exits 1, which Measure reads and does not obey
+    // (A3): this run measured what it was asked for all the same.
+    [Test]
+    public void Measure_APass_IsGivenABaselineFileNothingIsAt_AndMeasuresAllTheSame()
+    {
+        var suite = _econ.Script("ok engine:diag-load=57600");
+
+        var measured = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
+
+        var asked = _econ.ArgumentsOf(suite);
+        Assert.Multiple(() =>
+        {
+            Assert.That(measured.Keys, Does.Contain("engine:diag-load"));
+            Assert.That(asked, Has.Length.EqualTo(5));
+            Assert.That(asked[..4], Is.EqualTo(new[] { "bench", suite, "--json", "--baselines" }));
+
+            // Rooted, so what the pass reads as baselines does not depend on the folder econ was run in,
+            // which is the folder a pass inherits.
+            Assert.That(Path.IsPathFullyQualified(asked[4]), Is.True, asked[4]);
+            Assert.That(File.Exists(asked[4]), Is.False, $"a pass would read '{asked[4]}' as baselines");
+            Assert.That(Directory.Exists(asked[4]), Is.False, $"a pass would end at exit 3 on '{asked[4]}'");
+        });
+    }
+
     // Every number of the report is answered with, not the median alone: the median is what a pair is made
     // of, and the rest is what the build being judged is held to its own budget by (ScenarioComparison). The
     // fixture's 99th percentile and maximum are twice and three times its median (FixtureEcon).

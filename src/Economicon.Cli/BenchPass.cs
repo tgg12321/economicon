@@ -8,8 +8,9 @@ namespace Economicon.Cli;
 /// One pass of <c>econ bench &lt;suite&gt; --json</c> in a build's own process, and the median tick of every
 /// scenario the report it printed named. A comparison measures two builds, so a pass cannot run in this
 /// process: <see cref="Econ"/> is the other build's own (goal.md, outcome 1). What the child exits with is
-/// read, never obeyed: a scenario of an older build failing its own budget or its own stored baseline is that
-/// build's verdict on itself and not the comparison's (questions.md, A3).
+/// read, never obeyed: a scenario of an older build failing its own budget, or every scenario of either build
+/// failing on the baseline no pass is given (<see cref="NoStoredBaseline"/>), is that build's verdict on
+/// itself and not the comparison's (questions.md, A3).
 /// </summary>
 /// <param name="Econ">
 /// The <c>econ.dll</c> of the build to measure, started through the <c>dotnet</c> on the path. Not the
@@ -116,7 +117,21 @@ public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
         }
     }
 
-    private ChildProcess Pass => new("dotnet", [Econ, "bench", Suite, "--json"]);
+    /// <summary>
+    /// The baseline file every pass is given: a path nothing is at, so no stored baseline of this machine
+    /// takes any part in a comparison (work/bench-ab/questions.md, A2). Without it a pass read
+    /// <c>benchmarks/baselines.jsonl</c> under the folder econ was run in - the folder a pass inherits - and
+    /// one junk line there ended a whole A/B run at exit 3 in its first pair (work/bench-ab/progress.md,
+    /// T17). A pass then fails on the missing baseline and exits 1, which is read and not obeyed (A3). Named
+    /// on the command line rather than left to the folder, because the command line is what a failure carries
+    /// to its reader; rooted, so it says the same wherever econ was run; and under this machine's temporary
+    /// folder, beside where its base builds are kept, because that is where what is nobody's work belongs.
+    /// </summary>
+    private static readonly string NoStoredBaseline =
+        Path.Combine(Path.GetTempPath(), "economicon-no-stored-baseline", "baselines.jsonl");
+
+    private ChildProcess Pass =>
+        new("dotnet", [Econ, "bench", Suite, "--json", "--baselines", NoStoredBaseline]);
 
     private InvalidOperationException MeasuredNothing(Printed printed, string why) =>
         new($"The build at '{Econ}' measured nothing: {why}. Command: {Pass.CommandLine}. It printed on "
