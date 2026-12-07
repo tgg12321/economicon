@@ -229,7 +229,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, findings 4 and 7(c). `ComparisonReport.cs:136` prints \"no stored baseline is read in this mode: the base build is what this one is judged against\", but all 24 child passes are `econ bench <suite> --json` in the parent's working folder and each reads and judges the file; with one junk line in it the adversary's whole A/B run died at exit 3 in pair 1. T6 recorded the exit-3 hazard as unreached; what earns the task is the report asserting the opposite of what happens on every run, and A2's promise that a machine with no recorded baseline can judge a slowdown. The likely route is giving each child `--baselines` at a path that does not exist, which makes it exit 1 on a missing baseline - tolerated by A3, whose reasoning this is - but the choice is yours with the evidence. 7(c): `BaseBuildCache.cs:65-67` throws `ArgumentException(message, nameof(commitish))` and .NET appends ` (Parameter 'commitish')` to `.Message`, which the CLI prints to the owner on any mistyped ref. Owner files: none."
     },

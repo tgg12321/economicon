@@ -3573,6 +3573,32 @@ exit 2.
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 63.9s** (build 8.9s, tests (all) 53.8s, guard
 scan 1.2s).
 
+### The reviewer
+
+PASS first time, with its own GREEN full gate (63.5s) over `675f8db..e30272e`. It repeated the mutation
+itself - `--baselines` deleted from `BenchPass.Pass` - and watched
+`Measure_APass_IsGivenABaselineFileNothingIsAt_AndMeasuresAllTheSame` go red, then restored the tree. It
+confirmed from the code that the line the task was about is now true on every path reachable in the repo:
+`BenchCommand.RunSuite:159` branches to the comparison before `MeasureOnTheHost`, and nothing in
+`BenchComparison`, `ComparisonReport` or `ScenarioComparison` touches `BaselineFile`, so after T17 the child
+pass - the one reader there was - reads none either. It also re-ran `git log -S'"--baselines"'` and checked
+`%TEMP%` for the folder the path names.
+
+Three findings, none required, two fixed here:
+
+- **It guards the premise one commit late.** `PassBaselinesTests` builds `HEAD`, not the working tree, so it
+  cannot go red for uncommitted code: the reviewer made `BaselineFile.ReadFrom` throw on a path nothing is at
+  - the exact premise the fixture rests on - and watched the fixture pass 2 of 2 while the fast
+  `BaselineFileTests.ReadFrom_NoFileYet…` went red. Right, and the fixture's `<remarks>` now says so and names
+  what covers the premise before a commit. Not restructured: building the working tree's own econ would share
+  `src/Economicon.Cli/obj` with the gate's build, which is the hazard T5 recorded.
+- **A stale comment** on `Measure_ABuildWhoseOwnScenariosFailed_…` still said a pass is judged against this
+  machine's stored baseline. Fixed.
+- **The residual hole:** something creating a file or a folder at the no-stored-baseline path would be read,
+  or would exit 3. Nothing in the repo or in econ writes there, and `BenchPassTests` asserts both
+  `File.Exists` and `Directory.Exists` are false for the real path on the machine the tests run on, so it
+  fails loudly rather than quietly. No change in this task.
+
 ### Follow-ups noticed
 
 - `Printed.OnBothStreams` reads *"git said standard output '' and on standard error '…'"*: the phrase was

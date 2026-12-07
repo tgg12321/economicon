@@ -17,6 +17,15 @@ namespace Economicon.Quality.Tests;
 /// run in Debug too: this repository's own HEAD, built in Release by the cache that builds a base build
 /// (<see cref="BaseBuildCache"/>). Run as a process rather than through <see cref="BenchPass"/>, because a
 /// pass inherits the folder econ was run in and only a process of its own can be given another.
+/// <para>
+/// The econ measured here is built from the <c>HEAD</c> commit and not from the working tree, so what these
+/// tests catch, they catch one commit late: the rule they rest on - that a path nothing is at means no
+/// baselines rather than an error - is pinned before a commit by <c>BaselineFileTests.ReadFrom_NoFileYet…</c>
+/// in the fast tier, and the command line a pass is given by <c>BenchPassTests</c>. Building the working
+/// tree's own econ instead would share <c>src/Economicon.Cli/obj</c> with the gate's build, which is how two
+/// builds in one folder left one of them failing on the econ.dll the other was writing
+/// (work/bench-ab/progress.md, T5).
+/// </para>
 /// </remarks>
 [Category("Slow")]
 public class PassBaselinesTests

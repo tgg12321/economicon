@@ -115,8 +115,8 @@ public class BenchPassTests
             Is.EqualTo(new long[] { 57_600, 60_100, 57_500 }));
     }
 
-    // The base build is older code judged against this machine's stored baseline, so its own failure is not
-    // the comparison's verdict (work/bench-ab/questions.md, A3).
+    // The base build is older code held to its own budget, and every pass fails on the baseline no pass is
+    // given, so a pass's own failure is never the comparison's verdict (work/bench-ab/questions.md, A3).
     [Test]
     public void Measure_ABuildWhoseOwnScenariosFailed_AnswersTheMediansItPrintedAllTheSame()
     {
