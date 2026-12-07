@@ -4,17 +4,21 @@ using System.Text.RegularExpressions;
 
 namespace Economicon.Quality.Tests;
 
-/// <summary>Runs <c>dotnet build</c> on a project, as a developer or CI would, and reports what it printed.</summary>
+/// <summary>
+/// Runs <c>dotnet build</c> on a project or a solution, as a developer or CI would, and reports what it
+/// printed. <c>arguments</c> are passed on as typed, for the configuration and any property.
+/// </summary>
 internal static partial class DotnetBuild
 {
     private const int MatchTimeoutMilliseconds = 1000;
 
-    public static async Task<BuildResult> RunAsync(string projectFile, TimeSpan timeout)
+    public static async Task<BuildResult> RunAsync(
+        string projectFile, TimeSpan timeout, params string[] arguments)
     {
         var build = await Command.RunAsync(
             Path.GetDirectoryName(projectFile) ?? "",
             timeout,
-            "dotnet", "build", projectFile, "--nologo", "--verbosity:quiet");
+            "dotnet", ["build", projectFile, "--nologo", "--verbosity:quiet", .. arguments]);
         return new BuildResult(build.ExitCode, ErrorsIn(build.Output), build.Output);
     }
 
