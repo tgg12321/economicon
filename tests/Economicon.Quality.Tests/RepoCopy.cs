@@ -62,7 +62,9 @@ internal sealed class RepoCopy : IDisposable
             }
         }
 
-        Directory.Delete(Root, recursive: true);
+        // A gate or a compiler ran inside this copy and can still be letting go of it, the same race
+        // ScratchFolder is over (T3's review, left for T9).
+        FolderRemoval.Delete(Root);
     }
 
     // The files git tracks or would track, as they are on disk: what the gate would check in the worktree,

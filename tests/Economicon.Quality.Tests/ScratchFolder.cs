@@ -8,13 +8,6 @@ namespace Economicon.Quality.Tests;
 /// </summary>
 internal sealed class ScratchFolder : IDisposable
 {
-    // Windows removes a directory only once the last handle to it is closed ("RemoveDirectory marks a
-    // directory for deletion on close"), so a process that has been seen to exit can still hold the folder
-    // it was working in for a moment longer - which took CI's Windows gate down on a two-markdown-file
-    // commit (work/build-modes/progress.md, T1 and T9). Waiting the folder out costs nothing when it is free
-    // on the first try, which is every measured run on the owner's PC.
-    private static readonly TimeSpan WhileAFolderIsLetGoOf = TimeSpan.FromSeconds(1);
-
     private ScratchFolder(string root) => Root = root;
 
     public string Root { get; }
@@ -35,34 +28,6 @@ internal sealed class ScratchFolder : IDisposable
         return file;
     }
 
-    public void Dispose()
-    {
-        if (SpinWait.SpinUntil(DeletedUnlessHeld, WhileAFolderIsLetGoOf))
-        {
-            return;
-        }
-
-        // The window is over, so nothing was swallowed: this attempt is the one whose exception the caller
-        // sees, and a folder held for good still fails.
-        Directory.Delete(Root, recursive: true);
-    }
-
-    private bool DeletedUnlessHeld()
-    {
-        try
-        {
-            Directory.Delete(Root, recursive: true);
-            return true;
-        }
-        // Not DirectoryNotFoundException, which is an IOException too: a folder that is already gone is not
-        // a folder being let go of, and waiting a second for it would hide the real mistake.
-        catch (IOException stillHeld) when (stillHeld is not DirectoryNotFoundException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
+    // A build this folder held can still be letting go of it: FolderRemoval waits that out and nothing else.
+    public void Dispose() => FolderRemoval.Delete(Root);
 }
