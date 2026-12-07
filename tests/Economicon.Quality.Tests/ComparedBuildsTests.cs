@@ -55,7 +55,7 @@ public class ComparedBuildsTests
     [Test]
     public void TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero()
     {
-        var suite = Scripts("ok engine:diag-load=50000", "ok engine:diag-load=50000");
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000"]);
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -79,7 +79,7 @@ public class ComparedBuildsTests
     [Test]
     public void AHeadBuildAFifthSlowerThanTheBase_FailsTheScenarioSayingWhy_AndExitsOne()
     {
-        var suite = Scripts("ok engine:diag-load=50000", "ok engine:diag-load=60000");
+        var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=60000"]);
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -98,7 +98,7 @@ public class ComparedBuildsTests
     public void OneOfTwoScenariosSlower_FailsOnlyThatOne_AndExitsOne()
     {
         var suite = Scripts(
-            "ok engine:diag-load=50000 engine:tick=1000", "ok engine:diag-load=50000 engine:tick=1200");
+            ["ok engine:diag-load=50000 engine:tick=1000"], ["ok engine:diag-load=50000 engine:tick=1200"]);
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -115,7 +115,19 @@ public class ComparedBuildsTests
     [Test]
     public void AComparisonAskedForJson_PrintsOneObjectCarryingTheRatioTheIntervalTheTestThePairsAndTheSeed()
     {
-        var suite = Scripts("ok engine:diag-load=50000", "ok engine:diag-load=51000");
+        // A head that measures a different number in every pair, so the median ratio and the two ends of
+        // the interval are three different numbers and no two of the three fields can stand in for another.
+        // Sorted, the six ratios are 1.000 .. 1.050; the median by nearest rank is the third of them.
+        var suite = Scripts(
+            ["ok engine:diag-load=50000"],
+            [
+                "ok engine:diag-load=50000",
+                "ok engine:diag-load=50500",
+                "ok engine:diag-load=51000",
+                "ok engine:diag-load=51500",
+                "ok engine:diag-load=52000",
+                "ok engine:diag-load=52500",
+            ]);
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -144,8 +156,8 @@ public class ComparedBuildsTests
         Assert.That(scenario.GetProperty("baseMedianNanoseconds").GetInt64(), Is.EqualTo(50_000));
         Assert.That(scenario.GetProperty("headMedianNanoseconds").GetInt64(), Is.EqualTo(51_000));
         Assert.That(scenario.GetProperty("medianRatio").GetDouble(), Is.EqualTo(1.02).Within(1e-12));
-        Assert.That(scenario.GetProperty("lowerBoundRatio").GetDouble(), Is.EqualTo(1.02).Within(1e-12));
-        Assert.That(scenario.GetProperty("upperBoundRatio").GetDouble(), Is.EqualTo(1.02).Within(1e-12));
+        Assert.That(scenario.GetProperty("lowerBoundRatio").GetDouble(), Is.EqualTo(1.00).Within(1e-12));
+        Assert.That(scenario.GetProperty("upperBoundRatio").GetDouble(), Is.EqualTo(1.05).Within(1e-12));
         Assert.That(exitCode, Is.Zero);
     }
 
@@ -154,7 +166,7 @@ public class ComparedBuildsTests
     [Test]
     public void ABuildThatMeasuredNothing_SaysSoAndExitsThree()
     {
-        var suite = Scripts("exit 2", "ok engine:diag-load=50000");
+        var suite = Scripts(["exit 2"], ["ok engine:diag-load=50000"]);
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -173,7 +185,7 @@ public class ComparedBuildsTests
     [Test]
     public void APassThatReportedAMedianOfZero_SaysItCannotBeJudgedAndExitsThree()
     {
-        var suite = Scripts("ok engine:diag-load=0", "ok engine:diag-load=50000");
+        var suite = Scripts(["ok engine:diag-load=0"], ["ok engine:diag-load=50000"]);
         using var output = new StringWriter();
         using var error = new StringWriter();
 
@@ -199,9 +211,10 @@ public class ComparedBuildsTests
     /// <summary>
     /// Writes one script of runs to each build and answers the suite name both of them answer to. A
     /// comparison runs one suite in both builds, so the two scripts have to be the same number of scripts
-    /// into their own build: every test here writes exactly one.
+    /// into their own build: every test here writes exactly one. A script's n-th line is what its build's
+    /// n-th run measures, so a build with several lines measures a spread (<see cref="FixtureEcon"/>).
     /// </summary>
-    private string Scripts(string ofTheBase, string ofTheHead)
+    private string Scripts(string[] ofTheBase, string[] ofTheHead)
     {
         var baseSuite = _base.Script(ofTheBase);
         var headSuite = _head.Script(ofTheHead);
