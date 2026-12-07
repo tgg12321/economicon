@@ -10,9 +10,8 @@ for everything before it), `CLAUDE.md` and `docs/agents/workflow.md`.
   development runs use `TieredCompilation=false`; games ship NativeAOT; CI runs the `diag-load` benchmark as a
   NativeAOT binary). Each goal folder's `summary.md` lists its follow-ups.
 - **In progress:** `bench-ab` (worktree `economicon--bench-ab`, branch `goal/bench-ab`): `econ bench --against
-  <commit>` judges a slowdown by interleaved A/B runs; 9 of 14 tasks passed on 2026-12-07 09:10. It has one
-  parked question, Q1: four renamed tests need four lines in `quality/approved-exceptions.txt`, which only the
-  owner may add (the lines are in Q1). Its autopilot ran as a background command of the orchestrating session;
+  <commit>` judges a slowdown by interleaved A/B runs; 9 of 14 tasks passed on 2026-12-07 09:10. Its one question (Q1,
+  four renamed tests) was answered by the owner on 2026-12-07; the approval lines are on the branch. Its autopilot ran as a background command of the orchestrating session;
   if that session has ended, restart it (command below) and it resumes from `plan.json`.
 - **Next:** the M1 children in `work/m1-core-sim-runtime/goal.md` (approved epic, provisional budgets), starting
   with `m1-fixed-math`. Each child needs its goal.md drafted from the epic's Breakdown; the owner delegated
