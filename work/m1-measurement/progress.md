@@ -5377,3 +5377,124 @@ ok      engine:diag-load: median 52300 ns, 99th percentile 100800 ns, maximum 71
 - **Only `Economicon.Cli.UnoptimisedBuild.Tests` is built unoptimised.** If a second reader of the mark ever
   lands outside `Economicon.Cli`, it needs its own fixture assembly or this one has to be referenced more
   widely; one unoptimised project is the smallest thing that proves today's reader.
+
+## Adversary round 3 (2026-12-06)
+
+Run on `goal/m1-measurement` at `e4e8d2a`, all 26 tasks passing, in the adversary's own detached worktree
+(`economicon--m1-measurement--adversary`, removed at the end; the goal worktree stayed at `e4e8d2a` with an
+empty `git status --porcelain`).
+
+**Verdict: SHIP.** No *Done when* item unmet; it could not make the shipped code give a wrong answer for any
+input the goal's own use reaches. `scripts/check.ps1 -Full` GREEN in 35.2s in its worktree (and GREEN again
+after every mutation was reverted); CI on the branch head green on all four jobs (run 47743038980, 2m58s).
+
+Its probe work: **20 mutations across the verb, the helper and the scenario API, 19 killed.** Killed, among
+others: both regression tolerances loosened (110→125, 125→140); the second-pass byte confirmation dropped;
+the median rank moved 50→51; the helper's warm-up loop dropped; both of the helper's refusals broken or
+inverted; a run that failed its own budget recorded as a baseline; measured ticks renumbered from zero; the
+baseline looked up by CPU model alone; the architecture no longer lower-cased; the maximum-over-budget check
+dropped; `measuredTicks` 0 and negative `warmUpTicks` allowed; a pack name with several colons; a mistyped
+option read as a suite name; `--json` also printing the text report. Round 1's and round 2's fixes all hold
+under mutation: T23/T26's `anchors` → `anchors[..1]` is now killed **in Release** by
+`Economicon.Cli.UnoptimisedBuild.Tests`, closing round 2's finding 4; T24's and T25's mutations are killed too.
+It also re-ran all four of goal.md's *How the owner will check it* commands clean on the Release `econ.exe`,
+confirmed A12's identity on the real binary with `DOTNET_PROCESSOR_COUNT=8`, confirmed
+`git grep -n GetAllocatedBytes -- tests` prints nothing and the five moved M0 tests keep their names and
+assertions byte for byte, confirmed the protected-path grant covers every owner-controlled file in the diff
+and nothing more, and measured the verb's own scale by scenario count (1/10/100/500 → ~4.3 KB per scenario,
+all per-pass, nothing per tick).
+
+**This was the third round, so no finding became a task** (workflow doc, *finish-goal* step 4). The adversary
+itself dispositioned all three as follow-ups and an owner note, and its verdict is SHIP.
+
+### 1. The five-run boundary of `--record` is unprotected, and no test runs `--record` twice — follow-up
+
+`src/Economicon.Cli/BaselineRecording.cs:75` (`if (stored.Count < RunsOfABaseline)`) survives the mutation
+`RunsOfABaseline` → `RunsOfABaseline - 1`, which writes a baseline from four runs while the report still says
+"of 5": all six behaviour test projects stay green (Cli 153, Core 146, Testing 14, BackgroundCollection 1,
+UnoptimisedBuild 1, Benchmarks 11). It survives because `Record_TheFifthRunOfAScenario_…` seeds four runs by
+hand with `WriteRuns`, so `stored.Count` is 5 either way, and `Record_AScenarioWhoseBaselineIsMissing_…` only
+ever reaches 1. The adversary's enumeration over `BenchRecordTests` confirms no test calls `Program.Run` with
+`--record` more than once, so production never reads back a runs file production wrote — which is exactly what
+the owner's five `econ bench engine --record` processes do, and what T19 did on the real PC.
+
+It wrote the probe that kills it (passes on `e4e8d2a`; under the mutation it is the *only* failure,
+`Failed: 1, Passed: 153, Total: 154`): five recording runs from an empty folder, asserting no file exists
+after runs 1–4 and that the fifth writes the median of the five runs' numbers. The probe is quoted in the
+round-3 report; a later child adding it also gains the only end-to-end cover of the production-write →
+production-read round trip of the transient runs file.
+
+Why it is a follow-up and not a task: A5's five-run rule is proven end to end by T17's own evidence and by
+T19 on the real PC (five processes, the fourth leaving `runs` and the fifth writing the baseline, both looked
+at on the real files), and the behaviour ships correct — the gap is a test that cannot fail on the boundary
+constant, not a wrong answer. Round 3 may add no tasks.
+
+### 2. `--json` carries the missing-baseline advice on a recording run; the text report suppresses it — follow-up
+
+`src/Economicon.Cli/ScenarioReport.cs:51-60` drops the "the baseline for this machine is missing … Record it
+on a quiet machine" line from the *text* report on a recorded run (its comment: "the advice to record it would
+be stale"), but the same line stays in `BenchReport`'s `failures`, so `--json` prints advice that is wrong for
+that run. Evidence, Release `econ.exe`, fresh folder:
+
+```
+$ econ.exe bench engine --record --json --baselines tmp/adv/rec/baselines.jsonl
+…"passes":false,…,"failures":["engine:diag-load: the baseline for this machine is missing, so nothing says
+whether it got slower. Record it on a quiet machine."],"recorded":{"run":1,"ofRuns":5,"baseline":null}}
+-> exit 1
+```
+
+Agreed, and it is real: the repo's visibility rule makes JSON the channel an agent reads, and the two reports
+disagree about the same run. It is not a *Done when* gap — outcome 3 asks `--json` for "the same numbers", and
+every number, the machine and the baseline do agree; only the advisory sentence differs — and it is not a
+wrong number, an exit code or a stored value. The fix the adversary proposes (when `Recorded is not null`,
+drop that one failure from the reported `Failures`, or replace it with the sentence the text prints, in one
+place so both reports agree) is a few lines plus a test, and `Passes`/`Failed`/the exit code stay as they are:
+"a run is never judged against the baseline it recorded itself" is deliberate. Listed for the owner in the
+summary.
+
+### 3. A third failure mode of a run on a busy PC: the maximum, not only the 99th percentile — added to Q1
+
+60 Release runs of `econ bench engine --json` on `e4e8d2a`, PC at 10.2 / 14.3 / 13.2 % processor time with
+RuneLite and Discord resident (lighter than rounds 1 and 2, which sampled 18–24 %):
+
+- **57 of 60 exit 0**, with clean streaks of 21 and 24 in a row — so *Done when*'s "20 runs in a row on
+  unchanged code all exit 0" holds on this set.
+- Medians 53,700–55,900 ns against the stored 56,400: every run **below** baseline. `bytes 0` in all 60.
+  `hitches 0` in 59.
+- p99 105,200–157,600 ns against the stored 119,500; **2 of 60** over the 25 % line (157,600 and 149,500).
+  The p99 failure rate fell from round 2's 6 of 12 and round 1's 3 of 20 to 2 of 60 as the machine got
+  quieter — fresh support for Q1 option (a) ("it is load, not drift"), not against it.
+- Run 8 of the first 20: `median 54200, p99 140800, max 4195300, hitches 1, bytes 0` — **exit 1 on the
+  maximum**, against the owner's approved 2 ms. The other 59 maxima were 562,200–1,453,200 ns, so it is a
+  single ~3× outlier, not a shift.
+
+No code fault: the verb reported a tick that really took 4.2 ms. But Q1's table and its options are entirely
+about the 99th percentile, and option (b) (widen the p99) would not cover a maximum. Q1 is extended with this
+set and with one line naming the maximum as a second way a run on a busy PC exits 1, so the owner's answer
+covers both.
+
+### Risks it recorded (not findings)
+
+- **`Allocation.Measure` adds its run counts as `int`**, so `Measure(int.MaxValue, 1, code)` overflows the
+  loop bound, runs the code 2,147,483,647 times, measures none of them and returns exactly 0 — a vacuous pass
+  for a helper whose *Done when* heading is "never quietly wrong". Verified by a probe that passed in 422 ms.
+  Nothing in the repo states counts anywhere near this; the fix is one guard
+  (`ArgumentOutOfRangeException.ThrowIfGreaterThan(measuredRuns, int.MaxValue - warmUpRuns)`) or `long` loop
+  arithmetic. Follow-up.
+- **Nothing ever runs `econ bench` from the NativeAOT binary** (already a recorded follow-up; round 3 gives it
+  a concrete shape). The AOT job runs `info --json` and `diag` on the native `econ`, so an AOT failure in
+  `Machine.OfThisProcess` (`X86Base.CpuId`) or in the `DebuggableAttribute` read would ship unseen; it could
+  not publish AOT locally ("Platform linker not found"). The smoke test it suggests judges no time on a shared
+  runner: `econ bench engine --record --baselines "$RUNNER_TEMP/none/b.jsonl"` reads the machine and the
+  optimizer mark, then exits 3 with "its folder … does not exist. Nothing was measured." — no tick runs.
+- **Two commits on this branch are red on CI** — `test: the engine error is the whole of standard error, not
+  a trace` (run 47740512399) and `test: the reported times are the first pass's, not the warm second one`
+  (47738916833): the TDD red step was committed and pushed, against workflow.md's "never commit red". The
+  branch head is green and it cannot be fixed in place; noted for the owner in case the history matters.
+
+### Follow-ups noticed in this round (none is a task)
+
+- The `--record` five-run boundary test (finding 1), with the probe the adversary wrote.
+- The `--json` missing-baseline advice on a recorded run (finding 2).
+- `Allocation.Measure`'s `int` run-count overflow guard (risk 1).
+- An AOT smoke test of `econ bench` that judges no time (risk 2).

@@ -263,6 +263,7 @@ code, taken while you had a game running, read:
 | T20, 2026-12-06 | — | 11 of 35 | 99th percentile alone |
 | adversary round 1, 20 runs on `67f13d6` | 135,600 – 157,200 ns | 3 of 20 | 99th percentile alone |
 | adversary round 2, 12 runs on `d8ccf7d` | 143,100 – 182,800 ns | 6 of 12 | 99th percentile alone |
+| adversary round 3, 60 runs on `e4e8d2a` | 105,200 – 157,600 ns | 3 of 60 | 2 on the 99th percentile, 1 on the maximum |
 
 In the adversary's twenty, the **lowest** p99 was 13.5 % over the stored baseline, so no run came near it and
 only 11.5 of the nominal 25 points of tolerance were left. The medians were within 1 % of baseline in all
@@ -296,6 +297,24 @@ would turn "was this run trustworthy?" from a guess into a number.
 and look at the p99 range. In T19's 108–128 µs band it is load: take (a). Clustered near today's 136–157 µs it
 is drift: take (c). Either way we would not take (b) first — widening before knowing which spends half the
 check's remaining sensitivity on a question it does not answer.
+
+**Note (adversary round 3, 2026-12-06): a quieter PC, and a second way a run fails.** Sixty Release runs on
+`e4e8d2a` with the PC at 10.2–14.3 % processor time (RuneLite and Discord resident, lighter than rounds 1 and
+2's 18–24 %): **57 of 60 exited 0**, with clean streaks of 21 and 24 in a row, so *Done when*'s "20 runs in a
+row on unchanged code all exit 0" holds on this set. Medians 53,700–55,900 ns were all **below** the stored
+56,400, and `bytes 0` in all sixty. The p99 failure rate fell to 2 of 60 (157,600 and 149,500 ns) as the
+machine got quieter — 2/60 against round 2's 6/12 and round 1's 3/20, which is the clearest evidence yet for
+option (a): the tail follows the load. That makes (c) (re-recording) look less likely to be right and (a)
+look more likely, but it is still not twenty runs on a *genuinely* quiet PC, so the recommendation stands
+unchanged.
+
+The new fact for your answer is the third failure: run 8 read `median 54200, p99 140800, max 4195300,
+hitches 1, bytes 0` and **exited 1 on the maximum**, against the 2 ms you approved. The other 59 maxima were
+562,200–1,453,200 ns, so it is one ~3× outlier and not a shift, and the verb reported a tick that really took
+4.2 ms. But every option above is about the 99th percentile: **option (b) would not cover this run.** If you
+want `econ bench engine` to come up clean twenty times on a PC in its normal state, the maximum needs an
+answer of its own — leave it (a re-run on a quiet PC, as (a) prescribes), widen it, or report the machine's
+busy share so a reader can tell (d). Nothing else in this question changes.
 
 **Note (adversary round 2, 2026-12-06):** a third set, twelve Release runs on `d8ccf7d`, is in the table
 above: six exited 1, all on the 99th percentile, the *lowest* p99 19.8 % over the stored baseline, the
