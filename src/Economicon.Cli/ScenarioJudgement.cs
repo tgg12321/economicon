@@ -135,14 +135,16 @@ public sealed record ScenarioJudgement(
         var beyondTheTolerance = (Int128)nanoseconds * 100 > (Int128)baselineNanoseconds * percent;
 
         // A baseline file may hold a time of 0 ns (BaselineEntry reads every time from 0 upwards) and nothing
-        // is a percentage of zero, so that case says what it has instead of printing an infinity.
-        var difference = baselineNanoseconds == 0
+        // is a percentage of zero, so that case says what it has instead of printing an infinity. It ends its
+        // own sentence: after "a percentage of", the other branch's trailing clause would read as part of that
+        // phrase rather than as the verdict on the difference.
+        var tolerance = percent - 100;
+        againstTheBaseline.Add(baselineNanoseconds == 0
             ? $"{scenario}: the {time} of {nanoseconds} ns has a baseline of 0 ns, which nothing can be a "
-                + "percentage of"
-            : $"{scenario}: the {time} of {nanoseconds} ns is "
-                + $"{Signed(nanoseconds, baselineNanoseconds)} % against its baseline of {baselineNanoseconds} ns";
-        againstTheBaseline.Add(
-            difference + (beyondTheTolerance ? $", more than the {percent - 100} % tolerance." : "."));
+                + "percentage of" + (beyondTheTolerance ? $"; it is beyond the {tolerance} % tolerance." : ".")
+            : $"{scenario}: the {time} of {nanoseconds} ns is {Signed(nanoseconds, baselineNanoseconds)} % "
+                + $"against its baseline of {baselineNanoseconds} ns"
+                + (beyondTheTolerance ? $", more than the {tolerance} % tolerance." : "."));
     }
 
     // One decimal with its sign always shown, and invariantly: a tenth of a percent is finer than either
