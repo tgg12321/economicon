@@ -28,11 +28,11 @@ public sealed record ScenarioMeasurement(
 
         // A thread's byte counter only ever rises, so nothing can make a reading of zero too low and zero is
         // proof that the ticks allocated nothing. Above zero it is not proof of the opposite: the runtime
-        // charges the thread that happens to be casting when a table it shares between threads grows
-        // (12,336 to 98,352 bytes, the whole ladder of its sizes), and a background collection leaves up to
-        // 8 KB of a dropped allocation buffer on the count. Either can happen only a handful of times in a
-        // process, while ticks that really allocate allocate again, so a second pass of the same ticks tells
-        // the two apart and its count is the one reported (work/m1-measurement/progress.md, T21).
+        // charges the thread that happens to be casting when a table it shares between threads grows (3,120
+        // to 98,352 bytes, one rung per size of it), and a background collection leaves up to 8 KB of a
+        // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
+        // that really allocate allocate again on every one, so a second pass of the same ticks tells the two
+        // apart and its count is the one reported (work/m1-measurement/progress.md, T21).
         return pass with { AllocatedBytes = PassOf(scenario, time).AllocatedBytes };
     }
 

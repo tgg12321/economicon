@@ -4031,10 +4031,17 @@ Candidate A is the mechanism the helper already refuses. It is ruled out here th
 - **The host.** `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj:5` sets
   `ConcurrentGarbageCollection=false` and the built `runtimeconfig.json` carries it, so the failing test host
   was in `Batch`, where T2 measured 0 off passes in 20 of 20 processes.
-- **A try at reproducing one here.** With `DOTNET_gcConcurrent=1` and a thread making 1 MB arrays beside it
-  (46,960 to 50,311 collections per process), the measuring thread read **0 bytes in 9,000 passes over 3
-  processes**, with and without a small allocation of its own before each pass. On a thread whose measured
-  region allocates nothing, there is no fresh allocation buffer in it for a collection to drop.
+- **Reproducing one here, and what it takes.** `Cast.exe --churn 0 --alloc 8 --touch 128 --passes 3000
+  --casts 100000` (`DOTNET_gcConcurrent=1`, eight threads making 1 MB arrays, 1,317 to 1,363 collections per
+  process, `tmp/t21/out/alloc-touch.log`): **319, 346 and 345 non-zero passes of 3,000** in three processes,
+  readings from 24 B to 8,048 B and none on the cast-cache ladder. So candidate A is real and, unlike the
+  cast cache, it **repeats**: it is a race whose window is open whenever the thread holds a fresh allocation
+  buffer. What it needs is that buffer: the same command with `--touch 0`, a measuring thread that allocates
+  nowhere in its loop, read **1 non-zero pass of 9,000 over 3 processes** (1,560 to 1,843 collections each,
+  one reading of 7,880 B, `tmp/t21/out/alloc-notouch.log`) — a thousandth of the rate (1,010 of 9,000 against 1 of 9,000), because the only buffer
+  left to drop is whatever the thread was handed long before. Neither shape of it can reach
+  98,352 B, which is what rules it out as the cause of the CI reading — this bullet is about what it can do,
+  not about what it did there.
 
 ### Experiment 3: the same thing through `ScenarioMeasurement.Of` (`tmp/t21/Pass`)
 A probe that references `Economicon.Cli` and measures a real `BenchmarkScenario` whose ticks allocate nothing
@@ -4055,13 +4062,17 @@ and three growths inside one measured region. **19 in 160 is 1 in 8.4**; the fau
 **Options:**
 - *(a) Confirm a reading above zero with a second pass of the same ticks, and report the second.* A thread's
   byte counter only ever rises, so nothing can make a reading of zero too low: **zero is proof of zero**, and
-  only a reading above zero needs a second opinion. Each known charge nobody made can happen only a bounded
-  number of times in a process — the cast cache has six sizes and stops at the largest, a background
-  collection drops a buffer once — while ticks that really allocate allocate again on every pass. Measured:
-  19 of 160 processes down to 0 of 160 (experiment 3), and `Of_BytesEveryPassOfTheTicksReads_...` holds the
-  report of a scenario that does allocate to exactly one pass's bytes. Costs a second pass only when the
-  first reads something, which on a scenario that keeps to its budget is never: all 20 Release runs of
-  `econ bench engine` below read 0 and paid nothing.
+  only a reading above zero needs a second opinion. The two charges nobody makes are races, each with its own
+  small chance of catching one pass; ticks that really allocate allocate again on **every** pass, with
+  certainty. So two passes separate them, and they separate them the safe way round: a charge that catches
+  both passes is a loud false failure of a run, never a quiet zero on a scenario that allocates. The cast
+  cache is weaker than a race on top of that — it has six sizes and stops at the largest, so a pass that has
+  already paid for a rung cannot be charged it again — while a background collection can catch any pass that
+  holds a fresh allocation buffer (measured: 319 to 346 passes of 3,000 beside eight hard-allocating
+  threads). Measured end to end: 19 of 160 processes down to 0 of 160 (experiment 3), and
+  `Of_BytesEveryPassOfTheTicksReads_...` holds the report of a scenario that does allocate to exactly one
+  pass's bytes. Costs a second pass only when the first reads something, which on a scenario that keeps to its
+  budget is never: all 20 Release runs of `econ bench engine` below read 0 and paid nothing.
 - *(b) Fill the tables before measuring.* 4,096 distinct type pairs and the private growth rule of a table the
   runtime may change in any release; T2 rejected the same idea for the generic table (option (c) there). It
   also cannot help with a background collection.
@@ -4152,15 +4163,19 @@ second pass is never run when the first reads zero, and nothing in the verb read
 ### The shipped `econ` and its background collection
 `src/Economicon.Cli/Economicon.Cli.csproj:6-7` still turns server and background collection on, so every real
 `econ bench` run measures under the condition `Allocation.Measure` refuses outright. That is **covered, not
-parked**: the same second pass separates a background collection's charge from ticks that allocate, for the
-same reason (it happens once, the ticks allocate every pass). Neither of the owner's two remedies is needed —
-background collection stays on, so `diag-load` measures exactly what T19's committed baseline was recorded
-against, and the byte assertion stays exact. What is left is the chance of a charge in both passes of one run:
-each pass of `diag-load` allocates nothing, so nothing in the measured region triggers a collection, and 63
-Release runs of the verb now read `bytes 0` (T19's 43 and the 20 above). Raising the latency mode to `Batch`
-inside the verb would shut even that out (T2 measured 0 off passes in 6 of 6 processes doing it), but it
-changes the collector for the measured region and so what `diag-load` measures, and the second pass already
-holds the line; it is written down here as a follow-up rather than done.
+parked**, and here is exactly how far the cover goes. A background collection's charge is not a once-per-process
+event like the cast cache's largest rung: experiment 2 reads it in 319 to 346 passes of 3,000 when eight
+threads allocate 1 MB arrays beside the measuring thread. It is a race, so what the second pass buys is that a
+run only fails when the race is won **twice** — and it buys it the safe way round, because the direction it
+can still go wrong in is a false failure of a run, never a quiet zero on a scenario that allocates on every
+tick. How small that chance is for the verb is a measurement, not an argument: a pass of `diag-load`
+allocates nothing, so nothing in the measured region asks the collector for anything, and **63 Release runs of
+the verb have read `bytes 0`** (T19's 43 and the 20 above), with the charge never seen once, let alone twice
+in one run. Neither of the owner's two remedies is needed for that: background collection stays on, so
+`diag-load` measures exactly what T19's committed baseline was recorded against, and the byte assertion stays
+exact. Raising the latency mode to `Batch` inside the verb would close the window altogether (T2 measured 0
+off passes in 6 of 6 processes doing it), but it changes the collector for the measured region and so what
+`diag-load` measures; it is a follow-up below, with the measurement it would need.
 
 ### Follow-ups noticed (none is a task)
 - **`Allocation.Measure` has the same hole as the verb had.** Its two checks catch a background-collecting
