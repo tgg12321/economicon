@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics;
-using System.Globalization;
 using Economicon.Cli;
 using NUnit.Framework;
 
@@ -123,7 +121,7 @@ public class BenchPassTests
                 .And.Message.Contains($"bench {suite} --json")
                 .And.Message.Contains("did not finish its pass"));
 
-        Assert.That(() => IsRunning(_econ.ProcessIdFile(suite)), Is.False.After(5).Seconds.PollEvery(100).MilliSeconds);
+        Assert.That(() => _econ.IsRunning(suite), Is.False.After(5).Seconds.PollEvery(100).MilliSeconds);
     }
 
     // The contract of BenchPass.Stop, both halves of it: on Windows a stuck pass takes what it started with
@@ -145,22 +143,20 @@ public class BenchPassTests
             Does.Exist,
             "The stuck pass did not start the next one before it was stopped.");
         Assert.That(
-            () => IsRunning(_econ.ProcessIdFile(started)),
+            () => _econ.IsRunning(started),
             Is.EqualTo(!OperatingSystem.IsWindows()).After(5).Seconds.PollEvery(100).MilliSeconds);
     }
 
-    private static bool IsRunning(string processIdFile)
+    // What stands between FixtureEcon.Dispose and the owner's own processes: an id a stopped run left behind
+    // can have been given to something else by then, and during a gate run most of what starts is dotnet too.
+    // This test host is a running dotnet with an id and a start time of its own, so naming it with any other
+    // start time is exactly that case.
+    [Test]
+    public void IsRunning_AProcessIdFileNamingARunningProcessThatStartedAtAnotherTime_IsFalse()
     {
-        try
-        {
-            using var process = Process.GetProcessById(
-                int.Parse(File.ReadAllText(processIdFile), CultureInfo.InvariantCulture));
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            // What GetProcessById throws for an id no process has: there is no call that only asks.
-            return false;
-        }
+        var suite = _econ.Script("nothing");
+        File.WriteAllText(_econ.ProcessIdFile(suite), FormattableString.Invariant($"{Environment.ProcessId} 1"));
+
+        Assert.That(_econ.IsRunning(suite), Is.False);
     }
 }

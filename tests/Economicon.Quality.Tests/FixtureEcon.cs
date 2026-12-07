@@ -20,8 +20,8 @@ namespace Economicon.Quality.Tests;
 /// <item><c>not-json</c> - a sentence on each stream, exit 0.</item>
 /// <item><c>exit &lt;code&gt;</c> - a sentence on standard error, and that exit code.</item>
 /// <item><c>print &lt;text&gt;</c> - that text on standard output, exit 0.</item>
-/// <item><c>spin [&lt;script&gt;]</c> - writes its process id to <c>&lt;script&gt;.pid</c>, starts itself on
-/// the script named after it if there is one, and never ends.</item>
+/// <item><c>spin [&lt;script&gt;]</c> - names itself in <c>&lt;script&gt;.pid</c> (its process id and the
+/// ticks it started at), starts itself on the script named after it if there is one, and never ends.</item>
 /// </list>
 /// </remarks>
 internal sealed class FixtureEcon : IDisposable
@@ -76,8 +76,15 @@ internal sealed class FixtureEcon : IDisposable
         return suite;
     }
 
-    /// <summary>The file a <c>spin</c> run of <paramref name="suite"/> wrote its process id to.</summary>
+    /// <summary>The file a <c>spin</c> run of <paramref name="suite"/> named itself in.</summary>
     public string ProcessIdFile(string suite) => Beside(suite + ".pid");
+
+    /// <summary>Whether the process a <c>spin</c> run of <paramref name="suite"/> named is still running.</summary>
+    public bool IsRunning(string suite)
+    {
+        using var run = TheRunNamedIn(ProcessIdFile(suite));
+        return run is not null;
+    }
 
     /// <summary>
     /// Stops whatever a <c>spin</c> run left running, then removes the build. A pass that is given up on
@@ -99,26 +106,45 @@ internal sealed class FixtureEcon : IDisposable
 
     private static void Stop(string processIdFile)
     {
+        using var left = TheRunNamedIn(processIdFile);
+        if (left is null)
+        {
+            return;
+        }
+
+        // Not the tree: the runtime's tree kill signals the test host's own process group, which is how it
+        // hung CI's macOS job once (work/m0-build-guarantees/progress.md, *The macOS hang*). A spin run of
+        // the fixture has nothing under it that is still to stop.
+        left.Kill();
+        left.WaitForExit();
+    }
+
+    // The one process the run named, or none when it has gone. Its start time is matched as well as its id,
+    // because an id a stopped run left behind can have been given to something else of the owner's by now -
+    // and during a gate run on this PC most of what starts is dotnet too, so the name alone proves nothing.
+    private static Process? TheRunNamedIn(string processIdFile)
+    {
+        var named = File.ReadAllText(processIdFile).Split(' ');
+        var id = int.Parse(named[0], CultureInfo.InvariantCulture);
+        var startedAt = long.Parse(named[1], CultureInfo.InvariantCulture);
+        Process run;
         try
         {
-            using var left = Process.GetProcessById(
-                int.Parse(File.ReadAllText(processIdFile), CultureInfo.InvariantCulture));
-
-            // The name as well as the id: an id a stopped run left behind can have been given to something
-            // else of the owner's by now, and this must never stop that.
-            if (!left.HasExited && string.Equals(left.ProcessName, "dotnet", StringComparison.OrdinalIgnoreCase))
-            {
-                // Not the tree: the runtime's tree kill signals the test host's own process group, which is
-                // how it hung CI's macOS job once (work/m0-build-guarantees/progress.md, *The macOS hang*).
-                // A spin run of the fixture has nothing under it that is still to stop.
-                left.Kill();
-                left.WaitForExit();
-            }
+            run = Process.GetProcessById(id);
         }
         catch (ArgumentException)
         {
             // What GetProcessById throws for an id no process has, which is what a stopped run leaves.
+            return null;
         }
+
+        if (!run.HasExited && run.StartTime.Ticks == startedAt)
+        {
+            return run;
+        }
+
+        run.Dispose();
+        return null;
     }
 
     private string Beside(string fileName) => Path.Combine(_output, fileName);
@@ -203,14 +229,15 @@ internal sealed class FixtureEcon : IDisposable
             }
 
             // A run that never ends, with no sleeping (quality/BannedSymbols.txt): whoever started it stops
-            // it. Its process id is left behind so a test can see that it really was stopped, and it starts
-            // itself on the script named after it first, so a test can see what becomes of what a pass
-            // started.
+            // it. It names itself - its id and the ticks it started at, so an id given to something else
+            // later cannot be mistaken for it - and starts itself on the script named after it first, so a
+            // test can see what becomes of what a pass started.
             private static int Spin(string script, string[] next)
             {
+                using var self = Process.GetCurrentProcess();
                 File.WriteAllText(
                     Beside(script + ".pid"),
-                    Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+                    FormattableString.Invariant($"{Environment.ProcessId} {self.StartTime.Ticks}"));
                 using var started = next is [var child]
                     ? Process.Start("dotnet", [Beside("Fixture.dll"), "bench", child, "--json"])
                     : null;

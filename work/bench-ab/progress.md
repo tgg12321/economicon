@@ -755,8 +755,8 @@ and what the build printed on both streams, bounded at 2 000 characters each (vi
 ### Evidence
 
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 52.7s** (build 5.2s, tests (all) 47.0s, guard scan
-0.6s). 17 new slow-tier tests in `BenchPassTests`, which cost about 9 s of a tier that still finishes in 47 s;
-one fixture project build serves all 17.
+0.6s). 18 new slow-tier tests in `BenchPassTests`, which cost about 9 s of a tier that still finishes in 47 s;
+one fixture project build serves all 18.
 
 | criterion | test |
 |---|---|
@@ -767,6 +767,7 @@ one fixture project build serves all 17.
 | exit 1 with a readable report is not fatal | `Measure_ABuildWhoseOwnScenariosFailed_AnswersTheMediansItPrintedAllTheSame` |
 | a pass that never ends is stopped and named | `Measure_ABuildThatNeverEnds_StopsItAndThrowsNamingTheBuildAndTheCommandLine` |
 | what a stuck pass started is stopped too, where this choice says it is | `Measure_ABuildThatNeverEndsAfterStartingAnother_StopsTheOneItStartedOnWindows` |
+| the cleanup cannot reach a process the fixture did not start | `IsRunning_AProcessIdFileNamingARunningProcessThatStartedAtAnotherTime_IsFalse` |
 
 The fixture econ (`tests/Economicon.Quality.Tests/FixtureEcon.cs`) is one project, built once a fixture, whose
 `bench <script> --json` does what the `<script>.txt` line at this run's turn says: `ok`, `failed`, `truncated`,
@@ -776,7 +777,7 @@ want from a one-line script. It reuses `ScratchFolder`, `FixtureProject`, `Dotne
 `FixtureProject` gained `BuiltProgramPath` beside its existing `RuntimeConfigPath`, both now from one private
 helper.
 
-The tests were checked for bite, not only for green. Ten mutations, each reverted:
+The tests were checked for bite, not only for green. Eleven mutations, each reverted:
 
 | mutation | failed |
 |---|---|
@@ -790,6 +791,7 @@ The tests were checked for bite, not only for green. Ten mutations, each reverte
 | the two streams swapped in `PrintedByTheBuild` | 11 |
 | no guard on a report with no scenarios | 2 |
 | no guard on a scenario with no name | 2 |
+| `FixtureEcon` matching a left-behind id without its start time | caught at build time by analyzer IDE0059; loosened to `>=` instead, the helper killed the test host and the run reported 15 of 18 with 1 failed |
 
 ### What was looked at beyond the tests
 
@@ -820,6 +822,11 @@ back as the message criterion 2 asks for. This is the only evidence that the par
 - `FixtureEcon.Dispose` stops whatever a `spin` run left running before removing the build. Without it, a
   surviving grandchild on Windows holds `Fixture.dll` open and the fixture's teardown fails - which is how the
   `entireProcessTree: false` mutation showed itself before the cleanup existed.
+- A well-formed report with `"scenarios":[]` still yields an empty dictionary rather than an error (the
+  reviewer's third finding, left as a follow-up). Nothing in the repo reaches it - a suite with no scenarios
+  is a usage error one layer up (`BenchCommand.cs:86`) - and T3 already stops a comparison where one side has
+  no result for a scenario the other measured, so the only uncovered case is both sides empty, which
+  `PairedRuns` then stops with "Neither build measured a single scenario".
 
 ### The reviewer
 
@@ -844,3 +851,17 @@ CHANGES REQUIRED first time, then all three findings folded in.
 Its answers to the two things it was asked to challenge are the decision records above: `dotnet <econ.dll>` is
 the right seam and not a decision to defer (with the two consequences for T5 and T6 now written down), and the
 synchronous `Measure()` is correct against T3's seam.
+
+**Second pass: PASS**, with its own GREEN full gate (56.3s). It re-measured four of the mutations itself
+(`entireProcessTree: false` 1 of 17 and no leftover process afterwards; both new guards 2 each; the swapped
+streams 11) and confirmed the numbers above. It also measured what the one unpolled assertion in the new
+per-operating-system test needs: shrinking `BeforeAStuckPassIsStopped` until it broke, the grandchild still
+booted and wrote its id at 450 ms (642 ms wall), against the committed 4 s - about nine times the need, on a
+PC where the parent of that pass is burning a core meanwhile. And it measured process-id reuse here: 5 trials,
+each freeing one id and then starting 100 processes, 0 reuses.
+
+Three findings, none required; two are folded in anyway. `IsRunning` and the cleanup now read the process-id
+file in one place (finding 1), and a `spin` run names itself with the ticks it started at as well as its id,
+so the cleanup's "must never stop that" is exact rather than hopeful (finding 2) - which is a change worth
+having, because during a gate run on this PC most of what starts is `dotnet` too, and the owner plays games on
+this machine. The third is the `"scenarios":[]` follow-up above.
