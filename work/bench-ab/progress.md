@@ -3095,7 +3095,8 @@ for it, and the comparison read its report.
 
 ### The reviewer
 
-CHANGES REQUIRED at `7ee3c0e`, with one required finding and four optional ones. All five are taken.
+CHANGES REQUIRED at `7ee3c0e`, with one required finding and four optional ones; all five taken, then CHANGES
+REQUIRED again on the re-review for one stale sentence in A8, and PASS after it.
 
 Its required finding was that the gates entry promised a *CI after this entry* section that was not there -
 the same gap it had caught once before on this repo (`work/m0-build-guarantees/progress.md:1156`). It is below.
@@ -3112,8 +3113,17 @@ direction cannot be pinned by naming this host. A first attempt asserted that a 
 host's own start time **is** the run - and it is, so `FixtureEcon.Dispose` then matched the test host and
 killed it: `The active test run was aborted. Reason: Test host process crashed`, 19 tests passed and the run
 destroyed. That direction is held on Linux instead, where the disagreement is real, by
-`Measure_ABuildThatNeverEndsAfterStartingAnother_...`. The new test is mutation-checked the same way: with
-`StartTimesAgreeWithin` widened to a minute the suite kills its own host and the gate goes red.
+`Measure_ABuildThatNeverEndsAfterStartingAnother_...`, which CI's own history shows discriminating: ubuntu
+failed it on "start time" at `e87c30c` and has been green since the push after `7cca0b2`. The new test is
+mutation-checked the same way: with `StartTimesAgreeWithin` widened to a minute, `Math.Abs(3 s) < 60 s` makes
+`IsRunning` true and the test's own assertion fails - the suite killing its own host is a second, noisier
+consequence of the same mutation and not the signal.
+
+The re-review came back CHANGES REQUIRED on one sentence: A8's *Chosen* paragraph still described the
+abandoned attempt, naming a test that does not exist and claiming the tolerance was pinned from both sides.
+A8 is what the owner reads to decide whether to reverse the tolerance, so it now says what is true - pinned
+from the upper side by the new test, held from the other side on Unix, and why no unit test can hold that side.
+PASS after that.
 
 The other three: the three tolerances are now an assumption the owner can read and reverse
 (`questions.md`, A8); `Build` names the path git made rather than nesting three calls on one line, which is
@@ -3140,3 +3150,16 @@ path the cache spelled: **Failed 1/1** there, Passed 1/1 at HEAD.
   faults it was hiding were all real. A goal whose work is this platform-sensitive would be better served by
   looking at CI at the end of each task rather than only at the end.
 - T6's through T13's follow-ups stand, and T8's two.
+
+### CI after this entry
+
+Three green runs in a row now, each on the branch's head as it moved:
+
+| run | commit | windows | ubuntu | macos | native-aot |
+|---|---|---|---|---|---|
+| [47893783871](https://github.com/tgg12321/economicon/actions/runs/47893783871) | `248260f` the fix | ok 4m51s | ok 2m18s | ok 1m46s | ok 1m1s |
+| [47896269268](https://github.com/tgg12321/economicon/actions/runs/47896269268) | `7ee3c0e` the record | ok | ok | ok | ok |
+| [47898687191](https://github.com/tgg12321/economicon/actions/runs/47898687191) | `4d26ab6` the reviewer's five | ok 3m56s | ok 2m49s | ok 3m16s | ok 40s |
+
+`4d26ab6` is the last commit that changes code or tests. The one commit after it is this entry and T14's
+`passes` in plan.json, so its own run is the goal's to record when `finish-goal` opens the pull request.

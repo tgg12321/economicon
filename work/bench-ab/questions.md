@@ -225,8 +225,16 @@ of being generous is nothing; 30 s is what the two fixtures that measure a real 
 of the runtime and one alone had just outstayed two seconds. This one does cost: the two tests wait it out, so
 the slow tier is 12 s longer.
 **Chosen:** all three, with the measurements in progress.md, T14. None is a performance budget, a golden file
-or an assertion: no test expects a different result than before, and the start-time tolerance is now pinned
-from both sides by `IsRunning_AProcessIdFileNamingARunningProcessStartedThatManyMillisecondsOff_...` (a
-millisecond out is still the run, three seconds out is not).
+or an assertion: no test expects a different result than before. The start-time tolerance is pinned from the
+side that matters - how far it reaches - by
+`IsRunning_AProcessIdFileNamingARunningProcessThatStartedThatManySecondsOff_IsFalse`, three seconds either way
+off this host's own start time: widen it and a process of yours that merely reused an id comes within reach.
+The other side, that a reading a fraction of a millisecond out is still the run, is **not** pinned by a unit
+test and cannot be: a test that admits a millisecond admits this very process, and `FixtureEcon.Dispose` then
+kills the test host - which is what a first attempt did (`Reason: Test host process crashed`). It is held on
+Unix instead, where the disagreement is real, by
+`Measure_ABuildThatNeverEndsAfterStartingAnother_StopsTheOneItStartedOnWindows`, which CI's own history shows
+discriminating: ubuntu failed it on "start time" at `e87c30c` and has been green since the push after
+`7cca0b2`.
 **To change it later:** three constants and that one `[TestCase]` list. Narrowing (c) again would want the
 two stuck-pass tests to stop waiting on a fixed time, which is a different test and not a number.
