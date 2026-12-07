@@ -3465,3 +3465,116 @@ source, so the copy in `ScenarioComparison.WriteTo` is now one line pointing at 
 - Nothing reports the **spread** of the judged build's own runs: a comparison that saw one run at 63 µs and
   eleven at 55 µs reads the same as twelve at 63 µs. The task's notes put per-pair numbers out of scope and
   they stay a follow-up.
+
+## 2026-12-07 - T17: a comparison's passes read no stored baseline, and a mistyped ref says only what was typed
+
+Adversary round 1, findings 4 and 7(c). `ComparisonReport.WriteTo` printed *no stored baseline is read in
+this mode* while every one of the 24 child passes was `econ bench <suite> --json` in the folder econ was run
+in, and each of those read and judged this machine's `benchmarks/baselines.jsonl`: with one junk line in that
+file the adversary's whole A/B run died at exit 3 in pair 1. The report now says what happens.
+
+### Decision: how does an `--against` run stop reading this machine's stored baseline? (T17, 2026-12-07)
+
+**Options:**
+- *(a) Give every pass `--baselines` at a path nothing is at.* `BaselineFile.ReadFrom` treats a path nothing
+  is at as a machine with no baseline yet, not as an error (`src/Economicon.Cli/BaselineFiles.cs:11`,
+  `BaselineFile.ReadFrom:28`), so the pass reads no file at all, measures, fails its own missing-baseline
+  check and exits 1 - which `BenchPass.Measure` reads and does not obey (questions.md, A3). `--baselines` is
+  as old as the verb itself (`060fbca`, *econ bench &lt;suite&gt; runs a suite and reports every scenario*,
+  the same day the verb was added), so no commit this mode can compare against - one whose econ answers
+  `bench <suite> --json` at all - can refuse the option. The folder's own file then stops reaching a pass by
+  *any* name, and the command line a failure carries says so to its reader.
+- *(b) Run each pass in a folder of its own,* so the default `benchmarks/baselines.jsonl` is not there.
+  `ChildProcess.In` already exists and no fixture or base build would need to know anything. But it moves
+  *every* relative path a pass might ever read, which is wider than the one thing wanted; it is invisible on
+  the command line; and it only defeats the default path.
+- *(c) Reword the report line to match what happens.* Cheapest, and it leaves the hazard exactly where it
+  was: finding 4's own run would still die at exit 3 on a file that has nothing to do with the comparison,
+  which is what A2 exists to prevent ("a machine that has never recorded a baseline can then judge a
+  slowdown").
+
+**Sources:** the repository's own code and history, opened this session: `BaselineFiles.Exists` and
+`BaselineFile.ReadFrom` for what a path nothing is at means; `BenchCommand.RunSuite` for the order of the
+checks (`--record` is the only thing that asks whether the file can be *written*, and `--against` refuses
+`--record`, `BenchCommand.Run:52`); `git log -S'"--baselines"'` for the option's age. Measured: a real
+Release `econ bench engine --against HEAD` in this worktree with `not a baseline at all` appended to
+`benchmarks/baselines.jsonl` - exit 0 in 20.5 s, below.
+
+**Chosen:** (a), as `BenchPass.NoStoredBaseline`: a `baselines.jsonl` under an `economicon-no-stored-baseline`
+folder in this machine's temporary folder, beside where base builds are kept. Rooted, so it says the same
+wherever econ was run. It makes A2 true of the passes as well as of the verb, where it was only ever true of
+the verb (A2 is corrected to say so), and it makes A3's reasoning the ordinary case rather than the
+exception: from now on *every* pass of both builds exits 1, and the comparison reads its numbers and ignores
+its verdict, which is the whole of what A3 chose.
+
+### The leaked parameter name
+
+`BaseBuildCache.ShaOf` threw `ArgumentException(message, nameof(commitish))` and .NET appends
+` (Parameter 'commitish')` to `.Message`, which `BenchComparison.Run` prints: whoever mistyped a ref was told
+the name of a C# parameter of this engine's. Dropping the name is not allowed - `MA0015` (*Use an overload of
+System.ArgumentException with the parameter name*) is a build error here - so the failure has its own type,
+`NotACommitException`, caught where the `ArgumentException` was. The type also makes the catch exact:
+`ComparisonReport.Of` throws `ArgumentException` too, for a scenario the suite does not declare, and that one
+is an engine error rather than a usage error.
+
+### Tests
+
+| What it pins | Test |
+|---|---|
+| a pass is asked `bench <suite> --json --baselines <path>`, rooted, with nothing at it | `BenchPassTests.Measure_APass_IsGivenABaselineFileNothingIsAt_AndMeasuresAllTheSame` |
+| a real optimised econ, given such a path, ignores a `benchmarks/baselines.jsonl` it could not read, measures, and exits 1 | `PassBaselinesTests.APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures` |
+| that same file, with no `--baselines` of its own, does end a run at exit 3 (the hazard, so the test above cannot pass on a file that was readable after all) | `PassBaselinesTests.ARun_WithNoBaselineFileNamed_InAFolderWhoseBaselinesCannotBeRead_ExitsThreeSayingSo` |
+| the real `BaseBuildCache` carries no parameter name and no `(Parameter` in its message | `BaseBuildCacheTests.Of_ACommitishGitDoesNotKnow_ThrowsNamingItAndBuildsNothing` |
+| the verb prints that message **and nothing else** | `BenchComparisonTests.Run_ACommitishTheBaseBuildDoesNotKnow_SaysSoAndExitsTwo` (now `Is.EqualTo`, not `Does.Contain`) |
+
+The first test reads the arguments the build was actually given: `FixtureEcon` now answers
+`bench <script> --json --baselines <file>` - the whole of what a pass is asked - and writes down what it was
+asked (`ArgumentsOf`), which is also how a pass that never ends is seen to have been asked correctly. Both
+parameter-name tests were watched to fail on the old behaviour: with `NotACommitException` derived from
+`ArgumentException(message, "commitish")` for a moment, the Quality test failed on both of its assertions and
+the Cli test on the whole-message comparison; the probe was then reverted.
+
+`PassBaselinesTests` builds this repository's HEAD in Release through `BaseBuildCache`, because econ refuses
+to measure an unoptimised build and the fast tier builds Debug: a real `econ bench` can only be looked at
+against a build a test makes for itself. One build serves both tests (`OneTimeSetUp`); the slow tier grew by
+about 2 s.
+
+### Looked at through the real verb
+
+A Release `econ` in this worktree, with `not a baseline at all` appended to `benchmarks/baselines.jsonl` - the
+adversary's own case - and the file restored from git immediately after:
+
+```
+econ bench engine --against 071a9bb68ec2e051d191bb8af282689b597993f2 on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+base build: built for this run
+each pair's order drawn from seed 1001026127
+judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+no stored baseline is read in this mode: the base build is what this one is judged against
+this build's own runs are still held to each scenario's budget and to the zero-byte rule
+
+ok      engine:diag-load: ratio 1.002, interval 0.992 to 1.012 at 961 per mille, base median 52200 ns, head median 52300 ns, 12 pairs; this build at worst: 99th percentile 66600 ns, maximum 208900 ns, hitches 0, bytes 0
+
+1 scenario: 1 passed, 0 failed.
+```
+
+exit 0, 20.5 s wall clock with the base build made for the run - the run that died at exit 3 in pair 1 before
+this task. And the mistyped ref, which is the whole of what it prints now:
+
+```
+'no-such-ref-zzz' is not a commit that the repository at 'C:\Users\Trenton\source\repos\economicon--bench-ab' knows. Nothing was built. git said standard output '' and on standard error 'fatal: Needed a single revision
+'.
+```
+
+exit 2.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 63.9s** (build 8.9s, tests (all) 53.8s, guard
+scan 1.2s).
+
+### Follow-ups noticed
+
+- `Printed.OnBothStreams` reads *"git said standard output '' and on standard error '…'"*: the phrase was
+  written for a sentence that introduces it ("It printed on …") and reads as a stumble after "git said". One
+  line and the messages that use it; nothing is wrong with what it says.

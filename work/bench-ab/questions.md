@@ -25,6 +25,11 @@ a missing one still fails the run (T8 only stops the *difference* from failing i
 item 4 grants).
 **To change it later:** One branch in the verb and its tests; no stored baseline and no measured number
 changes.
+**Corrected at T17 (2026-12-07):** T6 made this true of the *verb* and not of the passes it runs. Each pass
+was `econ bench <suite> --json` in the folder econ was run in, so each one read and judged this machine's
+`benchmarks/baselines.jsonl` after all, and one junk line in that file ended a whole A/B run at exit 3 in
+pair 1 (adversary round 1, finding 4). Since T17 every pass is given `--baselines` at a path nothing is at,
+which is what makes (a) true of the whole mode; see T17's decision record in progress.md.
 
 ## A3 (plan, 2026-12-07): assumed
 **Question:** A pair's two runs are separate processes of two builds. What does the driver take from a child
