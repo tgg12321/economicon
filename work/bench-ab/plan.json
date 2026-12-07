@@ -111,7 +111,7 @@
       ],
       "depends": ["T7"],
       "passes": false,
-      "blocked_by": "Q1",
+      "blocked_by": null,
       "notes": "Outcome 4, and the practical answer to the misfire m1-measurement's Q1 describes. The tolerances live in `ScenarioJudgement` as `MedianPercentOfBaseline` and `Percentile99PercentOfBaseline`; the difference must still be computed and reported, so this is a move from `Failures` into the report, not a deletion of the comparison - a tolerance nobody computes could not print \"13.5 % over\". Watch `ScenarioJudgement.OnlyTheBaselineIsMissing`, which `BenchCommand` uses to decide whether a run may be recorded: with the regression failure gone it must still mean exactly what it says, or `--record` would store a run 30 % slower than the baseline it is replacing. Touches `ScenarioJudgement.cs`, `ScenarioReport.cs`, `BenchCommand.cs`'s usage line, and the tests in `tests/Economicon.Cli.Tests` (`BenchScenarioFailureTests`, `BenchCommandTests`, `BenchJsonReportTests`). Loosening a check is normally the owner's (workflow doc, *Stop for the owner*); this one is granted by that outcome and by nothing else, so the missing-baseline failure and the zero-byte rule stay as they are."
     },
     {
@@ -189,7 +189,7 @@
       ],
       "depends": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12", "T13"],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "Q2",
       "notes": "Outcome 7, proven by recorded runs (questions.md, A1). `tradegame-game` is a sibling checkout built against this worktree the way `build-modes` and `m1-measurement` did it (`-p:EngineRoot=<this worktree>/`, trailing slash or restore fails with MSB4181); nothing in that repo may change. CI runs `check.ps1 -Full` on three operating systems and a NativeAOT job; this goal's slow-tier tests build a fixture program and a worktree, so watch their time on the runners and on macOS, where `Command` must not kill a process group (`tests/Economicon.Quality.Tests/Command.cs`). If a slow-tier test cannot run on a shared runner, that is a boundary to state with its reason, not a skipped test. Owner files: none."
     }
   ]

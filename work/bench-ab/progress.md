@@ -1964,8 +1964,8 @@ Everything else over 1 CPU second in the window, all of it: `claude(16732)` 10.9
 7.1 s, `msedgewebview2(28096)` 7.0 s, `chrome(17936)` 5.6 s, `DCv2(23656)` 4.7 s, `Scapewatch(22048)` 4.0 s,
 `chrome(1992)` 3.2 s, `audiodg(39592)` 2.9 s, `steam(5680)` 2.8 s, `steamwebhelper(24148)` 2.4 s,
 `node(25608)` 2.2 s, `ms-teams(17704)` 1.9 s, `msedgewebview2(22724)` 1.4 s, `com.docker.backend(10440)`
-1.3 s, `chrome(32976)` 1.3 s, `chrome(38028)` 1.1 s. Of those, `com.docker.backend` is the only one that is
-not a game, a browser or an agent session; nothing in the list is a build.
+1.3 s, `chrome(32976)` 1.3 s, `chrome(38028)` 1.1 s. Of those last four, `com.docker.backend` is the only one
+that is not a game, a browser or an agent session; and nothing in the whole list is a build.
 
 **No other agent was building, which is T1's one condition on these runs.** `cpu-before.csv` and
 `cpu-after.csv` are point-in-time snapshots of every process over 5 CPU seconds at the two ends of the window;
@@ -2171,15 +2171,36 @@ It raised three findings; all three are folded in above:
 3. The wall-clock follow-up quoted T10's typical range as if it were its full range; T10 had one 29.72 s run,
    which its own entry records separately. The clause now says nineteen of twenty and names the outlier.
 
+**PASS on the second pass** (its own gate run GREEN in 59.5s at `7ed6041`), after it had verified each fix
+against the raw data itself, confirmed this section claims nothing it did not do, confirmed the reading of the
+red gate run and that a follow-up is the right handling, and diffed the re-wrapped entry word by word with
+whitespace normalised to show the re-wrap changed no sentence's meaning. It left two nits, both folded in: the
+`com.docker.backend` clause read as if it applied to the whole list where it is true of the four processes it
+was added with, and "the owner's question that T10 parked" was not in questions.md at all - it is a follow-up
+bullet, which the paragraph above now says, with what `finish-goal` owes the owner because of it. No finding
+was disagreed with.
+
 ### Follow-ups noticed
 
+- **The branch went red after T11 was finished, on the owner's own commit, and Q2 asks how to clear it.**
+  `75c1847` ("chore: owner approves bench-ab's four test renames (Q1)") arrived in this worktree at 09:17 and
+  puts the four approved lines in `quality/approved-exceptions.txt` on the branch. The guard scan reports every
+  changed file matching `quality/protected-paths.txt:6` and that rule is not grantable, so the branch is now
+  red on `quality/approved-exceptions.txt : owner-controlled file changed (the guard's own lists)` whatever a
+  task does, with everything else green (`build 1.7s`, `tests (all) 50.6s`, that one violation and no other).
+  Q1 is answered, so T8 is unblocked and its `blocked_by` cleared; T14, which has to close a green gate, is
+  blocked on **Q2**, whose recommendation is to put the four lines on `main` and merge `main` in. T11's own
+  evidence predates the commit: GREEN at `5b1c2ad`, GREEN at `7ed6041`, and the reviewer's own GREEN at
+  `7ed6041`.
 - **`Of_ACommit_LeavesNothingInTheWorktreeItRanIn` is sensitive to more than a second gate run.** T10 recorded
   that two full gates in one repository make it red. It also goes red when any *other* session commits in any
   worktree of the repository while it runs, which happened here (`17e169f` in the main checkout): it compares
   `git worktree list --porcelain` before and after, and that listing carries every worktree's HEAD sha
-  (`tests/Economicon.Quality.Tests/BaseBuildCacheTests.cs:162`, `:176`). The owner's question that T10 parked
-  already recommends narrowing the assertion to the test's own temp folder, which fixes this trigger too; this
-  is one more reason for it, not a new question.
+  (`tests/Economicon.Quality.Tests/BaseBuildCacheTests.cs:162`, `:176`). T10's follow-up already recommends
+  narrowing the assertion to the test's own temp folder, which fixes this trigger too, so this is one more
+  reason for that recommendation and not a new question. It is a follow-up bullet and not yet an entry in
+  questions.md, and two entries now lean on it: `finish-goal` has to carry it to the owner as a question,
+  because the fix narrows an existing assertion and is therefore the owner's to approve.
 - The wall clock of a comparison follows the slower of the two builds: 17.2-17.6 s here (no outlier in the 40
   runs) against T10's 16.0-16.4 s for nineteen of its twenty runs of two identical builds, with one run at
   29.7 s that T10's entry records and explains on its own. The difference is the 12 slow passes of the pair

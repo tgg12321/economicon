@@ -160,3 +160,34 @@ no case is dropped. Nothing else in the patch touches a protected path.
   works, so the misfire would be reachable only by not using the plain verb.
 
 **Answer:** Add the four lines, by the owner on 2026-12-07 ("Approved that question"). The orchestrating session added them to `quality/approved-exceptions.txt` on this branch. Apply `work/bench-ab/T8-the-stored-baseline-as-information.patch` and carry on with T8.
+
+## Q2 (T11, 2026-12-07)
+**Question:** Your four approved lines are committed on this branch (`75c1847`), and the guard scan now reports
+`quality/approved-exceptions.txt : owner-controlled file changed (the guard's own lists)` on every run, so the
+branch is red whatever a task does. The lines are not on `main`. How should they reach the branch so the gate
+is green - may they be committed to `main` (yours to do or to tell a session to do) and merged in?
+
+**Context:** Found by T11's gate run, not caused by T11: my own full check was GREEN at `5b1c2ad` and at
+`7ed6041`, and the reviewer's own run at `7ed6041` was GREEN, all before `75c1847` arrived in this worktree at
+09:17. The violation is the file being different from the scan base at all, not anything in its contents:
+`scripts/check.ps1:328-333` reports every changed file that `quality/protected-paths.txt:6` matches, and that
+rule is not grantable, which is what Q1 already said about these lines. The scan base is
+`merge-base HEAD origin/main` (`scripts/check.ps1:170`), so the file counts as changed until the branch's copy
+and `main`'s are the same. Everything else is green: `build 1.7s`, `tests (all) 50.6s`, and the guard scan
+reports this one line and nothing else. The four `tests|removed:` lines themselves work as intended - the
+guard reads the approved list from the working tree, so T8's four renames will pass once its patch is applied.
+
+**Options:**
+- *Commit the four lines on `main` and merge `main` into this branch (recommended).* The branch's copy then
+  equals the scan base's, the file stops counting as changed, and the guard's own rule is left exactly as it
+  is. The lines belong on `main` in any case: they describe four renames that reach `main` with this goal's
+  pull request, and the next goal that renames a test reads them there. Nothing in the goal has to be redone -
+  one merge commit and the gate is green again.
+- *Add `quality/approved-exceptions.txt|changed` to that same file on the branch.* One line from you and the
+  gate goes green, but it silences the guard's own-list check for this branch for good: any later change to
+  either list on `goal/bench-ab`, by any agent, would then pass unreported. That is the one check the rules
+  say may never be granted, so I would not do this.
+- *Revert `75c1847` on the branch.* Green at once, but T8 is blocked again on the question you have already
+  answered, and the fourth *Done when* item with it.
+
+**Answer:** _(owner)_
