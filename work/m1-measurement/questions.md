@@ -329,7 +329,7 @@ obsolete anyway, for a reason this question could not have seen.**
 commit in a throwaway worktree and runs the two builds' scenarios alternately in one session, so load hits both
 alike. Run against **`eba39b2`** - the commit that recorded `engine:diag-load`'s baseline, this file's subject -
 from `bench-ab`'s head `1456dc0`, **10 times** on your PC inside the agent job while *GT: New Horizons* was
-running (0.55 of a core continuously, machine-wide busy share median 6.4 %, max 24.7 %), plus one hand-driven
+running (0.55 of a core continuously, machine-wide busy share median 6.3 %, max 24.7 %), plus one hand-driven
 set of 12 interleaved pairs that keeps both builds' whole measurement, because the comparison report carries
 medians and this question is about the tail. Every figure and the raw JSON:
 `work/bench-ab/progress.md` (2026-12-07, T12) and `work/bench-ab/t12/`.
@@ -339,10 +339,10 @@ medians and this question is about the tail. Every figure and the raw JSON:
 | | `eba39b2` (the code that recorded the baseline) | the stored baseline |
 |---|---|---|
 | median | 48,100 - 51,400 ns | 56,400 ns |
-| **99th percentile** | **98,400 - 125,400 ns** (median 104,450) | **119,500 ns** |
+| **99th percentile** | **98,400 - 125,400 ns** (median 102,700) | **119,500 ns** |
 | maximum | 544,900 - 816,600 ns | 600,300 ns |
 
-**below its own stored 99th percentile in 11 of 12 passes**, median 12.6 % below - the same code that read
+**below its own stored 99th percentile in 11 of 12 passes**, median 14.1 % below - the same code that read
 135,600-157,200 ns in adversary round 1's twenty unconfined runs. The tail follows the machine, which is what
 round 3 suspected when the failure rate fell from 6 of 12 to 2 of 60 as the PC quietened. **Option (a) is the
 one the evidence supports, and option (c) is ruled out on its own terms: the code did not drift.**
@@ -355,7 +355,9 @@ one the evidence supports, and option (c) is ruled out on its own terms: the cod
 the old setting back into the head binary through the runtime's own knobs (`DOTNET_TieredCompilation=1`,
 `DOTNET_TC_QuickJitForLoops=0`) and it lands inside `eba39b2`'s range on the median, the 99th percentile and
 the maximum alike, five rounds out of five - so the whole difference is that setting and **no engine code
-change since 2026-12-06 moved this scenario at all.** The cost side of the same decision shows in the median:
+change since 2026-12-06 moved this scenario by anything this measurement can resolve** - the resolution being
+the base build's own 48,100-51,400 ns spread at the median, so a code change worth a per-cent or two would
+hide inside it and the 5.8 % reported below would not. The cost side of the same decision shows in the median:
 the head build is **5.8 % slower** there (median ratio 1.0556-1.0617 over the ten runs, interval 1.0489 to
 1.0702, judged by the median pair ratio with a distribution-free interval from order statistics at 961 per
 mille; 9 of 10 runs exited 1 against the 5 % tolerance), which is the trade T4 measured and you approved.
@@ -376,8 +378,8 @@ missing"* and has done since `scripts/agent-job.ps1` landed - with or without `b
   ~100,000-180,000 ns. If instead a confined run and an unconfined one should be different machines,
   `work/bench-ab/progress.md` (T9's decision record) says what moving the affinity mask into the identity costs.
 - The unexplained **maximum** from round 3's run 8 (4.2 ms against the 2 ms budget) is not reproduced here and
-  is much less likely on the shipped setting: 24 passes read 77,800 to 182,700 ns, where the old setting read
-  544,900 to 816,600 and T4's variant A read 5.5 ms.
+  is much less likely on the shipped setting: the head build's 12 passes read 77,800 to 182,700 ns, where the
+  old setting's 12 read 544,900 to 816,600 and T4's variant A read 5.5 ms.
 - Judging a slowdown no longer needs this file: `--against` compares two builds in one session and reads no
   stored baseline at all.
 

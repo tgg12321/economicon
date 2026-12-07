@@ -2232,12 +2232,18 @@ Raw data, every figure below recomputable from it, under `work/bench-ab/t12/`: `
 (each verb run's whole `--json` object), `runs.csv` (exit code, wall clock, the moment each run finished),
 `verb-runs-summary.csv` (the ten runs' ratios, intervals and verdicts in one table), `pairs.csv` (the 12
 hand-driven pairs, both builds' whole measurement), `pairs-seed.txt`, `jit-setting-experiment.csv` (the
-experiment below), `base-econ.runtimeconfig.json` and `head-econ.runtimeconfig.json` (the two builds' runtime
+experiment below) and `jit-setting-experiment-wrong-knob.csv` (its discarded first attempt), `base-econ.runtimeconfig.json` and `head-econ.runtimeconfig.json` (the two builds' runtime
 settings, which is where the difference lives), `plain-bench.json` (what the plain verb says on this machine
 today), `busy-samples.csv` (the machine-wide busy share every ~2 s through the whole window), `cpu-before.csv`
 / `cpu-after.csv` / `processes-after.csv` (what the PC spent the window doing, with priority, affinity and
 window title) and `text-report.txt` (one `--against` run in text mode, verbatim, with its exit code). The
-harness is `tmp/t12/run.ps1`, git-ignored as T1's, T10's and T11's were.
+harness is `tmp/t12/run.ps1`, git-ignored as T1's, T10's and T11's were. `work/bench-ab/t12/README.md`
+says what each file holds, so a reader can recompute a figure without this entry.
+
+Every median quoted below is **by nearest rank**, the rule every percentile in a report is taken by
+(`src/Economicon.Cli/ScenarioMeasurement.cs`, `AtPercent`), so each one is a number something really
+measured. A first version of this entry mixed that rule with the mean of the two middle values in six places;
+the reviewer caught it.
 
 ### What was running on the PC
 
@@ -2256,8 +2262,10 @@ nodes and `VBCSCompiler` outlive their build by minutes (T10's entry gives the r
 run reused the cached base build (`baseBuiltNow: false`), so nothing in the window compiled anything.
 
 Machine-wide busy share, `\Processor(_Total)\% Processor Time`, **60 samples** over 178.1 s: **min 0.61 %,
-median 6.41 %, mean 6.98 %, 90th percentile 10.67 %, max 24.73 %**. Two samples over 15 %, both in the pairs'
-window. Per verb run (the samples inside `[finished - seconds, finished]`, `runs.csv`'s timestamp being the
+median 6.32 %, mean 6.98 %, 90th percentile 10.67 %, max 24.73 %** - every median in this entry by nearest
+rank, the rule every percentile in a report is taken by (`ScenarioMeasurement.AtPercent`). Two samples over
+15 %: **15.34 %** inside verb run 9's window, which that run's own row reports, and **24.73 %** inside the last
+pair's. Per verb run (the samples inside `[finished - seconds, finished]`, `runs.csv`'s timestamp being the
 moment a run ended - T10's reviewer's first finding): mean **3.5 % to 8.2 %**, max 15.34 %.
 
 ### The verb's ten runs
@@ -2315,24 +2323,26 @@ missing for this machine, the head for the same reason (below), neither of which
 | 12 | head | 50800 | 53700 | 1.0571 | 125400 | 76700 | 0.612 | 565400 | 182700 |
 
 The same statistic the verb applies, applied to these 12 pairs by hand (the 3rd smallest and 3rd largest ratio
-are the bounds at 12 pairs, `PairedComparison.BoundOf`): **median ratio 1.0604, interval 1.0544 to 1.0637 at
-961 per mille** - the verdict the verb reached in nine of its ten runs, from a set measured independently of
-them. The hand set reproduces the verb.
+are the bounds at 12 pairs, `PairedComparison.BoundOf`, and the median is by nearest rank, a ratio a pair
+really measured, `PairedComparison.cs:81`): **median ratio 1.0597** (pair 3, 48,600 to 51,500 ns), **interval
+1.0544 to 1.0637 at 961 per mille** - the median inside the verb's own 1.0556 to 1.0617 and the verdict the
+verb reached in nine of its ten runs, from a set measured independently of them. The hand set reproduces the
+verb.
 
 What the two builds read, over the 12 passes each:
 
 | | base (`eba39b2`) | head (`1456dc0`) | stored baseline for this PC |
 |---|---|---|---|
-| median | 48,100 - 51,400 ns (median 48,850) | 51,300 - 53,700 ns (median 51,700) | 56,400 ns |
-| **99th percentile** | **98,400 - 125,400 ns (median 104,450)** | **54,000 - 76,700 ns (median 54,500)** | **119,500 ns** |
-| maximum | 544,900 - 816,600 ns (median 603,200) | 77,800 - 182,700 ns (median 100,050) | 600,300 ns |
+| median | 48,100 - 51,400 ns (median 48,700) | 51,300 - 53,700 ns (median 51,700) | 56,400 ns |
+| **99th percentile** | **98,400 - 125,400 ns (median 102,700)** | **54,000 - 76,700 ns (median 54,400)** | **119,500 ns** |
+| maximum | 544,900 - 816,600 ns (median 590,100) | 77,800 - 182,700 ns (median 98,400) | 600,300 ns |
 | allocated | 0 B, all 12 | 0 B, all 12 | - |
 
 Two facts answer Q1, and they point in opposite directions:
 
 1. **The 15 % is load, not code drift.** The code that recorded the baseline, rebuilt and measured today beside
    the head build, reads a 99th percentile of **98,400 to 125,400 ns** against its own stored **119,500** -
-   **below it in 11 of the 12 passes**, median 12.6 % below - and a maximum of 544,900 to 816,600 ns against
+   **below it in 11 of the 12 passes**, median 14.1 % below - and a maximum of 544,900 to 816,600 ns against
    the stored 600,300. The same code that read 135,600-157,200 ns in the adversary's twenty unconfined runs on
    a loaded PC reads at or under its baseline here. Nothing in the code moved the tail; the machine did. That
    is Q1's option (a), and it is what adversary round 3 suspected when the failure rate fell from 6 of 12 to
@@ -2372,11 +2382,15 @@ One binary, one environment variable pair, and it lands **inside the base build'
 numbers** (median 48,200-49,200 against the base build's 48,100-51,400; 99th percentile 104,600-110,300 against
 98,400-125,400; maximum 596,600-786,400 against 544,900-816,600). So the whole of the difference between
 `eba39b2` and this goal's head on `engine:diag-load` is that one JIT setting: **no engine code change between
-2026-12-06 and today moved this scenario at all**, in either direction. (A first attempt used
-`DOTNET_TieredCompilationQuickJitForLoops=0`, which the runtime ignores - it read 124,000-130,900 ns at the
-99th percentile and 5.1-5.3 ms at the maximum, which is build-modes T4's variant A, tiering on with quick JIT
-for loops *on*, and the on-stack-replacement stall `work/m0-diagnostics/progress.md` T8 found. The documented
-knob is `DOTNET_TC_QuickJitForLoops`; the first table was discarded and re-measured.)
+2026-12-06 and today moved this scenario by anything this measurement can resolve**, in either direction. What
+"resolve" is worth here is the base build's own spread over its 12 passes, 48,100 to 51,400 ns at the median -
+so a code change worth a per-cent or two would hide inside it, and the 5.8 % the comparison judges by would
+not. (A first attempt used `DOTNET_TieredCompilationQuickJitForLoops=0`, which the runtime ignores - it read
+124,000-130,900 ns at the 99th percentile and 5.1-5.3 ms at the maximum, which is build-modes T4's variant A,
+tiering on with quick JIT for loops *on*, and the on-stack-replacement stall
+`work/m0-diagnostics/progress.md` T8 found. The documented knob is `DOTNET_TC_QuickJitForLoops`; that attempt
+is kept as `work/bench-ab/t12/jit-setting-experiment-wrong-knob.csv` rather than thrown away, so the record
+holds what was discarded and why.)
 
 ### A third thing the measurement found: the stored baseline is already unreachable inside the agent job
 
@@ -2384,7 +2398,7 @@ knob is `DOTNET_TC_QuickJitForLoops`; the first table was discarded and re-measu
 at all (`work/bench-ab/t12/plain-bench.json`, and the same in all 24 pair passes):
 
 ```
-FAILED  engine:diag-load: median 51800 ns, 99th percentile 54500 ns, maximum 106800 ns, hitches 0, bytes 0
+FAILED  engine:diag-load: median 51700 ns, 99th percentile 54200 ns, maximum 91200 ns, hitches 0, bytes 0
         engine:diag-load: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
 ```
 
@@ -2417,8 +2431,9 @@ records numbers and recommends; it changes no baseline and no budget.
   suspected of being: the tail it was meant to accommodate is gone, and 40 % of ~55,000 ns would hide a real
   2.2x regression - the whole of what `TieredCompilation=false` bought.
 - The **maximum** that Q1's last note raised (one run in 60 at 4.2 ms against the 2 ms budget) is unexplained
-  by this measurement but much less likely to recur on the shipped setting: 24 passes here read 77,800 to
-  182,700 ns, where the old setting read 544,900 to 816,600 and T4's variant A read 5.5 ms. Nothing to decide.
+  by this measurement but much less likely to recur on the shipped setting: the head build's **12 passes**
+  here read 77,800 to 182,700 ns (and the 5 shipped rounds of the JIT experiment 89,900 to 133,200), where the
+  **base build's 12** read 544,900 to 816,600 and T4's variant A read 5.5 ms. Nothing to decide.
 
 ### What was looked at beyond the numbers
 
@@ -2459,12 +2474,48 @@ refuses an agent that file, which is what Q2 says. No test was added or changed:
 measurements, and a test that asserted a real time would be red on every CI runner (questions.md, A1;
 `m1-measurement`'s A2 and A4 settled the same point).
 
+### The reviewer
+
+**CHANGES REQUIRED**, then fixed; its own gate run `build 9.6s`, `tests (all) 55.0s`, guard scan red on Q2's
+line alone. It recomputed every load-bearing figure from the committed data itself and re-derived
+`BoundOf(12)` by hand, and confirmed the interval bounds, the p99 ranges, the 11-of-12, the per-pair p99
+ratios, the 0.55 of a core, the busy figures, all ten run JSONs against `verb-runs-summary.csv`, `eba39b2` as
+the sole commit of `benchmarks/baselines.jsonl`, and build-modes T4's cited numbers. Six corrections, all in
+the record and none touching the conclusion, every one of them folded in:
+
+1. **The pass count in the owner-facing sentence about the 4.2 ms maximum.** "24 passes read 77,800 to
+   182,700 ns" was wrong: the 24 pair passes are 12 head *and* 12 base, and the 544,900-816,600 the same
+   sentence contrasts is the base's 12. Now "the head build's 12 passes", with the JIT experiment's 5 shipped
+   rounds named beside them, in both files.
+2. **The hand set's median ratio.** I had printed 1.0604, the mean of the two middle ratios; the verb takes
+   its median by nearest rank (`PairedComparison.cs:81`), which is **1.0597** - a ratio pair 3 really
+   measured, and one that sits inside the verb's own 1.0556 to 1.0617, so the claim that the hand set
+   reproduces the verb is stronger with it. Corrected, and the rule is now stated once for the whole entry:
+   the five other descriptive medians were mean-of-middles too and are now nearest rank (base median 48,700
+   not 48,850, base 99th percentile 102,700 not 104,450, head 54,400 not 54,500, base maximum 590,100 not
+   603,200, head 98,400 not 100,050, busy share 6.32 % not 6.41 %). The percentage the base's 99th percentile
+   sits below its own baseline moves with it, 12.6 % to **14.1 %**, in both files.
+3. **"Two samples over 15 %, both in the pairs' window"** was false and contradicted my own run table: the
+   15.34 % sample is inside verb run 9, only the 24.73 % one is in the pairs' window.
+4. **A quoted block that was not the committed run.** The plain-bench output I pasted (51,800 / 54,500 /
+   106,800 ns) came from an earlier interactive run; `plain-bench.json` holds 51,700 / 54,200 / 91,200. The
+   committed numbers are quoted now. The discarded JIT attempt was in no file either, so it is committed as
+   `jit-setting-experiment-wrong-knob.csv`.
+5. **The causal claim was stated too strongly.** "No engine code change moved this scenario at all" is more
+   than five interleaved rounds can show; it now says "by anything this measurement can resolve" and names
+   the resolution (the base build's own 48,100-51,400 ns spread), in both files.
+6. A follow-up it raised - per-pair numbers in the comparison report - is in the list below.
+
 ### Follow-ups noticed
 
 - The committed `engine:diag-load` baseline is stored under 32 logical processors and no agent run reports
   that count, so no agent run reads it. The owner's recommendation above covers re-recording; if the answer is
   instead that a confined run and an unconfined one are different machines, T9's decision record says what
   moving the mask into the identity costs.
+- A comparison's `--json` carries per-scenario aggregates only, so the verb's own 12 pairs cannot be audited
+  from its report - which is why T12 had to measure a second set by hand to say anything about the tail.
+  Per-pair medians, and each pass's 99th percentile and maximum, in the comparison report would make a
+  `--against` run self-evidencing. Nothing in *Done when* asks for it (the reviewer raised it as a follow-up).
 - A 5.8 % difference at a 5 % tolerance gives 9 of 10, not 20 of 20 (run 4). Nothing in goal.md asks for 20 of
   20 on a difference that size - outcome 2 asks it of a same-commit comparison and of a 20 % slowdown, and both
   hold - but if the owner ever wants a verdict that firm near the tolerance, more pairs is the lever: the
