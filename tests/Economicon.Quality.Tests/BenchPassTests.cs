@@ -13,14 +13,23 @@ namespace Economicon.Quality.Tests;
 [Category("Slow")]
 public class BenchPassTests
 {
-    /// <summary>A fixture run takes about 0.1 s; two seconds means something is stuck.</summary>
-    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// A fixture run takes about 0.1 s on the owner's PC, and only a pass that ends by itself is given this
+    /// timeout, so it costs nothing to be generous - and two seconds was not: a cold start of the runtime on
+    /// CI's shared Windows runner outstayed it and failed
+    /// <c>Measure_ABuildThatMeasuredNothing_...</c> with "did not finish its pass" instead of the reason the
+    /// case was about (work/bench-ab/progress.md, T14). Thirty seconds is what the two fixtures that measure
+    /// a real econ allow.
+    /// </summary>
+    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// What a run that never ends is given before it is stopped: long enough that it has written its process
-    /// id and started the next one, which is what the test then looks at.
+    /// id and started the next one, which is what the test then looks at. That is two cold starts of the
+    /// runtime, and one of them alone outstayed two seconds on CI's Windows runner, so the four seconds this
+    /// began as left no margin. The two tests that use it wait it out, so it is the slow tier's cost.
     /// </summary>
-    private static readonly TimeSpan BeforeAStuckPassIsStopped = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan BeforeAStuckPassIsStopped = TimeSpan.FromSeconds(10);
 
     private FixtureEcon _econ = null!;
 
