@@ -585,9 +585,16 @@ said in the decision record above.
 Start commit `36539d6`. Owner's PC (Ryzen 9 9950X3D, 16 cores / 32 logical, Windows 11 Pro 10.0.26200,
 .NET SDK 10.0.404), measurements inside the agent job. Nothing was started for the measurement; the PC was not
 idle: `steamwebhelper` (two processes), `Scapewatch`, `RuneLite`/`javaw`, `chrome`, `Discord`, `Docker Desktop`
-and this `claude` session were all running, and the machine-wide busy share stayed between **8.2 % and 13.6 %**
-across the whole set - inside the 5.0 to 12.5 % band `work/m1-measurement/progress.md` T1 recorded for its 150
-quiet runs, so the set counts as quiet by that measure. No committed file changed (`git status --porcelain`
+and this `claude` session were all running. The machine-wide busy share over the 40 runs was **8.2 % to
+13.6 %**: **37 of the 40 runs are inside the 5.0 to 12.5 % band** `work/m1-measurement/progress.md` T1
+recorded for its 150 quiet runs, and **three are above it** - 12.7 % (B run 2), 12.9 % (D run 10) and 13.6 %
+(B run 1). That matters because T1 also found every one of its 108 *disturbed* runs read 12.9 % or more and
+called the gap thin ("12.5 % against 12.9 %", `work/m1-measurement/progress.md:186-188`), so D run 10 sits
+exactly at that floor. It does not move anything decided below. The two numbers the choice turns on are the
+maximum and the 99th percentile, and there the variants are separated by factors, not percentages; the three
+busier runs are spread over two variants that were not chosen; and D run 10 is the one run of its variant
+whose maximum (769 µs) is the worst of its ten, still far outside - below - B's range, which is the direction
+that would weaken no claim here. No committed file changed (`git status --porcelain`
 empty); the scratch scripts are under git-ignored `tmp/t4/`.
 
 ### Decision: which JIT setting keeps a tick from stalling (T4, 2026-12-06)
@@ -602,7 +609,7 @@ unchanged from the project's own settings in A, B and C.
 
 | variant | runtimeconfig |
 |---|---|
-| **A, neither** | (the two per-project lines stripped; the runtime's own defaults) |
+| **A, neither** | (the setting stripped from the benchmark's own csproj; the runtime's own defaults) |
 | **B, quick JIT for loops off** | `System.Runtime.TieredCompilation.QuickJitForLoops: false` - what `econ` and the benchmark carry today |
 | **C, no tiering** | `System.Runtime.TieredCompilation: false` |
 | **D, quick JIT for loops off and PGO off** | `...QuickJitForLoops: false`, `System.Runtime.TieredPGO: false` - not a candidate, a control (see *Why C's median is 3 µs worse*) |
@@ -686,9 +693,10 @@ Three findings, each from ranges that do not overlap:
    5.5 to 5.7 ms, and it is not an occasional outlier: the maximum's 81.2 % quiet spread cannot reach from
    147 µs to 5.5 ms, and A's own 10 maxima sit within 3.1 % of each other, which is the signature of one
    deterministic event (one loop re-compiled once) rather than of noise.
-2. **`TieredCompilation=false` beats `TieredCompilationQuickJitForLoops=false` on the worst tick by 4 to 7×**
-   (C 97 to 147 µs against B 572 to 688 µs; the ranges are nowhere near each other) **and on the 99th
-   percentile by 2.2×** (C 62 to 63 µs against B 138 to 141 µs). Setting quick JIT for loops off stops a
+2. **`TieredCompilation=false` beats `TieredCompilationQuickJitForLoops=false` on the worst tick by 5.6×
+   median to median** (C's median maximum 109.0 µs against B's 606.9 µs; comparing the extremes instead,
+   3.9× from B's best run to C's worst and 7.1× the other way - C 97 to 147 µs against B 572 to 688 µs, ranges
+   nowhere near each other) **and on the 99th percentile by 2.2×** (C 62 to 63 µs against B 138 to 141 µs). Setting quick JIT for loops off stops a
    *loop* method from starting at tier 0, so no OSR transition happens - that is why B's maximum is 0.6 ms and
    not 5.6 ms - but every *loop-free* method on the tick's path is still quick-JITted first and re-compiled in
    the background later, and B's residual 0.6 ms worst tick and 140 µs 99th percentile are what that costs.
@@ -716,14 +724,20 @@ per process start, on a program that does nothing but start. That is the documen
 real cost of the choice.
 
 **Why C's median is 3 µs worse, and why that is not an argument against it.** C's median (58.7 to 59.8 µs)
-sits just above B's (56.0 to 59.7 µs) - about 5 %, right at the edge of the 6.2 % quiet spread, but the ranges
-barely overlap over 10 interleaved runs, so it was worth explaining rather than dismissing. Variant D is the
-control that explains it: **B with `TieredPGO` turned off** has a median of 58.8 to 59.6 µs - C's median
-exactly - while keeping B's shape everywhere else (99th percentile 104 to 107 µs, maximum 514 to 769 µs). The
-3 µs is therefore the loss of **dynamic profile-guided optimisation**, not the loss of tiering: PGO
-instruments tier-0 code and feeds what it learns into tier 1, so with no tiering there is no instrumentation
-and `TieredPGO` has nothing to work with. Trading 3 µs of median for 475 to 540 µs of worst tick is the trade
-this engine exists to make.
+sits just above B's (56.0 to 59.7 µs) - 4.9 % median to median (59.10 µs against 56.35 µs). By the rule
+stated above that is **inside this PC's 6.2 % median noise, and the two ranges overlap**, so the 3 µs is not
+a difference this set establishes at all. It was still worth probing rather than dismissing, because it was
+consistent across all 10 interleaved runs. Variant D is that probe: **B with `TieredPGO` turned off** has a
+median of 58.8 to 59.6 µs, which is C's median (medians of medians 59.05 against 59.10 µs). So the 3 µs is
+**consistent with the loss of dynamic profile-guided optimisation rather than of tiering** - PGO instruments
+tier-0 code and feeds what it learns into tier 1, so with no tiering there is no instrumentation and
+`TieredPGO` has nothing to work with - and it is a reading of a gap that is itself at the edge of this PC's
+noise, not a measured effect. D does **not** otherwise keep B's shape: its 99th percentile is 103.9 to
+107.0 µs against B's 138.4 to 141.1 µs, about 30 µs and 25 % better, with ranges that do not overlap and a gap
+outside the 14.0 % quiet spread, so turning PGO off improved the tail as well. What D does share with B is the
+maximum (514 to 769 µs against 572 to 688 µs), which is the point that matters here: removing PGO does not get
+C's worst tick, so C's advantage on the maximum comes from no tiering and not from no PGO. Trading a 3 µs
+median reading for roughly 500 µs of worst tick is the trade this engine exists to make.
 
 **Sources (opened this session, all three HTTP 200):**
 
@@ -764,8 +778,8 @@ tick falls from 572-688 µs to 97-147 µs and the 99th percentile from 138-141 �
 far outside this PC's measured noise. Against a 6.9 ms frame at 144 fps, B's worst tick is 10 % of a frame and
 C's is 2 %, and the engine's rule is that the frame never waits for the sim. What it costs is listed and
 accepted: **+15 ms of process start-up** against the setting used today (`econ info --json`, 85.5 ms against
-70.7 ms), **3 µs of median** - which variant D shows is the loss of dynamic PGO, not of tiering - and the gate
-times below. Start-up is paid once per process, by a game at launch and by a test host; a stalled tick is paid
+70.7 ms), **a 3 µs median reading** - a 4.9 % gap, inside this PC's 6.2 % median noise, and variant D points
+at the loss of dynamic PGO rather than of tiering as its cause - and the gate times below. Start-up is paid once per process, by a game at launch and by a test host; a stalled tick is paid
 while a player is watching. Rejected: *neither*, which fails the `diag-load` budget in every run;
 *`TieredCompilationQuickJitForLoops=false`*, which fixes the 5.5 ms OSR stall but leaves a 0.6 ms worst tick
 and a 140 µs 99th percentile, both of which C more than halves.
@@ -781,8 +795,13 @@ warm runs are the comparison. Every run was green.
 
 | gate | without the setting | with it | cost |
 |---|---|---|---|
-| fast (`check.ps1`), 4 runs | 4.9, 4.1, 4.1, 4.1 s | 5.9, 4.5, 4.5, 4.6 s | **+0.4 s warm** (4.1 -> 4.5) |
-| full (`check.ps1 -Full`), 3 runs | 30.8, 30.2, 32.1 s | 33.4, 31.9, 32.6 s | **+1.3 to +1.5 s** (30.2-32.1 -> 31.9-33.4) |
+| fast (`check.ps1`), 4 runs | 4.9, **4.1, 4.1, 4.1** s | 5.9, **4.5, 4.5, 4.6** s | **+0.4 to +0.5 s** (the three warm runs, each against its own position) |
+| full (`check.ps1 -Full`), 3 runs | 30.8, **30.2, 32.1** s | 33.4, **31.9, 32.6** s | **+0.5 to +1.7 s** (the two warm runs: 30.2 -> 31.9 and 32.1 -> 32.6) |
+
+The full tier's two warm pairs disagree by more than the cost itself (+1.7 s and +0.5 s), which is what three
+runs on a PC with other work on it buys; the honest statement is that the full gate grew by **under two
+seconds**, not by a number good to a tenth. The unwarmed first run of each configuration (30.8 -> 33.4 s) is a
+full rebuild and is not part of the comparison.
 
 Both are seconds, which the workflow doc (*Keep the goal the size it was approved at*) says are not worth a
 question: "Seconds of build, gate or test time are not worth a task or a question; minutes are." The cost has
@@ -793,13 +812,13 @@ back. T5 will record the gate's times again after the props change is committed.
 ### Follow-ups noticed, none a task
 
 - **`TieredPGO=true` becomes inert wherever `TieredCompilation=false` applies**, since dynamic PGO instruments
-  tier-0 code and there is no tier 0 (measured: variant D). The property stays where it is -
+  tier-0 code and there is no tier 0 (variant D is the evidence). The property stays where it is -
   `src/Economicon.Cli/Economicon.Cli.csproj` and `benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj`
   - because T5's notes put `TieredPGO` out of scope, and it is not wrong, only without effect in a program
   that also disables tiering; it still has an effect in any program built with the engine's settings that sets
   `TieredCompilation` back to true. Recorded as questions.md A4 so the owner sees it. Removing it is a
   one-line follow-up for a later goal, not work this goal's *Done when* items need.
-- The 3 µs of median that PGO was buying back could be recovered by a NativeAOT build with PGO data, which is
-  the shipping path T7 measures anyway; worth a look there, not here.
+- Whatever the 3 µs that PGO may have been buying back is worth, a NativeAOT build with PGO data would be
+  where to look for it, and that is the shipping path T7 measures anyway; worth a glance there, not here.
 - `tmp/t1/repo/` (a 300-file repo copy T1 made for its container publish) is still on disk under git-ignored
   `tmp/`. Harmless, and left alone: this task did not create it.

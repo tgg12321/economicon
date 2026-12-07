@@ -82,8 +82,9 @@ and leaving it costs nothing at run time. (b) Remove both lines now. Tidier, but
 projects that no *Done when* item needs, and it would make the two settings' interaction harder to see later
 than one line in progress.md does. (c) Keep it and set it false. Worse than both: it says something untrue
 about intent.
-**Chosen:** (a). The interaction is measured and written down instead (progress.md, T4, variant D: with PGO
-off and tiering on, the median is 58.8 to 59.6 µs, exactly the no-tiering median, so the 3 µs T4 paid is
-precisely the PGO loss). Removing the two lines is listed as a follow-up.
+**Chosen:** (a). The interaction is written down instead (progress.md, T4, variant D: with PGO off and
+tiering on, the median is 58.8 to 59.6 µs, matching the no-tiering median, so the 3 µs T4 paid is *consistent
+with* the PGO loss - that 3 µs is itself a 4.9 % gap, inside this PC's 6.2 % median noise, so it is a reading
+and not a measured effect). Removing the two lines is listed as a follow-up.
 **To change it later:** Two deleted lines and a check that `tests/Economicon.Cli.Tests/RuntimeSettingsTests.cs`
 does not assert `System.Runtime.TieredPGO`.
