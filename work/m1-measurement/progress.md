@@ -4160,9 +4160,10 @@ percentile 109,100 to 145,200 ns, maximum 572,800 to 870,100 ns, **`allocatedByt
 recorded the baseline at median 56,400 ns from runs of 56,400 to 56,800 ns, so the fix moved nothing: the
 second pass is never run when the first reads zero, and nothing in the verb read anything else in 20 runs.
 
-### CI on the branch, four consecutive green runs
+### CI on the branch: four green runs on the fix, and one old flake after it
 One green run cannot tell a fixed intermittent fault from a lucky one (this task's own note), so every
-push of T21 is here, each one **success** on all four jobs:
+push of T21 is here. The four that carry the fix are **success** on all four jobs; the fifth, which adds this
+very table, is red on the pre-existing flake named under it:
 
 | run | head | code in it | native-aot | check (windows-latest) | check (ubuntu-latest) | check (macos-latest) |
 |---|---|---|---|---|---|---|
@@ -4170,12 +4171,25 @@ push of T21 is here, each one **success** on all four jobs:
 | <https://github.com/tgg12321/economicon/actions/runs/47721981628> | `464c8e8` | the same, `work/` only on top | success 40s | success 2m35s | success 1m33s | success 2m06s |
 | <https://github.com/tgg12321/economicon/actions/runs/47723525056> | `866823c` | the review's comment fix | success 35s | success 2m53s | success 2m08s | success 1m44s |
 | <https://github.com/tgg12321/economicon/actions/runs/47723962718> | `773a244` | the same, this record on top | success 37s | success 3m05s | success 1m59s | success 1m30s |
+| <https://github.com/tgg12321/economicon/actions/runs/47724394665> | `052370e` | the same, the row above on top | success | **failure**, see below | success | success |
 
 `check (windows-latest)` is the job that went red on run `47717469782`, and it is the slow tier of this
-goal's own code that failed there, so these are four runs of exactly the thing that was broken. The last two
-runs differ from the fix by comment text and `work/` alone, so the tree they proved is the tree that ships.
-The commit that writes this table's last row is itself `work/`-only; a run can never record its own id, so its
-result is in the summary for the owner.
+goal's own code that failed there, so the first four rows are four runs of exactly the thing that was broken.
+Rows 2 to 4 differ from the fix by comment text and `work/` alone, so the tree they proved is the tree that
+ships. A run can never record its own id, which is why each row is written by the push after it.
+
+**Row 5 is the other flake, and it is not this goal's code.** `check (windows-latest)` failed in its
+*Check (full), with main's gate* step — the step that checks out `origin/main` in a worktree and runs **main's**
+gate, here at `22f03be` — with `Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning:
+System.IO.IOException : The process cannot access the file '...\tmp\quality-tests\bed63880...' because it is
+being used by another process` at `tests/Economicon.Quality.Tests/ScratchFolder.cs:31`. That is the
+pre-existing windows flake T20 counted in six of the eight red runs of this branch (runs `47713038999`,
+`47700204532`, `47695765657`, `47692693540`, `47649629488`, `47649334645`), in a test this goal never touched
+(`git log 3c1eaea..HEAD -- tests/Economicon.Quality.Tests` is empty), and the step it failed in does not read
+this branch's code at all. The allocation failure T21 is about did not recur: `Economicon.Cli.Tests` passed in
+that job as in the four before it. It is a follow-up for the owner, below, not something this task may fix —
+`ScratchFolder` is in another goal's test project and the remedy is a retry or a wait, which is weakening a
+check unless it is built properly.
 
 ### The shipped `econ` and its background collection
 `src/Economicon.Cli/Economicon.Cli.csproj:6-7` still turns server and background collection on, so every real
@@ -4202,5 +4216,12 @@ off passes in 6 of 6 processes doing it), but it changes the collector for the m
   because the five moved tests measure small pieces of code in passes of microseconds. The same second-pass
   rule would fit the helper, and it would need every call site re-read for code that allocates only the first
   time it runs.
+- **The windows flake in `Economicon.Quality.Tests`.** The test
+  `Run_OfABuildThatOutlivesItsTimeout_ThrowsAndLeavesNoBuildProcessRunning` fails about one windows run in
+  ten with an `IOException` in `ScratchFolder.Dispose`
+  (`tests/Economicon.Quality.Tests/ScratchFolder.cs:31`): the timed-out build's `dotnet` process still holds a
+  file in the scratch folder when the fixture deletes it. Seven red runs of this branch are this one test, the
+  latest `47724394665`. It is the only thing standing between this branch and a green CI run that needs no
+  explaining, and it belongs to whoever owns that test, not to this goal.
 - **`GCSettings.LatencyMode = Batch` around the verb's measurement**, as above: it would want its own proof
   that `diag-load`'s numbers do not move, which is a measurement task, not a line of code.
