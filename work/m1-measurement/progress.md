@@ -5092,3 +5092,82 @@ load from drift is the wrong fix) stands; the adversary did not re-argue it.
   a mod declaring, say, 500 million measured ticks gets an `OutOfMemoryException` out of `PassOf` which — like
   finding 2 — escapes with no exit code. Nothing in the repo reaches it and the same catch closes it, so it is
   folded into T25 rather than left as a risk.
+
+## 2026-12-06 — T24: the reported times come from the first pass, not the warmed second one
+
+Adversary round 2, finding 1: `ScenarioMeasurement.Of` could have its confirming second pass promoted from
+"its byte count alone" to "its whole measurement" and both gates stayed green. A14 is "report the second
+pass's count beside the first pass's times", and only the count half was protected. The code was right; the
+test was missing. This task is that one test and nothing else: no production code changed.
+
+### Why it mattered enough to be a task
+The second pass runs warm, where the first pays the JIT's slow start. A8 measured a warm `diag-load` 99th
+percentile and maximum up to 59 % lower than cold (57–65 µs against 137–152 µs), and the adversary's probe
+reproduced the gap in-process (10,000 ticks cold p99 201,700 ns against 63,200 and 66,900 ns warm). Because
+the second pass reports zero bytes, such a run is *recordable*, so the mutation would quietly store a
+baseline of roughly half the true tail — and a stored baseline is permanent (only the owner re-records).
+
+### What changed
+- `tests/Economicon.Cli.Tests/ScenarioMeasurementTests.cs`: the existing
+  `Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported` now makes the two passes differ in tick length as well
+  as in what they allocate — `ColdTickMicroseconds = 100` on the first pass, `WarmTickMicroseconds = 10` on
+  the second, advanced as `- 1` the way the file's own `ScenarioOf` helper does — and asserts median, 99th
+  percentile and maximum are all exactly 100,000 ns beside the three assertions it already had.
+- **Extended rather than added beside** (the criterion allowed either, "whichever the tests rule prefers").
+  A second pass only runs when the first reads bytes above zero, so a separate test would have to repeat the
+  pass-1-only allocation verbatim; `.claude/rules/tests.md` says to extend before adding a near-duplicate.
+  The alternative, renaming the test so its name covers both assertions, is a guard-scan violation
+  (`check.ps1` reads a renamed test as a weakened check), so the name stays and the in-test comment carries
+  the other half of it. The reviewer raised that gap as a nit and agreed with both halves of the reasoning.
+
+### Evidence: the mutation is re-run and the test dies with it
+With the test committed (`c12470e`), the adversary's mutation applied to
+`src/Economicon.Cli/ScenarioMeasurement.cs:36` (`return pass with { AllocatedBytes = PassOf(scenario,
+time).AllocatedBytes };` → `return PassOf(scenario, time);`):
+
+```
+$ dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~ScenarioMeasurementTests"
+  Failed Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported [17 ms]
+  Expected: (100000, 100000, 100000)
+  But was:  (10000, 10000, 10000)
+Failed!  - Failed:     1, Passed:    13, Skipped:     0, Total:    14
+```
+
+```
+$ pwsh -NoProfile -File scripts/check.ps1
+[ok  ] build             1.1s
+[FAIL] tests (fast)      2.1s
+  Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported: ... Expected: (100000, 100000, 100000) But was: (10000, 10000, 10000)
+[ok  ] guard scan        1.3s
+RED in 4.6s
+```
+
+The same gate was `GREEN in 4.7s` under the same mutation before the assertion was added, which is why this
+task exists. The new assertion is the only one of the fourteen that kills it (the reviewer re-ran the
+mutation independently and confirmed `Failed: 1, Passed: 13`). Mutation reverted, then:
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 4.7s` (build 1.2s, tests (fast) 2.1s, guard scan 1.3s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 28.3s` (build 1.8s, tests (all) 25.1s, guard
+  scan 1.4s). The reviewer's own run on a clean tree at `c12470e`: `GREEN in 26.9s`.
+- No existing test was deleted, renamed, skipped or loosened; no message, format or exit code changed.
+  Additions only, in one test file.
+
+### Looked at, not only tested
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` on this PC, exit code 0:
+
+```
+"scenario":"engine:diag-load","passes":true,"medianNanoseconds":53600,"percentile99Nanoseconds":105100,
+"maximumNanoseconds":662800,"hitches":0,"allocatedBytes":0,
+"baseline":{"medianNanoseconds":56400,"percentile99Nanoseconds":119500,"maximumNanoseconds":600300}
+```
+
+The reported p99 of 105,100 ns is in the cold band (T19 read 108,200–127,700 ns over twenty runs) and nowhere
+near A8's warm band of 57–65 µs, so the shipped verb really is reporting the cold pass — the fact the test now
+holds. Incidentally this run is the first quiet-PC reading since the three loaded sets in Q1: its p99 is 12.1 %
+*below* the stored baseline of 119,500 ns, which points at load rather than drift. That is one run, not the
+twenty the recommendation in Q1 asks for, so nothing in Q1 changes.
+
+### Follow-ups noticed (none is a task)
+- **The two-pass path is never exercised by a real scenario in a test.** Every test that reaches the second
+  pass forces it with a deliberate pass-1-only allocation; a real `econ bench` run reaches it only when the
+  runtime charges the tick thread for something it did not allocate, which is a race (19 of 160 processes in
+  T21). Nothing can be asserted about a race, so this stays a note.
