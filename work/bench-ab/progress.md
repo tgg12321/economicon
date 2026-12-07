@@ -2847,3 +2847,89 @@ is one it does not have.
 - `PairedRuns.OnlyOneBuildMeasured` reads as a predicate rather than as a list of scenarios. The parameter's
   doc carries it and renaming it would touch the tests of three tasks, so it stays.
 - T6's through T12's follow-ups stand, and T8's two.
+
+## 2026-12-07 - T14: closing the gates, and the three things CI had been red on since T5
+
+The full check and `tradegame-game`'s gate were green at every step of this goal, and **CI was not**: it had
+failed on this branch on every push since T5's first commit, 40 runs, and nothing before this task looked. Two
+of the three failures were real faults no local gate can see, because Windows is the only machine this goal was
+built on; the third was a timeout too tight for a shared runner.
+
+| run | commit | windows | ubuntu | macos | native-aot |
+|---|---|---|---|---|---|
+| [47871594850](https://github.com/tgg12321/economicon/actions/runs/47871594850) | `e87c30c` | ok | **FAIL** start time | **FAIL** base build (3 tests) | ok |
+| [47878504767](https://github.com/tgg12321/economicon/actions/runs/47878504767) | `2c3acc1` | **FAIL** 2 s pass timeout | ok | **FAIL** base build | ok |
+| [47878940804](https://github.com/tgg12321/economicon/actions/runs/47878940804) | `b6014fb` | **FAIL** 2 s pass timeout | ok | **FAIL** base build (1 test) | ok |
+| [47881212078](https://github.com/tgg12321/economicon/actions/runs/47881212078) | `03f8804` | ok | ok | **FAIL** base build (2 tests) | ok |
+| [47882521884](https://github.com/tgg12321/economicon/actions/runs/47882521884) | `8387189` | ok | ok | cancelled, runner capacity | ok |
+
+### A Linux to debug on
+
+Two of the three failures are Unix-only and neither reproduces on this PC, so the first thing this task built
+was a Linux that can run the suite: the WSL Ubuntu 24.04 already on the machine, a .NET 10.0.404 SDK installed
+under `$HOME/.dotnet` with Microsoft's `dotnet-install.sh`, and a clone of this branch on the ext4 side
+(`~/econ-ab`). `dotnet test tests/Economicon.Quality.Tests -c Release` runs there in about 23 s. Four of its
+tests fail for want of `pwsh`, which that image has not got - the three `PublicApiGateTests` cases and
+`DotnetBuildTests.Run_OfABuildThatOutlivesItsTimeout_...`, all green on CI's ubuntu job - so Linux green there
+means "66 of 70, and those four for the shell". It is not a substitute for the runners; it is what turned a
+guess into a measurement twice below.
+
+### Finding 1: on Linux a fixture run's start time never matched, so nothing it left was ever found
+
+`Measure_ABuildThatNeverEndsAfterStartingAnother_StopsTheOneItStartedOnWindows` failed on CI's ubuntu job on
+every push of this goal (`Expected: True But was: False`) and passed on macOS and Windows. It reproduces in WSL
+at `e87c30c`, which is where it was taken apart: with a probe in the test that reads `/proc` directly, the
+process the pass started was **alive** - `/proc/<id>` there, state `R`, `HasExited` false - and what did not
+match was its start time.
+
+| | the run's own reading | this host's reading | difference |
+|---|---|---|---|
+| sample 1 | 639322383272323980 | 639322383272337391 | 1.34 ms |
+| sample 2 | 639322383806786214 | 639322383806780694 | 0.55 ms |
+
+Within one process the reading is stable - five looks at the same id gave the same ticks, and
+`GetCurrentProcess().StartTime` equalled `GetProcessById(Environment.ProcessId).StartTime` - so the
+disagreement is **between** processes: on Linux the runtime derives `Process.StartTime` from the reading
+process's own estimate of when the machine booted, and two processes' estimates differ by a fraction of a
+millisecond. Windows and macOS read an absolute start time and agree exactly, which is why this was invisible
+here and on one of the three runners.
+
+`FixtureEcon.TheRunNamedIn` matched the ticks exactly, so on Linux it never matched anything. It now matches to
+the second (`StartTimesAgreeWithin`), which is three orders of magnitude above the measured disagreement and
+far below the time an id takes to come round to another process, so the check that an id a stopped run left
+behind is not mistaken for the run keeps its force -
+`IsRunning_AProcessIdFileNamingARunningProcessThatStartedAtAnotherTime_IsFalse` still holds. The assertion is
+green on Windows (19 of 19) and on Linux (19 of 19, where it was red before the change).
+
+That one line also fixed something the test did not assert: `FixtureEcon.Dispose` stops what a `spin` run left
+by the same match, so on Linux it stopped **nothing**, and every gate run there left two spinning `dotnet`
+processes behind. They are the `Terminate orphan process: pid (dotnet)` lines at the end of every ubuntu job's
+log.
+
+### Finding 2: the worktree-list flake the reviewer saw on T8's commit
+
+Recorded above as T14's work and fixed here. `Of_ACommit_LeavesNothingInTheWorktreeItRanIn` byte-compared
+`git worktree list --porcelain`, which reads the common git dir that every worktree of this repository shares -
+including other agents' checkouts, whose own gate runs register and unregister throwaway worktrees of their own
+inside the assertion's window. It now asserts that the list names nothing from **this test's own cache folder**,
+whose name is a guid no other run can be using, and keeps the `git status --porcelain` comparison it already
+made. The name and not the path, because git registers a worktree under the path it *resolved*: measured in
+WSL, `git worktree add --detach ~/linkcache/wt` (a symlink to `~/realcache`) registered
+`/home/trenton/realcache/wt`.
+
+It still catches what it is for: with `BaseBuildCache.Remove` mutated to return without removing anything, the
+test fails naming the worktree left behind. (Mutation reverted, and `git worktree prune` took the registration
+the mutated run left.)
+
+### Finding 3: two seconds is not a cold start on a shared runner
+
+With ubuntu green, CI's **Windows** job failed
+`Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason("not-json",...)`: it got
+`did not finish its pass within 00:00:02` instead of the reason the case was about. A fixture run takes about
+0.1 s on this PC, and a cold start of the runtime on a shared runner outstays two seconds.
+
+Only a pass that ends by itself is given `PassTimeout`, so being generous there costs nothing: it is now 30 s,
+which is what the two fixtures that measure a real `econ` already allowed. `BeforeAStuckPassIsStopped`, which
+the two stuck-pass tests wait out, had four seconds to cover **two** cold starts - the child's and the one it
+starts - and one alone had just outstayed two, so it is now 10 s. `BenchPassTests` went from 9 s to 21 s
+locally; the full gate from 58 s to 82 s.
