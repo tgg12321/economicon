@@ -835,3 +835,120 @@ was redone in any round and no number changed; every fix held the prose to the n
 gate: `pwsh -NoProfile -File scripts/check.ps1 -Full` -> `GREEN in 31.0s` (build 2.1s, tests (all) 28.4s,
 guard scan 0.5s), re-run by the reviewer on the final commit. The chosen setting goes into
 `quality/Economicon.props` in T5, which will record the gate's times again with it committed.
+
+## 2026-12-07 - T5: the development JIT setting, once, for every program on the engine
+
+Start commit `81c3cdb`. `quality/Economicon.props` now sets `<TieredCompilation>false</TieredCompilation>`
+(the setting T4 chose), the per-project copies of `TieredCompilationQuickJitForLoops` are gone from
+`src/Economicon.Cli/Economicon.Cli.csproj` and `benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj`,
+and a new slow-tier test proves a program built with the engine's settings carries it. Removing the old
+property loses nothing: with no tiering there is no quick JIT and no on-stack replacement at all, so the
+setting it named has nothing left to switch off.
+
+### Unconditional in the props, because `$(OutputType)` cannot be read there
+
+T5's notes asked which way this went. `Directory.Build.props` is evaluated **before** the project's own
+`PropertyGroup`, so `$(OutputType)` is empty at that point and a condition on it would never match - the
+property is set unconditionally and reaches every project built with these settings, class libraries included.
+Nothing is wasted: only a project that generates a `runtimeconfig.json` (a program, a test project) carries a
+runtime setting out to the runtime, and a class library's build is unaffected. A shipped NativeAOT build has
+no JIT and ignores it. The props comment says all of this where the property is set.
+
+### Evidence: the new test red before the props change, green after
+
+`tests/Economicon.Quality.Tests/DevelopmentJitSettingTests.cs` writes a one-file program to a scratch folder
+under the worktree's git-ignored `tmp/`, where the repo's own `Directory.Build.props` (which imports
+`quality/Economicon.props`) is what reaches it, builds it with `dotnet build`, and reads the setting off the
+`runtimeconfig.json` the SDK wrote. `FixtureProject` gained the executable shape and a `RuntimeConfigPath`
+rather than a second fixture writer, as T5's notes asked, and now owns the `TargetFramework` constant
+`FixtureGame` was holding privately (one constant, one comment, in one place).
+
+Red, with `quality/Economicon.props` as `main` has it:
+
+```
+Failed Build_OfAProgramWithTheEnginesSettings_TurnsTieredCompilationOff [1 s]
+  {
+    "System.Globalization.Invariant": true,
+    "System.Globalization.PredefinedCulturesOnly": true,
+    "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+  }
+  Expected: True  But was: False
+```
+
+The two globalization keys in that message are the point: they come from `InvariantGlobalization` in the
+shared props, so the props **did** reach the fixture and what was missing was the JIT setting and not a broken
+fixture. With the setting added the same test passes in 1 s. The reviewer proved the other direction
+independently, building the same project shape outside the engine's settings: its `configProperties` holds no
+`System.Runtime.TieredCompilation` key at all, so the assertion fails if the props line is ever removed or
+inverted. The bug the test catches: the shared props losing or inverting the development JIT setting, for any
+program built with the engine's settings.
+
+### The second red/green: the existing test repointed on purpose
+
+Removing the two csproj lines turned `tests/Economicon.Cli.Tests/RuntimeSettingsTests.cs` red - it asserted
+`System.Runtime.TieredCompilation.QuickJitForLoops` - and repointing its assertion to
+`System.Runtime.TieredCompilation` turned it green. **That is this task changing the asserted setting on
+purpose** (T4 chose the other property), said so in the commit message as T5's notes require: same strength,
+same tier, same behaviour under test - `econ` carries the setting that keeps a tick from stalling - and the
+test name still describes it, since without tiering every method is compiled once when it is first called.
+`DiagLoadBenchmarkTests.RuntimeSettings_AreTheOnesEconRunsWith` is untouched and still holds the benchmark's
+whole `configProperties` to `econ`'s, which is what transitively proves the benchmark carries the setting too.
+
+Both files were read back on disk: `econ.runtimeconfig.json` and `Economicon.Benchmarks.runtimeconfig.json`
+each hold `"System.Runtime.TieredCompilation": false` beside `"System.Runtime.TieredPGO": true` (questions.md
+A4: PGO stays, inert where tiering is off, out of this goal's scope).
+
+### What the gate costs, against T4's numbers
+
+| gate | T4, props edited locally | T5, committed |
+|---|---|---|
+| fast | 4.1 s warm without, 4.5-4.6 s warm with | 5.0 s, then **4.1 s** warm |
+| full | 30.2, 32.1 s warm without; 31.9, 32.6 s warm with | 32.2 s cold, then **29.8, 29.6 s** warm; 30.3 s on the reviewer's own run |
+
+T4 predicted +0.4 to +0.5 s on the fast tier and "under two seconds" on the full one. The committed full gate
+now reads 29.6 to 30.3 s warm, which sits **inside T4's own without-the-setting range** (30.2, 32.1 s), and
+the new slow test's fixture build is in that number as well. The honest reading is that the cost is not
+separable from this PC's run-to-run spread - **not** that the gate got faster, and not that T4's measurement
+was wrong: T4 measured the same configuration twice in one sitting, which is the fairer comparison, and this
+is three readings on a differently busy machine. Either way the goal's allowance (60 s for the fixture builds,
+and the workflow doc's "seconds are not worth a question") is nowhere near touched. What is paid for certain is
+T4's **+15 ms of process start-up per process**, by each of the gate's test hosts and by a game at launch.
+
+### Looked at it running, not only at the tests
+
+- `dotnet run -c Release --project benchmarks/Economicon.Benchmarks`: median 58.7 µs, 99th percentile 76.4 µs,
+  maximum 183.4 µs, 0 B on the tick's thread, 0 B in the process, exit 0, budget met. The reviewer's own
+  `econ bench engine --json` in Release: median 58.1 µs, 99th percentile 61.4 µs, maximum 99.8 µs, 0 B. Both
+  have variant C's shape from T4's table (no 0.5 ms tick anywhere), so the setting is live in a real run and
+  not merely declared in a file. These are sanity looks, not measurements; T7 does the measurements.
+- The stored `engine:diag-load` baseline for this machine is **not** re-recorded and does not need to be:
+  `benchmarks/baselines.jsonl` has median 56 400 ns, and the 110 % median rule allows 62 040 ns, so the 58 100 ns
+  the reviewer measured is inside it (and the 99th percentile far inside 125 % of 119 500 ns). This change does
+  not push `econ bench engine` toward red.
+
+### Reviewer: PASS
+
+PASS on `872dad3`, first round, no required finding. Its own `pwsh -NoProfile -File scripts/check.ps1 -Full`
+-> `GREEN in 30.3s` (build 2.0s, tests (all) 27.8s, guard scan 0.5s). It verified the red state independently,
+read both `runtimeconfig.json` files in Debug and Release, ran `econ bench engine --json`, checked the baseline
+rule above, and confirmed no committed file still names the old property (the only remaining hits are stale
+`bin/Release/.../win-x64/` publish output from T1 and the work folder's own history). Owner-controlled files:
+`quality/Economicon.props` only, within its grant - it gained a property and lost none.
+
+### Follow-ups noticed (not tasks)
+
+- **The test proves the engine-repo path, not the game-repo path.** The fixture inherits *this* repo's
+  `Directory.Build.props`; a game imports `$(EngineRoot)quality/Economicon.props` through its own props.
+  `FixtureGame` is already that shape and is already built by `GameOutsideTheSolutionTests`, so asserting
+  `Game.runtimeconfig.json` there would cover it at no extra slow-tier build. Not this task: T5's notes
+  prescribed the `FixtureProject` route and goal.md asks only for "a fixture executable built with the
+  engine's settings" - and T8's `../tradegame-game` gate is the real-repo evidence. (Reviewer, finding 1.)
+- **Whether the running process has tiering off is not queryable.** `econ info --json` reports engine, contract
+  version and assembly tiers; `econ diag`'s `metrics.json` has no environment block. Today the setting is
+  confirmed from a build artifact or a test. One field read with
+  `AppContext.TryGetSwitch("System.Runtime.TieredCompilation")` would make the run-time fact visible to an
+  agent. No *Done when* item asks for it. (Reviewer, finding 2.)
+- `TieredPGO=true` in the two projects is still inert wherever tiering is off (questions.md A4); removing those
+  two lines remains a one-line follow-up for a later goal.
+
+**T5 passes.**

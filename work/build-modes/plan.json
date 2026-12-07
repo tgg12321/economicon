@@ -70,7 +70,7 @@
         "`pwsh scripts/check.ps1 -Full` is green and progress.md records the fast and slow tiers' times against the numbers T4 recorded."
       ],
       "depends": ["T4"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3, the change itself. A condition on `OutputType` cannot be written in the props: `Directory.Build.props` is evaluated before the project's own `PropertyGroup`, so `$(OutputType)` is empty there. Setting it unconditionally reaches every project, and only a project that generates a `runtimeconfig.json` (an executable, a test project) carries it out; say which way was chosen and why. The fixture executable needs no `.slnx`: a `ScratchFolder` project with `OutputType` `Exe`, built with `dotnet build`, is enough, and `FixtureProject` already writes that shape of project (extend it rather than adding a second writer). If T4 chose `TieredCompilation=false`, the two existing tests above assert the other setting's name and must be changed to the chosen one: that is this task changing the behaviour on purpose, said so in the commit message, and it weakens nothing (same strength, same tier). `TieredPGO` and the collector settings stay where they are: out of scope. Owner file granted: `quality/Economicon.props` (the development JIT setting for executables)."
     },
