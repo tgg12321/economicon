@@ -13,6 +13,14 @@ internal static class BenchCommand
 {
     private static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
 
+    // Said in the usage and again in the report, from here, so the two cannot drift apart: without --against
+    // the stored baseline is information and a difference from it fails nothing (goal.md, *Done when*,
+    // item 4). Without this line a reader would take the difference the report prints for a verdict, which is
+    // what it was until this goal.
+    private const string TheBaselineIsInformation =
+        "the stored baseline is information: a difference from it does not fail the run, and "
+        + "--against <commit> is how a slowdown is judged.";
+
     // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
     // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
     // it holds what the pass made.
@@ -108,6 +116,7 @@ internal static class BenchCommand
         error.WriteLine(
             "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
             + "build's own runs are still held to each scenario's budget and to the zero-byte rule.");
+        error.WriteLine(TheBaselineIsInformation);
         return ExitCode.UsageError;
     }
 
@@ -319,6 +328,7 @@ internal static class BenchCommand
             ? $"baselines: {options.BaselineFilePath} (the default, '{DefaultBaselineFile}' under the folder "
                 + "econ was run in)"
             : $"baselines: {options.BaselineFilePath}");
+        text.WriteLine(TheBaselineIsInformation);
         text.WriteLine();
     }
 

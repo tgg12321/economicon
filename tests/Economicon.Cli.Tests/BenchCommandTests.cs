@@ -32,6 +32,14 @@ public class BenchCommandTests
         "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
         + "build's own runs are still held to each scenario's budget and to the zero-byte rule.";
 
+    /// <summary>
+    /// The line that says what the stored baseline is worth without <c>--against</c>: information, and not a
+    /// verdict (goal.md, *Done when*, item 4). The report prints the same sentence.
+    /// </summary>
+    private const string TheBaselineIsInformation =
+        "the stored baseline is information: a difference from it does not fail the run, and "
+        + "--against <commit> is how a slowdown is judged.";
+
     private const string FileName = "baselines.jsonl";
 
     private static readonly Machine AnotherMachine = new("Fake CPU 2 GHz", "arm64", "macos", 8);
@@ -75,9 +83,14 @@ public class BenchCommandTests
             "econ bench test on Fake CPU 1 GHz, x64, linux, 4 logical processors",
             $"processors this run may use: {TestBench.AllowedProcessors}",
             $"baselines: {path}",
+            TheBaselineIsInformation,
             "",
             "ok      test:two: median 10000 ns, 99th percentile 10000 ns, maximum 100000 ns, hitches 0, bytes 0",
+            "        test:two: the median of 10000 ns is +0.0 % against its baseline of 10000 ns.",
+            "        test:two: the 99th percentile of 10000 ns is +0.0 % against its baseline of 10000 ns.",
             "ok      test:one: median 50000 ns, 99th percentile 50000 ns, maximum 50000 ns, hitches 0, bytes 0",
+            "        test:one: the median of 50000 ns is +0.0 % against its baseline of 50000 ns.",
+            "        test:one: the 99th percentile of 50000 ns is +0.0 % against its baseline of 50000 ns.",
             "",
             "2 scenarios: 2 passed, 0 failed.",
             "",
@@ -112,8 +125,10 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Does.Contain("1 scenario: 0 passed, 1 failed."));
     }
 
+    // Changed by this goal's fourth *Done when* item: a difference from the stored baseline used to fail the
+    // run, and is information now. --against <commit> is what judges a slowdown.
     [Test]
-    public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_NamingTheScenarioAndItsMedian()
+    public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsZero_SayingTheDifferenceAndItsTolerance()
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
@@ -134,11 +149,12 @@ public class BenchCommandTests
             TestBench.FiftyMicrosecondTicks(clock, "test:one"),
             TestBench.TenMicrosecondTicksAndOneLongOne(clock, "test:two"));
 
-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(exitCode, Is.Zero);
         Assert.That(output.ToString(), Does.Contain(
-            "test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
-        Assert.That(output.ToString(), Does.Contain("ok      test:two:"));
-        Assert.That(output.ToString(), Does.Contain("2 scenarios: 1 passed, 1 failed."));
+            "        test:one: the median of 50000 ns is +100.0 % against its baseline of 25000 ns, more than "
+            + "the 10 % tolerance."));
+        Assert.That(output.ToString(), Does.Contain("ok      test:one:").And.Contain("ok      test:two:"));
+        Assert.That(output.ToString(), Does.Contain("2 scenarios: 2 passed, 0 failed."));
     }
 
     [Test]
@@ -322,7 +338,10 @@ public class BenchCommandTests
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(
-            error.ToString(), Is.EqualTo(UsageLine + error.NewLine + AgainstLine + error.NewLine));
+            error.ToString(),
+            Is.EqualTo(
+                UsageLine + error.NewLine + AgainstLine + error.NewLine + TheBaselineIsInformation
+                + error.NewLine));
         Assert.That(output.ToString(), Is.Empty);
     }
 

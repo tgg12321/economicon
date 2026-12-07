@@ -4,8 +4,9 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// What <see cref="BenchReport"/> says about one scenario of the pass: the numbers the text report prints for
-/// it, whether it passed, what failed, the baseline it was compared with, which is none when this machine
-/// has none for it yet, and what <c>--record</c> stored for it, which is none when nothing was recorded.
+/// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
+/// which are none and nothing when this machine has no baseline for it yet, and what <c>--record</c> stored
+/// for it, which is none when nothing was recorded.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -17,6 +18,7 @@ internal sealed record ScenarioReport(
     long AllocatedBytes,
     ScenarioBaseline? Baseline,
     IReadOnlyList<string> Failures,
+    IReadOnlyList<string> AgainstTheBaseline,
     RecordedRun? Recorded)
 {
     /// <summary>
@@ -36,6 +38,7 @@ internal sealed record ScenarioReport(
             judgement.Measurement.AllocatedBytes,
             judgement.Baseline,
             judgement.Failures,
+            judgement.AgainstTheBaseline,
             recorded);
 
     /// <summary>
@@ -60,6 +63,13 @@ internal sealed record ScenarioReport(
             {
                 output.WriteLine(ReasonIndent + reason);
             }
+        }
+
+        // Under the reasons, because the baseline is information and the reasons are the verdict. A run with
+        // no baseline here has nothing to say against one.
+        foreach (var difference in AgainstTheBaseline)
+        {
+            output.WriteLine(ReasonIndent + difference);
         }
 
         if (Recorded is { Baseline: { } written })

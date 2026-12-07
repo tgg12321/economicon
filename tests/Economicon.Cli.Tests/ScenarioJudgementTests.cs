@@ -87,29 +87,94 @@ public class ScenarioJudgementTests
         Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("24").And.Contains("bytes"));
     }
 
-    [TestCase(110_001, 139_500, "median", TestName = "{m}(the median, more than a tenth over)")]
-    [TestCase(54_600, 250_001, "99th percentile", TestName = "{m}(the 99th percentile, more than a quarter over)")]
-    public void Of_ATimeOverTheRegressionBudgetOfItsBaseline_FailsNamingTheScenarioAndTheTime(
-        long median, long percentile99, string time)
-    {
-        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
-
-        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
-
-        Assert.That(judgement.Passes, Is.False);
-        Assert.That(judgement.Failures, Has.Exactly(1).Items);
-        Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains(time).And.Contains("baseline"));
-    }
-
-    [TestCase(110_000, 139_500, TestName = "{m}(the median, exactly a tenth over)")]
-    [TestCase(54_600, 250_000, TestName = "{m}(the 99th percentile, exactly a quarter over)")]
-    public void Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(long median, long percentile99)
+    // The stored baseline is information and not a verdict: a difference beyond the tolerance says so in the
+    // report and leaves the run passing (goal.md, *Done when*, item 4). --against <commit> is what judges a
+    // slowdown.
+    [TestCase(
+        130_000,
+        139_500,
+        "economicon:diag-load: the median of 130000 ns is +30.0 % against its baseline of 100000 ns, more than "
+            + "the 10 % tolerance.",
+        TestName = "{m}(the median, a third over)")]
+    [TestCase(
+        54_600,
+        300_000,
+        "economicon:diag-load: the 99th percentile of 300000 ns is +50.0 % against its baseline of 200000 ns, "
+            + "more than the 25 % tolerance.",
+        TestName = "{m}(the 99th percentile, half over)")]
+    public void Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline(
+        long median, long percentile99, string said)
     {
         var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
 
         var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
 
         Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+        Assert.That(judgement.AgainstTheBaseline, Has.One.EqualTo(said));
+    }
+
+    [TestCase(110_001, 139_500, "median", 10, TestName = "{m}(the median, a nanosecond past a tenth over)")]
+    [TestCase(54_600, 250_001, "99th percentile", 25, TestName = "{m}(the 99th percentile, past a quarter over)")]
+    public void Of_ATimeANanosecondOverTheToleranceOfItsBaseline_SaysItIsOverTheTolerance(
+        long median, long percentile99, string time, int tolerance)
+    {
+        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
+
+        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
+
+        Assert.That(
+            judgement.AgainstTheBaseline,
+            Has.One.Contains($"the {time} of").And.One.Contains($"more than the {tolerance} % tolerance."));
+    }
+
+    [TestCase(110_000, 139_500, "median", TestName = "{m}(the median, exactly a tenth over)")]
+    [TestCase(54_600, 250_000, "99th percentile", TestName = "{m}(the 99th percentile, exactly a quarter over)")]
+    public void Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(
+        long median, long percentile99, string time)
+    {
+        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
+
+        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("tolerance"));
+        Assert.That(judgement.AgainstTheBaseline, Has.One.Contains($"the {time} of"));
+    }
+
+    // Shown whichever way the difference went and however small it is: the baseline is what the report has to
+    // say about this machine's history, and a run that got faster is as much information as one that got
+    // slower.
+    [Test]
+    public void Of_TimesUnderTheirBaseline_SaysTheStoredBaselineAndTheDifference()
+    {
+        var measurement = Measured with { MedianNanoseconds = 54_600, Percentile99Nanoseconds = 140_000 };
+
+        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
+
+        Assert.That(
+            judgement.AgainstTheBaseline,
+            Is.EqualTo(new[]
+            {
+                "economicon:diag-load: the median of 54600 ns is -45.4 % against its baseline of 100000 ns.",
+                "economicon:diag-load: the 99th percentile of 140000 ns is -30.0 % against its baseline of "
+                    + "200000 ns.",
+            }));
+    }
+
+    // A baseline file may hold a time of 0 ns (BaselineEntry reads every time from 0 upwards), and nothing is
+    // a percentage of zero. The tolerance is still decided, on whole nanoseconds.
+    [Test]
+    public void Of_ABaselineOfZeroNanoseconds_SaysNoPercentageCanDescribeIt()
+    {
+        var judgement = ScenarioJudgement.Of(Scenario, Measured, new ScenarioBaseline(0, 0, 0));
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(
+            judgement.AgainstTheBaseline,
+            Has.One.EqualTo(
+                "economicon:diag-load: the median of 54600 ns has a baseline of 0 ns, which nothing can be a "
+                + "percentage of, more than the 10 % tolerance."));
     }
 
     // The maximum swung between 487 and 992 µs on unchanged code in M0, so it is held to the scenario's own
@@ -122,6 +187,7 @@ public class ScenarioJudgementTests
         var judgement = ScenarioJudgement.Of(Scenario, measurement, new ScenarioBaseline(54_600, 139_500, 100_000));
 
         Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("maximum"));
     }
 
     [Test]
@@ -135,6 +201,7 @@ public class ScenarioJudgementTests
             judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("baseline").And.Contains("missing"));
         Assert.That(judgement.Measurement, Is.EqualTo(Measured));
         Assert.That(judgement.Baseline, Is.Null);
+        Assert.That(judgement.AgainstTheBaseline, Is.Empty);
     }
 
     // Every judgement is made, so the report says all that was wrong and not only the first thing.
