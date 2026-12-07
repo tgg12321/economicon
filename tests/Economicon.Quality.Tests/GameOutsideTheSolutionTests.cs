@@ -59,5 +59,16 @@ public class GameOutsideTheSolutionTests
             Path.Combine(engine.PathOf("src/Economicon.Core"), "bin"),
             Does.Exist,
             "The game built an engine somewhere other than the copy it was pointed at.");
+
+        // What the configuration is really for: the engine beside a Release game must be compiled with the
+        // JIT's optimizer on. Only the game can tell, so it reads the mark off the assembly it loaded.
+        var run = await Command.RunAsync(
+            folder.Root, FixtureGame.RunTimeout, "dotnet", FixtureGame.AssemblyPath(folder, Configuration));
+
+        Assert.That(run.ExitCode, Is.Zero, run.Output);
+        Assert.That(
+            run.StandardOutput,
+            Does.Contain(FixtureGame.EngineLineFor(optimised: true)),
+            $"The engine beside the {Configuration} game is not an optimised build.");
     }
 }

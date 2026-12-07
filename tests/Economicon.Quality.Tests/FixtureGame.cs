@@ -15,6 +15,9 @@ internal static class FixtureGame
     /// <summary>A fixture game build takes a few seconds; a minute means something is stuck.</summary>
     public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(1);
 
+    /// <summary>The game prints two lines and exits; half a minute means something is stuck.</summary>
+    public static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(30);
+
     /// <summary>
     /// The framework the engine's shared settings target, and so the folder the output lands in. Kept in step
     /// with <c>TargetFramework</c> in quality/Economicon.props by hand: when that moves, these tests fail
@@ -22,14 +25,29 @@ internal static class FixtureGame
     /// </summary>
     private const string TargetFramework = "net10.0";
 
+    /// <summary>
+    /// The line the game prints about the engine it shipped: whether the compiler left the mark that turns
+    /// the JIT's optimizer off. A game that built the engine in Debug prints <c>optimised False</c>.
+    /// </summary>
+    public static string EngineLineFor(bool optimised) => $"engine Economicon.Core optimised {optimised}";
+
+    // The game reads the mark off the engine it loaded, the way BenchmarkHost.UnoptimisedAmong does
+    // (src/Economicon.Cli/BenchmarkHost.cs). Read here rather than in the test, because the test process has
+    // its own Economicon.Core loaded: only the game can see the assembly the game compiled against.
     private const string TheGame = """
+        using System.Diagnostics;
+        using System.Reflection;
+
         namespace Game;
 
         public static class Program
         {
             public static int Main()
             {
+                var engine = typeof(Economicon.Core.EngineInfo).Assembly;
+                var optimizerOff = engine.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true;
                 Console.WriteLine($"{Economicon.Core.EngineInfo.Name} contract v{Economicon.Core.EngineInfo.ContractVersion}");
+                Console.WriteLine($"engine {engine.GetName().Name} optimised {!optimizerOff}");
                 return 0;
             }
         }
@@ -98,6 +116,10 @@ internal static class FixtureGame
     /// <summary>Where the game's build output lands, in <paramref name="configuration"/>.</summary>
     public static string OutputFolder(ScratchFolder folder, string configuration) =>
         Path.Combine(folder.Root, "bin", configuration, TargetFramework);
+
+    /// <summary>The game's own assembly in <paramref name="configuration"/>, to run with <c>dotnet</c>.</summary>
+    public static string AssemblyPath(ScratchFolder folder, string configuration) =>
+        Path.Combine(OutputFolder(folder, configuration), "Game.dll");
 
     /// <summary>
     /// A folder as an EngineRoot value, in the game's own props or on a build's command line. MSBuild joins

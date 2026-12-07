@@ -13,6 +13,17 @@
          everywhere and not only in the NativeAOT job in CI. -->
     <IsAotCompatible>true</IsAotCompatible>
 
+    <!-- A game's solution holds the game's own projects, so the engine arrives as a ProjectReference that
+         solution does not list. Building the solution, MSBuild appends Configuration;Platform to such a
+         reference's GlobalPropertiesToRemove, and the engine then builds in its own default configuration -
+         Debug - however the game was built: a Release game measured an unoptimised engine
+         (https://github.com/dotnet/sdk/issues/25973; the task that does it is AssignProjectConfiguration in
+         Microsoft.Common.CurrentVersion.targets, which reads this property only for a reference it could not
+         resolve from the solution, so a project the solution does list is unaffected). The property defaults
+         to true for a solution build and inside Visual Studio; set here it is false for every project built
+         with these settings, so the engine builds in the configuration the game was asked for. -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+
     <!-- Analysis: pinned level so SDK upgrades never add rules silently; style is enforced at build. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>10.0-recommended</AnalysisLevel>
