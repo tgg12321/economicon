@@ -5222,8 +5222,8 @@ out by responsibility, which is what the guard's message asks for.
 it by responsibility`, and `MA0051: Method is too long (63 lines; maximum allowed: 50)`), and
 `.claude/rules/code-quality.md` ("One idea per method. If a method needs a comment to separate its parts,
 split it").
-**Chosen:** (c). `Program.cs` (108 lines) is now the entry point and the dispatch of `econ`'s verbs plus
-`diag`; `src/Economicon.Cli/BenchCommand.cs` (316 lines) is the `bench` verb, which was already two thirds
+**Chosen:** (c). `Program.cs` (99 lines) is now the entry point and the dispatch of `econ`'s verbs plus
+`diag`; `src/Economicon.Cli/BenchCommand.cs` (313 lines) is the `bench` verb, which was already two thirds
 of the old file; `src/Economicon.Cli/ExitCode.cs` holds the four codes of design §9 that both files read,
 which were a private copy in `Program` before. The move is behaviour-preserving: `BenchTheEnginesSuite` →
 `BenchCommand.OfTheEnginesSuite`, `Bench` → `BenchCommand.Run`, `BenchUsage` → `Usage` (the `Bench` prefix
