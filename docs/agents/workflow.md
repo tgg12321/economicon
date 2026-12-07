@@ -20,6 +20,9 @@ The owner hands over goals and expects agents to work for long stretches without
   check and the adversarial review. That is where the serious review happens. An agent pushes to `main` only
   when the owner tells it to in that session.
 - You cannot end a turn while the repo is red (Stop hook). Fix it or revert to green.
+- **The owner games on this PC while agents work.** `scripts/autopilot.ps1` runs every session inside a
+  Windows job that keeps it and everything it starts off the game's cores and below normal priority
+  (`scripts/agent-job.ps1`). Never assume a quiet machine: a check that only holds on an idle PC is wrong.
 - The owner gives a goal and expects to hear back at the end. Technical decisions are yours: make them with
   evidence, log them and keep working. Stop a task only for the short list under "Stop for the owner". Don't
   ask permission for things these rules already allow.

@@ -23,6 +23,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Agents share the PC with the owner's games: this run and everything it starts stay off the game's cores and
+# below its priority (scripts/agent-job.ps1 says why and how).
+. (Join-Path $PSScriptRoot 'agent-job.ps1')
+Enter-AgentJob
+
 function Write-Status([string]$Message) {
     Write-Host ('[{0:HH:mm:ss}] {1}' -f (Get-Date), $Message)
 }
