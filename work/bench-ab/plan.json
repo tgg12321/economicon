@@ -136,7 +136,7 @@
         "If no tolerance passes 20 of 20 here while still catching T11's 20 % slowdown 20 of 20, that is parked in questions.md as a question with both sets of numbers and a recommendation, and the task says so (goal.md, *Performance*)."
       ],
       "depends": ["T7"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2, first half, and goal.md's *Performance*. Proof is recorded runs, not a test (questions.md, A1): a test that asserted a real time would be red on every CI runner, which m1-measurement's A2 and A4 settled for the same reason. Record the PC's state the way m1-measurement's Q1 does - `\\Processor(_Total)\\% Processor Time` sampled and the heavy processes named - because the claim is about a busy PC and a quiet 20 of 20 proves nothing. Run inside the job (`. scripts/agent-job.ps1; Enter-AgentJob`), which is what outcome 6 says a bench run is. No committed file outside `work/bench-ab/` changes. Owner files: none."
     },

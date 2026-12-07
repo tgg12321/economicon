@@ -1672,8 +1672,8 @@ T10; questions.md, A1). Starting commit: `a710abf`.
 
 Raw data, every figure below recomputable from it, under `work/bench-ab/t10/`: `run-01.json` .. `run-20.json`
 (each run's whole `--json` object), `runs.csv` (exit code, wall clock, and the moment each run finished),
-`timing-cold.json` and `timing-warm.json` with `timing.json`, `busy-samples.csv` (the machine-wide busy share every ~3 s through the
-whole window), `cpu-before.csv` / `cpu-after.csv` (every process over 5 CPU seconds, before and after, so what
+`timing-cold.json` and `timing-warm.json` with `timing.json`, `busy-samples.csv` (the machine-wide busy
+share every ~3 s through the whole window), `cpu-before.csv` / `cpu-after.csv` (every process over 5 CPU seconds, before and after, so what
 the PC actually spent the window doing is in the record), `processes-after.csv` (the same processes with their
 priority, affinity mask and window title, taken right after the runs - the evidence that the game was
 unconfined, which the paragraph below leans on) and `text-report.txt` (one `--against` run in text mode,
@@ -1691,8 +1691,8 @@ would confirm or correct the owner's 1 %-per-CCD figure directly; they do (below
 
 Everything else over 1 CPU second in the window: `claude(16732)` 6.5 s and `claude(30716)` 5.1 s (two other
 sessions, unconfined and all but idle), `Discord(17744)` 3.4 s, `chrome(17936)` 2.9 s, `claude(36280)` 2.8 s
-(this session), `DCv2(23656)` 2.6 s, `Scapewatch(22048)` 2.5 s, `chrome(1992)` 1.8 s, `audiodg(39592)` 1.7 s, `steam(5680)` 1.7 s,
-`steamwebhelper(24148)` 1.6 s, `com.docker.backend(10440)` 1.1 s.
+(this session), `DCv2(23656)` 2.6 s, `Scapewatch(22048)` 2.5 s, `chrome(1992)` 1.8 s, `audiodg(39592)` 1.7 s,
+`steam(5680)` 1.7 s, `steamwebhelper(24148)` 1.6 s, `com.docker.backend(10440)` 1.1 s.
 
 **No other agent was building, which is T1's one condition on these runs.** `cpu-before.csv` and
 `cpu-after.csv` are point-in-time snapshots of every process over 5 CPU seconds, taken at the two ends of the
@@ -1832,7 +1832,7 @@ tolerance to make one of the two come out (T1, *A condition T10 and T11 have to 
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 54.2s** (build 1.8s, tests (all) 51.4s, guard scan
 1.0s), after the reviewer's findings were folded in; the reviewer's own runs of it: GREEN in 61.4s and
 GREEN in 89.0s. One run of mine in between went RED on `Of_ACommit_LeavesNothingInTheWorktreeItRanIn` because
-it overlapped the reviewer's own gate run in this worktree; see the follow-up below, and the 54.4s run above
+it overlapped the reviewer's own gate run in this worktree; see the follow-up below, and the 54.2s run above
 is that same gate alone. No test was added or changed, as plan.json's T10 and questions.md A1 both say: a test that asserted a
 real wall-clock time would be red on every CI runner, which `m1-measurement`'s A2 and A4 settled for the same
 reason.
@@ -1873,6 +1873,16 @@ fixed:
 6. "median 6.01 %" of the busy samples was the even-length formula applied to an odd-length list. The median
    of 123 samples is its 62nd value, **6.04 %**.
 
+**PASS on the third pass**, with two cosmetic nits fixed (one gate number given two ways in one paragraph,
+two prose lines still over the file's column) and one substantive addition folded into the worktree follow-up
+above: the obvious fix narrows an existing assertion, so it is the owner's to approve and not an agent's
+chore. The reviewer cited my own gate run rather than re-running it, because `git diff --stat 9f1926f..363fc39`
+is `progress.md` alone - no source or test file differs from the tree it gated itself at `9f1926f` (GREEN in
+89.0s) or at `01d1508` (GREEN in 61.4s). Its strongest check on finding 5: `git diff a710abf..363fc39 --
+work/bench-ab/progress.md` is a **single hunk with no deletion lines at all**, a pure append of this entry, so
+every byte of the eight earlier records is what it was before this task opened the file. No finding was
+disagreed with.
+
 ### Follow-ups noticed
 
 - The busy-share sampler is a `Start-Job` inside the agent job, so it runs on the bench's own processors. At
@@ -1886,8 +1896,10 @@ fixed:
   worktree of the repository shares (`tests/Economicon.Quality.Tests/BaseBuildCacheTests.cs:162`,`:176`) - so
   the other run's throwaway worktree is genuinely visible to it. Run alone it is green every time (three runs
   this session). CI gives each job its own checkout and the gate is not meant to be run twice at once, so this
-  is a follow-up and not a bug the goal has to fix; if it ever needs fixing, the test would have to filter the
-  listing to its own temp folder rather than compare it whole.
+  is a follow-up and not a bug the goal has to fix. The reviewer agreed and added the reason it cannot be an
+  agent's task either: the obvious fix - filtering the listing to the test's own temp folder - **narrows an
+  existing assertion**, which the workflow doc puts on the owner's side. So it goes to the owner as a question
+  with that recommendation, not as a chore.
 - `--against` prints the machine's busy share nowhere. T1 asked whether the mode should warn or refuse when
   the job already holds other busy processes; these runs did not need it, because the only real threat (another
   agent's build) was absent and provably so. If it is ever wanted, the figure the report would need is the one
