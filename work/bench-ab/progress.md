@@ -4203,9 +4203,11 @@ table figure from the raw files with a script of its own, and reproduced all 25 
 that the run timestamps show strict A-then-plain alternation across all 50 entries with no gaps, so no failing
 run was dropped. Its findings, all taken:
 
-1. **Required, and right: a wrong number.** "the four together are 1.70 cores" was the *three* idle-game
-   processes' share; with `RuneLite`'s 0.08 it is **1.78 cores**. Corrected, and each process's own share is
-   now printed beside it.
+1. **Required, and right: a wrong number.** "the four together are 1.70 cores" was the share of the first
+   *three* of them - `javaw` and the two `Scapewatch` - with `RuneLite`'s 0.08 dropped; all four are
+   **1.78 cores**. Corrected, and each process's own share is now printed beside it, so the sum is checkable
+   on the page. (The reviewer caught this wording too, in the re-review: "the three idle-game processes" would
+   be 0.85, which is not the number that was wrong.)
 2. **Required: an overclaim, in the gap the wrong number was sitting in.** "reproduces every number in this
    entry" was false of the PC's state, which was derived by hand. The window length, the per-process CPU
    deltas, the core fractions, the two snapshots' process counts and the no-build check are now computed by

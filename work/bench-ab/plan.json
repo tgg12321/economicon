@@ -296,7 +296,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 2, finding 1. The same-commit check can fail on unchanged code through a route no tolerance reaches: `JudgedRuns.cs:16-30` applies the scenario's own budget to **every** one of the twelve head runs and any one over it fails the scenario (`ScenarioComparison.cs:44`), so one unlucky maximum spike in twelve sinks a comparison of a commit with itself. The adversary measured 63 `--against HEAD` runs at `3007602` with the owner's game running and got 1 exit 1 whose interval (0.9711..1.0000) was far inside the 5 % tolerance, so the only route left is the 2 ms maximum; over 50 instrumented runs the worst-of-12 maximum ran to 1,628,100 ns (81 % of budget) with 5 of 50 over 1 ms. T7's headroom claim cites T1's spike files, whose 192 single passes top out at 479,100 ns with none over 1 ms, and T10's and T11's run files predate T16 so they carry only `withinItsOwnBudget: true`. This is the evidence the owner is sent to for *Done when* item 2, and goal.md's *Performance* clause says to park it with the numbers if it cannot be made to pass - which is what Q3 does. Nothing here loosens a budget: a budget is the owner's. Owner files: none."
     },
