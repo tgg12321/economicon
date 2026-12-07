@@ -1344,12 +1344,6 @@ introduced and confirmed all of them (the worst-of-13 times and the two middles,
   It is a mean (614.2 against 677.7 ms); the middle over those same 13 runs is 611 against 665 ms, 8.1 %, the
   same as set 2's. Both are now in finding 3, so the "about 8 %" needs nothing re-derived.
 
-### Reviewer round 3: PASS
-
-`GREEN in 30.6s` on its own full gate at `aec6ce4`. It re-derived the three round-2 fixes against the scratch
-data (the 614.2/677.7 ms mean and the 611/665 ms middle over 13 runs, the 00:46:57-00:47:32 run window, and
-the corrected account of its own runs) and found nothing left to correct.
-
 **T7 passes.** Three AOT and three JIT runs on the owner's PC with all four numbers each (set 1), seven more
 rounds of each as confirmation (set 2), the NativeAOT maximum 147.7 µs against a 2 ms budget and 0 B on the
 tick's thread in 13 of 13 runs, and the median gap 1.0 % against goal.md's 10 % threshold, so no question is
