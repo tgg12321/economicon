@@ -3357,3 +3357,99 @@ both answered above (the comment corrected, this entry written).
 ### Follow-ups noticed
 
 None new. The second case's redundancy is answered in place and not left open.
+
+## 2026-12-07 - T16: a comparison reports the judged build's own four numbers
+
+`--against` measured the judged build's 99th percentile, maximum, hitches and allocated bytes in every pair
+and threw them away unless a budget broke (adversary round 1, finding 2): `ScenarioComparison` carried two
+medians and three ratios and nothing else of the run it was judging. T7's first criterion says the head
+build's runs are held to the budget and the zero-byte rule "and reported as today", and the second half was
+not true. Every scenario's line in a comparison now ends with those four numbers, in the words the plain verb
+prints them in, and `--json` carries them beside the ratios. Starting commit: `9066184`.
+
+### What changed
+
+- `JudgedRuns.WorstOf` answers the worst each of the four reached over the judged build's runs - the highest
+  in all four cases, since a longer time, more hitches and more bytes are each worse. It sits beside
+  `WhatTheirOwnBudgetSays`, the other reader of those same runs.
+- `ScenarioComparison` gained `WorstPercentile99Nanoseconds`, `WorstMaximumNanoseconds`, `WorstHitches` and
+  `WorstAllocatedBytes`, and its line closes with
+  `; this build at worst: 99th percentile P ns, maximum M ns, hitches H, bytes B`. The four names say which
+  statistic they are, so `--json`'s keys say it too: nothing has to be read to know that
+  `worstMaximumNanoseconds` is not one pass's maximum.
+- `FixtureEcon` gained a `hitching` script line, which reports 3 hitches where every other kind of run
+  reports none. Without it no fixture comparison could tell a hitch count read from the right run from one
+  read from any other: every run of the fixture reported 0.
+
+### Decision: which head run's numbers a comparison reports (T16, 2026-12-07)
+
+**Question:** A comparison measures twelve runs of the judged build. The line already prints the median pair's
+two medians. Which run's 99th percentile, maximum, hitches and bytes does it print beside them?
+
+**Options:**
+- *The median pair's head run*, so the line is one run's numbers throughout and a reader sees what the ratio
+  is a ratio of. But T7's own decision record rejects exactly this reasoning for an absolute number: that run
+  is chosen by its **ratio**, "a property of the pair and not of the run's own absolute times - which is the
+  wrong reason to pick the run an absolute budget is applied to". It would also print a maximum under budget
+  on a scenario that FAILED on the maximum of some other run, with only the reason line underneath to explain
+  it. And `PairedComparison` sorts its pairs and keeps no index, so the run would have to be found by matching
+  its two times - ambiguous the moment two pairs measured the same.
+- *The worst over the runs, number by number.* T7 judges **every** head run and any one over the budget fails
+  the scenario, so the highest of each is the number that verdict turned on; the zero-byte rule is exact, so
+  the most any run allocated is zero exactly when none allocated. A reader checking headroom against the
+  budget gets the tightest headroom the run measured. The cost is that the four numbers may come from
+  different runs and are not a single pass's report, which is why the line labels them "this build at worst"
+  rather than printing them as the plain verb's one pass.
+
+**Sources / measurements:** no source read in this session; this goal's own records. T7's decision record
+(`progress.md`, *Decision: which of the judged build's runs is held to its own budget*) is the constraint, and
+today's real `--against HEAD` run below is the measurement: worst 99th percentile 63,300 ns and worst maximum
+114,900 ns against `engine:diag-load`'s 200 µs / 2 ms budget, which is the headroom an agent could not see
+from a comparison before.
+
+**Chosen:** the worst over the runs, number by number, labelled as such. It is the only choice consistent with
+T7 - the verdict reads every run - and it is the number a reader needs. To change it later: `JudgedRuns.WorstOf`
+and the two assertions in `ComparedBuildsTests` that read the four numbers off a fixture comparison.
+
+### The mutation run
+
+Each mutation was made by hand, `ComparedBuildsTests` (20 tests) run, and the file restored with
+`git checkout --`.
+
+| Mutation | Result |
+|---|---|
+| `WorstOf` keeps the **last** run's four numbers (no `Max`) | 1 of 20 failed: `TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson`, on `hitches 0` where it wants `hitches 3` - the last run of the fixture script is the allocating one, so only the hitch count moves |
+| `WorstOf` answers **one chosen run's** numbers (`runs[0]`, standing in for the median pair's head run) | 1 of 20 failed: the same test |
+| the four numbers dropped from the text line | 2 of 20 failed: that test and `TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero` |
+| unmutated | 20 of 20 passed |
+
+The head script's three lines - `ok …=50000`, `hitching …=52000`, `allocating …=54000` - are what make the
+first two mutations die: over six pairs the hitches land in runs 2 and 5, the bytes and the longest times in
+runs 3 and 6, so no single run of the six carries all four numbers the test asserts.
+
+### Looked at through the real verb
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --against HEAD` on the owner's PC, both
+modes, committed verbatim as `work/bench-ab/t16/against-head.txt` and `work/bench-ab/t16/against-head.json`.
+The text run: exit 0, `ratio 0.998, interval 0.996 to 1.004 at 961 per mille, base median 53900 ns, head
+median 53800 ns, 12 pairs; this build at worst: 99th percentile 63300 ns, maximum 114900 ns, hitches 0,
+bytes 0`, on processors `16-31 (mask 0xFFFF0000)`, seed 106032862. The json run: the same four as
+`worstPercentile99Nanoseconds` 57800, `worstMaximumNanoseconds` 140800, `worstHitches` 0,
+`worstAllocatedBytes` 0 (its own twelve pairs, drawn from seed 1737294938, with the base build reused).
+Both runs show what the task was for: 3.2x of headroom on the 99th percentile and 17x on the maximum, read
+off a comparison without running the plain verb.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 68.1s** (build 9.7s, tests (all) 57.1s, guard scan
+1.3s).
+
+### Follow-ups noticed
+
+- A scenario only the judged build has (`ScenarioNotCompared`) still reports no absolute numbers of its own.
+  Its line prints no medians, so T16's criterion ("beside the medians it already prints") does not reach it,
+  but its runs are held to the budget all the same and the same visibility gap is there. A follow-up: four
+  fields, one line and one test, in the same shape as this task's.
+- Nothing reports the **spread** of the judged build's own runs: a comparison that saw one run at 63 µs and
+  eleven at 55 µs reads the same as twelve at 63 µs. The task's notes put per-pair numbers out of scope and
+  they stay a follow-up.
