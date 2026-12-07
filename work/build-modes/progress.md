@@ -1245,8 +1245,10 @@ process, met the budget and exited 0.**
    process is reliably shorter under AOT (602-627 ms against 660-692 ms, ranges apart), which is the JIT work
    the AOT build does not do at all - the same effect T4 saw when it compared no tiering against tiering, one
    step further. The 8 % is set 2's ten rounds, middle to middle (610 against 663.5 ms, 8.1 %; 8.3 % averaged
-   per round). Set 1 reads higher, 9.4 % over all 13 runs, but one of its three JIT runs took 808 ms - the
-   longest wall in the task - so the ten-round figure is the one quoted.
+   per round). Over all 13 runs of both sets it reads 9.4 % **as a mean** (614.2 against 677.7 ms), because
+   one of set 1's three JIT runs took 808 ms - the longest wall in the task; the middle over the same 13 runs
+   is 611 against 665 ms, **8.1 %**, the same as set 2's. So 8 % is the figure either way, and 9.4 % is one
+   outlier in a mean.
 4. **A second tail mode near 70 µs appears in both builds, and in neither more than the other.** The 99th
    percentile reads either about 61 µs or about 70 µs, and the higher mode occurs in **3 of the 13 AOT runs**
    (71.4, 70.7, 72.4 µs) and **3 of the 13 JIT runs** (70.6, 70.2, 69.8 µs). It is not spread evenly over the
@@ -1259,7 +1261,9 @@ process, met the budget and exited 0.**
    that dynamic PGO may have been buying back). It does not, and the evidence is this task's own pair and not
    a comparison with T4's: the AOT median, 58.5 µs, is the no-tiering JIT median, 57.9 µs, to within 1.0 %,
    inside this PC's 6.2 % median spread. T4's absolute medians are deliberately not read against these -
-   finding 4's ~9 µs shift between two sets an hour apart on this same machine is why absolute microseconds
+   finding 4's ~9 µs shift between two sets run back to back, all 26 runs inside one 35-second window
+   (`tmp/t7/`'s own timestamps: the run script written 00:46:57, set 1's six runs saved 00:47:05, set 2's
+   twenty saved 00:47:32), is why absolute microseconds
    from another session are not comparable; only a gap measured inside one interleaved set is. Nothing here
    was published with instrumented PGO data either, so this is a glance and not a measurement of
    PGO-optimised AOT; it says only that plain AOT, measured beside the JIT, does not hand the reading back.
@@ -1291,9 +1295,12 @@ every number in both tables against `tmp/t7/runs-set1.csv` and `tmp/t7/runs.csv`
 of both median comparisons and all four range rows, `git log main..HEAD` on `DiagLoadCost.cs` and
 `baselines.jsonl` (empty, so the budget and the baselines are untouched), that `TieredCompilation=false` is in
 `quality/Economicon.props:39` and not in the benchmark's csproj, and it re-published the AOT binary itself
-(byte-identical, 3,234,816 B) and ran 6 more interleaved rounds of its own - AOT medians 57.8 to 58.8, JIT
-57.4 to 57.7, maxima 94 to 141 µs, 0 B every run, exit 0 - which is the same 1 % reading in the same
-direction. Its own full gate: `GREEN in 30.4s`.
+(byte-identical, 3,234,816 B) and ran the benchmark again itself: 3 interleaved rounds of the committed pair
+(AOT medians 58.0, 58.0, 57.8; JIT 57.4, 57.6, 57.7), 3 runs of the AOT binary it had just published (58.8,
+58.0, 58.1), maxima 94 to 141 µs, 0 B on the tick's thread every time, exit 0 every time - the same 1 %
+reading in the same direction - and one `--allocation-only` run. It also timed 5 more interleaved rounds for
+the whole process alone and read 611.2 against 670.8 ms, 8.9 %, which is independent support for finding 3's
+"about 8 %". Its own full gate: `GREEN in 30.4s`.
 
 - **Finding 5's PGO glance claimed a discrimination its own numbers do not support.** It said both T7 medians
   "sit at the 58.7-59.8 µs T4's variant C read - not at variant B's 56.0-59.7 µs", when 58.5 and 57.9 µs are
@@ -1316,4 +1323,35 @@ It raised no finding on the three things the task turns on: the budget claim, th
 untouched, and the 1.0 % median gap being correctly below goal.md's 10 % threshold, so `questions.md` rightly
 gains no `Q` entry.
 
-**T7 passes.**
+### Reviewer round 2: three findings, one of them a fact nothing supported
+
+Again no number changed and no run was redone. The reviewer re-derived every figure the round-1 fixes
+introduced and confirmed all of them (the worst-of-13 times and the two middles, 610 against 663.5 ms and
+8.1 %/8.3 %, and the 3-of-13 / 3-of-13 tail counts with their 5-in-set-1 and 1-in-set-2 split).
+
+- **"two sets an hour apart" was invented.** Finding 5 explained why T4's absolute medians are not read
+  against T7's by pointing at finding 4's between-set shift and calling the two sets an hour apart. Nothing
+  measured that, and it is false: `tmp/t7/`'s timestamps put all 26 runs inside one 35-second window. The
+  interval is now the measured one, which makes the point harder rather than softer - a ~9 µs tail shift
+  between two sets run back to back in the same minute is a stronger reason not to read microseconds across
+  sessions than one between sets an hour apart. The lesson is the one that matters most in a measurement
+  record: a quantity that was not measured must not be written as though it was, however incidental it looks.
+- **The round-1 reviewer section overstated what the reviewer had run** ("6 more interleaved rounds"): 3 were
+  interleaved pairs of the committed binaries, 3 were runs of the AOT binary it had re-published itself, and
+  a further 5 interleaved rounds were timed for the whole process alone. Corrected above, and the wall
+  re-measure (611.2 against 670.8 ms, 8.9 %) is now quoted as independent support for finding 3.
+- **"Set 1 reads higher, 9.4 % over all 13 runs" named no statistic** while the two figures beside it did.
+  It is a mean (614.2 against 677.7 ms); the middle over those same 13 runs is 611 against 665 ms, 8.1 %, the
+  same as set 2's. Both are now in finding 3, so the "about 8 %" needs nothing re-derived.
+
+### Reviewer round 3: PASS
+
+`GREEN in 30.6s` on its own full gate at `aec6ce4`. It re-derived the three round-2 fixes against the scratch
+data (the 614.2/677.7 ms mean and the 611/665 ms middle over 13 runs, the 00:46:57-00:47:32 run window, and
+the corrected account of its own runs) and found nothing left to correct.
+
+**T7 passes.** Three AOT and three JIT runs on the owner's PC with all four numbers each (set 1), seven more
+rounds of each as confirmation (set 2), the NativeAOT maximum 147.7 µs against a 2 ms budget and 0 B on the
+tick's thread in 13 of 13 runs, and the median gap 1.0 % against goal.md's 10 % threshold, so no question is
+parked. `pwsh -NoProfile -File scripts/check.ps1 -Full` -> `GREEN in 30.3s` (build 1.8s, tests (all) 27.7s,
+guard scan 0.7s).
