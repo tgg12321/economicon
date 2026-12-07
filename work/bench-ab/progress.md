@@ -865,3 +865,194 @@ file in one place (finding 1), and a `spin` run names itself with the ticks it s
 so the cleanup's "must never stop that" is exact rather than hopeful (finding 2) - which is a change worth
 having, because during a gate run on this PC most of what starts is `dotnet` too, and the owner plays games on
 this machine. The third is the `"scenarios":[]` follow-up above.
+
+## 2026-12-07 - T5: the base commit is built in a throwaway worktree and kept per commit
+
+`BaseBuildCache.Of(<commit-ish>)` answers the base build an A/B comparison measures against: it resolves the
+commit-ish to a full sha, checks a throwaway worktree out at it, builds `src/Economicon.Cli` in Release there,
+and keeps the build under the sha so the next comparison against the same commit builds nothing. `BaseBuild`
+is what comes back: the sha, the `econ.dll`, and whether this call had to build it.
+
+Starting commit: `64803cd`.
+
+### Decision: where a base build is cached and how it is made (T5, 2026-12-07)
+
+**The question:** three things at once - which folder the builds live in, what is cached (a whole worktree or
+only the build), and what happens when two comparisons want the same commit at the same time.
+
+**Options for the folder**
+
+- *The repo's own git-ignored `tmp/`.* Already the home of `ScratchFolder`, so there is precedent, and the
+  owner can see and delete it. Against it: it is inside the checkout. `scripts/check.ps1:340` walks
+  `Get-ChildItem -LiteralPath $repo -Recurse` on every goal-branch gate run, so every cached build would be
+  walked by every gate; `git worktree list` would show worktrees nested inside a working worktree, which is not
+  the one-worktree-per-goal model `scripts/worktree.ps1` owns; and the cache would die with the goal worktree,
+  so every goal would re-pay every cold build.
+- *The OS temp folder.* Outside every checkout, so no gate walks it and no worktree is nested in another. It is
+  shared by every worktree of the repository on the machine, which is what a per-commit cache wants: a sha
+  built for one goal is reused by the next. `RepoCopy` already puts a second checkout there for the same
+  reason, and `RepoCopyTests.Create_CopiesTheTrackedFilesIntoACleanGitRepositoryOutsideTheWorktree` asserts
+  that choice (`Assert.That(copy.Root, Does.Not.StartWith(Worktree.Root))`). Against it: a temp cleaner may
+  remove it, which costs a cold build and nothing else, because it is a cache.
+- *A sibling worktree (`<repo>--bench-<sha>`).* Visible beside the owner's repos, but it collides with the
+  `<repo>--<goal>` naming `scripts/worktree.ps1` owns and leaves checkout-sized clutter in the owner's source
+  folder.
+
+**Options for what is cached**
+
+- *The whole worktree, named by the sha.* Then the cache is a checkout per commit and a second run can build
+  incrementally. Measured against it: a cached build is **648 KB** as a build and would be hundreds of
+  megabytes as a checkout with its `obj/`; and the worktree would have to stay registered, which is where the
+  second problem comes from (below).
+- *Only the build.* The worktree is genuinely thrown away, as outcome 1 says, and `git worktree remove` takes
+  its registration with it the moment the build is done. A commit's source never changes, so a finished build
+  is final and there is nothing to build incrementally.
+
+**What `git worktree add --detach` does from inside a worktree** (measured here on 2026-12-07, in this
+worktree): it takes 0.18 s, and the new worktree is registered in the **common** git dir, not in this
+worktree's - `git -C <new> rev-parse --git-dir` answered
+`C:/Users/Trenton/source/repos/economicon/.git/worktrees/wt`, beside `economicon--bench-ab`. The git docs say
+the entry's name is "usually the base name of the linked worktree's path, possibly appended with a number to
+make it unique" (https://git-scm.com/docs/git-worktree, DETAILS), and two adds at paths both ending `809b70a`
+did exactly that (`809b70a...` and `809b70a...1`), so a name clash is not an error. `git status --porcelain`
+in this worktree was empty before and after. The new worktree carries its own `global.json`,
+`Directory.Build.props` and `quality/`, and built standalone.
+
+The registration is the trap. A worktree folder deleted without git leaves an entry behind, and `git worktree
+add` then refuses the path: `fatal: 'tmp/.../809b70a...' is a missing but already registered worktree; use
+'add -f' to override, or 'prune' or 'remove' to clear` (measured; the docs' `--force` wording is "or if <path>
+is already assigned to some worktree but is missing"). With the sha as the folder name that stale entry would
+block every later build of that commit; with a name no run can repeat it cannot block anything.
+
+**What happens when a second comparison wants the same commit while the first is building it.** Sharing one
+build folder is not an option, and that is measured rather than assumed: two `dotnet build -c Release` of the
+same project folder at once gave `A exit=0  B exit=1` with
+`CSC : error CS2012: Cannot open '...\obj\Release\net10.0\econ.dll' for writing ... because it is being used
+by another process`. So each build gets a worktree named `building-<guid>`, and the finished output is put
+under the sha by a single `Directory.Move`. A rename onto a name that is taken fails - measured:
+`IOException: Cannot create '...\b' because a file or directory with the same name already exists` - which is
+how the loser of the race finds out it has nothing to publish and uses what is there. Nothing half-written is
+ever visible under the sha, because the name appears with the whole build already in it. Two processes asked
+for the same uncached commit at once through the throwaway driver below:
+
+```
+A exit=0   HEAD~3 -> 09c406d  built=True  4.7s   engine:diag-load median 53200 ns
+B exit=0   HEAD~3 -> 09c406d  built=True  5.2s   engine:diag-load median 53900 ns
+cache holds: 09c406dac6a9b4f9a75d3238385d4f5641f796b2
+```
+
+Both succeeded, both ended on the same path, one entry in the cache. The price of the race is one duplicate
+build, which is only paid when two comparisons cold-build the same commit in the same seconds; a lock would
+save that build and cost a timeout, a waiting-for-another-process boundary and a test for a build abandoned
+mid-flight, which is more machinery than one 4-second build is worth.
+
+**Measured time of a base build on the owner's PC** (Ryzen 9 9950X3D, inside the agent job, machine otherwise
+as it was):
+
+| What | Time |
+|---|---|
+| cold: `git worktree add` + `dotnet build -c Release` in a new worktree | **4.0 s** (3.84 s of it MSBuild) |
+| cold, through `BaseBuildCache.Of` end to end, including removing the worktree | **4.2-4.7 s** |
+| a second `Of` for the same sha (the cache hit) | **0.0 s** |
+| a rebuild in a worktree that had already built, had it been cached that way | 0.9 s |
+| the cached build on disk | 648 KB per commit |
+
+**Chosen:** the OS temp folder (the folder is handed in, so nothing in the type knows a default; one
+sub-folder per sha), only the build cached, the worktree named `building-<guid>` and removed with
+`git worktree remove --force` the moment the build is kept, and the race settled by a rename rather than a
+lock. 4.2 s per uncached base commit against goal.md's 5-minute budget for a whole `--against` run, and 0 s
+once a commit has been built, is the whole of what this costs T10.
+
+### The boundaries
+
+- A commit-ish git does not know is the caller's mistake: `git rev-parse --verify --end-of-options
+  <commitish>^{commit}` exits 128 (measured for an unknown name, for a path name, and for a tree that is not a
+  commit), and `Of` throws `ArgumentException` naming the commit-ish and the repository before it creates
+  anything. `^{commit}` is what refuses a tag or a tree that cannot be checked out. T6 maps that to exit 2.
+- A build that fails is an engine error carrying the build's own error lines, each once (MSBuild's console
+  logger prints every error twice, where it happened and in its summary) and at most twenty of them, after
+  which the message says how many more there were.
+- git's own output is read for being a sha before it becomes a folder name.
+- The framework folder under `bin/Release` is read off the build rather than assumed, because the base commit
+  chooses its own target framework; a build that leaves no `econ.dll` there, or more than one, is an engine
+  error naming the count.
+
+### Evidence
+
+`pwsh scripts/check.ps1 -Full`: **GREEN in 59.7s** (build 6.4s, tests (all) 52.6s, guard scan 0.7s).
+
+`BaseBuildCacheTests` (`[Category("Slow")]`, 5 tests, 21 s), with the bug each one catches measured by breaking
+the code and re-running all five:
+
+| Mutation | Test that failed | Failed |
+|---|---|---|
+| the hit path reports `Built: true` | `Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain` | 1 of 5 |
+| `Of` never consults the cache | `Of_TheSameCommitTwice_ReusesTheBuildWithoutBuildingAgain` | 1 of 5 |
+| `rev-parse`'s exit code ignored | `Of_ACommitishGitDoesNotKnow_ThrowsNamingItAndBuildsNothing` | 1 of 5 |
+| the failure message carries a character count instead of the error lines | `Of_ACommitThatDoesNotBuild_ThrowsCarryingTheBuildsOwnErrorLines` | 1 of 5 |
+| the throwaway worktree is never removed | `Of_ACommit_LeavesNothingInTheWorktreeItRanIn` and the reuse test | 2 of 5 |
+| the guard on a kept build with no `econ.dll` never finds one | the three tests that build | 3 of 5 |
+
+The last row was an accident worth keeping: a mutation meant for `Of`'s cache check hit the identically
+worded guard in `Kept` as well, and three tests failed on it - so that guard is covered too.
+
+The reuse test does not take the type's own word for it. It asserts `Built` is false, that the econ's
+`LastWriteTimeUtc` has not moved, that the cache folder holds exactly the one sha folder (a second build would
+have made its own beside it, and a worktree left behind would show up there too), and - independent of
+anything the type reports - that reusing cost less than a quarter of what building cost. The measured ratio is
+about 1 in 200, so a quarter leaves a 50x margin for a busy PC, which is what the relative form is for: there
+is no absolute millisecond number in the test.
+
+`Of_ACommitThatDoesNotBuild_...` needs a commit that cannot build, and `RepoCopy` is where one can be made: it
+already builds a git repository of the worktree's files in the OS temp folder, so the test breaks
+`EngineInfo.ContractVersion` in the copy, commits that, and asks for the build of that sha. `RepoCopy` grew one
+method for it (`CommitAsync(message)`, answering the sha), which its own `CreateAsync` now uses for its first
+commit.
+
+### What was looked at beyond the tests
+
+`BaseBuildCache` was driven against this repository's real commits from a throwaway driver in git-ignored
+`tmp/t5-look/` (since deleted), inside the agent job, and each base build it produced was then measured by
+`BenchPass` - the next task's actual consumer:
+
+```
+HEAD      -> 17bfb47  built=True   4.3s  <temp>\17bfb478...\econ.dll
+    engine:diag-load median 51800 ns
+HEAD~2    -> 64803cd  built=True   4.2s  <temp>\64803cd0...\econ.dll
+    engine:diag-load median 51800 ns
+HEAD      -> 17bfb47  built=False  0.0s  <temp>\17bfb478...\econ.dll
+    engine:diag-load median 51600 ns
+no-such-commit: ArgumentException: 'no-such-commit' is not a commit that the repository at
+'C:/Users/Trenton/source/repos/economicon--bench-ab' knows. Nothing was built. git said standard output ''
+and on standard error 'fatal: Needed a single revision'. (Parameter 'commitish')
+```
+
+That is the only evidence that what this task caches is a build a comparison can actually measure: two
+different commits, each built once and each then running a real `engine` pass in its own process, the third
+call paying nothing, and the usage boundary saying which commit-ish it could not find. Afterwards the cache
+held two folders and nothing else, `git worktree list` held the two real worktrees and nothing else, and
+`git status` was empty - checked again after the full gate, which runs these tests.
+
+### Refactor: one child process for every verb
+
+`BenchPass` had its own `Process.Start`, two-stream read, timeout and tree-kill policy, and this task needed
+the same for `git` and `dotnet build` with a working directory. Rather than a near-duplicate
+(`.claude/rules/code-quality.md`, *Write less*), that is now `ChildProcess` with `Printed` for what came back,
+and `BenchPass` runs on it; `Printed` also carries the bounded quoting of another program's output. The
+extraction went in first as its own commit (`5d7c80c`) with `BenchPassTests` green (18 of 18), so nothing of
+T4's behaviour moved untested. `ChildProcess` is where `MSBUILDDISABLENODEREUSE` is set for the base build: a
+reused MSBuild node stays alive holding the output it wrote, and `git worktree remove` cannot then take the
+folder away.
+
+### Follow-ups noticed
+
+- `ChildProcess.Run` lets `Process.Start`'s `Win32Exception` out when the program is not on the machine at all
+  (no git, no dotnet). `BenchCommand` catches only `InvalidOperationException`, so T6 has to decide what
+  `econ bench --against` says on a machine without git; nothing in the repo reaches it today.
+- A base build abandoned by a killed process leaves its `building-<guid>` worktree and its registration
+  behind. Nothing blocks a later build (the name is never reused) and the folder is in the OS temp folder, but
+  `git worktree prune` is what clears the entries, and no econ verb runs it. Worth a line in T6's report, or a
+  verb of its own if the owner wants one. Measured while mutating: four such entries, all `prunable`, cleared
+  by one `git worktree prune`.
+- `BaseBuildCache` builds `src/Economicon.Cli` by its path in the worktree. A base commit from before that
+  path existed would fail the build rather than say so; nothing in this repo's history reaches it.
