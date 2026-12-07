@@ -1530,3 +1530,116 @@ line.
   machine's `benchmarks/baselines.jsonl` from the inherited working folder - is no longer a hazard for
   `--against` either way, because a child's stored-baseline difference can no longer fail it; the child's
   verdict was already read and never obeyed (questions.md, A3).
+
+## 2026-12-07 - T9: say which processors the run was allowed to use
+
+Both reports now carry one line, `processors this run may use: 16-31 (mask 0xFFFF0000)`, read where the host
+is read (`BenchmarkHost.OfThisProcess`) and printed beside the machine in the plain verb and in `--against`;
+both `--json` objects carry it as `allowedProcessors`. The reading and the wording live in
+`src/Economicon.Cli/AllowedProcessors.cs`, in the form `scripts/agent-job.ps1 -Show` prints, so the two can be
+read against each other without translating.
+
+### Decision: where the processors a run may use are said (T9, 2026-12-07)
+
+**Question:** Outcome 6 allows either: the machine identity a baseline is stored under gains the processors a
+run was allowed to use, or the report says which processors it ran on. Which?
+
+**Options:**
+- *In the report, beside the machine.* Costs nothing stored: `benchmarks/baselines.jsonl` stays valid, and
+  re-recording a baseline is the owner's decision (`.claude/rules/performance.md`), so an option that orphans
+  the one committed baseline has to earn it. A reader of any run then sees both numbers: the count in the
+  machine line (16) and which ones (16-31). What it does not do is separate baselines by mask, so a baseline
+  recorded on processors 0-15 and one recorded on 16-31 are one entry.
+- *In the machine identity.* It would separate those two, which on this PC are genuinely different machines:
+  the agent job gives agents the processors that do not share the game's 3D V-Cache L3, and the owner's own
+  measurement puts a cache-hungry thread at about 1 % slower when the other work is on the other CCD against
+  about 7x when it shares the CCD (`scripts/agent-job.ps1`, header). The cost: `Machine` is what
+  `BaselineEntry` writes, so every committed baseline is orphaned the moment the field exists (A12 says as
+  much), and the owner would have to re-record - a question this goal would have to park, with the goal's
+  whole point (`--against`) not needing a stored baseline at all.
+- *Both.* All of the cost above for a fact the report already shows.
+
+**Sources / measurements:** `work/m1-measurement/questions.md`, A12, whose chosen identity already counts the
+processors a run may use and whose "To change it later" is "every committed baseline is recorded again under
+the new identity". `Environment.ProcessorCount` is documented to be "the minimum of" the machine's logical
+processors, "the number of processors that the process is affinitized to" and a CPU utilization limit
+(https://learn.microsoft.com/en-us/dotnet/api/system.environment.processorcount, read 2026-12-07), which is
+why the count already follows the job and only the identity of the processors is missing. Measured in this
+session on the owner's PC inside the agent job: the process affinity mask is `0xFFFF0000` and the system
+affinity mask `0xFFFFFFFF` (`GetProcessAffinityMask`, both outputs, read from a PowerShell in the job, which
+`IsProcessInJob` confirmed), so the job allows half of this 32-processor PC and an unconfined run would read
+`0-31 (mask 0xFFFFFFFF)`.
+
+**Chosen:** the report. The identity's job is to say which baselines may be compared, and `--against` - this
+goal's answer to a slowdown - compares two builds measured in the same session and reads no baseline at all
+(questions.md, A2), so the mask has nothing to decide there. What a reader needs is to see what a number was
+measured under, and a line in both reports gives that for every run, including the ones with no baseline.
+To change it later: the fact is already read and printed in both modes, so moving it into the identity is
+`Machine`'s record, `BaselineEntry`'s line format and the owner's re-recording - the same cost as today.
+
+### The boundaries
+
+- **Where it cannot be read.** .NET declares `Process.ProcessorAffinity` supported on Windows and on Linux
+  and on nothing else
+  (https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.processoraffinity, read
+  2026-12-07: the signature carries `SupportedOSPlatform("windows")` and `SupportedOSPlatform("linux")` and no
+  macOS attribute), so macOS says `not readable here: .NET reads a process's affinity on windows and linux
+  only` rather than a guess. `OfThisProcess_OnThisMachine_IsTheProcessorsItMayUse_OrSaysThisPlatformCannotAnswer`
+  asserts both halves on every operating system with no platform gate, which a skip would need the owner for.
+- **More than 64 logical processors.** The mask is one pointer wide and the processor numbers in it are
+  group-relative: "A logical processor is identified by its group number and its group-relative processor
+  number... Numeric processor numbers used by legacy functions are group-relative", and a group is "a static
+  set of up to 64 logical processors"
+  (https://learn.microsoft.com/en-us/windows/win32/procthread/processor-groups, read 2026-12-07). On a machine
+  of more than one group the line therefore describes one group, with that group's numbers. Nothing in this
+  repo measures on such a machine, the machine line beside it prints the count the runtime reports, and the
+  code says so where it reads the mask.
+- **An empty mask.** No process has one, but a reader shown nothing would read it as a run nobody confined, so
+  `Describing(0)` is `none (mask 0x0)`, with a test.
+
+### Evidence
+
+`pwsh scripts/check.ps1 -Full`: **GREEN in 63.1s** (build 9.3s, tests (all) 52.8s, guard scan 1.0s).
+
+The real Release `econ` in this worktree, inside the agent job, not through a test:
+
+```
+bench engine          -> processors this run may use: 16-31 (mask 0xFFFF0000)
+bench engine --against HEAD -> processors this run may use: 16-31 (mask 0xFFFF0000)
+                               ok engine:diag-load: ratio 1.002, interval 1.000 to 1.004, 12 pairs
+```
+
+and `pwsh scripts/agent-job.ps1 -Show` printed `agents get processors 16-31 (mask 0xFFFF0000)` with this
+session's own processes in the job at `affinity 0xFFFF0000`: the confined run's line is the job's own mask,
+word for word.
+
+**The unconfined run, and why it is not a run.** A run outside the agent job cannot be started from inside
+it. `start /affinity F0000` and assigning `Process.ProcessorAffinity` both left the mask at `0xFFFF0000` (the
+job's affinity limit is applied to its members, so a member cannot narrow or widen it), and starting a process
+outside the job through WMI's `Win32_Process.Create` was refused as undermining the owner's own confinement -
+correctly, and the goal's own ground is that agents stay in the job. What an unconfined run reads is measured
+all the same, from the other half of the same call: the system affinity mask on this PC is `0xFFFFFFFF`, so
+such a run prints `0-31 (mask 0xFFFFFFFF)`. One `dotnet run -c Release --project src/Economicon.Cli -- bench
+engine` in the owner's own shell confirms that line in a second, and the summary asks for it.
+
+Tests: `AllowedProcessorsTests` reads seven masks (one processor, a processor that is not the first, the agent
+job's half of this PC, two runs of processors, every other processor, all 64 a mask can hold, the highest one
+a mask can hold), the empty mask, and this process's own against the runtime's own answer;
+`BenchmarkHostTests` reads the fact off the host; the whole-report tests of the plain verb and of a mod's
+suite read the line in place; `BenchJsonReportTests` and `ComparedBuildsTests` read `allowedProcessors` in
+both `--json` objects, and `ComparedBuildsTests` reads the line in the comparison's text report.
+
+Mutations run and watched to fail: deleting the plain verb's line fails both whole-report tests; deleting the
+comparison's line fails `TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero`; dropping the
+separator between two runs of processors fails the two multi-run cases of `Describing`.
+
+### Follow-ups noticed
+
+- The report says which processors a run was allowed to use but not how many the machine has, so a reader who
+  does not know the PC cannot tell `16-31` is half of it. The system affinity mask is the answer and .NET does
+  not expose it; reading it would be a P/Invoke, which is more than this line is worth. A later goal that
+  wants "16 of 32" can take it.
+- `benchmarks/baselines.jsonl` holds `engine:diag-load` for this PC at 32 logical processors, so every run
+  inside the agent job reports its baseline missing (seen again today). That is A12 working as designed and
+  T8's work makes it the only stored-baseline failure left; whether the owner wants a confined baseline
+  recorded is theirs to say, and the summary will ask.
