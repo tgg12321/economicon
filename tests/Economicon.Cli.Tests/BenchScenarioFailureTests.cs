@@ -23,6 +23,11 @@ public class BenchScenarioFailureTests
 
     private const string WhatItSaid = "the workshop has no bench";
 
+    // The whole of standard error, so a stack trace reaching it would fail this too.
+    private const string TheEngineError =
+        "Scenario 'test:boom' threw InvalidOperationException: 'the workshop has no bench'. Nothing was "
+        + "measured for it.";
+
     [Test]
     public void Bench_AScenarioWhoseTickThrows_ExitsThree_NamingTheScenario_AndWhatItSaid()
     {
@@ -36,8 +41,7 @@ public class BenchScenarioFailureTests
             ]);
 
         Assert.That(run.ExitCode, Is.EqualTo(EngineError));
-        Assert.That(run.Error, Does.Contain("test:boom").And.Contain(WhatItSaid));
-        Assert.That(run.Error, Does.Not.Contain(nameof(BenchScenarioFailureTests)));
+        Assert.That(run.Error.Trim(), Is.EqualTo(TheEngineError));
     }
 
     [Test]
@@ -53,8 +57,7 @@ public class BenchScenarioFailureTests
             ]);
 
         Assert.That(run.ExitCode, Is.EqualTo(EngineError));
-        Assert.That(run.Error, Does.Contain("test:boom").And.Contain(WhatItSaid));
-        Assert.That(run.Error, Does.Not.Contain(nameof(BenchScenarioFailureTests)));
+        Assert.That(run.Error.Trim(), Is.EqualTo(TheEngineError));
     }
 
     // A pass over a suite costs what it costs: the scenarios that got through before the one that threw keep
@@ -84,6 +87,6 @@ public class BenchScenarioFailureTests
         Assert.That(exitCode, Is.EqualTo(EngineError));
         Assert.That(output.ToString(), Does.Contain(
             "ok      test:one: median 50000 ns, 99th percentile 50000 ns, maximum 50000 ns, hitches 0, bytes 0"));
-        Assert.That(error.ToString(), Does.Contain("test:boom").And.Contain(WhatItSaid));
+        Assert.That(error.ToString().Trim(), Is.EqualTo(TheEngineError));
     }
 }
