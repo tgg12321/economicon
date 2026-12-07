@@ -191,6 +191,61 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7, proven by recorded runs (questions.md, A1). `tradegame-game` is a sibling checkout built against this worktree the way `build-modes` and `m1-measurement` did it (`-p:EngineRoot=<this worktree>/`, trailing slash or restore fails with MSB4181); nothing in that repo may change. CI runs `check.ps1 -Full` on three operating systems and a NativeAOT job; this goal's slow-tier tests build a fixture program and a worktree, so watch their time on the runners and on macOS, where `Command` must not kill a process group (`tests/Economicon.Quality.Tests/Command.cs`). If a slow-tier test cannot run on a shared runner, that is a boundary to state with its reason, not a skipped test. Owner files: none."
+    },
+    {
+      "id": "T15",
+      "title": "Pin the rule the verdict turns on: only an interval wholly above the tolerance fails",
+      "acceptance": [
+        "`PairedComparisonTests` holds a case whose median pair ratio is over the tolerance while the interval straddles it, asserting the median is over the tolerance, both bounds, and `Passes` true; and a case whose lower bound is over the tolerance while individual pairs are under it, asserting the lower bound and `Passes` false. Each fails when `Passes` is made to read `MedianRatio` or `UpperBound` instead of `LowerBound`, and the mutation run is recorded in progress.md with the numbers.",
+        "One end-to-end `ComparedBuildsTests` case drives the same straddling interval through two fixture builds, so the text report's verdict line and `--json`'s `withinTheTolerance`/`passes` are pinned too, and it fails under the same two mutations.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1. `PairedComparison.cs:53` is `Passes => !LowerBound.IsSlowerByMoreThan(TolerancePercent)` and nothing in the suite can tell that from the median or the upper bound: the adversary made both mutations and the full gate stayed GREEN (68.9s, 68.6s). Its probe is quoted in progress.md's round-1 entry and works - 12 pairs on one base time of 100,000 ns with head times 100,000/101,000/102,000/106,000..111,000/112,000/113,000/114,000 puts the bounds at the 3rd (1.020) and the 10th (1.120) and the median by nearest rank at the 6th (1.080). Take it or derive your own, but keep the comment that says why the numbers are what they are, and prove the mutation yourself rather than trusting the report. T2's decision record (progress.md:366-500) is what this is pinning; its own bite check moved `TolerancePercent` and the interval's rank and never touched this line. Owner files: none."
+    },
+    {
+      "id": "T16",
+      "title": "Report the judged build's own 99th percentile, maximum, hitches and bytes in `--against` mode",
+      "acceptance": [
+        "In `--against` mode every scenario's line in the text report carries the judged build's own 99th percentile, maximum, hitch count and allocated bytes beside the medians it already prints, pass or fail, in the same words the plain verb uses; a test reads them off a fixture comparison.",
+        "`--json`'s scenario object carries the same four numbers for the judged build, and a test asserts each key and value from a fixture comparison.",
+        "progress.md says which head run's numbers are reported and why, consistent with T7's decision record about which run is judged, and names what it looked at through the real verb (a committed `--json` and text report of an `--against` run).",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2. T7's first acceptance criterion says the head build's runs are held to the budget and the zero-byte rule \"and reported as today\"; the first half holds, the second does not. `ScenarioComparison` (src/Economicon.Cli/ScenarioComparison.cs:19-29) carries only two medians and three ratios, and the four other numbers are measured into `ScenarioPairs.HeadRuns` and dropped unless a budget breaks. The plain verb's wording is `median X ns, 99th percentile Y ns, maximum Z ns, hitches N, bytes B` (ScenarioReport). Scope: the numbers the plain verb already prints for the run that is judged - NOT per-pair medians or every pass's numbers, which stay a recorded follow-up. `.claude/rules/visibility.md` is the standing reason. Owner files: none."
+    },
+    {
+      "id": "T17",
+      "title": "Make what an `--against` run says about itself true: the stored baseline, and the leaked parameter name",
+      "acceptance": [
+        "An `--against` run's own judgement and its child passes agree with what the report says about the stored baseline: either the children no longer read this machine's `benchmarks/baselines.jsonl` (so the printed line stays as it is) or the line says only what is true of the judgement. A test proves the chosen behaviour, and one proves an `--against` run is unaffected by a `benchmarks/baselines.jsonl` that cannot be read (today it exits 3).",
+        "A `--against` commit-ish that git does not know prints its message with no `(Parameter '...')` tail, still exits 2, and a test reads the whole message.",
+        "progress.md records which route was taken for the baseline and why, with the decision stated against questions.md A2 and A3; questions.md A2 is corrected if the chosen route changes what it says.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, findings 4 and 7(c). `ComparisonReport.cs:136` prints \"no stored baseline is read in this mode: the base build is what this one is judged against\", but all 24 child passes are `econ bench <suite> --json` in the parent's working folder and each reads and judges the file; with one junk line in it the adversary's whole A/B run died at exit 3 in pair 1. T6 recorded the exit-3 hazard as unreached; what earns the task is the report asserting the opposite of what happens on every run, and A2's promise that a machine with no recorded baseline can judge a slowdown. The likely route is giving each child `--baselines` at a path that does not exist, which makes it exit 1 on a missing baseline - tolerated by A3, whose reasoning this is - but the choice is yours with the evidence. 7(c): `BaseBuildCache.cs:65-67` throws `ArgumentException(message, nameof(commitish))` and .NET appends ` (Parameter 'commitish')` to `.Message`, which the CLI prints to the owner on any mistyped ref. Owner files: none."
+    },
+    {
+      "id": "T18",
+      "title": "Restate T10's record against the bound the verdict actually reads",
+      "acceptance": [
+        "progress.md's T10 entry no longer says the upper bound is what the verdict reads nor that the lower bound is never read: its spread bullets, its margin figures and its A6 / 1 %-per-CCD reading are restated from the lower bound, recomputed from the 20 runs' own committed numbers, with the upper bound kept only where it is the honest comparison with T1's and T3's sets.",
+        "The restatement says in one line that the error was in the record and not in the code or the measurements, that the true margin is the larger one, and what the 20-of-20 result rests on now; the reviewer's five findings section and T10's own criteria are left consistent with it.",
+        "No number is changed that the committed run files do not support: every figure quoted is recomputed from `work/bench-ab/t10/` and the recomputation is shown.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 3, and a documentation-only task: no code or test changes. `progress.md:1754` and `:1761` describe `PairedComparison.cs:53` backwards (it reads `LowerBound`), so T10's \"3.83 points of margin\", \"4.3x inside the tolerance\" and the A6 reading built on \"the median upper bound of these 20 runs: 1.0039\" (`:1761`, `:1856`) are all computed from the wrong statistic. T2 (`:440`), T11 (`:2027`) and T12 (`:2295`) state the rule correctly, so only T10 is wrong. The lower bound ran 0.9754 to 1.0000 against a 1.05 tolerance. T10 is the evidence goal.md's *How the owner will check it* sends the owner to for *Done when* item 2, which is why a record-only error earns a task. Owner files: none."
     }
   ]
 }

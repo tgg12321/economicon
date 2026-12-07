@@ -3163,3 +3163,121 @@ Three green runs in a row now, each on the branch's head as it moved:
 
 `4d26ab6` is the last commit that changes code or tests. The one commit after it is this entry and T14's
 `passes` in plan.json, so its own run is the goal's to record when `finish-goal` opens the pull request.
+
+## 2026-12-07 - Adversary round 1: FIX FIRST, four of its seven findings become tasks
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `goal/bench-ab` at `cc0d1a1` before the review:
+`build 1.9s`, `tests (all) 56.9s`, `guard scan 1.3s`, **GREEN in 60.1s**. All 14 tasks `passes`. The
+adversary ran in its own detached worktree at `cc0d1a1` and reported the gate green three times there
+(74.9s, 68.9s, 68.6s - the last two with mutations in place, which is finding 1).
+
+**Verdict: FIX FIRST**, seven findings. Its probes that held are worth reading in their own right: a real
+`econ bench engine --against HEAD~1` at 23 s cold and ~17.7 s warm (the 5-minute budget holds with about 17x
+margin, ~97 % of it runtime start-up); two concurrent `--against` runs of the same uncached commit both
+green with nothing left registered; `--against` a commit 100+ back (`751cfee`) parsed and reproduced T12's
+~6 % JIT-setting finding; eight usage-error command lines all exit 2 with a message naming the cause; *Done
+when* item 4 end to end (a baseline of 20,000 ns against a measured 60,600 ns printed +203.0 % and **exited
+0**, a missing baseline still exits 1); and the interval's binomial arithmetic recomputed by hand at n = 6,
+12, 13, 20 and 64, all matching, exact in `Int128`. It also found ten mutations already protected, including
+all-base-first pairing, a lying `RanFirst`, a fixed RNG ignoring the seed, and putting the baseline
+difference back into `Failures`.
+
+### Finding 1 -> T15. The one rule *Done when* item 1 turns on is untested
+
+`PairedComparison.cs:53` is `Passes => !LowerBound.IsSlowerByMoreThan(TolerancePercent)` - the verdict fails
+only when the **whole interval** lies above the tolerance, which is the choice T2's decision record calls the
+reason the method survives load. Every test that exercises `Passes` uses pairs whose three bounds coincide or
+whose median is under the tolerance, so the adversary rewrote the verdict to read the median and then the
+upper bound and the full gate stayed green both times. The case is not hypothetical: T12's recorded run 4
+(`progress.md:2295`) has median ratio 1.0579 with interval 1.0489 to 1.0702 and exited 0 - under the median
+mutation that run exits 1 and this goal's answer to Q1 becomes a failure. Its probe (a 12-pair set whose
+interval straddles 1.05, plus the other side where the lower bound clears it while individual pairs do not)
+fails on each mutation and passes on HEAD. A *Done when* item depending on untested behaviour is a task.
+
+### Finding 2 -> T16. In `--against` mode the judged build's p99, maximum, hitches and bytes are reported nowhere
+
+`ScenarioComparison` (`:19-29`) carries two medians and three ratios; the four other numbers are measured,
+held in `ScenarioPairs.HeadRuns` and dropped unless they break a budget. T7's first acceptance criterion is
+"applied to the head build's runs **and reported as today**", and today the plain verb prints
+`median X ns, 99th percentile Y ns, maximum Z ns, hitches N, bytes B` for every scenario, pass or fail. The
+adversary's real `--against --json` run has exactly `scenario, withinTheTolerance, budgetFailures, pairs,
+coveragePerMille, baseMedianNanoseconds, headMedianNanoseconds, medianRatio, lowerBoundRatio, upperBoundRatio,
+withinItsOwnBudget, passes`. The cost is visible inside this goal: Q1 is a question about the 99th percentile,
+`--against` is the method built to answer it, and T12 still had to run a hand harness (`t12/pairs.csv`,
+`t12/runs.csv`) to get the p99 and maximum columns. `.claude/rules/visibility.md` wants the numbers this
+engine's performance rules are written in inspectable as JSON. A task acceptance criterion half unmet is a task.
+
+### Finding 4 -> T17. The report says "no stored baseline is read in this mode" and that is not true of the children
+
+`ComparisonReport.cs:136` prints it and questions.md A2 is written on it. The parent's judgement reads none,
+but all 24 child passes are `econ bench <suite> --json` in the parent's working folder, so each reads and
+judges `benchmarks/baselines.jsonl`. With one junk line appended the adversary's whole A/B run died at exit 3:
+`The base build's pass in pair 1 of 12 ... exited 3 ... line 2 is not a baseline`. T6 recorded the exit-3
+hazard as a follow-up ("nothing in the repo reaches it"); what is new is that the **report states the
+opposite of what happens**, on every run, and A2's promise that a machine which never recorded a baseline can
+judge a slowdown rests on it. Finding 7(c) joins this task: `BaseBuildCache.cs:67` throws
+`ArgumentException(..., nameof(commitish))`, so every mistyped ref prints `... Nothing was built. git said ...
+(Parameter 'commitish')` to the owner. Both are "what the verb says about itself is wrong", both reached by
+ordinary use.
+
+### Finding 3 -> T18. T10's record describes its own code backwards
+
+`progress.md:1754` says "the interval's **upper bound, which is what the verdict reads**, never passed
+1.0117" and `:1761` says the lower bound "is never read for a slowdown verdict and is listed for
+completeness". `PairedComparison.cs:53` reads the lower bound, and T2 (`:440`), T11 (`:2027`) and T12
+(`:2295`) all say so correctly. So the margin figures T10 derives are computed from the wrong statistic: the
+"3.83 points of margin", the "4.3x inside the tolerance", and the A6 / 1 %-per-CCD reading built on "the
+median upper bound of these 20 runs: 1.0039" (`:1761`, `:1856`). The measurements stand and the conclusion
+survives - the true margin is **larger**, the lower bound ran 0.9754 to 1.0000 against a 1.05 tolerance - but
+T10 is the evidence the owner is pointed at for *Done when* item 2, and as written it cannot serve as the
+proof. The adversary's reading that this is the most likely reason finding 1 was never probed is persuasive.
+
+### Findings taken as follow-ups, not tasks
+
+Each is true and none is needed for a *Done when* item or reached by the goal's own use
+(workflow doc, *Keep the goal the size it was approved at*).
+
+- **No `--pairs <n>` and no `--seed <n>`, and `RanFirst` is in no report** (finding 5,
+  `BenchComparison.cs:86`, `:90`, `ComparisonReport.cs:62`). *Done when* item 1 asks for an order drawn from a
+  **printed** seed and it is printed; reproducing an order from it, and running more pairs when a verdict
+  flickers near the tolerance, are both the next goal's. Agreed and recorded: with the already-recorded
+  per-pair-medians follow-up, none of the randomisation the method rests on is auditable from the verb's
+  output, and `--pairs` is the lever T12's run 4 wanted.
+- **`LeastPairs = 6` is hand-computed and its doc claims it "moves with" `ConfidencePercent`** (finding 6,
+  `PairedComparison.cs:32`, `:82`). It does not: at 99 % `BoundOf` returns rank 0 and `sorted[rank - 1]`
+  indexes -1, which the adversary reproduced as an `IndexOutOfRangeException`. The input is a compile-time
+  constant no caller can reach, so the repo's own use never reaches it; a later change to the confidence wants
+  either a message naming the fewest pairs that confidence needs, or `LeastPairs` derived and the pair
+  asserted in a test.
+- **`BaseBuildCache`'s `finally { Remove(worktree); }` can replace the exception in flight** (finding 7a,
+  `:95`) - already recorded at T5 and no worse than recorded; the known cause of a failed removal is handled
+  by `WithoutMsBuildNodeReuse`.
+- **The cache's ordinary IO failures escape as a stack trace, not exit 3** (finding 7b, `:159`, `:63`):
+  `Directory.CreateDirectory(Folder)` and the `Directory.Move` in `Kept` are not inside the
+  `InvalidOperationException` boundary the rest of the type uses, and `Program` has no top-level handler.
+  Design section 9's codes are goal.md's, but nothing in the repo reaches a failing temp-folder create.
+- **The base-build cache is keyed on the commit alone** (its risk 3): `%TEMP%\economicon-base-builds`, 11 MB
+  over 15 shas today, never evicted and never checked against the SDK or runtime that built it, so a
+  toolchain change silently reuses a stale base build. New, and the sharpest of the three risks it lists.
+- **The design doc is worse than T8 recorded.** `docs/design/2026-12-04-engine-design.md:371` and `:434` do
+  not merely lag: they state the opposite verdict rule ("Benchmarks vs stored baselines, fails on regression
+  budget") and never mention `--against`, in the file CLAUDE.md tells every agent to read before changing
+  architecture. The escalation is fair. It still stays a follow-up for the summary, for the reason T8 gave:
+  the wording also depends on what the owner decides about the stored baseline's 32-processor identity
+  (T12's follow-up), and no *Done when* item asks for the edit.
+
+Its other two risks are already recorded: the plain verb still exits 1 inside the agent job because the
+committed `engine:diag-load` baseline is stored at 32 logical processors (T9's and T12's follow-ups, and the
+summary asks the owner about it), and `CoveragePerMille` is nominal coverage under independence, which T2's
+record states plainly and T12's run 4 shows flickering near the tolerance.
+
+### Nothing disagreed with
+
+Every one of the seven is true as stated; the four above earn tasks and the other three do not, which is a
+scope judgement and not a disagreement. One correction to finding 2's framing, recorded for the next session:
+*Done when* item 3 itself says "applied", not "reported" - it is **T7's acceptance criterion** that says
+"reported as today", so T16 is a task acceptance half unmet rather than an unmet *Done when* item. T16 is
+scoped to the numbers the plain verb already prints, not to per-pair data (that stays the recorded follow-up).
+
+Four tasks added: T15, T16, T17, T18. One round per session, so this session commits and ends without a
+summary; the next sessions do the tasks and `finish-goal` runs again from step 1.
