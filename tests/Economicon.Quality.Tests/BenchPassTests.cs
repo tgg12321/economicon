@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using System.Globalization;
+using Economicon.Cli;
+using NUnit.Framework;
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// One pass of another build, run as its own process and read back from the report it printed. Driven against
+/// a fixture econ this fixture builds, so every number and every way of failing is the test's own choice
+/// (<see cref="FixtureEcon"/>).
+/// </summary>
+[Category("Slow")]
+public class BenchPassTests
+{
+    /// <summary>A fixture run takes about 0.1 s; two seconds means something is stuck.</summary>
+    private static readonly TimeSpan PassTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// What a run that never ends is given before it is stopped: long enough that it has written its process
+    /// id and started the next one, which is what the test then looks at.
+    /// </summary>
+    private static readonly TimeSpan BeforeAStuckPassIsStopped = TimeSpan.FromSeconds(4);
+
+    private FixtureEcon _econ = null!;
+
+    [OneTimeSetUp]
+    public async Task BuildTheFixtureEcon() => _econ = await FixtureEcon.BuildAsync();
+
+    [OneTimeTearDown]
+    public void RemoveTheFixtureEcon() => _econ.Dispose();
+
+    [Test]
+    public void Measure_AReportOfTwoScenarios_AnswersTheMedianOfEachUnderItsName()
+    {
+        var suite = _econ.Script("ok engine:diag-load=57600 engine:tick=1200");
+
+        var medians = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
+
+        Assert.That(
+            medians,
+            Is.EquivalentTo(new Dictionary<string, long>(StringComparer.Ordinal)
+            {
+                ["engine:diag-load"] = 57_600,
+                ["engine:tick"] = 1_200,
+            }));
+    }
+
+    // The pass is one process per run, so the n-th run reads the n-th line of the script: a comparison that
+    // ran the same numbers every time would judge a spread that is not there.
+    [Test]
+    public void Measure_ThreeTimes_AnswersEachRunsOwnNumbers()
+    {
+        var suite = _econ.Script(
+            "ok engine:diag-load=57600", "ok engine:diag-load=60100", "ok engine:diag-load=57500");
+        var pass = new BenchPass(_econ.Econ, suite, PassTimeout);
+
+        var runs = new[] { pass.Measure(), pass.Measure(), pass.Measure() };
+
+        Assert.That(
+            runs.Select(static run => run["engine:diag-load"]), Is.EqualTo(new long[] { 57_600, 60_100, 57_500 }));
+    }
+
+    // The base build is older code judged against this machine's stored baseline, so its own failure is not
+    // the comparison's verdict (work/bench-ab/questions.md, A3).
+    [Test]
+    public void Measure_ABuildWhoseOwnScenariosFailed_AnswersTheMediansItPrintedAllTheSame()
+    {
+        var suite = _econ.Script("failed engine:diag-load=72000");
+
+        var medians = new BenchPass(_econ.Econ, suite, PassTimeout).Measure();
+
+        Assert.That(medians, Is.EquivalentTo(new Dictionary<string, long>(StringComparer.Ordinal) { ["engine:diag-load"] = 72_000 }));
+    }
+
+    [TestCase("nothing", "printed no report on standard output")]
+    [TestCase("not-json", "is not a report")]
+    [TestCase("truncated engine:diag-load=57600", "is not a report")]
+    [TestCase("exit 2", "it exited 2")]
+    [TestCase("exit 3", "it exited 3")]
+    [TestCase("ok engine:diag-load=57600 engine:diag-load=60100", "reported 'engine:diag-load' more than once")]
+    public void Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason(
+        string run, string reason)
+    {
+        var suite = _econ.Script(run);
+
+        Assert.That(
+            () => new BenchPass(_econ.Econ, suite, PassTimeout).Measure(),
+            Throws.InvalidOperationException
+                .With.Message.Contains(_econ.Econ)
+                .And.Message.Contains($"bench {suite} --json")
+                .And.Message.Contains(reason));
+    }
+
+    [Test]
+    public void Measure_ABuildThatMeasuredNothing_ThrowsCarryingWhatItPrintedOnBothStreams()
+    {
+        var suite = _econ.Script("not-json");
+
+        Assert.That(
+            () => new BenchPass(_econ.Econ, suite, PassTimeout).Measure(),
+            Throws.InvalidOperationException
+                .With.Message.Contains("Fixture measured something, but this is not a report.")
+                .And.Message.Contains("Fixture also had something to say on standard error."));
+    }
+
+    [Test]
+    public void Measure_ABuildThatNeverEnds_StopsItAndThrowsNamingTheBuildAndTheCommandLine()
+    {
+        var suite = _econ.Script("spin");
+
+        Assert.That(
+            () => new BenchPass(_econ.Econ, suite, BeforeAStuckPassIsStopped).Measure(),
+            Throws.InvalidOperationException
+                .With.Message.Contains(_econ.Econ)
+                .And.Message.Contains($"bench {suite} --json")
+                .And.Message.Contains("did not finish its pass"));
+
+        Assert.That(() => IsRunning(_econ.ProcessIdFile(suite)), Is.False.After(5).Seconds.PollEvery(100).MilliSeconds);
+    }
+
+    private static bool IsRunning(string processIdFile)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(
+                int.Parse(File.ReadAllText(processIdFile), CultureInfo.InvariantCulture));
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            // What GetProcessById throws for an id no process has: there is no call that only asks.
+            return false;
+        }
+    }
+}

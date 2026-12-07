@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Quality.Tests;
+
+/// <summary>
+/// A built program that stands in for another build's <c>econ</c>, so a test can drive
+/// <see cref="Economicon.Cli.BenchPass"/> against a build whose every run it chose. One build serves a whole
+/// test fixture: each test writes its own script of runs and passes the script's name as the suite.
+/// </summary>
+/// <remarks>
+/// A line of a script is one run, and a script shorter than the runs starts again at its first line:
+/// <list type="bullet">
+/// <item><c>ok &lt;pack:name&gt;=&lt;median ns&gt; ...</c> - a report of those scenarios, exit 0.</item>
+/// <item><c>failed ...</c> - the same report with every scenario failing, exit 1.</item>
+/// <item><c>truncated ...</c> - the first 40 characters of that report, exit 0.</item>
+/// <item><c>nothing</c> - nothing on either stream, exit 0.</item>
+/// <item><c>not-json</c> - a sentence on each stream, exit 0.</item>
+/// <item><c>exit &lt;code&gt;</c> - a sentence on standard error, and that exit code.</item>
+/// <item><c>spin</c> - writes its process id to <c>&lt;script&gt;.pid</c> and never ends.</item>
+/// </list>
+/// </remarks>
+internal sealed class FixtureEcon : IDisposable
+{
+    private readonly ScratchFolder _folder;
+    private readonly string _output;
+    private int _scripts;
+
+    private FixtureEcon(ScratchFolder folder, string econ, string output)
+    {
+        _folder = folder;
+        _output = output;
+        Econ = econ;
+    }
+
+    /// <summary>The assembly <see cref="Economicon.Cli.BenchPass"/> is pointed at.</summary>
+    public string Econ { get; }
+
+    /// <summary>Builds the fixture once, for a whole test fixture to share.</summary>
+    public static async Task<FixtureEcon> BuildAsync()
+    {
+        var folder = ScratchFolder.Create();
+        try
+        {
+            var project = FixtureProject.Write(
+                folder, simTier: null, Source, referencesCore: false, executable: true);
+            var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout);
+            if (build.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"The fixture econ did not build: {build.Output}");
+            }
+
+            var econ = FixtureProject.BuiltProgramPath(folder);
+            return new FixtureEcon(folder, econ, Path.GetDirectoryName(econ) ?? folder.Root);
+        }
+        catch
+        {
+            folder.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Writes a script of one line per run and answers the suite name that runs it. The name is new every
+    /// time, so no two scripts of a fixture share a file or a count of the runs so far.
+    /// </summary>
+    public string Script(params string[] runs)
+    {
+        _scripts++;
+        var suite = $"script{_scripts}";
+        File.WriteAllLines(Beside(suite + ".txt"), runs);
+        return suite;
+    }
+
+    /// <summary>The file a <c>spin</c> run of <paramref name="suite"/> wrote its process id to.</summary>
+    public string ProcessIdFile(string suite) => Beside(suite + ".pid");
+
+    public void Dispose() => _folder.Dispose();
+
+    private string Beside(string fileName) => Path.Combine(_output, fileName);
+
+    private const string Source = """"
+        // SPDX-License-Identifier: AGPL-3.0-only
+
+        using System.Globalization;
+
+        namespace Scratch;
+
+        /// <summary>
+        /// Stands in for a built econ. <c>bench &lt;script&gt; --json</c> does what the line of
+        /// <c>&lt;script&gt;.txt</c> at this run's turn says, so a sequence of runs prints the spread the test
+        /// chose. A script and the count of its runs so far live beside this program, so two scripts never meet.
+        /// </summary>
+        public static class Fixture
+        {
+            private const string TheMachine =
+                """
+                "machine":{"cpu":"Fixture CPU","architecture":"x64","os":"windows","logicalProcessors":4}
+                """;
+
+            /// <summary>Does what this run's line of the script says and exits with the code it asks for.</summary>
+            public static int Main(string[] arguments)
+            {
+                ArgumentNullException.ThrowIfNull(arguments);
+                if (arguments is not ["bench", var script, "--json"])
+                {
+                    Console.Error.WriteLine(
+                        $"Usage: Fixture bench <script> --json. Got: {string.Join(' ', arguments)}");
+                    return 2;
+                }
+
+                return Do(script, TheLineOfThisRun(script));
+            }
+
+            // The n-th line for the n-th run, around again at the end so a shorter script still answers.
+            private static string TheLineOfThisRun(string script)
+            {
+                var lines = File.ReadAllLines(Beside(script + ".txt"));
+                var counter = Beside(script + ".count");
+                var run = File.Exists(counter)
+                    ? int.Parse(File.ReadAllText(counter), CultureInfo.InvariantCulture)
+                    : 0;
+                File.WriteAllText(counter, (run + 1).ToString(CultureInfo.InvariantCulture));
+                return lines[run % lines.Length];
+            }
+
+            private static int Do(string script, string line)
+            {
+                switch (line.Split(' '))
+                {
+                    case ["nothing"]:
+                        return 0;
+                    case ["not-json"]:
+                        Console.Out.WriteLine("Fixture measured something, but this is not a report.");
+                        Console.Error.WriteLine("Fixture also had something to say on standard error.");
+                        return 0;
+                    case ["truncated", .. var scenarios]:
+                        Console.Out.WriteLine(ReportOf(scenarios, passes: true)[..40]);
+                        return 0;
+                    case ["exit", var code]:
+                        Console.Error.WriteLine($"Fixture exited {code} without measuring.");
+                        return int.Parse(code, CultureInfo.InvariantCulture);
+                    case ["spin"]:
+                        return Spin(script);
+                    case ["failed", .. var scenarios]:
+                        Console.Out.WriteLine(ReportOf(scenarios, passes: false));
+                        return 1;
+                    case ["ok", .. var scenarios]:
+                        Console.Out.WriteLine(ReportOf(scenarios, passes: true));
+                        return 0;
+                    default:
+                        Console.Error.WriteLine($"Fixture cannot do '{line}'.");
+                        return 2;
+                }
+            }
+
+            // A run that never ends, with no sleeping (quality/BannedSymbols.txt): whoever started it stops
+            // it. Its process id is left behind so a test can see that it really was stopped.
+            private static int Spin(string script)
+            {
+                File.WriteAllText(
+                    Beside(script + ".pid"),
+                    Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+
+                var spun = 0L;
+                while (true)
+                {
+                    spun++;
+                }
+            }
+
+            // One BenchReport-shaped object, a scenario per "<pack:name>=<median in nanoseconds>" given.
+            private static string ReportOf(string[] scenarios, bool passes)
+            {
+                var measured = new List<string>(scenarios.Length);
+                foreach (var scenario in scenarios)
+                {
+                    var named = scenario.Split('=');
+                    measured.Add(
+                        ScenarioOf(named[0], long.Parse(named[1], CultureInfo.InvariantCulture), passes));
+                }
+
+                var failed = passes ? 0 : measured.Count;
+                return $$"""
+                    {"suite":"fixture",{{TheMachine}},"baselineFile":"fixture.jsonl","passed":{{measured.Count - failed}},"failed":{{failed}},"scenarios":[{{string.Join(',', measured)}}]}
+                    """;
+            }
+
+            private static string ScenarioOf(string scenario, long median, bool passes) =>
+                $$"""
+                {"scenario":"{{scenario}}","passes":{{(passes ? "true" : "false")}},"medianNanoseconds":{{median}},"percentile99Nanoseconds":{{median * 2}},"maximumNanoseconds":{{median * 3}},"hitches":0,"allocatedBytes":0,"baseline":null,"failures":[],"recorded":null}
+                """;
+
+            private static string Beside(string fileName) =>
+                Path.Combine(AppContext.BaseDirectory, fileName);
+        }
+
+        """";
+}

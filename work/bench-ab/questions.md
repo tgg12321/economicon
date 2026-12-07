@@ -81,3 +81,29 @@ measurement alone would have missed entirely.
 **To change it later:** T10 and T11 run their 20-of-20 on the PC as it is on that day and record the busy
 share; if the owner is playing then, those runs confirm or correct the 1 % figure directly and nothing in T2's
 choice has to move unless they disagree with it.
+
+## A7 (T4, 2026-12-07): assumed
+**Question:** A pass that never ends has to be stopped "with everything it started" (T4's third criterion).
+`Process.Kill(entireProcessTree: true)` is the one call that does that, and it is the call that took CI's macOS
+job down once already: on Unix the runtime sends SIGSTOP before SIGKILL, and when a process group with a
+stopped member is orphaned macOS signals SIGHUP and SIGCONT to every process in that group - which, for a
+child started from a shell, is the shell and its ancestors (`work/m0-build-guarantees/progress.md`, *The macOS
+hang*). What stops a stuck pass?
+**Options:** (a) The tree kill on Windows, the child alone on Unix. A bench pass is `dotnet econ.dll bench
+<suite> --json`, which starts no process of its own, so on Unix there is nothing under it to leave behind
+today; and nothing econ does can reach a user's shell. (b) The tree kill everywhere: one call, and the known
+way to hang a macOS run from inside a test - `tests/Economicon.Quality.Tests/Command.cs` exists because of it.
+(c) The process-group trick `Command.cs` uses (`perl -e 'setpgrp(0, 0); exec @ARGV'`): correct on Unix, but it
+makes a shipped engine binary need perl on the machine it measures on, which is not a dependency a game's
+engine may take for a benchmark.
+**Chosen:** (a), in `src/Economicon.Cli/BenchPass.cs` (`Stop`). What is tested on every platform is that the
+child itself is gone (`Measure_ABuildThatNeverEnds_StopsItAndThrowsNamingTheBuildAndTheCommandLine`). The
+Windows-only half - that what the pass started goes too - is **not** covered by a test: a test of it has to be
+gated to Windows, and `[Platform(...)]` is one of the things `check.ps1`'s guard scan reserves for the owner
+("skips or retries a test"), so the gated test was reverted rather than kept. The behaviour was measured by
+hand instead, with `entireProcessTree: false` in its place: the pass's grandchild survived, held the child's
+output pipe open and stopped the test run from finishing (progress.md, T4, mutation 6).
+**To change it later:** One line and its comment. If the owner wants the Windows half tested, the test is a
+`[Platform("Win")]` fixture and a `spin <script>` line in `FixtureEcon` that starts the fixture again
+before it hangs. If a pass ever does start processes of its own on Unix - a base build that shells out, say -
+the choice has to be revisited, and option (c) is what it would cost.

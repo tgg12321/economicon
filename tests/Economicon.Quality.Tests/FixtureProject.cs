@@ -56,6 +56,15 @@ internal static class FixtureProject
     /// The runtime settings the SDK wrote for the built program, in <c>dotnet build</c>'s default
     /// configuration. Only a project that produces one of these carries a runtime setting out to the runtime.
     /// </summary>
-    public static string RuntimeConfigPath(ScratchFolder folder) =>
-        Path.Combine(folder.Root, "bin", "Debug", TargetFramework, $"{ProjectName}.runtimeconfig.json");
+    public static string RuntimeConfigPath(ScratchFolder folder) => BuiltFile(folder, ".runtimeconfig.json");
+
+    /// <summary>
+    /// The assembly the SDK built, which is what a program of it is started as: <c>dotnet &lt;this&gt;</c>
+    /// runs it under the <c>dotnet</c> on the path, while the launcher built beside it looks for a globally
+    /// installed runtime (EconProcessTests).
+    /// </summary>
+    public static string BuiltProgramPath(ScratchFolder folder) => BuiltFile(folder, ".dll");
+
+    private static string BuiltFile(ScratchFolder folder, string suffix) =>
+        Path.Combine(folder.Root, "bin", "Debug", TargetFramework, ProjectName + suffix);
 }
