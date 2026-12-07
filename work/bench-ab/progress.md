@@ -566,3 +566,121 @@ Six findings, none required. All six are folded in:
 Findings 1 and 5 are the two the reviewer marked follow-up rather than nit; both are answered here rather
 than deferred, 1 with a test and 5 with the limitation written down where the number is explained. No
 finding was disagreed with.
+
+## 2026-12-07 - T3: the two builds run alternately in pairs, in an order drawn from a printed seed
+
+`PairedRuns.Of(runTheBase, runTheHead, pairs, seed)` runs `pairs` pairs, each pair one pass of each build, and
+answers with the seed, the order each pair ran in and, per scenario, the pairs of medians `PairedComparison`
+judges. Three new files, all in `src/Economicon.Cli`: `PairedRuns.cs`, `ComparedBuild.cs` (`Base` or `Head`)
+and `ScenarioPairs.cs`. Nothing here starts a process (T4) or does statistics (T2).
+
+**The seam is `Func<IReadOnlyDictionary<string, long>>`**: a pass answers with the median tick in whole
+nanoseconds of every scenario it measured, under the scenario's `pack:name`. That is the whole of what pairing
+needs from a child run, so T4 can put a process and a JSON report behind it and this type never learns about
+either.
+
+### Decision: how the order within a pair is drawn (T3, 2026-12-07)
+
+**Options:** (a) one coin flip a pair, the two builds still alternating inside it; (b) a shuffle of all 2n runs,
+which is what Laaber et al. randomize (goal.md, *Why*); (c) a fixed alternation, base then head every time.
+**Sources:** T1's own measurements in this repo (`work/bench-ab/progress.md`, finding 3): on a quiet PC the run
+that goes *second* in a pair is the slower one in 10 of 12 pairs, median 1.0035 - about a third of the whole
+quiet noise floor, whose interval reaches 1.0087. It is a property of the position, not the build.
+**Chosen:** (a). (c) would hand whichever build runs second a free 0.35 %, which is a seventh of the 5 %
+tolerance for nothing. (b) breaks the pairing that the whole method rests on: alternating inside the pair is
+what makes a stretch of background load fall on both builds alike (goal.md, *Why*), and a free shuffle can put
+all of one build's runs in one half of the session. So: alternate always, flip which one leads.
+
+### Two choices that touch a rule
+
+**`PassOf` catches `Exception`.** `.claude/rules/code-quality.md` forbids that except at a top-level host
+boundary. A pass is another build's own process plus the reading of what it printed, so it can fail in as many
+ways as the operating system has (`IOException`, `Win32Exception`, `JsonException`, a timeout), and no narrow
+catch covers that set: this is such a boundary, with the close precedent of `BenchCommand.MeasureSuite`
+(`src/Economicon.Cli/BenchCommand.cs:210`), which is not literally `Main` either. Nothing is swallowed - the
+type name, the message and the whole inner exception are carried - and the rewrap is what adds the one thing
+only this frame knows and acceptance criterion 3 demands: which build and which pair of how many. The reviewer
+agreed, and noted that the only alternative avoiding the catch is pushing the pair into the seam's signature,
+which would make T4 learn about pairing.
+
+**A pass missing a scenario is a hard stop, not an absence the report prints.** The scenario roster is the
+union of every pass's keys, so a scenario only one side measured cannot be quietly dropped from the comparison;
+a pass without it throws naming the build, the pair and the scenario, and a union that is empty throws saying
+there is nothing to compare. A comparison is a judgement on whether the code got slower, and a judgement over a
+scenario that was measured in some pairs and not others is not one. The roster is sorted ordinally rather than
+kept in insertion order, because a pass's own dictionary guarantees no enumeration order and a report needs a
+stable one. (T13's third criterion, a mod's scenario, will meet this rule again: a mod the base build cannot
+load would stop the comparison here rather than compare nothing.)
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 57.4s** (build 9.1s, tests (all) 47.8s, guard scan
+0.5s). 13 new fast-tier tests in `PairedRunsTests`.
+
+| criterion | test |
+|---|---|
+| two seams, a pair count at least T2's minimum, a seed | `Of_FewerPairsThanAComparisonNeeds_ThrowsNamingTheFewest`, `Of_MorePairsThanAComparisonTakes_ThrowsNamingTheMost`, `DefaultPairs_IsAtLeastTheTenPairsTheGoalAsksFor` |
+| each build runs exactly once per pair, in the order reported | `Of_EachPair_RunsEachBuildOnceInTheOrderItReports` |
+| the order is drawn from the seed and is not the same in every pair | `Of_TwelvePairs_DrawsAnOrderThatIsNotTheSameInEveryPair` |
+| the same seed repeats, a different seed does not | `Of_TheSameSeedTwice_DrawsTheSameOrders`, `Of_ADifferentSeed_DrawsOtherOrders` |
+| the seed, the pair count and the orders come back | `Of_EachPair_RunsEachBuildOnceInTheOrderItReports` (`Pairs => RanFirst.Count`, so the two cannot disagree) |
+| base and head stay paired per pair | `Of_SixPairs_KeepsTheTwoBuildsMediansOfEachPairTogether`, `Of_PassesOfTwoScenarios_PairsEachOfThemUnderItsOwnName` |
+| a seam that throws stops it, naming the build, the pair and what happened | `Of_APassThatThrows_StopsNamingTheBuildThePairAndWhatItThrew` |
+| a pass with no result for a scenario the other side measured stops it | `Of_APassThatMeasuredNothingForAScenarioAnotherPassDid_...`, `Of_ABuildThatNeverMeasuredAScenarioTheOtherDid_...`, `Of_PassesThatMeasuredNoScenarioAtAll_StopsSayingThereIsNothingToCompare` |
+
+The tests were checked for bite, not only for green. Five mutations, each reverted:
+
+| mutation | failed |
+|---|---|
+| no coin flip (`ranFirst[pair] = Base`) | 2 (the spread test and the different-seed test) |
+| the drawn order reported but base always run first | `Of_EachPair_RunsEachBuildOnceInTheOrderItReports` |
+| head pass `pair+1` paired with base pass `pair` | 2 (both pairing tests) |
+| the roster taken from the base passes alone | `Of_ABuildThatNeverMeasuredAScenarioTheOtherDid_...` |
+| the if/else bodies swapped | caught at build time by analyzer MA0140 |
+
+**Default 12 pairs**, which T1 chose: above goal.md's floor of ten, 96.1 % coverage (1 - 2*(1+12+66)/2^12)
+rather than ten pairs' 97.9 % with wider ends, and 24 runs of `diag-load` is about 25 s.
+
+### What was looked at beyond the tests
+
+The type was driven against the real `econ`, not only against fakes: a throwaway driver in git-ignored
+`tmp/t3/` (since deleted) handed `PairedRuns.Of` two seams that each start the published Release
+`econ bench engine --json` as a child process and read the median out of its report - the same build on both
+sides, so the ratio is the method's own noise floor. Run inside the agent job (`. scripts/agent-job.ps1;
+Enter-AgentJob`), 12 pairs, 24 real child processes:
+
+```
+seed 20261207, 12 pairs, ran first: Base Base Base Head Base Head Base Head Head Head Base Base
+engine:diag-load:
+  base 57700 head 57500 0.9965   base 57400 head 57600 1.0035   base 57600 head 57600 1.0000
+  base 57600 head 57500 0.9983   base 57600 head 57600 1.0000   base 57600 head 57800 1.0035
+  base 57800 head 57600 0.9965   base 57600 head 57500 0.9983   base 57600 head 57600 1.0000
+  base 57900 head 57500 0.9931   base 57700 head 57600 0.9983   base 57500 head 57600 1.0017
+  median pair ratio, distribution-free interval from order statistics:
+  median 0.9983, CI [0.9965, 1.0017] at 96.1 %, PASS at 5 %
+```
+
+Seven pairs led with base and five with head; each pair's two medians stayed together; the comparison of a
+build against itself passed with the whole interval inside ±0.4 %, a good deal tighter than T1's quiet
+unchanged set (which reached 1.0087) - as expected, since the coin flip has taken the position bias out. A
+second process with the same seed printed the same twelve orders exactly, and seed 7 printed
+`Base Head Head Base Base Head Base Head Head Head Base Head`: the printed seed really does let a comparison
+be run again.
+
+### Follow-ups noticed
+
+- `PassOf` would turn an `OperationCanceledException` into an `InvalidOperationException`. Nothing cancels
+  today, so it is not a bug now; when T4 stops a child that never ends, or T6 adds a timeout, either throw a
+  type of its own or let `OperationCanceledException` through this frame (the reviewer's finding 2).
+- A comparison that measured nothing at all throws from inside `PairedRuns`. T6 must turn that into exit 3
+  with the message carried whole, as `BenchCommand.AnEngineError` already does for `InvalidOperationException`.
+
+### The reviewer
+
+PASS with its own GREEN full gate (48.2s). It re-ran three of the five mutations itself and reverted them,
+re-derived n=12's 96.1 % coverage by hand against `PairedComparison.BoundOf`, and checked T1's finding 3
+numbers against the justification in `PairedRuns`' doc comment. Three findings, none required: the two nits are
+folded in - this entry names the two rule-touching choices above, and the private helper that formats "3 of 6"
+is now `WhichPair` rather than a second `Of` that read like the factory for a moment. The follow-up on
+`OperationCanceledException` is listed above for T4 rather than answered here, because nothing cancels a pass
+yet and T4 is where one will.

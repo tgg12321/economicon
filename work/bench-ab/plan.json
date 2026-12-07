@@ -45,7 +45,7 @@
         "A seam that throws, or that returns no result for a scenario the other side measured, stops the comparison with a message naming the build (base or head), the pair and what happened; a test covers it."
       ],
       "depends": ["T2"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1: \"runs the two builds' scenarios alternately in separate processes, at least ten pairs, in an order that is not fixed (randomized per pair from a printed seed)\". A seam is a delegate, not an interface (`.claude/rules/code-quality.md`). The randomization is one coin flip per pair, not a shuffle of all the runs: alternating is what makes background load hit both alike (goal.md, *Why*). `Economicon.Cli` is not a simulation assembly (no `<EconomiconSimTier>` in its csproj), so `System.Random` with an explicit seed is allowed here; the seed is printed so a run can be repeated, and the tests hand one in, so no `--seed` option is needed on the command line unless a later task's test needs one. Only pairing and ordering live here - no process starting (T4), no statistics (T2). Owner files: none."
     },

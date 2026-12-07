@@ -86,7 +86,7 @@ public sealed record PairedRuns(
             // many ways as the operating system has: this is that boundary, and nothing is swallowed - what it
             // threw is named, said and carried whole, with the build and the pair it happened in.
             throw new InvalidOperationException(
-                $"The {Named(build)} build's pass in pair {Of(pair, pairs)} threw {threw.GetType().Name}: "
+                $"The {Named(build)} build's pass in pair {WhichPair(pair, pairs)} threw {threw.GetType().Name}: "
                 + $"'{threw.Message}'. The comparison stopped there.",
                 threw);
         }
@@ -143,13 +143,13 @@ public sealed record PairedRuns(
         pass.TryGetValue(scenario, out var median)
             ? median
             : throw new InvalidOperationException(
-                $"The {Named(build)} build's pass in pair {Of(pair, pairs)} measured nothing for "
+                $"The {Named(build)} build's pass in pair {WhichPair(pair, pairs)} measured nothing for "
                 + $"'{scenario}', which other passes of this comparison measured. The comparison stopped "
                 + "there.");
 
     // Pairs are counted from one in anything a reader sees, and the total is said with it: a comparison is a
     // run of minutes, so which pair of how many is what tells a reader how far it had got.
-    private static string Of(int pair, int pairs) => $"{pair + 1} of {pairs}";
+    private static string WhichPair(int pair, int pairs) => $"{pair + 1} of {pairs}";
 
     // The words --against's own report calls the two builds by (goal.md).
     private static string Named(ComparedBuild build) => build == ComparedBuild.Base ? "base" : "head";
