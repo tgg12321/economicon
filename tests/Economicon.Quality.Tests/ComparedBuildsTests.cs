@@ -51,6 +51,15 @@ public class ComparedBuildsTests
     private const string TheProcessors = "0-3 (mask 0xF)";
 
     /// <summary>
+    /// What a comparison says it judges against: the base build, and no stored baseline at all
+    /// (work/bench-ab/questions.md, A2). The words are kept here and not read from the report's own
+    /// constant, so that editing the sentence the report prints turns this test red - which is the whole
+    /// protection, and how <c>BenchCommandTests</c> holds the plain mode's opposite sentence.
+    /// </summary>
+    private const string NoStoredBaselineIsRead =
+        "no stored baseline is read in this mode: the base build is what this one is judged against";
+
+    /// <summary>
     /// A budget wide enough that only a test that means to break it does: a fixture build reports tens of
     /// microseconds, and its 99th percentile and maximum are twice and three times its median
     /// (<see cref="FixtureEcon"/>).
@@ -93,10 +102,10 @@ public class ComparedBuildsTests
                 .And.Contain($"seed {Seed}")
                 .And.Contain(PairedComparison.Test)
                 .And.Contain("tolerance 5 %")
-                // Both halves of what an --against run says it judges on, read from the report's own
-                // constant: the sentence about the stored baseline was true of every pass since T17 but
-                // pinned by nothing, so its opposite could be printed and the gate stay green.
-                .And.Contain(BenchComparison.NoStoredBaselineIsRead)
+                // Both halves of what an --against run says it judges on. The first was true of every
+                // pass since T17 but pinned by nothing, so its opposite could be printed and the gate stay
+                // green (adversary round 2, finding 2).
+                .And.Contain(NoStoredBaselineIsRead)
                 .And.Contain(
                     "this build's own runs are still held to each scenario's budget and to the zero-byte "
                     + "rule")
@@ -384,10 +393,11 @@ public class ComparedBuildsTests
 
     // The four numbers the plain verb prints beside a median, for the build being judged, at the worst any
     // of its runs reached: every run is held to the scenario's budget and the zero-byte rule and any one
-    // over them fails the scenario (work/bench-ab/progress.md, T7 and T16), so the worst is the number the
-    // verdict turns on. The head's three script lines put each of the four in a different run - the hitches
-    // in runs 2 and 5, the bytes and the longest times in runs 3 and 6 - so a report of one run's numbers,
-    // the median pair's among them, cannot pass this.
+    // over them fails the scenario (work/bench-ab/progress.md, T7 and T16), so for the three a budget reads
+    // the worst is the number the verdict turns on; hitches no budget reads, and the worst is reported to be
+    // seen (JudgedRuns.WorstOf). The head's three script lines put each of the four in a different run - the
+    // hitches in runs 2 and 5, the bytes and the longest times in runs 3 and 6 - so a report of one run's
+    // numbers, the median pair's among them, cannot pass this.
     [Test]
     public void TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson()
     {

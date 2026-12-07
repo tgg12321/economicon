@@ -46,15 +46,6 @@ public sealed record BenchComparison(
     TimeSpan PassTimeout)
 {
     /// <summary>
-    /// What this mode judges against, as its report says it: the base build, and no stored baseline at all
-    /// (work/bench-ab/questions.md, A2). Kept here, on the mode it is true of, and read from here by the
-    /// test that pins it, so the sentence and its test cannot drift apart - as
-    /// <c>BenchCommand.TheBaselineIsInformation</c> is for the plain mode's opposite sentence.
-    /// </summary>
-    public const string NoStoredBaselineIsRead =
-        "no stored baseline is read in this mode: the base build is what this one is judged against";
-
-    /// <summary>
     /// Where the base builds of this machine are kept: outside every checkout, so no gate walks them and
     /// every worktree of the repository shares what has been built (work/bench-ab/progress.md, T5).
     /// </summary>
