@@ -215,7 +215,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 2. T7's first acceptance criterion says the head build's runs are held to the budget and the zero-byte rule \"and reported as today\"; the first half holds, the second does not. `ScenarioComparison` (src/Economicon.Cli/ScenarioComparison.cs:19-29) carries only two medians and three ratios, and the four other numbers are measured into `ScenarioPairs.HeadRuns` and dropped unless a budget breaks. The plain verb's wording is `median X ns, 99th percentile Y ns, maximum Z ns, hitches N, bytes B` (ScenarioReport). Scope: the numbers the plain verb already prints for the run that is judged - NOT per-pair medians or every pass's numbers, which stay a recorded follow-up. `.claude/rules/visibility.md` is the standing reason. Owner files: none."
     },

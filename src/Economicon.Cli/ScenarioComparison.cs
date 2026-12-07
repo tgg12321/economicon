@@ -98,10 +98,8 @@ internal sealed record ScenarioComparison(
     {
         ArgumentNullException.ThrowIfNull(output);
 
-        // The judged build's own four numbers close the line, in the words the plain verb prints them in
-        // (ScenarioReport), at the worst any of its runs reached: every run is held to the scenario's budget
-        // and the zero-byte rule, so the worst is the number that verdict turns on, and a reader of a
-        // comparison sees what this build costs in absolute terms without running the verb again.
+        // The four numbers close the line in the words the plain verb prints them in (ScenarioReport), so
+        // one reader reads both reports; why they are the worst of the runs is at JudgedRuns.WorstOf.
         output.WriteLine(
             $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: ratio {Rounded(MedianRatio)}, interval "
             + $"{Rounded(LowerBoundRatio)} to {Rounded(UpperBoundRatio)} at {CoveragePerMille} per mille, "

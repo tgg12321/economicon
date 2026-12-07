@@ -3444,6 +3444,18 @@ off a comparison without running the plain verb.
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 68.1s** (build 9.7s, tests (all) 57.1s, guard scan
 1.3s).
 
+### The reviewer
+
+PASS first time, with its own GREEN full gate (67.6s) over `9066184..de572ce`. It repeated the second
+mutation itself - `WorstOf` answering `runs[0]`'s four numbers - and watched 1 of 20 `ComparedBuildsTests`
+fail, then restored the tree. It also checked two things this entry did not: that the worst maximum is always
+at least the worst 99th percentile however the four numbers are mixed across runs, because each run's own
+maximum is at least its own 99th percentile, so the line can never print a nonsense pair; and that `WorstOf`
+on an empty list is unreachable, since `PairedComparison.Of` refuses fewer than six pairs before it is
+called. Two findings, neither required: the "why the worst" rationale was written out three times in the
+source, so the copy in `ScenarioComparison.WriteTo` is now one line pointing at `JudgedRuns.WorstOf`
+(fixed); and `ScenarioNotCompared`'s missing numbers, which is the follow-up below.
+
 ### Follow-ups noticed
 
 - A scenario only the judged build has (`ScenarioNotCompared`) still reports no absolute numbers of its own.
