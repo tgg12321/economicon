@@ -35,6 +35,21 @@ public class BenchComparisonTests
     private static readonly BenchmarkScenario[] TheSuite =
         [new("engine:diag-load", TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget, static _ => static _ => { })];
 
+    // The one link the end-to-end tests cannot see: they build a comparison themselves, so nothing else
+    // would notice if the verb handed its own facts to the wrong parameters.
+    [Test]
+    public void Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors()
+    {
+        var comparison = BenchComparison.Against(
+            "HEAD", "engine", TestBench.Machine, TestBench.AllowedProcessors, TheSuite);
+
+        Assert.That(comparison.Suite, Is.EqualTo("engine"));
+        Assert.That(comparison.Machine, Is.EqualTo(TestBench.Machine));
+        Assert.That(comparison.AllowedProcessors, Is.EqualTo(TestBench.AllowedProcessors));
+        Assert.That(comparison.Scenarios, Is.EqualTo(TheSuite));
+        Assert.That(comparison.Pairs, Is.EqualTo(PairedRuns.DefaultPairs));
+    }
+
     [Test]
     public void Run_ACommitishTheBaseBuildDoesNotKnow_SaysSoAndExitsTwo()
     {

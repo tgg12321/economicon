@@ -1633,6 +1633,25 @@ Mutations run and watched to fail: deleting the plain verb's line fails both who
 comparison's line fails `TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero`; dropping the
 separator between two runs of processors fails the two multi-run cases of `Describing`.
 
+### The reviewer
+
+PASS on `4a9bd72..HEAD`, with its own GREEN full gate (60.3s), after reproducing both modes and
+`agent-job.ps1 -Show` itself and tracing `Describing` over the bit-63, all-ones, non-contiguous and empty
+masks. Of its three follow-ups, two were taken here rather than deferred because both sit inside this task's
+own second criterion:
+
+- The mask is now read through `nuint` and not `IntPtr.ToInt64()`: in a 32-bit process `ToInt64` sign-extends,
+  so a mask with its top bit set - `0xFFFF0000`, which is this PC's - would have printed 32 processors nobody
+  allowed. Nothing here builds x86, so no input the goal reaches hit it.
+- `Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors` covers the one link nothing
+  else did: `BenchComparison.Against` is what the verb calls, and the end-to-end tests build a comparison
+  themselves, so handing the verb's own facts to the wrong parameters would have left the whole gate green.
+  It closes the same gap for `Machine`, which was open before this task.
+
+Its first finding is the unconfined run above: it confirmed from `scripts/agent-job.ps1` that the job sets no
+breakaway flag, so a member cannot start a process outside it, and said the record should keep the ask in the
+summary rather than "fix" it by breaking the owner's confinement.
+
 ### Follow-ups noticed
 
 - The report says which processors a run was allowed to use but not how many the machine has, so a reader who

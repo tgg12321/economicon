@@ -123,7 +123,7 @@
         "progress.md records one real run inside the agent job and one outside it, showing what each printed and that the confined run matches the job's affinity (`pwsh scripts/agent-job.ps1 -Show`)."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6. The machine identity is `src/Economicon.Cli/Machine.cs` and the host read is `BenchmarkHost.OfThisProcess`. `Machine` is what a baseline is stored under, so adding a field there changes `BaselineEntry`'s line format and orphans `benchmarks/baselines.jsonl` (A12 says as much), which is why the outcome allows the report instead. On Windows the mask is the process affinity mask (`Process.GetCurrentProcess().ProcessorAffinity`), which the agent job sets from the CCD layout; Linux has its own call and macOS has none - a boundary with a test, not a guess. `benchmarks/baselines.jsonl` is not an owner-controlled path, but re-recording a baseline is the owner's decision, so prefer the option that keeps the stored file valid; if the record chooses the identity, park the re-recording as a question. Owner files: none - the goal grants no change to `scripts/`, so the job script is read, never edited."
     },

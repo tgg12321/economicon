@@ -42,7 +42,9 @@ public static class AllowedProcessors
         // number... Numeric processor numbers used by legacy functions are group-relative"). Nothing in this
         // repo measures on such a machine; the machine line beside this one prints the count the runtime
         // reports, which is what would not add up there.
-        return Describing(unchecked((ulong)thisProcess.ProcessorAffinity.ToInt64()));
+        // Through nuint and not ToInt64: the mask is a bit pattern and not a number, and in a 32-bit process
+        // ToInt64 would sign-extend a mask with its top bit set into 32 processors nobody allowed.
+        return Describing(unchecked((nuint)thisProcess.ProcessorAffinity));
     }
 
     /// <summary>
