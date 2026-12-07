@@ -310,7 +310,7 @@
         "T19",
         "T21"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2 (the 60 runs) and 8, and a last look at all of them; A2 (questions.md). The 60 runs are of the fast tier's test command as the gate runs it (`dotnet test Economicon.slnx -c Debug --no-build --nologo -v q --filter 'TestCategory!=Slow'`, `work/m0-diagnostics/progress.md`, *T16*, *Commands*); a throwaway loop under `tmp/t20/` is enough. If an allocation test fails once, that is a finding to explain with T2's record, not a run to repeat. If anything changes outside `work/` after this task's CI run, the CI proof is taken again. The summary also reminds the owner that `.claude/rules/performance.md` and `tests.md` still say 'until `econ bench` exists' (goal.md *Out*)."
     },

@@ -4237,10 +4237,13 @@ tree at `bbe8da8`.
 **The PC was not quiet, and that matters for one outcome only.** Through the whole of this task the owner was
 playing Elden Ring: `eldenring` (pid 40088, started 18:44:32) burned 28.0 processor-seconds in a 6-second
 window — 4.7 of the 32 logical processors — beside Steam, Discord, RuneLite and Docker Desktop. The machine's
-busy share read 12.4 to 18.8 % during the verb's runs, against the 5.0 to 12.5 % T1 measured over 150 quiet
-runs, so T1's chosen indicator calls every run of this task disturbed. Nothing that is pass-or-fail by a test
-is affected (sections 1 to 4 are all green), but the verb's 99th-percentile regression check fires on
-unchanged code, which section 6 is about.
+busy share was sampled during five of the verb's runs only (three samples each, `tmp/t20/final/busy-5.csv`):
+12.4 to 18.8 % over the fifteen samples, 14.3 to 16.4 % as each run's mean. T1 read 5.0 to 12.5 % over 149
+of its 150 quiet runs **and 21.8 % in one of them**, so all five of today's sampled runs average above T1's
+quiet maximum while no single sample today reaches T1's quiet outlier. The 30 runs that were not sampled
+include all 11 that failed, so what their busy share was is an inference from these five and not a reading.
+Nothing that is pass-or-fail by a test is affected (sections 1 to 4 are all green), but the verb's
+99th-percentile regression check fires on unchanged code, which section 6 is about.
 
 ### 1. Both gates here, beside the planning baseline
 
@@ -4251,8 +4254,10 @@ unchanged code, which section 6 is about.
 
 All six readings green. The full gate is 4.7 to 7.1 s slower than the planning reading and the fast gate 1.7
 to 1.8 s slower — seconds, not minutes (workflow doc: *seconds of gate time are not worth a task*). The two
-causes are the ones the first attempt measured and nothing new: the tests the goal added (129 cases, 0
-removed) and the guard scan's one `git diff` per changed file over a branch that now has 55 changed watched
+causes are the ones the first attempt measured and nothing new: the tests the goal added (90 added `[Test]`
+lines and 41 added `[TestCase` lines — **131 cases** — and 0 of either removed, re-derived with
+`git diff --unified=0 origin/main...HEAD -- tests testmods`; the first attempt's 129 was two short because it
+was counted before T21) and the guard scan's one `git diff` per changed file over a branch that now has 55 changed watched
 files, which falls back to a near-empty diff the moment the pull request is merged. T21 added two test cases
 (311 fast-tier tests now against 309), which is the whole of the fast tier's change since the first attempt.
 
@@ -4299,11 +4304,15 @@ back out of the `.trx` files, 22 × 60 = **1,320 results**, which is what the pa
 
 So T2's two checks were exercised 60 times over without one false reading, and the two ways the helper
 refuses to measure fired 60 times each on purpose. The verb's own measurement reads the counter inside
-`ScenarioMeasurement.Of` rather than through the helper, so its eight cases
-(`Of_AScenarioThatDoesNothing_...`, `Of_AScenarioThatAllocatesNothing_...`,
-`Of_OneSmallObjectInOneMeasuredTick_...` × 3, `Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted` and T21's
-`Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported`) measure the verb, not `Economicon.Testing`; they too ran
-60 times green.
+`ScenarioMeasurement.Of` rather than through the helper, so its eight cases — the six methods that assert on
+`measurement.AllocatedBytes` (`tests/Economicon.Cli.Tests/ScenarioMeasurementTests.cs:138,159,185,209,241,268`),
+one of them with three `[TestCase]`s: `Of_AScenarioThatDoesNothing_...`,
+`Of_AScenarioThatAllocatesNothing_...`, `Of_OneSmallObjectInOneMeasuredTick_...` × 3,
+`Of_AnObjectAllocatedInAWarmUpTick_IsNotCounted`, T21's
+`Of_BytesOnlyOnePassOfTheTicksReads_AreNotReported` and T21's
+`Of_BytesEveryPassOfTheTicksReads_AreReportedFromOnePassAlone` — measure the verb, not `Economicon.Testing`.
+The last of them is the one case that belongs to both lists: it reads the verb's count and the helper's for
+the same array and asserts they are equal. They too ran 60 times green.
 
 `git grep -n GetAllocatedBytes -- tests` **prints nothing** (exit 1). Over the whole repo the counter is left
 only where it belongs: `src/Economicon.Testing/Allocation.cs:39,45` (the helper),
@@ -4313,7 +4322,9 @@ only where it belongs: `src/Economicon.Testing/Allocation.cs:39,45` (the helper)
 ### 3. `tradegame-game` built against this worktree
 
 `tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before the run. With the environment
-variable `EngineRoot` set to this worktree's path and the working directory in that repo,
+variable `EngineRoot` set to this worktree's path **with its trailing slash** (without it the game's
+`Directory.Build.props:7` import of `$(EngineRoot)quality/Economicon.props` fails restore with `MSB4181`) and
+the working directory in that repo,
 `pwsh -NoProfile -File scripts/check.ps1 -Full`:
 
 ```
@@ -4351,6 +4362,15 @@ to the JIT build's. Nothing in CI runs `bench` on that binary by design (progres
 the Linux container and recorded it. The only annotations are the runners' two standing notices (Node 20
 deprecation in `actions/checkout@v4`/`setup-dotnet@v4`, and macOS arm64 queue capacity), both on `main` as
 well.
+
+The branch's head moved on when this entry was pushed as `94d0812`, and that commit has its own green run:
+<https://github.com/tgg12321/economicon/actions/runs/47727171025> (`headSha`
+`94d0812bcdd2a6d3e9818b063c6103b16b21e24e`), conclusion **success**, the same four jobs green
+(`check (macos-latest)` 2m17s, `check (windows-latest)` 2m13s, `check (ubuntu-latest)` 1m30s, `native-aot`
+33s). `94d0812` differs from `bbe8da8` in `work/` alone, so plan.json's note did not ask for the proof again;
+it is here so that the acceptance criterion's "the goal branch's latest commit" is literal and not argued.
+A run can never record its own id, so a later commit of this record carries no run of its own — the tree it
+would prove is this one with these lines added.
 
 ### 5. The owner's own steps, walked through
 
@@ -4422,7 +4442,7 @@ percentile alone, none on the median, the maximum, the hitch count or a byte.** 
 |---|---|---|---|---|
 | 20 `econ.exe bench engine --json` back to back (`tmp/t20/final/twenty-exe.csv`) | 20 | 5 | 56,400 to 57,400 | 136,400 to 159,800 |
 | 10 alternating pairs with the old benchmark program (`tmp/t20/final/pairs.csv`) | 10 | 6 | 56,200 to 56,700 | 140,200 to 156,300 |
-| 5 runs with the machine's busy share sampled during each | 5 | 0 | 56,700 to 56,900 | 135,800 to 146,200 |
+| 5 runs with the machine's busy share sampled during each (`tmp/t20/final/busy-5.csv`) | 5 | 0 | 56,700 to 56,900 | 135,800 to 146,200 |
 
 The stored 99th percentile is 119,500 ns, so the check fails above 149,375 ns.
 
@@ -4432,10 +4452,15 @@ program — M0's code, which this goal never touched and which T21 did not chang
 155.5 µs** over T1's 150 quiet runs. Both harnesses' tails are up together while **both medians are
 unmoved** (old 56.2 to 57.6 µs, verb 56.2 to 56.7 µs, against 56.3 to 56.9 µs quiet in T19) — which is
 exactly what T1 measured a busy PC doing: "the harm arrives through shared hardware (the other thread of the
-core, caches, clock speed), and a slower tick from that looks exactly like slower code". T1's chosen
-indicator agrees: the machine's busy share read 12.4 to 18.8 % during the five sampled runs, above the 5.0 to
-12.5 % of its 150 quiet runs. So the verb is reporting a real slowdown in the tail, not a defect of its own;
-what it cannot do is say the PC was busy (A6, which chose exactly that and parked the reading).
+core, caches, clock speed), and a slower tick from that looks exactly like slower code". **That is the whole
+of the evidence for the cause, and it is enough on its own**: the two harnesses run the same scenario in
+separate processes, so a tail that rises in both while neither one's code changed is the machine. T1's chosen
+indicator points the same way but more weakly than it first looks: the busy share was sampled during five
+runs only, reading 12.4 to 18.8 % (means 14.3 to 16.4 %) against 5.0 to 12.5 % over 149 of T1's 150 quiet
+runs — but T1's 150th quiet run read 21.8 %, higher than any sample today, and the five sampled runs are
+precisely the series in which nothing failed. So the verb is reporting a real slowdown in the tail, not a
+defect of its own; what it cannot do is say the PC was busy (A6, which chose exactly that and parked the
+reading).
 
 **Why it bites the verb and not the old program.** The old program has no baseline — it is judged against the
 400 µs budget and passes with room. The verb's 99th-percentile baseline was recorded on a quiet PC at
@@ -4480,18 +4505,66 @@ of looking.
   are the 22 helper cases (section 2). `tmp/t20/final/sixty.csv`, `tmp/t20/final/runs/run1..60/`.
 - `git grep -n GetAllocatedBytes -- tests` prints nothing (exit 1).
 - `tradegame-game`: `GREEN in 3.3s`, exit 0, `git status --porcelain` empty (section 3).
-- CI run `47724893990` on the branch's head `bbe8da8`: success, four of four jobs green (section 4).
+- CI run `47724893990` on `bbe8da8`: success, four of four jobs green; and run `47727171025` on this entry's
+  own commit `94d0812`, the branch's head: success, the same four jobs green (section 4).
 - The owner's steps 2 to 4 by hand: exit 0 against the real baseline, exit 1 twice with the median halved, the
   edit undone and the tree clean (section 5).
 - 35 Release runs of the verb, 11 exit 1 on the 99th percentile, 0 bytes in all 35, and the old program's own
-  tail elevated in the same ten pairs (section 6).
+  tail elevated in the same ten pairs (section 6). `tmp/t20/final/twenty-exe.csv`, `pairs.csv`, `busy-5.csv`.
 - Raw output under git-ignored `tmp/t20/final/` (A3).
 
 ### Follow-ups noticed (none is a task)
 - `.claude/rules/performance.md` and `.claude/rules/tests.md` still say "until `econ bench` exists". It
   exists now; agents cannot edit those files, so the summary reminds the owner (goal.md, *Out*).
-- **A6's reading is worth more than it looked.** The machine-wide busy share would have labelled all 11 of
-  today's failures and cost one per-OS read. It is the follow-up T1 already named; today is the first time it
-  would have saved a reader from a wrong conclusion.
+- **A6's reading is worth more than it looked.** The machine-wide busy share costs one per-OS read and would
+  probably have labelled today's 11 failures — probably, because the share was sampled during five runs only
+  and none of them was one of the eleven. It is the follow-up T1 already named; today is the first time it
+  would have saved a reader from a wrong conclusion, and if it is ever built, sampling it on every run is the
+  point.
 - The guard scan's cost grows with the branch's diff (section 1); it resets when the pull request is merged.
-- The windows flake in `Economicon.Quality.Tests` (T21's follow-up) did not recur in this task's CI run.
+- The windows flake in `Economicon.Quality.Tests` (T21's follow-up) did not recur in either of this task's CI
+  runs.
+- **`finish-goal` must put A15 and the busy-PC caveat in summary.md** (the reviewer's point). Otherwise the
+  owner meets the 11 of 35 only by reading progress.md, and it is the one measured thing in this goal that
+  changes how he should read a failing `econ bench` run.
+
+### Review (T20, second attempt)
+Range `bbe8da8..94d0812`. **CHANGES REQUIRED**, two required findings and three optional, every one about the
+accuracy of the record rather than about anything measured — which is where to be strict, because in this
+task the record is the deliverable. The reviewer reproduced everything substantive independently: both gates
+green here (`GREEN in 31.9s` full, `6.0s` fast, on the same busy PC), all 60 runs re-parsed from the `.trx`
+files with its own parser (18,660 results, every one `Passed`, 311 per run), the 22 helper cases over 18 call
+sites and the 1,320 results they account for, the empty grep and the three places the counter is read,
+`tradegame-game` green and clean with the DLL-identity check reproduced, CI run `47724893990` with its four
+job durations to the second, the owner's steps 2 to 4 end to end including the undo and the clean tree, all
+ten cited decision-record line numbers, and section 6's arithmetic down to the 149,375 ns threshold, the
+33.7 %, the 29.9 µs of headroom and T1's 48.1 % sure-catch at 40 %. Its own run read a 99th percentile of
+147,800 ns — 1,600 ns under the threshold — which is an independent reading of how thin the margin is. The
+findings and the fixes, each re-derived here before it was written:
+
+1. **The busy-share evidence was overstated, and it was carrying section 6's conclusion.** Three things were
+   wrong: 12.4 % is *inside* T1's quiet range, not above it; T1's quiet set has a 21.8 % run higher than any
+   sample taken today, which the entry omitted; and the share was sampled during five runs only — the five in
+   which nothing failed — so "T1's indicator calls every run disturbed" and "would have labelled all 11
+   failures" were inferences written as measurements. Fixed in the opening note, in section 6 and in the
+   follow-up: the five runs' samples and means are given as what they are, T1's outlier is named, the 30
+   unsampled runs (all 11 failures among them) are called out, and the cause now rests where the evidence
+   actually is — the old benchmark program's own tail rising in the same ten pairs, two separate processes
+   running the same scenario with neither one's code changed. The five runs' numbers are now kept in
+   `tmp/t20/final/busy-5.csv` and cited in the table, which had been the one series with no file behind it.
+2. **"129 cases added" was stale by two** and contradicted the next sentence. Re-derived with the first
+   attempt's own command (`git diff --unified=0 origin/main...HEAD -- tests testmods`): 90 added `[Test]`
+   lines and 41 added `[TestCase` lines — **131 cases** — and 0 of either removed. The 129 was counted before
+   T21 added its two.
+3. (optional) "its eight cases" then listed seven. `ScenarioMeasurementTests` has exactly eight cases
+   asserting on `measurement.AllocatedBytes` (six methods, one with three `[TestCase]`s); the missing eighth
+   is T21's `Of_BytesEveryPassOfTheTicksReads_AreReportedFromOnePassAlone`, which is also in the helper-caller
+   list a paragraph earlier. Both are now named, with the line numbers and the fact that this one case belongs
+   to both lists because it asserts the verb's count equals the helper's for the same array.
+4. (optional) Acceptance criterion 3 says "the goal branch's **latest** commit", and the entry proved CI on
+   `bbe8da8` while the head had moved to `94d0812`. plan.json's note allows that (only `work/` changed after
+   it), but there is a green run on `94d0812` too — `47727171025`, the same four jobs — so section 4 now cites
+   it and the criterion is literal rather than argued.
+5. (nit) Section 3 said `EngineRoot` was "set to this worktree's path" without the trailing slash the import
+   needs; the reviewer hit `MSB4181` on its first attempt because of it. The slash and the reason are now in
+   the sentence.
