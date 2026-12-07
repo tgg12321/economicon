@@ -68,4 +68,4 @@ of it is in progress.md under T1.
   and your decision; it would also make the AOT publish runnable from the gate on Windows later.
 - **(c) goal.md's written fallback: measure in a CI job's output,** labelled as a shared runner. Worse than
   (a) on every count - noisy hardware, not your PC - and it is only needed if you reject the container.
-**Answer:** _(owner)_
+**Answer:** (b), by the owner on 2026-12-06: "I dont want to deal with containers, WSL or anything else, lets just do it all native windows for now." Visual Studio's "Desktop development with C++" workload is being installed on this PC (started 2026-12-06 by the orchestrating session). Every measurement in this goal is native Windows: the NativeAOT `win-x64` binary against the JIT build, both run inside the agent job (`scripts/agent-job.ps1`). Do not use a container, Docker or WSL for any step; the container numbers already in progress.md stay as history only. If the toolchain is still missing when T7 starts, keep T7 blocked on this question and work on other tasks.
