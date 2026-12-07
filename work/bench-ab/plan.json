@@ -97,7 +97,7 @@
         "The usage line and the report name `--against` and say what it does, and a test reads the usage line for the new options."
       ],
       "depends": ["T6"],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3. `ScenarioJudgement.Of` already holds a measurement to the scenario's budget and to the zero-byte rule; the head numbers come back from a child process as a `BenchReport`, which carries the measured numbers but not the budget, while the parent knows the budget because it holds the `BenchmarkScenario` list - so judge in the parent from the child's numbers and reuse the existing judgement rather than writing a second copy of those three comparisons. Which head run of the ten or more pairs is judged is an agent decision to record (every run, or the pair whose ratio is the median): say which and why in progress.md, because \"as today\" means one pass was judged. Owner files: none."
     },

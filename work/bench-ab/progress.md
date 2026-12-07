@@ -1459,6 +1459,6 @@ fixed - the citation now names this entry's decision heading and the comment say
 ran". Of the three nits: `Measure_ABuildWhoseOwnScenariosFailed_...` had lost its `Is.EquivalentTo` over the
 whole dictionary on the way through the type change and has it back, which also proves the pass reported
 nothing else; the allocating test's comment said "one head run of the six" where a two-line script makes it
-every second run, and the test now asserts run 12 as well as run 2 and that runs 1 and 3 are not complained
-about; the per-run line count is the follow-up above. The reviewer agreed with the decision on its substance
+every second run, and the test now asserts run 6 of 6 - these fixture tests run the fewest pairs a comparison
+takes, six - as well as run 2, and that runs 1 and 3 are not complained about; the per-run line count is the follow-up above. The reviewer agreed with the decision on its substance
 and repeated the headroom measurement itself (head median 51,500 ns against the 200 µs budget, about 4x).
