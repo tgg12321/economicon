@@ -20,7 +20,9 @@ public sealed record BenchmarkHost(Machine Machine, string? UnoptimisedAssembly)
 {
     /// <summary>
     /// The host this process runs on: this machine, and whether <c>econ</c> or the engine was compiled with
-    /// the JIT's optimizer off.
+    /// the JIT's optimizer off. It reads those two assemblies only, so a game or a mod measuring a scenario of
+    /// its own gets no optimizer check on the assembly that scenario lives in and should call
+    /// <see cref="UnoptimisedAmong"/> with a type of its own among the anchors.
     /// </summary>
     /// <exception cref="InvalidOperationException">A fact about the machine cannot be read here.</exception>
     public static BenchmarkHost OfThisProcess() =>

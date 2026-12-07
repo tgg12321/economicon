@@ -35,6 +35,18 @@ public class BenchmarkHostTests
     }
 
     [Test]
+    public void UnoptimisedAmong_TheMarkOnAnAssemblyAfterTheFirst_IsFound()
+    {
+        // System.Private.CoreLib is always optimised, so the first anchor can never answer and the mark on
+        // econ has to be found on the second. A host that mixes configurations - a Release econ over a Debug
+        // engine, the mix M0 saw in a game repo - is an input a run reaches, and a reader that stopped at its
+        // first anchor would measure unoptimised engine code there without saying so (questions.md, A11).
+        Assert.That(
+            BenchmarkHost.UnoptimisedAmong(typeof(object), typeof(Program)),
+            Is.EqualTo(ThisBuildsUnoptimisedAssembly));
+    }
+
+    [Test]
     public void OfThisProcess_OnThisMachine_IsThisMachineAndTheMarkOnEconAndTheEngine()
     {
         var host = BenchmarkHost.OfThisProcess();
