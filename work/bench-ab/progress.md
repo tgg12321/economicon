@@ -3188,10 +3188,11 @@ path the cache spelled: **Failed 1/1** there, Passed 1/1 at HEAD.
 ### CI after this entry, through this goal's head
 
 Restated under T21: the three-row table this section first held, and its claim that `4d26ab6` "is the last
-commit that changes code or tests", were true for about twelve minutes. Ten later commits touch `src/` or
+commit that changes code or tests", stopped being true 34 minutes later. Ten later commits touch `src/` or
 `tests/` (`18780c0`, `9066184`, `9b35484`, `675f8db`, `b377f91`, `071a9bb`, `05b4ffa`, `d774cc2`, `8f2dac1`,
-`2fb3cfd`), and four runs in that stretch were not green. The whole branch's run table from the fix onward,
-each row the run of its own commit's push, with every job that is not green in bold and its cause below:
+`2fb3cfd`), and **six** runs in that stretch were not green, in four causes. The whole branch's run table
+from the fix onward, each row the run of its own commit's push, with every job that is not green in bold and
+its cause below:
 
 | run | commit | windows | ubuntu | macos | native-aot |
 |---|---|---|---|---|---|
@@ -3225,7 +3226,7 @@ each row the run of its own commit's push, with every job that is not green in b
 **Where *Done when* item 7 stands.** On the run of the head commit this entry's restatement was written
 against: run [47944285555](https://github.com/tgg12321/economicon/actions/runs/47944285555) at `2fb3cfd`,
 conclusion **success**, all four jobs green (`check` on windows, ubuntu and macos, and `native-aot`). That is
-the claim - a named run and its conclusion, not a count of green runs in a row, which the four non-green runs
+the claim - a named run and its conclusion, not a count of green runs in a row, which the six non-green runs
 below show a count cannot carry. Recording this makes a new commit, so the run of the commit that carries it
 is the next one to name; `finish-goal` names the run of the pull request's head.
 
@@ -3251,10 +3252,12 @@ comment and its expected strings - T8's new verdict - and nothing it *does*: the
 same two `Record` calls, the same `WorkshopBenchmark` and the same one `TestBench.Run`. Its cost is unchanged
 from `main`; only what it asserts is. (Round 2's first risk says the body is unchanged, which is
 right about the work and loose about the words.) Measured here on 2026-12-07, fast tier in Debug,
-TRX durations: that test takes **0.004 s**, 85th of 396 fast tests by duration, and the slowest fast test in
-the whole tier is `Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem` at
-**0.082 s** - twelve times under the rule. 2.3 s on the runner is ~575x this machine's reading of the same
-test, which is what a shared Windows runner does to a per-test wall-clock rule inside a nested gate that is
+TRX durations: that test takes **0.004 s**, 85th of 396 fast tests by duration, and the slowest test in that
+run was `Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem` at **0.082 s** -
+twelve times under the rule. Which test is top is noise on a busy PC: the reviewer's own run of the same
+command put `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` first at 0.136 s, which read
+0.036 s here. What is stable across both runs is the shape - the whole tier an order of magnitude under the 1 s
+rule, this test far from its top. 2.3 s on the runner is ~575x this machine's reading of the same test, which is what a shared Windows runner does to a per-test wall-clock rule inside a nested gate that is
 itself building a repo copy.
 
 And the tier the nested copy re-runs is larger because of this goal: **337** fast tests at the branch point
@@ -4468,8 +4471,9 @@ is green before and after (below).
 goal's head*. What it used to say and why it was wrong:
 
 - "Three green runs in a row now" and "`4d26ab6` is the last commit that changes code or tests. The one commit
-  after it is this entry and T14's `passes` in plan.json." Both were true when written and stopped being true
-  twelve minutes later. `git rev-list 4d26ab6..HEAD` with a per-commit `git show --name-only` filter on
+  after it is this entry and T14's `passes` in plan.json." Both were true when written and the second stopped
+  being true 34 minutes later: the section is `cc0d1a1` at 13:17:23 -0600 and `18780c0`, which changes a test,
+  is 13:51:20. `git rev-list 4d26ab6..HEAD` with a per-commit `git show --name-only` filter on
   `^(src|tests)/` gives **ten** later commits that touch code or tests, not zero: `18780c0`, `9066184`,
   `9b35484`, `675f8db`, `b377f91`, `071a9bb`, `05b4ffa`, `d774cc2`, `8f2dac1`, `2fb3cfd`. (Round 2's finding 3
   named seven; the three after it - T20's two test commits and T20's close - landed while that round was being
@@ -4478,8 +4482,10 @@ goal's head*. What it used to say and why it was wrong:
   run 47944285555 at `2fb3cfd`, **success**, all four jobs green. A count cannot carry it, which is the point
   of the four non-green runs the old section hid.
 
-**The four non-green runs, each with its cause, all now in the record.** Two are real failures on
-`check (windows-latest)` and two classes of non-failure were being counted as if they did not exist:
+**The six non-green runs, in four causes, all now in the record.** Two are real failures on
+`check (windows-latest)` and four runs failed on something that is not a test: a job cancelled before its
+first step (three of them) and a run that never created a job. The old section counted none of the six. The
+table below is by cause, which is why it has four rows and not six:
 
 | run | commit | what | this goal's? |
 |---|---|---|---|
@@ -4495,8 +4501,11 @@ goal's head*. What it used to say and why it was wrong:
   `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass` takes **0.004 s**, is
   **85th of 396** fast tests by duration, and the tier's slowest is
   `Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem` at **0.082 s**. Round 2
-  put the slowest at 0.133 s; this machine reads 0.082 s now. Either way the whole tier sits an order of
-  magnitude under the 1 s rule and 2.3 s is ~575x this test's own reading.
+  put the slowest at 0.133 s - a different test, not a lower reading of the same one: the reviewer's run of
+  the same command made `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` slowest at 0.136 s,
+  which read 0.036 s here, while `Diag_WithTestModTakingPart_...` read 0.051 s there. Which test is top is
+  noise on a busy PC; what holds in every run is that the tier sits an order of magnitude under the 1 s rule
+  and 2.3 s is ~575x this test's own reading.
 - The fast tier's growth, which is what the nested copy re-runs: the same command in a detached worktree at
   the branch point `7c3c631` counts **337** fast tests against **396** at `2fb3cfd`, **+59**. The rule is
   per-test, so growth does not break it by itself - it adds 59 more draws.
@@ -4526,24 +4535,60 @@ from 47941238694's. Job start and completion times came from the same JSON, whic
 
 **Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `build 1.9s`, `tests (fast) 2.8s`, `guard scan 1.4s`,
 **GREEN in 6.0s** before the entry; `-Full` after it: `build 1.9s`, `tests (all) 58.7s`, `guard scan 1.4s`,
-**GREEN in 62.0s**.
+**GREEN in 62.0s**, and `build 1.9s`, `tests (all) 57.5s`, `guard scan 1.4s`, **GREEN in 60.8s** after the
+reviewer's four. The reviewer's own `-Full` run at `fc31853` was GREEN in 68.3s.
 
 ### Decision: how a CI record should name a run, since line numbers and counts both rot (T21, 2026-12-07)
 
 **Options:** (a) a count of green runs in a row, which is what the old section used - cheap to write, and
-wrong the moment the branch moves, as it was here twelve minutes later and for ten commits after that; it also
+wrong the moment the branch moves, as it was here 34 minutes later and for ten commits after that; it also
 cannot distinguish a job that failed from a job that never started, so it silently counted a red run as part
 of a streak. (b) a named run id with its conclusion and its commit, plus a table of every run from the first
 green one through the head and a cause for each non-green row - longer, and verifiable by anyone with the run
 id; it says what held at a point in the history rather than asserting a property of a moving branch.
 **Sources:** this branch's own runs, read with `gh run list --branch goal/bench-ab` and `gh run view --json
-headSha,conclusion,jobs` in this session: 26 runs from `248260f` to `2fb3cfd`, four of them not green, three of
-those four non-green on a job that ran no step at all. The old section's claim held for 12 minutes of a 5-hour
-stretch.
+headSha,conclusion,jobs` in this session: 26 runs from `248260f` to `2fb3cfd`, **six** of them not green, and
+four of those six non-green on something that is not a test - three on a macOS job that ran no step at all and
+one on a run that created no job. The green-streak half of the old claim held 12m50s (`4d26ab6`'s run at
+19:07:36Z to `cc0d1a1`'s startup failure at 19:20:26Z); the last-code-commit half held 34 minutes, in a
+stretch of 4h20m from `cc0d1a1` to this entry.
 **Chosen:** (b). *Done when* item 7 is stated against run 47944285555 at `2fb3cfd` by id and conclusion, and
 every non-green run is in the table with its cause, so a reader can tell a failure from a cancelled job
 without re-deriving it. The cost is that each entry that records CI must name the run of a commit that is not
 its own; the section says so, and `finish-goal` names the pull request's head run.
+
+### The reviewer
+
+CHANGES REQUIRED at `fc31853`, one required finding and three nits; all four taken.
+
+Its required finding is this task's own class of error, in the sentence that introduces the table that
+disproves it: the restated section said **four** runs in that stretch were not green. Six were -
+47900111305, 47905014971, 47916917603, 47919232522, 47933707868, 47941238694, every one of them in the table
+above. Four is the number of *causes*, which is how the T21 entry's table is grouped, and I wrote the row
+count where the run count belonged. The decision record's "three of those four non-green on a job that ran no
+step at all" was incoherent once the two windows failures were counted. Both now say six runs in four causes,
+and the entry's table says why it has four rows. It re-derived all 26 runs' ids, SHAs and per-job conclusions
+and found the table itself correct; the count was the only thing its own evidence contradicted.
+
+The three nits, all taken:
+
+- **The slowest fast test was misattributed.** I presented 0.082 s for
+  `Diag_WithTestModTakingPart_...` as a lower reading of round 2's 0.133 s. It is a different test: the
+  reviewer's run of the same command made `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`
+  slowest at 0.136 s, where this machine read 0.036 s, while `Diag_WithTestModTakingPart_...` read 0.051 s
+  there. Which test is top is noise on a busy PC. Both places now say "the slowest in that run" and record
+  both runs' top, since the claim the criterion needs is about the tier's shape, not about one test.
+- **"Twelve minutes" measured the wrong interval** in a section about numbers that rot. 12m50s is the
+  green-streak half (`4d26ab6`'s run to `cc0d1a1`'s startup failure); the last-code-commit half held
+  **34 minutes** (`cc0d1a1` at 13:17:23 -0600, `18780c0` at 13:51:20), and `cc0d1a1` to this entry is 4h20m,
+  not five hours. Each number now says which interval it measures.
+- **plan.json's own criterion still carried the wrong cause.** T21's acceptance criterion 2 says the macOS
+  jobs were "cancelled by superseded pushes (47905014971, 47919232522)", which the record it accepts disproves
+  and which undercounts them at two of three. A reader of plan.json alone got the wrong cause, so the
+  criterion now carries the correction in a parenthetical, with the original wording left standing.
+
+It also notes for the record that `fc31853`'s own run, 47946248844, completed **success** on all four jobs -
+the run this entry could not hold, now held by the reviewer's report instead.
 
 ### Follow-ups noticed
 
