@@ -72,14 +72,22 @@ public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
             throw MeasuredNothing(printed, $"what it printed is not a report: {notAReport.Message}");
         }
 
-        if (report is null)
+        // A deserializer is not a validator: an object of some other shape, and the JSON null, both come back
+        // without a complaint and with nothing in them. Those are the fields this pass reads, so this is
+        // where they are read for being there, while the command line and the output are still to hand.
+        if (report?.Scenarios is null)
         {
-            throw MeasuredNothing(printed, "what it printed is the JSON null and not a report");
+            throw MeasuredNothing(printed, "what it printed is not a report of this engine's econ: no scenarios");
         }
 
         var medians = new Dictionary<string, long>(report.Scenarios.Count, StringComparer.Ordinal);
         foreach (var scenario in report.Scenarios)
         {
+            if (scenario is null || string.IsNullOrWhiteSpace(scenario.Scenario))
+            {
+                throw MeasuredNothing(printed, "it reported a scenario with no name");
+            }
+
             // A scenario reported twice would leave the comparison judging one of two numbers and saying
             // nothing about the other, so it is the end of this pass rather than a number quietly dropped.
             if (!medians.TryAdd(scenario.Scenario, scenario.MedianNanoseconds))

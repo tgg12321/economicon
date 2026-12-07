@@ -81,6 +81,11 @@ public class BenchPassTests
     [TestCase("exit 2", "it exited 2")]
     [TestCase("exit 3", "it exited 3")]
     [TestCase("ok engine:diag-load=57600 engine:diag-load=60100", "reported 'engine:diag-load' more than once")]
+    [TestCase("print null", "no scenarios")]
+    [TestCase("print {}", "no scenarios")]
+    [TestCase("print {\"suite\":\"engine\",\"scenarios\":null}", "no scenarios")]
+    [TestCase("print {\"scenarios\":[{\"medianNanoseconds\":57600}]}", "a scenario with no name")]
+    [TestCase("print {\"scenarios\":[null]}", "a scenario with no name")]
     public void Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason(
         string run, string reason)
     {
@@ -102,8 +107,8 @@ public class BenchPassTests
         Assert.That(
             () => new BenchPass(_econ.Econ, suite, PassTimeout).Measure(),
             Throws.InvalidOperationException
-                .With.Message.Contains("Fixture measured something, but this is not a report.")
-                .And.Message.Contains("Fixture also had something to say on standard error."));
+                .With.Message.Contains("standard output 'Fixture measured something, but this is not a report.")
+                .And.Message.Contains("standard error 'Fixture also had something to say on standard error."));
     }
 
     [Test]
@@ -119,6 +124,29 @@ public class BenchPassTests
                 .And.Message.Contains("did not finish its pass"));
 
         Assert.That(() => IsRunning(_econ.ProcessIdFile(suite)), Is.False.After(5).Seconds.PollEvery(100).MilliSeconds);
+    }
+
+    // The contract of BenchPass.Stop, both halves of it: on Windows a stuck pass takes what it started with
+    // it, and on Unix it does not, because the runtime's tree kill signals the process group econ's own shell
+    // is in (work/bench-ab/questions.md, A7). Making Unix stop it too is a change worth noticing, so this
+    // test is where it would be noticed; whatever is left running is stopped by FixtureEcon.Dispose.
+    [Test]
+    public void Measure_ABuildThatNeverEndsAfterStartingAnother_StopsTheOneItStartedOnWindows()
+    {
+        var started = _econ.Script("spin");
+        var suite = _econ.Script($"spin {started}");
+
+        Assert.That(
+            () => new BenchPass(_econ.Econ, suite, BeforeAStuckPassIsStopped).Measure(),
+            Throws.InvalidOperationException);
+
+        Assert.That(
+            _econ.ProcessIdFile(started),
+            Does.Exist,
+            "The stuck pass did not start the next one before it was stopped.");
+        Assert.That(
+            () => IsRunning(_econ.ProcessIdFile(started)),
+            Is.EqualTo(!OperatingSystem.IsWindows()).After(5).Seconds.PollEvery(100).MilliSeconds);
     }
 
     private static bool IsRunning(string processIdFile)

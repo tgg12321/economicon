@@ -58,7 +58,7 @@
         "A child that exits 1 but printed a readable report is not fatal and its medians are used, because the base build is older code that may still fail its own stored baseline check; a test covers it. A child that never ends is stopped with everything it started and named in the message."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (\"in separate processes\") and the boundary rule (workflow doc, *Keep the goal the size it was approved at*): the inputs here are another build's standard output, which cannot be listed, so handle what this repo's own `econ` prints and fail clearly on anything else. Reuse, do not duplicate: `tests/Economicon.Quality.Tests/Command.cs` already runs a program to its end with a timeout and kills the tree (and holds the macOS caveat), and `ScratchFolder`, `FixtureProject` and `DotnetBuild` already write and build a one-file project under git-ignored `tmp/`; `EconProcessTests` shows how the built `econ` is started from a test. The production side needs its own process start (a test helper cannot be referenced from `src/`), so keep it small and state the timeout with its reason. The JSON to parse is `BenchReport` (camelCase through `EconJsonContext`); deserializing is new - the context only serializes today - so add what the generated context needs and read with it, never with a reflection-based serializer (design principle 8). The fixture program is the \"fixture build\" outcome 1's test needs, so give it a home T6 can reuse. Owner files: none."
     },

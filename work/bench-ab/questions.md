@@ -96,14 +96,16 @@ way to hang a macOS run from inside a test - `tests/Economicon.Quality.Tests/Com
 (c) The process-group trick `Command.cs` uses (`perl -e 'setpgrp(0, 0); exec @ARGV'`): correct on Unix, but it
 makes a shipped engine binary need perl on the machine it measures on, which is not a dependency a game's
 engine may take for a benchmark.
-**Chosen:** (a), in `src/Economicon.Cli/BenchPass.cs` (`Stop`). What is tested on every platform is that the
-child itself is gone (`Measure_ABuildThatNeverEnds_StopsItAndThrowsNamingTheBuildAndTheCommandLine`). The
-Windows-only half - that what the pass started goes too - is **not** covered by a test: a test of it has to be
-gated to Windows, and `[Platform(...)]` is one of the things `check.ps1`'s guard scan reserves for the owner
-("skips or retries a test"), so the gated test was reverted rather than kept. The behaviour was measured by
-hand instead, with `entireProcessTree: false` in its place: the pass's grandchild survived, held the child's
-output pipe open and stopped the test run from finishing (progress.md, T4, mutation 6).
-**To change it later:** One line and its comment. If the owner wants the Windows half tested, the test is a
-`[Platform("Win")]` fixture and a `spin <script>` line in `FixtureEcon` that starts the fixture again
-before it hangs. If a pass ever does start processes of its own on Unix - a base build that shells out, say -
-the choice has to be revisited, and option (c) is what it would cost.
+**Chosen:** (a), in `src/Economicon.Cli/BenchPass.cs` (`Stop`). Both halves are tested, on every operating
+system and with no `[Platform]` gate, which `check.ps1`'s guard scan reserves for the owner ("skips or retries
+a test", `scripts/check.ps1:157`): the child is gone after a stuck pass
+(`Measure_ABuildThatNeverEnds_StopsItAndThrowsNamingTheBuildAndTheCommandLine`), and what the pass started is
+gone exactly where this choice says it is -
+`Measure_ABuildThatNeverEndsAfterStartingAnother_StopsTheOneItStartedOnWindows` asserts
+`IsRunning(...) == !OperatingSystem.IsWindows()`. A first attempt did gate the test to Windows, which the guard
+scan refused; this form says the same thing without a skip and catches more, because a later change to the
+tree kill on Unix - the very thing that hangs macOS - fails it. Whatever is left running is stopped by
+`FixtureEcon.Dispose`, with a plain `Kill()` for the same reason.
+**To change it later:** One line, its comment, and that one assertion. If a pass ever does start processes of
+its own on Unix - a base build that shells out, or a mod's scenario under T13 - the choice has to be
+revisited, and option (c) is what it would cost.

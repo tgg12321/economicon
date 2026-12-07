@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
+using System.Globalization;
+
 namespace Economicon.Quality.Tests;
 
 /// <summary>
@@ -16,7 +19,9 @@ namespace Economicon.Quality.Tests;
 /// <item><c>nothing</c> - nothing on either stream, exit 0.</item>
 /// <item><c>not-json</c> - a sentence on each stream, exit 0.</item>
 /// <item><c>exit &lt;code&gt;</c> - a sentence on standard error, and that exit code.</item>
-/// <item><c>spin</c> - writes its process id to <c>&lt;script&gt;.pid</c> and never ends.</item>
+/// <item><c>print &lt;text&gt;</c> - that text on standard output, exit 0.</item>
+/// <item><c>spin [&lt;script&gt;]</c> - writes its process id to <c>&lt;script&gt;.pid</c>, starts itself on
+/// the script named after it if there is one, and never ends.</item>
 /// </list>
 /// </remarks>
 internal sealed class FixtureEcon : IDisposable
@@ -74,13 +79,54 @@ internal sealed class FixtureEcon : IDisposable
     /// <summary>The file a <c>spin</c> run of <paramref name="suite"/> wrote its process id to.</summary>
     public string ProcessIdFile(string suite) => Beside(suite + ".pid");
 
-    public void Dispose() => _folder.Dispose();
+    /// <summary>
+    /// Stops whatever a <c>spin</c> run left running, then removes the build. A pass that is given up on
+    /// stops its child itself, and on Windows what the child started too; on Unix what the child started is
+    /// left (work/bench-ab/questions.md, A7), so this is where it goes, and it goes even when a test failed.
+    /// </summary>
+    public void Dispose()
+    {
+        if (Directory.Exists(_output))
+        {
+            foreach (var processIdFile in Directory.EnumerateFiles(_output, "*.pid"))
+            {
+                Stop(processIdFile);
+            }
+        }
+
+        _folder.Dispose();
+    }
+
+    private static void Stop(string processIdFile)
+    {
+        try
+        {
+            using var left = Process.GetProcessById(
+                int.Parse(File.ReadAllText(processIdFile), CultureInfo.InvariantCulture));
+
+            // The name as well as the id: an id a stopped run left behind can have been given to something
+            // else of the owner's by now, and this must never stop that.
+            if (!left.HasExited && string.Equals(left.ProcessName, "dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                // Not the tree: the runtime's tree kill signals the test host's own process group, which is
+                // how it hung CI's macOS job once (work/m0-build-guarantees/progress.md, *The macOS hang*).
+                // A spin run of the fixture has nothing under it that is still to stop.
+                left.Kill();
+                left.WaitForExit();
+            }
+        }
+        catch (ArgumentException)
+        {
+            // What GetProcessById throws for an id no process has, which is what a stopped run leaves.
+        }
+    }
 
     private string Beside(string fileName) => Path.Combine(_output, fileName);
 
     private const string Source = """"
         // SPDX-License-Identifier: AGPL-3.0-only
 
+        using System.Diagnostics;
         using System.Globalization;
 
         namespace Scratch;
@@ -139,8 +185,11 @@ internal sealed class FixtureEcon : IDisposable
                     case ["exit", var code]:
                         Console.Error.WriteLine($"Fixture exited {code} without measuring.");
                         return int.Parse(code, CultureInfo.InvariantCulture);
-                    case ["spin"]:
-                        return Spin(script);
+                    case ["print", ..]:
+                        Console.Out.WriteLine(line["print ".Length..]);
+                        return 0;
+                    case ["spin", .. var next]:
+                        return Spin(script, next);
                     case ["failed", .. var scenarios]:
                         Console.Out.WriteLine(ReportOf(scenarios, passes: false));
                         return 1;
@@ -154,12 +203,17 @@ internal sealed class FixtureEcon : IDisposable
             }
 
             // A run that never ends, with no sleeping (quality/BannedSymbols.txt): whoever started it stops
-            // it. Its process id is left behind so a test can see that it really was stopped.
-            private static int Spin(string script)
+            // it. Its process id is left behind so a test can see that it really was stopped, and it starts
+            // itself on the script named after it first, so a test can see what becomes of what a pass
+            // started.
+            private static int Spin(string script, string[] next)
             {
                 File.WriteAllText(
                     Beside(script + ".pid"),
                     Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+                using var started = next is [var child]
+                    ? Process.Start("dotnet", [Beside("Fixture.dll"), "bench", child, "--json"])
+                    : null;
 
                 var spun = 0L;
                 while (true)

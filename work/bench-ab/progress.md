@@ -684,3 +684,163 @@ folded in - this entry names the two rule-touching choices above, and the privat
 is now `WhichPair` rather than a second `Of` that read like the factory for a moment. The follow-up on
 `OperationCanceledException` is listed above for T4 rather than answered here, because nothing cancels a pass
 yet and T4 is where one will.
+
+## 2026-12-07 - T4: one pass runs as a child process and is read back from its report
+
+`BenchPass(Econ, Suite, Timeout).Measure()` starts another build's `econ` as its own process, reads the one
+JSON object it printed and answers the median tick, in whole nanoseconds, of every scenario it named, under
+the scenario's `pack:name`. That is exactly the seam T3 left
+(`Func<IReadOnlyDictionary<string, long>>`), so `PairedRuns` never learns that a pass is a process. One new
+file in `src/Economicon.Cli` (`BenchPass.cs`); two new test files and one helper changed. The report is read
+with the generated `EconJsonContext` (design principle 8: never a reflection-based serializer); the context
+already had `BenchReport` and generates both directions, so nothing had to be added to it.
+
+### Decision: how a pass of another build is started (T4, 2026-12-07)
+
+**Options:** (a) the `dotnet` muxer on the build's `econ.dll`. (b) the `econ` launcher (apphost) the SDK builds
+beside it.
+**Sources (opened this session, through the fetch agent, which returned the quotes):**
+- https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-environment-variables - of `DOTNET_ROOT_<ARCH>`,
+  `DOTNET_ROOT(x86)` and `DOTNET_ROOT`, in that precedence: "These environment variables are used only when
+  running apps via generated executables (apphosts)."
+- https://github.com/dotnet/designs/blob/main/accepted/2021/install-location-per-architecture.md - "When the
+  `dotnet` executable is used (also called the "muxer") the install location is specified via the location of
+  the muxer being used. This is typically done implicitly by invoking the muxer on the `PATH`"; and for the
+  apphost, "the user can specify install location via `DOTNET_ROOT`, otherwise the apphost will use the global
+  install location lookup" (registry on Windows, `/etc/dotnet/install_location` on Unix).
+- https://learn.microsoft.com/en-us/dotnet/core/install/how-to-detect-installed-versions - does not answer it.
+- Measured on the owner's PC, Release build: `econ.exe info` and `dotnet econ.dll info` both printed
+  `Economicon (contract v0) / Runtime: .NET 10.0.15` and exited 0, with `DOTNET_ROOT` pointed at a folder that
+  does not exist. Both work here, because this PC has a global install registered - which is what makes the
+  apphost's extra precondition invisible on it and visible on a machine where the only .NET is the one on the
+  path.
+**Chosen:** (a). The apphost needs a registered install or `DOTNET_ROOT`; the muxer *is* the install location,
+and `--against` can only ever run where the SDK is anyway, because T5 builds the base commit with
+`dotnet build`. So "a `dotnet` on the path" is free and the apphost's precondition is not. It also matches how
+the repo already starts the built `econ` from code (`EconProcessTests`, with the same reason recorded), and it
+is how the fixture econ is started in T4's own tests, so the test drives the production path.
+**Two consequences T5 and T6 must plan for** (the reviewer's, and now written down rather than hit blind):
+- the head side of a comparison needs `econ.dll`, not the running `econ`: `Environment.ProcessPath` is the
+  apphost, and `Assembly.GetEntryAssembly()!.Location` is `""` under single-file, so T6 maps the one to the
+  other beside it;
+- CI publishes `econ` with `PublishAot`, and an AOT or self-contained `econ` has no assembly to re-run.
+  `--against` is therefore an SDK-build-only mode, and T6 owes it a clear refusal rather than a
+  `dotnet 'econ'` that fails with an opaque message.
+
+### Decision: the timeout is the caller's, and `Measure()` is synchronous (T4, 2026-12-07)
+
+**Options:** (a) `Timeout` as a record property with no default. (b) a constant in `BenchPass`.
+**Evidence:** a pass of the `engine` suite measured about a second on this PC (T3, 24 passes in 25 s), but a
+mod's suite is as long as the mod made it (T13), and the tests need a short one to prove a stuck pass is
+stopped at all. **Chosen:** (a); the doc comment says what the number has to cover and why.
+`Measure()` is synchronous and blocks on the read with `.GetAwaiter().GetResult()`, because T3's seam is
+`Func<IReadOnlyDictionary<string, long>>` (`src/Economicon.Cli/PairedRuns.cs:31`): an async `Measure` would
+only move the same block into the seam, or change T3's signature, for no caller that wants it. A console host
+has no synchronization context, so there is nothing to deadlock on, and both streams are still read
+concurrently while the child runs, which is the part that matters - a child that fills a pipe and waits for it
+to be drained would never exit.
+
+### The boundary: what another build prints cannot be listed
+
+The workflow doc's rule (*Keep the goal the size it was approved at*) asks for a boundary rather than
+completeness, so `Measure` handles what this engine's own `econ --json` prints and stops clearly on anything
+else. Exit 0 and exit 1 both yield numbers - a scenario of an older build failing its own budget or this
+machine's stored baseline is that build's verdict on itself, not the comparison's (questions.md, A3) - and
+every other code is fatal. Fatal too: no report on standard output, output that is not JSON, a truncated
+object, an object of some other shape (a deserializer is not a validator: `{}`, `{"scenarios":null}` and the
+JSON `null` all come back without a complaint and with nothing in them), a scenario with no name, and a
+scenario reported twice. Each of those says which build, the whole command line so a reader can run it again,
+and what the build printed on both streams, bounded at 2 000 characters each (visibility rule).
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 52.7s** (build 5.2s, tests (all) 47.0s, guard scan
+0.6s). 17 new slow-tier tests in `BenchPassTests`, which cost about 9 s of a tier that still finishes in 47 s;
+one fixture project build serves all 17.
+
+| criterion | test |
+|---|---|
+| a child is started and its report's medians come back, per scenario | `Measure_AReportOfTwoScenarios_AnswersTheMedianOfEachUnderItsName` |
+| a sequence of runs has the spread the fixture's list chose | `Measure_ThreeTimes_AnswersEachRunsOwnNumbers` |
+| empty output, not JSON, a truncated object, exit 2, exit 3, a duplicate scenario, a wrong-shaped object, the JSON null, a nameless scenario | `Measure_ABuildThatMeasuredNothing_ThrowsNamingTheBuildTheCommandLineAndTheReason` (11 cases) |
+| the message carries what was printed, on the right stream | `Measure_ABuildThatMeasuredNothing_ThrowsCarryingWhatItPrintedOnBothStreams` |
+| exit 1 with a readable report is not fatal | `Measure_ABuildWhoseOwnScenariosFailed_AnswersTheMediansItPrintedAllTheSame` |
+| a pass that never ends is stopped and named | `Measure_ABuildThatNeverEnds_StopsItAndThrowsNamingTheBuildAndTheCommandLine` |
+| what a stuck pass started is stopped too, where this choice says it is | `Measure_ABuildThatNeverEndsAfterStartingAnother_StopsTheOneItStartedOnWindows` |
+
+The fixture econ (`tests/Economicon.Quality.Tests/FixtureEcon.cs`) is one project, built once a fixture, whose
+`bench <script> --json` does what the `<script>.txt` line at this run's turn says: `ok`, `failed`, `truncated`,
+`nothing`, `not-json`, `exit <code>`, `print <text>`, `spin [<script>]`. The count of runs so far lives beside
+it, so the n-th run reads the n-th line - which is what criterion 1 asks for and what T6's twelve pairs will
+want from a one-line script. It reuses `ScratchFolder`, `FixtureProject`, `DotnetBuild` and `Command`;
+`FixtureProject` gained `BuiltProgramPath` beside its existing `RuntimeConfigPath`, both now from one private
+helper.
+
+The tests were checked for bite, not only for green. Ten mutations, each reverted:
+
+| mutation | failed |
+|---|---|
+| any exit code accepted | 2 (the exit 2 and exit 3 cases) |
+| exit 1 treated as fatal | 1 |
+| the indexer instead of `TryAdd`, so the last duplicate wins | 1 |
+| no check for empty standard output | 1 |
+| the 99th percentile reported instead of the median | 3 |
+| `entireProcessTree: false` on Windows | 1 |
+| `Stop` never called | caught at build time by analyzer IDE0051 |
+| the two streams swapped in `PrintedByTheBuild` | 11 |
+| no guard on a report with no scenarios | 2 |
+| no guard on a scenario with no name | 2 |
+
+### What was looked at beyond the tests
+
+`BenchPass` was driven against the real Release `econ`, not only against the fixture, from a throwaway driver
+in git-ignored `tmp/t4-look/` (since deleted), inside the agent job (`. scripts/agent-job.ps1; Enter-AgentJob`):
+
+```
+dotnet tmp/t4-look/bin/Release/net10.0/Look.dll src/Economicon.Cli/bin/Release/net10.0/econ.dll
+run 1: engine:diag-load median 51800 ns
+run 2: engine:diag-load median 51600 ns
+
+The build at 'C:\...\src\Economicon.Cli\bin\Release\net10.0\econ.dll' measured nothing: it exited 2.
+Command: dotnet C:\...\econ.dll bench no-such-suite --json. It printed on standard output '' and on
+standard error 'Unknown suite 'no-such-suite'. Suites: engine'.
+```
+
+Two separate processes of the real engine, two different medians, and the real `econ`'s own usage error coming
+back as the message criterion 2 asks for. This is the only evidence that the parser matches this engine's own
+`--json` output rather than only the fixture's imitation of it.
+
+### Follow-ups noticed
+
+- `Measure` turns a `TimeoutException` into an `InvalidOperationException`, which is what T6 will map to exit
+  3. T3's follow-up about `OperationCanceledException` is still open and still belongs to T6: nothing in
+  `BenchPass` cancels, so no pass can throw one today.
+- A mod's scenario is untrusted code and could start a process of its own (T13). On Unix a stuck pass would
+  leave it behind (questions.md, A7); on Windows it goes with the tree.
+- `FixtureEcon.Dispose` stops whatever a `spin` run left running before removing the build. Without it, a
+  surviving grandchild on Windows holds `Fixture.dll` open and the fixture's teardown fails - which is how the
+  `entireProcessTree: false` mutation showed itself before the cleanup existed.
+
+### The reviewer
+
+CHANGES REQUIRED first time, then all three findings folded in.
+
+1. **Required, and right.** After the `[Platform("Win")]` test was reverted, nothing exercised
+   `entireProcessTree` at all: `dotnet Fixture.dll` hosts the fixture in the muxer's own process, so a `spin`
+   run with no grandchild never reaches the flag. The reviewer re-ran the `entireProcessTree: false` mutation
+   against the committed suite and measured 17 of 17 green. Its first suggestion is what was done: assert the
+   per-operating-system contract as a value (`Is.EqualTo(!OperatingSystem.IsWindows())`) instead of gating the
+   test, which needs no `[Platform]`, runs everywhere, and additionally fails if anyone later makes Unix
+   tree-kill too - the change A7 exists to prevent. The mutation now fails 1 of 17. A7 was corrected.
+2. **Taken, though it was offered as a follow-up.** A valid JSON object of the wrong shape escaped the
+   boundary: `report.Scenarios` came back null and `Scenarios.Count` threw `NullReferenceException`, losing
+   the command line and the output that criterion 2 exists for. It is three lines and the `print <text>`
+   fixture line covers it, so it was fixed here rather than deferred: criterion 2 is the boundary, and a
+   boundary that a `{}` walks through is not one. Five cases added, including the JSON `null`, which had no
+   test before.
+3. **Nit, folded in.** The both-streams test would have passed with the two streams swapped. It now asserts
+   the labelled fragments, and the swap mutation fails 11 of 17.
+
+Its answers to the two things it was asked to challenge are the decision records above: `dotnet <econ.dll>` is
+the right seam and not a decision to defer (with the two consequences for T5 and T6 now written down), and the
+synchronous `Measure()` is correct against T3's seam.
