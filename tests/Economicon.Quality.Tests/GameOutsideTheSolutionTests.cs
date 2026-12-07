@@ -14,6 +14,10 @@ public class GameOutsideTheSolutionTests
 {
     private const string Configuration = "Release";
 
+    // A relative folder that holds no engine. As the game's own default it makes the second case fail unless
+    // the engine root given from outside is honoured.
+    private const string NoEngine = "no-engine-here";
+
     [Test]
     public async Task ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_ShipsTheEngineBesideTheGame()
     {
@@ -22,12 +26,25 @@ public class GameOutsideTheSolutionTests
         await AssertTheGameBuildsAndShipsTheEngineAsync(engine.Root);
     }
 
-    private static async Task AssertTheGameBuildsAndShipsTheEngineAsync(string engineRootInTheGamesProps)
+    // How engine goals build ../tradegame-game against a worktree: the root arrives as a global property,
+    // which MSBuild passes down to the engine reference as well.
+    [Test]
+    public async Task ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame()
+    {
+        using var engine = await RepoCopy.CreateAsync();
+
+        await AssertTheGameBuildsAndShipsTheEngineAsync(
+            NoEngine, $"-p:EngineRoot={FixtureGame.EngineRootFor(engine.Root)}");
+    }
+
+    private static async Task AssertTheGameBuildsAndShipsTheEngineAsync(
+        string engineRootInTheGamesProps, params string[] extraArguments)
     {
         using var folder = ScratchFolder.Create();
         var solution = FixtureGame.Write(folder, engineRootInTheGamesProps);
 
-        var build = await DotnetBuild.RunAsync(solution, FixtureGame.BuildTimeout, "-c", Configuration);
+        var build = await DotnetBuild.RunAsync(
+            solution, FixtureGame.BuildTimeout, ["-c", Configuration, .. extraArguments]);
 
         Assert.That(build.Errors, Is.Empty, build.Output);
         Assert.That(build.ExitCode, Is.Zero, build.Output);

@@ -87,8 +87,11 @@ internal static class FixtureGame
     public static string OutputFolder(ScratchFolder folder, string configuration) =>
         Path.Combine(folder.Root, "bin", configuration, TargetFramework);
 
-    // MSBuild joins the root and "quality/..." as text, so a root without its trailing slash fails restore
-    // with MSB4181 (work/m1-measurement/progress.md); forward slashes keep the value readable in the XML.
-    private static string EngineRootFor(string engineFolder) =>
+    /// <summary>
+    /// A folder as an EngineRoot value, in the game's own props or on a build's command line. MSBuild joins
+    /// the root and "quality/..." as text, so a root without its trailing slash fails restore with MSB4181
+    /// (work/m1-measurement/progress.md); forward slashes keep the value readable in the XML.
+    /// </summary>
+    public static string EngineRootFor(string engineFolder) =>
         engineFolder.Replace('\\', '/').TrimEnd('/') + '/';
 }
