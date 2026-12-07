@@ -1577,3 +1577,169 @@ One nit, fixed: this section had said the reviewer "re-fetched both cited source
 GitHub source files and not the two Microsoft Learn pages, and that it re-ran `tmp/t9/measure-hold.ps1` when
 it ran a copy. Same family as the two corrections above, and worth fixing for the same reason: a review
 section is a record of what was run.
+
+## 2026-12-07 - T8: green here, green in `tradegame-game`, green in CI
+
+The goal's closing task: no code changed, nothing new was built. What it did was run the three gates the
+goal's last *Done when* item names and write down what they said, with the growth measured against `main`
+on this machine in this hour rather than against a number recorded on another day.
+
+### 1. The full gate here
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at `cddb953`, five runs, every one green:
+
+| run | build | tests (all) | guard scan | total |
+|---|---|---|---|---|
+| 1 | 1.1s | 28.9s | 0.7s | **GREEN in 30.7s** |
+| 2 | 1.8s | 28.9s | 0.7s | **GREEN in 31.4s** |
+| 3 | 1.2s | 29.0s | 0.6s | **GREEN in 30.8s** |
+| 4 | 1.1s | 29.7s | 0.7s | **GREEN in 31.5s** |
+| 5 | 1.1s | 29.1s | 0.7s | **GREEN in 30.9s** |
+
+The fast gate at the same commit: `GREEN in 4.4s` (build 1.1s, tests (fast) 2.5s, guard scan 0.7s). Exit code
+0 every time. 364 tests run in the full tier.
+
+Machine: the owner's PC, 32 logical processors, idle CPU 2-6 %, with Steam, two Scapewatch processes, Chrome,
+Discord, Docker Desktop and a `javaw` holding 4 GB all resident; this session interactive, so on all cores at
+normal priority and not inside the agent job.
+
+### The growth, measured against `main` and not against an older entry
+
+Two numbers recorded earlier in this goal would both be wrong to use as "the time before this goal":
+T1's first run on this branch read `tests (all) 33.5s` / `GREEN in 37.3s` (progress.md, T1) and
+`m1-measurement`'s last entry read `tests (all) 23.9s` / `GREEN in 26.6s`. Those are 10 s apart on code that
+this goal had not touched, so a difference taken against either one measures the day, not the change. Instead
+`origin/main` (`83f69d0`) was checked out into a detached worktree under git-ignored `tmp/t8/main-gate/`, its
+own full gate run, and the two gates then run **back to back, main first, branch second**:
+
+| | main (`83f69d0`) | this branch (`cddb953`) |
+|---|---|---|
+| warm run A | 28.6s (build 1.2s, tests 27.1s, guard 0.3s) | 30.7s (tests 28.9s, guard 0.7s) |
+| interleaved round 1 | 28.6s (build 1.2s, tests 27.2s, guard 0.3s) | 31.5s (tests 29.7s, guard 0.7s) |
+| interleaved round 2 | 28.7s (build 1.1s, tests 27.4s, guard 0.3s) | 30.9s (tests 29.1s, guard 0.7s) |
+
+(main's first run, `GREEN in 32.4s` with `build 2.1s`, was its cold build and is not part of the comparison.)
+The branch's gate is **+2.2 to +2.9 s** over `main`'s: about +1.9 s on `tests (all)` and **+0.4 s on the guard
+scan**, which is not test time at all - the scan diffs every changed file against `main`, and this branch has
+18 of them.
+
+What the +1.9 s of test time is made of, measured and not inferred. `tmp/t8/slow-tier-cost.ps1` runs the whole
+suite in Release `--no-build` twice per pair, once with everything and once with the four test classes this
+goal added filtered out (`GameOutsideTheSolutionTests`, `DevelopmentJitSettingTests`, `ScratchFolderTests`,
+`Economicon.Benchmarks.Tests.ProgramTests`), three pairs back to back:
+
+| pair | all (364 tests) | without the 17 new tests (347) | delta |
+|---|---|---|---|
+| 1 | 28.8s | 28.1s | +0.7s |
+| 2 | 29.1s | 28.3s | +0.8s |
+| 3 | 28.9s | 28.3s | +0.6s |
+
+So **+0.7 s median is the tests this goal added** - the two fixture builds included, which cost about 4 s of
+work between them but hide behind the suite's longest fixture (`quality/TestAssemblyInfo.cs` runs fixtures in
+parallel), exactly as T2 measured (+0.8 s median). The remaining ~1.2 s is `TieredCompilation=false` reaching
+every test host from the shared props, which is the shape T4 predicted ("+0.5 to +1.7 s" on the full tier,
++15 ms of start-up per process) and T5 could not separate from noise with three unpaired readings. Against
+goal.md's allowance of **60 s for the goal's two fixture builds**, the whole goal costs the gate about two
+seconds.
+
+### 2. `../tradegame-game` built against this worktree
+
+That repo on `main` at `89dfc51`, `git status --porcelain` empty before and after. With the environment
+variable `EngineRoot` set to `C:/Users/Trenton/source/repos/economicon--build-modes/` (the trailing slash
+matters: without it restore fails with MSB4181) and the working directory in that repo, that repo's own
+`pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             1.1s
+[ok  ] tests (all)       1.6s
+[ok  ] guard scan        0.1s
+GREEN in 2.8s
+```
+
+exit 0, and `git -C ../tradegame-game status --porcelain` printed nothing - no file in that repo changed and
+no commit was made there (goal.md, *Out*).
+
+**The green is not an up-to-date no-op, and it is this worktree's engine.** The first run of that gate
+(`GREEN in 3.5s`) built nothing: the game's copy of `Economicon.Core.dll` still carried the timestamp of T3's
+build. So this worktree's `src/Economicon.Core/bin/Release` and `obj/Release` were deleted and the game's gate
+run again - the run quoted above - which recompiled the engine (new dll, local 01:46:17) and recopied it. The
+game repo's own `bin/`and `obj/` could not be deleted instead: the session's hook refuses to modify a path
+outside this repo, which is the right refusal, so the rebuild was forced from the engine's side. Reading the
+four dlls out of their metadata without loading them (`tmp/t8/read-debuggable.ps1`, `PEReader` and
+`MetadataReader` from the BCL, decoding the assembly-level `DebuggableAttribute` blob; no package), in one run
+so the hashes are comparable with each other:
+
+| dll | `DebuggingModes` | `IsJITOptimizerDisabled` | sha256 |
+|---|---|---|---|
+| `tradegame-game/src/Game/bin/Release/net10.0/Economicon.Core.dll` | `0x2` | **False** | `DC9F244D` |
+| this worktree's `src/Economicon.Core/bin/Release/.../Economicon.Core.dll` | `0x2` | False | `DC9F244D` |
+| this worktree's `src/Economicon.Core/bin/Debug/.../Economicon.Core.dll` | `0x107` | True | `D636EF1F` |
+| the main checkout's `bin/Release/.../Economicon.Core.dll` | `0x2` | False | `A118EE4D` |
+
+The game's engine is byte-identical to the one this worktree had just compiled, and different from both the
+Debug engine it would have got on `main`'s props and the main checkout's Release engine - so the gate ran
+against this worktree and the engine beside the game is optimised (outcome 2).
+
+### Looked at it, not only at the gates
+
+- **A program in another repo gets the JIT setting from the engine's shared props.**
+  `../tradegame-game/src/Game/bin/Release/net10.0/tradegame.runtimeconfig.json` carries
+  `"System.Runtime.TieredCompilation": false`. Nothing in that repo mentions `TieredCompilation` (its
+  `Game.csproj:8` sets only its own `TieredPGO`), so the setting reached it through
+  `quality/Economicon.props`. That is outcome 3's "for every program" seen from outside the engine, which no
+  test in this repo can show.
+- `econ info --json` in Release: `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+  - unchanged by anything this goal did. `econ.runtimeconfig.json` and
+  `Economicon.Benchmarks.runtimeconfig.json` both carry `"System.Runtime.TieredCompilation": false` with the
+  per-project copies gone (T5), beside the GC and globalization settings they already had.
+- The CI log of the NativeAOT benchmark step, read rather than trusted (below).
+
+### 3. CI on the goal branch
+
+Run <https://github.com/tgg12321/economicon/actions/runs/47773989940>, triggered by the push of `cddb953`
+(`headSha` `cddb953152ce3d2005d4d341881c9e476f54cc2d`, the branch's last commit that changes code; this entry
+adds only files under `work/`), conclusion **success**, all four jobs green:
+
+| job | result |
+|---|---|
+| `check (windows-latest)` | success |
+| `check (ubuntu-latest)` | success |
+| `check (macos-latest)` | success |
+| `native-aot` | success, 43s |
+
+`native-aot`'s steps, every one green, with T6's two new ones at the end and **every check the job already
+made still there** (the two `info --json` outputs compared byte for byte, the tier line, the two `diag` files
+compared):
+
+```
+Build econ for the regular runtime / Publish econ with NativeAOT / Run info --json on both /
+The native binary reports the tier / The two outputs are byte-identical / Run diag on both /
+The two log.jsonl files are byte-identical / The two metrics.json files are byte-identical /
+Publish the diag-load benchmark with NativeAOT / Run the diag-load benchmark as a native binary
+```
+
+The new step's own output from the log:
+
+```
+diag-load, 10000 ticks after 100 warm-up ticks
+median 64.2 us, 99th percentile 93.8 us, maximum 162.6 us; allocated 0 B on the tick's thread, 0 B in the whole process
+budget: median 200 us, 99th percentile 400 us, maximum 2000 us, 0 B on the tick's thread: met
+```
+
+It is run as `"$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --allocation-only` with no pipe after it, so the
+step fails on the binary's own exit code and that code judges a crash and an allocated byte, never a time
+(outcome 5). The budget line is printed for information; the runner met it this time, which it is not required
+to.
+
+The `windows-latest` job is the one T9's flake took down. It is green here and on the four runs before it
+(`015c260`, `d5ddb14`, `aca1834`, `63b9127`) - a sanity check only, exactly as T9's record says: two green
+Windows runs on the broken code is why green runs are not the evidence and T9's two tests are.
+
+### Follow-ups noticed (not tasks)
+
+- A from-scratch build of `../tradegame-game` can only be forced from the engine's side while the hook refuses
+  writes outside this repo. Deleting the engine's `bin/Release` works and is what T8 did; a future goal that
+  wants the game rebuilt clean should know that `dotnet build -t:Rebuild` from inside that repo (T3's route)
+  is the other way, since it needs no deletion at all.
+- `tmp/t1/repo/` and now `tmp/t8/` are still on disk under git-ignored `tmp/`. Harmless; nothing cleans `tmp/`
+  between goals.
