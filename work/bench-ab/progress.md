@@ -2527,3 +2527,116 @@ additions-only with that goal's goal.md and plan.json untouched.
   20 on a difference that size - outcome 2 asks it of a same-commit comparison and of a 20 % slowdown, and both
   hold - but if the owner ever wants a verdict that firm near the tolerance, more pairs is the lever: the
   interval narrows with the pair count, and `--pairs` does not exist yet.
+
+## 2026-12-07 - T8: the stored baseline is information, not a failure
+
+The owner answered both of this goal's questions on 2026-12-07, so T8 is no longer parked. This entry
+supersedes "T8 parked on Q1" above, whose closing line ("the patch applied, since reverted") stopped being
+true when the patch went in. The decision record under that entry - *how much the report says about the
+stored baseline* - still holds and is not restated here.
+
+**What was committed.** `work/bench-ab/T8-the-stored-baseline-as-information.patch` had drifted against T9's
+and T10-T12's edits to two test files, so it went in with `git apply --3way` (all seven files applied
+cleanly). Before committing I took the `src/` half back out and ran the tests to see them red: `CS1061:
+'ScenarioJudgement' does not contain a definition for 'AgainstTheBaseline'` at eight call sites in
+`ScenarioJudgementTests`, which is the red step for a new member. Then the `src/` half back in, green, and
+`55fea75`. The patch file is deleted in this task's closing commit: it is tracked, so it would otherwise reach
+the owner's pull request as an exact duplicate of its own commit (the reviewer's finding).
+
+- `9c78ea4` is the reviewer's two code findings. A 0 ns baseline printed `has a baseline of 0 ns, which
+  nothing can be a percentage of, more than the 10 % tolerance.`, which reads as "nothing can be a percentage
+  of more than the 10 % tolerance"; that branch now ends its own sentence, `; it is beyond the 10 % tolerance.`
+  The tolerance decision was already right and is unchanged - every time above 0 ns is beyond any percentage
+  of it, by the same `Int128` comparison as any other baseline - and fixing the wording showed that the
+  branch's *within*-tolerance arm (0 ns measured against a 0 ns baseline) had no test, so
+  `Of_ABaselineOfZeroNanoseconds_SaysNoPercentageCanDescribeIt` is now two cases and reads both arms.
+- The same commit folds the two one-nanosecond-past-the-tolerance cases (110,001 ns and 250,001 ns) into
+  `Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline`, which asserts the whole line
+  against one element, and deletes the near-duplicate they lived in: that test asserted its two clauses
+  (`the median of`, `more than the 10 % tolerance.`) over the collection rather than over the same element, so
+  a tolerance clause attached to the *other* time's line would have passed it. The merged cases also pin that
+  +10.0001 % prints as `+10.0 %` while the clause still fires, which is what that boundary is for. The guard
+  scan stays green over the deletion because that name never existed at the scan base
+  (`merge-base HEAD origin/main`), and the reviewer agreed the name was not owed an exception.
+
+**The three acceptance criteria, each against the test that proves it.**
+
+1. *A difference beyond the tolerance no longer fails the run.*
+   `Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsZero_SayingTheDifferenceAndItsTolerance` (exit 0,
+   the exact `+100.0 % ... more than the 10 % tolerance.` line, `2 scenarios: 2 passed, 0 failed.`),
+   `Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline` (four cases: a third over, half
+   over, and the two one-nanosecond cases),
+   `Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes` (the boundary is still exact, now also asserting
+   no line says "tolerance"), `Of_TimesUnderTheirBaseline_SaysTheStoredBaselineAndTheDifference` (printed when
+   the difference went the other way), `BenchJson_..._HoldsItAgainstTheBaseline_AndExitsZero` and
+   `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass`.
+2. *The report and the usage line say so.* `Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing`
+   asserts all three stderr lines with `Is.EqualTo`, and
+   `Bench_ASuiteOfTwoScenariosWithinTheirBudgetsAndBaselines_...` asserts the whole report including the header
+   sentence; `Bench_TheModsSuite_...` asserts the same sentence for a mod suite. One `private const` in
+   `BenchCommand` feeds both outputs so they cannot drift, and the tests hold their own copy of the string.
+3. *What the outcome leaves alone.* The untouched `BenchRecordTests` and `BaselineFileTests` suites, plus
+   `Bench_AScenarioWithNoBaselineForThisMachine_..._AndExitsOne`, `BenchJson_AScenarioWithNoBaseline...` (now
+   also asserting `againstTheBaseline` is empty) and `Of_NoBaselineForThisMachine_...`. The reviewer checked
+   the one real hazard the plan's notes name: `ScenarioJudgement.Of` adds the comparison only in the `else` of
+   `baseline is null`, so the removed failure could never coexist with a null baseline and
+   `OnlyTheBaselineIsMissing` (`Baseline is null && Failures.Count == 1`) is the same predicate bit for bit.
+   `--record` therefore still cannot store a run slower than the baseline it would replace.
+
+### What was looked at beyond the tests
+
+The real Release `econ` in this worktree, inside the agent job (`processors this run may use: 16-31 (mask
+0xFFFF0000)`), not through a test:
+
+- `bench engine` against a hand-made baseline of 40,000 ns for this machine's 16 processors printed
+  `ok      engine:diag-load: median 60600 ns, 99th percentile 63900 ns, maximum 100200 ns, hitches 0, bytes 0`
+  then `the median of 60600 ns is +51.5 % against its baseline of 40000 ns, more than the 10 % tolerance.` and
+  `the 99th percentile of 63900 ns is -46.5 % against its baseline of 119500 ns.`, and exited **0**. The same
+  run exits 1 before this task. Both the "over" and the "under" line appear on one passing scenario, which is
+  the decision record's point.
+- `--json` on the same: `passes: true`, `failures: []`, and both lines in `againstTheBaseline`.
+- A hand-made baseline of 0 ns, to see the new sentence rather than only assert it:
+  `the median of 63800 ns has a baseline of 0 ns, which nothing can be a percentage of; it is beyond the 10 %
+  tolerance.` for both times, exit 0.
+- `bench` with no suite: all three usage lines, exit 2. `bench engine` with no baseline for this machine's 16
+  processors: still `FAILED ... the baseline for this machine is missing`, exit 1.
+- `--record` into an empty file: `recorded run 1 of 5`, exit 1, unchanged. `--record` over an existing entry:
+  `A stored baseline is never written over`, exit 2, the file byte for byte unchanged.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` at `9c78ea4`: `build 9.2s`, `tests (all) 82.8s`,
+`guard scan 1.5s`, **GREEN in 93.6s**. (At `55fea75`: `build 9.7s`, `tests (all) 55.3s`, GREEN in 66.2s; the
+reviewer's own run at that commit was GREEN in 58.8s. The slow tier's spread is the child-process
+comparisons on a PC that is not quiet.)
+
+### The reviewer
+
+PASS at `55fea75`, having re-run the full check and reproduced every CLI claim on the real binary in its own
+scratch file, including the two risks the plan's notes named (`OnlyTheBaselineIsMissing`, and whether anything
+else in the repo still reads the old `is more than N % over its baseline` text - nothing does but history,
+questions.md's quote of Q1 and the design doc below). Its two code findings are fixed in `9c78ea4` and its
+third, the patch file, in this task's closing commit. It also confirmed that `Economicon.Cli` has no
+`PublicAPI.*.txt`, so the new member on the public `ScenarioJudgement` owed no owner file, and that the
+`double` in `Signed` breaks no determinism rule (`Economicon.Cli` is not a sim-tier project) while formatting
+through `CultureInfo.InvariantCulture`.
+
+### Follow-ups noticed
+
+- **`docs/design/2026-12-04-engine-design.md:371` and `:434` now describe behaviour that no longer exists**
+  (the reviewer's fourth finding, recorded here so the divergence is written down and not only in its report).
+  Line 371 says `econ bench` "compares them with the stored baseline for the same machine, and fails beyond a
+  regression budget"; line 434's table row says "Benchmarks vs stored baselines, fails on regression budget".
+  The *change* is the owner's own (goal.md, *Done when*, item 4), and `docs/design/` is not in
+  `quality/protected-paths.txt`, so an agent could edit it - but the workflow doc makes a departure from
+  docs/design the owner's, no *Done when* item asks for the edit, and the same two lines also need whatever
+  the owner decides about the stored baseline's 32-processor identity (T12's follow-up). So they stay as they
+  are and `finish-goal` puts the divergence, with these two line numbers and the replacement wording, in the
+  summary the owner reads before merging.
+- A baseline file may hold a time of 0 ns and the report now says so in its own sentence. Whether `--record`
+  and `BaselineEntry` should refuse a 0 ns baseline outright is still a question for a later goal: nothing in
+  the repo writes one, which is why this is a reported line and not a validation error.
+- T6's and T7's follow-ups stand, as do T9's through T12's. The one the parked entry expected this task to
+  move - a child pass reading this machine's `benchmarks/baselines.jsonl` from the inherited working folder -
+  is settled by this task either way: a child's stored-baseline difference can no longer fail it, and the
+  child's verdict was already read and never obeyed (questions.md, A3).
