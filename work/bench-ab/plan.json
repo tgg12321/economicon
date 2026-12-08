@@ -354,7 +354,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Owner, 2026-12-07, on reading summary.md after adversary round 3: fix both round-3 findings, then run one more adversary round; the goal merges when it says SHIP and CI is green. Findings: progress.md, 'Adversary round 3'. Adversary round 3, finding 1."
     },

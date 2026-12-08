@@ -5005,3 +5005,86 @@ and on T7's bullet at `:1353`.
 
 - T6's through T13's follow-ups stand, T8's two, T14's three, and T15's through T22's. Round 3 adds no new
   ones: both of its findings are above, and every risk it raised is already a recorded follow-up.
+
+## 2026-12-07 - T23: the judged build's worst run put before its last, and the worst-of folds pinned
+
+Adversary round 3's finding 1: `JudgedRuns.WorstOf` folds four numbers with `long.Max`/`int.Max`, but the one
+test that reads them, `TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson`
+(`ComparedBuildsTests.cs:423`), had the head script's `allocating` line last. A script's n-th line is its
+n-th run (`FixtureEcon.TheLineOfThisRun`: `lines[run % lines.Length]`), three lines over
+`PairedComparison.LeastPairs` = 6 pairs come round whole, so the last run was the `allocating` one - which
+held the worst bytes, the worst 99th percentile and the worst maximum. A fold that kept the *last* run's
+number instead of the worst would have printed the same report, so three of the four folds were unpinned.
+
+### What changed
+
+The head script's three lines were reordered, `hitching 52000`, `allocating 54000`, `ok 50000`, so head runs
+are 1=hitching, 2=allocating, 3=ok, 4=hitching, 5=allocating, 6=ok. The `ok` line is now last and is strictly
+lowest in all four numbers at once (no hitch, no byte, and the smallest median, so the smallest 99th
+percentile and maximum too - `FixtureEcon.ScenarioOf` makes those 2x and 3x the median). The three numbers a
+run can be worst in are therefore all in runs 1, 2, 4 and 5, never in run 6. No assertion and no expected
+number changed: the diff is the comment and the three-element array.
+
+Nothing about what the test asserts is order-dependent. The base build measures a constant 50000 ns, so the
+six pairs' ratios are the same multiset either way (1.000, 1.040 and 1.080, twice each); `PairedComparison.Of`
+sorts by ratio before taking the median rank and the two order statistics, and every pair with a given ratio
+carries the identical (base, head) times, so ties cannot move what is reported. The suite's budget here is
+`NothingHereReaches` (1 ms / 2 ms / 10 ms), far above the 162000 ns maximum, so no broken-budget line appears
+or moves either. Confirmed in practice: the test passes unedited after the reorder.
+
+### The mutation runs
+
+Each mutation replaces one fold in `src/Economicon.Cli/JudgedRuns.cs` `WorstOf` with the plain `run.<X>`, and
+each row is a run of the whole `ComparedBuildsTests` fixture (21 tests, `dotnet test
+tests/Economicon.Quality.Tests --filter "FullyQualifiedName~ComparedBuildsTests"`) on this PC.
+
+| Mutation | Before the reorder | After the reorder |
+|---|---|---|
+| (none, baseline) | 21 passed, 0 failed | 21 passed, 0 failed |
+| `worst.MaximumNanoseconds = run.MaximumNanoseconds` | **survived**: 21 passed, 0 failed | **killed**: 20 passed, 1 failed |
+| `worst.Percentile99Nanoseconds = run.Percentile99Nanoseconds` | **survived**: 21 passed, 0 failed | **killed**: 20 passed, 1 failed |
+| `worst.AllocatedBytes = run.AllocatedBytes` | **survived**: 21 passed, 0 failed | **killed**: 20 passed, 1 failed |
+| `worst.Hitches = run.Hitches` | killed: 20 passed, 1 failed | **killed**: 20 passed, 1 failed |
+
+The one test that fails is `TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson` in every
+case. The hitches fold was already pinned before the reorder, because the old last run (`allocating`) reported
+no hitch while runs 2 and 5 reported three; the other three were not. Every mutation was reverted with
+`git checkout -- src/Economicon.Cli/JudgedRuns.cs` and the tree left clean.
+
+### What I looked at, besides the tests
+
+The report text the failing assertion prints, which is what an `--against` run shows a reader: with the
+maximum fold mutated, the line read `maximum 156000 ns` (the last run's) where the worst is 162000 ns, and the
+same run's allocation lines named `head run 2 of 6` and `head run 5 of 6` - the runs the new comment says hold
+the bytes. The real behaviour and the comment agree.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.1s`.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 9.9s`.
+- Reviewer: CHANGES REQUIRED on this record being absent (written now), one nit on the comment's summary
+  clause (reworded: it no longer says each of the four is in a different run, since bytes, 99th percentile and
+  maximum are all worst in the `allocating` runs), and one follow-up that is not this task's code (below).
+  The reviewer re-derived the whole arithmetic from `FixtureEcon` and ran all four mutations itself, with the
+  same results.
+
+### An aside: IDE0055 and line endings
+
+Rewriting the file with a script twice left it with CRLF line endings, and the build then reported IDE0055
+("Fix formatting") at the end of a dozen lines scattered through the file, none of them lines I had touched.
+`dotnet format --verify-no-changes` says what the build does not: `ENDOFLINE: Fix end of line marker. Replace
+2 characters with '\n'` on every line, and the WHITESPACE errors are the same complaint counted as "replace 18
+characters" where a continuation line follows. The repo's files are LF. Worth knowing: IDE0055 at a column one
+past the end of untouched lines means the file's line endings, not its code.
+
+### Follow-ups noticed
+
+- `ScratchFolderTests.Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` is a flake on a busy PC:
+  it releases the hold from a `Timer` at 200 ms while `FolderRemoval.Delete` spin-waits 1 s
+  (`FolderRemoval.cs:16`), so under whole-suite load the callback can land after the window and the test
+  throws `IOException`. It took the reviewer's first full gate red and passed on the re-run and 3 of 3 alone.
+  Not this goal's code, and exactly the kind of check goal.md's busy-PC ethos warns about.
+- `JudgedRuns.WorstOf` still reports the worst of each number without saying which run it came from, so a
+  reader of `worstMaximumNanoseconds` cannot tell whether one run was bad or all of them were. Already a
+  follow-up from T19; this task makes it visible again, because the test now depends on the four numbers
+  coming from three different runs.

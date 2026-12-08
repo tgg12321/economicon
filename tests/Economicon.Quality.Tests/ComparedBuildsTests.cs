@@ -417,9 +417,9 @@ public class ComparedBuildsTests
     // scenario's budget and fail nothing (the owner's answer to Q3) and hitches are read by no budget at all
     // (work/bench-ab/progress.md, T16 and T20; JudgedRuns.WorstOf). All four are reported because a build
     // whose worst run was slow or stuttered is worth seeing whether or not it failed. The head's three
-    // script lines put each of the four in a different run - the hitches in runs 1 and 4, the bytes and the
-    // longest times in runs 2 and 5 - and its last line is lowest in all four, so neither a report of the
-    // median pair's run nor one of the last run can pass this.
+    // script lines put the hitches in runs 1 and 4 and the bytes and both longest times in runs 2 and 5,
+    // and its last line is lowest in all four, so neither a report of the median pair's run nor one of the
+    // last run can pass this.
     [Test]
     public void TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson()
     {
