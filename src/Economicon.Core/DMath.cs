@@ -21,6 +21,25 @@ public static partial class DMath
 
     private const long HalfAWholeNumber = 1L << (FractionBits - 1);
 
+    // The natural logarithm of two at 2⁻⁹⁶, as the two halves of a 128-bit value, because an Int128 cannot
+    // be a const; the pair compiles to the same two immediates the value itself would. Exp takes whole
+    // logarithms of two out of its argument and Log puts them back into its answer, and 96 bits leaves
+    // either one's use of the constant 33 bits finer than anything a result can show.
+    private const ulong LogarithmOfTwoHigh = 0x0000_0000_B172_17F7UL;
+
+    private const ulong LogarithmOfTwoLow = 0xD1CF_79AB_C9E3_B398UL;
+
+    private const int LogarithmOfTwoFractionBits = 96;
+
+    // The scale a value in [1, 2) is held at by both of them: one bit above the point, so 63 are left below.
+    private const int MantissaFractionBits = 63;
+
+    private const ulong MantissaOne = 1UL << MantissaFractionBits;
+
+    // How finely each divides what its reduction leaves: Exp's remainder and Log's mantissa both go to a
+    // table of 64ths and a short series over the part the table does not cover.
+    private const int SixtyFourthBits = 6;
+
     /// <summary>The distance of <paramref name="value"/> from zero.</summary>
     /// <exception cref="OverflowException">
     /// <paramref name="value"/> is <see cref="long.MinValue"/>, whose distance from zero is outside the range
@@ -129,6 +148,15 @@ public static partial class DMath
 
         return value > maximum ? maximum : value;
     }
+
+    /// <summary>
+    /// The product of two counts of binary fraction steps, rounded back to one of the two scales. The
+    /// product carries both sets of fraction bits, so shifting away one scale's worth leaves the other:
+    /// hence the shift is named for the scale being dropped, not the one being kept. Half a step added
+    /// before the shift rounds where the shift alone would floor.
+    /// </summary>
+    private static ulong RoundedProduct(ulong left, ulong right, int shift) =>
+        (ulong)((((UInt128)left * right) + (UInt128.One << (shift - 1))) >> shift);
 
     [DoesNotReturn]
     private static void ThrowAbsOverflowed(string type) =>

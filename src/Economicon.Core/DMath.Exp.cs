@@ -19,28 +19,10 @@ public static partial class DMath
     // what make the reduction's range exact.
     private const long BinaryLogarithmOfE = 6_196_328_019L;
 
-    // The natural logarithm of two at 2⁻⁹⁶, as the two halves of a 128-bit value, because an Int128 cannot
-    // be a const; the pair compiles to the same two immediates the value itself would. 96 bits leaves the
-    // reduction's own error at 2⁻⁹¹ even after 33 logarithms are taken out, which is 2⁻²⁸ of the last place
-    // the answer is rounded to.
-    private const ulong LogarithmOfTwoHigh = 0x0000_0000_B172_17F7UL;
-
-    private const ulong LogarithmOfTwoLow = 0xD1CF_79AB_C9E3_B398UL;
-
-    private const int RemainderFractionBits = 96;
-
     // The series argument's scale. The series answers e^x - 1, which for an argument under 2⁻⁶ is itself
     // under 2⁻⁵·⁹, so five bits of the word are spare and 68 fraction bits fit where 63 would be the limit
     // for the mantissa itself.
     private const int SeriesFractionBits = 68;
-
-    // The mantissa's scale: a value in [1, 2) needs one bit above the point, so 63 are left below it.
-    private const int MantissaFractionBits = 63;
-
-    private const ulong MantissaOne = 1UL << MantissaFractionBits;
-
-    // How finely the table divides the remainder.
-    private const int SixtyFourthBits = 6;
 
     /// <summary>
     /// e to the power of <paramref name="value"/>, within one unit of the last place (2⁻³²) of the true
@@ -74,10 +56,10 @@ public static partial class DMath
 
         // The remainder splits once more: a whole number of 64ths, whose exponential is a table entry, and
         // what is left over, under 2⁻⁶, for the series. e^(a+b) is e^a times e^b, so the two multiply.
-        var sixtyFourths = (int)(remainder >> (RemainderFractionBits - SixtyFourthBits));
+        var sixtyFourths = (int)(remainder >> (LogarithmOfTwoFractionBits - SixtyFourthBits));
         var leftOver = (ulong)(
-            (remainder - ((Int128)sixtyFourths << (RemainderFractionBits - SixtyFourthBits)))
-            >> (RemainderFractionBits - SeriesFractionBits));
+            (remainder - ((Int128)sixtyFourths << (LogarithmOfTwoFractionBits - SixtyFourthBits)))
+            >> (LogarithmOfTwoFractionBits - SeriesFractionBits));
 
         var factor = ExponentialsOfSixtyFourths[sixtyFourths];
         var mantissa = factor + RoundedProduct(factor, ExponentialLessOne(leftOver), SeriesFractionBits);
@@ -87,7 +69,9 @@ public static partial class DMath
 
     /// <summary>
     /// <paramref name="raw"/>'s 2⁻³² steps as a whole number of logarithms of two and a remainder in
-    /// [0, ln 2), the remainder counted in 2⁻⁹⁶ steps. Taking out whole logarithms of two leaves the
+    /// [0, ln 2), the remainder counted in the 2⁻⁹⁶ steps the constant is held at, which leaves the
+    /// reduction's own error at 2⁻⁹¹ even after 33 logarithms are taken out - 2⁻²⁸ of the last place the
+    /// answer is rounded to. Taking out whole logarithms of two leaves the
     /// result's scale a power of two, which is a shift rather than a multiplication, and a remainder small
     /// enough for one table and one short series.
     /// </summary>
@@ -98,7 +82,7 @@ public static partial class DMath
         // The product of two 2⁻³² counts carries 64 fraction bits, and an arithmetic shift of a signed value
         // floors, so this is the whole number of logarithms of two at or below the value.
         var powerOfTwo = (int)(((Int128)raw * BinaryLogarithmOfE) >> 64);
-        var remainder = ((Int128)raw << (RemainderFractionBits - FractionBits))
+        var remainder = ((Int128)raw << (LogarithmOfTwoFractionBits - FractionBits))
             - (powerOfTwo * logarithmOfTwo);
 
         // log2(e) is rounded, so the count above can be one out either way. One step of the count is one
@@ -136,15 +120,6 @@ public static partial class DMath
 
         return RoundedProduct(leftOver, sum, MantissaFractionBits);
     }
-
-    /// <summary>
-    /// The product of a count of 2⁻⁶⁸ steps and a count of 2⁻⁶³ steps, rounded back to one of those two
-    /// scales. The product carries both sets of fraction bits, so shifting away one scale's worth leaves the
-    /// other: hence the shift is named for the scale being dropped, not the one being kept. Half a step
-    /// added before the shift rounds where the shift alone would floor.
-    /// </summary>
-    private static ulong RoundedProduct(ulong left, ulong right, int shift) =>
-        (ulong)((((UInt128)left * right) + (UInt128.One << (shift - 1))) >> shift);
 
     /// <summary>
     /// The 2⁻³² steps of 2 to the power of <paramref name="powerOfTwo"/> times the value
