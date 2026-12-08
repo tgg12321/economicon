@@ -315,3 +315,34 @@ uncertain half, and the two are not the same thing.
 **Chosen:** (a), with its own tests at the midway point and a step either side of the uncertainty.
 **To change it later:** Raising the reference's fraction bits narrows the band it refuses in; the refusal
 itself is three lines and one test.
+
+## A22 (T11, 2026-12-08): A square root of a negative number stops the run and says so
+**Question:** goal.md puts `Sqrt` of a value it does not accept among the failures that throw naming the
+operation, and leaves the exception type to agents. What does `DMath.Sqrt` do with a negative value?
+**Options:** (a) Throw an `ArgumentOutOfRangeException` whose message names `DMath Sqrt` and whose parameter
+name is the argument: the value is outside the function's domain rather than a result too big to hold, which
+is what that type says, and it is the type `DMath.Clamp` already uses for an argument it cannot work with.
+(b) `OverflowException`, goal.md's default: nothing overflowed - a 95-bit radicand's root is at most 48 bits,
+so `Sqrt` is the one function here that cannot overflow at all - so the type would be saying something
+untrue. (c) Return zero, or the root of the magnitude: both invent an answer, and a negative price or
+quantity reaching `Sqrt` is a bug in the caller that should stop the tick where it happened rather than
+travel on as a number.
+**Chosen:** (a), with four cases covering a single step below zero, minus one, and both ends of the negative
+range.
+**To change it later:** The type is caught by name in the fingerprint test's outcome folding, so changing it
+would move the `Sqrt` row's constant as well as the four tests.
+
+## A23 (T11, 2026-12-08): The approximated functions each get their own file, and share one accuracy fixture
+**Question:** `DMath` is a partial class split by subject - the exact picks, the four ways out to a `long`,
+the money helpers. Where do `Sqrt`, `Exp`, `Log` and `Pow` go, and where do their 100,000-input measurements?
+**Options:** (a) One file a function (`DMath.Sqrt.cs`, and `DMath.Exp.cs` and the rest to come), as
+`Fixed64.Multiply.cs` and `Fixed64.Divide.cs` already are: each carries one method, one algorithm and one
+comment explaining it, and the four tasks that write them never touch the same file. Their measurements share
+one `DMathAccuracyTests` fixture, because the input set, the error helper and the spread check are the same
+for all four and the fixture's slow-tier attribute is one decision rather than four. (b) One
+`DMath.Functions.cs` for all four: four unrelated algorithms and their tables in one file, and T12 to T14
+editing the same lines. (c) A fixture a function: the input generator and the error helper copied four times.
+**Chosen:** (a). The hand-checkable cases stay in a fixture a function (`DMathSqrtTests`), because those are
+about one function's edges and read better next to it.
+**To change it later:** Moving a method between partial files changes nothing a caller sees; splitting the
+accuracy fixture would copy its generator and its spread check.

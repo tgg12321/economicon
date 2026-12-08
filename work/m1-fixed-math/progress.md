@@ -1745,3 +1745,161 @@ current now. The reviewer re-derived every number that changed - option (b)'s `P
 its own half step of 2⁻⁹⁷, option (a)'s 2⁻²¹³ and 2⁻¹⁷⁹, the decimal places each scale pins (28.9 and 38.5),
 and the widest identity case at about 2,200 steps - and confirmed that the new `Pow` case is the only test
 that drives the power into the exponential's reciprocal branch: remove that branch and 2⁻¹ comes out as 2.
+
+## 2026-12-08 - T11: `DMath.Sqrt` for `Fixed64`, correctly rounded
+
+`DMath.Sqrt(Fixed64)` is in `src/Economicon.Core/DMath.Sqrt.cs`, 50 lines of 64-bit integer arithmetic. The
+root of `raw`·2⁻³² in the same 2⁻³² steps is the integer square root of `raw`·2³², so the whole function is
+one integer square root of a radicand up to 95 bits wide, and the part of the radicand the root leaves over
+decides the rounding. Three facts fall out of that shape and are worth stating, because each removed work the
+task looked like it needed:
+
+- **Nothing can overflow.** A 95-bit radicand has a root of at most 48 bits. `Sqrt` is the only `DMath`
+  function with no range check at all, and the only `Fixed64` operation so far that cannot throw on a value
+  it accepts.
+- **The even-neighbour rule is never reached.** A root exactly midway between two values would need the
+  radicand to be `s² + s + ¼`, and the radicand counts whole steps. goal.md's rounding rule (nearest, ties to
+  even) is met vacuously, and the implementation needs no tie branch.
+- **The radicand's low 32 bits are zero**, so the bit feed is a `ulong` of the value's own raw bits and the
+  16 pairs of zeros below them fall out of the same shift. No `UInt128` appears in the function.
+
+### Decision: how `DMath.Sqrt` computes its integer square root (T11, 2026-12-08)
+**Options:** Five, written out and measured against each other in `tmp/t11/spike/` (throwaway under A2),
+each first checked for correctness against a `BigInteger` reference over the same 100,000 log-uniform inputs
+plus 13 edges - all five were right on every one of them, so the choice is cost and code, not correctness.
+(a) **Digit-by-digit in base four, branchless, 64-bit state**: one root bit a pair of radicand bits, the bit
+set exactly when the remainder covers 4·root + 1. 39.2 ns a call, about 32 iterations on an average input and
+48 on the widest. 15 lines, no division, the exact remainder for free, and the iteration count a function of
+the value's bit length alone. (b) The same loop with an `if` instead of a borrow mask: 91.6 ns, 2.3x (a). The
+comparison goes either way about half the time over real values, so it is mispredicted on about every other
+pair - the measurement that decided the mask. (c) The same loop with a fixed 48 iterations and a `UInt128`
+bit feed: 53.7 ns, 1.4x (a). Skipping the leading zeros is worth 27% and costs one `LeadingZeroCount`.
+(d) **Newton's method over `UInt128`** from a seed a power of two above the root, iterating while the
+sequence falls: 39.1 ns, the same as (a) within the noise, because `UInt128.DivRem` on a 96-bit dividend is
+about 11 ns here (T4) and the seed is accurate to about one bit, so it takes six divisions. It also needs a
+termination argument rather than a loop bound, and a separate 128-bit multiply afterwards to get the
+remainder the rounding needs. (e) **Newton seeded by the root of the top 32 bits**, two steps and no loop
+condition: 34.2 ns, 15% faster than (a) and the fastest of the five. It is (a)'s loop over 16 iterations, two
+`UInt128` divisions, a walk-down fixup and a 128-bit multiply - about three times the code and three separate
+correctness arguments (the seed sits strictly above the root; it is accurate to about 15 bits; two steps
+therefore reach the floor). At a direct call site rather than through a delegate the three contenders measure
+40.1, 39.0 and 33.9 ns, so the ordering is the body's and not the call's.
+**Sources:** *Integer square root*, Wikipedia revision 1384424038
+(https://en.wikipedia.org/wiki/Integer_square_root), read this session. It gives (a) in the iterative form it
+credits to Guy (1985), "Fast integer square root by Mr. Woo's abacus algorithm", and the definition the
+remainder is taken from, `isqrt(y) = max{x : x² ≤ y < (x+1)²}`. For (d) it gives the integer Heron iteration
+`x(k+1) = floor((x_k + floor(n/x_k))/2)` with its convergence argument - every iterate is a positive integer,
+the sequence decreases while `x_k ≥ r+1`, and it oscillates between `r` and `r+1` exactly when `n+1` is a
+perfect square - and the warning that decided (e) over (d): "less than one bit precision per iteration is
+gained at the beginning. This means that the choice of the initial estimate is critical". Its worked example
+is `isqrt(2000000)`, 14 passes from a seed of 1,000,000 against 4 from 2,048. The page also states the
+recursive Karatsuba-style `SqrtRem` of Zimmermann (1999) and its recurrence `T(n) = T(n/2) + O(n)`, and says
+that method is "mainly used for arbitrary-precision arithmetic on very large integers"; at 96 bits the
+recursion is two levels deep and its own base case is (a), which is why it was not written out. (The two
+primary papers could not be read: https://gmplib.org/manual/Square-Root-Algorithm refused the connection and
+the Zimmermann paper returned 404 at
+https://members.loria.fr/PZimmermann/papers/sqrt.pdf and an access-denied page at
+https://inria.hal.science/inria-00072854/document, so nothing is cited from either.)
+`BitOperations.LeadingZeroCount`
+(https://learn.microsoft.com/en-us/dotnet/api/system.numerics.bitoperations.leadingzerocount), read this
+session: "This method is similar in behavior to the x86 instruction LZCNT". The page does **not** document
+what it returns for zero, which is why the function returns zero's root before reaching it rather than
+relying on an undocumented value - and why the shift below it is provably in 0 to 62.
+**Chosen:** (a). It is the smallest of the five by a wide margin, has one correctness argument rather than
+three, needs no division and no 128-bit value anywhere, and its iteration count is bounded by the value's bit
+length rather than by a convergence proof. The 15% (e) would buy is 0.15 ms of the `dmath` scenario's 6.9 ms
+budget for 100,000 calls, and the performance rule asks for a measurement showing the need before
+optimising; T15 measures that scenario, and if the budget bites, (e)'s number and shape are recorded here.
+
+**Evidence.**
+
+- **Correctly rounded over the whole accepted range.** `DMathAccuracyTests`
+  (`Sqrt_OverTheWholeAcceptedRange_IsTheNearestValueToTheTrueRoot`), slow tier per A20: 100,000 generated
+  inputs with the 12 edges among them, every one measured against T10's reference with
+  `AccuracyReference.ErrorInUlps`. The worst error over the set is **0 units of the last place** - not a
+  bound, the nearest value every time. The set itself is held to its spread by
+  `GeneratedInputs_AreTheSpreadTheFunctionsAreMeasuredOver`: every edge generated, 38,239 inputs in the last
+  steps above zero, 31,215 around one, and all 63 powers of two a non-negative value can fall on. The
+  reference cannot refuse on a square root, which is what lets this assert 0 rather than a band: a true root
+  is never nearer than about 2⁻⁸²·⁵ to the midway point between two `Fixed64` values, 2⁴⁵ times the
+  reference's own uncertainty (T10's record).
+- **The cases a reader can check by hand.** `DMathSqrtTests`, 21 cases in the fast tier: the roots of five
+  squares of whole numbers exactly (zero, one, four, nine and 46,340², the largest square a `Fixed64` holds);
+  the roots of two even powers of two exactly, which reach both ends (the smallest step's root is 2⁻¹⁶,
+  2³⁰'s is 2¹⁵); four irrational roots at the nearest step; both sides of the rounding boundary; the three
+  largest values; and four negative values that throw.
+- **The rounding boundary, both sides.** `Sqrt_OfAValueJustBelowTheMidwayPoint_IsTheStepBelow` takes the two
+  values a step either side of one, for which the part of the radicand the floor leaves over is exactly the
+  floor itself - one step short of passing the midway point, and as near as a root ever gets from below. A
+  comparison written "at least" rather than "more than" rounds both up.
+  `Sqrt_OfAValueJustAboveTheMidwayPoint_IsTheStepAbove` takes the tightest case on the other side that a
+  value near one reaches, 110 steps of the radicand past the midway point.
+- **The fingerprint.** `Fixed64FingerprintTests` gains the `Sqrt` row, `0xB33C_8CBC_253A_630F`, over the same
+  million generated inputs as every other row, and the outcome-kinds test now asserts that the row folds both
+  a result and a refusal (about half the inputs are negative). goal.md asks progress.md to show the
+  fingerprint turning red on a one-step change: changing the rounding from `root + 1` to `root + 2` turns
+  exactly one of the 39 rows red - `Sqrt`, folding to `0xE2B095447A319BB5` - and leaves the other 38 green
+  (`tmp/t11/probe-fingerprint.py`, A2).
+- **Zero bytes.** `DMathAllocationTests.Sqrt_AfterWarmUp_AllocatesNothing`: 1,000 warm-up and 100,000
+  measured runs, 0 bytes. Every run takes the root of a whole number, which is irrational, so the rounding
+  runs on every one of them and not only the loop; the asserted result is the last run's, the nearest step to
+  the root of 100,999.
+- **Every test was watched failing.** Twelve mutations of the function, one at a time, against T11's 24 tests
+  (`tmp/t11/probe.py`, A2). None survived:
+
+  | mutation | tests red |
+  |---|---|
+  | the boundary rounds up instead of down | 3 |
+  | nothing is rounded, the floor comes back | 8 |
+  | every root is rounded up | 11 |
+  | one pair of trailing zeros too few | 18 |
+  | one pair of trailing zeros too many | 18 |
+  | the trial subtraction forgets its odd bit | 17 |
+  | the root bit is set when the subtraction borrowed | 17 |
+  | the remainder is not restored after a borrow | 16 |
+  | a negative value is accepted | 4 |
+  | the bits are fed one at a time | 12 |
+  | an odd bit length is not rounded up to a whole pair | 11 |
+  | the pair taken is the second from the top | 17 |
+
+  The boundary mutation is the thin one, and deliberately so: only the two midway-point cases and the
+  100,000-input measurement can see it, which is why those cases are written out by hand rather than left to
+  the generated set. One guard has no mutation of its own and should be read as what it is: returning zero's
+  root before the loop is not load-bearing for the answer - with it removed, `LeadingZeroCount(0)` gives 64
+  on this runtime, the shift count masks to zero and 16 iterations over zeros still give zero - but the
+  documentation does not promise that return, and the guard is what keeps the function off it.
+- **What was looked at, beyond the tests.** A throwaway console printed `DMath.Sqrt` beside the reference in
+  decimal to 30 places over 16 values (`tmp/t11/look/`, A2). Read by eye: √0.5 comes out
+  0.707106781192123889 against a true 0.707106781186547524, √2 as 1.414213562384247779 against
+  1.414213562373095048, √3 as 1.732050807680934667 against 1.732050807568877293 - each agreeing to about the
+  10th decimal place, which is where 2⁻³² (2.3e-10) says they must part - while 100, 2,147,395,600 and 2³⁰
+  come out at exactly 10, 46,340 and 32,768. The largest value a `Fixed64` holds roots to
+  46,340.950011841487139, and the two highest values differ in the result, so the last bits are real. The
+  same run squared each root back: the difference from the value it came from is always well inside one step
+  of the root, which is what a correctly placed floor means. `econ info --json` still reports
+  `Economicon.Core` at tier L, and the function compiles inside it, so the ban on `System.Math` and floating
+  point is holding by construction rather than by review.
+- **What the function itself costs.** The same console timed the shipped method over 100,000 log-uniform
+  inputs on the owner's PC under the agent job, Release, median of nine passes after a warm-up pass:
+  **3.970 ms, 39.7 ns a call** (3.943 to 3.993 ms). That is 0.99 ms of the `dmath` scenario's 6.9 ms budget
+  for its 25,000 `Sqrt` calls, leaving 5.9 ms for the 75,000 calls of `Exp`, `Log` and `Pow` that T12 to T14
+  add - about 79 ns each. T15 is where that is settled.
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.6s` (Release; build 7.0s,
+  tests 63.5s, guard scan 1.0s), against T10's `GREEN in 68.1s` - the 100,000-input measurement is 0.3 s of
+  that and the new `Sqrt` fingerprint row about 0.9 s, which is most of the difference. The fast Debug gate is
+  `GREEN in 12.8s` (build 7.6s, tests 4.2s, guard scan 1.0s), against T10's `GREEN in 13.1s`: the new fast
+  tests are 21 cases of integer arithmetic and the 100,000-input measurement is slow tier, so the developer
+  loop is where it was.
+
+**Assumptions recorded:** A22 - `Sqrt` refuses a negative value with an `ArgumentOutOfRangeException` naming
+the function, rather than returning zero or a not-a-number. A23 - each approximated function gets its own
+file beside `DMath`'s, and the accuracy measurements share one fixture.
+
+**Follow-ups noticed (not tasks)**
+- Option (e) above is 15% faster than what shipped, measured. If T15 finds the `dmath` scenario over its
+  budget, that is where the first 0.15 ms is, and this record has its shape.
+- `Fixed64` has no `ToString` until T16, so an NUnit equality failure on a `Fixed64` prints the type name on
+  both sides and says nothing about which value was wrong. It cost a minute in this task. T16 fixes it for
+  every test that compares a `Fixed64`; nothing to do here.
+- `Sqrt` is the one function whose result can never leave the range, so it is also the one that could take a
+  `Fixed64` and return one without a check in a hot loop. Nothing needs that today.

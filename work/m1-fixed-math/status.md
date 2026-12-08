@@ -1,3 +1,3 @@
-**Now:** The very precise comparison the math checks measure against is in place; 10 of 20 done
+**Now:** Square roots are in and exact to the last digit; 11 of 20 steps done
 **Health:** on-track
-**Updated:** 2026-12-08T12:52:00Z
+**Updated:** 2026-12-08T13:20:00Z
