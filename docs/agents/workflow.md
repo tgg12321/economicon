@@ -48,7 +48,7 @@ reads has an owner layer written for him; the technical text beside it stays for
 | `**Recommendation:**` | same (left out for a creative question) | 200 characters: why the recommended choice |
 | `## A<n> (<task>, <date>): ` heading | questions.md | a plain statement of what was chosen, 90 characters |
 | `**What changed for you:**` | summary.md, `## For the owner` (right under the title) | 1 to 3 bullets, 80 characters each |
-| `**Before you merge:**` | same | 0 to 3 bullets, 100 characters each; none means nothing to check by hand |
+| `**Before you merge:**` | same, followed by `## Details` (the technical summary) | 0 to 3 bullets, 100 characters each; the label with no bullets means nothing to check by hand |
 
 The formats in full are in the `new-goal`, `work-task` and `finish-goal` skills. Style rules for every field:
 
@@ -56,13 +56,16 @@ The formats in full are in the `new-goal`, `work-task` and `finish-goal` skills.
 - None of: milestone codes (M0, M1), design-doc references (§13, "principle 8"), task, question or assumption
   ids (T6, Q1, A2), file names or paths, code identifiers or anything in backticks, commit hashes, tool and
   package names he does not use himself (GitHub is fine), test jargon ("passes", "golden", "tier"). Say "the
-  same result on every machine", not "deterministic"; "the build games ship as", not "NativeAOT".
+  same result on every machine", not "deterministic"; "the build games ship as", not "NativeAOT". The ids the
+  format itself requires are not breaches: the goal folder in backticks on each `**Parts:**` line, and the
+  `Q<n> (<task>, <date>):` or `A<n> (<task>, <date>):` prefix of a question or assumption heading.
 - Numbers only when they mean something to him ("1 comparison in 60", not "1,628,100 ns").
 - No creative or game-design content: the layer restates what he approved; it never adds to it.
 - The test for a line: would he understand it without opening another file?
 
-status.md is the agents' file: rewrite it at the end of every session (`work-task`), when you park a
-question, and at finish (`finish-goal`). It holds the three lines and nothing else:
+status.md is the agents' file: rewrite it in every session (`work-task`, before the reviewer runs), when you
+park a question, and at finish (`finish-goal`, before the adversary runs and again at the end, when the
+parent epic's status.md is rewritten too). It holds the three lines and nothing else:
 
 ```
 **Now:** Building the basic sums; the speed check came in under budget
@@ -109,8 +112,8 @@ the summary for the owner.
 ## Log and continue (technical questions)
 
 A technical question the goal leaves open does not stop the work, and does not go to the owner. Implementation
-choices are yours: algorithms, exact rounding rules, which helper functions to include, data layouts, naming,
-file layout, test method. Research it, choose what the evidence supports, prove it with tests, record it in
+choices are yours (algorithms, exact rounding rules, which helper functions to include, naming, file layout,
+test method) unless one carries a significant trade-off (see *Stop for the owner*). Research it, choose what the evidence supports, prove it with tests, record it in
 `questions.md` as an assumption (the question, the options, what you chose and why, what it would cost to
 change later) and carry on. The owner reads the full list at the end and may reverse any of them.
 
@@ -123,7 +126,7 @@ Park a question in `questions.md` and leave the task blocked only when a change 
 
 - make a **game-design or creative decision**: what the game is, its mechanics, content, balance, names, text,
   look or feel. Never decide or suggest these. Implement what the goal says and ask where it is unclear;
-- make a **design decision with a significant trade-off** that affects performance, portability, moddability,
+- make a **design decision with a significant trade-off** in performance, portability, moddability,
   multiplayer and determinism, or how the engine works for players, game makers or modders, **and** would be
   costly to change later. Bring the options with their consequences and your recommendation;
 - **weaken a check**: delete, skip or loosen a test, suppress an analyzer, loosen a performance budget or

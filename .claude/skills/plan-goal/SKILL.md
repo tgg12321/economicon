@@ -38,20 +38,22 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 ```
 
 5. Create `work/$ARGUMENTS/progress.md` (`# Progress` plus a dated "Planned N tasks" entry) and
-   `work/$ARGUMENTS/questions.md` (`# Questions for the owner`), and write `work/$ARGUMENTS/status.md` for the
-   owner (workflow doc, *Write for the owner*; e.g. `**Now:** Planned in 12 steps; starting with a speed
-   test`).
+   `work/$ARGUMENTS/questions.md` (`# Questions for the owner`).
 6. Plan the risky parts first: anything under *Risks and unknowns* becomes an early task (a spike) that proves
    or disproves it. A task that has to choose a mechanism starts with the research: its first acceptance
    criterion is the decision record (workflow doc, *Decide with evidence*). Tasks touch owner-controlled files
    only where goal.md grants them (*Owner files this goal may change*); say which in the task.
 7. If something technical is still open, choose what the evidence supports, log it in questions.md as an
    assumption (see the work-task skill for the format), note it in the task and carry on. Implementation
-   choices are always yours, however deep. Park a question only when it passes the bar in the workflow doc,
-   *Stop for the owner* (a creative choice, a significant trade-off that is costly to change later, or a
-   guardrail), with the plain fields the work-task skill gives, and set `blocked_by` on the tasks that need
-   the answer.
-8. Commit: `docs: plan <goal>`.
+   choices are yours unless one carries a significant trade-off (see *Stop for the owner*). Park a question
+   only when it passes the bar in the workflow doc, *Stop for the owner* (a creative choice; a significant
+   trade-off in performance, portability, moddability, multiplayer and determinism, or how the engine works
+   for players, game makers or modders, that is costly to change later; or a guardrail), with the plain
+   fields the work-task skill gives, and set `blocked_by` on the tasks that need the answer.
+8. Write `work/$ARGUMENTS/status.md` for the owner (workflow doc, *Write for the owner*; e.g. `**Now:**
+   Planned in 12 steps; starting with a speed test`). Write it after any questions are parked, so its
+   **Health** counts them (`slowed` with a parked question, `stuck` if no task can start).
+9. Commit: `docs: plan <goal>`.
 
 After planning, `plan.json` is a contract: implementing agents may only set `passes` and `blocked_by`, and may
 append new tasks at the end when discovered work earns one (workflow doc, *Keep the goal the size it was

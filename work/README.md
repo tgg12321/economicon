@@ -15,17 +15,17 @@ Each folder here is one goal: a piece of work the owner hands to agents to compl
    made and carried on with (`A` entries).
    Answer a question by filling in its **Answer:** line and committing on the goal branch; agents pick it up on
    their next session.
+4. When the goal is done you get a pull request with `summary.md` as its description. Merging is yours.
 
-Agents ask you only for game-design and creative choices, design decisions with a significant trade-off
-(speed, portability, what mods can do, multiplayer, how the engine works for players, game makers or
-modders) that would be costly to change later, and the guardrails: weakening a check, owner-controlled files,
-new packages, departing from the design doc. Everything else is theirs to research, test, decide and list
-for you at the end.
+Agents ask you only for game-design and creative choices; design decisions with a significant trade-off in
+performance, portability, moddability, multiplayer and determinism, or how the engine works for players, game
+makers or modders, that would be costly to change later; something under the goal's *Owner decides*; and the
+guardrails: weakening a check, owner-controlled files, new packages, departing from the design doc.
+Everything else is theirs to research, test, decide and list for you at the end.
 
 Everything you read has a plain-language layer on top (`## For the owner` in goal.md and summary.md,
 status.md, the plain fields of each question); the technical text beneath it is for agents. The fields and
 their limits are in `docs/agents/workflow.md`, *Write for the owner*.
-4. When the goal is done you get a pull request with `summary.md` as its description. Merging is yours.
 
 ## Files in a goal folder
 

@@ -67,11 +67,13 @@ with a test pack. If nothing here is moddable (build, CI, internal tooling), wri
 Feature and epic only.>
 
 ## Agents decide / owner decides
-**Agents decide (record the choice in progress.md):** <every implementation choice: e.g. algorithms, exact
-rounding rules, which helper functions to include, internal naming, file layout, test structure>
+**Agents decide (record the choice in progress.md):** <every implementation choice that carries no
+significant trade-off (see *Stop for the owner*): e.g. algorithms, exact rounding rules, which helper
+functions to include, internal naming, file layout, test structure>
 **Owner decides (park in questions.md):** <only what passes the bar in the workflow doc, *Stop for the
-owner*: e.g. a game-design choice the goal leaves open, a trade-off that changes speed, portability or what
-mods can do and is costly to undo, a changed budget>
+owner*: e.g. a game-design choice the goal leaves open; a significant trade-off in performance, portability,
+moddability, multiplayer and determinism, or how the engine works for players, game makers or modders, that
+is costly to change later; a changed budget>
 
 ## Owner files this goal may change
 <The owner-controlled files (the engine's `quality/protected-paths.txt`) agents may edit for this goal, one per
@@ -125,7 +127,8 @@ The `new-goal` skill checks every goal against these before it can be approved:
 10. **It leaves no creative decision to agents**: every game-design or creative choice the work depends on is
     stated in the goal or listed under *Owner decides*.
 11. **It asks the owner only what is his**: *Owner decides* holds creative choices, significant trade-offs
-    that are costly to change later, and the guardrails (budgets, packages, owner files, weakened checks,
+    (in performance, portability, moddability, multiplayer and determinism, or how the engine works for
+    players, game makers or modders) that are costly to change later, and the guardrails (budgets, packages, owner files, weakened checks,
     departures from the design). Implementation choices are under *Agents decide*.
 12. **The owner can read it**: every field under *For the owner* is plain language within its limit, with no
     codes, ids, file or code names or design references (workflow doc, *Write for the owner*).

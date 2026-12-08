@@ -55,7 +55,9 @@ Then check, in this order of importance:
    `**Recommendation:**` at most 200); each new `## A` heading (a plain statement of what was chosen, at most
    90). Flag a field over its limit, missing, or breaking the style rules: milestone codes, `§` or design
    references, T/Q/A ids, file names, code identifiers, backticks, commit hashes, tool or package names he
-   does not use, test jargon. Flag a plain field that says something the technical text does not support.
+   does not use, test jargon. The ids the format requires are not findings: the goal folder on a `**Parts:**`
+   line and the `Q<n> (<task>, <date>):` or `A<n> (<task>, <date>):` heading prefix. Flag a plain field that
+   says something the technical text does not support.
 
 Do not report formatting or style the analyzers already enforce. Do not invent problems: "no findings" is a
 valid result, and a review padded with weak findings makes the code worse.

@@ -32,11 +32,12 @@ Starting idea from the owner (may be empty): $ARGUMENTS
   mod operations).
 - Stop asking when you could fill in every required section yourself. Don't interview the owner about
   technical minutiae: implementation choices (algorithms, exact rounding rules, which helper functions to
-  include, data layouts, naming, file layout, test method) are the agents' to research and decide. List them
-  under *Agents decide*. Ask him only what passes the bar in the workflow doc, *Stop for the owner*:
-  game-design and creative choices (always his: ask, and never suggest an answer), and design decisions with a
-  significant trade-off in speed, portability, moddability, multiplayer or how the engine works for players,
-  game makers or modders that would be costly to change later. Ask those in plain words, with the
+  include, naming, file layout, test method) are the agents' to research and decide, unless one carries a
+  significant trade-off (see *Stop for the owner*). List them under *Agents decide*. Ask him only what passes
+  the bar in the workflow doc, *Stop for the owner*: game-design and creative choices (always his: ask, and
+  never suggest an answer), and design decisions with a significant trade-off in performance, portability,
+  moddability, multiplayer and determinism, or how the engine works for players, game makers or modders,
+  that would be costly to change later. Ask those in plain words, with the
   consequences of each option for him, not in the engine's terms. The test: would a reasonable owner who
   doesn't read code care about the consequence? If not, don't ask.
 - Work out which owner-controlled files the work must change (`quality/protected-paths.txt`) and list them
@@ -71,7 +72,8 @@ Starting idea from the owner (may be empty): $ARGUMENTS
 
 ## 7. Write it and hand it off
 - Pick the goal name with the owner: short plain words, lowercase-hyphenated, no milestone codes (e.g.
-  `exact-math`, not `m1-fixed-math`). It is the folder and branch name; existing goals keep theirs.
+  `exact-math`, not `m1-fixed-math`). It is the folder and branch name. Existing goals, and children an
+  approved epic's Breakdown already names, keep their ids.
 - Create its worktree: `pwsh scripts/worktree.ps1 new <name>`. Write `<worktree>/work/<name>/goal.md` (the owner
   approves the write) and its `status.md` (workflow doc, *Write for the owner*; e.g. `**Now:** Approved and
   waiting for an agent to start`, `**Health:** on-track`), then from the worktree:

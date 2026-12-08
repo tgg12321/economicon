@@ -65,10 +65,12 @@ Work through these and stop early on none of them:
    exactly one ` (recommended)` and first, except a creative question; `**Recommendation:**` at most 200),
    every `## A` heading (a plain statement of what was chosen, at most 90), and, if it exists,
    `summary.md`'s `## For the owner` (`**What changed for you:**` 1 to 3 bullets of at most 80 characters,
-   `**Before you merge:**` 0 to 3 of at most 100). Findings: a field missing or over its limit; one with a
-   milestone code, a `§` or design reference, a T/Q/A id, a file name, a code identifier, backticks, a
-   commit hash, a tool or package name he does not use, or test jargon; a plain line the work does not bear
-   out (it claims more, or hides an open item the technical text lists).
+   `**Before you merge:**` 0 to 3 of at most 100, then `## Details`). Findings: a field missing or over its
+   limit; one with a milestone code, a `§` or design reference, a T/Q/A id, a file name, a code identifier,
+   backticks, a commit hash, a tool or package name he does not use, or test jargon (the ids the format
+   requires are not findings: the goal folder on a `**Parts:**` line and the `Q<n> (<task>, <date>):` or
+   `A<n> (<task>, <date>):` heading prefix); a plain line the work does not bear out (it claims more, or hides
+   an open item the technical text lists).
 
 ## Report
 

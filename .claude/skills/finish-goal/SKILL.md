@@ -8,7 +8,9 @@ argument-hint: <goal-folder-name>
 
 1. Confirm every task in `work/$ARGUMENTS/plan.json` passes and `pwsh -NoProfile -File scripts/check.ps1 -Full`
    is green on `goal/$ARGUMENTS`.
-2. Run the `adversary` agent on the goal, in the foreground, and wait for its report. Give it the goal folder
+2. Rewrite `status.md` first (workflow doc, *Write for the owner*; e.g. `**Now:** In final review before it
+   comes to you`), and commit it, so the adversary checks it with the rest. Then run the `adversary` agent on
+   the goal, in the foreground, and wait for its report. Give it the goal folder
    name and branch. Record the round in progress.md as `Adversary round <n>` with its verdict and findings.
 3. For each finding:
    - goal gap, bug or untested behavior that a *Done when* item or the goal's own use depends on: add a task
@@ -37,10 +39,13 @@ argument-hint: <goal-folder-name>
    **What changed for you:**
    - <1 to 3 bullets, at most 80 characters each>
    **Before you merge:**
-   - <0 to 3 bullets, at most 100 characters each: what he should check or decide by hand; none if nothing>
+   - <0 to 3 bullets, at most 100 characters each: what he should check or decide by hand>
+
+   ## Details
    ```
 
-   Then, for agents and for the owner's Details:
+   With nothing for him to check by hand, write the `**Before you merge:**` label with no bullets under it.
+   Everything after the `## Details` heading is for agents and for the owner's Details screen:
    - what was built, in a few sentences, and how to see it working (commands);
    - the final adversary verdict and any disagreements;
    - every assumption made (the `A` entries in questions.md): the question and what was chosen, one line each,
@@ -51,7 +56,9 @@ argument-hint: <goal-folder-name>
    - the check summary line.
    Never end your turn while a subagent or background command you started is still running: an unattended
    session stops them ten minutes later and their work is lost.
-6. Rewrite `status.md` (e.g. `**Now:** Finished; waiting for you to merge`), commit (`docs: finish <goal>`),
-   push the branch, and open a pull request against main with the summary as its body:
+6. Rewrite `status.md` (e.g. `**Now:** Finished; waiting for you to merge`). If goal.md names a *Parent*
+   epic, rewrite the epic's `work/<parent>/status.md` too: how many of its parts are done, counting this one,
+   and what comes next (e.g. `**Now:** 3 of 9 parts done; random numbers and names are next`). Commit
+   (`docs: finish <goal>`), push the branch, and open a pull request against main with the summary as its body:
    `gh pr create --base main --head goal/$ARGUMENTS --title "<the goal's plain Name>" --body-file work/$ARGUMENTS/summary.md`.
    The owner merges; never merge it yourself.
