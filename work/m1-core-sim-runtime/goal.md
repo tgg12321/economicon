@@ -3,6 +3,7 @@
 - **Status:** approved
 - **Size:** epic
 - **Created:** 2026-12-06, drafted by Claude; approved by the owner on 2026-12-06 ("Im fine with your recommendations on those questions": the breakdown and its order, the economy-scale size, and provisional speed budgets that agents settle by measurement)
+- **Amended:** 2026-12-07 by the owner: a plain-language *For the owner* section is added for him to read, and agents ask him only about choices that clear the new bar (workflow doc, *Stop for the owner*); *Owner decides* records his two answers on `Fixed64` rounding and the `DMath` list and gains the significant-trade-off item
 - **Repo:** economicon
 
 ## For the owner
@@ -203,17 +204,16 @@ Proof: the **Mods** item in *Done when*, and one such item in every child.
 **Agents decide (record the choice in progress.md):** every implementation choice the design leaves open,
 with a decision record: internal naming, file layout, public type and member names, data layouts, the
 random algorithm, chunk sizes, how hashes reach CI, how a module's version is written, which `econ` verb
-prints what beyond the items above; further `DMath` functions and rounding details beyond what
-`m1-fixed-math`'s goal fixes (owner, 2026-12-07: technical minutiae are the agents' to decide, researched,
-tested and logged as assumptions).
+prints what beyond the items above.
 **Owner decides (park in questions.md):** loosening any budget, provisional or not; any new package; any owner-controlled file a
 child's goal.md does not grant; anything that weakens a check; re-recording a baseline; any departure from
 the design; the diagnostics budget's number; a design decision with a significant trade-off that is costly
 to change later (workflow doc, *Stop for the owner*). Decided by the owner on 2026-12-06: diagnostics are
 budgeted for the whole process per tick, never per world; many-worlds work has no speed target until
-`econ sweep` exists (M2). Decided by the owner on 2026-12-07: `Fixed64` rounds to nearest, ties to even;
-`DMath` ships `Abs`, `Sign`, `Min`, `Max`, `Clamp`, `Floor`, `Ceiling`, `Round`, `Truncate`, `Sqrt`, `Exp`,
-`Log`, `Pow` (recorded in `m1-fixed-math`'s goal).
+`econ sweep` exists (M2). Decided by the owner on 2026-12-07: `Fixed64` rounds to nearest, ties to even,
+for every inexact result; `DMath` ships `Abs`, `Sign`, `Min`, `Max`, `Clamp`, `Floor`, `Ceiling`, `Round`,
+`Truncate`, `Sqrt`, `Exp`, `Log`, `Pow`, and any other function is added by a later goal that needs it
+(recorded in `m1-fixed-math`'s goal).
 
 ## Risks and unknowns
 - **Goal growth.** M0's first goal grew from 9 tasks to 24. Each child here has an explicit Out list.

@@ -3,6 +3,7 @@
 - **Status:** approved
 - **Size:** feature
 - **Created:** 2026-12-07 by Claude from the approved epic's Breakdown, approved under the owner's delegation of children that follow the epic. The two choices the epic reserved for the owner were made by him on 2026-12-07: `Fixed64` rounds to nearest, ties to even; `DMath` ships the basics, `Sqrt`, `Exp`, `Log` and `Pow`
+- **Amended:** 2026-12-07 by the owner: a plain-language *For the owner* section is added for him to read, and agents ask him only about choices that clear the new bar (workflow doc, *Stop for the owner*); his two decisions (rounding to nearest, ties to even; the `DMath` list, other functions out) stay recorded and leave *Owner decides*
 - **Parent:** m1-core-sim-runtime
 - **Repo:** economicon
 
@@ -150,9 +151,7 @@ member names beyond those listed; the exception type (default: `OverflowExceptio
 (as tight as the method gives, within the budget); what `Pow` accepts (negative bases, integer exponents);
 the reference used in accuracy tests; how the fingerprint inputs are generated; how many digits
 `ToString` prints; the names and shape of the money helpers; whether the `fixed-math` scenario reports
-extra numbers; a `DMath` function not listed above that the work turns out to need; a rounding rule other
-than ties to even for a specific operation, where the evidence calls for it (each logged as an assumption;
-owner, 2026-12-07: technical minutiae are the agents' to decide).
+extra numbers.
 **Owner decides (park in questions.md):** loosening any budget; re-recording a baseline; any package; any
 owner-controlled file not granted below; anything that weakens a check; any departure from the design doc.
 
