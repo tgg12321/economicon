@@ -3670,6 +3670,21 @@ So the million-input fingerprint test (T5) agrees on Windows x64, Linux x64 and 
 constant per operation committed in it, which is the *Done when* item "Same bits everywhere". The full gate's
 own time on each runner: ubuntu 151.7 s, windows 168.2 s, macos 280.4 s.
 
+`f7a0bef` is the branch's last code commit; everything after it is this file, questions.md, status.md and
+plan.json. Those commits have their own runs, and GitHub's macOS pool was backed up while they went out: the
+`check (macos-latest)` job sat queued for about forty minutes on two of them and GitHub **cancelled** it, which
+makes the run's conclusion `failure` without a test having run at all. `gh run rerun` is not a verb an agent
+may use here, so the way to get another macOS job is another push.
+
+| run | commit | windows | ubuntu | macos | native-aot |
+|---|---|---|---|---|---|
+| [48148388971](https://github.com/tgg12321/economicon/actions/runs/48148388971) | `f7a0bef`, all the code | success | success | success | success |
+| [48152626349](https://github.com/tgg12321/economicon/actions/runs/48152626349) | `4cd1f5a`, docs | success | success | cancelled in the queue | success |
+| [48154999336](https://github.com/tgg12321/economicon/actions/runs/48154999336) | `4b1ab1a`, docs | success | success | success | success |
+| [48155169269](https://github.com/tgg12321/economicon/actions/runs/48155169269) | `a92db75`, docs | success | success | cancelled in the queue | success |
+
+Two runs over the same tests give all four jobs green, one of them on every line of code the goal added.
+
 ### 4. What was looked at, beyond the tests
 
 The owner's own check (goal.md, *How the owner will check it*, step 2) on the final build:
