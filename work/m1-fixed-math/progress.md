@@ -1034,7 +1034,7 @@ grant, and the same-bits check extended.
   hot path carries no message building. No floating point and no `System.Math`; T17's test will prove it.
 - `src/Economicon.Core/PublicAPI.Unshipped.txt`: eleven new lines, the type and its ten methods. The goal
   grants this file for exactly this.
-- `tests/Economicon.Core.Tests/DMathTests.cs` (177 lines, fast tier): 77 cases over negative, zero and
+- `tests/Economicon.Core.Tests/DMathTests.cs` (185 lines, fast tier): 85 cases over negative, zero and
   positive values and both ends of both types, the exact message of all four failures, and the bounds a whole
   range apart.
 - `tests/Economicon.Core.Tests/DMathAllocationTests.cs` (73 lines, fast tier): every long function and every
@@ -1088,7 +1088,7 @@ the generator itself.
 **Evidence.**
 
 - `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.6s` (Release; build 8.3s, tests 60.5s, guard
-  scan 0.8s). T6's was `GREEN in 68.6s`, so this task costs about a second of the full gate - the ten new
+  scan 0.8s; `GREEN in 67.1s` on the re-run after the review). T6's was `GREEN in 68.6s`, so this task costs about a second of the full gate - the ten new
   fingerprint rows over a million inputs each. The fast Debug gate is unchanged at `GREEN in 6.0s` warm
   (build 1.8s, tests 3.4s, guard scan 0.8s): the 79 new fast tests are too cheap to show.
 - **The ten constants were reproduced independently.** A Python mirror of the generator, the four shapes, the
@@ -1126,7 +1126,7 @@ the generator itself.
   fingerprint over results should do. The first four are the one-step change goal.md asks to be shown turning
   a row red, now for the functions as T5 showed it for the operations.
 - **The behaviour tests were watched failing.** Nine mutations of `DMath`, one at a time, against
-  `DMathTests` (77 cases): `Abs(long)` range check dropped (1 red), `Abs(Fixed64)` range check dropped (1),
+  `DMathTests` (77 cases at the time): `Abs(long)` range check dropped (1 red), `Abs(Fixed64)` range check dropped (1),
   `Sign(long)` treating zero as positive (2), `Min(long)` returning the higher (5), `Max(Fixed64)` returning
   the lower (5), `Clamp(long)` refusing bounds that meet (3), `Clamp(long)` checking a difference instead of
   a comparison (2), `Clamp(long)` dropping its lower bound (3), and `Clamp(Fixed64)` naming `long` in its
@@ -1136,7 +1136,7 @@ the generator itself.
   field inside the measured loop. A discarded box (`_ = (object)value;`) is dropped before it runs and proves
   nothing, which is why the probe assigns the box to a field the test reads.
 - **Debug and Release both.** The four failures are explicit tests inside `DMath`, not `checked` arithmetic
-  (A5), and `DMathTests` is fast tier, so the Debug gate and the Release `-Full` gate each run all 77 cases.
+  (A5), and `DMathTests` is fast tier, so the Debug gate and the Release `-Full` gate each run all 85 cases.
   Both are green above.
 - **`engine:fixed-math` is unchanged.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine`
   on the owner's PC: median 1,377,200 ns, 99th percentile 1,460,400 ns, maximum 1,496,900 ns, hitches 0,
@@ -1153,6 +1153,36 @@ raw 1,073,741,824 that is 0.25; `Min` of 0.75 and 0.5 gave 0.5 and `Max` gave 0.
 `DMath Abs of Fixed64 overflowed: ...` and `DMath Clamp of Fixed64: the minimum is above the maximum, so no
 value lies between them. (Parameter 'minimum')`. `econ bench engine` and `econ info --json` were both run and
 read; `info` still reports `Economicon.Core` at tier L.
+
+**Reviewer.** PASS on the first pass, with three nits. Two taken, one rejected with a reason.
+
+- Nit taken: criterion 1 asks each function to be tested on negative, zero and positive values, and `Min` and
+  `Max` had no case with a zero argument (the cases were 1/2, -1/1, 7/7 and both ends). Two cases each, for
+  both overloads: zero against a positive and zero against a negative, eight cases in all, taking `DMathTests`
+  from 77 to 85.
+- Nit taken: A17's *To change it later* said T15's `engine:dmath` was where a number for inlining would come
+  from. It is not: that scenario times 25,000 calls each of `Sqrt`, `Exp`, `Log` and `Pow`, whose bodies are
+  nothing like a comparison and a select, and nothing the goal plans measures these ten. A17 now says so, and
+  names T18's mod scenario or a new one as where a number would have to come from.
+- Nit rejected: `ThrowClampBoundsCrossed(string parameter, string type)` takes the parameter name even though
+  both call sites pass `nameof(minimum)`, which reads as a parameter with one value. Written as a literal
+  inside the helper it does not build: `CA2208` and `MA0015` both require the name an
+  `ArgumentOutOfRangeException` carries to be a parameter of the method that throws it, and the helper has no
+  `minimum`. Tried, read the two errors, reverted, and the reason is now a comment above the helper.
+
+The reviewer wrote its own Python mirror of the generator, the four shapes, the edge table, both streams, the
+FNV fold and the five functions, and reproduced all ten new constants bit for bit - and, as a control, six of
+T5's committed constants, which are taken over the pairs alone. Six matching constants over the pairs is
+positive proof that the pairs stream is untouched, which an unchanged diff alone is not. It also reproduced
+every number quoted in the test's comments (574,400 and 568,868 for the pairs, 347,792 and 344,877 for the
+bounds, all 64 exponents and all 16 edges in both streams, the four clamp outcomes, and 15,692 inputs reaching
+`Abs`'s overflow), confirmed both claims about the paired constants, and agreed with the two follow-ups
+already logged.
+
+One residual it noted and did not ask to be fixed: `EdgesMissingFrom(PairSides())` checks the sixteen edges
+over both sides of the pairs combined, so an edge that only ever appeared as a right-hand value would not be
+noticed by the one-argument rows. In fact `long.MinValue` appears 15,692 times as a left value, and the
+`Abs` outcome test pins exactly that.
 
 **Follow-ups noticed (not tasks)**
 - `DMath` is one file. T8 (`Floor`, `Ceiling`, `Round`, `Truncate`) and T11 to T14 (`Sqrt`, `Exp`, `Log`,

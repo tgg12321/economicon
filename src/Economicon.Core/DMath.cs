@@ -127,6 +127,9 @@ public static class DMath
             $"DMath Abs of {type} overflowed: the lowest value's distance from zero is outside the range a "
             + $"{type} holds.");
 
+    // The parameter name is passed in rather than written here: CA2208 and MA0015 both require the name a
+    // ArgumentOutOfRangeException carries to be a parameter of the method that throws it, and a literal in
+    // this helper names a parameter it does not have.
     [DoesNotReturn]
     private static void ThrowClampBoundsCrossed(string parameter, string type) =>
         throw new ArgumentOutOfRangeException(

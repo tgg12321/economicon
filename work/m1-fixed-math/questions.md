@@ -239,6 +239,9 @@ stays small. Adding the attribute with no number behind it is the micro-optimisa
 `.claude/rules/performance.md` asks not to make. (b) Add it to all ten now, by analogy with the operators:
 the operators' bodies are 128-bit multiplies and divides with rounding, nothing like these, so the analogy
 is the only evidence there would be.
-**Chosen:** (a). T15 measures 100,000 `DMath` calls a tick as `engine:dmath` and is where a number would come
-from; if it shows a call cost, it adds the attribute with the measurement beside it.
-**To change it later:** One attribute a method, and the numbers that justified it in progress.md.
+**Chosen:** (a). Nothing the goal plans measures these ten: `engine:dmath` (T15) times 25,000 calls each of
+`Sqrt`, `Exp`, `Log` and `Pow`, whose bodies are nothing like a comparison and a select. So no number is
+coming, and the attribute stays off until a caller gives a reason for one.
+**To change it later:** One attribute a method. The number would have to come from a scenario written for
+these functions - either the mod's own scenario in T18, which already uses one of them, or a new one - and
+would go in progress.md beside the attribute, as T3's and T4's did.
