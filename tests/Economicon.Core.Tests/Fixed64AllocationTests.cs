@@ -14,6 +14,7 @@ public class Fixed64AllocationTests
     private const int LastRun = WarmUpRuns + MeasuredRuns - 1;
 
     private Fixed64 _negatedSum;
+    private Fixed64 _product;
     private (bool Below, int Order, bool Same, bool Equal, bool Different) _comparisons;
 
     // A price multiplied a million times a tick cannot afford a single byte: a Fixed64 is one long by value,
@@ -27,6 +28,22 @@ public class Fixed64AllocationTests
         Assert.That(_negatedSum.Raw, Is.EqualTo(LastRun - (((long)LastRun << 32) * 2)));
         Assert.That(_comparisons, Is.EqualTo((Below: true, Order: -1, Same: false, Equal: false, Different: true)));
     }
+
+    // The one operation the goal's budget is written for: a million of these a tick, so the 128-bit product,
+    // the rounding and the range check must all stay on the stack.
+    [Test]
+    public void Multiply_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, MultiplyStepsByAWholeNumber);
+
+        Assert.That(allocated, Is.Zero);
+
+        // Steps times a whole number is exact, so the last run's product is the square of its number.
+        Assert.That(_product.Raw, Is.EqualTo((long)LastRun * LastRun));
+    }
+
+    private void MultiplyStepsByAWholeNumber(int number) =>
+        _product = Fixed64.FromRaw(number) * (Fixed64)(long)number;
 
     private void RunEveryExactOperation(int number)
     {

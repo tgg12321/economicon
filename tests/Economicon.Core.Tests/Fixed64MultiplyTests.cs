@@ -66,4 +66,69 @@ public class Fixed64MultiplyTests
             () => (left * right).Raw,
             Fixed64Reference.TheResultOf(Fixed64Reference.ProductRoundedHalfToEven(leftRaw, rightRaw), "multiply"));
     }
+    // The range, from both ends inwards. Each of these two values is about 2⁶³ steps, so every product of
+    // them is about 2⁹⁴ steps once the point is put back: nowhere near a value a Fixed64 holds.
+    [TestCase(long.MaxValue, long.MaxValue)]
+    [TestCase(long.MaxValue, long.MaxValue - 1)]
+    [TestCase(long.MaxValue, long.MinValue)]
+    [TestCase(long.MaxValue, long.MinValue + 1)]
+    [TestCase(long.MinValue, long.MinValue)]
+    [TestCase(long.MinValue, long.MinValue + 1)]
+    [TestCase(long.MinValue + 1, long.MaxValue - 1)]
+    public void Multiply_TwoValuesNearTheEnds_ThrowsNamingMultiply(long leftRaw, long rightRaw)
+    {
+        var left = Fixed64.FromRaw(leftRaw);
+        var right = Fixed64.FromRaw(rightRaw);
+
+        Assert.That(
+            () => left * right,
+            Throws.TypeOf<OverflowException>().With.Message.EqualTo(
+                "Fixed64 multiply overflowed: the exact result is outside the range a Fixed64 holds."));
+    }
+
+    // One is the identity even at the ends, so the range check cannot be a step too tight.
+    [TestCase(long.MaxValue)]
+    [TestCase(long.MinValue)]
+    public void Multiply_AValueAtAnEndByOne_IsThatValue(long raw)
+    {
+        Assert.That((Fixed64.FromRaw(raw) * Fixed64.One).Raw, Is.EqualTo(raw));
+    }
+
+    // The boundary itself: two times 2⁶² steps is exactly one step past the highest value, and two times one
+    // step less than that is the largest product there is room for.
+    [Test]
+    public void Multiply_AProductOneStepPastAnEnd_ThrowsNamingMultiply()
+    {
+        var two = (Fixed64)2;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => two * Fixed64.FromRaw(1L << 62), Throws.TypeOf<OverflowException>());
+            Assert.That(() => two * Fixed64.FromRaw(-((1L << 62) + 1)), Throws.TypeOf<OverflowException>());
+        });
+    }
+
+    [Test]
+    public void Multiply_TheLargestProductsThatFit_AreExact()
+    {
+        var two = (Fixed64)2;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((two * Fixed64.FromRaw((1L << 62) - 1)).Raw, Is.EqualTo(long.MaxValue - 1));
+            Assert.That((two * Fixed64.FromRaw(-(1L << 62))).Raw, Is.EqualTo(long.MinValue));
+        });
+    }
+
+    // The corner a multiply that checks its range before it rounds gets wrong: the product is exactly half a
+    // step below the lowest value, and the lowest value is the even neighbour, so rounding reaches it and
+    // there is nothing to throw about. 2⁶⁴ + 1 factors into these two, which is what puts the product there.
+    [Test]
+    public void Multiply_AProductHalfAStepPastTheLowestValue_RoundsToTheLowestValue()
+    {
+        var left = Fixed64.FromRaw(-(1L << 31) * 274177);
+        var right = Fixed64.FromRaw(67280421310721);
+
+        Assert.That((left * right).Raw, Is.EqualTo(long.MinValue));
+    }
 }
