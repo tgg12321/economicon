@@ -172,7 +172,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2, 4 and 5. goal.md asks for `Sqrt` 'correctly rounded', which is the tightest of the four and the one that needs no stated error bound. An integer square root of the 128-bit shifted value, with the remainder deciding the rounding, is the usual way; compare it against at least one other before choosing."
     },

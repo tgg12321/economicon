@@ -1886,10 +1886,10 @@ optimising; T15 measures that scenario, and if the budget bites, (e)'s number an
   **3.970 ms, 39.7 ns a call** (3.943 to 3.993 ms). That is 0.99 ms of the `dmath` scenario's 6.9 ms budget
   for its 25,000 `Sqrt` calls, leaving 5.9 ms for the 75,000 calls of `Exp`, `Log` and `Pow` that T12 to T14
   add - about 79 ns each. T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 72.3s` (Release; build 5.3s,
-  tests 65.9s, guard scan 1.1s), against T10's `GREEN in 68.1s` - the 100,000-input measurement is 0.3 s of
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 67.5s` (Release; build 3.9s,
+  tests 62.5s, guard scan 1.1s), against T10's `GREEN in 68.1s` - the 100,000-input measurement is 0.3 s of
   that and the new `Sqrt` fingerprint row about 0.9 s, which is most of the difference. The fast Debug gate is
-  `GREEN in 15.1s` (build 9.8s, tests 4.3s, guard scan 1.0s), against T10's `GREEN in 13.1s`: the new fast
+  `GREEN in 9.3s` (build 3.9s, tests 4.4s, guard scan 1.1s), against T10's `GREEN in 13.1s`: the new fast
   tests are 21 cases of integer arithmetic and the 100,000-input measurement is slow tier, so the developer
   loop is where it was.
 
@@ -1908,17 +1908,17 @@ file beside `DMath`'s, and the accuracy measurements share one fixture.
 
 **Reviewer.** CHANGES REQUIRED on the first pass: one required finding and five nits, five of the six taken.
 
-- **Required, taken.** The justification written on the two-highest-values case was false, and contradicted
-  the test's own data: it said "the two highest values differing in the result is what shows the last bits
-  are real", while the test asserts the same root for `MaxValue` and `MaxValue - 1` and the throwaway console
-  prints one value for both. The reviewer re-ran the console to confirm it. The two collapse onto one root
-  and have to: a step of the value is 2⁻³², and a step of a root that size is worth about 2³² of them, so the
-  last step of the range cannot move the root at all. Both the test comment and the progress bullet now say
-  that, and what the case really shows - that the result sits nowhere near the top of the range. The first
-  replacement text was wrong too, and is corrected here: it put the ratio of the two scales at 2³². A root
-  grows about one step for every 92,700 the value grows at that size, which is the value's own root over 2¹⁵,
-  and walking down from the largest value it takes 82,731 steps before the root changes at all - both
-  measured, not derived.
+- **Required, taken, after two attempts.** The justification written on the two-highest-values case was
+  false, and contradicted the test's own data: it said "the two highest values differing in the result is
+  what shows the last bits are real", while the test asserts the same root for `MaxValue` and `MaxValue - 1`
+  and the throwaway console prints one value for both. The reviewer re-ran the console to confirm it. The
+  first replacement was wrong in the same way - it put the ratio of the two scales at 2³² - and was caught
+  here rather than by the reviewer. What both files say now, and what is true: the two highest values
+  collapse onto one root, because at that size a root grows about one step for every 92,700 raw steps of the
+  value (twice the root itself, 92,681.90), and walking down from the largest value it takes 82,731 steps
+  before the root changes at all. Both numbers are measured over exact integers, not derived, and 82,731 is
+  the first drop of the value `Sqrt` returns rather than of the floor underneath it, which is the quantity
+  the test asserts. What the case really shows is that the result sits nowhere near the top of the range.
 - **Taken.** The A23 heading, which the owner reads, used the word "fixture". The same file's A20 avoids test
   jargon; A23 now says "under one set of accuracy checks".
 - **Taken.** The allocation test's comment quoted 317.8033983455971 as the root of 100,999, which is the
@@ -1946,3 +1946,12 @@ far under 2⁶³, so the borrow shift is sound) - and confirmed the alignment sh
 and gives an iteration count of exactly `ceil((bitlen + 32)/2)`. On the options comparison it found the only
 harness asymmetry favouring the *chosen* option and no option rejected by a wrong comparison. Its own full
 gate was `GREEN in 74.8s`.
+
+PASS on the second pass, with two nits taken. The parenthesis glossing the 92,700 said "the value's own root
+over 2¹⁵", which is right only if "the value" means its raw count of steps and is off by 2¹⁶·⁵ under the
+reading the same comment gives two sentences earlier; it now says "twice the root itself". And this Reviewer
+section's first bullet still presented the superseded 2³² explanation as what the files say; it now states the
+measured one as current and the 2³² attempt as superseded. The reviewer re-derived both headline figures
+(2·root = 92,681.90 at the top, and 82,731 steps to the first change), and confirmed that 82,731 is the first
+drop of the value `Sqrt` returns rather than of the floor underneath it - 36,391 - so it is the quantity the
+test actually asserts. Its own full gate on a clean tree was `GREEN in 75.3s`.

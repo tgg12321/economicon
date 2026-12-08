@@ -66,9 +66,9 @@ public class DMathSqrtTests
     // The top of what Sqrt accepts. The largest value a Fixed64 holds is just under 2³¹, whose root is just
     // under 2¹⁵·⁵, so the result sits nowhere near the top of the range: Sqrt is the one function here that
     // can never overflow, and nothing has to be checked for it. The two highest values collapse onto one
-    // root, and must: a root grows about one step for every 92,700 steps the value grows at this size (the
-    // value's own root over 2¹⁵), so one step off the top of the range cannot move the root at all. Walking
-    // down from the largest value, it takes 82,731 steps before the root changes.
+    // root, and must: a root grows about one step for every 92,700 raw steps of the value at this size
+    // (twice the root itself), so one step off the top of the range cannot move the root at all. Walking down
+    // from the largest value, it takes 82,731 steps before the root changes.
     [TestCase(long.MaxValue, 199_032_864_766_430L)]
     [TestCase(long.MaxValue - 1, 199_032_864_766_430L)]
     [TestCase((1L << 62) - 1, 140_737_488_355_328L)]
