@@ -45,11 +45,24 @@ public static partial class DMath
             ThrowLogOutsideItsDomain(nameof(value));
         }
 
+        return Fixed64.FromRaw(StepsOfTheLogarithm(LogarithmOf(value.Raw)));
+    }
+
+    /// <summary>
+    /// The natural logarithm of the value whose raw count of 2⁻³² steps is <paramref name="raw"/>, counted
+    /// in 2⁻⁹⁶ steps and so 33 bits finer than the answer <see cref="Log"/> rounds it to: the shared half of
+    /// <see cref="Log"/> and <see cref="Pow"/>. <see cref="Pow"/> multiplies it by an exponent of up to 2³¹
+    /// before raising e to it, which is why those 33 bits are kept rather than rounded away here
+    /// (work/m1-fixed-math/questions.md, A26).
+    /// </summary>
+    /// <remarks><paramref name="raw"/> has to be above zero; both callers check first.</remarks>
+    private static Int128 LogarithmOf(long raw)
+    {
         // The value as a mantissa in [1, 2) and a power of two: the mantissa's logarithm plus that many
         // logarithms of two. Taking out the power of two is a shift, and it leaves a mantissa one table
         // lookup and one short series wide.
-        var leadingBit = 63 - BitOperations.LeadingZeroCount((ulong)value.Raw);
-        var mantissa = (ulong)value.Raw << (MantissaFractionBits - leadingBit);
+        var leadingBit = 63 - BitOperations.LeadingZeroCount((ulong)raw);
+        var mantissa = (ulong)raw << (MantissaFractionBits - leadingBit);
         var powerOfTwo = leadingBit - FractionBits;
 
         // The mantissa splits once more: a whole number of 64ths, whose logarithm is a table entry, and what
@@ -66,12 +79,10 @@ public static partial class DMath
             ReciprocalsOfSixtyFourths[sixtyFourths],
             (2 * MantissaFractionBits) - BeyondTheEntryFractionBits);
 
-        var logarithm = ((Int128)LogarithmsOfSixtyFourths[sixtyFourths]
-                << (LogarithmOfTwoFractionBits - EntryFractionBits))
+        return ((Int128)LogarithmsOfSixtyFourths[sixtyFourths]
+                << (LogarithmFractionBits - EntryFractionBits))
             + LogarithmOfOnePlus(beyondTheEntry)
             + (powerOfTwo * (Int128)new UInt128(LogarithmOfTwoHigh, LogarithmOfTwoLow));
-
-        return Fixed64.FromRaw(StepsOfTheLogarithm(logarithm));
     }
 
     /// <summary>
@@ -97,7 +108,7 @@ public static partial class DMath
 
         // The product carries both scales, 2⁻⁶⁹ and 2⁻⁶², which the shift brings back to the 2⁻⁹⁶ the whole
         // logarithm is summed at.
-        const int shift = BeyondTheEntryFractionBits + RatioFractionBits - LogarithmOfTwoFractionBits;
+        const int shift = BeyondTheEntryFractionBits + RatioFractionBits - LogarithmFractionBits;
 
         return (((Int128)beyondTheEntry * ratio) + (Int128.One << (shift - 1))) >> shift;
     }
@@ -109,7 +120,7 @@ public static partial class DMath
     /// </summary>
     private static long StepsOfTheLogarithm(Int128 logarithm)
     {
-        const int shift = LogarithmOfTwoFractionBits - FractionBits;
+        const int shift = LogarithmFractionBits - FractionBits;
 
         // An arithmetic shift floors, so what is dropped is never negative and one comparison decides both
         // signs, as the conversions out to a long do over 2⁻³² steps.

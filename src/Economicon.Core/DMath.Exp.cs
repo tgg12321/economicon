@@ -52,14 +52,32 @@ public static partial class DMath
             return Fixed64.Zero;
         }
 
-        var (powerOfTwo, remainder) = ReducedByLogarithmsOfTwo(value.Raw);
+        // The two guards above are the ones ExponentialOf asks its caller for, stated in the 2⁻³² steps an
+        // argument of this function counts in; Pow states the same two at the logarithm's own scale.
+        return ExponentialOf((Int128)value.Raw << (LogarithmFractionBits - FractionBits));
+    }
+
+    /// <summary>
+    /// e to the power of <paramref name="logarithm"/>, which counts 2⁻⁹⁶ steps: the shared half of
+    /// <see cref="Exp"/> and <see cref="Pow"/>, which reach it with an argument of their own and so meet
+    /// without a rounding in between.
+    /// </summary>
+    /// <remarks>
+    /// The caller has to have ruled out both ends first - a logarithm whose exponential the range cannot
+    /// hold, and one whose exponential is under half a step - because the answer here would wrap rather than
+    /// say so, and because each caller names itself in the failure. <see cref="Exp"/> and
+    /// <see cref="Pow"/> each guard before calling.
+    /// </remarks>
+    private static Fixed64 ExponentialOf(Int128 logarithm)
+    {
+        var (powerOfTwo, remainder) = ReducedByLogarithmsOfTwo(logarithm);
 
         // The remainder splits once more: a whole number of 64ths, whose exponential is a table entry, and
         // what is left over, under 2⁻⁶, for the series. e^(a+b) is e^a times e^b, so the two multiply.
-        var sixtyFourths = (int)(remainder >> (LogarithmOfTwoFractionBits - SixtyFourthBits));
+        var sixtyFourths = (int)(remainder >> (LogarithmFractionBits - SixtyFourthBits));
         var leftOver = (ulong)(
-            (remainder - ((Int128)sixtyFourths << (LogarithmOfTwoFractionBits - SixtyFourthBits)))
-            >> (LogarithmOfTwoFractionBits - SeriesFractionBits));
+            (remainder - ((Int128)sixtyFourths << (LogarithmFractionBits - SixtyFourthBits)))
+            >> (LogarithmFractionBits - SeriesFractionBits));
 
         var factor = ExponentialsOfSixtyFourths[sixtyFourths];
         var mantissa = factor + RoundedProduct(factor, ExponentialLessOne(leftOver), SeriesFractionBits);
@@ -68,22 +86,24 @@ public static partial class DMath
     }
 
     /// <summary>
-    /// <paramref name="raw"/>'s 2⁻³² steps as a whole number of logarithms of two and a remainder in
-    /// [0, ln 2), the remainder counted in the 2⁻⁹⁶ steps the constant is held at, which leaves the
-    /// reduction's own error at 2⁻⁹¹ even after 33 logarithms are taken out - 2⁻²⁸ of the last place the
-    /// answer is rounded to. Taking out whole logarithms of two leaves the
-    /// result's scale a power of two, which is a shift rather than a multiplication, and a remainder small
-    /// enough for one table and one short series.
+    /// <paramref name="logarithm"/> as a whole number of logarithms of two and a remainder in [0, ln 2),
+    /// both counted in the 2⁻⁹⁶ steps the constant is held at, which leaves the reduction's own error at
+    /// 2⁻⁹¹ even after 33 logarithms are taken out - 2⁻²⁸ of the last place the answer is rounded to.
+    /// Taking out whole logarithms of two leaves the result's scale a power of two, which is a shift rather
+    /// than a multiplication, and a remainder small enough for one table and one short series.
     /// </summary>
-    private static (int PowerOfTwo, Int128 Remainder) ReducedByLogarithmsOfTwo(long raw)
+    private static (int PowerOfTwo, Int128 Remainder) ReducedByLogarithmsOfTwo(Int128 logarithm)
     {
         var logarithmOfTwo = (Int128)new UInt128(LogarithmOfTwoHigh, LogarithmOfTwoLow);
 
         // The product of two 2⁻³² counts carries 64 fraction bits, and an arithmetic shift of a signed value
-        // floors, so this is the whole number of logarithms of two at or below the value.
-        var powerOfTwo = (int)(((Int128)raw * BinaryLogarithmOfE) >> 64);
-        var remainder = ((Int128)raw << (LogarithmOfTwoFractionBits - FractionBits))
-            - (powerOfTwo * logarithmOfTwo);
+        // floors, so this is the whole number of logarithms of two at or below the value. The logarithm is
+        // taken down to 2⁻³² steps before the multiplication because the product of all 96 of its fraction
+        // bits with log2(e) would be past what an Int128 holds; the step it drops there is 1.44 steps of the
+        // estimate at most, which the correction below takes out along with log2(e)'s own rounding.
+        var powerOfTwo = (int)(
+            ((logarithm >> (LogarithmFractionBits - FractionBits)) * BinaryLogarithmOfE) >> 64);
+        var remainder = logarithm - (powerOfTwo * logarithmOfTwo);
 
         // log2(e) is rounded, so the count above can be one out either way. One step of the count is one
         // logarithm of two, which is far more than the rounding can be wrong by, so one correction is

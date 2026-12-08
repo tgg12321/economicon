@@ -21,15 +21,17 @@ public static partial class DMath
 
     private const long HalfAWholeNumber = 1L << (FractionBits - 1);
 
-    // The natural logarithm of two at 2⁻⁹⁶, as the two halves of a 128-bit value, because an Int128 cannot
-    // be a const; the pair compiles to the same two immediates the value itself would. Exp takes whole
-    // logarithms of two out of its argument and Log puts them back into its answer, and 96 bits leaves
-    // either one's use of the constant 33 bits finer than anything a result can show.
+    // The natural logarithm of two at the scale below, as the two halves of a 128-bit value, because an
+    // Int128 cannot be a const; the pair compiles to the same two immediates the value itself would. Exp
+    // takes whole logarithms of two out of its argument and Log puts them back into its answer.
     private const ulong LogarithmOfTwoHigh = 0x0000_0000_B172_17F7UL;
 
     private const ulong LogarithmOfTwoLow = 0xD1CF_79AB_C9E3_B398UL;
 
-    private const int LogarithmOfTwoFractionBits = 96;
+    // The scale a logarithm is held at inside these functions, 33 bits finer than anything a result can
+    // show: Log's answer before it is rounded, Exp's argument, and the product of the two that Pow raises e
+    // to all pass through it, which is why they can be composed without a rounding in between.
+    private const int LogarithmFractionBits = 96;
 
     // The scale a value in [1, 2) is held at by both of them: one bit above the point, so 63 are left below.
     private const int MantissaFractionBits = 63;

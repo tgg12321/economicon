@@ -136,3 +136,4 @@ static Economicon.Core.DMath.Subtract(long left, long right) -> long
 static Economicon.Core.DMath.Sqrt(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Exp(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Log(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Pow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent) -> Economicon.Core.Fixed64
