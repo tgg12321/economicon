@@ -27,10 +27,11 @@ public class AccuracyReferenceTests
         "0.693147180559945309417232121458176568075500134360255254120680009493393621969694715605863326996418687";
 
     // What an identity between reference values is held to, in steps of 2⁻¹²⁸. An identity multiplies the
-    // values' own uncertainties by each other's magnitude, so it cannot be held to the uncertainty itself;
-    // 2¹⁰ steps covers every case below and still pins 118 of the reference's 128 bits. The tight check on
-    // the reference's own accuracy is the published digits above.
-    private const int IdentityTolerance = 1 << 10;
+    // values' own uncertainties by each other's magnitude, so it cannot be held to the uncertainty itself:
+    // the widest case below, e⁷ times e⁻⁷, bounds at 2·(e⁷+e⁻⁷), about 2,200 steps. 2¹² covers that and still
+    // pins 116 of the reference's 128 bits, where one unit of Fixed64's last place is 2⁹⁶ steps. The tight
+    // check on the reference's own accuracy is the published digits above.
+    private const int IdentityTolerance = 1 << 12;
 
     // Perfect squares, whose root the reference must hold exactly: zero and one, four, 2¼ (a root with a
     // fraction), and the largest square a Fixed64 holds, 46340².
@@ -205,6 +206,18 @@ public class AccuracyReferenceTests
         Assert.That(
             BigInteger.Abs(power - ((BigInteger)expected << AccuracyReference.FractionBits)),
             Is.LessThanOrEqualTo((BigInteger)IdentityTolerance));
+    }
+
+    // A negative exponent is one over the positive power, which is the only way a power reaches the
+    // exponential's reciprocal branch.
+    [TestCase(2, -1, 1L << 31)]
+    [TestCase(2, -10, 1L << 22)]
+    public void Pow_WithANegativeExponent_IsOneOverThePositivePower(int whole, int exponent, long expectedRaw)
+    {
+        var power = AccuracyReference.Pow((Fixed64)whole, (Fixed64)exponent);
+        var expected = (BigInteger)expectedRaw << (AccuracyReference.FractionBits - 32);
+
+        Assert.That(BigInteger.Abs(power - expected), Is.LessThanOrEqualTo((BigInteger)IdentityTolerance));
     }
 
     // A half power is the square root, which the reference reaches exactly and by a different route.

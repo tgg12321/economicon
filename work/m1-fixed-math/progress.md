@@ -1567,22 +1567,32 @@ their links.
 integers, and its error is bounded by counting them.
 
 ### Decision: how many bits the reference carries, and what its error bound is (T10, 2026-12-08)
-**Options:** goal.md asks for 32 bits past `Fixed64`'s last place, so 64 fraction bits would meet it.
-(a) 128 fraction bits, summed at 256. (b) 96 fraction bits, summed at 192: enough for `Sqrt`, `Exp` and
-`Log`, and not for `Pow`. `Pow` takes the exponent times the logarithm, so the logarithm's error comes out
-multiplied by the exponent - up to 2³¹ - and then by the size of the result - up to 2³² (MPFR, section 2.8).
-That is 63 bits of the margin gone before the result is rounded: at a 192-bit working scale `Pow`'s error
-would be about 2⁻¹²², above the 2⁻¹²⁸ step a 128-bit result carries, and the reference would be claiming
-precision it does not have. (c) Three scales, one per function: nothing to gain for the cost of three error
-arguments.
+**Options:** goal.md asks for 32 bits past `Fixed64`'s last place, so 64 fraction bits would meet it. Each
+option below is a pair - the bits the result carries and the bits the series is summed at - and each has to be
+judged against its *own* step, not against another option's. (a) 128 fraction bits, summed at 256: the series'
+error lands about 2⁻²¹³ and `Pow`'s about 2⁻¹⁷⁹, so the half step at 2⁻¹²⁹ has about 50 bits of headroom even
+on the worst function. (b) 96 fraction bits, summed at 192: this would work too. `Pow` is where the margin
+goes - the logarithm's error comes out multiplied by the exponent, up to 2³¹, and then by the size of the
+result, up to e²⁴ (MPFR, section 2.8), which is 66 bits of it - and at a 192-bit working scale that leaves
+`Pow` at about 2⁻¹¹⁸, still 21 bits below the half step at 2⁻⁹⁷. It is cheaper and tighter: 96 bits is about
+29 decimal places, so a published-digit test would pin 29 rather than 38. (c) Three scales, one per function:
+`Sqrt` needs no working scale at all and `Pow` needs the most, so this is the tightest - and it is three error
+arguments to write, three to review and three to redo when T14 settles what `Pow` accepts.
 **Sources:** The term counts at the 256-bit working scale, computed exactly with Python's `Fraction`: the
 exponential's series runs 176 terms at an argument of 24, 58 at 1 and 20 at a thousandth; the inverse
 hyperbolic tangent behind the logarithm runs 81 terms at a third, 4 at a billionth. Each term costs at most
-two truncations of one step of 2⁻²⁵⁶, so the series' own error is under 2⁻²⁴⁷ even at the top of the range,
-and the one rounding to 128 bits costs half a step. The published digits above measure what the argument
-claims: the reference's e, √2 and logarithm of 2 each sit within 2 steps of 2⁻¹²⁸ of 99 to 105 published
-decimal digits, which pins about 128 bits.
-**Chosen:** (a), with `Uncertainty = 2` steps of 2⁻¹²⁸ stated on the type and used by the comparison. Two
+two truncations of one step of the working scale, and a truncation early in the exponential's series is
+carried by the terms after it, so it comes out multiplied by up to e²⁴: the series' own error is therefore
+about 2⁻²¹³ at the top of the range, not the 2⁻²⁴⁷ a plain count of truncations would say. The one rounding to
+128 bits costs half a step, which is what the bound is made of. The published digits above measure the whole
+claim: the reference's e, √2 and logarithm of 2 each sit within 2 steps of 2⁻¹²⁸ of 99 to 105 published
+decimal digits - read in decimal, they follow the published expansion for 38 places before parting from it.
+**Chosen:** (a). One scale for all four functions, with about 50 bits of headroom on the one whose error
+compounds most, so a later task that widens what a function accepts - T14 deciding `Pow`'s bases and
+exponents - does not have to re-argue the bound; and 38 decimal places pinned by the published digits rather
+than 29. The cost of the extra bits is not what sent the accuracy tests to the slow tier: at a 192-bit scale
+they would still be seconds (A20). `Uncertainty = 2` steps of 2⁻¹²⁸ is stated on the type and used by the
+comparison. Two
 rather than one because `Sqrt` is a floor, whose error is up to a whole step, and because a published-digit
 comparison rounds the decimal expansion once itself. For a square root the band can never matter: the exact
 product `v - m²` for a midway value `m` is a non-zero multiple of 2⁻⁶⁶, and `√v + m < 2¹⁶·⁵`, so a true square
@@ -1688,3 +1698,43 @@ its own uncertainty of the midway point between two `Fixed64` values.
   machine is shared, so the difference is noise either way. The fast Debug gate is `GREEN in 13.1s` (build
   7.9s, tests 4.2s, guard scan 0.9s). Nothing under `src/` changed, so no public API, fingerprint row or
   benchmark number moves in this task.
+
+**Reviewer.** CHANGES REQUIRED on the first pass, one required finding and five optional, four of them taken.
+
+- **Required, taken.** The second decision record rejected the 96-bit option with the wrong comparison: it
+  weighed that option's `Pow` error against the step a 128-bit result carries rather than against its own.
+  At 96 result bits and a 192-bit working scale `Pow` lands about 2⁻¹¹⁸, which is 21 bits below that option's
+  own half step - so it would have worked, and "not enough for `Pow`" was false. The record now judges each
+  option against its own step and gives the real reason for 128 over 96: one scale for all four functions with
+  about 50 bits of headroom on the function whose error compounds most, so T14 settling what `Pow` accepts
+  does not reopen the bound, and 38 decimal places pinned by the published digits instead of 29. The reviewer
+  checked that the tier in A20 does not depend on it either way.
+- **Taken.** The series' error bound was too strong by 34 bits: a truncation early in the exponential's series
+  is carried by every term after it, so it comes out multiplied by up to e²⁴ and the bound is about 2⁻²¹³, not
+  the 2⁻²⁴⁷ a plain count of truncations gives. The conclusion is unchanged - still about 84 bits below the
+  half step - and the record now says the right number.
+- **Taken.** `IdentityTolerance` was 2¹⁰ with a comment whose own reasoning did not cover its widest case: e⁷
+  times e⁻⁷ bounds at about 2,200 steps against a 1,024-step tolerance, and it passed only because the real
+  error is the half-step rounding rather than the declared band. Now 2¹² with the worst case written out.
+- **Taken.** `Pow` had no case with a negative exponent, so its route into the exponential's reciprocal branch
+  was only covered through `Exp` itself. `Pow_WithANegativeExponent_IsOneOverThePositivePower` covers 2⁻¹ and
+  2⁻¹⁰.
+- **Taken.** status.md's `**Now:**` line was in the past tense where the format asks for the present.
+- **Left as it is.** The `nearest < long.MinValue` half of the range check is unreachable from all four
+  functions today (`Exp` and `Pow` are positive, `Log` never goes below -22.19) and so is untested. It is a
+  symmetric bound on a comparison that costs nothing, and T14 may yet give `Pow` a negative result; removing
+  half of it to chase coverage would be the wrong trade.
+
+The reviewer's own evidence is worth keeping: it reimplemented all three reference files in Python and
+compared them against `decimal` at 180 digits over 700 inputs - 300 `Log` and `Sqrt` over the whole raw range,
+200 `Exp` over ±24, 200 `Pow` with the exponent at the edge of the band - and found the reference correctly
+rounded to 2⁻¹²⁸ on every one of them, 0 steps out, including `raw = 1`, `long.MaxValue`, `Exp(23.9)` and
+`Pow(1+2⁻³², 2·10⁹)`. It proved termination for each loop over every accepted input (the square root's
+estimate starts strictly above the root for both parities of the bit length; the exponential's terms shrink
+once the order passes an argument the guard holds to 24; the atanh series is only ever called with an argument
+under a third, because the mantissa is normalised first). It checked all three published constants against its
+own 160-digit expansions - exact prefixes, no transcription error - and confirmed that the decimal conversion
+in the test is low by less than 10⁻⁵⁹, far under the half step it rounds by. It re-measured the cost table
+within 2%, and it ran two mutations of its own: a root a step high turns 4 cases red, and a truncating
+`Rounded` turns 1 red, caught by `Log_OfAHalf_IsTheLogarithmOfTwoNegated`. Its own full gate was
+`GREEN in 74.1s`.
