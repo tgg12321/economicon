@@ -135,3 +135,46 @@ the sentinel is also a legal result and a change from throwing to returning exac
 asks for are exactly the inputs that throw.
 **Chosen:** (a). The cost is one extra multiply an input, under a tenth of the row's time.
 **To change it later:** Every fingerprint constant would be recomputed once.
+
+## A12 (T6, 2026-12-08): The speed check's numbers come from a counter, each paired with the one before it
+**Question:** `engine:fixed-math`'s tick multiplies and adds a million pairs of `Fixed64` values. Where do
+the operands come from, so that the tick measures the arithmetic rather than their generation, and so that a
+pass whose ticks accumulate stays inside the range?
+**Options:** All four timed in one throwaway probe under git-ignored `tmp/t6/`, 25 passes of 1,000,000 after
+5 warm-up passes, Release, `TieredCompilation` false, owner's PC (progress.md, T6). (a) Two slices of one
+step of the MMIX 64-bit LCG, the shape T1 and T3 timed: 1.380 ms, the fastest, and unusable here - the right
+operand is the left's own high bits, so every product of a negative left is a large one and the sum drifts by
+about -2⁵⁵ a tick, leaving the range within a few hundred ticks of one pass. T1 and T3 reset their accumulator
+each pass of a million and never met it. (b) Two steps of one stream: 1.613 ms for `Fixed64` against 1.533 ms
+for the same loop on plain wrapping `long`, because a 64-bit multiply is about 3 cycles of latency and each
+step waits for the one before it - the generator, not `Fixed64`, is what the tick would measure, and the
+report would read as 5% over plain `long` instead of the true 1.7x. (c) Two parallel streams, a state each:
+1.624 ms; the latency is hidden but both multiplies want the same port as the product's own widening
+multiply. (d) One stream, the right operand taken from the step before: 1.338 ms against 0.776 ms on plain
+`long`, one step an iteration, the shortest dependency chain of the four, and the two operands from different
+states so they are uncorrelated.
+**Chosen:** (d). The drift is gone - the first tick's mean product sits 0.08 of a standard deviation from
+zero, so the pass's sum is a random walk of 1.8e14 x sqrt(ticks) and would need about 2.5e9 ticks of one pass
+to reach the range's end - and the plain-`long` row reproduces T1's 0.770 ms, so this scenario's numbers can
+be read beside T1's and T3's tables.
+**To change it later:** Eleven lines of `FixedMathLoad.RunTick`, and the three recorded sums in
+`FixedMathLoadTests` and `EngineSuiteTests` recomputed once. No baseline exists yet (A6), so nothing recorded
+would be re-recorded.
+
+## A13 (T6, 2026-12-08): The speed limit for a million sums a tick is pulled in to what the PC measured
+**Question:** goal.md *Performance* gives `engine:fixed-math` a provisional median of 6.9 ms and lets an
+agent tighten it from a measurement, never loosen it. `TickBudget` needs three numbers; the goal states one.
+What are the three?
+**Options:** Measured by `econ bench engine` in Release on the owner's PC: medians 1.322 to 1.341 ms over
+four runs, 99th percentiles to 1.385 ms quiet and 2.091 to 2.607 ms with the machine busy, slowest tick
+1.692 ms quiet. (a) Leave all three at 6.9 ms: 4.2x the measurement, so a regression of 300% passes.
+(b) Median 2.5 ms (1.9x the slowest median measured), `Percentile99` 3.5 ms (2.5x the worst quiet
+measurement, above every loaded run seen), `Maximum` 6.9 ms - the frame at 144 fps, so a hitch is a tick of a
+million products that cost a whole frame. (c) All three near the quiet measurement, e.g. 1.6 / 2.0 / 2.5 ms:
+the owner games on this PC while agents work, and the loaded runs above already pass through 2.0 ms.
+**Chosen:** (b). It fails long before a slowdown would reach a player and does not fail on the owner's own
+game beside a run. `diag-load`'s budget has the same shape (median, 2x, 10x) but is the owner's own M0
+number; this one is measured.
+**To change it later:** Three numbers in `EngineSuite.FixedMathBudget` and the same three in
+`EngineSuiteTests`. Loosening any of them is the owner's decision, so a budget that proves too tight comes
+back to him as a question rather than being widened.

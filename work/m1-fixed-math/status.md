@@ -1,3 +1,3 @@
-**Now:** The new numbers give the same answer on Windows, Linux and Mac; 5 of 20 steps done
+**Now:** The speed check for a million sums a tick is in and well under budget; 6 of 20 steps done
 **Health:** on-track
-**Updated:** 2026-12-08T09:58:00Z
+**Updated:** 2026-12-08T09:48:00Z

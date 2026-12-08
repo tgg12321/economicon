@@ -876,3 +876,130 @@ loosen. Recorded as a follow-up instead:
   `WhileAFolderIsLetGoOf` with the reasoning written down - not to widen it to whatever makes CI pass. T20
   proves goal-level CI green on the three OS jobs, so this will have to be settled by then; it is listed here
   so T20 does not meet it cold.
+
+## T6 done: `engine:fixed-math`, a million checked multiply-and-adds a tick, measured on the owner's PC (2026-12-08)
+
+**What changed.** Two new files and two touched, all in `src/Economicon.Cli` and its test project; nothing in
+`src/Economicon.Core` and no owner file.
+
+- `src/Economicon.Cli/FixedMathLoad.cs` (67 lines): the scenario's tick. `ProductsPerTick` is 1,000,000
+  overflow-checked `Fixed64` multiply-and-adds; `Accumulated` is the sum they left, read after a pass so no
+  part of the loop can be dropped. It reaches `Fixed64` only through Economicon.Core's public API, as a mod
+  does.
+- `src/Economicon.Cli/EngineSuite.cs`: declares `engine:fixed-math` beside `engine:diag-load`, 5 warm-up and
+  101 measured ticks, with the tightened budget below, and exposes `FixedMathAccumulated` as
+  `DiagLoadTicksRun` is exposed today.
+- `tests/Economicon.Cli.Tests/FixedMathLoadTests.cs` (73 lines, fast tier): the sum of the first tick and of
+  the first two, each an exact constant; that the sum starts at zero; and that the tick allocates 0 bytes
+  after warm-up.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: a second row of scenario assertions (name, size, budget,
+  and that a tick really is a million products) and a second slow test that runs the pass of this scenario
+  alone through `econ bench engine` and checks its reported line, its 0 bytes and the exact sum of the 106
+  ticks a pass runs. The existing `diag-load` test is unchanged except for recording the new scenario's
+  baseline, which the pass it runs now needs.
+
+101 measured ticks are the fewest whose 99th percentile is not simply the slowest of them, by the nearest
+rank `econ bench` takes percentiles at. Five warm-up ticks: `TieredCompilation` is off engine-wide, so a
+method is compiled once and for all on its first call and there is no tier to climb out of.
+
+### Decision: how the scenario's operand pairs are generated (T6, 2026-12-08)
+
+The first shape built took both operands from two steps of one generator, and the loop then measured the
+**generator**, not `Fixed64`: the same loop on plain `long` cost 1.533 ms against the scenario's 1.613 ms, so
+the exact, rounded, overflow-checked arithmetic would have read as 5% dearer than silent wrapping, against
+T1's honest 2.2x. A 64-bit multiply has about 3 cycles of latency and a step waits for the step before it, so
+two steps an iteration is a chain of 6 to 7 cycles - more than the products cost.
+
+**Options** (medians of 25 passes of 1,000,000, 5 warm-up passes, Release, `TieredCompilation` false, owner's
+PC, in one throwaway probe under git-ignored `tmp/t6/`, A2):
+
+| How the pair is made | `Fixed64` | the same loop on plain `long` | ratio |
+|---|---|---|---|
+| **one stream, right from the step before (chosen)** | **1.338 ms** | **0.776 ms** | **1.72x** |
+| two slices of one step (T1's and T3's shape) | 1.380 ms | - | - |
+| two parallel streams, a step each | 1.624 ms | 0.792 ms | 2.05x |
+| two steps of one stream | 1.613 ms | 1.533 ms | 1.05x |
+
+1. **Two slices of one step**, which T1 and T3 timed, is the fastest and cannot be used here: the right would
+   be the left's own high bits, so every product of a negative left is a large one and the sum drifts by about
+   -2⁵⁵ a tick, which leaves the range within a few hundred ticks of one pass. T1 and T3 reset their
+   accumulator every pass of a million and never met it; a scenario whose ticks accumulate does.
+2. **Two steps of one stream** decorrelates the operands and makes the generator the thing being measured
+   (above).
+3. **Two parallel streams**, a state each, hides the two multiplies' latency but not their throughput: both
+   want the same multiplier port as the product's own widening multiply, and the tick costs 0.29 ms more.
+4. **One stream, the right taken from the step before** (chosen): one generator step an iteration, the
+   shortest dependency chain of the four, and the two operands come from different states so they are
+   uncorrelated. The plain-`long` loop beside it measures 0.776 ms, which reproduces T1's 0.770 ms, so this
+   row is comparable with T1's and T3's tables.
+
+**Sources:** the probe's own measurements above, taken in this session; T1's and T3's decision records in this
+file for the arithmetic and the inlining.
+
+**Chosen:** (4). The drift is gone - the mean product is 0.08 of a standard deviation from zero over the first
+tick's million, so the pass's sum is a random walk whose standard deviation is 1.8e14 x sqrt(ticks) and would
+need about 2.5e9 ticks of one pass to reach the range's end - and the scenario measures what it is named
+after: the arithmetic is 1.72x the cost of the same loop on plain `long` that wraps silently.
+
+### Decision: the budget tightened from the goal's provisional 6.9 ms (T6, 2026-12-08)
+
+goal.md *Performance* sets a provisional median of 6.9 ms (the whole frame at 144 fps) and lets an agent
+tighten it from a measurement, never loosen it. Four Release runs of `econ bench engine` measured medians of
+1.322, 1.323, 1.326 and 1.341 ms, 99th percentiles to 1.385 ms and a slowest tick of 1.692 ms; a fifth run,
+with the machine busier, took the 99th percentile to 2.091 ms and an earlier loaded run took it to 2.607 ms.
+
+**Chosen:** median **2.5 ms** (1.9x the slowest median measured), 99th percentile **3.5 ms** (2.5x the worst
+measured, so the owner's own game beside a run does not fail it), slowest tick **6.9 ms** - the frame itself:
+a million products may not cost a whole frame however loaded the machine. Rejected: leaving all three at
+6.9 ms (4.2x the measurement, which would hide a regression of 300%), and tightening the 99th percentile to
+2x the quiet measurement (2.7 ms, which the loaded runs already pass through).
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 68.6s` (Release; build 7.3s, tests 60.6s, guard
+  scan 0.7s). T5's was `GREEN in 69.5s` with tests at 59.2s, so this task's new slow test costs about a
+  second of the gate within its own spread. The fast Debug gate is unchanged at `GREEN in 6.0s`: both new
+  slow tests are `[Category("Slow")]`, and the four fast tests of the tick cost 0.3 s.
+- **The measured numbers.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine` on the
+  owner's PC (AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors inside the agent job):
+
+  | run | median | 99th percentile | maximum | hitches | bytes |
+  |---|---|---|---|---|---|
+  | 1 | 1,341,400 ns | 1,366,200 ns | 1,415,900 ns | 0 | 0 |
+  | 2 | 1,326,100 ns | 1,340,700 ns | 1,692,100 ns | 0 | 0 |
+  | 3 | 1,323,300 ns | 1,347,500 ns | 1,367,700 ns | 0 | 0 |
+  | 4 | 1,321,600 ns | 1,384,600 ns | 1,572,200 ns | 0 | 0 |
+
+  Every run exits 1 on the baseline this machine has none of, printing the numbers first, which is what A7
+  says happens until T19 records them. The same through `--json`: `"medianNanoseconds": 1331500`,
+  `"percentile99Nanoseconds": 2091000`, `"maximumNanoseconds": 2134800`, `"allocatedBytes": 0`.
+- **Against plain `long`.** 0.776 ms for the same loop with `acc += (x * y) >> 32` that wraps silently
+  (probe, table above), so the exact, rounded, overflow-checked version costs **1.72x**. Against the
+  budget: the median is **19% of 6.9 ms** and **53% of the 2.5 ms** it is now held to.
+- **Zero bytes.** `FixedMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing`, and
+  `engine:fixed-math ... bytes 0` in every run above - `econ bench` reads the thread's byte counter itself,
+  and reads it over a second pass before reporting anything but zero.
+- **The tests were watched failing.** Seven mutations, one at a time: the accumulate dropped (4 of 9 tests
+  red); one product fewer a tick (4 red); the step before never advancing, so every right is the same value
+  (3 red); the accumulated sum boxed inside the measured loop (the allocation test red at 112,000,000 bytes
+  against `Is.Zero`); a warm-up tick fewer (2 red); the budget loosened back to 6.9 ms (1 red). Dropping the
+  scenario from the suite does not reach a test: the build fails first, on four members the analyzers find
+  unused.
+
+**What was looked at, beyond the tests.** `econ bench engine` and `econ bench engine --json` were both run in
+Release on the owner's PC and their output read, which is the table above: the scenario is listed beside
+`diag-load` with its five numbers, its missing baseline named as the one failure, and 0 bytes. This is the
+first number `econ` prints for `Fixed64`: T1 to T5 had no engine code the CLI could show.
+
+**Follow-ups noticed (not tasks)**
+- `benchmarks/baselines.jsonl` holds a `diag-load` baseline recorded at **32** logical processors, and a run
+  inside the agent job sees **16**, so that baseline does not match this machine any more and `diag-load`
+  reports a missing baseline here too. T19 records baselines for this machine; whether the stored one should
+  be re-recorded or the job's processor mask left out of a machine's identity is the owner's call, and worth
+  raising when T19 runs.
+- Renaming the suite's existing `diag-load` slow test to cover both scenarios is what the guard scan calls a
+  removed test, and that needs the owner (`check.ps1` flagged it, so the rename was reverted and the new
+  scenario got a test of its own). Nothing to fix; noted because the next scenario (T15) will meet the same
+  wall.
+- `work/m1-fixed-math` now has one scenario whose Debug pass is seconds in the slow tier, and T15 adds
+  another. If the slow tier grows uncomfortable, the measured tick counts are the dial, not the tick's size.
