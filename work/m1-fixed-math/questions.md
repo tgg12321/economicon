@@ -400,3 +400,47 @@ probe also could not distinguish are *not* part of this: flooring both was measu
 **To change it later:** Two entries off the end of one table in `DMath.Log.cs`, plus the measurements and
 the bound in the doc comment and the record. `Pow` would have to be re-measured against the looser
 logarithm, and if it could not meet its own bound the terms would have to come back.
+
+## A27 (T14, 2026-12-08): A power's accuracy is stated as a rule in the answer's size and the power asked for
+**Question:** `Pow` is the exponential of the exponent times the logarithm, which is how every library found
+computes it. The logarithm's own error is multiplied by the exponent before e is raised to it, and a
+`Fixed64` exponent reaches 2³¹, so the error cannot be stated as a flat number of units of the last place
+the way `Exp`'s and `Log`'s are. What does it state, and is the amplification worth spending more work on?
+**Options:** (a) State the bound as a formula - one unit of the last place, plus the result's own size times
+the exponent's over 2⁶⁵, which is at most 2⁻³⁴ of the result - and compute the allowance per pair in the
+accuracy test. Measured: no pair of 100,256 past it, worst 142,444,144 steps on a result of
+5,664,270,449,055,626,566, at 58.6 ns a call. MPFR's section 4.21 derives the same shape of bound for the
+same algorithm, and glibc's `pow` carries the same amplification in its own header figure. (b) Carry the
+logarithm's table of 64ths as two words, which is what glibc does, removing the one absolute rounding the
+exponent multiplies up: measured 3.5 bits better (7,709,206 steps instead of 142,444,144) for 512 bytes more
+table, one more 128-bit multiply, a shift and an add. (c) Compute the logarithm in 128-bit arithmetic
+throughout, which T13 measured at five to seven times the cost - past what the speed check leaves for this
+function. (d) Add a second algorithm, repeated squaring, for a whole number of powers: measured within 1 step
+of (a) on every whole-exponent pair tried, with up to 31 multiplications a call, and it would make x² more
+accurate than x raised to a hair over two, a difference a caller cannot see coming. Neither fdlibm nor glibc
+has such a path.
+**Chosen:** (a). 2⁻³⁴ of the answer is one part in 17 billion, and that worst case needs an exponent of two
+billion against a base within a few steps of one; at an exponent of a thousand the bound is 2⁻⁵⁵ of the
+answer, and every pair measured with an exponent under 32 is within one step. (b) is written up as a
+follow-up with its numbers, so it can be had later without redoing anything.
+**To change it later:** (b) is additive: 64 more table words read only on the way into `Pow`, so `Log`'s own
+answers and everything measured about them stay as they are. What would move is `Pow`'s doc comment, the
+number its accuracy test asserts, and its row of the same-bits check.
+
+## A28 (T14, 2026-12-08): A power is defined from zero upwards, and zero to a negative power stops the run
+**Question:** goal.md leaves what `Pow` accepts to agents, naming negative bases and integer exponents. A
+negative base has a real power only at a whole-number exponent, and the exponent here is a `Fixed64`, so
+whether it is a whole number is a property of the low 32 bits of the argument.
+**Options:** (a) Take a base at or above zero and refuse the rest, as `Log` and `Sqrt` refuse theirs: one
+rule a caller can hold in mind. Zero to the zeroth is one, as every power function has it; zero to a positive
+power is zero; zero to a negative power asks for one over zero, so it stops the run naming the function. (b)
+Follow fdlibm, which answers a negative base at a whole-number exponent with the sign the exponent's parity
+gives and returns NaN otherwise: there is no NaN here to return, so the half-line would still have to be
+refused somewhere, and a caller computing an exponent rather than writing a literal would get an answer or a
+refusal depending on bits it is not thinking about. (c) Refuse zero as well, as `Log` does: a stock or a
+price of zero is ordinary in an economy, and the three answers above are the ones every other power function
+gives.
+**Chosen:** (a). Eight test cases cover the refusals in both kinds, and the same-bits check folds both of
+them over the million generated pairs - the only row of the check that folds all four outcomes.
+**To change it later:** Two guards and eight test cases, plus `Pow`'s row of the same-bits check, whose
+constant folds a refusal today where it would fold an answer.

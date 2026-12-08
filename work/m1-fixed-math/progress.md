@@ -2403,3 +2403,312 @@ wording and naming: two bounds had been rounded the optimistic way (the eleventh
 second argument's signedness, so which one ran was decided silently by a local's type, and reading a
 negative term as unsigned would have been a vast error with no compiler word. The second pass returned PASS
 with no new findings.
+
+## 2026-12-08 - T14: `DMath.Pow` for `Fixed64`, what it accepts, and its error bound measured and stated
+
+`DMath.Pow(Fixed64, Fixed64)` is in `src/Economicon.Core/DMath.Pow.cs`: e to the power of the exponent times
+the logarithm, taken at the 2⁻⁹⁶ scale `Exp` and `Log` already work in so that nothing is rounded between
+them, with a stated bound of **one unit of the last place (2⁻³²) plus the result's own size times the
+exponent's over 2⁶⁵** - at most **2⁻³⁴ of the result** - and **58.6 ns a call** on the owner's PC. Four
+things shaped it:
+
+- **The error grows with the exponent, not only with the result.** The logarithm's own error is multiplied by
+  the exponent before e is raised to it, and a `Fixed64` exponent reaches 2³¹, so the widest the bound ever
+  gets is 2³¹ times the logarithm's 2⁻⁶⁵: 2⁻³⁴ of the result. That is why the bound is a formula in both
+  sizes rather than a flat number of units, and why the accuracy test computes its allowance per pair. The
+  worst the 100,000 pairs reach is **142,444,144 steps on a result of 5,664,270,449,055,626,566**, which is
+  2⁻³⁵·² of it.
+- **Only bases below one pay it.** Just above one the reduction's table entry is zero and its reciprocal is
+  exactly one, so the logarithm there carries no absolute rounding at all and the answers come out exact: a
+  base 64 steps *over* one against the largest exponent it answers is off by 0 steps, and the same base 64
+  steps *under* one is off by 142,444,144. Under one the value lands in the mantissa's top table entry with
+  one whole logarithm of two taken out, and both of those carry roundings that do not cancel. The four worst
+  pairs found this way are in the accuracy set by name, so the bound is measured where it is widest and not
+  only where the generator happens to look.
+- **Both ends of the exponential are now decided by the arithmetic, not by a constant.** The first version
+  guarded `Pow` with two 128-bit constants found by walking the function - and the mutation probe showed that
+  moving either by one step turned no test red, because the argument is a product and no test can be aimed at
+  a particular 2⁻⁹⁶ step. A constant one step wrong would have let a result wrap, which is exactly what the
+  goal forbids. So the decision moved into `StepsOfTheMantissa`, where it is exact: a shift of zero or less
+  means the result is at least 2³¹, a shift of 65 or more means it is under half a step, and the rounded
+  count is compared with `long.MaxValue`. `Exp`'s own two constants went with them - its ends now come from
+  the same arithmetic - and six magic numbers left the engine.
+- **The two sizes are looked at before the product is formed.** All 96 fraction bits of the logarithm times
+  the exponent's 63 would be past what an `Int128` holds, so `Pow` adds the bit lengths of the logarithm's
+  whole 2⁻⁶⁴ steps and the exponent first: past 70 between them the product is past both ends whatever its
+  low bits hold, and the sign alone decides between a refusal and zero. Inside 70 the product is formed a
+  word at a time and fits.
+
+### Decision: how `DMath.Pow` is computed, what it accepts, and the error it states (T14, 2026-12-08)
+**Options:** Four. All of them answer the same question - how to reach x^y without a floating-point
+operation - and (a), (b) and (c) share the structure every library found uses, x^y = e^(y ln x), differing
+only in how much precision the logarithm carries into the exponent's multiplication.
+
+- **(a) the exponential of the exponent times the logarithm, on the seams `Exp` and `Log` already have.**
+  The logarithm comes out of `LogarithmOf` at 2⁻⁹⁶ with an absolute error T13 measured at 2⁻⁶⁴·⁹; the
+  exponent multiplies it, one rounding at 2⁻⁹⁶ puts it back on scale, and `ExponentialOf` takes it from
+  there. Measured here: **58.6 ns a call**, worst error **142,444,144 steps** (2⁻³⁵·² of the result) over the
+  100,000-pair set, and **no pair of the 100,256 measured past the bound** `1 + result·|exponent|/2⁶⁵`.
+- **(b) the same, with the logarithm's table of 64ths carried as two words.** The absolute rounding that the
+  exponent multiplies up is the table's, half a step of 2⁻⁶⁴; giving each of its 64 entries a second word at
+  2⁻¹²⁸ removes that term and leaves the reciprocal's and the leftover's, which are 2⁻⁶⁸ or finer. Written
+  out and measured in `tmp/t14/variants.py` (throwaway under A2): over the directed worst pairs the error
+  falls from 142,444,144 steps to **7,709,206** - 2⁻³⁹·⁴ of the result instead of 2⁻³⁵·², about **3.5 bits**
+  - for 512 bytes more table, one more 128-bit multiply, a shift and an add.
+- **(c) a logarithm computed in 128-bit arithmetic throughout.** The only way past (b)'s remaining terms,
+  since the leftover's own word is already full at 2⁻⁶⁹. T13 measured this family - its options (c) and (d) -
+  at **five to seven times** the logarithm's cost, which would put `Pow` past 150 ns a call.
+- **(d) binary exponentiation over the 2⁻⁶³ mantissa, for a whole number of powers only.** A second
+  algorithm beside (a), chosen when the exponent's fraction bits are zero. Modelled and measured in
+  `tmp/t14/variants.py`: over the 3,960 whole-exponent pairs of a 20,000-pair trial set its worst error is
+  **1 step** against (a)'s **1 step** on the same pairs, with up to **31 multiplications** a call. The gain
+  it promises is at the extremes (31 roundings of 2⁻⁶⁴ is 2⁻⁵⁸·⁹ relative, against (a)'s 2⁻³⁴ at an exponent
+  of 2³¹), but only for whole exponents, and only there.
+
+**Sources:**
+
+- MPFR's *The MPFR Library: Algorithms and Proofs* (https://www.mpfr.org/algorithms.pdf; read this session
+  from the local text extraction `tmp/t12/mpfr.txt` of that same file, as T12 and T13 read it, because the
+  PDF's text is compressed) is the prior art for (a) and (d) both, and for the shape of the bound. Section
+  4.21, *The power function*, is (a) exactly: "pow(x, y) = e^y log(x). The algorithm used for this
+  calculation is as follows: u ← (log(x)) v ← (yu) w ← (e^v)", and its error analysis is the one this
+  record's bound follows - "error(v) ... ≤ ulp(v) + y|u - log(x)|", so the logarithm's error reaches the
+  result multiplied by y, and "the rounding error on the calculation of x^y can be bounded by 1 + 3 ·
+  2^exp(v)+1 ulps on the result". Section 4.22, *The integer power*, is (d): "The integer power mpfr pow ui
+  is computed as follows. We compute an approximation of x^n by binary exponentiation. The error analysis
+  for binary exponentiation is the same as if we did naive exponentiation, computing x², x³, ..., x^n-1, x^n
+  with n - 1 successive multiplications, and Lemma 1 gives the error bound" - and Lemma 1 is "If a value is
+  computed by k successive multiplications or divisions, each with rounding away from zero, and precision p,
+  then the final error is bounded by 2k ulps", which is where (d)'s 31 roundings come from.
+- glibc's `__pow` (https://raw.githubusercontent.com/bminor/glibc/master/sysdeps/ieee754/dbl-64/e_pow.c,
+  read this session) is (b) in a working library, and its header is the measurement that says why: "Worst-case
+  error: 0.54 ULP (~= ulperr_exp + 1024*Ln2*relerr_log*2^53)" with "relerr_log: 1.3 * 2^-68 (Relative error
+  of log, 1.5 * 2^-68 without fma)". The 1024 in that formula is the largest |y log2 x| a double reaches - the
+  same amplification by the argument this function has - and the extra precision is what keeps the product
+  small: its `log_inline` is commented "Compute y+TAIL = log(x) where the rounded result is y and TAIL has
+  about additional 15 bits precision", and the multiplication by the exponent keeps both halves, "ehi = y *
+  hi; elo = y * lo + __builtin_fma (y, hi, -ehi);" with "elo: |elo| < |ehi| * 2^-25". Its table is 128
+  entries of four doubles each - `POW_LOG_TABLE_BITS 7` and `struct {double invc, pad, logc, logctail;}
+  tab[1 << POW_LOG_TABLE_BITS]` in
+  https://raw.githubusercontent.com/bminor/glibc/master/sysdeps/ieee754/dbl-64/math_config.h (read this
+  session) - with `POW_LOG_POLY_ORDER 8`, so seven polynomial coefficients. It has no integer-exponent path:
+  its only integer logic is `checkint`, "Returns 0 if not int, 1 if odd int, 2 if even int", used to decide
+  the sign of a negative base.
+- fdlibm's `__ieee754_pow` (https://www.netlib.org/fdlibm/e_pow.c, read this session) is the older form of
+  the same idea, splitting the logarithm into two pieces by hand rather than by table: "1. Compute and return
+  log2(x) in two pieces: log2(x) = w1 + w2, where w1 has 53-24 = 29 bit trailing zeros. 2. Perform
+  y*log2(x) = n+y' by simulating muti-precision arithmetic, where |y'|<=0.5. 3. Return x**y = 2**n*exp(y'*log2)".
+  It claims no ulp figure - "pow(x,y) returns x**y nearly rounded. In particular pow(integer,integer) always
+  returns the correct integer provided it is representable" - and it is the source for what a power function
+  conventionally accepts: its listed special cases include "18. (-anything) ** (integer) is
+  (-1)**(integer)*(+anything**integer)" and "19. (-anything except 0 and inf) ** (non-integer) is NAN", with
+  `yisint` deciding between them.
+- musl's `pow` could not be read: `git.musl-libc.org` timed out over both IPv4 and IPv6, and the GitHub
+  mirror path tried returned 404, so nothing is cited from it.
+
+**Chosen:** (a), with the bound stated as a formula in the result and the exponent rather than a flat number
+of units, and the domain taken as a base at or above zero.
+
+(b) is the one that was close. It buys 3.5 bits for about 3 ns and 512 bytes, and nothing in this goal needs
+them: 2⁻³⁴ of the result is one part in 17 billion, and it is only reached by an exponent of 2³¹ against a
+base within a few steps of one - a question a game asks when it compounds a rate of 1.0000000002 over two
+billion periods. At any exponent a game plausibly uses the bound is far tighter: at an exponent of 1,000 it
+is 2⁻⁵⁵ of the result, and the measured error over the whole 100,000-pair set is 1 step or less on every pair
+whose exponent is under 32. The second word would also have to be generated, checked and carried for a
+precision no test here could see except through `Pow` itself, which is what the code-quality rule warns
+against. It is written down as a follow-up with its numbers, so the owner can have it if a later goal wants a
+tighter power.
+
+(c) is out on cost alone: five to seven times the logarithm would not fit the `dmath` scenario's budget
+alongside the other three functions.
+
+(d) is out for three reasons the measurements give. Its accuracy gain is real only at the extremes, and at
+the extremes it is unreachable: an exponent of 2³¹ would need 2³¹ as a *whole* number of powers, and a base
+over one raised to that power overflows long before, while a base under one underflows - so the pairs where
+(a) is worst are exactly the pairs (d) would refuse to answer anyway. Over the whole-exponent pairs that are
+reachable, both are within 1 step, so there is nothing to choose between them where it matters. And it would
+make the function's accuracy depend on whether the exponent's fraction bits happen to be zero, so x^2 would
+be more accurate than x^2.0000000002 - a discontinuity a caller cannot see coming, for no measured gain.
+fdlibm and glibc both reach the same answer: neither has an integer-exponent path, and glibc's only use of
+integrality is the sign of a negative base.
+
+**What it accepts.** A base at or above zero, any exponent, and any result the range holds. The three edges:
+
+- **A negative base is refused**, with an `ArgumentOutOfRangeException` naming the function, as `Log` and
+  `Sqrt` refuse theirs (A22). fdlibm's cases 18 and 19 are the alternative - a negative base with an integer
+  exponent gives ±|x|^y and a non-integer one gives NaN - and it is out for the same reason (d) is, plus one
+  more: a `Fixed64` exponent is a count of 2⁻³² steps, so "an integer exponent" is a property of the low 32
+  bits of the argument, and a caller computing an exponent from anything but a literal would get a refusal or
+  an answer depending on bits it is not thinking about. There is no NaN here to return, so the choice would
+  be between refusing and a sign rule nobody asked for. Refusing the whole half-line is one rule a caller can
+  hold in mind.
+- **Zero to the zeroth is one**, which is the convention fdlibm's "y==zero: x**0 = 1" keeps and IEEE 754
+  keeps; zero to a positive power is zero; zero to a negative power throws a `DivideByZeroException` naming
+  the function, because it asks for one over zero and no value stands for it. Zero is the one base handled
+  apart, because it is the one with no logarithm.
+- **A base of one needs no case at all**: its logarithm is exactly zero and the exponential of zero is
+  exactly one, so `Pow(one, anything)` comes out exactly one through the ordinary path. The same is true of
+  an exponent of zero against any base above zero.
+
+**Evidence.**
+
+- **The bound over the whole range.** `DMathAccuracyTests`
+  (`Pow_OverTheWholeAcceptedRange_IsWithinItsStatedBound`), slow tier per A20: 100,000 generated pairs with
+  the 17 pairs of the edge table among them, each measured against T10's reference with
+  `AccuracyReference.ErrorInUlps` and compared with an allowance computed from that pair's own result and
+  exponent. **No pair is past the bound**, and the worst error over the set is **142,444,144 steps**, which
+  the test asserts as well, because that number is the one the doc comment quotes. The allowance is tight
+  rather than generous: the pair that comes closest to using all of it uses exactly all of it, 2 steps of 2
+  allowed. Outside the fixture, 256 directed pairs - every base within 65,536 steps either side of one
+  against the largest exponent it answers, at four argument sizes - were measured the same way in
+  `tmp/t14/verify.py` with the same result: 100,256 pairs, 0 past the bound, 0 where the function and the
+  reference disagree about whether there is an answer at all.
+- **The spread the pairs are drawn over.** `GeneratedPowers_AreTheSpreadPowIsMeasuredOver`. Every pair in the
+  set is one `Pow` answers, which is what makes 100,000 of them a measurement of the function rather than of
+  its refusal: the exponent of each is capped by an *upper* bound on the logarithm's own size, taken from the
+  base's leading bit and its distance from one and needing no series, so the argument it allows is always at
+  most 21 and always inside the 21.4875 the exponential takes. Measured over it: all 17 edge pairs
+  generated, no base at or below zero, 17,047 bases within 2⁻¹⁷ of one and 9,356 within 64 steps of it
+  (where the bound is widest), 28,182 in the last steps above zero, 14,068 just under the top of the range,
+  all 63 powers of two on both the bases and the exponents, 37,625 negative exponents, 35,620 exponents that
+  are a whole number of powers, and answers that span the range: 6,257 in its top quarter, 1,451 a single
+  step, 733 zero, 34,801 below one and 38,695 above it.
+- **The cases a reader can check by hand.** `DMathPowTests`, 66 cases in the fast tier: eleven pairs whose
+  power was taken over exact decimals in Python (two squared, cubed and to the tenth, ten cubed, a half
+  squared, the roots of two and ten, a quarter to the minus half, a third, and two compounding rates a game
+  would use - 1.05 over 20 periods and 0.99 over 100); five bases to the zeroth power and five exponents
+  against a base of one, all exactly one; nine bases to the first power, each exactly itself, which is the
+  round trip through both halves a caller is most likely to notice; five perfect squares to the half power,
+  each exactly what `DMath.Sqrt` gives, which is correctly rounded and shares no code with this; eight
+  refusals, in both kinds; the top of the range reached a step of the exponent at a time, with two to the
+  thirty-first past it; the small end, where two to the minus thirty-third is exactly half a step and ties to
+  the even neighbour, zero; and the three bases a step from one against the largest power there is, where the
+  amplification is hardest.
+- **Where the three functions meet.** `Pow_OfTheLargestValueToTheFirstPower_IsTheTopOfTheRangeAndAStepMoreIsPastIt`
+  asserts all three at once: the largest value to the first power is the top of the range, one step more of
+  the exponent is past it, and `Log(MaxValue)` is 92,288,378,626 - which T13 showed is the largest argument
+  `Exp` answers. None of the three reads another's constants, and after this task none of them holds a
+  constant for the end of the range at all.
+- **The fingerprint.** `Fixed64FingerprintTests` gains the `Pow` row, `0x2E0F_9525_CAE9_8449`, over the same
+  million generated pairs as every other row, with the base from the left of each pair and the exponent from
+  the right. It is the only row that folds all four outcomes - a result, an overflow, a divide by zero and a
+  refusal - and the outcome-kinds test now asserts exactly that; no other row folds more than two. goal.md
+  asks progress.md to show the fingerprint turning red on a one-step change: adding one step to every result
+  turns exactly one of the 42 rows red, `Pow`, folding to `0x8852EE1FCB64E3EA`, and leaves the other 41
+  green.
+- **Zero bytes.** `DMathAllocationTests.Pow_AfterWarmUp_AllocatesNothing`: 1,000 warm-up and 100,000 measured
+  runs. The even runs take a base over the whole of what `Pow` answers to the first power, which reproduces
+  the base and so drives the exponential over the whole range as well, reaching every entry of all five
+  tables; the odd ones take the branch that decides from the two sizes alone without forming their product.
+  **0 bytes.** The 128-bit arithmetic the product reaches is `UInt128`, a struct, so it stays on the stack.
+- **Every test was watched failing.** Twenty-two mutations of the function and the halves it shares, one at a
+  time, against T14's tests (`tmp/t14/probe.py`, A2; the count is of the 88 tests in the six fixtures the
+  probe runs):
+
+  | mutation | tests red |
+  |---|---|
+  | every power is one step higher | 49 |
+  | the two words of the product are added one bit apart | 36 |
+  | the product drops the logarithm's low word | 32 |
+  | the exponential's reduction drops the logarithm's low bits | 31 |
+  | the logarithm comes rounded to a `Fixed64` rather than at its own scale | 27 |
+  | the sign is taken from the exponent alone | 16 |
+  | the sign is taken from the logarithm alone | 12 |
+  | the two sizes are allowed one bit less | 12 |
+  | the early answer takes the sign the other way | 8 |
+  | the small end gives up one shift too early | 6 |
+  | only the lowest base is refused, not every negative one | 5 |
+  | the small end holds on one shift too long | 5 |
+  | zero to a negative power answers zero instead of failing | 3 |
+  | zero to the zeroth is zero | 2 |
+  | the coarse guard is wide enough to overflow the power of two | 2 |
+  | the coarse guard at the small end is wide enough to overflow it | 2 |
+  | the coarse guard lets the reduction leave the shifts' range | 0 |
+  | the coarse guard lets the small end leave the shifts' range | 0 |
+  | the two sizes are allowed one bit more before the early answer | 0 |
+  | a result at or past the top of the range is let through | 0 |
+  | the product of the two floors instead of rounding | 0 |
+  | the rounding is allowed to carry the count past the top | 0 |
+
+  **The probe did not change the shipped code, and it is why the two 128-bit guard constants are gone.** In
+  the first version two mutations that moved either constant by one step turned no test red, and so did
+  moving the largest-logarithm end either way - because no test can aim a product at a particular 2⁻⁹⁶ step.
+  That is a latent wrap, not a gap in the tests, and the fix was to move the decision into the arithmetic;
+  the table above is the probe re-run against the version that does. **The six survivors are four facts:**
+
+  *Two are deliberately loose.* The two coarse guards inside `ExponentialOf` only have to keep the
+  reduction's whole number of logarithms of two inside an `int` and the shifts inside their range; the ends
+  of the answer are decided after them. Moving either from 23 to 33, or from -24 to -34, changes nothing,
+  and the comment says so - but widening them to two billion, where the power of two itself overflows, turns
+  two tests red each, so they are not decoration. The same is true of the bit count before the early answer:
+  71 is as safe as 70 and only does more work, while 69 turns 12 tests red by refusing pairs the function
+  answers, which is what says 70 is the tightest value and not a loose one.
+
+  *One is an equivalent mutant.* Letting a shift of exactly zero through instead of refusing it changes no
+  answer: at that shift the rounding leaves the mantissa itself, which is at least 2⁶³, and the count check
+  below catches it. The `<= 0` form stays because without it a reader has to work out that a shift count is
+  read modulo 64 before they can see the function is still right.
+
+  *One is reachable but cannot be aimed at.* The check that the rounding has not carried the count past the
+  top fires only at a shift of one with a mantissa of 2⁶⁴-1 or 2⁶⁴-2 - two of 2⁶³ mantissas - and no input
+  can be aimed at either through the public surface, because the mantissa comes out of a table, a series and
+  a reduction. It is the one line of this function no test covers, and it stays because "never wraps" is a
+  promise the goal makes about every result, not about the ones a test can construct. As with T13's
+  half-to-even branch, the way to cover it would be a test on the private rounding rather than on `Pow`.
+
+  *And one is below the answer.* Flooring the product of the exponent and the logarithm instead of rounding
+  it leaves every answer the same: that rounding is at 2⁻⁹⁶, 33 bits below anything a result can show, which
+  is the same thing T13 measured about its own two internal roundings. It stays because it is one add and it
+  leaves the error unbiased.
+- **What was looked at, beyond the tests.** A throwaway console printed `DMath.Pow` beside the reference in
+  decimal to 26 places over 12 pairs (`tmp/t14/look/`, A2). Read by eye: two squared and two to the tenth
+  come out exactly 4 and 1024; the root of two is 1.41421356238424777 against a true 1.41421356237309504 and
+  the root of ten 3.16227766009978950 against 3.16227766016837933, each parting at about the tenth
+  significant figure past the point, which is where 2⁻³² (2.3e-10) says they must; 1.05 over 20 periods is
+  2.65329769579693675 against 2.65329769573079710; the largest value to the first power prints the same
+  2147483647.99999999976716935 as the truth, digit for digit; and the widest case, a base 64 steps under one
+  at its band edge, is 1318815734.45004933 against 1318815734.48321469 - 0.033 apart on 1.3 billion, which is
+  the 142,444,144 steps the bound allows there. The same run walked **4,000,000 steps of the exponent** -
+  a million from zero up, a million from the thirtieth power up, a million below the largest exponent there
+  is, and a million around a negative exponent - and found **no answer that steps backwards** as the exponent
+  steps forward. It also took the round trip a game would: a value squared and then raised to a half comes
+  back **exactly itself** on all six values tried, from a rate of 1.05 to 46,340. `econ info --json` still
+  reports `Economicon.Core` at tier L, so the ban on `System.Math` and floating point holds by construction
+  and not by review, and `econ bench engine --json` still runs both scenarios at 0 bytes
+  (`engine:fixed-math` median 1.357 ms), so nothing this task changed in `Exp` moved them.
+- **What the function itself costs.** The same console timed the shipped method over 100,000 pairs on the
+  owner's PC under the agent job, Release, median of nine passes after a warm-up pass: **5.86 ms, 58.6 ns a
+  call**, repeated at 59.0 and 58.5 ns across three runs. On the same pairs `DMath.Log` alone is 24.2 ns and
+  `DMath.Exp` alone 26.6 ns, so the product, the two bit lengths and the sign cost about **8 ns** between
+  them. That is 1.47 ms of the `dmath` scenario's 6.9 ms budget for its 25,000 `Pow` calls; with `Sqrt`'s
+  0.99 ms, `Exp`'s 0.51 ms and `Log`'s 0.69 ms from T11 to T13, the four come to about 3.7 ms of 6.9 ms.
+  T15 is where that is settled.
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 78.8s` (Release; build 2.1s,
+  tests 75.2s, guard scan 1.5s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
+  100,000-pair accuracy measurement is 2 s, because the reference runs two `BigInteger` series a pair, and
+  the new million-pair fingerprint row is about 1 s. The fast Debug gate is `GREEN in 8.8s` warm (build 2.3s,
+  tests 4.9s, guard scan 1.6s), against T13's `GREEN in 15.5s`, whose build was cold at 9.9s; the fast tests
+  themselves went from 4.4s to 4.9s.
+
+**Assumptions recorded:** A27 - powers are the exponential of the exponent times the logarithm, with the
+error stated as a formula in the result and the exponent; A28 - a power is defined for a base at or above
+zero, and zero to a negative power stops the run.
+
+**Follow-ups noticed (not tasks)**
+
+- **A two-word logarithm table would make `Pow` about 3.5 bits more accurate.** Option (b) above, measured:
+  the worst error at the extremes falls from 142,444,144 steps to 7,709,206, for 512 bytes of table, one more
+  128-bit multiply, a shift and an add. Nothing in this goal needs it and the numbers are in the record, so
+  it is the owner's to want. It would not change `Log`'s own answers - the second word would be read only on
+  the way into `Pow` - so it could be added without re-recording anything T13 measured.
+- **The one line no test covers** is the count check in `StepsOfTheMantissa`, for the reason above. A test on
+  the private rounding would cover it and three other branches of the same method at once, if a later goal
+  ever wants every branch covered.
+- **`Exp` no longer states its own ends as constants**, so the two literals `DMathExpTests` and
+  `DMathAccuracyTests` restate (92,288,378,626 and -98,242,467,570) are now the only place in the repo those
+  two numbers appear. That is what T12 asked for - the tests fix them, not the function - but it means a
+  reader of `DMath.Exp.cs` now finds them only in the doc comment and the remark.
+- **`Pow`'s exception message** says the range "runs to just under 2.147483648 billion" where `Exp`'s old
+  message named the largest exponent it takes. The exponent is no longer the thing a `Pow` caller passes, so
+  the message names the result's range instead; `Exp`'s callers lose that detail from the message and keep it
+  in the doc comment.

@@ -1,3 +1,3 @@
-**Now:** Natural logarithms are in, exact to the last digit on every value checked; 13 of 20 steps done
+**Now:** Raising a number to a power is in, with its accuracy measured; 14 of 20 steps done
 **Health:** on-track
-**Updated:** 2026-12-08T19:05:00Z
+**Updated:** 2026-12-08T16:45:00Z
