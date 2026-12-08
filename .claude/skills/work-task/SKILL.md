@@ -23,7 +23,7 @@ an unattended session stops them ten minutes later and their work is lost.
 
 ## 2. Pick
 - The first task with `passes: false`, `blocked_by: null`, and all `depends` passing. If none is left and some
-  are blocked, write a progress entry saying so and stop.
+  are blocked, write a progress entry saying so, rewrite `status.md` (Health `stuck`) and stop.
 - Note the starting commit (`git rev-parse HEAD`): the reviewer needs it.
 
 ## 3. Build
@@ -33,7 +33,7 @@ an unattended session stops them ten minutes later and their work is lost.
 - Owner-controlled files: edit only the ones goal.md lists under *Owner files this goal may change*, and only
   for the purpose it gives.
 - If you are stuck after two genuinely different approaches, or the task needs something only the owner can
-  decide (see *Decide, assume or park*), park it.
+  decide (see *Decide, assume or park*), park it. A deep technical choice is not the owner's: decide it.
 
 ## 4. Verify
 - `pwsh -NoProfile -File scripts/check.ps1 -Full` must be green.
@@ -53,6 +53,10 @@ an unattended session stops them ten minutes later and their work is lost.
   was approved at*); otherwise write it down as a follow-up.
 - Append to progress.md: date, task id, what changed, the evidence (check summary line, key test names), any
   decisions made and why, follow-ups noticed.
+- Rewrite `status.md` for the owner (workflow doc, *Write for the owner*): `**Now:**` what is happening now,
+  present tense, at most 100 characters (e.g. "Building the basic sums; 3 of 9 steps done"), `**Health:**`
+  (`on-track`, `slowed` or `stuck`) and `**Updated:**` (ISO 8601 UTC). Do the same at the end of any session
+  that ends early, and when you park a question.
 - Commit, then `git push -u origin goal/$ARGUMENTS`.
 
 ## Several tasks in one interactive session
@@ -80,29 +84,44 @@ The workflow doc has the rules (*Decide with evidence*, *Log and continue*, *Sto
 ```
 
 **A technical question the goal leaves open:** choose what the evidence supports, append to questions.md, and
-keep going. The task is not blocked.
+keep going. The task is not blocked. This covers every implementation choice, however deep: algorithms,
+exact rounding rules, which helper functions to include, data layouts, naming, file layout, test method.
+Research it, prove it with tests, record it; the owner sees the list at the end.
 
 ```
-## A<n> (<task id>, <date>): assumed
+## A<n> (<task id>, <date>): <what was chosen, in plain words, at most 90 characters>
 **Question:** <one specific question>
 **Options:** <the choices and the evidence for each>
 **Chosen:** <what you did and why>
 **To change it later:** <what would have to be redone>
 ```
 
-**A question only the owner can answer** (a game-design or creative decision, weakening a check, an
-owner-controlled file or a package goal.md does not grant, something under *Owner decides*, a departure from
-docs/design): park it. Append to questions.md
+**A question only the owner can answer** (a game-design or creative decision; a design decision with a
+significant trade-off in speed, portability, moddability, multiplayer or how the engine works for players,
+game makers or modders that would be costly to change later; weakening a check; an owner-controlled file or
+a package goal.md does not grant; something under *Owner decides*; a departure from docs/design): park it.
+When unsure, ask yourself whether a reasonable owner who doesn't read code would care about the consequence;
+if not, it is an assumption above, not a question. Append to questions.md, the plain fields first (workflow
+doc, *Write for the owner*: no ids, codes, file or code names, design references or jargon):
 
 ```
-## Q<n> (<task id>, <date>)
-**Question:** <one specific question>
+## Q<n> (<task id>, <date>): <the decision as a plain question, at most 80 characters>
+**Decision:** <at most 120 characters, a question ending with "?">
+**Why it matters:** <at most 200 characters: what it changes for the game, the engine or him>
+**Choices:**
+- **<label, at most 50 characters>** (recommended): <what it means for you, at most 160 characters>
+- **<label>**: <what it means for you: speed, what players or modders notice, cost, what is hard to change later>
+**Recommendation:** <at most 200 characters: why the recommended choice>
+**Question:** <one specific technical question>
 **Context:** <what you found, with file:line references>
-**Options:** <the choices, with your recommendation first and why; for a creative question, the choices
-only, with no recommendation>
+**Options:** <the choices in technical terms, with the evidence for each>
 **Answer:** _(owner)_
 ```
 
-set the task's `blocked_by` to `Q<n>`, get back to green (revert the attempt with `git checkout -- <files>` and
+Two to four choices, exactly one marked ` (recommended)` and listed first. For a creative question, mark
+none and leave the recommendation out: the choices only.
+
+set the task's `blocked_by` to `Q<n>`, rewrite `status.md` (Health `slowed`, or `stuck` if no task is left to
+work), get back to green (revert the attempt with `git checkout -- <files>` and
 delete new files; never `git stash`, worktrees share it), commit, and move on to
 the next unblocked task. Questions never stop the goal unless every remaining task is blocked.

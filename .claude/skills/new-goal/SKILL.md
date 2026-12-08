@@ -30,9 +30,15 @@ Starting idea from the owner (may be empty): $ARGUMENTS
   data, what a mod can add, patch, replace or remove); what is out of scope.
 - Follow up on vague answers until they're observable ("fast" → how fast, measured how; "supports mods" → which
   mod operations).
-- Stop asking when you could fill in every required section yourself. Don't ask about things agents can decide
-  (internal naming, file layout, technical choices they can research): list those under *Agents decide*
-  instead. Game-design and creative choices are always the owner's: ask, and never suggest an answer.
+- Stop asking when you could fill in every required section yourself. Don't interview the owner about
+  technical minutiae: implementation choices (algorithms, exact rounding rules, which helper functions to
+  include, data layouts, naming, file layout, test method) are the agents' to research and decide. List them
+  under *Agents decide*. Ask him only what passes the bar in the workflow doc, *Stop for the owner*:
+  game-design and creative choices (always his: ask, and never suggest an answer), and design decisions with a
+  significant trade-off in speed, portability, moddability, multiplayer or how the engine works for players,
+  game makers or modders that would be costly to change later. Ask those in plain words, with the
+  consequences of each option for him, not in the engine's terms. The test: would a reasonable owner who
+  doesn't read code care about the consequence? If not, don't ask.
 - Work out which owner-controlled files the work must change (`quality/protected-paths.txt`) and list them
   under *Owner files this goal may change*, so an unattended run does not stall on them.
 
@@ -50,6 +56,13 @@ Starting idea from the owner (may be empty): $ARGUMENTS
 - Present the draft in short pieces (one or two sections at a time) and ask whether each is right before moving
   on. Revise until the owner says yes.
 - *Done when* gets the most care: every item checkable, each one something the adversary could try to falsify.
+- *For the owner* comes first in the file and is what the owner reads on his phone: `**Name:**` (at most 40
+  characters), `**Summary:**` (2 to 3 sentences, at most 280 characters), `**You'll get:**` (2 to 4 bullets,
+  at most 80 characters each) and, for an epic, `**Parts:**` (one bullet per Breakdown child, in order,
+  `` - `<child goal name>`: <plain name of at most 40 characters> ``). Plain words only, by the style rules
+  in the workflow doc, *Write for the owner*. It restates what the owner approved and adds nothing to it.
+- *Owner decides* holds only what passes the bar above, plus the guardrails (budgets, packages, owner files,
+  weakened checks, departures from the design). Everything else goes under *Agents decide*.
 
 ## 6. Check it
 - Run the concreteness checks from the template against the full draft and show the owner the result (one
@@ -57,10 +70,13 @@ Starting idea from the owner (may be empty): $ARGUMENTS
 - Show the complete goal.md once more and ask for explicit approval. On approval, set **Status: approved**.
 
 ## 7. Write it and hand it off
-- Pick the goal name with the owner (lowercase-hyphenated, e.g. `m0-foundations`).
+- Pick the goal name with the owner: short plain words, lowercase-hyphenated, no milestone codes (e.g.
+  `exact-math`, not `m1-fixed-math`). It is the folder and branch name; existing goals keep theirs.
 - Create its worktree: `pwsh scripts/worktree.ps1 new <name>`. Write `<worktree>/work/<name>/goal.md` (the owner
-  approves the write), then from the worktree: `git add work/<name>/goal.md`,
-  `git commit -m "docs: goal <name>"`, `git push -u origin goal/<name>`.
+  approves the write) and its `status.md` (workflow doc, *Write for the owner*; e.g. `**Now:** Approved and
+  waiting for an agent to start`, `**Health:** on-track`), then from the worktree:
+  `git add work/<name>/goal.md work/<name>/status.md`, `git commit -m "docs: goal <name>"`,
+  `git push -u origin goal/<name>`.
 - Ask the owner how to start: run it unattended now (`pwsh scripts/autopilot.ps1 <name>` from the main checkout,
   started in the background), work it interactively in the worktree, or leave it for later.
 

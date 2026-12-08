@@ -55,6 +55,20 @@ Work through these and stop early on none of them:
    own evidence does not support, a better option the record missed (show it), a mechanism chosen with no
    record, a game-design or creative decision the agents made themselves, an owner-controlled file changed
    beyond what goal.md grants (`git diff` each granted file and compare it with the grant's stated purpose).
+   Also: a question parked for the owner that was an implementation choice below the bar in the workflow
+   doc's *Stop for the owner*.
+9. **Owner text.** The owner reads the goal on his phone, through the owner layer only (the workflow doc,
+   *Write for the owner*). Check `status.md` (`**Now:**` at most 100 characters, `**Health:**` one of
+   `on-track`, `slowed`, `stuck`, `**Updated:**` ISO 8601 UTC, and true of the branch as it is), every
+   `## Q` entry (plain heading of at most 80 characters; `**Decision:**` at most 120 ending with "?";
+   `**Why it matters:**` at most 200; `**Choices:**` 2 to 4 bullets, label at most 50 and meaning at most 160,
+   exactly one ` (recommended)` and first, except a creative question; `**Recommendation:**` at most 200),
+   every `## A` heading (a plain statement of what was chosen, at most 90), and, if it exists,
+   `summary.md`'s `## For the owner` (`**What changed for you:**` 1 to 3 bullets of at most 80 characters,
+   `**Before you merge:**` 0 to 3 of at most 100). Findings: a field missing or over its limit; one with a
+   milestone code, a `§` or design reference, a T/Q/A id, a file name, a code identifier, backticks, a
+   commit hash, a tool or package name he does not use, or test jargon; a plain line the work does not bear
+   out (it claims more, or hides an open item the technical text lists).
 
 ## Report
 
@@ -65,7 +79,7 @@ VERDICT: SHIP | FIX FIRST
 CHECK: <summary line from check.ps1 -Full>
 
 FINDINGS (most severe first)
-1. [goal|bug|untested|performance|extensibility|moddability|design|decision] path:line
+1. [goal|bug|untested|performance|extensibility|moddability|design|decision|owner-text] path:line
    Claim: what is wrong.
    Evidence: the probe test or command you ran and its output, or the surviving mutation.
    Fix: what would resolve it.

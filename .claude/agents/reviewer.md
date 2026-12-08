@@ -44,7 +44,18 @@ Then check, in this order of importance:
 9. **Was it decided properly?** (the workflow doc) Flag: a mechanism chosen with no decision record in
    progress.md, or a record with no sources or only one option; a technical assumption not logged in
    questions.md; a game-design or creative decision the agent made itself; an owner-controlled file changed
-   that goal.md does not grant, or changed beyond the purpose the grant gives.
+   that goal.md does not grant, or changed beyond the purpose the grant gives. Also flag the reverse: a
+   question parked for the owner that is an implementation choice below the bar in *Stop for the owner*.
+10. **Can the owner read what was written for him?** (the workflow doc, *Write for the owner*) Check every
+   owner-layer field the task added or changed: `status.md` (`**Now:**` at most 100 characters, present tense;
+   `**Health:**` one of `on-track`, `slowed`, `stuck`; `**Updated:**` an ISO 8601 UTC time); each new `## Q`
+   entry (heading a plain question of at most 80 characters; `**Decision:**` at most 120, ending with "?";
+   `**Why it matters:**` at most 200; `**Choices:**` 2 to 4 bullets `- **<label>**: <meaning>`, label at most
+   50 and meaning at most 160, exactly one marked ` (recommended)` and first, except a creative question;
+   `**Recommendation:**` at most 200); each new `## A` heading (a plain statement of what was chosen, at most
+   90). Flag a field over its limit, missing, or breaking the style rules: milestone codes, `§` or design
+   references, T/Q/A ids, file names, code identifiers, backticks, commit hashes, tool or package names he
+   does not use, test jargon. Flag a plain field that says something the technical text does not support.
 
 Do not report formatting or style the analyzers already enforce. Do not invent problems: "no findings" is a
 valid result, and a review padded with weak findings makes the code worse.
@@ -63,7 +74,7 @@ VERDICT: PASS | CHANGES REQUIRED
 CHECK: <the summary line from check.ps1 -Full>
 
 FINDINGS (most important first; omit the section if none)
-1. [correctness|goal|tests|bloat|performance|moddability|visibility|readability|decision] path:line — what is wrong, and what would fix it.
+1. [correctness|goal|tests|bloat|performance|moddability|visibility|readability|decision|owner-text] path:line — what is wrong, and what would fix it.
 
 ACCEPTANCE
 - <criterion> — proven by <test name> | NOT PROVEN
