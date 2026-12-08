@@ -1,6 +1,6 @@
 ---
 name: work-task
-description: Do the next task of a goal end to end, autonomously - pick it, build it test-first, verify, get it reviewed, commit, push, and log progress. Use for each session of autonomous goal work (the autopilot runs it), or when the owner says to continue a goal.
+description: Do the next task of a goal end to end, autonomously - pick it, build it test-first, verify it works, commit, push, and log progress. Use for each session of autonomous goal work (the autopilot runs it), or when the owner says to continue a goal.
 argument-hint: <goal-folder-name>
 ---
 
@@ -10,8 +10,8 @@ Goal folder: `work/$ARGUMENTS/`. You work alone; the owner is not watching. Deci
 engineer would and keep going. Do one task per invocation.
 
 Do the task yourself, in this session. Do not hand it to a subagent: that is only for a live session the
-owner asked to continue a goal (see the last section). The `reviewer` runs in the foreground, and you wait
-for its report. Never end your turn while a subagent or background command you started is still running:
+owner asked to continue a goal (see the last section). No review agent runs per task: the goal is reviewed
+once, as a whole, at the end (`finish-goal`). Never end your turn while a subagent or background command you started is still running:
 an unattended session stops them ten minutes later and their work is lost.
 
 ## 1. Orient
@@ -24,7 +24,6 @@ an unattended session stops them ten minutes later and their work is lost.
 ## 2. Pick
 - The first task with `passes: false`, `blocked_by: null`, and all `depends` passing. If none is left and some
   are blocked, write a progress entry saying so, rewrite `status.md` (Health `stuck`) and stop.
-- Note the starting commit (`git rev-parse HEAD`): the reviewer needs it.
 
 ## 3. Build
 - Follow the `tdd` skill: red, green, refactor, in small cycles.
@@ -43,14 +42,14 @@ an unattended session stops them ten minutes later and their work is lost.
   a state query, a field image, a screenshot, the UI tree) and confirm it is what goal.md describes. Note what
   you looked at in the progress entry.
 
-## 5. Review
-- First rewrite `status.md` for the owner as it will stand once this task passes (workflow doc, *Write for the
-  owner*): `**Now:**` what is happening, present tense, at most 100 characters (e.g. "Building the basic
-  sums; 3 of 9 steps done"), `**Health:**` (`on-track`, `slowed` or `stuck`) and `**Updated:**` (ISO 8601
-  UTC). Commit it, so the reviewer checks it with the rest of the change.
-- Run the `reviewer` agent with the goal folder, task id and commit range (`<starting commit>..HEAD`). Fix every finding it marks required, re-run the
-  check, and re-run the reviewer until PASS. If you disagree with a finding, say why in the progress entry
-  instead of silently ignoring it.
+## 5. Look over your own change
+- Read your diff once, for what matters: does it do what the task asked, is there a bug on an input the goal
+  reaches, is behavior the task adds untested, does it break the same-result-on-every-machine or speed rules.
+  Fix what you find. Do not polish wording, comments or notes; nobody reviews them per task.
+- Rewrite `status.md` for the owner (workflow doc, *Write for the owner*): `**Now:**` what is happening,
+  present tense, at most 100 characters (e.g. "Building the basic sums; 3 of 9 steps done"), `**Health:**`
+  (`on-track`, `slowed` or `stuck`) and `**Updated:**` (the current time in ISO 8601 UTC; read it from the
+  clock, e.g. `date -u +%Y-%m-%dT%H:%M:%SZ`, never guess it).
 
 ## 6. Finish
 - Set the task's `passes` to true in plan.json (nothing else in existing tasks changes). Append newly
@@ -58,7 +57,7 @@ an unattended session stops them ten minutes later and their work is lost.
   was approved at*); otherwise write it down as a follow-up.
 - Append to progress.md: date, task id, what changed, the evidence (check summary line, key test names), any
   decisions made and why, follow-ups noticed.
-- `status.md` was rewritten before the review (step 5); rewrite it too at the end of any session that ends
+- `status.md` was rewritten in step 5; rewrite it too at the end of any session that ends
   early, and when you park a question.
 - Commit, then `git push -u origin goal/$ARGUMENTS`.
 
@@ -70,8 +69,7 @@ task.)
   for `$ARGUMENTS` and do exactly one task. Run them one at a time: they share the checkout.
 - Keep only its report: the task id, passed or parked, and the check summary line. Confirm it against
   plan.json, then start the next one.
-- Don't read the task's code or build anything in the orchestrating session. If a subagent could not start the
-  reviewer itself, run the reviewer on its commit range and send the findings back to that subagent.
+- Don't read the task's code or build anything in the orchestrating session.
 - Stop when no task is workable, and tell the owner what passed and what is parked in questions.md.
 
 ## Decide, assume or park

@@ -32,7 +32,7 @@ their limits are in `docs/agents/workflow.md`, *Write for the owner*.
 | File | Written by | Purpose |
 |------|-----------|---------|
 | `goal.md` | owner | What and why, with the plain `## For the owner` layer at the top. Agents never edit it. |
-| `status.md` | agents | Three lines for the owner: **Now**, **Health** (`on-track`, `slowed`, `stuck`), **Updated**. Rewritten in every session before the reviewer runs, when a question is parked, and at finish. |
+| `status.md` | agents | Three lines for the owner: **Now**, **Health** (`on-track`, `slowed`, `stuck`), **Updated**. Rewritten in every session before the task is marked done, when a question is parked, and at finish. |
 | `plan.json` | agents (`plan-goal`) | Tasks with acceptance criteria. After planning, agents only set `passes` / `blocked_by` and append tasks. |
 | `progress.md` | agents | Append-only session log: what changed, evidence, decisions, follow-ups. |
 | `questions.md` | agents ask, owner answers | `Q` entries: decisions only the owner can make, parked without blocking other tasks. `A` entries: technical assumptions agents made and continued with, for the owner to review at the end. |
