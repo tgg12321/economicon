@@ -4616,3 +4616,165 @@ the run this entry could not hold, now held by the reviewer's report instead.
   later goal wants the record to close itself, the gate or a hook would have to read the run after the push -
   which is a change to `scripts/`, the owner's.
 - T6's through T13's follow-ups stand, T8's two, T14's three, and T15's through T20's.
+
+## 2026-12-07 - T22: a comparison judged on the tolerance and the zero-byte rule, as the owner answered Q3
+
+The owner answered Q3 on 2026-12-07 (`e79b813`, landed mid-T20): **the first option. A `--against` comparison
+is judged on the tolerance alone (and the zero-byte rule); it reports the judged build's budget numbers
+without failing on them. The plain verb keeps failing on its own budget exactly as today.** It is the owner's
+own reading of *Done when* item 3, and no budget moved. T20 recorded the answer and could not carry it - no
+task in plan.json did - so T22 was appended for it and this is that task.
+
+### What changed
+
+| before | after |
+|---|---|
+| `ScenarioComparison.Passes` = `WithinTheTolerance && WithinItsOwnBudget`, where `WithinItsOwnBudget` counted a broken median, 99th percentile or maximum as well as a byte | `Passes` = `WithinTheTolerance && AllocatedNothing` |
+| `ScenarioNotCompared.Passes` = its whole budget, bytes and times alike | `Passes` = `AllocatedNothing`, the zero-byte rule alone, since it has no ratio to read |
+| `JudgedRuns.WhatTheirOwnBudgetSays` returned one list of lines, so nothing downstream could tell a byte from a time | `JudgedRuns.WhatTheirOwnNumbersSay` returns the two readings apart: `BrokenBudgets` and `AllocationFailures` |
+| `ScenarioJudgement.WhatItsOwnBudgetSays` built both halves in one list | `WhatItsTimeBudgetsSay` and `WhatTheZeroByteRuleSays` beside each other; `ScenarioJudgement.Of` adds both, so **the plain verb's gate and its sentence are byte for byte the behaviour they were** |
+
+The report says it. A scenario's broken budgets are printed under their own line, so a budget under a
+scenario the comparison calls `ok` is not read as the reason it failed:
+
+```
+ok      engine:diag-load: ratio 1.000, interval 0.996 to 1.006 at 961 per mille, base median 52100 ns, head median 52100 ns, 12 pairs; this build at worst: 99th percentile 58900 ns, maximum 127500 ns, hitches 0, bytes 0
+        over its own budget, which this mode reports and does not fail on:
+        head run 1 of 12: the median of 52700 ns is over its budget of 40000 ns.
+```
+
+The three sentences that claimed otherwise now say what is true, each still pinned by the test that reads its
+words:
+
+- the report's sibling line (`ComparisonReport.cs`): *"this build's own runs are still held to the zero-byte
+  rule; their times are reported against each scenario's budget and do not fail a comparison"*, pinned as a
+  literal by `ComparedBuildsTests.WhatTheJudgedBuildsOwnNumbersAreHeldTo` on T20's reading (the words live in
+  the test, so editing the report turns it red);
+- the `--against` usage line (`BenchCommand.cs`): *"... this build's own runs are still held to the zero-byte
+  rule, and their times are reported against each scenario's budget without failing the run."*, pinned by
+  `BenchCommandTests.AgainstLine`;
+- `ScenarioNotCompared`'s reason: *"... the zero-byte rule still holds, and its own budget is reported."*,
+  pinned by `AScenarioTheBaseBuildDoesNotHave_IsReportedAsNotCompared_AndTheRestStillAre`.
+
+`JudgedRuns.WorstOf`'s summary and the sibling comment in `ComparedBuildsTests`, which T20 corrected for
+hitches, are corrected again: of the four numbers the worst-of reports, only the bytes are now a verdict. All
+four are still reported, because a build whose worst run was slow or stuttered is worth seeing whether or not
+it failed.
+
+### The tests that asserted the old verdict, changed with it
+
+None deleted, none skipped; `check.ps1`'s removed-and-skipped scan is green.
+
+| test | was | is |
+|---|---|---|
+| `AHeadRunOverItsOwnMedianBudget_FailsTheScenarioWhereTheRatioPasses_AndExitsOne` | `FAILED`, `0 passed, 1 failed`, exit 1 | `..._IsReportedWithoutFailingTheScenario_AndExitsZero`: `ok`, the reported-not-failed-on line, the same twelve budget lines, exit 0 |
+| `AComparisonOverItsBudgetAskedForJson_CarriesBothJudgementsAndWhyTheBudgetBroke` | `passes` false, `withinItsOwnBudget` false, `budgetFailures` 12 | `..._CarriesTheBrokenBudget_AndStillPasses`: `passes` **true**, `withinItsOwnBudget` **false**, `allocatedNothing` true, `allocationFailures` empty, `brokenBudgets` 12, exit 0 |
+| `TheModsScenarioOverTheBudgetTheModDeclared_FailsWhereTheRatioPasses_AndExitsOne` | `FAILED`, exit 1 | `..._IsReportedWithoutFailing_AndExitsZero`: the mod's own median **and** 99th percentile still reported line by line, `ok`, exit 0 - a mod's scenario is read exactly as the engine's, as *Moddability* requires |
+| `AScenarioOnlyThisBuildHasOverItsOwnBudget_FailsTheRunSayingWhichRun` | `FAILED engine:tick: not compared`, `1 passed, 1 failed` | `..._IsReportedWithoutFailingTheRun`: `ok`, `2 passed, 0 failed`, exit 0 |
+| `AComparisonWithAScenarioOnlyOneBuildHasAskedForJson_CarriesItUnderNotCompared` | `notCompared[1].passes` false, `failed` 1 | `passes` true, `brokenBudgets` 12, `allocationFailures` empty, `passed` 3, `failed` 0 |
+| `AComparisonAskedForJson_PrintsOneObject...` | `budgetFailures` empty | `brokenBudgets` empty, `allocatedNothing` true, `allocationFailures` empty |
+
+One test added, for the half that still fails:
+`AScenarioOnlyThisBuildHasWhoseRunsAllocated_FailsOnTheZeroByteRule_AndExitsOne`. Without it nothing would
+catch `ScenarioNotCompared.Passes` being hard-wired to `true`: every other uncompared-scenario test now
+expects `ok`. A fixture reports every scenario of a script line alike, so the compared scenario allocated with
+it and failed too; what this test alone pins is the uncompared one's own verdict (`FAILED  engine:tick: not
+compared`, the run it names, and `0 passed, 2 failed`).
+
+Three tests already covered the surviving verdict and are untouched:
+`AHeadRunThatAllocated_FailsTheScenarioWhereTheRatioPasses_AndExitsOne`,
+`TheModsScenarioWhoseRunAllocated_FailsOnTheZeroByteRule_AndExitsOne` and
+`TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson` (whose `FAILED` is the bytes, not
+the times).
+
+### *Done when* item 2's 20-of-20, restated against the new verdict
+
+T19 counted the two routes to exit 1 apart. The owner's answer removes one of them from this mode:
+
+| route | the figure it reads | runs that failed on it | in `--against` after T22 |
+|---|---|---|---|
+| the tolerance | the interval's **lower** bound against 1.05 | **0 of 25** at `f605b65`, 0 of 63 at `3007602` | still a route to exit 1 |
+| the zero-byte rule | every head run's bytes | **0 of 88** | still a route to exit 1 |
+| its own time budgets | every head run against 200 µs / 400 µs / 2 ms | **1 of 88** (the adversary's, at `3007602`) | **no longer a route to exit 1**: reported |
+
+So the restatement is: **88 of 88 same-commit comparisons this goal measured pass the verdict the mode now
+has** - the 25 at `f605b65` and the adversary's 63 at `3007602`, whose one failure came through the absolute
+maximum (its interval was 0.9711..1.0000, far inside the tolerance) and is now a reported number rather than
+an exit 1. T19's two numbers for that route stand as measurements and are unchanged: the worst-of-12 maximum
+ran 114,000 to 1,068,500 ns against the 2 ms budget over the 25, and the one pass in the whole measurement
+that broke 2 ms was a **plain** one (`plain-09.jsonl`, 3,163,200 ns), failed by the plain verb on its own.
+T19's heading *The two routes to exit 1, counted apart* is now the three rows above; its "**0 of 25**" for the
+budget half counted bytes and times together, and of those 25 neither half fired.
+
+The other half of item 2 is untouched: T11's deliberate 20 % slowdown fails **20 of 20** through the tolerance,
+and T11's own record already establishes that a 20 % regression of this scenario does not break its absolute
+budget - so nothing that detects the slowdown was removed with the budget route. The residual exposure Q3
+parked is now where the owner put it: `engine:diag-load`'s 2 ms maximum against this PC under game load,
+gated by the plain verb, which demonstrably still fires on it.
+
+### Decision: how a comparison carries and prints a reading it reports but does not fail on (T22, 2026-12-07)
+
+**Options:** (a) keep one list of broken-budget lines and derive the verdict from the worst allocated bytes
+`JudgedRuns.WorstOf` already computes - no new field, but the verdict and the report then read two different
+things for the same rule, and `ScenarioNotCompared` has no worst-of to read, so the two record types would
+express one rule two ways. (b) split the lines where they are made (`ScenarioJudgement`) into the time budgets
+and the zero-byte rule, carry both on both records, and print the budgets under a line that says they fail
+nothing - two list fields instead of one on each record, and every field is printed in text and in `--json`, so
+nothing is state that must agree with something else.
+**Sources:** the repo's own shape - `ScenarioComparison` already reported the two judgements apart in text and
+in `--json` since T7, and `JudgedRuns.WorstOf` already separated "what the verdict turns on" from "what is
+reported to be seen" for hitches in T16/T20, so (b) is the pattern that is already here - and the real `econ`
+in Release, run three ways this session (below): a comparison whose head build breaks a 40 µs median budget
+prints the twelve lines under *over its own budget, which this mode reports and does not fail on:* and exits 0,
+its `--json` carries `withinItsOwnBudget: false` beside `passes: true`, and the plain verb of that same build
+exits 1 on the same budget.
+**Chosen:** (b). Option (a)'s redundant state is the error this task exists to correct, one level down: a
+`Passes` derived from a number a reader cannot see next to the list that explains it is how a verdict and a
+report drift apart. The cost is one extra list field on each of the two records; `withinItsOwnBudget` stays as
+a reported fact rather than a verdict, and `allocatedNothing` is the verdict's own half, so a `--json` reader
+sees which of the three readings each scenario's `passes` came from.
+
+### What was looked at beyond the tests
+
+The real Release `econ`, three runs, kept verbatim under `work/bench-ab/t22/`, inside the agent job on
+processors 16-31 (`agent-job.ps1 -Show`: `agents get processors 16-31 (mask 0xFFFF0000)`, this session's
+`claude` in the job at `BelowNormal`):
+
+- `against-head.txt` - `bench engine --against HEAD` at `c4dd318`: the new sibling sentence, `ok
+  engine:diag-load: ratio 1.000, interval 0.998 to 1.008`, worst maximum 186,100 ns against the 2 ms budget,
+  `1 scenario: 1 passed, 0 failed`, **exit 0** in 26.1 s with the base build built for the run.
+- `reported-budget.txt` and `reported-budget.json` - the same verb in a throwaway clone whose
+  `EngineSuite.DiagLoadBudget` median was dropped to 40 µs, `--against HEAD~1`, so the two builds differ by
+  nothing but that constant: ratio 1.000, **twelve** `head run n of 12: the median of ... is over its budget
+  of 40000 ns.` lines under the reported-not-failed-on line, `1 passed, 0 failed`, **exit 0**; the `--json`
+  of the same run carries `withinTheTolerance: true`, `withinItsOwnBudget: false`, `allocatedNothing: true`,
+  `allocationFailures: []`, `brokenBudgets` of 12 and `passes: true`.
+- `plain-verb-still-fails.txt` - `bench engine` (no `--against`) in that same clone: `FAILED
+  engine:diag-load: median 58000 ns ...`, `engine:diag-load: the median of 58000 ns is over its budget of
+  40000 ns.`, **exit 1**. This is the evidence for the half of the owner's answer that says the plain verb is
+  unchanged; it is also what makes the budget route still gated on this PC.
+
+The clone was removed after the three files were copied out (`tmp/t22/budget-look`, resolved to an absolute
+path and listed before the delete).
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1`: `build 2.0s`, `tests (fast) 2.8s`, `guard scan 1.3s`, **GREEN in
+6.1s** before the task; red on the new expectations mid-task
+(`Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing`, 1 failed of 1, before the usage line
+changed); `build 7.5s`, `tests (fast) 3.0s`, `guard scan 1.3s`, **GREEN in 11.8s** at green.
+`dotnet test tests/Economicon.Quality.Tests -c Release --filter FullyQualifiedName~ComparedBuildsTests`:
+**21 passed, 0 failed** in 12 s (20 before, plus the one this task adds).
+`pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 6.9s`, `tests (all) 57.4s`, `guard scan 1.4s`,
+**GREEN in 65.7s**.
+
+### Follow-ups noticed
+
+- **The sibling sentence is still a literal in two production places.** T20's follow-up stands and this task
+  rewrote all four copies (`ComparisonReport.cs`, `BenchCommand.cs`'s usage line, and the two in the tests
+  that pin them by design). The two production copies now phrase the same fact differently, each to read in
+  its own place, so a future unification would have to choose one wording; no *Done when* item turns on it.
+- **`withinItsOwnBudget` is now a reported fact with a verdict's name.** It reads the time budgets only and
+  fails nothing. Renaming it is a `--json` field rename for every reader of a comparison, which is worth doing
+  with the next change to that object rather than on its own.
+- T6's through T13's follow-ups stand, T8's two, T14's three, and T15's through T21's.
