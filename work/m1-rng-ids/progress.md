@@ -477,3 +477,90 @@ would have to be recomputed.
 - The quality suite now has two source scans of the same shape (`FloatingPointUse`, `CultureSensitiveTextUse`)
   and two finders (`FixedMathSources`, `NamespacedIdSources`). If a third arrives, one finder taking the
   declaration and one scan taking a regex would replace all four.
+
+## 2026-12-08 - T4: the engine's own `pack:name` checks moved onto the ID rule
+
+The two places the engine already checked a `pack:name` - a benchmark scenario's name
+(`BenchmarkScenario`) and a metric's name (`MetricSampler`) - now go through `NamespacedId`'s rule, and the
+internal `PackName` helper (one line: one colon, not at either end) is deleted. The engine has one rule for
+every name a pack brings, and each caller's message names the reason: `Benchmark scenario 'testmod:Workshop'
+must be named 'pack:name': 'W' at 8 is not allowed; only lowercase ASCII letters, digits, '_', '-' and '.'
+are.`
+
+`NamespacedId` grew one internal member for it, `ReasonItIsNotAnId`, which returns the reason as a phrase or
+null; the constructor throws on it. Nothing public was added, so `PublicAPI.Unshipped.txt` is untouched.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 8.1s`;
+`pwsh -NoProfile -File scripts/check.ps1 -Full` -> `GREEN in 74.3s` (build 9.1s, all tests 64.5s, guard 0.7s).
+Tests: `Constructor_NameNotPackName_ThrowsNamingTheScenario` and
+`CreateCounter_NameNotPackName_ThrowsNamingTheMetric` now carry the expected reason per case and gained the
+two the stricter rule adds (an uppercase letter, a space), with
+`Constructor_NameOverTheIdLengthLimit_ThrowsNamingTheLimit` and
+`CreateCounter_NameOverTheIdLengthLimit_ThrowsNamingTheLimit` beside them for the 128-character limit. The
+four tests of `NamesAlreadyInUseTests` (new, in `Economicon.Cli.Tests`, which sees both the CLI and TestMod)
+read every `pack:name` the repo already uses as an ID: the engine suite's three scenario names, the mod's two,
+the engine's hundred `diag:system<n>.series<n>` metric names and the mod's two. All pass unchanged.
+
+**Looked at it, not only the tests.**
+
+```
+dotnet run -c Release --project src/Economicon.Cli -- bench engine     -> exit 0
+ok engine:diag-load:  median 65200 ns, 99th percentile 78200 ns, maximum 246900 ns, hitches 0, bytes 0
+ok engine:fixed-math: median 1478600 ns, 99th percentile 1552300 ns, maximum 1572400 ns, hitches 0, bytes 0
+ok engine:dmath:      median 4533900 ns, 99th percentile 4779700 ns, maximum 4789500 ns, hitches 0, bytes 0
+3 scenarios: 3 passed, 0 failed.
+
+dotnet run -c Release --project src/Economicon.Cli -- diag --json --runs tmp/t4/runs  -> exit 0
+metrics.json: 100 series, diag:system0.series0 .. diag:system9.series9; none the rule rejects
+```
+
+So both verbs still name and report everything they did, through the stricter rule.
+
+### Decision: what happens to the two tests whose inputs the rule now rejects (T4, 2026-12-08)
+
+Two tests in `MetricJsonTests` fed names the rule refuses. Both kept their expectations and their method
+names; only their inputs changed. No test was deleted, skipped or loosened, and nothing under `quality/`
+was touched.
+
+1. **`Write_SeveralSeries_WritesThemInOrdinalOrderOfTheirNames`** fed `B:widgets` beside `a:widgets` and
+   `b:widgets` to prove the report sorts series by their bytes and not by a language's rules (questions.md,
+   A4). An uppercase pack is exactly what the rule rejects, so the input had to change to a legal name that
+   sorts before `a:widgets` by byte but *not* under a culture-aware comparison - otherwise the test would
+   still pass if the sort became culture-aware, and would prove nothing.
+
+   **Measured, not assumed.** The engine builds with `InvariantGlobalization` on, so the test host cannot tell
+   the two apart (progress.md, T3). A throwaway program under git-ignored `tmp/t4/culture/` with
+   `InvariantGlobalization` off and ICU present compared each candidate with `a:widgets`:
+
+   | candidate | by byte | en-US | tr-TR |
+   |-----------|---------|-------|-------|
+   | `B:widgets` (the old input) | before | after | after |
+   | `_a:widgets` | before | before | before |
+   | `0a:widgets` | before | before | before |
+   | `-a:widgets` | before | before | before |
+   | `.a:widgets` | before | before | before |
+   | `a-b:widgets` | before | before | before |
+   | **`a.b:widgets`** | **before** | **after** | **after** |
+
+   So A4's expectation that `_`, `.`, `-` and the digits all disagree with a language's order is wrong for a
+   leading one: ICU sorts them before a letter as a byte order does. Only `a.b:widgets` disagrees, because the
+   `.` falls against the colon of `a:widgets` rather than against a letter: by byte `.` (0x2E) comes before
+   `:` (0x3A), while ICU puts the longer name after. `a.b:widgets` is the input, and the test keeps its teeth.
+
+2. **`Write_NameWithCharactersJsonMustEscape_EscapesThem`** fed `testmod:say "hi" \ tab<tab>here<newline>
+   next<0x01> é` to prove the report escapes what JSON must escape. The rule allows none of those characters,
+   and the escaping is `Utf8JsonWriter`'s own (no code of ours), so that behaviour can no longer be reached
+   through the public API: `MetricJson` writes only series names, and a series name is now an ID. The test
+   proves the boundary that replaced it - the metric is refused where it is made, and a name using every
+   character the rule allows (`abcdefghijklmnopqrstuvwxyz0123456789_-.:a-b.c_d0`) is in the report's bytes as
+   itself, with no escape anywhere in the output. That is stricter than before about the legal name and still
+   fails if a name JSON must escape were ever accepted. Its method name stayed: `check.ps1` reads a renamed
+   test as a removed one and puts it to the owner (questions.md, A7).
+
+### Follow-ups noticed
+
+- `MetricSampler.CreateMeter` takes a meter name (`"testmod"`, `"diag"`) that nothing validates. It is a pack
+  name, not a `pack:name`, and it never reaches the report - the series carry the full ID - so no rule was
+  put on it here. If a later goal gives a pack an identity of its own, the meter name is where it belongs.
+- `NamesAlreadyInUseTests` lists the four places names are created today. Each registry a later child adds
+  (systems, defs) should check its own names, as goal.md says, rather than be added to this list.

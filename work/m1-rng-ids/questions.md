@@ -82,3 +82,20 @@ culture-aware one left every one of those cases green.
 progress.md under T3.
 **To change it later:** if the engine ever ships with globalization on, the three culture cases become real
 tests on their own and the source scan can go.
+
+## A7 (T4, 2026-12-08): One metric test now proves the escaping cannot be needed, under its old name
+**Question:** `MetricJsonTests.Write_NameWithCharactersJsonMustEscape_EscapesThem` fed a metric name full of
+quotes, a backslash, a tab, a newline, a control character and an accent to prove the report escapes them.
+The ID rule allows none of those characters, so no series can carry such a name any more and the writer's
+escaping is unreachable through the public API. What happens to that test?
+**Options:** (a) Keep the method and have it prove the boundary that replaced the old behaviour: the metric is
+refused where it is made, and a name using every character the rule does allow is in the report's bytes as
+itself with no escape anywhere - which is what a reader of the report and a diff of two reports stand on.
+(b) Delete it: the escaping of a series name can no longer be reached, so nothing is left to prove - but it
+also stops proving that the rule and the report's bytes agree. (c) Rename it to say what it now proves:
+`check.ps1` treats a renamed test as a removed one and puts it to the owner, which would stop the gate.
+**Chosen:** (a), in T4. The method name is the one it had when the escaping was reachable; the comment above it
+says so. No expectation was loosened: the test is stricter about the legal name than it was and still fails if
+a name JSON must escape were ever accepted.
+**To change it later:** If the owner wants the name to match what it proves, the rename is one line here and
+one in `quality/approved-exceptions.txt`.
