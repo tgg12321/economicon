@@ -44,7 +44,8 @@ an unattended session stops them ten minutes later and their work is lost.
 
 ## 5. Look over your own change
 - Read your diff once, for what matters: does it do what the task asked, is there a bug on an input the goal
-  reaches, is behavior the task adds untested, does it break the same-result-on-every-machine or speed rules.
+  reaches, is behavior the task adds untested, does it break the same-result-on-every-machine, speed,
+  moddability or visibility rules, and does every mechanism it chose have its decision record.
   Fix what you find. Do not polish wording, comments or notes; nobody reviews them per task.
 - Rewrite `status.md` for the owner (workflow doc, *Write for the owner*): `**Now:**` what is happening,
   present tense, at most 100 characters (e.g. "Building the basic sums; 3 of 9 steps done"), `**Health:**`

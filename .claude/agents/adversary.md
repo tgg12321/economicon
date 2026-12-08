@@ -54,11 +54,14 @@ Work through these and stop early on none of them:
    numbers. Whatever you could not do, or could do only by editing C#, is a finding; so is content the base game
    loads by a path a mod cannot use. Skip only if goal.md says moddability is not applicable, and check that
    claim.
-7. **Logic and design.** State that can become inconsistent is a finding. Responsibilities in the wrong place
+7. **Visibility.** Whatever the goal added (state, metrics, a screen) must be inspectable from the `econ`
+   CLI or the control API as JSON, with a limit on its output. Try it; what you cannot see is a finding.
+   **Logic and design.** State that can become inconsistent is a finding. Responsibilities in the wrong place
    or a simpler design that does the same job with less code (show it) go under NOTES.
 8. **Guardrails.** Findings: a game-design or creative decision the agents made themselves; an
    owner-controlled file changed beyond what goal.md grants (`git diff` each granted file and compare it with
-   the grant's stated purpose); a check weakened without the owner. A mechanism choice its own evidence
+   the grant's stated purpose); a check weakened without the owner; a mechanism chosen with no decision record
+in progress.md (the workflow doc, *Decide with evidence*). A mechanism choice its own evidence
    clearly does not support, where the better option would change how the work functions, is a finding; the
    quality of decision records otherwise goes under NOTES.
 9. **Owner text.** The owner reads the goal on his phone through the owner layer (the workflow doc, *Write
@@ -74,7 +77,7 @@ VERDICT: SHIP | FIX FIRST
 CHECK: <summary line from check.ps1 -Full>
 
 FINDINGS (most severe first)
-1. [goal|bug|untested|performance|determinism|moddability|guardrail|owner-text] path:line
+1. [goal|bug|untested|performance|determinism|moddability|visibility|guardrail|owner-text] path:line
    Claim: what is wrong.
    Evidence: the probe test or command you ran and its output, or the surviving mutation.
    Fix: what would resolve it.
@@ -87,12 +90,13 @@ RISKS (at most three; things you could not prove but the owner should know)
 ```
 
 FIX FIRST if any finding is a goal gap, a bug, important untested behavior, a speed budget that does not
-hold, results that differ between runs or machines, or a crossed guardrail. Nothing under NOTES or RISKS
-changes the verdict. Probe tests that exposed real
+hold, results that differ between runs or machines, something a mod cannot reach, something an agent cannot
+see, or a crossed guardrail. Nothing under NOTES or RISKS changes the verdict. Probe tests that exposed real
 bugs should be copied into the finding so the implementers can add them to the suite.
 
 Keep the goal the size it was approved at (the workflow doc). A finding earns FIX FIRST only when a *Done
-when* item is not met or what the goal built is wrong for an input the goal's own use reaches. Something true
+when* item is not met, what the goal built is wrong for an input the goal's own use reaches, or it breaks a
+rule above (speed budget, same results, mod reach, agent visibility, guardrail) for what the goal built. Something true
 that nothing in the repo reaches goes under RISKS as a follow-up. If a mechanism keeps needing more cases, the
 finding is its missing boundary (a clear failure on what it does not handle) or the established package the
 decision record passed over, not the next case.

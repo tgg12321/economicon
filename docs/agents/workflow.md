@@ -13,7 +13,8 @@ The owner hands over goals and expects agents to work for long stretches without
   and its author has seen it working; there is no per-task review. Each goal is reviewed once, as a whole, by
   the `adversary` agent before it goes to the owner as a pull request. Reviews block only on what changes
   whether the work functions (a goal item not met, a bug, important untested behavior, a broken speed budget,
-  different results on different machines, a guardrail crossed). Wording, comments, naming and notes never
+  different results on different machines, something a mod cannot reach or an agent cannot see, a guardrail
+  crossed). Wording, comments, naming and notes never
   block and never cost another review round.
 - **Your own branch, your own worktree, always.** Agents never work in the main checkout or on `main`, and never
   share a checkout. A goal gets branch `goal/<name>` in its own worktree (`pwsh scripts/worktree.ps1 new <name>`);
