@@ -6,7 +6,7 @@ namespace Economicon.Core.Tests;
 
 public class Fixed64ComparisonTests
 {
-    [TestCaseSource(typeof(Fixed64Spread), nameof(Fixed64Spread.RawPairs))]
+    [TestCaseSource(typeof(Fixed64Reference), nameof(Fixed64Reference.RawPairs))]
     public void Equals_TwoValues_AgreesWithTheirRawBits(long leftRaw, long rightRaw)
     {
         var left = Fixed64.FromRaw(leftRaw);
@@ -17,7 +17,7 @@ public class Fixed64ComparisonTests
             Is.EqualTo((leftRaw == rightRaw, leftRaw == rightRaw, leftRaw != rightRaw)));
     }
 
-    [TestCaseSource(typeof(Fixed64Spread), nameof(Fixed64Spread.RawPairs))]
+    [TestCaseSource(typeof(Fixed64Reference), nameof(Fixed64Reference.RawPairs))]
     public void CompareTo_TwoValues_OrdersThemAsTheirRawBitsDo(long leftRaw, long rightRaw)
     {
         var left = Fixed64.FromRaw(leftRaw);
