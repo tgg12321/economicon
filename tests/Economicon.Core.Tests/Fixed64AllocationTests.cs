@@ -15,6 +15,7 @@ public class Fixed64AllocationTests
 
     private Fixed64 _negatedSum;
     private Fixed64 _product;
+    private Fixed64 _quotient;
     private (bool Below, int Order, bool Same, bool Equal, bool Different) _comparisons;
 
     // A price multiplied a million times a tick cannot afford a single byte: a Fixed64 is one long by value,
@@ -41,6 +42,22 @@ public class Fixed64AllocationTests
         // Steps times a whole number is exact, so the last run's product is the square of its number.
         Assert.That(_product.Raw, Is.EqualTo((long)LastRun * LastRun));
     }
+
+    // A divide reaches 128 bits through UInt128.DivRem, which returns the quotient and the remainder as a
+    // tuple of two structs: by value, so a rate applied all tick long still touches nothing on the heap.
+    [Test]
+    public void Divide_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, DivideStepsByThree);
+
+        Assert.That(allocated, Is.Zero);
+
+        // Three divides two numbers in three with a remainder, so the last run's quotient is a rounded one.
+        Assert.That(
+            _quotient.Raw, Is.EqualTo((long)Fixed64Reference.QuotientRoundedHalfToEven(LastRun, 3L << 32)));
+    }
+
+    private void DivideStepsByThree(int number) => _quotient = Fixed64.FromRaw(number) / (Fixed64)3;
 
     private void MultiplyStepsByAWholeNumber(int number) =>
         _product = Fixed64.FromRaw(number) * (Fixed64)(long)number;
