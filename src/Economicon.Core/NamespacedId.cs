@@ -10,14 +10,23 @@ namespace Economicon.Core;
 /// side. The engine and every mod name their parts the same way, so one pack's names can never collide with
 /// another's.
 /// </summary>
-public readonly struct NamespacedId : IEquatable<NamespacedId>
+public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<NamespacedId>
 {
     /// <summary>The most characters an ID's text holds, its colon included.</summary>
     public const int MaxLength = 128;
 
+    // FNV-1a, 64-bit, from draft-eastlake-fnv-21 (published as RFC 9923), section 5.
+    private const ulong FnvOffsetBasis = 0xCBF2_9CE4_8422_2325;
+    private const ulong FnvPrime = 0x0000_0100_0000_01B3;
+
+    // Moremur, Pelle Evensen's 2019 mixer, the strongest of the Murmur3-shaped finalizers he measured.
+    private const ulong MoremurFirstMultiplier = 0x3C79_AC49_2BA7_B653;
+    private const ulong MoremurSecondMultiplier = 0x1C69_B3F7_4AC4_AE35;
+
     private readonly string? _text;
     private readonly string? _pack;
     private readonly string? _name;
+    private readonly ulong _key;
 
     /// <summary>Reads an ID from its text, <c>pack:name</c>.</summary>
     /// <exception cref="ArgumentException">
@@ -31,6 +40,7 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>
         _text = text;
         _pack = text[..colon];
         _name = text[(colon + 1)..];
+        _key = KeyOf(text);
     }
 
     /// <summary>The pack the thing comes from: the text before the colon.</summary>
@@ -38,6 +48,12 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>
 
     /// <summary>The thing's name within its pack: the text after the colon.</summary>
     public string Name => _name ?? "";
+
+    /// <summary>
+    /// The ID as one 64-bit number, the same in every process and on every machine, so a random stream can be
+    /// keyed by a system's identity and a tick never touches the text. The default value's key is 0.
+    /// </summary>
+    public ulong Key => _key;
 
     /// <summary>The ID as the text it was read from, <c>pack:name</c>.</summary>
     public override string ToString() => _text ?? "";
@@ -48,11 +64,53 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>
 
     public override bool Equals(object? obj) => obj is NamespacedId other && Equals(other);
 
-    public override int GetHashCode() => string.GetHashCode(_text, StringComparison.Ordinal);
+    /// <summary>
+    /// Where one ID comes in the one order the engine has for them: byte by byte over the whole text, the
+    /// colon included. The schedule breaks ties between systems by it (design section 4.4), so it may not
+    /// depend on a language's rules or on which machine asks.
+    /// </summary>
+    public int CompareTo(NamespacedId other) => string.CompareOrdinal(_text, other._text);
+
+    // The runtime salts its string hash per process, so an ID's hash code would differ between two runs and a
+    // set of IDs would iterate in a different order in each. The key is the same number everywhere.
+    public override int GetHashCode() => unchecked((int)(_key ^ (_key >> 32)));
 
     public static bool operator ==(NamespacedId left, NamespacedId right) => left.Equals(right);
 
     public static bool operator !=(NamespacedId left, NamespacedId right) => !left.Equals(right);
+
+    public static bool operator <(NamespacedId left, NamespacedId right) => left.CompareTo(right) < 0;
+
+    public static bool operator <=(NamespacedId left, NamespacedId right) => left.CompareTo(right) <= 0;
+
+    public static bool operator >(NamespacedId left, NamespacedId right) => left.CompareTo(right) > 0;
+
+    public static bool operator >=(NamespacedId left, NamespacedId right) => left.CompareTo(right) >= 0;
+
+    /// <summary>
+    /// The ID's 64-bit key: FNV-1a over the text's bytes, which the rule keeps to ASCII, then Moremur to
+    /// spread the result over all 64 bits. FNV alone would not do: its lowest bit is the exclusive-or of the
+    /// lowest bits of every byte (draft-eastlake-fnv-21, section 7.1), so two names a character apart would
+    /// share most of their key. The constants and the reasoning are in work/m1-rng-ids/progress.md (T3).
+    /// </summary>
+    private static ulong KeyOf(string text)
+    {
+        // Mixing modulo 2^64: here the wrap is the arithmetic, not a quantity that could overflow.
+        unchecked
+        {
+            var hash = FnvOffsetBasis;
+            foreach (var c in text)
+            {
+                hash = (hash ^ c) * FnvPrime;
+            }
+
+            hash ^= hash >> 27;
+            hash *= MoremurFirstMultiplier;
+            hash ^= hash >> 33;
+            hash *= MoremurSecondMultiplier;
+            return hash ^ (hash >> 27);
+        }
+    }
 
     /// <summary>Where the one colon of a legal ID sits, having checked that the text is one.</summary>
     private static int ColonOfAnId(string text)

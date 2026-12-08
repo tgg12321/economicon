@@ -153,3 +153,9 @@ override Economicon.Core.NamespacedId.GetHashCode() -> int
 override Economicon.Core.NamespacedId.ToString() -> string!
 static Economicon.Core.NamespacedId.operator !=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
 static Economicon.Core.NamespacedId.operator ==(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+Economicon.Core.NamespacedId.CompareTo(Economicon.Core.NamespacedId other) -> int
+Economicon.Core.NamespacedId.Key.get -> ulong
+static Economicon.Core.NamespacedId.operator <(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator <=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator >(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator >=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool

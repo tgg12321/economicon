@@ -332,3 +332,148 @@ both sides non-empty, at most 128 characters including the colon. Why:
 **To change it later:** loosening the character set or raising the limit is a one-line change to
 `NamespacedId` plus the test cases that pin the refusals; no name already in use would move. Tightening it
 would need a migration for every pack, which is the whole reason it starts strict.
+
+## T3 (2026-12-08): the ID's ordinal order and the 64-bit key every machine agrees on
+
+`NamespacedId` gained `CompareTo` (and, because the analyzers require them of a comparable type, `<`, `<=`,
+`>` and `>=`), a `Key` property holding one 64-bit number, and a `GetHashCode` that comes from the key rather
+than from the runtime's salted string hash. Order and equality are ordinal over the **whole text, the colon
+included** - not the pack and then the name; the two disagree (`engine-x:a` before `engine:z`, because `-`
+comes before `:`), so a test pins the choice.
+
+Three test files land with it: `NamespacedIdOrderTests` (18 cases: the order, the operators, the four pairs
+where a byte order and a language's order disagree, the sort, the three cultures, the Turkish dotless i and
+its capital), `NamespacedIdKeyTests` (17 cases: the nine pinned key constants, neighbouring names, the
+default's zero key, the three cultures, the allocation test and the process-stable hash code) and
+`OrdinalTextInNamespacedIdTests` in the quality suite (5 cases, below).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 11.6s`;
+`pwsh -NoProfile -File scripts/check.ps1 -Full` -> `GREEN in 74.1s` (build 9.3s, all tests 64.2s, guard 0.6s).
+`dotnet test tests/Economicon.Core.Tests --filter FullyQualifiedName~NamespacedId` -> 57 passed, 35 ms.
+
+**Both new guarantees were checked by breaking them.**
+
+1. One bit of the first Moremur multiplier (`0x3C79AC492BA7B653` -> `...652`): all nine
+   `Key_OfAnId_IsTheNumberEveryMachineAgreesOn` cases and the hash-code test went red
+   (`Expected: 16085170485894198159 But was: 14285860787067647325` for `engine:rng-draws`).
+2. `string.CompareOrdinal` -> `string.Compare(..., StringComparison.CurrentCulture)`: **every order test still
+   passed.** That is not a weak test, it is the build: `InvariantGlobalization` is on
+   (`quality/Economicon.props`), so in this test host every culture compares like the invariant one and a
+   culture-aware call cannot be caught by running it. A game that hosts the engine without that switch would
+   get the language's order instead. So the guarantee is made where it can be seen - in the source:
+   `CultureSensitiveTextUse` scans `NamespacedId`'s sources (found by their declaration, not listed) for a
+   culture, a case folding, `string.Compare(` or any `StringComparison` that is not plain `Ordinal`, reusing
+   the existing `CSharpCode` comment-and-literal stripper. With mutation 2 in place it goes red:
+   `NamespacedIdSources_CompareAndFoldTextByItsBytesAlone` -> "A language's rules reach the identity of an ID".
+
+**Looked at it, not only the tests.** No `econ` verb reaches an ID yet (T4 moves the bench and metric name
+checks onto this rule), so the look was a throwaway Release program under git-ignored `tmp/t3/look/`:
+
+```
+ID                            key                  hash code
+engine:rng-draws              0xDF3A01558352338F    1550332634
+engine:entity-ids             0x71F1194E9028E3AA    -505808156
+diag:system0.series0          0x9B6B20E222352C6D   -1185018737
+diag:system1.series0          0xD26D91632ED5F6D8     -55023685
+engine:_a                     0xFEDAEC4DFEBB03EF       6418338
+engine-x:a                    0x5D25E071D1F955CE   -1931692609
+
+sorted: a:b < diag:system0.series0 < diag:system1.series0 < economicon:diag-load < engine-x:a < engine:_a
+        < engine:aa < engine:entity-ids < engine:rng-draws < engine:z < testmod:pricing
+default: key=0 text='' sorts first=True
+engine:tick vs engine:tock keys differ in 25 of 64 bits
+```
+
+The keys are the numbers the tests pin, `engine-x:a` sorts before `engine:_a` (whole-text order), the default
+value has no key and sorts first, and two names a character apart differ in about half their bits.
+
+### Decision: how an ID's 64-bit key is computed (T3, 2026-12-08)
+
+The key is every tick's version of the ID: a stream keyed by a system's identity takes this number, never the
+text (goal.md, *Performance*). It is part of every draw of every world and, with M2, of every saved replay, so
+it is settled once and frozen by T8's fingerprint.
+
+**Options**
+
+1. **FNV-1a 64 over the text's bytes, then Moremur as the finalizer.** FNV-1a is two operations a byte, fully
+   specified with fixed constants, and its draft says it has "exceptional dispersion", "particularly
+   well-suited for hashing nearly identical strings" - which is this use exactly
+   (`diag:system0.series0` beside `diag:system1.series0`). It cannot be used raw, and the draft says why: in
+   section 7.1, "the least significant bit of a direct FNV hash is the XOR of the least significant bits of
+   every input byte", with bits 2 to 7 carrying "a similar weakness". A stream key folds the whole 64 bits, so
+   a key whose low bits are a parity of the name would put neighbouring names' streams close together. Moremur
+   fixes that: it is Pelle Evensen's 2019 Murmur3-shaped mixer, searched with a CUDA hill climber against 1st
+   to 4th order avalanche and then measured with his RRC-64-40-TF2-0.94 procedure (reversed, rotated,
+   complemented 64-bit inputs, 2^40 bytes of PractRand 0.94 with `-tf 2`, 256 subtests). His Table 1 gives the
+   PractRand failure length by increment, log2 bytes, as Murmur3 / Variant13 / Moremur: 2^17 / 2^19 / 2^33 at
+   gamma 1, 2^17 / 2^17 / 2^34 at gamma 3, 2^25 / 2^30 / >2^46 at gamma `0x1111111111110001`,
+   2^30 / 2^33 / >2^46 at gamma `0x7f7f7f7f33333333`. He calls it "statistically closer to a pseudo-random
+   permutation than the ones used in SplitMix64, java.util.SplittableRandom and java.util.ThreadLocalRandom"
+   and "a statistically stronger but equally fast mixer". He is explicit that it is not perfect - "Moremur
+   still fails RRC-64-40-TF2-0.94 but far from as badly as the earlier constants do" - which is the honest
+   bar for a finalizer, not a generator. Cost: about 15 lines, no table, no allocation, 64x64->64 multiplies
+   only.
+2. **xxHash64, hand-written.** Stronger pedigree as a string hash, and its spec promises what we need: "a
+   given variant shall produce exactly the same output, irrespective of the cpu / os used" and "the result
+   remains identical whatever the endianness and width of the cpu is". Rejected on two counts. It is roughly
+   100 to 150 lines (four accumulators, 32-byte stripes, the convergence and merge, the length add, three
+   remaining-byte loops, the avalanche) - the wrong side of the build-or-adopt line (`docs/agents/workflow.md`),
+   which would make it a package question for the owner rather than a task. And its spec "publishes no test
+   vectors and no reference checksums", so a hand-written copy could not be proven right here without the
+   reference library; the spec itself makes only general quality claims and points at no SMHasher run.
+3. **`System.IO.Hashing`'s `XxHash64`.** A real package and the usual way to do this job - but a new package
+   is the owner's decision (goal.md, *Owner decides*; design section 11 says build it ourselves), and option 1
+   is a small, closed piece of work, so no question needs parking.
+4. **`string.GetHashCode`.** Ruled out by goal.md and by the determinism rule: the runtime salts it per
+   process, so the same ID would key different streams in two runs of the same game.
+5. **Reuse `squares64`** (T1's chosen generator) as the finalizer. Rejected: it takes a counter and a key,
+   not a hash to mix, and tying the ID's key to the generator means a future change to either moves both. They
+   are frozen separately by T8's fingerprint rows.
+
+**Sources** (both opened in this session)
+
+- IETF draft-eastlake-fnv-21, *The FNV Non-Cryptographic Hash Algorithm*, 7 January 2024, published as
+  RFC 9923, <https://datatracker.ietf.org/doc/html/draft-eastlake-fnv-21>: the FNV-1a loop (xor then
+  multiply), the 64-bit prime `0x00000100000001B3` and offset basis `0xCBF29CE484222325` (section 5), the
+  octet-wise definition, the little-endian representation rule (section 2.3), the dispersion claims
+  (section 1) and the low-bit weakness (section 7.1).
+- Pelle Evensen, *Stronger, better, morer, Moremur; a better Murmur3-type mixer*, 16 December 2019,
+  <https://mostlymangling.blogspot.com/2019/12/stronger-better-morer-moremur-better.html>: Moremur's
+  constants and shifts, the search method, the RRC-64-40-TF2-0.94 procedure and Table 1 above.
+- xxHash specification 0.2.0, <https://raw.githubusercontent.com/Cyan4973/xxHash/dev/doc/xxhash_spec.md>:
+  XXH64's stages and constants, its platform-independence promise, and the absence of test vectors.
+
+**Chosen: option 1.** `KeyOf` is FNV-1a 64 over the text's characters - the rule keeps every one of them to
+ASCII, so a character *is* its octet and the draft's little-endian question never arises - followed by
+Moremur's five operations, in one `unchecked` block because mixing modulo 2^64 is the arithmetic here and not
+a quantity that could overflow (the same reasoning as T1's fold).
+
+**The implementation was checked against an independent one, not against itself.** The nine key constants the
+tests pin were computed by a throwaway Python reference under git-ignored `tmp/t3/key_reference.py`, written
+from the two sources above. Its FNV-1a stage reproduces all three known answers the draft's Appendix C lists:
+`""` -> `0xcbf29ce484222325`, `"a"` -> `0xaf63dc4c8601ec8c`, `"foobar"` -> `0x85944171f73967e8`. The C# type
+then matched the reference on all nine IDs with no adjustment, so two implementations written from the same
+published constants agree, and the FNV half of each is pinned to published vectors.
+
+**What a collision would mean, and how likely it is.** Two IDs with one key would share one random stream:
+their draws under the same seed, entity and tick would be identical, which for two systems means correlated
+decisions where there should be none. Nothing else breaks - registries key by the ID itself, and reports and
+saves carry the text (moddability rule) - so a collision is a quality fault, not a lookup fault. At 64 bits
+the birthday chance is about 2.7e-12 for 10,000 IDs in one run and still under 3e-8 for 1,000,000, which is
+far below the chance of the hardware getting a multiply wrong. No check for it is built here: M3's content
+database assigns dense integer IDs and is the right place to notice two names that collide, if a goal ever
+wants one.
+
+**To change it later:** the key is frozen by T8's fingerprint row for the ID keys, so changing either stage
+means re-recording that constant - the owner's decision - and every world's draws and every saved replay
+would differ. Within this goal, the nine constants in `NamespacedIdKeyTests` and the reference script are what
+would have to be recomputed.
+
+### Follow-ups noticed
+
+- `CultureSensitiveTextUse` scans only `NamespacedId`'s sources today. The same hazard reaches any engine code
+  that compares text for identity (metric and scenario names once T4 moves them onto the rule, later def
+  names). Widening the scan to every tier L source is a goal of its own, next to T13's floating-point scan.
+- The quality suite now has two source scans of the same shape (`FloatingPointUse`, `CultureSensitiveTextUse`)
+  and two finders (`FixedMathSources`, `NamespacedIdSources`). If a third arrives, one finder taking the
+  declaration and one scan taking a regex would replace all four.

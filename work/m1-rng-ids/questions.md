@@ -63,3 +63,22 @@ the draws that the fingerprint and the quality tests need.
 ID keys an entity stream and that two different IDs give different draws.
 **To change it later:** If the stream should only ever take the entity ID type, T5's entity overload would
 narrow to it; the keying, the draws and every fingerprint over them stay as they are.
+
+## A6 (T3, 2026-12-08): The culture tests run under three culture names, and a source scan is what has teeth
+**Question:** goal.md asks for a test showing the same order and equality under the invariant, `en-US` and
+`tr-TR` cultures. The engine builds with `InvariantGlobalization` on (`quality/Economicon.props`), where no
+named culture can even be made and every culture compares like the invariant one. What can that test prove?
+**Options:** (a) Run the cases under all three culture names - the test project asks for
+`PredefinedCulturesOnly=false` so a named culture object can be made at all - and prove the order is really
+ordinal where it can be proven: four pairs that a byte order and a language's order sort differently, a sort
+with the expected answer written out, the Turkish dotless i and its capital rejected, and a source scan
+(`CultureSensitiveTextUse`) that fails if `NamespacedId` ever names a culture, a case folding,
+`string.Compare(` or a `StringComparison` that is not plain `Ordinal`. (b) Switch `InvariantGlobalization`
+off for the test project so the cultures are real: it would make the test host behave unlike every shipping
+build, needs ICU on three CI machines, and changes what the existing `Fixed64` display tests assume.
+(c) Only the three culture names, with nothing behind them: proven useless - swapping the comparison for a
+culture-aware one left every one of those cases green.
+**Chosen:** (a). The mutation that (c) misses is caught by the source scan, and both are recorded in
+progress.md under T3.
+**To change it later:** if the engine ever ships with globalization on, the three culture cases become real
+tests on their own and the source scan can go.
