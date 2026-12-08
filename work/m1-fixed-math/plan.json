@@ -51,7 +51,7 @@
         "T1",
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 2. This is the operation the whole goal rests on and the one the budget is written for, so the reference comparison matters more here than anywhere: pick the halves deliberately (a product whose discarded bits are exactly 2^-33, both signs, with an odd and an even neighbour) rather than only random values."
     },

@@ -5,11 +5,11 @@ using System.Runtime.CompilerServices;
 
 namespace Economicon.Core;
 
+// Every operation here is a few instructions behind a call the JIT will not inline on its own, and a sim tick
+// runs millions of them, so each one is marked for inlining: the add alone takes a million multiply-and-adds
+// from 4.998 ms to 3.479 ms (work/m1-fixed-math/progress.md, T3).
 public readonly partial struct Fixed64
 {
-    // Every operation here is a few instructions behind a call the JIT will not inline on its own, and a sim
-    // tick runs millions of them: inlining the add alone takes a million multiply-and-adds from 4.998 ms to
-    // 3.479 ms (work/m1-fixed-math/progress.md, T3).
     /// <summary>The exact sum.</summary>
     /// <exception cref="OverflowException">The sum is outside the range a <see cref="Fixed64"/> holds.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

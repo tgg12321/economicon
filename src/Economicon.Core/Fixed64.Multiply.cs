@@ -17,7 +17,7 @@ public readonly partial struct Fixed64
     /// The rounded product is outside the range a <see cref="Fixed64"/> holds.
     /// </exception>
     // The JIT refuses this at its default budget, and the call costs more than the arithmetic: a million
-    // multiply-and-adds a tick go from 4.998 ms to 1.408 ms once this and the add are inlined
+    // multiply-and-adds a tick go from 4.998 ms to 1.419 ms once this and the add are inlined
     // (work/m1-fixed-math/progress.md, T3). The throw lives in its own method, so only the hot path inlines.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 operator *(Fixed64 left, Fixed64 right)

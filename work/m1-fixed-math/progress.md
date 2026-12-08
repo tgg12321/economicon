@@ -268,7 +268,7 @@ deliberately, because a `long` folds its two halves together and some pairs of d
 
 ## T3 done: `Fixed64` multiply, rounded half to even, overflow throwing (2026-12-08)
 
-`Fixed64` multiplies. One new source file, `Fixed64.Multiply.cs` (59 lines, A9's layout): the operator and the
+`Fixed64` multiplies. One new source file, `Fixed64.Multiply.cs` (69 lines, A9's layout): the operator and the
 private `WidenedProduct` that reaches 128 bits. One new test file, `Fixed64MultiplyTests.cs`, 266 cases, plus
 an allocation test and a reference helper beside T2's.
 
@@ -365,6 +365,14 @@ are themselves, and `MaxValue` times two and `MinValue` squared both print
 `Fixed64 multiply overflowed: the exact result is outside the range a Fixed64 holds.` - the message a player or
 a modder sees, in a Release build, from the engine's own assembly. `econ` still has nothing that prints a
 number: T6 puts this loop behind `econ bench` and T16 adds the printed form.
+
+**Reviewer.** PASS on the first pass, with three nits, all taken: the inlining comment in the multiply quoted
+1.408 ms where the table above says 1.419 ms (two numbers for one measurement); this entry said 59 lines for a
+69-line file, which is how A9 counts; and the inlining rationale in the exact operations sat above the add's
+doc comment though it speaks for all three, so it moved onto the type. The reviewer re-ran the full gate
+(`GREEN in 69.4s`), re-ran two of the five mutations and the probe (1.442 ms, the same measurement within
+noise), and agreed the attribute on the exact operations belongs to this task rather than a follow-up: the
+measurement only became possible once multiply shipped, and T6 records its baseline against the faster number.
 
 **Follow-ups noticed (not tasks)**
 - T4's divide and every `DMath` function on the per-tick path want the same attribute, for the same measured
