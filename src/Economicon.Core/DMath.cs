@@ -10,7 +10,7 @@ namespace Economicon.Core;
 /// that does not fit throws instead of wrapping. <c>System.Math</c> is banned in simulation assemblies;
 /// this is what they use instead.
 /// </summary>
-public static class DMath
+public static partial class DMath
 {
     /// <summary>The distance of <paramref name="value"/> from zero.</summary>
     /// <exception cref="OverflowException">

@@ -125,3 +125,7 @@ static Economicon.Core.DMath.Min(Economicon.Core.Fixed64 left, Economicon.Core.F
 static Economicon.Core.DMath.Min(long left, long right) -> long
 static Economicon.Core.DMath.Sign(Economicon.Core.Fixed64 value) -> int
 static Economicon.Core.DMath.Sign(long value) -> int
+static Economicon.Core.DMath.Ceiling(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Floor(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Round(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Truncate(Economicon.Core.Fixed64 value) -> long
