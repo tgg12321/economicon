@@ -1316,6 +1316,17 @@ the "cannot overflow" reasoning end to end (including that `long.MinValue / 2Â³Â
 overflowing integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes
 exactly one line, so no constant recorded by T5 or T7 could have changed.
 
+The reviewer verified all three fixes on a second pass and confirmed the recovery independently: lines 1 to
+1,197 of this file are byte-identical to the commit before the slip (same md5 on both sides), the repeated
+heading still occurs eight times and once per task, the T8 section reads once, and the only files touched
+across the two commits are the four expected ones. It watched the narrowed reflection test go red on an
+`explicit operator long` and stay green on an `explicit operator double` itself, rather than taking the run
+recorded above. Its one new nit is taken: the type list claimed to be every integer type a conversion could
+target but left out `char`, which C# counts as integral (an `explicit operator char` left the test green when
+the reviewer tried it). `char` is in the list now, and the comment says plainly that a type outside it, such
+as a `BigInteger`, is caught by the declared public API rather than by this test. Watched after the fix: an
+`explicit operator char` now turns the test red, where it left it green before.
+
 **Follow-ups noticed (not tasks)**
 - `Fixed64FingerprintTests` is now 14 `DMath` rows and 15 `Fixed64` rows, so its name is narrower than its
   contents. T7 logged this and left the rename to the end of the goal; still the right call, with T11 to T14

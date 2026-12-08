@@ -30,13 +30,15 @@ public class DMathToLongTests
 
     private static readonly string[] TheFourNamedCalls = ["Ceiling", "Floor", "Round", "Truncate"];
 
-    // Every integer type a conversion out could target. Listed rather than tested for with a predicate, so
-    // the one conversion out goal.md does allow - to a double, for display, which T16 adds - is outside this
-    // check by construction and not by an exclusion someone has to remember.
+    // Every integral type in the language, char included, plus the two 128-bit ones and the two native ones.
+    // Listed rather than tested for with a predicate, so the one conversion out goal.md does allow - to a
+    // double, for display, which T16 adds - is outside this check by construction and not by an exclusion
+    // someone has to remember. A conversion to something outside the list, such as a BigInteger, would still
+    // have to pass the declared public API, which only the owner changes.
     private static readonly Type[] IntegerTypes =
     [
         typeof(long), typeof(ulong), typeof(int), typeof(uint),
-        typeof(short), typeof(ushort), typeof(sbyte), typeof(byte),
+        typeof(short), typeof(ushort), typeof(sbyte), typeof(byte), typeof(char),
         typeof(nint), typeof(nuint), typeof(Int128), typeof(UInt128),
     ];
 
