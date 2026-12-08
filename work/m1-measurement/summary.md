@@ -8,7 +8,8 @@
 - While you play, the speed check can raise false alarms; one question is open
 
 **Before you merge:**
-- Nothing; already merged.
+
+## Details
 
 **Status: ready for you.** Adversary verdict **SHIP** on the third round. 26 tasks, all passing.
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 27.4s** (build 1.2s, tests (all) 24.8s, guard

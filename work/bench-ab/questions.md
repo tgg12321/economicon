@@ -258,7 +258,7 @@ discriminating: ubuntu failed it on "start time" at `e87c30c` and has been green
 **To change it later:** three constants and that one `[TestCase]` list. Narrowing (c) again would want the
 two stuck-pass tests to stop waiting on a fixed time, which is a different test and not a number.
 
-## Q3 (adversary round 2, 2026-12-07): Should a side-by-side check fail on one slow tick?
+## Q3 (adversary round 2, 2026-12-07): Should a side-by-side check fail on one slow run?
 **Decision:** When comparing old and new code, should one slow run on a busy PC be allowed to fail the check?
 **Why it matters:** On unchanged code, about 1 comparison in 60 failed because one moment, during a game, ran over the worst-case speed limit. Any fix touches a speed limit, which is yours.
 **Choices:**

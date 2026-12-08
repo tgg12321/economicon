@@ -8,7 +8,8 @@
 - GitHub builds and checks the version games will ship as, on every change
 
 **Before you merge:**
-- Nothing; already merged.
+
+## Details
 
 **Status: ready to merge.** All eight *Done when* items are met, the full gate is green and CI is green.
 The fourth adversary round found no bug and no unmet item; its one open point, the `ECON0001` build error in

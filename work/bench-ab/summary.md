@@ -4,11 +4,12 @@
 
 **What changed for you:**
 - Speed checks now compare old and new code side by side, even while you play
-- Unchanged code was never flagged; a deliberate 20% slowdown was always caught
+- Final rule: unchanged code never flagged, a 20% slowdown always caught
 - Older stored speed numbers are shown for reference and no longer fail a run
 
 **Before you merge:**
-- Nothing; already merged.
+
+## Details
 
 - **Goal:** `work/bench-ab/` - **Branch:** `goal/bench-ab`, head `58a3c8f` - **PR:** #7
 - **Status: ready for you to merge.** 24 of 24 tasks pass, the full gate and CI are green at the head, all

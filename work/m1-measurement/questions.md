@@ -254,8 +254,8 @@ number changes. Building A6's reading instead would add one per-OS read and one 
 **Decision:** Should the engine's stored speed numbers be recorded again on your PC, now that they are out of date?
 **Why it matters:** The false alarms came from your busy PC, not slower code. The stored numbers also describe an older engine setting, so the everyday speed check can't use them as they are.
 **Choices:**
-- **Record them again** (recommended): The everyday speed check gets numbers that match today's engine. It takes one recording run on your PC.
-- **Leave them as they are**: Nothing to do now. The everyday check keeps warning about them; side-by-side checks still work.
+- **Record them again** (recommended): The everyday speed check gets numbers that match today's engine. It takes five recording runs, started the way agents run.
+- **Leave them as they are**: Nothing to do now. Agents' everyday speed check keeps failing for missing numbers; side-by-side checks still work.
 - **Loosen the limit**: Fewer warnings, but real slowdowns could hide; the measurements show it isn't needed.
 **Recommendation:** The code did not get slower, so loosening would be a mistake. Recording again makes the numbers mean something; side-by-side checks already work without them.
 **Question:** `econ bench engine`'s 99th-percentile check fires on your PC in the state it is normally in, and

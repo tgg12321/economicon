@@ -13,7 +13,7 @@
 **Summary:** Your PC usually has games running, which made the speed check report slowdowns that were not real. Now it runs the old and new code side by side, taking turns, so background load hits both alike and only a real slowdown fails. Agents can check speed without your PC sitting idle.
 **You'll get:**
 - Speed checks that stay reliable while you game
-- Real slowdowns still caught every time
+- A 20% slowdown caught every time
 - Older stored speed numbers shown for reference, no longer failing a run
 
 ## Why
