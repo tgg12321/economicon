@@ -4799,7 +4799,10 @@ away still claimed the old verdict:
 
 All five now say what is true. The lesson for the record: a criterion that lists the sentences a test pins is
 a list of the sentences whose rot a gate catches, not of the sentences that rot. `grep` for the claim, not
-for the pinned copies of it.
+for the pinned copies of it - which is what I then did, and it found a sixth: the comment on
+`AScenarioTheSuiteDoesNotDeclare_SaysItsBudgetIsUnknownAndExitsThree` carried the same backwards argument as
+its production sibling ("rather than a scenario quietly judged on the ratio alone"), and now gives the same
+reason the throw has - the one scenario of the report with no budget line under it.
 
 The two nits, both in this entry and both taken:
 

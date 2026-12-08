@@ -463,8 +463,8 @@ public class ComparedBuildsTests
     }
 
     // A scenario both builds measured that the suite handed in does not declare: nothing says what its
-    // budget is, so the head build's runs cannot be held to one. Reported as an engine error naming the
-    // scenario rather than a scenario quietly judged on the ratio alone.
+    // budget is, so the head build's runs have none to report. Reported as an engine error naming the
+    // scenario rather than the one scenario of the report with no budget line under it.
     [Test]
     public void AScenarioTheSuiteDoesNotDeclare_SaysItsBudgetIsUnknownAndExitsThree()
     {
