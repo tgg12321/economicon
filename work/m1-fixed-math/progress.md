@@ -2421,18 +2421,22 @@ Four things shaped it:
   whole bit, and the first unit is the one `Exp` already states - **2⁻⁶⁵ was tried first and is too tight**,
   by two pairs in a million and a half, which is the one thing this task got wrong and had to measure its
   way out of.
-- **Bases below one pay far more of it.** Just above one the reduction's table entry is zero and its
-  reciprocal is exactly one, so the logarithm there carries no *absolute* rounding, and within 21 steps of
-  one the answers come out exactly right however large the exponent. Further out the table entry is no
-  longer zero and some residual error returns: a base 64, 200 or 1,000 steps *over* one against the largest
-  exponent it answers is **8 steps** off, measured, which is 2⁻⁵⁹·⁶ of a result of 5.66e18 - past the bound's
-  first unit, so bases above one need the amplified allowance too. What they do not need is much of it: the
-  same base 64 steps *under* one is off by **142,444,144**, seven powers of ten more, because there the value
-  lands in the mantissa's top table entry with one whole logarithm of two taken out, and both of those carry
-  roundings that do not cancel. (The reviewer caught this paragraph claiming the mirrors above one were
-  exact; the measurement had always said 8, and the bullet had read its own table wrongly.) The four worst
-  pairs found this way are in the accuracy set by name, so the bound is measured where it is widest and not
-  only where the generator happens to look.
+- **Bases below one pay seven powers of ten more of it.** Above one the error is the logarithm's *relative*
+  error multiplied by the exponent, so it only becomes a whole step once the exponent can push the result
+  near the top of the range - and for a base within about 36 steps of one it cannot, because the exponent
+  saturates at 2³¹ first and the result stays under 3% of the range. Measured over the bases a step at a
+  time (`tmp/t14/abovestairs.py`, A2), each at the largest exponent it answers: **exact to 36 steps over
+  one** (a result of 2.8e17), a few steps from 40 (-3 at 2.08e18, -2 at 3.44e18, 0 at 5.66e18), and
+  **8 steps** at the band edge the accuracy set's mirror pairs use (a result of 5.66e18, which is 2⁻⁵⁹·⁶ of
+  it) or 12 to 14 pushed further, to 8.45e18. Below one the same base 64 steps out is off by
+  **142,444,144**: there the value lands in the mantissa's top table entry with one whole logarithm of two
+  taken out, and both of those carry *absolute* roundings that do not cancel. Two corrections the reviewer
+  made to this bullet are worth keeping beside it: the first draft said the mirrors above one came out
+  exact, where the measurement had always said 8, and the second blamed the table entry, which does not
+  change at all until the base is more than a 64th above one - 67,108,864 steps, not 64. What ends the
+  exactness is the size of the result, not the base's distance from one. The four worst pairs found this way
+  are in the accuracy set by name, so the bound is measured where it is widest and not only where the
+  generator happens to look.
 - **Both ends of the exponential are now decided by the arithmetic, not by a constant.** The first version
   guarded `Pow` with two 128-bit constants found by walking the function - and the mutation probe showed that
   moving either by one step turned no test red, because the argument is a product and no test can be aimed at
@@ -2713,8 +2717,8 @@ integrality is the sign of a negative base.
   them. That is 1.47 ms of the `dmath` scenario's 6.9 ms budget for its 25,000 `Pow` calls; with `Sqrt`'s
   0.99 ms, `Exp`'s 0.51 ms and `Log`'s 0.69 ms from T11 to T13, the four come to about 3.7 ms of 6.9 ms.
   T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 75.9s` (Release; build 2.0s,
-  tests 72.4s, guard scan 1.4s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 84.1s` (Release; build 10.8s,
+  tests 71.9s, guard scan 1.4s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
   100,000-pair accuracy measurement is 2 s, because the reference runs two `BigInteger` series a pair, and
   the new million-pair fingerprint row is about 1 s; the rest is the run-to-run spread of a 70 s gate on a
   machine the owner also games on, which is why the two figures are quoted as a pair rather than as a
