@@ -3506,15 +3506,21 @@ tier, measured from the gate's own TRX files:
 
 | fast test (Debug, this PC) | before | after |
 |---|---|---|
-| `FixedMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing` | 0.137 s | 0.025 s |
-| `DMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing` | 0.128 s | 0.013 s |
-| `DMathLoadTests.RunTick_ASecondTick_...` | 0.098 s | 0.009 s |
-| `FixedMathLoadTests.RunTick_ASecondTick_...` | 0.092 s | 0.010 s |
+| `FixedMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing` | 0.137 s | 0.023 s |
+| `DMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing` | 0.128 s | 0.006 s |
+| `DMathLoadTests.RunTick_ASecondTick_...` | 0.098 s | 0.011 s |
+| `FixedMathLoadTests.RunTick_ASecondTick_...` | 0.092 s | 0.005 s |
 | the next slowest fast test anywhere (`DiagJson_ExitsZero_...`, pre-existing) | 0.065 s | 0.053 s |
 
-The four were the only tests above 0.07 s, and the four that ran a benchmark scenario's own tick: a million
-`Fixed64` products or a hundred thousand `DMath` calls, in a Debug build with nothing inlined. At the 8 to
-9x a contended ubuntu runner costs, 0.14 s is the 1.2 s that failed.
+The *before* column is the whole fast tier in one run, where those four were the only tests above 0.07 s; the
+*after* column is each fixture run on its own, because five fast tests share the name
+`RunTick_AfterWarmUp_AllocatesNothing` and a whole-tier run cannot say which row is which (a follow-up below).
+In a whole-tier run after the change, no test of either fixture passes 0.037 s and the slowest test anywhere is
+a pre-existing one.
+
+The four were the four that ran a benchmark scenario's own tick: a million `Fixed64` products or a hundred
+thousand `DMath` calls, in a Debug build with nothing inlined. At the 8 to 9x a contended ubuntu runner costs,
+0.14 s is the 1.2 s that failed.
 
 ### Decision: how the load fixtures stay inside the fast tier's second (T20, 2026-12-08)
 
