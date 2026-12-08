@@ -159,3 +159,12 @@ static Economicon.Core.NamespacedId.operator <(Economicon.Core.NamespacedId left
 static Economicon.Core.NamespacedId.operator <=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
 static Economicon.Core.NamespacedId.operator >(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
 static Economicon.Core.NamespacedId.operator >=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+Economicon.Core.WorldSeed
+Economicon.Core.WorldSeed.Value.get -> ulong
+Economicon.Core.WorldSeed.WorldSeed() -> void
+Economicon.Core.WorldSeed.WorldSeed(ulong value) -> void
+Economicon.Core.RandomSource
+Economicon.Core.RandomSource.NextBits() -> ulong
+Economicon.Core.RandomSource.RandomSource() -> void
+static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long chunk, long tick) -> Economicon.Core.RandomSource
+static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
