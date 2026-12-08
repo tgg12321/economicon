@@ -51,8 +51,8 @@ internal sealed record ScenarioComparison(
     public bool Passes => WithinTheTolerance && AllocatedNothing;
 
     /// <summary>
-    /// What the pairs of one scenario say about the new code, judged against
-    /// <paramref name="scenario"/>'s own budget as well as against the base build.
+    /// What the pairs of one scenario say about the new code: judged against the base build and the
+    /// zero-byte rule, and read against <paramref name="scenario"/>'s own time budgets, which are reported.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// The pairs cannot be judged: too few or too many of them, or one that measured nothing
@@ -101,7 +101,8 @@ internal sealed record ScenarioComparison(
     }
 
     /// <summary>
-    /// Writes the scenario's line of the text report and, under it, the reasons it failed.
+    /// Writes the scenario's line of the text report and, under it, the reasons it failed and then the time
+    /// budgets this mode only reports, which an <c>ok</c> scenario can have too.
     /// <paramref name="baseCommit"/> is the commit it was judged against, which is what the reason names.
     /// </summary>
     public void WriteTo(TextWriter output, string baseCommit)

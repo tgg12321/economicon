@@ -28,8 +28,8 @@ public sealed record BenchPass(string Econ, string Suite, TimeSpan Timeout)
 {
     /// <summary>
     /// Runs the pass and answers what the build measured for every scenario it reported, under the
-    /// scenario's <c>pack:name</c>. The median is what a pair is made of; the rest is what the build being
-    /// judged is held to its own budget by (<see cref="ScenarioComparison"/>).
+    /// scenario's <c>pack:name</c>. The median is what a pair is made of; the rest is what the zero-byte
+    /// rule and the scenario's own time budgets are read against (<see cref="ScenarioComparison"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The build measured nothing a comparison can use: it did not start, did not end within

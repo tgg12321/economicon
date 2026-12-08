@@ -341,7 +341,7 @@
         "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "The owner answered Q3 on 2026-12-07 (commit `e79b813`, landed mid-T20): \"the first option. A `--against` comparison is judged on the tolerance alone (and the zero-byte rule); it reports the judged build's budget numbers without failing on them. The plain verb keeps failing on its own budget exactly as today. This is the owner's reading of *Done when* item 3 for this goal; no budget changes.\" No task in this plan carried it, so this one does. It is the owner's own reading of item 3, so it is not an agent weakening a check: the code change is to the A/B mode's verdict only, and no budget moves. Owner files: none."
     }

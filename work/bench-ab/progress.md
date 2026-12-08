@@ -4743,15 +4743,19 @@ processors 16-31 (`agent-job.ps1 -Show`: `agents get processors 16-31 (mask 0xFF
 - `against-head.txt` - `bench engine --against HEAD` at `c4dd318`: the new sibling sentence, `ok
   engine:diag-load: ratio 1.000, interval 0.998 to 1.008`, worst maximum 186,100 ns against the 2 ms budget,
   `1 scenario: 1 passed, 0 failed`, **exit 0** in 26.1 s with the base build built for the run.
-- `reported-budget.txt` and `reported-budget.json` - the same verb in a throwaway clone whose
-  `EngineSuite.DiagLoadBudget` median was dropped to 40 µs, `--against HEAD~1`, so the two builds differ by
-  nothing but that constant: ratio 1.000, **twelve** `head run n of 12: the median of ... is over its budget
-  of 40000 ns.` lines under the reported-not-failed-on line, `1 passed, 0 failed`, **exit 0**; the `--json`
-  of the same run carries `withinTheTolerance: true`, `withinItsOwnBudget: false`, `allocatedNothing: true`,
-  `allocationFailures: []`, `brokenBudgets` of 12 and `passes: true`.
+- `reported-budget.txt` and `reported-budget.json` - **two** runs of the same verb in a throwaway clone
+  whose `EngineSuite.DiagLoadBudget` median was dropped to 40 µs, `--against HEAD~1`, so the two builds
+  differ by nothing but that constant (the text run is seed 2115567434, the `--json` run seed 6548490; each
+  draws its own order, which is what the seed is for). The text run: ratio 1.000, **twelve** `head run n of
+  12: the median of ... is over its budget of 40000 ns.` lines under the reported-not-failed-on line,
+  `1 passed, 0 failed`, **exit 0**. The `--json` run: `withinTheTolerance: true`, `withinItsOwnBudget:
+  false`, `allocatedNothing: true`, `allocationFailures: []`, `brokenBudgets` of 12 and `passes: true`.
 - `plain-verb-still-fails.txt` - `bench engine` (no `--against`) in that same clone: `FAILED
   engine:diag-load: median 58000 ns ...`, `engine:diag-load: the median of 58000 ns is over its budget of
-  40000 ns.`, **exit 1**. This is the evidence for the half of the owner's answer that says the plain verb is
+  40000 ns.`, **exit 1**. What that exit code alone does not isolate: the clone has no `baselines.jsonl`, so
+  the missing baseline is a second failure of the same run, and it is the printed budget line, not the exit
+  code, that shows the budget gate firing - `ScenarioJudgementTests.Of_ATimeOverTheScenariosBudget_...` is
+  what pins it exactly. This is the evidence for the half of the owner's answer that says the plain verb is
   unchanged; it is also what makes the budget route still gated on this PC.
 
 The clone was removed after the three files were copied out (`tmp/t22/budget-look`, resolved to an absolute
@@ -4766,7 +4770,54 @@ changed); `build 7.5s`, `tests (fast) 3.0s`, `guard scan 1.3s`, **GREEN in 11.8s
 `dotnet test tests/Economicon.Quality.Tests -c Release --filter FullyQualifiedName~ComparedBuildsTests`:
 **21 passed, 0 failed** in 12 s (20 before, plus the one this task adds).
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 6.9s`, `tests (all) 57.4s`, `guard scan 1.4s`,
-**GREEN in 65.7s**.
+**GREEN in 65.7s**; and `build 5.8s`, `tests (all) 57.6s`, `guard scan 1.4s`, **GREEN in 64.8s** after the
+reviewer's three. The reviewer's own `-Full` run at `bac9377` was GREEN in 67.8s.
+
+### The reviewer
+
+CHANGES REQUIRED at `bac9377`, one required finding and two nits; all three taken. Its own `-Full` run:
+GREEN in 67.8s.
+
+Its required finding is this task's own class of error, in five more sentences than the three the criterion
+named. T22 exists because a verdict changed and the sentences about it did not; the criterion listed the
+three that are pinned by tests, and I corrected exactly those three, while five unpinned ones a few lines
+away still claimed the old verdict:
+
+- `ScenarioComparison.Of`'s own summary, eight lines under the new `Passes`: "judged against `scenario`'s own
+  budget as well as against the base build";
+- `ScenarioComparison.WriteTo`'s summary, "the reasons it failed", where it now also prints budgets under an
+  `ok` line;
+- `ComparisonReport`'s comment on the scenarios only one build has, "the one this build has is still held to
+  its own budget, so its name must be a name this build's suite declares";
+- `ComparisonReport.Declaring`'s comment, "a comparison that judged a scenario on the ratio alone would be
+  reporting a budget it never applied", which now argues against what the mode does - the throw's reason is
+  that a scenario with no declared budget would be the one scenario in the report with no budget line, a
+  silent gap rather than a verdict;
+- `BenchPass`'s summary and its sibling comment in `BenchPassTests`, "the rest is what the build being judged
+  is held to its own budget by" - the same sentence one file over (`ScenarioPairs.cs`) *was* corrected in
+  `c4dd318`, so the two disagreed until this fix.
+
+All five now say what is true. The lesson for the record: a criterion that lists the sentences a test pins is
+a list of the sentences whose rot a gate catches, not of the sentences that rot. `grep` for the claim, not
+for the pinned copies of it.
+
+The two nits, both in this entry and both taken:
+
+- **"the `--json` of the same run"** was two runs. `reported-budget.txt` is seed 2115567434 and
+  `reported-budget.json` seed 6548490, each with its own drawn order; every field the sentence quotes is in
+  the JSON, but they are two runs of the same verb in the same clone, not one printed twice. The paragraph
+  now says so and gives both seeds.
+- **The plain run's exit 1 had two causes.** The throwaway clone has no `baselines.jsonl`, so "the baseline
+  for this machine is missing" is a second failure of that run and the exit code alone does not isolate the
+  budget gate. The printed budget line does, and `ScenarioJudgementTests.Of_ATimeOverTheScenariosBudget_...`
+  pins it exactly; the paragraph now says both.
+
+It confirmed the rest against the files: the plain verb's `Failures`, `Passes` and `OnlyTheBaselineIsMissing`
+are identical lists to before (the split appends median, p99, maximum, bytes in the old order with the old
+`"{name}: "` prefix); the new test is the only thing standing between `ScenarioNotCompared.Passes` and `true`;
+and the 88-of-88 restatement, the three-row table and T11's 20-of-20 all match T19's, Q3's and T11's own
+records - including that T11's 40 runs carry `withinItsOwnBudget: true` throughout, so the slowdown
+detections went through the tolerance and nothing that detects a slowdown left with the budget route.
 
 ### Follow-ups noticed
 

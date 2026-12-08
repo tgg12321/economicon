@@ -78,9 +78,9 @@ internal sealed record ComparisonReport(
         return scenarios;
     }
 
-    // The scenarios only one build has. The one this build has is still held to its own budget, so its name
-    // must be a name this build's suite declares - it measured it, after all; the one only the base build
-    // has is not, because this build's suite has no such scenario to declare.
+    // The scenarios only one build has. The one this build has still has its own budget reported, so its
+    // name must be a name this build's suite declares - it measured it, after all; the one only the base
+    // build has is not, because this build's suite has no such scenario to declare.
     private static List<ScenarioNotCompared> NotComparable(
         IReadOnlyList<ScenarioOfOneBuild> onlyOneBuildMeasured, IReadOnlyList<BenchmarkScenario> ofTheSuite)
     {
@@ -97,8 +97,9 @@ internal sealed record ComparisonReport(
 
     // The scenario of the suite the two builds both measured under this name. Both passes are this engine's
     // econ run on the same suite, so a name neither build's suite declares cannot arise from a pass - but
-    // the times come from another program's report, and a comparison that judged a scenario on the ratio
-    // alone would be reporting a budget it never applied.
+    // the times come from another program's report, and a comparison with no budget to read would print no
+    // budget for that scenario while printing one for every other, which is a silent gap in the report
+    // rather than a verdict (the budgets fail nothing here: the owner's answer to Q3).
     private static BenchmarkScenario Declaring(IReadOnlyList<BenchmarkScenario> ofTheSuite, string scenario)
     {
         foreach (var declared in ofTheSuite)

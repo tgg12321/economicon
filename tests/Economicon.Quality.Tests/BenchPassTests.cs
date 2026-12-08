@@ -69,8 +69,9 @@ public class BenchPassTests
     }
 
     // Every number of the report is answered with, not the median alone: the median is what a pair is made
-    // of, and the rest is what the build being judged is held to its own budget by (ScenarioComparison). The
-    // fixture's 99th percentile and maximum are twice and three times its median (FixtureEcon).
+    // of, and the rest is what the zero-byte rule and the scenario's own time budgets are read against
+    // (ScenarioComparison). The fixture's 99th percentile and maximum are twice and three times its median
+    // (FixtureEcon).
     [Test]
     public void Measure_AReportOfTwoScenarios_AnswersWhatItMeasuredForEachUnderItsName()
     {
