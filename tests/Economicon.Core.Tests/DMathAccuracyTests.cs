@@ -83,9 +83,60 @@ public class DMathAccuracyTests
         1L << 33,
     ];
 
+    // Pow's own pairs: a base and an exponent each, with the pairs below among them. The exponent of each
+    // generated pair is capped so that Pow answers it - the cap is explained at LargestExponentFor - so the
+    // whole set measures the function rather than its refusal, which the ends of the range are held to by
+    // DMathPowTests instead. Two to the minus thirty-third is not here for the same reason: its true result
+    // is exactly midway between two Fixed64 values, which the reference refuses to call either way
+    // (work/m1-fixed-math/questions.md, A21), and DMathPowTests holds that tie to the even neighbour.
+    private static readonly (long Value, long Exponent)[] PowerEdges =
+    [
+        (2 * RawOne, (31 * RawOne) - 1),
+        (2 * RawOne, 30 * RawOne),
+        (2 * RawOne, -32 * RawOne),
+        (long.MaxValue, RawOne),
+        (long.MaxValue, RawOne - 1),
+        (1, RawOne),
+        (1, RawOne + (RawOne / 16)),
+        (RawOne + 1, long.MaxValue),
+        (RawOne - 1, long.MaxValue),
+        (RawOne, long.MaxValue),
+        (10 * RawOne, RawOne / 2),
+        (RawOne / 2, 2 * RawOne),
+        (3 * RawOne, -RawOne),
+
+        // The four worst inputs the bound has, found by walking the bases either side of one against the
+        // largest exponent each still answers (work/m1-fixed-math/progress.md, T14): a base just under one,
+        // where the reduction's absolute roundings survive and the exponent multiplies them up, and its
+        // mirror just over one, where they are not there to multiply and the answer comes out exact.
+        (RawOne - 64, -6_052_837_854_088_789_903L),
+        (RawOne - 200, -1_936_908_082_642_345_961L),
+        (RawOne - 1000, -387_381_580_450_742_225L),
+        (RawOne + 64, 6_052_837_944_283_103_120L),
+    ];
+
+    // The largest argument a generated pair's exponent is allowed to reach, inside Exp's 21.4875 so that a
+    // capped exponent is always answered.
+    private const int ArgumentCap = 21;
+
+    // The natural logarithm of two at 2⁻⁶⁴, which the cap divides the allowance by. Restated here as a
+    // literal rather than read from the engine, as RawOne is, so the set is fixed by the test.
+    private const ulong LogarithmOfTwoSteps = 0xB172_17F7_D1CF_79ABUL;
+
+    // The units of Fixed64's last place a reference value counts in: 2⁻³² is 2⁹⁶ steps of 2⁻¹²⁸.
+    private const int LastPlaceShift = AccuracyReference.FractionBits - 32;
+
+    // The bound Pow states, in units of the last place: one for the final rounding, plus the result's own
+    // size times the exponent's over 2⁶⁵, which is the logarithm's error multiplied up by the exponent
+    // before e is raised to it. Both sizes are counts of 2⁻³² steps here rather than values, so the two
+    // scales add 64 to the shift.
+    private const int BoundShift = 65 + 32;
+
     private static readonly long[] ExponentInputs = GenerateExponents();
 
     private static readonly long[] LogarithmInputs = GenerateLogarithms();
+
+    private static readonly (long Value, long Exponent)[] PowerPairs = GeneratePowers();
 
     // Generated once for the fixture: the functions whose range is the whole of Fixed64 are all measured
     // over this one set. Sqrt is one of them. Exp is not: its range is about ±21.5, so narrowing this set to
@@ -143,6 +194,116 @@ public class DMathAccuracyTests
             worst,
             Is.EqualTo((Int128)0),
             FormattableString.Invariant($"worst error {worst} units of the last place, at raw {raw}"));
+    }
+
+    /// <summary>
+    /// What <see cref="DMath.Pow"/> is worth over the whole range it answers. Its bound is the one place
+    /// here that is not a flat number of units: the logarithm it takes is multiplied by the exponent before
+    /// e is raised to it, so the error grows with the exponent as well as with the result, and the allowance
+    /// below is computed per pair from both. The worst the set reaches is asserted as well as the bound,
+    /// because that number is the one the doc comment quotes: a change that moves it has to move the comment
+    /// too (work/m1-fixed-math/progress.md, T14).
+    /// </summary>
+    [Test]
+    public void Pow_OverTheWholeAcceptedRange_IsWithinItsStatedBound()
+    {
+        var past = new List<string>();
+        Int128 worst = 0;
+        (long Value, long Exponent) worstPair = default;
+
+        foreach (var (value, exponent) in PowerPairs)
+        {
+            var reference = AccuracyReference.Pow(Fixed64.FromRaw(value), Fixed64.FromRaw(exponent));
+            var error = AccuracyReference.ErrorInUlps(
+                DMath.Pow(Fixed64.FromRaw(value), Fixed64.FromRaw(exponent)), reference);
+            var allowed = AllowedUlps(reference, exponent);
+            if (Int128.Abs(error) > allowed)
+            {
+                past.Add(FormattableString.Invariant(
+                    $"base {value} exponent {exponent}: {error} units off, {allowed} allowed"));
+            }
+
+            if (Int128.Abs(error) > Int128.Abs(worst))
+            {
+                (worst, worstPair) = (error, (value, exponent));
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(past, Is.Empty, "pairs further from the true power than the bound allows");
+            Assert.That(
+                worst,
+                Is.EqualTo((Int128)(-142_444_144)),
+                FormattableString.Invariant(
+                    $"the worst error the set reaches, which DMath.Pow's doc comment quotes; here at base {worstPair.Value} exponent {worstPair.Exponent}"));
+        });
+    }
+
+    // The same check the other three sets get, for the same reason: a set that had quietly collapsed would
+    // leave the measurement passing and saying nothing about the function.
+    [Test]
+    public void GeneratedPowers_AreTheSpreadPowIsMeasuredOver()
+    {
+        var results = PowerPairs
+            .Select(pair => DMath.Pow(Fixed64.FromRaw(pair.Value), Fixed64.FromRaw(pair.Exponent)).Raw)
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                PowerEdges.Where(edge => !PowerPairs.Contains(edge)), Is.Empty, "edges never generated");
+            Assert.That(
+                PowerPairs.Where(pair => pair.Value <= 0), Is.Empty, "a base Pow does not accept");
+
+            // Measured over this set: 17,047 bases sit within 2⁻¹⁷ of one and 9,356 within 64 steps of it,
+            // which is where the exponent reaches 2³¹ and the bound is widest; 28,182 are in the last steps
+            // above zero and 14,068 just under the top of the range. 37,625 exponents are negative and
+            // 35,620 are a whole number of powers, the compounding case. The floors below are far under
+            // those and far over an accident, as the other three sets' are.
+            Assert.That(
+                PowerPairs.Count(pair => pair.Value >= RawOne - 0x8000 && pair.Value <= RawOne + 0x8000),
+                Is.GreaterThan(10_000),
+                "a base around one");
+            Assert.That(
+                PowerPairs.Count(pair => pair.Value >= RawOne - 64 && pair.Value <= RawOne + 64),
+                Is.GreaterThan(1_000),
+                "a base within 64 steps of one");
+            Assert.That(
+                PowerPairs.Count(pair => pair.Value < 0x1_FFFF), Is.GreaterThan(10_000), "a base near zero");
+            Assert.That(
+                PowerPairs.Count(pair => pair.Value > long.MaxValue - 0x100000),
+                Is.GreaterThan(10_000),
+                "a base just under the top");
+            Assert.That(
+                PowerPairs.Count(pair => pair.Exponent < 0), Is.GreaterThan(10_000), "a negative exponent");
+            Assert.That(
+                PowerPairs.Count(pair => pair.Exponent % RawOne == 0),
+                Is.GreaterThan(10_000),
+                "a whole number of powers");
+
+            // A bit per power of two the bases fall on and another per power the exponents' distance from
+            // zero falls on: 63 of each is the whole spread of what Pow accepts on either side.
+            Assert.That(
+                MagnitudeExponentsReached(PowerPairs.Select(pair => pair.Value).ToArray()),
+                Is.EqualTo((1UL << 63) - 1),
+                "a bit per power of two the bases reach");
+            Assert.That(
+                MagnitudeExponentsReached(
+                    PowerPairs.Select(pair => pair.Exponent < 0 ? -pair.Exponent : pair.Exponent).ToArray()),
+                Is.EqualTo((1UL << 63) - 1),
+                "a bit per power of two the exponents reach");
+
+            // And the answers span the range they are rounded into: 6,257 land in the top quarter of it,
+            // 1,451 are a single step, 733 are zero, and the rest divide either side of one - 34,801 below
+            // and 38,695 above.
+            Assert.That(
+                results.Count(raw => raw > 1L << 62), Is.GreaterThan(1_000), "an answer in the top quarter");
+            Assert.That(results.Count(raw => raw == 1), Is.GreaterThan(500), "an answer of a single step");
+            Assert.That(results.Count(raw => raw == 0), Is.GreaterThan(500), "an answer of zero");
+            Assert.That(results.Count(raw => raw > 0 && raw < RawOne), Is.GreaterThan(10_000), "below one");
+            Assert.That(results.Count(raw => raw > RawOne), Is.GreaterThan(10_000), "above one");
+        });
     }
 
     // The same check the other two sets get, for the same reason: a set that had quietly collapsed would
@@ -256,6 +417,139 @@ public class DMathAccuracyTests
             Assert.That(
                 MagnitudeExponentsReached(Inputs), Is.EqualTo((1UL << 63) - 1), "a bit per power of two");
         });
+    }
+
+    /// <summary>
+    /// The units of the last place <see cref="DMath.Pow"/>'s bound allows at a pair whose true result is
+    /// <paramref name="reference"/> and whose exponent counts <paramref name="exponentRaw"/> steps.
+    /// </summary>
+    private static Int128 AllowedUlps(BigInteger reference, long exponentRaw)
+    {
+        var steps = BigInteger.Abs(reference) >> LastPlaceShift;
+        var exponent = exponentRaw < 0 ? -(BigInteger)exponentRaw : exponentRaw;
+
+        return 1 + (Int128)((steps * exponent) >> BoundShift);
+    }
+
+    /// <summary>
+    /// Pow's own input set: an edge pair, or a base of one of four shapes against an exponent of one of
+    /// three, drawn from the same mixing rounds as the three sets above, from counter words past the ones
+    /// they use, so none of the four moves when another changes. Three words a pair: a shape, a payload for
+    /// the base and a third for the exponent.
+    /// </summary>
+    private static (long Value, long Exponent)[] GeneratePowers()
+    {
+        var pairs = new (long, long)[InputCount];
+        for (var index = 0; index < pairs.Length; index++)
+        {
+            var counter = (InputCount * 6UL) + ((ulong)index * 3);
+            var shape = Mixed(counter);
+            pairs[index] = (shape & 7) == 0
+                ? PowerEdges[(shape >> 9) % (ulong)PowerEdges.Length]
+                : PairFrom(shape, Mixed(counter + 1), Mixed(counter + 2));
+        }
+
+        return pairs;
+    }
+
+    /// <summary>
+    /// One base and one exponent for it. The shape's low three bits pick both: 1 to 3 shape the base and
+    /// leave the exponent to its default, 4 to 6 shape the exponent and leave the base to its default, and 7
+    /// takes both defaults - a base of any magnitude against an exponent of any magnitude the base allows.
+    /// </summary>
+    private static (long Value, long Exponent) PairFrom(ulong shape, ulong payload, ulong third)
+    {
+        var value = (shape & 7) switch
+        {
+            // A base near one, its distance spread over the magnitudes below 2⁻¹⁶ so the closest bases -
+            // where the exponent reaches 2³¹ and the logarithm's own error is multiplied up hardest - are as
+            // common as the farthest.
+            1 => OneAndADistance(shape, payload),
+            2 => 1 + (long)(payload % 0x1_FFFF),
+            3 => long.MaxValue - (long)(payload % 0x100000),
+            _ => (long)(((payload & long.MaxValue) >> (int)((shape >> 3) % 63)) | 1),
+        };
+
+        var limit = LargestExponentFor(value);
+
+        return (value, (shape & 7) switch
+        {
+            // The edge of the band, where the result is largest and smallest for this base.
+            4 => limit,
+            5 => -limit,
+            6 => WholePowersWithin(limit, shape, third),
+            _ => AnyExponentWithin(limit, shape, third),
+        });
+    }
+
+    private static long OneAndADistance(ulong shape, ulong payload)
+    {
+        var distance = (long)((payload % 0x1_0001) >> (int)((shape >> 12) % 17));
+
+        return (shape & 0x200) != 0 ? RawOne - distance : RawOne + distance;
+    }
+
+    /// <summary>
+    /// The largest exponent, in 2⁻³² steps and away from zero, whose power of <paramref name="value"/> the
+    /// cap says is answered.
+    /// </summary>
+    private static long LargestExponentFor(long value)
+    {
+        var steps = AtMostTheLogarithmsSteps(value);
+        if (steps == 0)
+        {
+            return long.MaxValue;
+        }
+
+        // The cap divided by an upper bound on the logarithm's own size: an upper bound, so the argument it
+        // allows is at most the cap and Pow answers every pair in the set. Taking the true logarithm here
+        // instead would need the reference at generation time, which costs microseconds an input.
+        var limit = ((UInt128)ArgumentCap << (32 + 64)) / steps;
+
+        return limit > long.MaxValue ? long.MaxValue : (long)limit;
+    }
+
+    /// <summary>
+    /// An upper bound on the natural logarithm's distance from zero, in 2⁻⁶⁴ steps, from
+    /// <paramref name="value"/>'s size alone - zero at one, where no exponent is too large.
+    /// </summary>
+    private static UInt128 AtMostTheLogarithmsSteps(long value)
+    {
+        // Between a half and two, the logarithm is at most the distance from one above it and at most twice
+        // that below it, so twice the distance covers both sides.
+        if (value >= RawOne / 2 && value < 2 * RawOne)
+        {
+            return (UInt128)(ulong)(value < RawOne ? RawOne - value : value - RawOne) << 33;
+        }
+
+        // Outside it, the value lies between two powers of two and its logarithm is under one logarithm of
+        // two more than the further of them.
+        var powersOfTwo = 63 - BitOperations.LeadingZeroCount((ulong)value) - 32;
+
+        return (UInt128)((powersOfTwo < 0 ? -powersOfTwo : powersOfTwo) + 1) * LogarithmOfTwoSteps;
+    }
+
+    // A whole number of powers within the band, which is the compounding case, and never the zeroth: an
+    // exponent of zero is its own shape above and would measure nothing here.
+    private static long WholePowersWithin(long limit, ulong shape, ulong third)
+    {
+        var whole = (long)(third % ((ulong)(limit / RawOne) + 1)) * RawOne;
+        var exponent = whole == 0 ? RawOne : whole;
+        if (exponent > limit)
+        {
+            exponent = limit;
+        }
+
+        return (shape & 0x100) != 0 ? -exponent : exponent;
+    }
+
+    // Any exponent the band holds, the draw shifted down by a shift the shape picks so each power of two
+    // gets about as many as every other. Drawn uniformly, the small exponents would never appear.
+    private static long AnyExponentWithin(long limit, ulong shape, ulong third)
+    {
+        var magnitude = (long)((third % ((ulong)limit + 1)) >> (int)((shape >> 10) % 63));
+
+        return (shape & 0x100) != 0 ? -magnitude : magnitude;
     }
 
     /// <summary>

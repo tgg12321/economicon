@@ -122,6 +122,10 @@ public class Fixed64FingerprintTests
         yield return Function("Sqrt", 0xB33C_8CBC_253A_630F, (value, _, _) => Bits(DMath.Sqrt(Raw(value))));
         yield return Function("Exp", 0x2F45_963E_9F9C_3952, (value, _, _) => Bits(DMath.Exp(Raw(value))));
         yield return Function("Log", 0xB456_E5F3_7105_A95F, (value, _, _) => Bits(DMath.Log(Raw(value))));
+
+        // Pow is the only row that folds all four outcomes: a result, an overflow, a divide by zero for a
+        // base of zero to a negative power, and a refusal for a negative base.
+        yield return Function("Pow", 0x2E0F_9525_CAE9_8449, (value, exponent, _) => Bits(DMath.Pow(Raw(value), Raw(exponent))));
     }
 
     [TestCaseSource(nameof(Operations))]
@@ -266,6 +270,13 @@ public class Fixed64FingerprintTests
             Assert.That(
                 OutcomeKindsReached((value, _, _) => Bits(DMath.Log(Raw(value)))),
                 Is.EqualTo(new ulong[] { 0, 3 }));
+
+            // Pow reaches all four: a result, an overflow past the top of the range, a divide by zero where
+            // the base is zero and the exponent negative, and a refusal where the base is negative. No
+            // other row folds more than two, so this is the one input set that has to carry all of them.
+            Assert.That(
+                OutcomeKindsReached((value, exponent, _) => Bits(DMath.Pow(Raw(value), Raw(exponent)))),
+                Is.EqualTo(new ulong[] { 0, 1, 2, 3 }));
         });
     }
 

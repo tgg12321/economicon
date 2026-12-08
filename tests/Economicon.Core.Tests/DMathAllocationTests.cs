@@ -28,6 +28,8 @@ public class DMathAllocationTests
 
     private Fixed64 _logarithm;
 
+    private Fixed64 _power;
+
     // The step that walks the whole range Exp answers over the measured runs, from its lowest argument to
     // within 47 million steps of its highest.
     private const long AStepAcrossExpsRange = 1_886_000L;
@@ -158,9 +160,35 @@ public class DMathAllocationTests
         Assert.That(_logarithm, Is.EqualTo(Fixed64.FromRaw(89_311_334_155L)));
     }
 
-    private void RunLog(int number) =>
-        _logarithm = DMath.Log(Fixed64.FromRaw(
-            (((1 + (number * AStepAcrossLogsRange)) >> (number % TheMagnitudesLogAccepts)) | 1)));
+    private void RunLog(int number) => _logarithm = DMath.Log(AValueAcrossLogsRange(number));
+
+    // A price raised to a power for every entity in a tick, so it is held to the same zero. It allocates if
+    // either half it is built from does, and on top of that it reaches 128 bits of its own on the way to the
+    // argument - and an Int128 is a struct, so even that path stays on the stack.
+    [Test]
+    public void Pow_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, RunPow);
+
+        Assert.That(allocated, Is.Zero);
+
+        // The last run is an odd one, so the answer is the second of the two below: a step over one raised
+        // to the largest power there is, which is 1.648778... to the step.
+        Assert.That(_power, Is.EqualTo(Fixed64.FromRaw(7_081_203_937L)));
+    }
+
+    // The even runs walk the whole of what Pow answers - the base over the magnitudes Log's run walks, to
+    // the first power, which reproduces the base and so drives the exponential over the whole range as
+    // well, reaching every table entry on both sides. The odd ones take the branch that decides from the
+    // two sizes alone, without forming their product: a base a step from one against the largest exponent
+    // there is.
+    private void RunPow(int number) =>
+        _power = (number & 1) == 0
+            ? DMath.Pow(AValueAcrossLogsRange(number), Fixed64.One)
+            : DMath.Pow(Fixed64.One + Fixed64.Epsilon, Fixed64.MaxValue);
+
+    private static Fixed64 AValueAcrossLogsRange(int number) =>
+        Fixed64.FromRaw((((1 + (number * AStepAcrossLogsRange)) >> (number % TheMagnitudesLogAccepts)) | 1));
 
     private void RunEveryLongFunction(int number)
     {
