@@ -658,3 +658,155 @@ line had run to 155 characters. The reviewer re-ran the full gate twice (`GREEN 
 `GREEN in 71.2s` at the fix), re-verified the operator against an exact rational reference over 1,500,625
 pairs with 0 mismatches, confirmed the range-check ordering makes no difference on those pairs plus 2,807,007
 inputs built to sit at the limits, and reproduced three of the nine mutation counts.
+
+## T5 done: the same-bits fingerprint, one constant an operation over a million inputs (2026-12-08)
+
+**What changed.** One new file, `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` (263 lines), in the
+slow tier. Nothing in `src/` changed: this task only watches what T2 to T4 built. The fixture holds
+
+- **the input set**: a million pairs of raw values, generated once for the whole fixture from a counter
+  through SplitMix64, each half shaped into an edge from a table of sixteen, a fraction below 2⁻¹⁵, a value
+  within 2⁻¹⁷ of one, or a magnitude drawn log-uniformly over the whole range (decision below, A10);
+- **fifteen fingerprint rows**, one per public `Fixed64` operation that turns inputs into a value: add,
+  subtract, negate, multiply, divide, the conversions in from `long` and from `int`, `CompareTo`, `Equals`,
+  and the six operators `==`, `!=`, `<`, `<=`, `>`, `>=`. Each row folds two words an input - which of the
+  three outcomes it was and its bits - into a 64-bit FNV-1a fingerprint and compares it with its own
+  constant, so a later function adds a row and changes no existing expectation (A3, A11);
+- **two tests on the set itself**, so the fifteen rows cannot pass vacuously: that every edge appears, that
+  values around zero and around one appear, and that all 64 powers of two are reached as some input's
+  distance from zero; and that multiply reaches both a value and an overflow while divide reaches a value, an
+  overflow and a division by zero.
+
+`GetHashCode` is deliberately not a row: `.claude/rules/determinism.md` bans hash codes in logic, and a
+fingerprint over it would enshrine the one member whose value nothing may depend on.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.5s` (Release; build 9.7s, tests 59.2s, guard
+  scan 0.6s). T4's full gate ran between 69.3s and 71.2s across its passes, so this task's 17 tests cost
+  nothing that can be read out of the gate's own spread. The fast Debug gate is unchanged at `GREEN in 6.0s`:
+  the fixture is `[Category("Slow")]`, so the fast tier never runs it.
+- The fixture alone: 17 tests, **2 s in Debug, 1 s in Release**. Per row, Debug: 16 ms (`from int`) to 252 ms
+  (`divide`), with `from long` the outlier at about 1 s. The spread is exception cost, not arithmetic -
+  `from int` can never throw and `from long` throws on 56% of its inputs.
+- **The test turns red on a one-step change.** Two mutations of `Fixed64.Multiply.cs`, each built and run
+  against the committed constants. The multiply row's constant is `0x8FDAFD153C59C57C`
+  (10365875759995274620):
+
+  | mutation | what the test printed |
+  |---|---|
+  | `return FromRaw(raw)` → `return FromRaw(raw + 1)`: every product one step high | `Failed Operation_OverAMillionGeneratedInputs_FoldsToItsRecordedFingerprint(multiply)`, `Fixed64 multiply folded to 0x1562CF1633BE199A`, `Expected: 10365875759995274620 But was: 1541021716778457498`. 1 failed, 16 passed. |
+  | the half-to-even fixup (`if ((uint)rounded == 0 && (raw & 1) != 0) raw--`) switched off, so only products that land exactly midway move, and only by one step | `Failed ...(multiply)`, `Fixed64 multiply folded to 0x41C71BA74D522493`, `Expected: 10365875759995274620 But was: 4739787538201453715`. 1 failed, 16 passed. |
+
+  Both times exactly one row went red and its name said which operation moved, which is what A3 chose the
+  per-operation constants for. The second mutation is the stronger of the two: it proves the million inputs
+  actually contain products that land exactly midway between two steps, so the tie rule itself is under the
+  fingerprint and not only the common path. `Fixed64.Multiply.cs` was reverted with
+  `git checkout -- src/Economicon.Core/Fixed64.Multiply.cs` and the fixture is green again at the same
+  constants.
+- **What the set actually exercises**, counted over the million pairs in this session with a throwaway test
+  (A2):
+
+  | operation | values | overflows | divisions by zero |
+  |---|---|---|---|
+  | add | 941,235 | 58,765 | - |
+  | subtract | 941,409 | 58,591 | - |
+  | negate | 984,308 | 15,692 | - |
+  | multiply | 947,804 | 52,196 | - |
+  | divide | 895,698 | 84,694 | 19,608 |
+  | from `long` | 438,086 | 561,914 | - |
+  | from `int` | 1,000,000 | 0 | - |
+
+  So no row but the conversion in from `long` is mostly fingerprinting its failure path, and every failure
+  path that exists is reached. The `long` conversion's 56% is right and not a flaw: only the inputs inside
+  `int`'s range can fit, and `from int` is the row that fingerprints a conversion that never fails. Of the
+  million pairs, 695,101 have a half within 2⁻¹⁵ of zero and 687,164 a half within 2⁻¹⁷ of one.
+- `Fixed64FingerprintTests` test names: the 15 rows render as
+  `Operation_OverAMillionGeneratedInputs_FoldsToItsRecordedFingerprint(add)` and so on, so a CI log names the
+  operation without opening the test.
+
+**What I looked at.** The test output itself, which is this task's only surface: the 15 named rows and their
+folded values on the first (red) run, the same 15 against the recorded constants, the two mutation runs above,
+and the three throwaway counting runs behind the tables. `econ` still has nothing that prints a `Fixed64` -
+T6 puts the multiply loop behind `econ bench` and T16 adds the printed form - so there is no CLI view of this
+yet, and the visibility rule is met the way a test-only task can meet it: every number above came out of a
+command, none out of reading the code.
+
+### Decision: how the million inputs are generated (T5, 2026-12-08)
+
+**The question.** goal.md leaves "how the fingerprint inputs are generated" to agents and asks for at least a
+million inputs from a seed written in the test, with the edges, values around zero and one, and a spread over
+the whole range. Which sequence, and which spread?
+
+**Options, for the sequence.**
+
+1. **SplitMix64 over a counter**: the golden-ratio stride times the counter, then two xor-shift-and-multiply
+   rounds. The counter-th word is a pure function of the counter, so no state is carried, any one input can
+   be reproduced without replaying the ones before it, and the 15 rows all walk the same stored array with
+   nothing to reset between them. Integer multiply, xor and shift only, which is what tier L allows anyway.
+2. **A stateful stream** (xorshift128+, an LCG, PCG). Equally reproducible, but the i-th value needs the
+   i-1 before it, so a failure at input 500,000 cannot be reproduced on its own.
+3. **`System.Random`**, which the plan's notes already rule out: banned in simulation assemblies, and its
+   sequence is not promised to stay the same between runtimes, so a .NET upgrade would move all 15 constants.
+
+**Options, for the spread.**
+
+1. **Four shapes, uniformly chosen**, each half of a pair shaped independently so all 16 combinations appear:
+   an edge from a table of 16 written out in the test; a fraction below 2⁻¹⁵; a value within 2⁻¹⁷ of one; a
+   magnitude drawn log-uniformly (the payload shifted down by a shift the generator picks, so each power of
+   two gets about as many values as every other).
+2. **Raw bits uniformly over the whole 64-bit word.** Measured in this session, by making every shape the
+   uniform one and counting: multiply then overflows on **1,000,000 of 1,000,000** inputs, and **not one**
+   half of a pair lands within 2⁻¹⁵ of zero or 2⁻¹⁷ of one. Which is arithmetic, not bad luck - 15 of every
+   16 uniform words have a magnitude above 2⁵⁹, and two such values multiply to about 2⁸⁶ once the point is
+   put back. The multiply row would be a fingerprint of the throw path and of nothing else.
+
+**Sources.**
+
+- Vigna's reference `splitmix64.c` (https://prng.di.unimi.it/splitmix64.c), opened this session. It gives the
+  stride `0x9e3779b97f4a7c15`, the multipliers `0xbf58476d1ce4e5b9` after `z ^ (z >> 30)` and
+  `0x94d049bb133111eb` after `z ^ (z >> 27)`, and the final `z ^ (z >> 31)` - the four constants and three
+  shifts the test now uses, checked against it line by line. It describes itself as "a fixed-increment
+  version of Java 8's SplittableRandom generator" and credits http://dx.doi.org/10.1145/2714064.2660195.
+  Its state advances by the stride a call, so the counter-th call from a zero seed sees the stride times the
+  counter, which is how the test computes it.
+- The FNV reference parameters (http://www.isthe.com/chongo/tech/comp/fnv/), opened this session: 64-bit
+  offset basis 14695981039346656037, 64-bit prime 2⁴⁰ + 2⁸ + 0xb3 = 1099511628211, and FNV-1a's step as "xor
+  first, then multiply" (the page states that the order of the xor and the multiply is the only difference
+  between FNV-1 and FNV-1a).
+- The overflow and shape counts above: measured in this session over this set, both for the chosen shapes and
+  for option (2).
+
+**Chosen:** (1) and (1). The counter form is what lets one input be reproduced without the sequence, and it
+needs no state reset between the 15 rows. The four shapes put the goal's three named regions in the set by
+construction rather than by luck, and the log-uniform shape is what keeps the arithmetic, and not the
+overflow check, under 95% of the multiply row - the measurement above shows what the obvious alternative
+would have cost.
+
+**Why the fold is FNV-1a a word at a time.** The property the fingerprint needs is not avalanche - the test
+compares exactly, never a prefix - but that a single changed word can never be cancelled by the words after
+it. FNV-1a's step is an xor then a multiply by an odd constant, and both are reversible, so two runs that
+differ in one word fold to different fingerprints however many words follow. `System.IO.Hashing`'s xxHash3 is
+what the design doc names for state hashes (§6, *Hashing*), but it is not a package this repo has and goal.md
+grants none, and a two-line fold written out in the test needs nobody and keeps the test readable.
+
+**A correction made during this task.** The generator first added the golden-ratio stride to the counter
+rather than multiplying, which is not SplitMix64's sequence - the stride became a constant offset and did
+nothing. The mixer would still have been sound, but the comment naming it would have been false. Reading
+Vigna's source caught it; the generator now multiplies, and all 15 constants were recomputed from the
+corrected sequence before anything was recorded as final.
+
+**Follow-ups noticed (not tasks)**
+- `equals` and `equal` fold to the same constant (`0x741F4FC1668147A5`), which is right: `Equals` and `==`
+  are the same predicate on the same field. Nothing in the test says they must agree, so if a later task ever
+  makes them differ, two rows meant to be equal would simply both be wrong. A one-line assertion that the
+  two constants are equal would say it; not worth a task.
+- The 16-entry edge table and `Fixed64Reference.Raws` (15 entries) overlap but are not the same list, and T4
+  left a note that a third spread should go beside the others. They stayed separate here on purpose: the
+  fingerprint's table is indexed by 4 bits, so its size is part of the generator, while `Raws` is a
+  `TestCaseSource` whose size is free. Worth revisiting only if a third user appears.
+- The fixture generates its pairs in a static field initializer, so 16 MB lives as long as the test host.
+  Nothing else in the suite needs that much; if the slow tier ever gets memory-tight, the array can become a
+  `[OneTimeSetUp]`/`[OneTimeTearDown]` pair.
+- Every task from T7 on adds a row here, as the plan says. The rows are an ordinary `TestCaseSource`, so a
+  `DMath` function is one `yield return` and one constant.

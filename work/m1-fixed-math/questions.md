@@ -100,3 +100,38 @@ touching what is there. (b) One file until it nears the limit, then split under 
 be driven by line count rather than by what belongs together, and every later task would move code.
 **Chosen:** (a). 55, 36 and 63 lines so far.
 **To change it later:** Moving members between files of the same type; no caller sees it.
+
+## A10 (T5, 2026-12-08): The same-bits check draws its million inputs from a counter, in four shapes
+**Question:** goal.md leaves how the fingerprint inputs are generated to agents, and asks for the edges,
+values around zero and one, and a spread over the whole range, from a seed written in the test. Which
+generator, and which spread?
+**Options:** (a) SplitMix64 over a plain counter - the golden-ratio stride times the counter, then its two
+mixing rounds, so the counter-th word is the counter-th word of Vigna's reference generator from a zero seed,
+and nothing but `ulong` multiply, xor and shift is used. Four words an input, each half of a pair shaped into
+one of four shapes: an edge from a table of sixteen written out in the test, a fraction below 2⁻¹⁵, a value
+within 2⁻¹⁷ of one, or a magnitude drawn log-uniformly over the whole range. No state is carried between
+inputs, so one input can be reproduced without replaying the ones before it, and the log-uniform shape
+reaches every power of two instead of crowding the largest. (b) A linear congruential or xorshift stream,
+which carries state and whose i-th value cannot be had without running the first i. (c) Raw bits uniformly
+over the whole word: a spread, but measured on this set every one of the million multiplies overflows and
+not one value lands near zero or near one, so the multiply row would fingerprint the failure path and
+nothing else. `System.Random` is out either way: its sequence is not promised to stay the same between
+runtimes.
+**Chosen:** (a). A second test checks the set is what that claims - every edge appears, values around zero
+and around one appear, and all 64 powers of two are reached - so the fingerprints cannot pass over a set
+that quietly collapsed.
+**To change it later:** Every fingerprint constant would be recomputed once and the rows replaced together.
+Nothing outside this test depends on the inputs.
+
+## A11 (T5, 2026-12-08): The check folds what each input did, not only the number that came out
+**Question:** Between 2% and 56% of the million inputs make an operation throw, depending on the operation.
+What does the fingerprint record for an input that has no result?
+**Options:** (a) Two words an input: which of the three outcomes it was (a value, an overflow, a division by
+zero) and then its bits, zero where there is none. Which exception came out is part of what every machine has
+to agree on, and keeping the kind in its own word means a result that happens to equal a marker cannot pass
+for a throw. (b) One word, a reserved sentinel for a throw: shorter, but any raw value is a legal result, so
+the sentinel is also a legal result and a change from throwing to returning exactly that value would pass.
+(c) Leave the throwing inputs out: the failures are then fingerprinted on no machine, and the edges goal.md
+asks for are exactly the inputs that throw.
+**Chosen:** (a). The cost is one extra multiply an input, under a tenth of the row's time.
+**To change it later:** Every fingerprint constant would be recomputed once.

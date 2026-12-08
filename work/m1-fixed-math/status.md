@@ -1,3 +1,3 @@
-**Now:** The new numbers divide to the nearest value and never wrap; 4 of 20 steps done
+**Now:** Checking the new numbers give the same answer on Windows, Linux and Mac; 5 of 20 steps done
 **Health:** on-track
-**Updated:** 2026-12-08T08:22:00Z
+**Updated:** 2026-12-08T09:20:00Z

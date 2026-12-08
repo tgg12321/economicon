@@ -54,21 +54,21 @@ public class Fixed64FingerprintTests
 
     private static IEnumerable<TestCaseData> Operations()
     {
-        yield return Operation("add", 0xCB6F_A8EA_AE66_6243, (left, right) => Bits(Raw(left) + Raw(right)));
-        yield return Operation("subtract", 0x2D9C_8766_8D1C_3051, (left, right) => Bits(Raw(left) - Raw(right)));
-        yield return Operation("negate", 0x51E5_2464_3153_3F14, (left, _) => Bits(-Raw(left)));
-        yield return Operation("multiply", 0xC2C5_A401_0992_7415, (left, right) => Bits(Raw(left) * Raw(right)));
-        yield return Operation("divide", 0x3676_37EE_1999_2835, (left, right) => Bits(Raw(left) / Raw(right)));
-        yield return Operation("from long", 0xB593_8795_D803_6C4D, (left, _) => Bits((Fixed64)left));
-        yield return Operation("from int", 0x5CF2_754E_8045_3D25, (left, _) => Bits((Fixed64)(int)left));
-        yield return Operation("compare", 0xBAF1_6398_1BA4_66A2, (left, right) => Sign(Raw(left).CompareTo(Raw(right))));
-        yield return Operation("equals", 0x6A59_B002_894B_57F2, (left, right) => Flag(Raw(left).Equals(Raw(right))));
-        yield return Operation("equal", 0x6A59_B002_894B_57F2, (left, right) => Flag(Raw(left) == Raw(right)));
-        yield return Operation("not equal", 0x8BEB_6610_7551_9C82, (left, right) => Flag(Raw(left) != Raw(right)));
-        yield return Operation("less", 0x28BA_3504_6B8D_04A5, (left, right) => Flag(Raw(left) < Raw(right)));
-        yield return Operation("less or equal", 0x469B_A6B7_073D_7782, (left, right) => Flag(Raw(left) <= Raw(right)));
-        yield return Operation("greater", 0x8076_B8E3_06EC_2E22, (left, right) => Flag(Raw(left) > Raw(right)));
-        yield return Operation("greater or equal", 0x9F69_764E_511B_6855, (left, right) => Flag(Raw(left) >= Raw(right)));
+        yield return Operation("add", 0x8FBF_A2D5_42CF_CC60, (left, right) => Bits(Raw(left) + Raw(right)));
+        yield return Operation("subtract", 0x5E1A_6B38_E855_F5D2, (left, right) => Bits(Raw(left) - Raw(right)));
+        yield return Operation("negate", 0x3814_04C7_A60F_E8DD, (left, _) => Bits(-Raw(left)));
+        yield return Operation("multiply", 0x8FDA_FD15_3C59_C57C, (left, right) => Bits(Raw(left) * Raw(right)));
+        yield return Operation("divide", 0xC4B2_A891_444E_7458, (left, right) => Bits(Raw(left) / Raw(right)));
+        yield return Operation("from long", 0x2A0F_6E98_5B00_22D5, (left, _) => Bits((Fixed64)left));
+        yield return Operation("from int", 0x98E0_F7E3_8045_3D25, (left, _) => Bits((Fixed64)(int)left));
+        yield return Operation("compare", 0x6708_9993_C3A3_E285, (left, right) => Sign(Raw(left).CompareTo(Raw(right))));
+        yield return Operation("equals", 0x741F_4FC1_6681_47A5, (left, right) => Flag(Raw(left).Equals(Raw(right))));
+        yield return Operation("equal", 0x741F_4FC1_6681_47A5, (left, right) => Flag(Raw(left) == Raw(right)));
+        yield return Operation("not equal", 0x744E_4267_A2E5_8605, (left, right) => Flag(Raw(left) != Raw(right)));
+        yield return Operation("less", 0xA6BF_DCB3_FD1A_BDAD, (left, right) => Flag(Raw(left) < Raw(right)));
+        yield return Operation("less or equal", 0xAFDD_5FD1_D37E_D07D, (left, right) => Flag(Raw(left) <= Raw(right)));
+        yield return Operation("greater", 0xAA93_968E_4079_630D, (left, right) => Flag(Raw(left) > Raw(right)));
+        yield return Operation("greater or equal", 0x9E62_49ED_7ED8_573D, (left, right) => Flag(Raw(left) >= Raw(right)));
     }
 
     [TestCaseSource(nameof(Operations))]
@@ -243,15 +243,18 @@ public class Fixed64FingerprintTests
     }
 
     /// <summary>
-    /// SplitMix64's finalizer over <paramref name="counter"/>: integer multiply, xor and shift only, so the
-    /// i-th word is the same on every machine, no state is carried between inputs, and the set is reproducible
-    /// from the counter alone. <see cref="System.Random"/> is not an option - its sequence is not promised to
-    /// stay the same between runtimes.
+    /// SplitMix64's <paramref name="counter"/>-th word from a zero seed: the golden-ratio stride times the
+    /// counter, then the two mixing rounds. Integer multiply, xor and shift only, so the word is the same on
+    /// every machine; and it is a function of the counter alone, so no state is carried between inputs and any
+    /// one input can be reproduced without replaying the ones before it. <see cref="System.Random"/> is not an
+    /// option - its sequence is not promised to stay the same between runtimes.
     /// </summary>
     private static ulong Mixed(ulong counter)
     {
-        // The golden-ratio stride and the two finalizing multipliers SplitMix64 is defined with.
-        var word = counter + 0x9E37_79B9_7F4A_7C15UL;
+        // Vigna's reference splitmix64.c (https://prng.di.unimi.it/splitmix64.c), a fixed-increment version
+        // of Java 8's SplittableRandom: its state advances by the stride a call, so the counter-th call sees
+        // the stride times the counter.
+        var word = counter * 0x9E37_79B9_7F4A_7C15UL;
         word = (word ^ (word >> 30)) * 0xBF58_476D_1CE4_E5B9UL;
         word = (word ^ (word >> 27)) * 0x94D0_49BB_1331_11EBUL;
 
