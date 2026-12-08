@@ -35,7 +35,7 @@
         "Each of add, subtract, negate and the conversion in throws naming the operation (for example `Fixed64 add`) when the true result does not fit, in a Debug and in a Release build, with a test at `MaxValue`, at `MinValue` and one step inside each; every new member is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (the one owner file this goal grants) and a test shows the operations allocate 0 bytes."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 2. `Economicon.Core` is tier L, so this code is integer-only, with no `System.Math`, no `float`/`double`/`decimal` and no static mutable state (`.claude/rules/determinism.md`); only the display conversion T16 adds may touch `double`. Where the struct lives and how its files are split are the agents' (goal.md *Agents decide*), and the guard's limit of 400 lines per source file applies, so split by responsibility (operators, conversions, formatting) rather than letting one file grow. `Economicon.Testing`'s allocation helper is how bytes are counted. No implicit conversion out to `long`: T8 adds the named calls."
     },

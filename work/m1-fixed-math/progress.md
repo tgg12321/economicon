@@ -195,3 +195,73 @@ behind `econ bench` where the owner can run it.
   truncated floor, so a true result of exactly `MinValue` reached by rounding up from one step below would
   throw. The chosen half-add shape has no such corner, because it checks the range after the half is added.
   Noted so T3 does not copy the rejected shape; there is nothing to fix in the discarded prototype.
+
+## T2 done: `Fixed64`'s bits, constants and exact operations (2026-12-08)
+
+`Economicon.Core` has a public `readonly partial struct Fixed64`, Q32.32, with the exact operations. Three
+source files, 154 lines together: `Fixed64.cs` (the raw bits, the constants, equality and ordering),
+`Fixed64.Conversions.cs` (in from `int` and `long`), `Fixed64.Arithmetic.cs` (add, subtract, negate and the
+shared overflow throw). Five test files, 943 cases.
+
+**What it holds.** `Raw` gives the raw count of 2⁻³² steps, `FromRaw` takes one; `Zero`, `One`, `Epsilon` (the
+smallest step), `MinValue` and `MaxValue` are the constants (A8). `int` converts in implicitly - Q32.32 leaves
+32 bits for the whole number, sign included, so the whole numbers it holds are exactly the `int`s, and that
+conversion cannot fail - and `long` explicitly, throwing
+`Fixed64 conversion from long overflowed: 2147483648 is outside -2147483648 to 2147483647, the whole numbers
+it holds.` There is no conversion out to `long`: T8 adds the named calls.
+
+**How it fails.** Each operation tests its own result and throws `OverflowException` naming the operation
+(A5), never relying on a `checked` context, so Debug and Release take the same path:
+`Fixed64 add overflowed: the exact result is outside the range a Fixed64 holds.` The add's check is T1's
+`((left ^ sum) & (right ^ sum)) < 0`, three instructions predicted not-taken; subtract is its mirror on the
+operands' signs; negate throws only at `MinValue`, which two's complement leaves without a negation.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 70.8s` (Release; build 9.7s, tests 60.5s, guard
+  scan 0.5s). The fast Debug gate: `GREEN in 11.8s`. The same 943 `Fixed64` cases pass in both, which is what
+  proves the overflow throws in a Debug and in a Release build - the checks are explicit, so there is no
+  build-dependent path to differ.
+- The reference is `Int128`, which holds every sum, difference and negation of two `long`s exactly, so it says
+  both which result is right and whether there is one at all (`Fixed64Reference.TheResultOf`). Add and
+  subtract run over all 225 pairs of a 15-value spread: both ends of the range and one step inside each, the
+  steps around zero and around one in both signs, and two values with bits spread through the whole word.
+  `Fixed64ArithmeticTests.Add_TwoValues_IsTheirExactSumOrThrowsNamingAdd`,
+  `Subtract_TwoValues_IsTheirExactDifferenceOrThrowsNamingSubtract`,
+  `Negate_AValue_IsItsExactNegationOrThrowsNamingNegate`. The comparisons run over the same pairs against the
+  raw `long`s (`Fixed64ComparisonTests`). Three named tests assert the whole overflow message at the exact
+  boundary.
+- **The tests were watched failing.** Each overflow check was replaced in turn with one that fires on the
+  wrong value: the add's gave 46 failures of 468, the subtract's 46, the negate's 3; the reviewer flipped all
+  three at once and got 315 failures of 942. The allocation test was shown red by boxing one comparison inside
+  the measured loop: 2,400,000 bytes against `Is.Zero`. `GetHashCode() => 0` fails
+  `GetHashCode_ZeroAndOne_DiffersBetweenThem` (1 of 2).
+- Zero bytes: `Fixed64AllocationTests.TheExactOperations_AfterWarmUp_AllocateNothing`, 100,000 measured runs
+  after 1,000 warm-ups through every exact operation, with the accumulated value and the five comparison
+  outcomes asserted afterwards so the loop cannot be elided.
+- 24 members declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`, the one owner file this goal grants;
+  the build fails on any public member that is not there.
+- No floating point inside: `git grep -nE "\b(float|double|decimal)\b|System\.Math|\bMath\." --
+  src/Economicon.Core/Fixed64*.cs` finds nothing. T17 makes that a test.
+
+**What was looked at, beyond the tests.** `dotnet run --project src/Economicon.Cli -- info --json` reports
+`{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},...]}`, so the
+new type sits in the tier L assembly and is under the determinism bans by the build, not by review alone.
+`econ` has nothing that prints a number yet: T6 puts the multiply loop behind `econ bench` and T16 adds
+`ToString` and the JSON form, which is where a `Fixed64` first shows up in the CLI's output.
+
+**Decisions and assumptions.** A8 (the member names) and A9 (the file split) in questions.md. The overflow
+mechanism was settled by A5 and the 128-bit path by T1's record above; nothing changed from the prototype,
+and T3 still owes the multiply.
+
+**Reviewer.** CHANGES REQUIRED on the first pass: the only `GetHashCode` test compared `Fixed64.One` with
+`Fixed64.FromRaw(1L << 32)`, one value against itself, so `GetHashCode() => 0` kept the suite green. Fixed by
+adding `GetHashCode_ZeroAndOne_DiffersBetweenThem`, which that constant fails; zero and one are picked
+deliberately, because a `long` folds its two halves together and some pairs of different values do hash alike
+(raw -1 and raw 0 both hash to 0). The second finding was a nit asking for this entry's A8 and A9.
+
+**Follow-ups noticed (not tasks)**
+- The previous status.md said `**Updated:** 2026-12-08T08:12:00Z`, an hour ahead of the commit that wrote it
+  (00:55 -06:00 = 06:55 UTC). Corrected in this task's rewrite; nothing else to redo.
+- `Fixed64Reference.Raws` is the spread every exact operation is checked over, and T3 to T5 will want the same
+  values. If the rounded operations need more (products whose discarded bits are exactly 2⁻³³), they go in
+  beside them rather than in a second list.

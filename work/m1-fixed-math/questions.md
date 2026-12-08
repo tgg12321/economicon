@@ -76,3 +76,27 @@ each scenario as it lands, which is (b) of A6 and means re-recording later.
 **Chosen:** (a). T6 and T15 check that the tests which run a real `econ` (`PassBaselinesTests`,
 `BenchPassTests`) still pass with the new scenarios in the suite.
 **To change it later:** Nothing to redo.
+
+## A8 (T2, 2026-12-08): The number keeps its bits under short, familiar names
+**Question:** goal.md names the constants and says the raw bits must come in and out "through named members",
+and leaves public member names beyond the ones it lists to agents. Which names?
+**Options:** (a) `Raw` for the bits out and `FromRaw` for the bits in, and `Epsilon` for the smallest step,
+beside `Zero`, `One`, `MinValue` and `MaxValue` as goal.md names them. `Epsilon` is the name .NET already uses
+on `double` and `float` for the smallest step, so nobody has to learn a new word, and here it is literally
+exact (2⁻³², not a denormal). (b) `Bits`/`FromBits`, which reads as a bit pattern rather than a count of
+steps, and `SmallestStep`, longer at every call site for nothing.
+**Chosen:** (a). The conversion in from `int` is implicit (every `int` fits, so it cannot fail) and the one
+from `long` is explicit (it can throw), which is the rule the .NET numeric types follow themselves.
+**To change it later:** A rename of public members, so every caller and `PublicAPI.Unshipped.txt` change with
+it. Cheap while nothing outside the engine uses the type; the declared public API is what makes it visible.
+
+## A9 (T2, 2026-12-08): The number is split across files by what each file does
+**Question:** goal.md leaves file layout to agents, and the guard fails any source file over 400 lines, so the
+type cannot grow into one file as multiply, divide, the named conversions out and formatting land.
+**Options:** (a) One partial struct split by responsibility: `Fixed64.cs` (the bits, the constants, equality
+and ordering), `Fixed64.Conversions.cs` (in from `int` and `long`), `Fixed64.Arithmetic.cs` (add, subtract,
+negate and the shared overflow throw). Later tasks add `Fixed64.Multiply.cs` and the rest beside them without
+touching what is there. (b) One file until it nears the limit, then split under pressure: the split would then
+be driven by line count rather than by what belongs together, and every later task would move code.
+**Chosen:** (a). 55, 36 and 63 lines so far.
+**To change it later:** Moving members between files of the same type; no caller sees it.
