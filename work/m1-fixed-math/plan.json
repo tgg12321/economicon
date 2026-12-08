@@ -285,7 +285,7 @@
         "T9",
         "T14"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 8, and the moddability rule ('A feature a mod cannot reach is unfinished'). Shapes to follow: `testmods/TestMod/WorkshopBenchmark.cs` and `tests/Economicon.Cli.Tests/TestModBenchTests.cs`, which hands a mod's scenario to the verb in-process with a baseline file of its own in a temporary folder. TestMod sets `<EconomiconSimTier>L</EconomiconSimTier>`, so the determinism bans apply to its code too, which is itself part of the proof. Nothing here is a number a game or mod would tune (goal.md *Moddability*): no hooks, callbacks or options."
     },

@@ -52,7 +52,6 @@ public class WorkshopTests
         // And sells that batch at the price its size earns: the money the mod made, through the same metric
         // path as the widgets, so an agent reads it without a window (.claude/rules/visibility.md).
         Assert.That(metrics.GetValue(series: 1, sample: 0), Is.EqualTo(EarnedByEveryTick));
-        Assert.That(workshop.Earned, Is.EqualTo(EarnedByEveryTick));
     }
 
     [Test]

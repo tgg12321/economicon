@@ -36,9 +36,6 @@ public sealed partial class Workshop
         _earnings = meter.CreateCounter<long>("testmod:earnings");
     }
 
-    /// <summary>The money every tick's batch earned so far, in minor units; nothing until the first tick.</summary>
-    public long Earned => _pricing.Earned;
-
     /// <summary>
     /// Builds the tick's widgets - one more than the tick's number, so the series tells ticks apart - and
     /// sells that batch at the price its size earns.

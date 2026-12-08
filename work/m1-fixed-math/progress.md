@@ -3131,3 +3131,126 @@ file under `quality/` was touched: `git status` over the task shows two new file
 - The reader is a word search, not a compiler: `Convert.ToDouble` and a `var` would slip past it, and
   `Single` would be reported if a sim source ever called LINQ's `Single()`. Both are listed in A32; neither
   is reachable from anything in the repo today.
+
+## 2026-12-08, T18: a mod uses `Fixed64`, `DMath` and a money helper, and brings its own scenario
+
+**What changed.** `testmods/TestMod` now does arithmetic with the engine's exact numbers, through
+`Economicon.Core`'s public API alone and with no `InternalsVisibleTo` (`TestModTests` already held that line
+and still does).
+
+- `WidgetPricing` (new) is what the mod does with the numbers: `PriceOf(widgets)` is
+  `UnitPrice * DMath.Sqrt((Fixed64)widgets)` - a `Fixed64` multiply and a `DMath` function - and
+  `Sell(widgets)` turns that into money with `DMath.Scale(widgets, PriceOf(widgets))` and
+  `DMath.Add(Earned, money)`, two of the money helpers. `UnitPrice` is `(Fixed64)25 / 2`: a mod builds an
+  exact 12.50 out of whole numbers and the exact operations, because `Fixed64` takes no fraction from text or
+  from a `double`. `RunTick` prices 10,000 batches, their sizes running up a ring of 1,024 from the one the
+  tick starts at.
+- `Workshop.RunTick` sells the batch it built: `_earnings.Add(_pricing.Sell(widgets))`, so the money goes
+  through the same metric path the widget count already used and shows up in a run's `metrics.json`.
+- `PricingBenchmark` (new) declares `testmod:pricing`, the mod's second scenario, with its own size
+  (5 + 101 ticks, as the engine's two have) and its own budget, and reports what a pass earned through
+  `Produced` (A31).
+
+**Evidence.** `pwsh scripts/check.ps1 -Full`: `GREEN in 80.0s` (build 2.1s, tests (all) 75.7s, guard scan
+2.1s). The fast gate is `GREEN in 14.1s`.
+
+- Criterion 1, the public API alone: `TestModTests.TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly`,
+  `TestMod_DeclaresAReferenceToEconomiconCoreAlone` and `EconomiconCore_ShowsTestModNoInternals`, all
+  unchanged and still green over the new code. TestMod is `<EconomiconSimTier>L</EconomiconSimTier>`, so the
+  determinism bans applied to the pricing as it was written - which is itself part of the proof, since
+  `System.Math` is banned there and `DMath.Sqrt` is what a mod has instead.
+- Criterion 2, one result of each of the three: `WidgetPricingTests`, nine tests.
+  `PriceOf_ABatchOfFour_IsTheUnitPriceTimesTheWholeRootOfItsSize` pins the `Fixed64` multiply
+  (`25.0000000000`, exact); `PriceOf_ABatchWhoseRootIsNotWhole_TakesTheNearestRootTheTypeHolds` pins
+  `DMath.Sqrt` (`17.6776695298`, where any other root differs in the last places printed);
+  `Sell_ABatchWhoseMoneyFallsExactlyHalfway_RoundsItToTheEvenMinorUnit` pins the money helpers at both ties
+  (12.5 down to 12, 337.5 up to 338) and `Sell_ASecondBatch_AddsWhatItEarnedToTheTotal` the sum.
+- Criterion 3, the scenario: `TestModBenchTests.Scenario_TheModsPricing_IsTestmodPricingAtItsOwnSizeWithItsOwnBudget`,
+  `Scenario_AfterTwoOfItsTicksRan_SaysWhatTheyEarned`, `Scenario_StartedASecondTime_EarnsThatPassesMoneyAlone`,
+  and `Bench_TheModsSuite_ReportsBothItsScenariosWithTheirOwnNumbers_AndExitsZero` (`[Category("Slow")]`, A34),
+  which hands both of the mod's scenarios to `econ bench` in-process with a baseline file of its own and
+  checks the report lists each with its own numbers, its own baseline and the pricing's `produced` line.
+  Zero bytes: `WidgetPricingTests.RunTick_AfterWarmUp_AllocatesNothing`, and
+  `WorkshopTests.RunTick_AfterWarmUp_AllocatesNothing` still reads zero over the tick that now sells too.
+- **Every constant in these tests was computed outside the engine first.** A Python mirror of Q32.32 -
+  `isqrt` for the correctly rounded root, half-to-even for the multiply, the scale and the ten printed places -
+  produced `25.0000000000`, `17.6776695298`, the two ties, each tick's earnings, the 1,100-tick total
+  (200,883,876), the first ten ticks of a diag run and the 106-tick pass (171,001,579,522) before any of it
+  ran here. All of them matched first time, so the numbers are not a recording of whatever the code happened
+  to do.
+
+**The mod's scenario on the owner's PC, in Release.** There is no `econ bench` verb a mod's scenario reaches
+yet - the verb runs the engine's suite, and a mod's is handed in in-process until the mod loader exists (M6) -
+so it was run through the real verb from a throwaway referencing only the built `econ.dll`, `TestMod.dll` and
+`Economicon.Core.dll`, with no project reference (`tmp/t18/bench/`, A2). It passes
+`BenchmarkHost.UnoptimisedAmong(typeof(BenchmarkHost), typeof(EngineInfo), typeof(PricingBenchmark))` so the
+mod's own assembly is in the optimizer check too, and that reported `none`. The run was inside the agent job
+(cores 16-31, mask 0xFFFF0000); nothing else of mine was running, and the owner's game was not.
+
+```
+econ bench testmod on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+FAILED  testmod:pricing: median 551900 ns, 99th percentile 558100 ns, maximum 591800 ns, hitches 0, bytes 0
+        testmod:pricing: the baseline for this machine is missing, so nothing says whether it got slower.
+        produced 171001579522
+FAILED  testmod:workshop: median 200 ns, 99th percentile 300 ns, maximum 4000 ns, hitches 0, bytes 0
+```
+
+Eight runs in all, four of them four at a time: medians 551,900 / 552,600 / 553,100 / 554,100 ns quiet and
+561,600 / 569,400 / 570,000 / 575,000 ns loaded; 99th percentiles to 701,700 ns; slowest tick 811,400 ns;
+hitches 0 and **bytes 0** in every one. `produced 171001579522` every time, which is the constant the Python
+mirror gives for 1,060,000 priced batches. The one failure in each run is the missing baseline, which is A7's
+state until T19 - that task records it.
+
+### Decision: whether the mod's use of these numbers is timed in the scenario it has or in one of its own (T18, 2026-12-08)
+**Options:** *Inside `testmod:workshop`.* Nothing new to declare. Measured against it, though: that tick's
+zone, counter and log line come to a median of 200 ns on this PC, against 553,300 ns for ten thousand priced
+batches, so a scenario holding both would report a number the arithmetic is 99.96 % of and the logging 0.04 %
+of - which sounds fine until the other direction is read: the workshop's own cost would vanish into it, and
+its 100 µs budget, which exists to catch the logging path getting slow, would never fire again.
+*A second scenario.* `testmod:pricing` beside it, with its own budget and its own baseline, and each of the
+two numbers says one thing. It also exercises a mod with two scenarios for real, where `TestModBenchTests`
+had been standing the second one in with `testmod:other` on a fake clock.
+**Sources:** the eight Release runs above, through the real `econ bench`, which are both numbers side by side
+in one report; `src/Economicon.Cli/EngineSuite.cs`, where the engine itself declares three scenarios of
+different sizes rather than one that does everything; `work/m1-fixed-math/progress.md`, T9, which named T18's
+mod scenario as where a real number for the money helpers' cost comes from.
+**Chosen:** A second scenario (A33). A number for the money helpers was the point of asking for the mod's
+scenario at all, and a median that is under four parts in ten thousand logging is that number; a median that
+is mostly a log line is not.
+
+### Decision: the batch sizes a pricing tick runs over (T18, 2026-12-08)
+**Options:** *One size, repeated.* The cheapest loop, and the wrong measurement: `DMath.Sqrt` walks the bits
+of its radicand, so one size means one path through it, taken ten thousand times, with every branch perfectly
+predicted. *An array of generated sizes*, as the engine's fingerprint test draws its inputs. A million longs
+is 8 MB the tick would stream past the arithmetic, which is the mistake T1 recorded for `fixed-math`'s pairs.
+*A ring of sizes stepped inline.* A counter that wraps, 1..1,024: no memory beyond a register, 1,024
+different radicands and so 1,024 different root paths, and the sizes stay small enough that nothing overflows
+across a pass.
+**Sources:** `src/Economicon.Core/DMath.Sqrt.cs`, whose loop runs `(bits of the radicand) / 2 + 16` times, so
+the work really does depend on the size; `work/m1-fixed-math/progress.md`, T1, on why the inputs are stepped
+inline rather than read from an array; the measured runs above, whose 99th percentile is within 27 % of the
+median, i.e. a tick that costs the same every time.
+**Chosen:** The ring of 1,024, stepped inline with a mask, starting at the size the tick's own number gives.
+Starting from the tick means no two ticks of a pass price the same batches in the same order and a tick that
+was skipped shows in the money, which is what `RunTick_ASecondTick_PricesThatTicksBatchesAndNotTheFirstsAgain`
+checks.
+
+**What was looked at, beyond the tests.** Both of the mod's surfaces, in Release, from outside the engine:
+
+- `econ bench`, above: the two scenarios in one report, each with its own numbers and its own missing-baseline
+  line, and the pricing's `produced 171001579522`.
+- `econ diag --json`, with the workshop handed in as a mod's workload the way `Program.Run` takes one
+  (`tmp/t18/diag/`): exit 0, and the run's `metrics.json` holds `testmod:earnings`
+  `[12, 35, 65, 100, 140, 184, 232, 283, 338, 395]` beside `testmod:widgets` `[1 .. 10]`, among 102 series.
+  Those ten numbers are the Python mirror's, so what the mod earned with `Fixed64`, `DMath.Sqrt` and the money
+  helpers is readable from a run's own files without a window (.claude/rules/visibility.md).
+
+**Follow-ups noticed (not tasks).**
+
+- `BenchmarkHost.OfThisProcess` reads `econ` and the engine for the optimizer mark and not the assembly the
+  measured scenario lives in, so a mod or a game running its own scenario through the verb gets no optimizer
+  check on its own code unless it builds the host itself with `UnoptimisedAmong`, as the throwaway above had
+  to. The doc comment says so; nothing in the engine makes it the default. Worth a small change when the mod
+  loader lands and the verb starts taking a mod's scenarios for real.
+- A17's open question - whether `DMath`'s ten basic functions want an inlining attribute - still has no
+  number. `testmod:pricing` does not answer it either: it calls `Sqrt`, `Scale` and `Add`, none of the ten.

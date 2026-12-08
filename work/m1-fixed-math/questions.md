@@ -526,3 +526,39 @@ read it stops and says so instead of guessing.
 follow-up and the ban goes into `quality/BannedSymbols.Sim.txt` with the conversion listed as an approved
 exception, the compiler enforces it in every tier L assembly and these tests are deleted outright, not kept
 beside it.
+
+## A33 (T18, 2026-12-08): The sample mod gets a second speed check, for the numbers on their own
+**Question:** Should the sample mod's use of the new numbers be timed inside the speed check it already has,
+or in a second one of its own?
+**Options:**
+- *Inside the one it has.* Nothing new to declare: that check's tick already opens a timing zone, counts a
+  value and writes a log line, and the pricing would just join them. But those three cost about 200 ns a tick
+  together, which is a third of what ten thousand priced batches cost, so the number the check reports would
+  be mostly the logging and the arithmetic's own cost could change a long way without the number moving.
+- *A second one of its own.* The mod declares `testmod:pricing` beside `testmod:workshop`, ten thousand priced
+  batches a tick and nothing else. Measured on the owner's PC in Release it reports a median of 0.553 ms
+  against the workshop's 0.0002 ms, so the two numbers say different things and a change in either is visible.
+  It also means a mod with two checks is now really exercised end to end, where the suite's tests had been
+  standing one in with a fake.
+**Chosen:** A second one, `testmod:pricing`. The goal asks for a number for what a mod's use of these numbers
+costs (progress.md, T9: "T18's mod scenario is where a real number comes from"), and a number dominated by a
+log line is not that number. Its budget - a median of 2 ms, a 99th percentile of 3 ms and a slowest tick of
+one frame - is test data for a stand-in mod, set well above the eight runs measured so a loaded machine never
+fails it, as the workshop's budget is.
+**To change it later:** Folding the two back into one is deleting `PricingBenchmark`, moving the loop into the
+workshop's tick and dropping the scenario's baseline once it is recorded; the pricing itself
+(`WidgetPricing`) would not move.
+
+## A34 (T18, 2026-12-08): The check that the speed report lists both of the mod's runs goes in the slower set
+**Question:** Should the test that hands both of the mod's speed checks to the report run on every save, or
+with the slower set?
+**Options:**
+- *On every save.* The fastest feedback, and it is the one test that proves a mod's check reaches the report
+  with its own numbers and its own stored figure. A full pass of the pricing check is 106 ticks of ten
+  thousand priced batches, which took 232 ms unoptimised on a quiet machine.
+- *With the slower set.* 232 ms is a quarter of the limit a single quick test is held to, and the owner games
+  on this PC while agents work, so four times the contention would fail it for the machine's sake rather than
+  for the code. The slower set is built the way a game ships, where the same pass is a fifteenth of that.
+**Chosen:** The slower set. The quick set still checks the mod's check declares the right name, size and
+budget, and that a run says what it earned, both in milliseconds; only the pass through the report moved.
+**To change it later:** Removing one line from the test. Nothing else depends on where it runs.

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -66,10 +65,10 @@ public class TestModBenchTests
 
     // What a whole pass of the pricing scenario earns, warm-up and measured: 106 ticks of ten thousand priced
     // batches, recorded from a run and the same on every machine (WidgetPricingTests).
-    private const string EarnedByAPass = "171001579522";
+    private const long EarnedByAPass = 171_001_579_522;
 
     // The first two ticks of a pass, in the same minor units.
-    private const string EarnedByTwoTicks = "3196239381";
+    private const long EarnedByTwoTicks = 3_196_239_381;
 
     [Test]
     public void Scenario_TheModsOwn_IsTestmodWorkshopAtItsOwnSizeWithItsOwnBudget()
@@ -241,8 +240,8 @@ public class TestModBenchTests
         tick(1);
 
         // What the pass produced, the way the report reads it: the money its batches earned, in minor units.
-        Assert.That(scenario.Produced?.Invoke(), Is.EqualTo(EarnedByTwoTicks));
-        Assert.That(mod.Earned, Is.EqualTo(long.Parse(EarnedByTwoTicks, CultureInfo.InvariantCulture)));
+        Assert.That(scenario.Produced?.Invoke(), Is.EqualTo("3196239381"));
+        Assert.That(mod.Earned, Is.EqualTo(EarnedByTwoTicks));
     }
 
     [Test]
@@ -258,8 +257,9 @@ public class TestModBenchTests
         Assert.That(mod.Earned, Is.EqualTo(EarnedByTheFirstTick));
     }
 
-    // Slow: a pass of this scenario is 106 ticks of ten thousand priced batches, which a Debug build takes
-    // the best part of a second over. The full gate runs it in Release (.claude/rules/tests.md).
+    // Slow: a pass of this scenario is 106 ticks of ten thousand priced batches, which a Debug build took
+    // 232 ms over on a quiet machine - a quarter of the fast tier's second, which the owner's own game beside
+    // the run could eat. The full gate runs it in Release (.claude/rules/tests.md).
     [Test]
     [Category("Slow")]
     public void Bench_TheModsSuite_ReportsBothItsScenariosWithTheirOwnNumbers_AndExitsZero()
@@ -285,13 +285,13 @@ public class TestModBenchTests
             Does.Contain(
                     $"ok      {Pricing}: median {PricingTickNanoseconds} ns, 99th percentile "
                     + $"{PricingTickNanoseconds} ns, maximum {PricingTickNanoseconds} ns, hitches 0, bytes 0")
-                .And.Contain($"        produced {EarnedByAPass}")
+                .And.Contain("        produced 171001579522")
                 .And.Contain($"ok      {Workshop}: median {TickNanoseconds} ns,")
                 .And.Contain("2 scenarios: 2 passed, 0 failed."));
 
         // Every tick of the pass priced its own batches: the money says so, and nothing in the loop was
         // elided while it is read here.
-        Assert.That(pricing.Earned, Is.EqualTo(long.Parse(EarnedByAPass, CultureInfo.InvariantCulture)));
+        Assert.That(pricing.Earned, Is.EqualTo(EarnedByAPass));
         Assert.That(run.ExitCode, Is.Zero);
     }
 }

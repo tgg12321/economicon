@@ -17,8 +17,9 @@ namespace TestMod;
 /// </remarks>
 public sealed class WidgetPricing
 {
-    /// <summary>The batches one tick of <see cref="RunTick"/> prices.</summary>
-    public const int BatchesPerTick = 10_000;
+    // The batches one tick of RunTick prices: enough that a tick is a tenth of a frame at 144 fps, so what
+    // the mod's arithmetic costs is a number a report can hold apart from the noise of a short tick.
+    private const int BatchesPerTick = 10_000;
 
     // The batch sizes a tick runs over, as a ring of 1,024: wide enough that the root of a batch is a
     // different root nearly every time, and small enough that the sizes stay in cache.
@@ -63,7 +64,7 @@ public sealed class WidgetPricing
     }
 
     /// <summary>
-    /// Prices <see cref="BatchesPerTick"/> batches, their sizes running up the ring from the one
+    /// Prices its batches, their sizes running up the ring from the one
     /// <paramref name="tick"/> starts at, so no two ticks of a pass price the same batches and a tick that was
     /// skipped shows in <see cref="Earned"/>.
     /// </summary>
