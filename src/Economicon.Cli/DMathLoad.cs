@@ -18,7 +18,6 @@ public sealed class DMathLoad
     /// </summary>
     public const int CallsPerFunctionPerTick = 25_000;
 
-
     // The arguments below are built so that no call can leave its function's accepted range, since a tick
     // that throws measures nothing (work/m1-fixed-math/progress.md, T15). Sqrt and Log take the whole range
     // they accept; Exp and Pow take a part of theirs, sized here.

@@ -320,7 +320,7 @@
         "T17",
         "T19"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 10, and goal.md *How the owner will check it*. `tradegame-game` is the sibling checkout `../tradegame-game`; how it is built against a worktree is in `work/m1-measurement` (its last task) and in `tests/Economicon.Quality.Tests/GameOutsideTheSolutionTests.cs`. Proof that needs this PC or the build server is recorded output, not a test (A1). summary.md is written by `finish-goal`, not here."
     }

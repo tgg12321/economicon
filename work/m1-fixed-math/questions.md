@@ -593,3 +593,24 @@ machine agents measure on. Record them, or leave the run reporting a failure?
   goal's work, and the promise that each one passes could not be kept.
 **Chosen:** Record them. Five figures, each the median of five separate runs, none of them a replacement.
 **To change it later:** Remove any line you do not want from the stored figures and record it again.
+
+## A37 (T20, 2026-12-08): Two speed checks now run a small batch, so they finish fast on any machine
+**Question:** Four of the goal's tests ran a whole speed-check tick - a million multiplications, or a hundred
+thousand function calls - and took over a second on the slower machines the automatic checks use, which failed
+the rule that those tests finish in under a second. How should they be made to fit?
+**Options:**
+- *Let each speed check be asked for a smaller batch, and have the tests ask for a thousand.* What those tests
+  prove - that a tick asks nothing of memory, that it uses its own numbers, and that every result rounds the
+  same way - holds at any batch size. Costs the multiplication check 2.9 %: 1.40 ms where it was 1.36 ms,
+  against a limit of 2.5 ms, measured in interleaved pairs against the commit before the change.
+- *Move those four tests to the slower set that runs at the end of a task.* Nothing costs anything, but the
+  only check that a tick asks nothing of memory would stop running at every save, which is where it catches a
+  mistake the same hour it is made.
+- *Run fewer rounds of the tick.* Two thirds of the time, so about 0.7 to 0.9 seconds on those machines: inside
+  the second with nothing to spare, and a tick that asks for memory every other round could hide.
+- *Raise the one-second rule.* Your file, and it would loosen the rule for every test in the repo.
+**Chosen:** The first. The limit has the room (the check now uses 56 % of it, and a fifth of a frame), the
+numbers it produces are unchanged to the last digit, and the other two would each take a check away from where
+it works. The automatic checks on all three kinds of machine went green on the first run after it.
+**To change it later:** the four tests go back to asking for the full batch and the two ways of asking become
+one; the stored figure for that check would read 2.9 % faster.

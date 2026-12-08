@@ -3476,3 +3476,250 @@ the transient file the runs accumulate in, is gone after each fifth run, as it s
   count and the mask, so the facts are there, but a reader has to know what 16 versus 32 means on this PC. A
   baseline carrying the mask it was measured under, or the report saying "this is not the identity your
   unconfined shell reads", would make the asymmetry above read itself.
+
+## 2026-12-08 - T20: both gates, the game repo, CI, and what the gates cost
+
+The goal's last task: prove the work green here, green in the sibling game repo built against this worktree,
+and green on all three operating systems in CI, and write down what the gates cost.
+
+**One red had to be fixed first.** CI on the branch's last code commit (`b6a2ce9`) was **not** green:
+<https://github.com/tgg12321/economicon/actions/runs/48143335790>, `check (ubuntu-latest)` failed while
+`windows-latest`, `macos-latest` and `native-aot` passed. The same failure had taken runs
+[48138556343](https://github.com/tgg12321/economicon/actions/runs/48138556343) and
+[48138289984](https://github.com/tgg12321/economicon/actions/runs/48138289984) red earlier in the goal and
+passed by chance in between. Not a wrong answer anywhere: two of this goal's **fast tests were too slow on a
+slow, busy machine**.
+
+```
+[FAIL] tests (all)     173.1s
+  Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted(SimTier.A removed):
+  [ok ] build 5.8s
+  [FAIL] tests (fast) 16.6s
+    RunTick_AfterWarmUp_AllocatesNothing: took 1.2s; fast tests must take <= 1s.
+    Speed it up or mark it [Category("Slow")].
+```
+
+`PublicApiGateTests` runs the whole fast gate in a nested copy of the repo while the outer full gate is
+running, so every fast test in that nested run competes with the outer one for the runner's cores. The three
+sightings were 1.0 s, 1.2 s and 1.3 s. On the owner's PC the same tests were the two slowest in the whole fast
+tier, measured from the gate's own TRX files:
+
+| fast test (Debug, this PC) | before | after |
+|---|---|---|
+| `FixedMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing` | 0.137 s | 0.025 s |
+| `DMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing` | 0.128 s | 0.013 s |
+| `DMathLoadTests.RunTick_ASecondTick_...` | 0.098 s | 0.009 s |
+| `FixedMathLoadTests.RunTick_ASecondTick_...` | 0.092 s | 0.010 s |
+| the next slowest fast test anywhere (`DiagJson_ExitsZero_...`, pre-existing) | 0.065 s | 0.053 s |
+
+The four were the only tests above 0.07 s, and the four that ran a benchmark scenario's own tick: a million
+`Fixed64` products or a hundred thousand `DMath` calls, in a Debug build with nothing inlined. At the 8 to
+9x a contended ubuntu runner costs, 0.14 s is the 1.2 s that failed.
+
+### Decision: how the load fixtures stay inside the fast tier's second (T20, 2026-12-08)
+
+**The question.** A fast test must finish in under a second on any machine the gate runs on
+(`.claude/rules/tests.md`), and an allocation test must live in the fast tier, because that is the tier the
+Stop hook and every TDD step run (`.claude/rules/performance.md`, `.claude/rules/tests.md`). The two scenario
+ticks cannot be both.
+
+**Options.**
+1. *Give each load the size of the tick it runs, defaulting to the scenario's own, and let the tests run a
+   thousand of them. Chosen.* What the test proves - that the loop puts nothing on the heap, draws each
+   tick's arguments from the tick's own number, and rounds each product the same way on every machine - is a
+   property of the loop body, which is the same code at any size. Cost: the loop bound is now read from a
+   field rather than a compile-time constant, which the measurement below puts at **2.9 %** of
+   `engine:fixed-math`.
+2. *Mark the four tests `[Category("Slow")]`.* No production change and no benchmark cost, and the message
+   the gate prints offers it. But it takes the only allocation test of the two new hot paths out of the tier
+   the Stop hook runs, against two written rules, so a tick that starts allocating would be caught at the
+   end of a task instead of at the green step that caused it.
+3. *Run fewer ticks (one warm-up, one measured instead of one and two).* Two thirds of the cost: the three
+   sightings become about 0.7 to 0.9 s, still inside but with nothing to spare on a slower machine, and a
+   byte allocated every other tick could hide.
+4. *Raise the fast tier's one-second limit.* `scripts/check.ps1` is the owner's file and this would weaken
+   the check for every test in the repo, not only these.
+
+**Sources and measurements.** The three CI logs above; the per-test durations from the gate's own TRX files,
+before and after, in the table above; and `econ bench engine --against b6a2ce9` on this PC, which builds the
+commit before the change and judges this build against it over interleaved pairs:
+
+```
+ok  engine:diag-load:  ratio 0.998, interval 0.996 to 1.000 at 961 per mille, base median 53100 ns,   head median 53000 ns,   12 pairs
+ok  engine:dmath:      ratio 0.999, interval 0.997 to 1.003 at 961 per mille, base median 4217200 ns, head median 4214700 ns, 12 pairs
+ok  engine:fixed-math: ratio 1.029, interval 1.017 to 1.038 at 961 per mille, base median 1364700 ns, head median 1404300 ns, 12 pairs
+```
+
+`dmath`, whose tick is four function calls deep, cannot tell the difference (0.999). `fixed-math`, whose tick
+is nothing but the multiply, pays 2.9 % - the JIT no longer knows the trip count is a million. It is inside
+the 5 % the comparison tolerates, and the scenario's own arithmetic is untouched: `produced` is still
+`192056.1716371523`, the same sum as T19 recorded, and the tick is still 0 bytes.
+
+**Chosen:** (1). The budget has the room - 1.404 ms is **56 % of the scenario's 2.5 ms median budget** and
+20 % of the 6.9 ms frame - and nothing a game feels changes, while (2) and (4) would both take a check away
+from where it catches things. Logged for the owner as A37. **To change it later:** the four tests go back to
+the parameterless constructor and the two constructors become one; the baseline would read 2.9 % faster.
+
+**What moved, and what did not.** The sums the two fixtures pinned at the scenarios' own sizes are not lost:
+each fixture gained a `[Category("Slow")]` test that runs the parameterless constructor - the scenario's own
+million products and 25,000 calls of each function - and asserts exactly the numbers the fast tests used to.
+The `fixed-math` sums were not read off the loop at all this time: a Q32.32 mirror written in Python from
+`Fixed64`'s own rules (round to nearest, ties to even, checked) reproduced both committed million-product
+constants exactly,
+
+```
+1000     one tick: 12529956206331      two ticks: 27974595675332
+1000000  one tick: 14751858847584      two ticks: 134078033894251
+```
+
+so the two it gives for a thousand products are an independent expectation rather than a record of what the
+code did. Each load also gained the one boundary its new parameter needs: a tick of no calls throws naming it
+(`Constructor_ATickOfNoProducts_ThrowsNamingTheProductsATickDoes`,
+`Constructor_ATickOfNoCalls_ThrowsNamingTheCallsATickMakes`).
+
+Commit `f7a0bef`. After it, `econ bench engine --against b6a2ce9` is the measurement above and the final
+1,000,000-multiply comparison, remeasured on the same probe T19 used (`tmp/t19/probe/`, A2), reads:
+
+| run | `Fixed64` multiply-and-add | the same loop on plain `long` | ratio |
+|---|---|---|---|
+| 1 | 1.412 ms | 0.793 ms | 1.78x |
+| 2 | 1.377 ms | 0.779 ms | 1.77x |
+| 3 | 1.417 ms | 0.780 ms | 1.82x |
+
+**about 1.8x** the cost of silent wrapping, where T19 measured 1.72x before the loop bound moved to a field.
+`sink -394200423591032` in all three, the same value T19 printed, so both loops still compute what they did.
+
+### 1. Both gates here
+
+Measured in interleaved pairs against a detached worktree at this branch's base on `main` (`9a5f11a`), because
+the owner games on this PC while agents work and an hour's drift is worth more than the goal costs: one run of
+the base, one of the branch, three times over, for each tier.
+
+| gate | base (`main`) | this branch | what the goal costs |
+|---|---|---|---|
+| fast (`check.ps1`) | 6.4 s (build 2.4, tests 3.5, guard 0.4) | **10.3 s** (build 2.4, tests 5.8, guard 2.2) | +3.9 s |
+| full (`check.ps1 -Full`) | 76.0 s (build 2.5, tests 73.0, guard 0.4) | **88.4 s** (build 2.4, tests 83.7, guard 2.2) | +12.4 s |
+
+Medians of the three pairs. Of the full gate's 12.4 s, **10.7 s is tests** - the million-input fingerprint
+rows, the 100,000-input accuracy runs for `Sqrt`, `Exp`, `Log` and `Pow`, the economy-scale money tests and
+the two new full-size load tests - and **1.8 s is the guard scan**, which is not the goal's tests at all: the
+scan diffs the branch against `main` and greps every test name at both ends, so it grows with how much a
+branch changed and drops back to 0.4 s once this is merged. The fast tier's share of the tests is 2.3 s.
+
+Both tiers green on the final tree:
+
+```
+[ok  ] build             2.4s          [ok  ] build             2.4s
+[ok  ] tests (fast)      5.8s          [ok  ] tests (all)      84.5s
+[ok  ] guard scan        2.2s          [ok  ] guard scan        2.1s
+GREEN in 10.3s                         GREEN in 89.1s
+```
+
+One full-gate run of the ten taken today went red on `ScratchFolderTests.Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`,
+a test that exists unchanged on `main` and whose subject is a Windows timing race (a folder still held for a
+moment after the process in it has gone). It passed on the run before and after it and in every CI job.
+Pre-existing and nothing this goal touched; written up as a follow-up below rather than a task.
+
+### 2. `../tradegame-game` built against this worktree
+
+That repo on `main` at `89dfc51`, `git status --porcelain` empty before the run. With the environment variable
+`EngineRoot` set to this worktree's path **with its trailing slash** (without it the game's
+`Directory.Build.props` import of `$(EngineRoot)quality/Economicon.props` fails restore with `MSB4181`) and
+the working directory in that repo, `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build             4.9s
+[ok  ] tests (all)       2.2s
+[ok  ] guard scan        0.2s
+GREEN in 7.4s
+```
+
+**exit 0**, and `git -C ../tradegame-game status --porcelain` printed nothing afterwards - **no file in that
+repo changed and no commit was made there**. That it was *this* worktree's engine and not another checkout's:
+
+| `Economicon.Core.dll` | MD5 | bytes |
+|---|---|---|
+| `tradegame-game/src/Game/bin/Release/net10.0/` | `0DF6BD4BA0CEE17CA74F3AA97CA1EF58` | 39,936 |
+| this worktree's `src/Economicon.Core/bin/Release/net10.0/` | `0DF6BD4BA0CEE17CA74F3AA97CA1EF58` | 39,936 |
+| the main checkout's `src/Economicon.Core/bin/Release/net10.0/` | `4458C9F7287F1377E9B7B54B9AD92617` | 25,600 |
+
+Byte for byte this worktree's, and plainly not the main checkout's - whose engine is 14 KB smaller because it
+has no `Fixed64`, no `DMath` and no money helpers in it. The side effect `build-modes` recorded still holds:
+that repo's git-ignored `src/Game/bin/Release` now holds an engine compiled from this worktree, and any
+rebuild there puts it back.
+
+### 3. CI on the goal branch
+
+Run <https://github.com/tgg12321/economicon/actions/runs/48148388971>, on `f7a0bef`, conclusion **success**,
+all four jobs green:
+
+| job | conclusion |
+|---|---|
+| `check (windows-latest)` | success |
+| `check (ubuntu-latest)` | success |
+| `check (macos-latest)` | success |
+| `native-aot` | success |
+
+So the million-input fingerprint test (T5) agrees on Windows x64, Linux x64 and macOS ARM64 with the one
+constant per operation committed in it, which is the *Done when* item "Same bits everywhere". The full gate's
+own time on each runner: ubuntu 151.7 s, windows 168.2 s, macos 280.4 s.
+
+### 4. What was looked at, beyond the tests
+
+The owner's own check (goal.md, *How the owner will check it*, step 2) on the final build:
+
+```
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --json
+```
+
+**exit 0**, three scenarios passed, each inside its budget at **0 bytes**, each against its baseline, and
+`engine:fixed-math` still producing `192056.1716371523`. The medians read 8 to 9 % above their baselines on
+this run across all three scenarios, `engine:diag-load` included, which this goal never touched - the owner
+was using the PC. The clean figure for the change is the interleaved `--against` run above, not this one.
+
+And the mod's suite through its throwaway (`tmp/t18/bench`, A2), rebuilt against the final engine:
+
+```
+ok      testmod:pricing: median 562500 ns, 99th percentile 695500 ns, maximum 1008600 ns, hitches 0, bytes 0
+        testmod:pricing: the median of 562500 ns is +1.6 % against its baseline of 553500 ns.
+        produced 171001579522
+ok      testmod:workshop: median 200 ns, 99th percentile 300 ns, maximum 4100 ns, hitches 0, bytes 0
+
+2 scenarios: 2 passed, 0 failed.
+exit 0; pricing earned 171001579522
+```
+
+**exit 0**, both scenarios passed at 0 bytes, and `produced 171001579522` - the same amount the stand-in mod
+earned in T18 and T19 from `Fixed64`, `DMath.Sqrt` and the money helpers, which is the *Done when* item "A mod
+can use it" still holding on the final engine.
+
+### 5. The assumptions, for the owner to read
+
+Thirty-seven assumptions are logged in `work/m1-fixed-math/questions.md` as A1 to A37, each with the question,
+the options, what was chosen and what it would cost to change. **No question was ever parked for the owner**:
+nothing in this goal reached the bar for one, so no task was ever blocked. The ones with the most behind them,
+if he reads only a few: A5 (a number too big to hold stops the run), A19 (the four money calls and the word
+for a rate), A24, A27 and A28 (what the powers and the exponential accept and refuse), A30 (ten places after
+the point, always), A35 and A36 (which part of his PC the speed figures were taken on) and A37 (this task's
+2.9 %).
+
+### Follow-ups noticed (not tasks)
+
+New in this task:
+
+- **`ScratchFolderTests.Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` is flaky on a loaded
+  Windows machine.** One full gate in ten today went red on it with
+  `IOException: ... 'held.txt' ... used by another process`. It exists unchanged on `main` (from
+  `m0-build-guarantees`) and its subject is the race itself, so the retry it needs belongs in `ScratchFolder`,
+  not in the test. Nothing this goal touched.
+- **The fast tier has no way to see which fixture a slow test belongs to.** The gate prints the TRX's
+  `testName`, which is the method name alone, so `RunTick_AfterWarmUp_AllocatesNothing: took 1.2s` named one
+  of five tests with that name and cost this task a measurement to tell them apart. The TRX holds the class;
+  printing it would have saved that.
+- **Three `DMath` allocation tests are the next closest to the limit** (`Pow` 0.064 s, `Log` 0.048 s, `Exp`
+  0.044 s on this PC). They have never failed, and at the factor measured above they have room, but they are
+  the ones to look at first if the fast tier ever breaches again.
+
+Carried from earlier tasks, in the order they were found: the `--record` the missing-baseline message never
+names (T19); nothing warning that a baseline was recorded inside the agent job (T19); and the earlier entries'
+own follow-up lists above.
