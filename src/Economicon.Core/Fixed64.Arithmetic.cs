@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Economicon.Core;
 
 public readonly partial struct Fixed64
 {
+    // Every operation here is a few instructions behind a call the JIT will not inline on its own, and a sim
+    // tick runs millions of them: inlining the add alone takes a million multiply-and-adds from 4.998 ms to
+    // 3.479 ms (work/m1-fixed-math/progress.md, T3).
     /// <summary>The exact sum.</summary>
     /// <exception cref="OverflowException">The sum is outside the range a <see cref="Fixed64"/> holds.</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 operator +(Fixed64 left, Fixed64 right)
     {
         // Two values of the same sign whose sum takes the other sign is the only way an add leaves the range,
@@ -28,6 +33,7 @@ public readonly partial struct Fixed64
     /// <exception cref="OverflowException">
     /// The difference is outside the range a <see cref="Fixed64"/> holds.
     /// </exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 operator -(Fixed64 left, Fixed64 right)
     {
         // The mirror of the add: only two values of opposite sign can leave the range, and then the difference
@@ -45,6 +51,7 @@ public readonly partial struct Fixed64
     /// <exception cref="OverflowException">
     /// The value is <see cref="MinValue"/>, whose negation is outside the range a <see cref="Fixed64"/> holds.
     /// </exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 operator -(Fixed64 value)
     {
         // Two's complement holds one more negative value than positive, so the lowest value has no negation.

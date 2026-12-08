@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
+
 namespace Economicon.Core;
 
 public readonly partial struct Fixed64
@@ -11,6 +13,13 @@ public readonly partial struct Fixed64
     /// The product, rounded to the nearest step, a product exactly midway between two steps going to the
     /// even one.
     /// </summary>
+    /// <exception cref="OverflowException">
+    /// The rounded product is outside the range a <see cref="Fixed64"/> holds.
+    /// </exception>
+    // The JIT refuses this at its default budget, and the call costs more than the arithmetic: a million
+    // multiply-and-adds a tick go from 4.998 ms to 1.408 ms once this and the add are inlined
+    // (work/m1-fixed-math/progress.md, T3). The throw lives in its own method, so only the hot path inlines.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 operator *(Fixed64 left, Fixed64 right)
     {
         var (high, low) = WidenedProduct(left.Raw, right.Raw);
