@@ -1,0 +1,374 @@
+{
+  "goal": "bench-ab",
+  "outcomes": [
+    "**A/B by default.** `econ bench <suite> --against <git commit>` builds the given commit in a throwaway worktree (Release), then runs the two builds' scenarios alternately in separate processes, at least ten pairs, in an order that is not fixed (randomized per pair from a printed seed). For each scenario it reports the median ratio new/old with a confidence interval and the test used, and exits 1 when the interval shows the new code slower than the tolerance. A test drives this with two fixture builds.",
+    "**It holds on a busy PC.** On the owner's PC, with whatever is running (recorded), `--against` the same commit as the head passes 20 of 20 times; a build with a deliberate slowdown in `diag-load` (for example a spin of 20 % of its median, on a throwaway branch) fails 20 of 20 times. Numbers in progress.md.",
+    "**Absolute budgets stay.** Each scenario's own budget (median, 99th percentile, maximum) and the exact zero-allocation check are still applied to the new build's runs, as today.",
+    "**The stored baseline becomes information.** Without `--against`, the report still shows the stored baseline and the difference, but a difference beyond the tolerance no longer fails the run by itself; the help text and the report say so. With `--record`, baselines are still recorded as today.",
+    "**Q1 answered with the new method.** `--against` the commit that recorded `engine:diag-load`'s baseline, against this goal's head, on the owner's PC as it is: the ratio, the interval and what it says about the 15 % (load or drift) recorded in progress.md and in Q1's answer in `work/m1-measurement/questions.md`.",
+    "**Confined runs.** The bench runs inside the agent job (`scripts/agent-job.ps1`) like every agent command. The machine identity stored with a baseline (A12 in `work/m1-measurement/questions.md`) either includes the processors the run was allowed to use or the report says which processors it ran on; the decision record says which and why.",
+    "`pwsh scripts/check.ps1 -Full` is green; `tradegame-game`'s full gate is green against this worktree with no file in that repo changed; CI on the goal branch is green."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: measure the spread of the paired new/old ratio on the owner's busy PC",
+      "acceptance": [
+        "progress.md holds the spike's record for unchanged code: how a base `econ` and a head `econ` were built by hand (the command lines and the two commits), what was running on the PC while it measured (sampled and named, with `\\Processor(_Total)\\% Processor Time`), at least ten interleaved pairs of `engine:diag-load` run as separate processes in alternating order, every run's median and 99th percentile, and the resulting per-pair ratio new/old with its minimum, median and maximum.",
+        "The same record for a deliberately slowed build (a spin of about 20 % of `diag-load`'s median, on a throwaway branch): at least ten pairs, every run's numbers, and the ratio's minimum, median and maximum, so the two distributions can be read side by side.",
+        "The record says what the two distributions imply for T2's choices - candidate tolerances with the numbers that support them, and how many pairs the spread needs - and how long a cold and a warm base build took. No committed file outside `work/bench-ab/` changes; the prototype stays under git-ignored `tmp/t1/`."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1 and outcome 2, and goal.md's *Approach* and first risk: the spread of the ratio under game load is unmeasured and every later choice (the test, the pair count, the tolerance) rests on it. Nothing is built here (questions.md, A1, following m1-measurement's A3): the spike leaves its numbers, not code. Today one `econ bench engine --json` process measures the whole suite and prints one `BenchReport` (`src/Economicon.Cli/BenchReport.cs`), so a run is `dotnet build -c Release` once per commit and then the built `econ` started twice per pair; the head build must be Release or the verb refuses to measure (`BenchmarkHost.UnoptimisedAssembly`). Two traps worth recording: an old `econ` may exit 1 on its own stored baseline check (m1-measurement's Q1) while still printing a full report, so read the numbers from the JSON and not from the exit code; and `benchmarks/baselines.jsonl` must not be written (no `--record`). Run everything inside the agent job (`. scripts/agent-job.ps1; Enter-AgentJob`), which is what outcome 6 says a bench run is, so the numbers are the confined numbers. The spin for the slowed build goes on a throwaway branch off this goal's branch and is never merged (questions.md, A5). No owner file is touched."
+    },
+    {
+      "id": "T2",
+      "title": "Choose the statistic and compute the median ratio with a confidence interval",
+      "acceptance": [
+        "progress.md holds the decision record: at least two real options for judging the paired ratios weighed against T1's own numbers and this project's constraints (no package without the owner, exact whole-nanosecond arithmetic where it can be had, a name a report can print) - candidates include the exact nonparametric interval for the median of the paired ratios from their order statistics, a bootstrap percentile interval, Welch's test on log times, and Mann-Whitney with a Hodges-Lehmann shift as BenchmarkDotNet/perfolizer and dotnet/performance's ResultsComparer use - with the sources opened in this session, the choice, the name the report prints for it, the default pair count and the tolerance that follows from T1.",
+        "A new type takes the paired base and head medians of N pairs and returns the median ratio new/old, a two-sided interval for it, and the name of the test used; fast-tier tests cover identical pairs (the interval contains 1.0), a uniform 20 % slowdown (the interval lies wholly above the tolerance), T1's own measured equal-code pairs replayed as data (the interval contains 1.0 and the verdict is pass), and fewer pairs than the test needs (a clear error naming the minimum).",
+        "The judgement itself - slower than the tolerance, or not - is this type's answer and is tested at the tolerance boundary exactly, with nothing rounded through a double where whole nanoseconds would do."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1 (\"the median ratio new/old with a confidence interval and the test used\" and the exit-1 rule). Research first (workflow doc, *Decide with evidence*); goal.md leaves the statistic and its parameters to agents but makes any package the owner's, and questions.md A4 records why the chosen statistic is expected to be built here rather than adopted - if the record finds otherwise, park the package as a question with the evidence and a recommendation, and keep going. Statistics only in this task: no processes, no git, no clock, so the tests are fast-tier. Order statistics of the paired ratios need no RNG and are exact, which fits `ScenarioJudgement`'s habit of whole-nanosecond comparisons through `Int128` (`src/Economicon.Cli/ScenarioJudgement.cs`); a bootstrap needs a seeded RNG and makes the reported interval depend on it. Keep the type free of `BenchmarkScenario` and of the report so T6 can hand it any suite's pairs, and under the 400-line file limit (`scripts/check.ps1`). Owner files: none."
+    },
+    {
+      "id": "T3",
+      "title": "Run the two builds alternately, at least ten pairs, in an order drawn from a printed seed",
+      "acceptance": [
+        "A new type takes two seams that each run one pass, a pair count of at least T2's minimum and a seed, and runs the pairs; fast-tier tests with fake seams prove each build runs exactly once per pair, that the order within a pair is drawn from the seed and is not the same in every pair, and that the same seed gives the same sequence of orders while a different seed gives a different one.",
+        "What it returns carries the seed, the pair count and the order each pair ran in, so the report can print them, and the base and head results stay paired per pair.",
+        "A seam that throws, or that returns no result for a scenario the other side measured, stops the comparison with a message naming the build (base or head), the pair and what happened; a test covers it."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1: \"runs the two builds' scenarios alternately in separate processes, at least ten pairs, in an order that is not fixed (randomized per pair from a printed seed)\". A seam is a delegate, not an interface (`.claude/rules/code-quality.md`). The randomization is one coin flip per pair, not a shuffle of all the runs: alternating is what makes background load hit both alike (goal.md, *Why*). `Economicon.Cli` is not a simulation assembly (no `<EconomiconSimTier>` in its csproj), so `System.Random` with an explicit seed is allowed here; the seed is printed so a run can be repeated, and the tests hand one in, so no `--seed` option is needed on the command line unless a later task's test needs one. Only pairing and ordering live here - no process starting (T4), no statistics (T2). Owner files: none."
+    },
+    {
+      "id": "T4",
+      "title": "Run one pass as a child process and read its report",
+      "acceptance": [
+        "A new type starts `<econ> bench <suite> --json` as a child process and returns the per-scenario medians of the report it printed; a slow-tier test proves it against a fixture `econ` the test itself builds - a one-file program that prints one `BenchReport`-shaped object per run, with the numbers of its n-th run taken from a list, so a sequence of runs has a known spread.",
+        "A child that measured nothing stops the comparison with an engine error naming the build, the full command line and what it printed: covered by tests for empty output, output that is not JSON, a truncated object, and an exit code of 2 or 3.",
+        "A child that exits 1 but printed a readable report is not fatal and its medians are used, because the base build is older code that may still fail its own stored baseline check; a test covers it. A child that never ends is stopped with everything it started and named in the message."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1 (\"in separate processes\") and the boundary rule (workflow doc, *Keep the goal the size it was approved at*): the inputs here are another build's standard output, which cannot be listed, so handle what this repo's own `econ` prints and fail clearly on anything else. Reuse, do not duplicate: `tests/Economicon.Quality.Tests/Command.cs` already runs a program to its end with a timeout and kills the tree (and holds the macOS caveat), and `ScratchFolder`, `FixtureProject` and `DotnetBuild` already write and build a one-file project under git-ignored `tmp/`; `EconProcessTests` shows how the built `econ` is started from a test. The production side needs its own process start (a test helper cannot be referenced from `src/`), so keep it small and state the timeout with its reason. The JSON to parse is `BenchReport` (camelCase through `EconJsonContext`); deserializing is new - the context only serializes today - so add what the generated context needs and read with it, never with a reflection-based serializer (design principle 8). The fixture program is the \"fixture build\" outcome 1's test needs, so give it a home T6 can reuse. Owner files: none."
+    },
+    {
+      "id": "T5",
+      "title": "Build the base commit in a throwaway worktree, cached per commit",
+      "acceptance": [
+        "progress.md holds the decision record for where a base build is cached and how it is made: at least two real options weighed (the repo's git-ignored `tmp/`, the OS temp folder, a sibling worktree), what `git worktree add --detach` does when run from inside a worktree, what happens when a second bench run wants the same commit while the first is building it, and the measured time of a cold and a warm base build on the owner's PC.",
+        "A new type resolves a commit-ish to its full sha, prepares a throwaway worktree detached at it, builds `src/Economicon.Cli` with `-c Release` and returns the path of the built `econ`; a slow-tier test proves it for two commits of this repo and proves that a second call for the same sha reuses the build without building again.",
+        "Boundaries, each with a test: a commit-ish git does not know is a usage error naming it and builds nothing; a build that fails is an engine error carrying the build's own error lines; nothing is added to or left behind in the worktree the command ran in."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1 (\"builds the given commit in a throwaway worktree (Release)\") and goal.md's second risk (cache it per commit). `scripts/worktree.ps1` is the repo's worktree script but is owner-controlled and is per goal, not per commit: this is a different thing and must not change it. Traps to settle in the record: a worktree written under this repo's own `tmp/` is git-ignored but is still inside the checkout, so a build there writes `obj/` and `bin/` beside a gate that may be running and the 400-line and guard scans walk the tree; the base commit's worktree carries its own `quality/`, `global.json` and `Directory.Build.props`, so it builds standalone; `git worktree add` from a worktree shares the common git dir, and a stale entry needs `git worktree prune`. A cold build takes tens of seconds and comes out of goal.md's 5-minute budget (T10 measures it). Keep the git work behind this one type so T6's end-to-end test needs no git at all. Owner files: none."
+    },
+    {
+      "id": "T6",
+      "title": "Wire `econ bench <suite> --against <commit>` through to the ratio report and the exit code",
+      "acceptance": [
+        "`econ bench <suite> --against <commit>` runs T5's base build and the running build through T4's child runs, pairs them with T3 and judges them with T2, and prints per scenario the median ratio new/old, the interval, the name of the test used, the pair count and the seed; the text report and `--json` both carry those fields.",
+        "An end-to-end test drives the whole comparison with two fixture builds and no git: equal builds exit 0, and a fixture head about 20 % slower than the fixture base exits 1 with the scenario named and the reason printed.",
+        "The exit codes are design section 9's: 0 pass, 1 a scenario fails, 2 a usage error (`--against` with no commit, `--against` together with `--record`), 3 an engine error from the base build or from a child that measured nothing; a test covers each."
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T4",
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 1, all of it, including the \"A test drives this with two fixture builds\" clause. The command line is parsed in `src/Economicon.Cli/BenchCommand.cs` (the `rest` loop and `BenchOptions`); keep that file under the 400-line limit by putting the comparison in its own type. The base build and the child run are reached through T5's and T4's seams, so this task's own test hands in two fixture `econ` paths and never touches git - and the production code must not learn that it is under test (`.claude/rules/tests.md`). The running build is the head: `Environment.ProcessPath` is the `econ` apphost. In this mode the stored baseline is not consulted and a missing baseline does not fail the run (questions.md, A2); the head's own budget and the zero-allocation check are T7's. The suite is still the first word and an option in its place is still a usage error. `--json` means standard output holds exactly one object and nothing else (`MeasureSuite`'s rule), so a long `--against` run writes its progress to standard error or nowhere, never to standard output. Owner files: none expected; if a new type must be public for the tests to drive it, `src/**/PublicAPI.*.txt` is granted."
+    },
+    {
+      "id": "T7",
+      "title": "Hold the new build's own runs to their budget and the zero-allocation check in `--against` mode",
+      "acceptance": [
+        "In `--against` mode each scenario's own budget (median, 99th percentile, maximum) and the exact zero-byte rule are applied to the head build's runs and reported as today: a head run over its budget, or one that allocated a byte, fails that scenario and exits 1 even when the ratio and its interval pass; tests cover both, with the ratio passing.",
+        "The report says which of the two judgements failed, so a slowdown against the base commit is never confused with a broken absolute budget; the `--json` report carries both.",
+        "The usage line and the report name `--against` and say what it does, and a test reads the usage line for the new options."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 3. `ScenarioJudgement.Of` already holds a measurement to the scenario's budget and to the zero-byte rule; the head numbers come back from a child process as a `BenchReport`, which carries the measured numbers but not the budget, while the parent knows the budget because it holds the `BenchmarkScenario` list - so judge in the parent from the child's numbers and reuse the existing judgement rather than writing a second copy of those three comparisons. Which head run of the ten or more pairs is judged is an agent decision to record (every run, or the pair whose ratio is the median): say which and why in progress.md, because \"as today\" means one pass was judged. Owner files: none."
+    },
+    {
+      "id": "T8",
+      "title": "Make the stored baseline information, not a failure, without `--against`",
+      "acceptance": [
+        "Without `--against`, a median or 99th percentile beyond the stored tolerance no longer fails the run: the report prints the stored baseline and the difference as information and the run exits 0 when nothing else failed. The existing tests whose expectation this changes are updated in the same commit, and the commit message says which and why (goal.md's fourth *Done when* item grants it).",
+        "The report and the usage line say that the stored baseline is information and that `--against <commit>` is how a slowdown is judged; a test reads both.",
+        "What that outcome leaves alone still holds, with its tests green: `--record` records as today, a run is still only recordable when it is within its own budget and allocated nothing, a stored baseline is still never written over, and a missing baseline still fails the run."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 4, and the practical answer to the misfire m1-measurement's Q1 describes. The tolerances live in `ScenarioJudgement` as `MedianPercentOfBaseline` and `Percentile99PercentOfBaseline`; the difference must still be computed and reported, so this is a move from `Failures` into the report, not a deletion of the comparison - a tolerance nobody computes could not print \"13.5 % over\". Watch `ScenarioJudgement.OnlyTheBaselineIsMissing`, which `BenchCommand` uses to decide whether a run may be recorded: with the regression failure gone it must still mean exactly what it says, or `--record` would store a run 30 % slower than the baseline it is replacing. Touches `ScenarioJudgement.cs`, `ScenarioReport.cs`, `BenchCommand.cs`'s usage line, and the tests in `tests/Economicon.Cli.Tests` (`BenchScenarioFailureTests`, `BenchCommandTests`, `BenchJsonReportTests`). Loosening a check is normally the owner's (workflow doc, *Stop for the owner*); this one is granted by that outcome and by nothing else, so the missing-baseline failure and the zero-byte rule stay as they are."
+    },
+    {
+      "id": "T9",
+      "title": "Say which processors the run was allowed to use",
+      "acceptance": [
+        "progress.md holds the decision record: whether the machine identity gains the processors a run was allowed to use or the report says which processors it ran on, and why - weighed against m1-measurement's A12, whose `logicalProcessors` already follows an affinity mask, against what adding a fact to the identity costs every committed baseline, and against what each option gives a reader of a run made inside the agent job.",
+        "The chosen fact is in the text report and in `--json` for both modes, read where the host is read today, with tests; what it reads on a machine that cannot answer is stated and tested rather than guessed.",
+        "progress.md records one real run inside the agent job and one outside it, showing what each printed and that the confined run matches the job's affinity (`pwsh scripts/agent-job.ps1 -Show`)."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 6. The machine identity is `src/Economicon.Cli/Machine.cs` and the host read is `BenchmarkHost.OfThisProcess`. `Machine` is what a baseline is stored under, so adding a field there changes `BaselineEntry`'s line format and orphans `benchmarks/baselines.jsonl` (A12 says as much), which is why the outcome allows the report instead. On Windows the mask is the process affinity mask (`Process.GetCurrentProcess().ProcessorAffinity`), which the agent job sets from the CCD layout; Linux has its own call and macOS has none - a boundary with a test, not a guess. `benchmarks/baselines.jsonl` is not an owner-controlled path, but re-recording a baseline is the owner's decision, so prefer the option that keeps the stored file valid; if the record chooses the identity, park the re-recording as a question. Owner files: none - the goal grants no change to `scripts/`, so the job script is read, never edited."
+    },
+    {
+      "id": "T10",
+      "title": "Measure 20 of 20 passes against the same commit on the busy PC, and the 5-minute budget",
+      "acceptance": [
+        "progress.md records 20 runs of `econ bench engine --against <this goal's head commit>` on the owner's PC with whatever was running (named and sampled), inside the agent job: every run's per-scenario ratio, interval and exit code, and the count that exited 0 out of 20.",
+        "progress.md records the wall-clock time of a default `--against engine` run with the base build cold and with it warm, against goal.md's allowance of 5 minutes, and the tolerance and pair count the runs used.",
+        "If no tolerance passes 20 of 20 here while still catching T11's 20 % slowdown 20 of 20, that is parked in questions.md as a question with both sets of numbers and a recommendation, and the task says so (goal.md, *Performance*)."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 2, first half, and goal.md's *Performance*. Proof is recorded runs, not a test (questions.md, A1): a test that asserted a real time would be red on every CI runner, which m1-measurement's A2 and A4 settled for the same reason. Record the PC's state the way m1-measurement's Q1 does - `\\Processor(_Total)\\% Processor Time` sampled and the heavy processes named - because the claim is about a busy PC and a quiet 20 of 20 proves nothing. Run inside the job (`. scripts/agent-job.ps1; Enter-AgentJob`), which is what outcome 6 says a bench run is. No committed file outside `work/bench-ab/` changes. Owner files: none."
+    },
+    {
+      "id": "T11",
+      "title": "Measure 20 of 20 failures against a deliberately slowed build",
+      "acceptance": [
+        "A throwaway branch off this goal's branch adds a spin of about 20 % of `diag-load`'s median to that scenario and nothing else; progress.md names the branch, its commit and the spin, and records that it is never merged into the goal branch.",
+        "progress.md records 20 runs of the slowed build compared `--against` this goal's head commit on the owner's PC as it is, inside the agent job: every run's ratio, interval and exit code, and the count that exited 1 out of 20.",
+        "The same comparison with base and head swapped is recorded too: the ratio reads below 1 and the run exits 0, so a speed-up is not reported as a failure."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 2, second half. The spin is deliberately slow code and belongs on a throwaway branch, never on the goal branch and never behind a switch in `src/` (questions.md, A5; `.claude/rules/tests.md` forbids production code that knows it is under test). `Thread.Sleep` is banned (`quality/BannedSymbols.txt`) and would be the wrong shape anyway: spin, as goal.md says. `src/Economicon.Cli/DiagLoad.cs` holds the scenario's tick; 20 % of the median is about 30 to 40 µs per tick on the numbers m1-measurement's Q1 records. Say in the record what the slowed build's own absolute judgement did (a large enough spin also breaks `diag-load`'s own budget), so T7's behaviour is visible here too. Owner files: none."
+    },
+    {
+      "id": "T12",
+      "title": "Answer m1-measurement's Q1 with the new method",
+      "acceptance": [
+        "progress.md records `econ bench engine --against <the commit that recorded engine:diag-load's baseline>` from this goal's head on the owner's PC as it is: the commit, every pair's numbers, the median ratio, the interval, the test used and the exit code, with what was running on the PC.",
+        "Q1 in `work/m1-measurement/questions.md` gains a dated answer section saying what that ratio and interval say about the 15 % the stored 99th percentile reads high - load or drift - and what follows for the stored baseline; that goal's own goal statement and plan.json are not touched.",
+        "If the answer implies re-recording or widening a stored baseline, that stays the owner's decision: it is written as a recommendation with the numbers, not made (goal.md, *Owner decides*)."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 5. The commit to compare against is the one that recorded `engine:diag-load`'s baseline in `benchmarks/baselines.jsonl`: find it with `git log --follow -- benchmarks/baselines.jsonl` and name it in the record. That commit is from `m1-measurement`, so its `econ` predates `--against` - which is fine, because the base build is only ever asked for `bench <suite> --json` (T4), and its exit 1 on its own baseline check is not fatal. A goal's `questions.md` is not an owner-controlled path (per `quality/protected-paths.txt`, only a goal's own goal statement is), so writing the answer there is allowed; the owner answers `Q` entries by filling in an answer line, so add the evidence as a dated answer section and leave the decision to them. Owner files: none."
+    },
+    {
+      "id": "T13",
+      "title": "Compare a mod's scenario the same way as the engine's",
+      "acceptance": [
+        "A test shows `testmod:workshop` compared by `--against` through the same path as the engine's scenarios, with its own numbers and its own budget: the ratio, the interval and the test used are reported for it, and its own budget and the zero-byte rule are applied to the head runs.",
+        "A second scenario of the mod's suite is reported beside the first, each with its own ratio, so nothing in the comparison is written for one scenario only.",
+        "A scenario the base build does not have, or one the head build does not have, is reported as such and does not silently disappear from the comparison; a test covers it."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "goal.md, *Moddability*: \"A mod's scenario (`testmod:workshop`) is compared the same way as the engine's; a test shows it.\" The stand-in mod is `testmods/TestMod` and the existing test is `tests/Economicon.Cli.Tests/TestModBenchTests.cs`, which hands the mod's scenario to `Program.Run`'s overload in-process. The mod loader does not exist until M6, so the real `econ` cannot run a `testmod` suite in a child process: the test hands the scenario in and fakes the child runs, which is what T4's and T6's seams are for. What this proves is that nothing in the comparison is special-cased to `engine` or to `diag-load`. The third criterion is the boundary for a suite that differs between the two builds (a scenario added or renamed since the base commit), which a real `--against main~20` will hit. Owner files: none."
+    },
+    {
+      "id": "T14",
+      "title": "Close the gates: full check, the game repo's gate and CI",
+      "acceptance": [
+        "`pwsh scripts/check.ps1 -Full` is green in this worktree and its output is recorded in progress.md with the time it took.",
+        "`tradegame-game`'s full gate is green against this worktree with no file in that repo changed: the command, its output and that repo's `git status` recorded in progress.md.",
+        "CI on `goal/bench-ab` is green: the run URL and the jobs recorded in progress.md."
+      ],
+      "depends": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6",
+        "T7",
+        "T8",
+        "T9",
+        "T10",
+        "T11",
+        "T12",
+        "T13"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 7, proven by recorded runs (questions.md, A1). `tradegame-game` is a sibling checkout built against this worktree the way `build-modes` and `m1-measurement` did it (`-p:EngineRoot=<this worktree>/`, trailing slash or restore fails with MSB4181); nothing in that repo may change. CI runs `check.ps1 -Full` on three operating systems and a NativeAOT job; this goal's slow-tier tests build a fixture program and a worktree, so watch their time on the runners and on macOS, where `Command` must not kill a process group (`tests/Economicon.Quality.Tests/Command.cs`). If a slow-tier test cannot run on a shared runner, that is a boundary to state with its reason, not a skipped test. Owner files: none."
+    },
+    {
+      "id": "T15",
+      "title": "Pin the rule the verdict turns on: only an interval wholly above the tolerance fails",
+      "acceptance": [
+        "`PairedComparisonTests` holds a case whose median pair ratio is over the tolerance while the interval straddles it, asserting the median is over the tolerance, both bounds, and `Passes` true; and a case whose lower bound is over the tolerance while individual pairs are under it, asserting the lower bound and `Passes` false. Each fails when `Passes` is made to read `MedianRatio` or `UpperBound` instead of `LowerBound`, and the mutation run is recorded in progress.md with the numbers.",
+        "One end-to-end `ComparedBuildsTests` case drives the same straddling interval through two fixture builds, so the text report's verdict line and `--json`'s `withinTheTolerance`/`passes` are pinned too, and it fails under the same two mutations.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1. `PairedComparison.cs:53` is `Passes => !LowerBound.IsSlowerByMoreThan(TolerancePercent)` and nothing in the suite can tell that from the median or the upper bound: the adversary made both mutations and the full gate stayed GREEN (68.9s, 68.6s). Its probe is quoted in progress.md's round-1 entry and works - 12 pairs on one base time of 100,000 ns with head times 100,000/101,000/102,000/106,000..111,000/112,000/113,000/114,000 puts the bounds at the 3rd (1.020) and the 10th (1.120) and the median by nearest rank at the 6th (1.080). Take it or derive your own, but keep the comment that says why the numbers are what they are, and prove the mutation yourself rather than trusting the report. T2's decision record (progress.md:366-500) is what this is pinning; its own bite check moved `TolerancePercent` and the interval's rank and never touched this line. Owner files: none."
+    },
+    {
+      "id": "T16",
+      "title": "Report the judged build's own 99th percentile, maximum, hitches and bytes in `--against` mode",
+      "acceptance": [
+        "In `--against` mode every scenario's line in the text report carries the judged build's own 99th percentile, maximum, hitch count and allocated bytes beside the medians it already prints, pass or fail, in the same words the plain verb uses; a test reads them off a fixture comparison.",
+        "`--json`'s scenario object carries the same four numbers for the judged build, and a test asserts each key and value from a fixture comparison.",
+        "progress.md says which head run's numbers are reported and why, consistent with T7's decision record about which run is judged, and names what it looked at through the real verb (a committed `--json` and text report of an `--against` run).",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2. T7's first acceptance criterion says the head build's runs are held to the budget and the zero-byte rule \"and reported as today\"; the first half holds, the second does not. `ScenarioComparison` (src/Economicon.Cli/ScenarioComparison.cs:19-29) carries only two medians and three ratios, and the four other numbers are measured into `ScenarioPairs.HeadRuns` and dropped unless a budget breaks. The plain verb's wording is `median X ns, 99th percentile Y ns, maximum Z ns, hitches N, bytes B` (ScenarioReport). Scope: the numbers the plain verb already prints for the run that is judged - NOT per-pair medians or every pass's numbers, which stay a recorded follow-up. `.claude/rules/visibility.md` is the standing reason. Owner files: none."
+    },
+    {
+      "id": "T17",
+      "title": "Make what an `--against` run says about itself true: the stored baseline, and the leaked parameter name",
+      "acceptance": [
+        "An `--against` run's own judgement and its child passes agree with what the report says about the stored baseline: either the children no longer read this machine's `benchmarks/baselines.jsonl` (so the printed line stays as it is) or the line says only what is true of the judgement. A test proves the chosen behaviour, and one proves an `--against` run is unaffected by a `benchmarks/baselines.jsonl` that cannot be read (today it exits 3).",
+        "A `--against` commit-ish that git does not know prints its message with no `(Parameter '...')` tail, still exits 2, and a test reads the whole message.",
+        "progress.md records which route was taken for the baseline and why, with the decision stated against questions.md A2 and A3; questions.md A2 is corrected if the chosen route changes what it says.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Adversary round 1, findings 4 and 7(c). `ComparisonReport.cs:136` prints \"no stored baseline is read in this mode: the base build is what this one is judged against\", but all 24 child passes are `econ bench <suite> --json` in the parent's working folder and each reads and judges the file; with one junk line in it the adversary's whole A/B run died at exit 3 in pair 1. T6 recorded the exit-3 hazard as unreached; what earns the task is the report asserting the opposite of what happens on every run, and A2's promise that a machine with no recorded baseline can judge a slowdown. The likely route is giving each child `--baselines` at a path that does not exist, which makes it exit 1 on a missing baseline - tolerated by A3, whose reasoning this is - but the choice is yours with the evidence. 7(c): `BaseBuildCache.cs:65-67` throws `ArgumentException(message, nameof(commitish))` and .NET appends ` (Parameter 'commitish')` to `.Message`, which the CLI prints to the owner on any mistyped ref. Owner files: none."
+    },
+    {
+      "id": "T18",
+      "title": "Restate T10's record against the bound the verdict actually reads",
+      "acceptance": [
+        "progress.md's T10 entry no longer says the upper bound is what the verdict reads nor that the lower bound is never read: its spread bullets, its margin figures and its A6 / 1 %-per-CCD reading are restated from the lower bound, recomputed from the 20 runs' own committed numbers, with the upper bound kept only where it is the honest comparison with T1's and T3's sets.",
+        "The restatement says in one line that the error was in the record and not in the code or the measurements, that the true margin is the larger one, and what the 20-of-20 result rests on now; the reviewer's five findings section and T10's own criteria are left consistent with it.",
+        "No number is changed that the committed run files do not support: every figure quoted is recomputed from `work/bench-ab/t10/` and the recomputation is shown.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 3, and a documentation-only task: no code or test changes. `progress.md:1754` and `:1761` describe `PairedComparison.cs:53` backwards (it reads `LowerBound`), so T10's \"3.83 points of margin\", \"4.3x inside the tolerance\" and the A6 reading built on \"the median upper bound of these 20 runs: 1.0039\" (`:1761`, `:1856`) are all computed from the wrong statistic. T2 (`:440`), T11 (`:2027`) and T12 (`:2295`) state the rule correctly, so only T10 is wrong. The lower bound ran 0.9754 to 1.0000 against a 1.05 tolerance. T10 is the evidence goal.md's *How the owner will check it* sends the owner to for *Done when* item 2, which is why a record-only error earns a task. Owner files: none."
+    },
+    {
+      "id": "T19",
+      "title": "Measure the same-commit check against the statistic its budget half actually reads, and park the budget",
+      "acceptance": [
+        "At least 20 real `econ bench engine --against HEAD` runs at this goal's head, inside the agent job, on the owner's PC as it is (what was running recorded), with each run's `worstMaximumNanoseconds`, `worstPercentile99Nanoseconds`, `worstHitches`, `worstAllocatedBytes`, exit code, ratio and interval saved as committed JSON under `work/bench-ab/t19/` - the numbers T10's and T11's run files could not carry because they predate T16.",
+        "progress.md records the worst-of-12 maximum distribution (minimum, median, the count over each budget fraction, the maximum) against the scenario's 2 ms maximum budget, and how many of the runs exited 1 on a budget failure rather than on the tolerance; the record separates the two failure routes explicitly, because `ScenarioComparison.Passes` is `WithinTheTolerance && WithinItsOwnBudget` and only the first is what the goal's tolerance was tuned for.",
+        "T7's decision record's \"3.3-3.9x of headroom on all three\" claim and `progress.md:2099`'s \"Both halves of goal.md's *Performance* clause hold at 5 %, so nothing is parked\" are restated from these numbers: the headroom figure is recomputed from the worst of the twelve runs a comparison actually judges, not from T1's single-pass spike files, and the record says plainly which statistic each figure is read off.",
+        "If the measured runs do not pass 20 of 20, the record says so and goal.md's *Performance* clause is honoured: the question is parked in questions.md with the numbers and a recommendation (the budget is the owner's - goal.md, *Owner decides*: \"any budget\"), and *Done when* item 2's status is restated against what was measured rather than left as a bare 20-of-20 claim.",
+        "A probe test is not required for the measurement, but the alternation effect is recorded: the worst-of-12 maximum of an `--against` run against the worst of twelve plain passes back to back, so the record says whether the A/B mode's own two-process alternation is what moves the maximum.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Adversary round 2, finding 1. The same-commit check can fail on unchanged code through a route no tolerance reaches: `JudgedRuns.cs:16-30` applies the scenario's own budget to **every** one of the twelve head runs and any one over it fails the scenario (`ScenarioComparison.cs:44`), so one unlucky maximum spike in twelve sinks a comparison of a commit with itself. The adversary measured 63 `--against HEAD` runs at `3007602` with the owner's game running and got 1 exit 1 whose interval (0.9711..1.0000) was far inside the 5 % tolerance, so the only route left is the 2 ms maximum; over 50 instrumented runs the worst-of-12 maximum ran to 1,628,100 ns (81 % of budget) with 5 of 50 over 1 ms. T7's headroom claim cites T1's spike files, whose 192 single passes top out at 479,100 ns with none over 1 ms, and T10's and T11's run files predate T16 so they carry only `withinItsOwnBudget: true`. This is the evidence the owner is sent to for *Done when* item 2, and goal.md's *Performance* clause says to park it with the numbers if it cannot be made to pass - which is what Q3 does. Nothing here loosens a budget: a budget is the owner's. Owner files: none."
+    },
+    {
+      "id": "T20",
+      "title": "Pin the sentence a comparison says about the stored baseline, and correct what the worst-of says about hitches",
+      "acceptance": [
+        "A test asserts that an `--against` report contains the sentence `no stored baseline is read in this mode: the base build is what this one is judged against`, beside the sibling line about the budget and the zero-byte rule that the same test already asserts (`tests/Economicon.Quality.Tests/ComparedBuildsTests.cs:89-108`); replacing that line in `ComparisonReport.cs:136` with its opposite turns the full gate red, which it does not today.",
+        "The sentence is a named constant the report writes and the test reads, as `BenchCommand.TheBaselineIsInformation` already is for the plain mode, so the report and its test cannot drift apart.",
+        "`JudgedRuns.cs:44-45`'s claim that each of the four worst numbers \"is the number its own verdict turned on\" is corrected for hitches: no budget reads `Hitches` (`ScenarioJudgement.WhatItsOwnBudgetSays` judges the 99th percentile, the maximum and the allocated bytes only), so the comment says what hitches are reported for instead of claiming a verdict turns on them.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Adversary round 2, finding 2, and risk 3's last clause. T17 made the sentence true of every pass and pinned the behaviour, but not the sentence: `grep -rn \"no stored baseline is read\" src/ tests/` returns one hit, the source line. The adversary replaced it with \"this machine's stored baseline is read and judged in this mode as well\" - the literal opposite - and `check.ps1 -Full` stayed GREEN in 72.8s. The class of error round 1's finding 4 was about (the report claiming something untrue of the passes) can therefore recur silently, and the neighbouring line is asserted, so the protection is asymmetric. Small and closed: one constant, one assertion, one comment. Owner files: none."
+    },
+    {
+      "id": "T21",
+      "title": "Restate the goal's CI record through its head, including the run that went red",
+      "acceptance": [
+        "progress.md's T14 \"### CI after this entry\" paragraph no longer says `4d26ab6` is the last commit that changes code or tests, nor that three green runs in a row close *Done when* item 7: seven later commits touch `src/` or `tests/` (`18780c0`, `9066184`, `9b35484`, `675f8db`, `b377f91`, `071a9bb`, `05b4ffa`).",
+        "The record carries the branch's actual run table through this goal's head: each run's commit, conclusion and, for anything not green, its cause - including run 47916917603 at `05b4ffa`, `check (windows-latest)`, **failure**, and the macOS jobs cancelled by superseded pushes (47905014971, 47919232522), which are not failures. (Corrected by the record this criterion accepts: there are three such jobs, not two - 47933707868 too - and the cause is not a superseded push. Each ran zero steps and was cancelled 15m01s after starting, the macOS runner-acquisition timeout, and `.github/workflows/ci.yml` has no `concurrency:` block, so a later push cannot cancel an earlier run on this repo.)",
+        "The red run's cause is recorded as the goal's own flake accounts at `progress.md:2665` and `:2930` are: `Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass` (`tests/Economicon.Cli.Tests/TestModBenchTests.cs:160`, this goal's test, renamed under T8) took 2.3 s inside the nested fast-tier gate `PublicApiGateTests` runs over a repo copy, against that tier's 1 s rule; the record says the test's body is unchanged from `main`, that locally it is nowhere near the slowest fast tests, and that the goal enlarged the fast tier the nested copy also runs.",
+        "The record states *Done when* item 7's status against the run at the head commit by its run id and conclusion, so the claim rests on a named run and not on a count.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Adversary round 2, finding 3, and a documentation-only task: no code or test changes. Same class as T18 - the record the owner is sent to for a *Done when* item describes something that is not so. Item 7 does hold at the head (run 47923557096 at `3007602`, green on all four jobs), but by a fact the record does not contain, and a red run on the goal's own test is unmentioned anywhere. Whether to categorise that test or narrow the nested gate is the owner's (it weakens or reshapes a check); this task only records what happened. Owner files: none."
+    },
+    {
+      "id": "T22",
+      "title": "Judge a comparison on the tolerance and the zero-byte rule alone, as the owner answered Q3",
+      "acceptance": [
+        "`ScenarioComparison.Passes` (`src/Economicon.Cli/ScenarioComparison.cs:44`) no longer fails a scenario on a time budget: a comparison is judged on the tolerance and the zero-byte rule alone, and a head run over the scenario's median, 99th percentile or maximum budget is reported without failing the run (owner's answer to Q3, `work/bench-ab/questions.md`). `ScenarioNotCompared.Passes` (`ScenarioNotCompared.cs:25`), which has no ratio to read, is judged by the zero-byte rule alone on the same reading. Tests drive both: a head build over a time budget inside the tolerance exits 0 with the broken budget in the report, and one that allocates still exits 1.",
+        "The existing tests that assert the old verdict are changed with it, not deleted or skipped, and the commit message says which behaviour the owner's answer changed: at least `AHeadRunOverItsOwnMedianBudget_...` and the `--json` assertions on `withinItsOwnBudget` / `budgetFailures` in `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs`.",
+        "The three sentences that currently claim otherwise say what is now true, each still pinned by the test that reads its words: the report's sibling line (`ComparisonReport.cs:139`), the `--against` usage line (`BenchCommand.cs:118`) and `BenchCommandTests.AgainstLine`. The plain verb's own sentence and its budget gate are untouched.",
+        "`JudgedRuns.WorstOf`'s summary and the sibling comment at `ComparedBuildsTests.cs:393-399`, which T20 corrected for hitches, are corrected again for the time budgets, so neither claims a verdict turns on a number that no longer fails anything.",
+        "progress.md records the owner's answer as the reason, and restates *Done when* item 2's 20-of-20 and T19's two routes to exit 1 against the new verdict: the absolute-budget route the adversary's one failure in 88 came through is no longer a route to exit 1 in `--against` mode.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "The owner answered Q3 on 2026-12-07 (commit `e79b813`, landed mid-T20): \"the first option. A `--against` comparison is judged on the tolerance alone (and the zero-byte rule); it reports the judged build's budget numbers without failing on them. The plain verb keeps failing on its own budget exactly as today. This is the owner's reading of *Done when* item 3 for this goal; no budget changes.\" No task in this plan carried it, so this one does. It is the owner's own reading of item 3, so it is not an agent weakening a check: the code change is to the A/B mode's verdict only, and no budget moves. Owner files: none."
+    },
+    {
+      "id": "T23",
+      "title": "Pin that JudgedRuns.WorstOf takes the worst of the judged runs, not the last",
+      "acceptance": [
+        "The fixture behind `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs:424` (or another test) is arranged so the worst judged run is not the last one, with a comment saying why; no assertion is changed or weakened.",
+        "Mutating `long.Max(worst.MaximumNanoseconds, run.MaximumNanoseconds)` to `run.MaximumNanoseconds` in `src/Economicon.Cli/JudgedRuns.cs` turns at least one test red, and so does the same mutation for the 99th percentile and for bytes; progress.md records each mutation run.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Owner, 2026-12-07, on reading summary.md after adversary round 3: fix both round-3 findings, then run one more adversary round; the goal merges when it says SHIP and CI is green. Findings: progress.md, 'Adversary round 3'. Adversary round 3, finding 1."
+    },
+    {
+      "id": "T24",
+      "title": "Annotate the records that still state the verdict from before T22",
+      "acceptance": [
+        "Each place adversary round 3's finding 2 names (progress.md near lines 4064, 4144-4151, 2107-2111 and 1353, as they stood at `9ffc339`) carries a one-line **Restated by T22** annotation saying what the verdict is now (`ScenarioComparison.cs:51`); no earlier text is deleted.",
+        "A search of progress.md for the old `Passes => WithinTheTolerance && WithinItsOwnBudget` finds no place presented as current without such an annotation."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Owner, 2026-12-07, on reading summary.md after adversary round 3: fix both round-3 findings, then run one more adversary round; the goal merges when it says SHIP and CI is green. Findings: progress.md, 'Adversary round 3'. Adversary round 3, finding 2."
+    }
+  ]
+}

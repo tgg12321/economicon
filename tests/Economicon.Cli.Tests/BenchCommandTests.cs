@@ -21,7 +21,25 @@ public class BenchCommandTests
     private const int EngineError = 3;
 
     private const string UsageLine =
-        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>]. Got: econ bench ";
+        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
+        + "Got: econ bench ";
+
+    /// <summary>
+    /// The line under the usage line that says what <c>--against</c> does, which is the only option of the
+    /// verb whose meaning a reader cannot guess from its name (goal.md, outcome 1).
+    /// </summary>
+    private const string AgainstLine =
+        "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
+        + "build's own runs are still held to the zero-byte rule, and their times are reported against each "
+        + "scenario's budget without failing the run.";
+
+    /// <summary>
+    /// The line that says what the stored baseline is worth without <c>--against</c>: information, and not a
+    /// verdict (goal.md, *Done when*, item 4). The report prints the same sentence.
+    /// </summary>
+    private const string TheBaselineIsInformation =
+        "the stored baseline is information: a difference from it does not fail the run, and "
+        + "--against <commit> is how a slowdown is judged.";
 
     private const string FileName = "baselines.jsonl";
 
@@ -31,7 +49,9 @@ public class BenchCommandTests
     // answers neither CPUID nor sysctl, and Machine.Of refuses it (questions.md, A12).
     private static readonly Func<BenchmarkHost> AHostWhoseMachineCannotBeRead =
         static () => new BenchmarkHost(
-            Machine.Of("arm64", "linux", 4, cpuIdLeaf: null, macOsCpuBrandString: null), UnoptimisedAssembly: null);
+            Machine.Of("arm64", "linux", 4, cpuIdLeaf: null, macOsCpuBrandString: null),
+            TestBench.AllowedProcessors,
+            UnoptimisedAssembly: null);
 
     private const string CannotReadTheCpuModel =
         "Cannot read the CPU model on linux arm64: an x86 processor answers CPUID and macOS answers sysctl, "
@@ -62,10 +82,16 @@ public class BenchCommandTests
         string[] report =
         [
             "econ bench test on Fake CPU 1 GHz, x64, linux, 4 logical processors",
+            $"processors this run may use: {TestBench.AllowedProcessors}",
             $"baselines: {path}",
+            TheBaselineIsInformation,
             "",
             "ok      test:two: median 10000 ns, 99th percentile 10000 ns, maximum 100000 ns, hitches 0, bytes 0",
+            "        test:two: the median of 10000 ns is +0.0 % against its baseline of 10000 ns.",
+            "        test:two: the 99th percentile of 10000 ns is +0.0 % against its baseline of 10000 ns.",
             "ok      test:one: median 50000 ns, 99th percentile 50000 ns, maximum 50000 ns, hitches 0, bytes 0",
+            "        test:one: the median of 50000 ns is +0.0 % against its baseline of 50000 ns.",
+            "        test:one: the 99th percentile of 50000 ns is +0.0 % against its baseline of 50000 ns.",
             "",
             "2 scenarios: 2 passed, 0 failed.",
             "",
@@ -100,8 +126,10 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Does.Contain("1 scenario: 0 passed, 1 failed."));
     }
 
+    // Changed by this goal's fourth *Done when* item: a difference from the stored baseline used to fail the
+    // run, and is information now. --against <commit> is what judges a slowdown.
     [Test]
-    public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_NamingTheScenarioAndItsMedian()
+    public void Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsZero_SayingTheDifferenceAndItsTolerance()
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
@@ -122,11 +150,12 @@ public class BenchCommandTests
             TestBench.FiftyMicrosecondTicks(clock, "test:one"),
             TestBench.TenMicrosecondTicksAndOneLongOne(clock, "test:two"));
 
-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(exitCode, Is.Zero);
         Assert.That(output.ToString(), Does.Contain(
-            "test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
-        Assert.That(output.ToString(), Does.Contain("ok      test:two:"));
-        Assert.That(output.ToString(), Does.Contain("2 scenarios: 1 passed, 1 failed."));
+            "        test:one: the median of 50000 ns is +100.0 % against its baseline of 25000 ns, more than "
+            + "the 10 % tolerance."));
+        Assert.That(output.ToString(), Does.Contain("ok      test:one:").And.Contain("ok      test:two:"));
+        Assert.That(output.ToString(), Does.Contain("2 scenarios: 2 passed, 0 failed."));
     }
 
     [Test]
@@ -226,6 +255,8 @@ public class BenchCommandTests
     [TestCase("test", "--baselnies", "x.jsonl")]
     [TestCase("test", "--baselines")]
     [TestCase("test", "extra")]
+    [TestCase("test", "--against")]
+    [TestCase("test", "--against", "--json")]
     public void Bench_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndMeasuresNothing(params string[] options)
     {
         var clock = new FakeClock(default);
@@ -242,6 +273,60 @@ public class BenchCommandTests
         Assert.That(output.ToString(), Is.Empty);
     }
 
+    // --against judges this build against another build of the code and reads no stored baseline at all
+    // (work/bench-ab/questions.md, A2), so an option that says something only about a stored baseline is a
+    // mistake here rather than something quietly ignored.
+    [TestCase("--record", "--record")]
+    [TestCase("--baselines", "x.jsonl")]
+    public void Bench_AgainstACommitTogetherWithAnOptionAboutAStoredBaseline_ExitsTwo_AndMeasuresNothing(
+        string option, string andItsValue)
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--against", "HEAD~1", option, andItsValue],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+        Assert.That(
+            error.ToString(),
+            Does.Contain("econ bench --against HEAD~1")
+                .And.Contain($"'{option}' says nothing in this mode")
+                .And.Contain("Nothing was measured."));
+        Assert.That(output.ToString(), Is.Empty);
+    }
+
+    // The one line --against adds to the verb itself: with it, nothing is measured in this process at all,
+    // and what the run answers is the comparison's (BenchComparisonTests). What proves the branch is taken
+    // is that the suite's own report, which the same command line without --against prints, is not there.
+    // Slow because resolving the commit-ish runs git, which the fast tier starts no process for.
+    [Test]
+    [Category("Slow")]
+    public void Bench_AgainstACommitTheRepositoryDoesNotKnow_MeasuresNothingInThisProcess_AndExitsTwo()
+    {
+        var clock = new FakeClock(default);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "test", "--against", "nosuchcommit-zzz"],
+            output,
+            error,
+            clock,
+            TestBench.Host,
+            TestBench.FiftyMicrosecondTicks(clock, "test:one"));
+
+        Assert.That(output.ToString(), Is.Empty);
+        Assert.That(error.ToString(), Does.Contain("'nosuchcommit-zzz' is not a commit"));
+        Assert.That(exitCode, Is.EqualTo(UsageError));
+    }
+
     [Test]
     public void Bench_WithNoSuite_ExitsTwo_WithTheUsageLine_AndMeasuresNothing()
     {
@@ -253,7 +338,11 @@ public class BenchCommandTests
             ["bench"], output, error, clock, TestBench.Host, TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
-        Assert.That(error.ToString(), Is.EqualTo(UsageLine + error.NewLine));
+        Assert.That(
+            error.ToString(),
+            Is.EqualTo(
+                UsageLine + error.NewLine + AgainstLine + error.NewLine + TheBaselineIsInformation
+                + error.NewLine));
         Assert.That(output.ToString(), Is.Empty);
     }
 
@@ -293,7 +382,7 @@ public class BenchCommandTests
             output,
             error,
             clock,
-            static () => new BenchmarkHost(TestBench.Machine, "Economicon.Core"),
+            static () => new BenchmarkHost(TestBench.Machine, TestBench.AllowedProcessors, "Economicon.Core"),
             TestBench.FiftyMicrosecondTicks(clock, "test:one"));
 
         Assert.That(exitCode, Is.EqualTo(UsageError));

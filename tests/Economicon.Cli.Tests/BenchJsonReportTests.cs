@@ -24,7 +24,8 @@ public class BenchJsonReportTests
 
     private const string FileName = "baselines.jsonl";
 
-    private const string UsageLine = "Usage: econ bench <suite> [--json] [--record] [--baselines <file>].";
+    private const string UsageLine =
+        "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>].";
 
     [Test]
     public void BenchJson_ASuiteWithinItsBudgetsAndBaselines_PrintsOneObjectHoldingTheTextReportsNumbers_AndExitsZero()
@@ -47,6 +48,8 @@ public class BenchJsonReportTests
         Assert.That(root.ValueKind, Is.EqualTo(JsonValueKind.Object));
         Assert.That(root.GetProperty("suite").GetString(), Is.EqualTo("test"));
         Assert.That(Machine(root), Is.EqualTo(TestBench.Machine));
+        Assert.That(
+            root.GetProperty("allowedProcessors").GetString(), Is.EqualTo(TestBench.AllowedProcessors));
         Assert.That(root.GetProperty("baselineFile").GetString(), Is.EqualTo(Path.GetFullPath(path)));
         Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(2));
         Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
@@ -89,6 +92,7 @@ public class BenchJsonReportTests
         Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
         Assert.That(scenario.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(50_000));
         Assert.That(scenario.GetProperty("baseline").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(scenario.GetProperty("againstTheBaseline").GetArrayLength(), Is.Zero);
         Assert.That(scenario.GetProperty("failures").GetArrayLength(), Is.EqualTo(1));
         Assert.That(
             scenario.GetProperty("failures")[0].GetString(),
@@ -96,8 +100,10 @@ public class BenchJsonReportTests
                 + "slower. Record it on a quiet machine."));
     }
 
+    // Changed by this goal's fourth *Done when* item: the difference from the stored baseline used to be a
+    // failure and is information now, in its own field beside an empty `failures`.
     [Test]
-    public void BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAndTheMedianThatFailed_AndExitsOne()
+    public void BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAgainstTheBaseline_AndExitsZero()
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
@@ -106,14 +112,20 @@ public class BenchJsonReportTests
         // --json after the baseline file: the options are read in either order after the suite.
         var run = TestBench.Run(["bench", "test", "--baselines", path, "--json"], OneFiftyMicrosecondScenario);
 
-        Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(run.ExitCode, Is.Zero);
         using var report = JsonDocument.Parse(run.Output);
         var scenario = report.RootElement.GetProperty("scenarios")[0];
-        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("failures").GetArrayLength(), Is.Zero);
         Assert.That(Baseline(scenario), Is.EqualTo(new ScenarioBaseline(25_000, 50_000, 50_000)));
         Assert.That(
-            scenario.GetProperty("failures")[0].GetString(),
-            Is.EqualTo("test:one: the median of 50000 ns is more than 10 % over its baseline of 25000 ns."));
+            AgainstTheBaseline(scenario),
+            Is.EqualTo(new[]
+            {
+                "test:one: the median of 50000 ns is +100.0 % against its baseline of 25000 ns, more than the "
+                    + "10 % tolerance.",
+                "test:one: the 99th percentile of 50000 ns is +0.0 % against its baseline of 50000 ns.",
+            }));
     }
 
     [Test]
@@ -214,6 +226,20 @@ public class BenchJsonReportTests
             machine.GetProperty("architecture").GetString()!,
             machine.GetProperty("os").GetString()!,
             machine.GetProperty("logicalProcessors").GetInt32());
+    }
+
+    // The lines the text report prints under the scenario's own, in their order: the JSON carries exactly
+    // what a reader of the text report sees.
+    private static string[] AgainstTheBaseline(JsonElement scenario)
+    {
+        var lines = scenario.GetProperty("againstTheBaseline");
+        var said = new string[lines.GetArrayLength()];
+        for (var line = 0; line < said.Length; line++)
+        {
+            said[line] = lines[line].GetString()!;
+        }
+
+        return said;
     }
 
     private static ScenarioBaseline Baseline(JsonElement scenario)

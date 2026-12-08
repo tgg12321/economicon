@@ -75,10 +75,17 @@ public class TestModBenchTests
         string[] report =
         [
             "econ bench testmod on Fake CPU 1 GHz, x64, linux, 4 logical processors",
+            $"processors this run may use: {TestBench.AllowedProcessors}",
             $"baselines: {path}",
+            "the stored baseline is information: a difference from it does not fail the run, and "
+            + "--against <commit> is how a slowdown is judged.",
             "",
             $"ok      {Workshop}: median {TickNanoseconds} ns, 99th percentile {TickNanoseconds} ns, "
             + $"maximum {TickNanoseconds} ns, hitches 0, bytes 0",
+            $"        {Workshop}: the median of {TickNanoseconds} ns is +0.0 % against its baseline of "
+            + $"{TickNanoseconds} ns.",
+            $"        {Workshop}: the 99th percentile of {TickNanoseconds} ns is +0.0 % against its baseline "
+            + $"of {TickNanoseconds} ns.",
             "",
             "1 scenario: 1 passed, 0 failed.",
             "",
@@ -147,8 +154,10 @@ public class TestModBenchTests
         Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
     }
 
+    // Changed by this goal's fourth *Done when* item: a mod's scenario is no longer failed by a difference
+    // from its stored baseline either, and says the difference instead.
     [Test]
-    public void Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_FailsItOnMedian_AndTheOtherOnePasses()
+    public void Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_SaysTheDifference_AndBothPass()
     {
         using var folder = BaselinesFolder.Create();
         var path = folder.FilePath(FileName);
@@ -170,11 +179,11 @@ public class TestModBenchTests
         Assert.That(
             run.Output,
             Does.Contain($"ok      {Other}: median 50000 ns,")
-                .And.Contain($"FAILED  {Workshop}: median {TickNanoseconds} ns,")
+                .And.Contain($"ok      {Workshop}: median {TickNanoseconds} ns,")
                 .And.Contain(
-                    $"{Workshop}: the median of {TickNanoseconds} ns is more than 10 % over its baseline of "
-                    + $"{halfTheMedian} ns.")
-                .And.Contain("2 scenarios: 1 passed, 1 failed."));
-        Assert.That(run.ExitCode, Is.EqualTo(ScenarioFailed));
+                    $"{Workshop}: the median of {TickNanoseconds} ns is +100.0 % against its baseline of "
+                    + $"{halfTheMedian} ns, more than the 10 % tolerance.")
+                .And.Contain("2 scenarios: 2 passed, 0 failed."));
+        Assert.That(run.ExitCode, Is.Zero);
     }
 }

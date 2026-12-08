@@ -1,0 +1,24 @@
+T10, 20 runs of the same commit
+  median ratio  min 0.9922  median 0.9981  max 1.0039
+  lower bound   min 0.9754  median 0.9942  max 1.0000   <- the verdict reads this
+  upper bound   min 0.9981  median 1.0039  max 1.0117
+  width         min 0.0039  median 0.0087  max 0.0246
+  at the worst lower bound 1.0000: run-02, run-04, run-18
+  runs whose lower bound is above 1.0000: 0
+  margin to the 5 % tolerance from the worst lower bound: 5.00 points
+  margin to the 5 % tolerance from the worst upper bound: 3.83 points   (what the record used to quote)
+
+The quiet sets this is compared with, derived the same way
+  T1 unchanged, 12 pairs: lower 0.9965  upper 1.0087  width 0.0122
+  T3 randomized, 12 pairs: lower 0.9965  upper 1.0017  width 0.0052
+  worst T10 lower bound against T1's quiet lower bound:  +0.35 points
+  median T10 lower bound against T1's quiet lower bound: -0.23 points
+  T10 runs whose lower bound is above the quiet 0.9965: 5 of 20
+
+T11, 20 runs of the slowed build
+  lower bound   min 1.1808  max 1.1915
+
+The bracket, both sides on the bound the verdict reads
+  T10 worst (highest) lower bound 1.0000; T11 worst (lowest) lower bound 1.1808
+  they are 18.0769 points apart, so any tolerance from 0 % up to just under 18.0769 % gives 20 of 20 both ways
+  the chosen 5 % leaves 5.00 points unspent on T10's side and 13.08 on T11's

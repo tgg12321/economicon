@@ -13,6 +13,14 @@ internal static class BenchCommand
 {
     private static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
 
+    // Said in the usage and again in the report, from here, so the two cannot drift apart: without --against
+    // the stored baseline is information and a difference from it fails nothing (goal.md, *Done when*,
+    // item 4). Without this line a reader would take the difference the report prints for a verdict, which is
+    // what it was until this goal.
+    private const string TheBaselineIsInformation =
+        "the stored baseline is information: a difference from it does not fail the run, and "
+        + "--against <commit> is how a slowdown is judged.";
+
     // The host is read for bench alone and not where the program starts, so econ info and econ diag still run
     // on a machine whose CPU model cannot be read (questions.md, A12). The suite is disposed after the pass:
     // it holds what the pass made.
@@ -33,8 +41,34 @@ internal static class BenchCommand
             return Usage(error, options);
         }
 
+        if (WhatWasAskedFor(suite, afterTheSuite) is not { } asked)
+        {
+            return Usage(error, options);
+        }
+
+        // --against judges this build against another build of the code and reads no stored baseline at all
+        // (questions.md, A2), so an option that says something only about a stored baseline is a mistake here
+        // rather than something quietly ignored.
+        if (asked.Against is { } commitish && (asked.Record || !asked.TheDefaultBaselineFile))
+        {
+            error.WriteLine(
+                $"econ bench --against {commitish} judges this build against that commit and reads no stored "
+                + $"baseline, so '{(asked.Record ? "--record" : "--baselines")}' says nothing in this mode. "
+                + "Nothing was measured.");
+            return ExitCode.UsageError;
+        }
+
+        return RunSuite(asked, output, error, time, host, scenarios);
+    }
+
+    /// <summary>
+    /// What the options after the suite asked for, or none when one of them is not an option of this verb.
+    /// </summary>
+    private static BenchOptions? WhatWasAskedFor(string suite, string[] afterTheSuite)
+    {
         var json = false;
         var record = false;
+        string? against = null;
         var baselineFile = DefaultBaselineFile;
         var theDefaultBaselineFile = true;
         var rest = afterTheSuite.AsSpan();
@@ -55,25 +89,35 @@ internal static class BenchCommand
                     theDefaultBaselineFile = false;
                     rest = rest[2..];
                     break;
+
+                // A word starting with '-' in the commit's place is a missing commit and not a commit-ish:
+                // git's own revisions never start with one.
+                case ["--against", var commitish, ..] when !commitish.StartsWith('-'):
+                    against = commitish;
+                    rest = rest[2..];
+                    break;
                 default:
-                    return Usage(error, options);
+                    return null;
             }
         }
 
-        return RunSuite(
-            new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record),
-            output,
-            error,
-            time,
-            host,
-            scenarios);
+        return new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record, against);
     }
 
     private static int Usage(TextWriter error, string[] options)
     {
         error.WriteLine(
-            $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>]. Got: econ bench "
+            $"Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>]. "
+            + "Got: econ bench "
             + string.Join(' ', options));
+
+        // --against is the one option of this verb whose meaning a reader cannot guess from its name: it
+        // builds other code and changes what the verb judges by, so the usage says what it does.
+        error.WriteLine(
+            "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
+            + "build's own runs are still held to the zero-byte rule, and their times are reported against "
+            + "each scenario's budget without failing the run.");
+        error.WriteLine(TheBaselineIsInformation);
         return ExitCode.UsageError;
     }
 
@@ -111,13 +155,19 @@ internal static class BenchCommand
             return ExitCode.UsageError;
         }
 
-        return MeasureOnTheHost(options, host.Machine, ofTheSuite, output, error, time);
+        // Against another build, nothing is measured in this process: both builds measure the suite in
+        // processes of their own, and this machine's stored baseline takes no part in it (questions.md, A2).
+        return options.Against is { } commitish
+            ? BenchComparison
+                .Against(commitish, options.Suite, host.Machine, host.AllowedProcessors, ofTheSuite)
+                .Run(output, error, options.Json)
+            : MeasureOnTheHost(options, host, ofTheSuite, output, error, time);
     }
 
     // The baselines of this machine, and what recording asks of them, are read before anything is measured:
     // a file that cannot be read, or a suite with nothing left to record, stops the run before its first tick.
     private static int MeasureOnTheHost(
-        BenchOptions options, Machine machine, List<BenchmarkScenario> ofTheSuite, TextWriter output,
+        BenchOptions options, BenchmarkHost host, List<BenchmarkScenario> ofTheSuite, TextWriter output,
         TextWriter error, TimeProvider time)
     {
         BaselineFile baselines;
@@ -135,10 +185,10 @@ internal static class BenchCommand
             // already made*).
             if (options.Record)
             {
-                if (BaselinesOfEveryScenario(baselines, machine, ofTheSuite) is { } alreadyStored)
+                if (BaselinesOfEveryScenario(baselines, host.Machine, ofTheSuite) is { } alreadyStored)
                 {
                     error.WriteLine(
-                        $"Every scenario of '{options.Suite}' already has a baseline for {machine}: "
+                        $"Every scenario of '{options.Suite}' already has a baseline for {host.Machine}: "
                         + $"{alreadyStored}. A stored baseline is never written over: remove the entry from "
                         + $"'{options.BaselineFilePath}' and record it again. Nothing was measured.");
                     return ExitCode.UsageError;
@@ -152,7 +202,7 @@ internal static class BenchCommand
             return AnEngineError(error, cannotRead.Message);
         }
 
-        return MeasureSuite(options, baselines, recording, machine, ofTheSuite, output, error, time);
+        return MeasureSuite(options, baselines, recording, host, ofTheSuite, output, error, time);
     }
 
     // The scenarios of the suite, named in one line, when every one of them has a baseline for this machine;
@@ -190,14 +240,14 @@ internal static class BenchCommand
     // One econ bench is one new process and one pass over the suite, its scenarios in the order they were
     // handed in, each made new for its pass (work/m1-measurement/questions.md, A8).
     private static int MeasureSuite(
-        BenchOptions options, BaselineFile baselines, BaselineRecording? recording, Machine machine,
+        BenchOptions options, BaselineFile baselines, BaselineRecording? recording, BenchmarkHost host,
         List<BenchmarkScenario> ofTheSuite, TextWriter output, TextWriter error, TimeProvider time)
     {
         // The text report is written as the pass goes, so a long suite says what it has already done. One JSON
         // object cannot begin before the last scenario has run, so --json writes the text nowhere and prints
         // the object at the end: standard output then holds exactly one object, and nothing else.
         var text = options.Json ? TextWriter.Null : output;
-        ReportWhereItRan(text, options, machine);
+        ReportWhereItRan(text, options, host);
 
         var scenarios = new List<ScenarioReport>(ofTheSuite.Count);
         foreach (var scenario in ofTheSuite)
@@ -214,7 +264,8 @@ internal static class BenchCommand
                 return AnEngineError(error, WhatTheScenarioThrew(scenario, threw));
             }
 
-            var judgement = ScenarioJudgement.Of(scenario, measurement, baselines.Of(machine, scenario.Name));
+            var judgement = ScenarioJudgement.Of(
+                scenario, measurement, baselines.Of(host.Machine, scenario.Name));
 
             // Only a run that is within its own budget and allocated nothing may become a baseline: a bad run
             // stored as one would make every good run after it look like a regression.
@@ -222,7 +273,7 @@ internal static class BenchCommand
             try
             {
                 recorded = recording is not null && judgement.OnlyTheBaselineIsMissing
-                    ? recording.Store(machine, scenario.Name, judgement.Measurement)
+                    ? recording.Store(host.Machine, scenario.Name, judgement.Measurement)
                     : null;
             }
             catch (InvalidOperationException cannotWrite)
@@ -239,15 +290,17 @@ internal static class BenchCommand
             reported.WriteTo(text, recording is not null);
         }
 
-        return ReportTheSuite(options, machine, scenarios, output, text);
+        return ReportTheSuite(options, host, scenarios, output, text);
     }
 
     // The last lines of a pass that got all the way through: how many of the suite's scenarios passed, and
     // with --json the one object that is then the whole of standard output.
     private static int ReportTheSuite(
-        BenchOptions options, Machine machine, List<ScenarioReport> scenarios, TextWriter output, TextWriter text)
+        BenchOptions options, BenchmarkHost host, List<ScenarioReport> scenarios, TextWriter output,
+        TextWriter text)
     {
-        var report = BenchReport.Of(options.Suite, machine, options.BaselineFilePath, scenarios);
+        var report = BenchReport.Of(
+            options.Suite, host.Machine, host.AllowedProcessors, options.BaselineFilePath, scenarios);
         text.WriteLine();
         var scenarioOrScenarios = scenarios.Count == 1 ? "scenario" : "scenarios";
         text.WriteLine(
@@ -264,13 +317,19 @@ internal static class BenchCommand
     // The machine the numbers below it were measured on, and the file they were judged against. The default
     // is read under the folder econ was run in, so the line says so: a reader told only that a baseline is
     // missing would not know that running econ somewhere else is why (work/m1-measurement/progress.md, T22).
-    private static void ReportWhereItRan(TextWriter text, BenchOptions options, Machine machine)
+    private static void ReportWhereItRan(TextWriter text, BenchOptions options, BenchmarkHost host)
     {
-        text.WriteLine($"econ bench {options.Suite} on {machine}");
+        text.WriteLine($"econ bench {options.Suite} on {host.Machine}");
+
+        // Beside the machine, because it is a fact about this run and not about the machine a baseline is
+        // stored under: the agent job confines a run to half this PC's processors, and which half is what
+        // tells two sixteen-processor runs apart (work/bench-ab/progress.md, T9).
+        text.WriteLine($"processors this run may use: {host.AllowedProcessors}");
         text.WriteLine(options.TheDefaultBaselineFile
             ? $"baselines: {options.BaselineFilePath} (the default, '{DefaultBaselineFile}' under the folder "
                 + "econ was run in)"
             : $"baselines: {options.BaselineFilePath}");
+        text.WriteLine(TheBaselineIsInformation);
         text.WriteLine();
     }
 
@@ -309,5 +368,10 @@ internal static class BenchCommand
 
     /// <summary>What one command line of <c>bench</c> asked for.</summary>
     private readonly record struct BenchOptions(
-        string Suite, string BaselineFilePath, bool TheDefaultBaselineFile, bool Json, bool Record);
+        string Suite,
+        string BaselineFilePath,
+        bool TheDefaultBaselineFile,
+        bool Json,
+        bool Record,
+        string? Against);
 }

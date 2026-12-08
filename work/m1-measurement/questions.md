@@ -322,4 +322,65 @@ medians within 1 % and `bytes 0` in all twelve. The PC was again loaded (18.8–
 `eldenring` resident at 2.3 GB), so it agrees with the two sets above without separating load from drift.
 Nothing in this question changes; the recommendation stands.
 
+**Answer with the A/B method (`bench-ab` T12, 2026-12-07): the 15 % is load. The stored 99th percentile is
+obsolete anyway, for a reason this question could not have seen.**
+
+`bench-ab` built the method this question was waiting for: `econ bench engine --against <commit>` builds a
+commit in a throwaway worktree and runs the two builds' scenarios alternately in one session, so load hits both
+alike. Run against **`eba39b2`** - the commit that recorded `engine:diag-load`'s baseline, this file's subject -
+from `bench-ab`'s head `1456dc0`, **10 times** on your PC inside the agent job while *GT: New Horizons* was
+running (0.55 of a core continuously, machine-wide busy share median 6.3 %, max 24.7 %), plus one hand-driven
+set of 12 interleaved pairs that keeps both builds' whole measurement, because the comparison report carries
+medians and this question is about the tail. Every figure and the raw JSON:
+`work/bench-ab/progress.md` (2026-12-07, T12) and `work/bench-ab/t12/`.
+
+**1. Load, not drift.** `eba39b2`'s own code, rebuilt and measured today beside the head build, reads
+
+| | `eba39b2` (the code that recorded the baseline) | the stored baseline |
+|---|---|---|
+| median | 48,100 - 51,400 ns | 56,400 ns |
+| **99th percentile** | **98,400 - 125,400 ns** (median 102,700) | **119,500 ns** |
+| maximum | 544,900 - 816,600 ns | 600,300 ns |
+
+**below its own stored 99th percentile in 11 of 12 passes**, median 14.1 % below - the same code that read
+135,600-157,200 ns in adversary round 1's twenty unconfined runs. The tail follows the machine, which is what
+round 3 suspected when the failure rate fell from 6 of 12 to 2 of 60 as the PC quietened. **Option (a) is the
+one the evidence supports, and option (c) is ruled out on its own terms: the code did not drift.**
+
+**2. But the setting under the baseline changed.** The head build reads a 99th percentile of **54,000 to
+76,700 ns - 0.48 to 0.63 of `eba39b2`'s, in every one of the 12 pairs** - and a maximum of 77,800 to
+182,700 ns. The two builds' `runtimeconfig.json` differ in exactly one property: `eba39b2` carries
+`System.Runtime.TieredCompilation.QuickJitForLoops: false`, the head carries
+`System.Runtime.TieredCompilation: false`, which is `build-modes` T4's chosen JIT setting of 2026-12-06. Put
+the old setting back into the head binary through the runtime's own knobs (`DOTNET_TieredCompilation=1`,
+`DOTNET_TC_QuickJitForLoops=0`) and it lands inside `eba39b2`'s range on the median, the 99th percentile and
+the maximum alike, five rounds out of five - so the whole difference is that setting and **no engine code
+change since 2026-12-06 moved this scenario by anything this measurement can resolve** - the resolution being
+the base build's own 48,100-51,400 ns spread at the median, so a code change worth a per-cent or two would
+hide inside it and the 5.8 % reported below would not. The cost side of the same decision shows in the median:
+the head build is **5.8 % slower** there (median ratio 1.0556-1.0617 over the ten runs, interval 1.0489 to
+1.0702, judged by the median pair ratio with a distribution-free interval from order statistics at 961 per
+mille; 9 of 10 runs exited 1 against the 5 % tolerance), which is the trade T4 measured and you approved.
+
+**3. A third fact, from the same runs: the stored entry is already unreachable for an agent.** A baseline is
+stored under four facts, one of them `Environment.ProcessorCount`. The committed entry says
+`"logicalProcessors":32`; inside the agent job the runtime reports **16**, because the count follows the
+process's affinity. So `econ bench engine` in an agent's worktree says *"the baseline for this machine is
+missing"* and has done since `scripts/agent-job.ps1` landed - with or without `bench-ab`'s T8, which stops a
+*difference* failing a run and leaves a *missing* baseline failing it.
+
+**What follows for the stored baseline (a recommendation; re-recording is yours - `.claude/rules/performance.md`).**
+- Nothing in this question needs the 25 % tolerance widened. **Option (b) would now be a mistake**: the tail it
+  was meant to accommodate is gone, and 40 % of ~55,000 ns would hide the whole 2.2x the new JIT setting bought.
+- The stored `engine:diag-load` entry now describes a JIT setting the engine no longer ships, under a processor
+  count no agent run reports. If you want it to mean something again, re-record it after `bench-ab` merges;
+  on this PC inside the agent job expect median ~51,500 ns, 99th percentile ~55,000 ns, maximum
+  ~100,000-180,000 ns. If instead a confined run and an unconfined one should be different machines,
+  `work/bench-ab/progress.md` (T9's decision record) says what moving the affinity mask into the identity costs.
+- The unexplained **maximum** from round 3's run 8 (4.2 ms against the 2 ms budget) is not reproduced here and
+  is much less likely on the shipped setting: the head build's 12 passes read 77,800 to 182,700 ns, where the
+  old setting's 12 read 544,900 to 816,600 and T4's variant A read 5.5 ms.
+- Judging a slowdown no longer needs this file: `--against` compares two builds in one session and reads no
+  stored baseline at all.
+
 **Answer:**

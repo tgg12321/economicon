@@ -1,3 +1,8 @@
 # Owner-approved exceptions to the guard scan in scripts/check.ps1. Owner-controlled: agents may not edit it.
 # One per line: <repo-relative path>|<exact trimmed diff line, including its leading + or ->
 # Example: src/Foo/Bar.cs|+#pragma warning disable CA1822 // hot path, measured 2026-12-10
+# bench-ab Q1, owner 2026-12-07: the stored baseline no longer fails a run, so these four tests were renamed
+tests|removed:Of_ATimeOverTheRegressionBudgetOfItsBaseline_FailsNamingTheScenarioAndTheTime
+tests|removed:Bench_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_ExitsOne_NamingTheScenarioAndItsMedian
+tests|removed:BenchJson_ABaselineWhoseStoredMedianIsHalfTheMeasuredOne_HoldsItAndTheMedianThatFailed_AndExitsOne
+tests|removed:Bench_TheModsScenarioAgainstABaselineOfHalfItsMedian_FailsItOnMedian_AndTheOtherOnePasses

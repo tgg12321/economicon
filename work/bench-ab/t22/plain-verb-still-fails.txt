@@ -1,0 +1,10 @@
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+baselines: C:\Users\Trenton\source\repos\economicon--bench-ab\tmp\t22\budget-look\benchmarks\baselines.jsonl (the default, 'benchmarks\baselines.jsonl' under the folder econ was run in)
+the stored baseline is information: a difference from it does not fail the run, and --against <commit> is how a slowdown is judged.
+
+FAILED  engine:diag-load: median 58000 ns, 99th percentile 60900 ns, maximum 123400 ns, hitches 0, bytes 0
+        engine:diag-load: the median of 58000 ns is over its budget of 40000 ns.
+        engine:diag-load: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+
+1 scenario: 0 passed, 1 failed.

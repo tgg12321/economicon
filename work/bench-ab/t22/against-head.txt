@@ -1,0 +1,11 @@
+econ bench engine --against c4dd3182086d598b8be7328a0b24a75dcbabbc6a on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+base build: built for this run
+each pair's order drawn from seed 276801308
+judged by median pair ratio, distribution-free interval from order statistics; tolerance 5 %
+no stored baseline is read in this mode: the base build is what this one is judged against
+this build's own runs are still held to the zero-byte rule; their times are reported against each scenario's budget and do not fail a comparison
+
+ok      engine:diag-load: ratio 1.000, interval 0.998 to 1.008 at 961 per mille, base median 52000 ns, head median 52000 ns, 12 pairs; this build at worst: 99th percentile 64600 ns, maximum 186100 ns, hitches 0, bytes 0
+
+1 scenario: 1 passed, 0 failed.

@@ -1,0 +1,46 @@
+diff --git a/src/Economicon.Cli/DiagLoad.cs b/src/Economicon.Cli/DiagLoad.cs
+index 1bce965..18d209e 100644
+--- a/src/Economicon.Cli/DiagLoad.cs
++++ b/src/Economicon.Cli/DiagLoad.cs
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: AGPL-3.0-only
+ 
++using System.Diagnostics;
+ using System.Diagnostics.Metrics;
+ using System.Globalization;
+ using Economicon.Core;
+@@ -22,6 +23,14 @@ public sealed partial class DiagLoad
+     private const int SeriesPerSystem = 10;
+     private const int StepsPerLogLine = 10;
+ 
++    // THROWAWAY BRANCH, never merged into goal/bench-ab: the deliberate slowdown work/bench-ab's T11 judges
++    // the A/B comparison with. 10,300 ns is 20 % of diag-load's median of 51,500 ns measured on the owner's
++    // PC in T10, so the slowed build's ratio against the goal's head is about 1.20 by construction.
++    private const long SlowdownNanoseconds = 10_300;
++
++    private static readonly long SlowdownTimestampTicks =
++        Stopwatch.Frequency * SlowdownNanoseconds / 1_000_000_000;
++
+     private readonly Profiler _profiler;
+     private readonly MetricSampler _metrics;
+     private readonly JsonLinesLog _log;
+@@ -73,6 +82,19 @@ public void RunTick(long tick)
+         }
+ 
+         _metrics.Sample(tick);
++        SpendTheSlowdown();
++    }
++
++    // The slowdown is a busy wait and not a sleep: it has to cost the processor time real work would cost
++    // (Thread.Sleep is banned anyway, quality/BannedSymbols.txt), and SpinWait keeps the loop from being a
++    // bare empty body.
++    private static void SpendTheSlowdown()
++    {
++        var until = Stopwatch.GetTimestamp() + SlowdownTimestampTicks;
++        while (Stopwatch.GetTimestamp() < until)
++        {
++            Thread.SpinWait(1);
++        }
+     }
+ 
+     // Where a series' instrument is in its array: a system has five pairs of a counter and the gauge after it.

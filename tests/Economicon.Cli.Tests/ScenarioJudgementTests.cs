@@ -6,8 +6,8 @@ using NUnit.Framework;
 namespace Economicon.Cli.Tests;
 
 /// <summary>
-/// What `econ bench` makes of a scenario's measured ticks: its own budget, zero bytes, and the regression
-/// budget against the baseline stored for this machine.
+/// What `econ bench` makes of a scenario's measured ticks: its own budget, zero bytes, and what the baseline
+/// stored for this machine says about the same times, which is information and never a failure.
 /// </summary>
 public class ScenarioJudgementTests
 {
@@ -30,7 +30,7 @@ public class ScenarioJudgementTests
         Hitches: 0,
         AllocatedBytes: 0);
 
-    // A baseline whose median and 99th percentile leave room for the regression cases: a tenth over the
+    // A baseline whose median and 99th percentile leave room either side of both tolerances: a tenth over the
     // median is 110,000 ns and a quarter over the 99th percentile 250,000 ns, both inside the budget.
     private static readonly ScenarioBaseline Baseline = new(100_000, 200_000, 532_000);
 
@@ -87,29 +87,100 @@ public class ScenarioJudgementTests
         Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("24").And.Contains("bytes"));
     }
 
-    [TestCase(110_001, 139_500, "median", TestName = "{m}(the median, more than a tenth over)")]
-    [TestCase(54_600, 250_001, "99th percentile", TestName = "{m}(the 99th percentile, more than a quarter over)")]
-    public void Of_ATimeOverTheRegressionBudgetOfItsBaseline_FailsNamingTheScenarioAndTheTime(
-        long median, long percentile99, string time)
-    {
-        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
-
-        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
-
-        Assert.That(judgement.Passes, Is.False);
-        Assert.That(judgement.Failures, Has.Exactly(1).Items);
-        Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains(time).And.Contains("baseline"));
-    }
-
-    [TestCase(110_000, 139_500, TestName = "{m}(the median, exactly a tenth over)")]
-    [TestCase(54_600, 250_000, TestName = "{m}(the 99th percentile, exactly a quarter over)")]
-    public void Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(long median, long percentile99)
+    // The stored baseline is information and not a verdict: a difference beyond the tolerance says so in the
+    // report and leaves the run passing (goal.md, *Done when*, item 4). --against <commit> is what judges a
+    // slowdown.
+    [TestCase(
+        130_000,
+        139_500,
+        "economicon:diag-load: the median of 130000 ns is +30.0 % against its baseline of 100000 ns, more than "
+            + "the 10 % tolerance.",
+        TestName = "{m}(the median, a third over)")]
+    [TestCase(
+        54_600,
+        300_000,
+        "economicon:diag-load: the 99th percentile of 300000 ns is +50.0 % against its baseline of 200000 ns, "
+            + "more than the 25 % tolerance.",
+        TestName = "{m}(the 99th percentile, half over)")]
+    [TestCase(
+        110_001,
+        139_500,
+        "economicon:diag-load: the median of 110001 ns is +10.0 % against its baseline of 100000 ns, more "
+            + "than the 10 % tolerance.",
+        TestName = "{m}(the median, a nanosecond past a tenth over)")]
+    [TestCase(
+        54_600,
+        250_001,
+        "economicon:diag-load: the 99th percentile of 250001 ns is +25.0 % against its baseline of 200000 ns, "
+            + "more than the 25 % tolerance.",
+        TestName = "{m}(the 99th percentile, a nanosecond past a quarter over)")]
+    public void Of_ATimeOverTheToleranceOfItsBaseline_Passes_AndSaysSoAgainstTheBaseline(
+        long median, long percentile99, string said)
     {
         var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
 
         var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
 
         Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+        Assert.That(judgement.AgainstTheBaseline, Has.One.EqualTo(said));
+    }
+
+    [TestCase(110_000, 139_500, "median", TestName = "{m}(the median, exactly a tenth over)")]
+    [TestCase(54_600, 250_000, "99th percentile", TestName = "{m}(the 99th percentile, exactly a quarter over)")]
+    public void Of_ATimeExactlyAtTheRegressionBudgetOfItsBaseline_Passes(
+        long median, long percentile99, string time)
+    {
+        var measurement = Measured with { MedianNanoseconds = median, Percentile99Nanoseconds = percentile99 };
+
+        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("tolerance"));
+        Assert.That(judgement.AgainstTheBaseline, Has.One.Contains($"the {time} of"));
+    }
+
+    // Shown whichever way the difference went and however small it is: the baseline is what the report has to
+    // say about this machine's history, and a run that got faster is as much information as one that got
+    // slower.
+    [Test]
+    public void Of_TimesUnderTheirBaseline_SaysTheStoredBaselineAndTheDifference()
+    {
+        var measurement = Measured with { MedianNanoseconds = 54_600, Percentile99Nanoseconds = 140_000 };
+
+        var judgement = ScenarioJudgement.Of(Scenario, measurement, Baseline);
+
+        Assert.That(
+            judgement.AgainstTheBaseline,
+            Is.EqualTo(new[]
+            {
+                "economicon:diag-load: the median of 54600 ns is -45.4 % against its baseline of 100000 ns.",
+                "economicon:diag-load: the 99th percentile of 140000 ns is -30.0 % against its baseline of "
+                    + "200000 ns.",
+            }));
+    }
+
+    // A baseline file may hold a time of 0 ns (BaselineEntry reads every time from 0 upwards), and nothing is
+    // a percentage of zero. The tolerance is still decided, on whole nanoseconds: every time above 0 ns is
+    // beyond any percentage of it, and 0 ns itself is not.
+    [TestCase(
+        54_600,
+        "economicon:diag-load: the median of 54600 ns has a baseline of 0 ns, which nothing can be a "
+            + "percentage of; it is beyond the 10 % tolerance.",
+        TestName = "{m}(a measured time above it)")]
+    [TestCase(
+        0,
+        "economicon:diag-load: the median of 0 ns has a baseline of 0 ns, which nothing can be a percentage "
+            + "of.",
+        TestName = "{m}(a measured time of 0 ns too)")]
+    public void Of_ABaselineOfZeroNanoseconds_SaysNoPercentageCanDescribeIt(long median, string said)
+    {
+        var measurement = Measured with { MedianNanoseconds = median };
+
+        var judgement = ScenarioJudgement.Of(Scenario, measurement, new ScenarioBaseline(0, 0, 0));
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.AgainstTheBaseline, Has.One.EqualTo(said));
     }
 
     // The maximum swung between 487 and 992 µs on unchanged code in M0, so it is held to the scenario's own
@@ -122,6 +193,7 @@ public class ScenarioJudgementTests
         var judgement = ScenarioJudgement.Of(Scenario, measurement, new ScenarioBaseline(54_600, 139_500, 100_000));
 
         Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.AgainstTheBaseline, Has.None.Contains("maximum"));
     }
 
     [Test]
@@ -135,6 +207,7 @@ public class ScenarioJudgementTests
             judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("baseline").And.Contains("missing"));
         Assert.That(judgement.Measurement, Is.EqualTo(Measured));
         Assert.That(judgement.Baseline, Is.Null);
+        Assert.That(judgement.AgainstTheBaseline, Is.Empty);
     }
 
     // Every judgement is made, so the report says all that was wrong and not only the first thing.
