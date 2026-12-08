@@ -380,3 +380,237 @@ measurement only became possible once multiply shipped, and T6 records its basel
 - `[MethodImpl(MethodImplOptions.AggressiveInlining)]` is now on five operators and will be on more. If it
   spreads to every member, a note in the determinism or performance rules would be worth more than the comment
   repeated on each one; not worth a rule for five.
+
+## T4 done: `Fixed64` divide, rounded half to even, overflow and division by zero throwing (2026-12-08)
+
+`Fixed64` divides. One new source file, `Fixed64.Divide.cs` (74 lines, A9's layout): the operator, the private
+`Magnitude` helper and the divide-by-zero throw. One new test file, `Fixed64DivideTests.cs`, 257 cases, plus a
+divide allocation test and a second reference helper beside T3's. 1,456 `Fixed64` cases now, up from 1,198.
+
+**How it works.** The two values' magnitudes are taken unsigned and the sign is put back at the end: rounding
+to nearest with ties to even is symmetric about zero, so it gives the same answer on the magnitude as on the
+signed value, and an unsigned numerator lets the whole 96-bit dividend sit in a `UInt128` with no sign to
+carry. The left value's steps shifted up by 32 is the numerator (a quotient of two Q32.32 values has to put
+the point back), and `UInt128.DivRem` returns the quotient and the remainder from one division. Twice the
+remainder against the divisor decides the rounding, kept inside 64 bits because the remainder is below the
+divisor so the subtraction cannot wrap. The step is then added **in 128 bits** and the range is tested on the
+magnitude the result will really have, against `2⁶³` for a negative result and `2⁶³ - 1` for a positive one.
+
+**What differs from multiply.** Multiply reaches 128 bits by widening a product; divide has to divide a
+96-bit numerator by a 64-bit divisor, which is a different instruction and a different cost (about 7x a
+multiply). T1's warning that divide should not be written in `Int128` arithmetic held: that shape is 37%
+slower here. The divide carries no inlining attribute, where every other operator does; see the decision
+below.
+
+### Decision: how a checked, half-to-even Q32.32 divide reaches 128 bits and rounds (T4, 2026-12-08)
+
+**Options.** Medians of 25 passes of 1,000,000 divides, 5 warm-up passes, Release, `TieredCompilation` false,
+on the owner's PC (Ryzen 9 9950X3D, Windows 11 26200, x64, .NET 10.0.15). Two operand shapes, because the
+runtime's own fast paths turn on the divisor's width: a divisor under one (in `[2⁻¹, 1)`, the shape of a rate)
+and a divisor over one (in `[2, 512)`, the shape of a price). Every way was first checked against a
+`BigInteger` reference on 600,694 input pairs - all pairs of a 23-value spread, hand-picked exact ties either
+side of zero, and 600,000 generated pairs - so no timing below is of a wrong answer.
+
+| Way to the 96-by-64 division | divisor under one | divisor over one |
+|---|---|---|
+| **`UInt128.DivRem`, 128-bit range check (chosen)** | **11.86** | **11.85** |
+| `UInt128.DivRem`, range check on the 64-bit halves | 11.94 | 11.73 |
+| `UInt128 /`, remainder by multiply-and-subtract | 11.98 | 11.90 |
+| `UInt128 /` and `%` separately | 14.62 | 14.36 |
+| two 64-bit divisions when the divisor is under one | 10.85 | 12.23 |
+| `Int128` arithmetic throughout | 15.98 | 15.81 |
+| the rounding fixup written without a branch | 12.23 | 12.53 |
+| plain `long`: `(a << 32) / b`, truncates and can wrap | 1.32 | 1.33 |
+
+Repeating the whole run moves each row by up to 0.3 ms and changes no verdict. Full table in the
+measurements below.
+
+1. **`UInt128.DivRem` with the sign and the rounding by hand** (chosen). One division, and the remainder comes
+   out of it.
+2. **`UInt128 /` and `%` separately** is 23% slower, and the runtime source says why: both operators are
+   written on `DivRem` and each calls it, so asking for the quotient and the remainder separately does the
+   division twice. Taking the remainder as `numerator - quotient * divisor` instead (row 3) is within noise of
+   `DivRem`, but it is a multiply and a subtract to re-derive something the division already computed.
+3. **`Int128` arithmetic throughout** is 35% slower. Its `operator /` negates both operands into `UInt128`,
+   divides there and negates back, and `operator %` runs a *second* full division plus a multiply, because it
+   is written as `left - (left / right) * right`. That is the same verdict T1 reached for multiply, for a
+   different reason, and T1's follow-up asked for it to be checked here.
+4. **Two 64-bit divisions when the divisor is under one.** `absA = q·absB + r` gives
+   `(absA << 32) / absB == (q << 32) + ((r << 32) / absB)` exactly, and `r < absB` keeps `r << 32` inside 64
+   bits whenever `absB < 2³²` - every divisor whose magnitude is under one. It is 8% faster on that half of the
+   inputs and 3% slower on the other, for a second code path and a second set of edges to test. Rejected: no
+   budget is under pressure, and the code-quality rule asks for a measurement that shows a need. Kept as a
+   follow-up with its number, so it can be taken if a divide-heavy path ever appears.
+5. **The rounding fixup without a branch** is 3-6% slower, as it was for multiply in T1: it lengthens the
+   dependency chain the CPU would otherwise speculate past.
+
+**Where the check goes, and a property that makes it free.** The range is tested after the rounding, as
+multiply does it. For multiply that ordering is forced - T3 has a test for a product half a step past the
+lowest value that rounds back into range - but for divide **no quotient lies within half a step of either end
+except exactly on it**, so the two orderings cannot differ. Proof: a quotient within half a step of `2⁶³`
+needs `absA·2³² ∈ [absB·2⁶³ - absB/2, absB·2⁶³)`; the interval's right end is a multiple of `2³²` and the
+interval is `absB/2` long, so it holds a multiple of `2³²` only when `absB ≥ 2³³`, while `absA ≤ 2⁶³` forces
+`absB ≤ 2³²`. The same argument rules out the other end. This is why one mutation below cannot be made to
+fail, and it is recorded so that line is not read later as untested. The check is still written after the
+rounding: it then reads as "the magnitude the result will have must fit", which needs no proof to follow, and
+it costs nothing.
+
+**Why the step is added in 128 bits.** The first version added it to the 64-bit low half and carried into the
+high half by hand. A mutation that deleted the carry failed no test, and the reason is that the carry is
+unreachable: it needs a quotient whose low 64 bits are all ones with a high half of zero, which by the same
+counting argument no input produces. Rather than keep a line no test can defend, the step is added to the
+`UInt128` quotient, where a value of at most `2⁹⁵` has all the room it needs and nothing can carry out of a
+64-bit sum at all. The restructured operator is within noise of the first (11.86 against 11.94).
+
+**Sources**
+- `UInt128.cs` in the runtime:
+  https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/UInt128.cs -
+  `operator /` is `DivRem(left, right).Quotient` and `operator %` is `DivRem(left, right).Remainder`, so the
+  two together divide twice; `DivRem` sends a divisor that fits in 64 bits to `Divide128BitsBy64Bits`, which
+  on x64 is one `X86Base.X64.DivRem` (two when the dividend's high word is not below the divisor) and on other
+  platforms a normalise-and-correct routine. This is the evidence for rows 1 and 2.
+- `Int128.cs` in the runtime:
+  https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Int128.cs -
+  `operator /` negates into `UInt128` and divides there; `operator %` is `left - (left / right) * right`, a
+  second full division. This is the evidence for row 3.
+- The measurements above, taken in this session with a throwaway prototype under git-ignored `tmp/t4/` (A2),
+  and the probe below, which times the shipped operator rather than a copy of it.
+
+**Chosen:** (1). It is the fastest way measured on both operand shapes, it is one division where the obvious
+spelling is two, and it needs no banned symbol: `System.Math` is banned in tier L, so `Math.DivRem` and
+`Math.BigMul` are out, and `UInt128.DivRem` reaches the same hardware divide without naming them. No question
+for the owner.
+
+**Against a budget:** goal.md *Performance* sets no budget for divide - its two scenarios are the
+multiply-and-add and the `DMath` calls - so there is nothing to meet or to tighten, and no scenario is added
+here (that would grow the goal past its plan). The number is recorded for whoever needs it: **11.86 ms** per
+1,000,000 divides as a bare operator, **13.17 ms** measured through the shipped type in the probe's loop,
+which also wraps and unwraps a `Fixed64` for each accumulate. Against the same loop on plain `long`
+(1.32 ms, which truncates and wraps silently), the exact, rounded, overflow-checked divide costs **9x**, and
+against T3's multiply (1.42 ms) about **8x** - a division instruction, not a widening multiply.
+
+### Decision: the divide carries no inlining attribute (T4, 2026-12-08)
+
+**Options**
+
+| A million divides a tick, Release, owner's PC | divisor under one | divisor over one |
+|---|---|---|
+| `AggressiveInlining` on the divide | 11.94 | 11.73 |
+| **no attribute, the JIT decides (chosen)** | **11.62** | **11.07** |
+| forced out of line (`NoInlining`) | 10.69 | 10.58 |
+
+1. **Mark it `AggressiveInlining`**, as T3 did for multiply, add, subtract and negate, and as T3's follow-up
+   expected this task to do. It is the slowest of the three.
+2. **Leave the attribute off** (chosen): the JIT's own decision is 3-6% faster than forcing the inline, and
+   forcing it *out* of line is faster still. The reason the measurement goes the other way from multiply is
+   that the body ends in a call to `UInt128.DivRem` whichever way it is compiled, so inlining the operator
+   removes no call and only lengthens the caller's loop. T3's gain came from the opposite situation: a few
+   instructions behind a call that inlining removed entirely.
+
+**Sources:** the measurements above, each of the three compiled from the same source in the same run, with
+the dispatch going through a generic type parameter constrained to a struct so the JIT specialises the loop
+per way instead of hiding every way behind one delegate; and T3's record in this file for the multiply.
+
+**Chosen:** (2). It is the fastest of the two shapes a reader would expect, it is one less attribute to
+explain, and the comment on the operator records the number so the next task does not try the attribute
+again. Forcing it out of line is 6% faster still and was not taken: `NoInlining` on a public operator is an
+instruction to the JIT about a caller we cannot see, and 6% of an operation with no budget does not buy that.
+T3's follow-up expected the attribute here and it was wrong; measuring it was the point.
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 72.5s` (Release; build 9.4s, tests 62.4s, guard
+  scan 0.6s). The fast Debug gate: `GREEN in 13.1s`. T3's full gate was 74.3s, so this task costs nothing
+  measurable. The same 1,456 `Fixed64` cases pass in both builds, which is what proves the overflow and the
+  division by zero throw in a Debug and in a Release build - the checks are explicit (A5), so there is no
+  build-dependent path to differ.
+- The reference is `Int128`, which holds the 96-bit numerator exactly, so it gives the exact answer and not an
+  approximation. `Fixed64Reference.QuotientRoundedHalfToEven` is written as floor-then-test-the-remainder, the
+  same textbook shape as T3's product helper and deliberately not the shape the operator uses, so the two
+  agreeing says something. `Divide_TwoValues_IsTheirQuotientRoundedHalfToEvenOrThrowsNamingDivide` runs it over
+  all 210 pairs of T2's spread with the zero divisors left out (`RawPairsWithNonZeroRight`).
+- The ties are hand-picked, not left to the sweep: an odd number of steps divided by two is a quotient exactly
+  midway between two steps, and `Divide_AQuotientExactlyMidway_IsTheEvenNeighbour` takes eight of them - four
+  positive and four negative results, each pair of neighbours tried with the even one above and below - with
+  the expected step written out rather than computed. `Divide_AFractionNotMidway_IsTheNearestStep` divides by
+  four instead, where a quarter and three quarters of a step are not ties and the nearest step wins outright;
+  truncating would give zero for every one of those.
+- Division by zero: `Divide_ByZero_ThrowsNamingDivide` over all 15 values of the spread, asserting the whole
+  message, `Fixed64 divide by zero: the divisor is zero.` A `DivideByZeroException` rather than an
+  `OverflowException`, which is the type goal.md names for this case, and the message names the operation as
+  the goal asks.
+- The ends: `Divide_AValueAtAnEndByOne_IsThatValue`; `Divide_AQuotientOfExactlyTheLowestValue_IsThatValue` and
+  `Divide_AQuotientOneStepPastTheHighestValue_ThrowsNamingDivide`, which are the same magnitude of `2⁶³` with
+  the sign the other way - exact at one end, one step too far at the other, which is the pair a check written
+  on the magnitude alone gets wrong; `Divide_TheLargestQuotientThatFits_IsExact`;
+  `Divide_AQuotientFarPastAnEnd_ThrowsNamingDivide` over five pairs at `MaxValue`, `MinValue` and one step
+  inside, and `Divide_TheLowestValueByOneStep_ThrowsNamingDivide`, both asserting the whole message.
+- `Divide_AQuotientRoundingUpToTheHighestValue_IsThatValue` is the strongest of them: the exact quotient is
+  `2⁶³ - 1 - 1/(2³² - 1)`, whose floor is two steps below the highest value and whose fraction is all but a
+  sliver of a whole step, so rounding carries it up to exactly the highest value. A range check made a step
+  too tight throws on it; one made before the rounding holds a value a step too low.
+- **The tests were watched failing.** Nine mutations of the operator, one at a time, against all 1,456
+  `Fixed64` cases: truncating instead of rounding gave 39 failures; ties always up 4 and ties always down 4,
+  and only the hand-picked ties caught either - the 210-pair sweep stayed green, which is why the task asked
+  for deliberate ties; one limit for both signs 3; the limit a step too tight 4; the range compared in 64 bits
+  instead of 128 gave 13; the sign taken from the left operand alone 77; the divide-by-zero test made
+  unreachable 30. The ninth, moving the range check before the rounding, fails nothing, and the paragraph
+  above proves that it cannot - the two orderings agree on every input a `Fixed64` can hold.
+- Zero bytes: `Fixed64AllocationTests.Divide_AfterWarmUp_AllocatesNothing`, 100,000 measured runs after 1,000
+  warm-ups, dividing by three so two runs in three carry a remainder and take the rounding path, with the last
+  quotient asserted against the reference afterwards so the loop cannot be elided. `UInt128.DivRem` returns a
+  tuple of two structs, by value, so nothing reaches the heap.
+- One member added to `src/Economicon.Core/PublicAPI.Unshipped.txt`, the one owner file this goal grants.
+- No floating point inside: `git grep -nE "\b(float|double|decimal)\b|System\.Math|\bMath\." --
+  src/Economicon.Core/Fixed64*.cs` finds one hit, the comment in `Fixed64.Multiply.cs` that explains why
+  `Math.BigMul` is written out by hand. No call, in divide or anywhere else. T17 makes that a test.
+
+**What was looked at, beyond the tests.** A probe compiled against the shipped `Economicon.Core` printed the
+operator's own Release answers: `3 / 2` is raw 6442450944 (1.5 exactly), `1 / 3` is raw 1431655765 (`2³²/3`
+rounded down, as the nearest step), one step over two is raw 0 and three steps over two is raw 2 and five
+steps over two is raw 2 - three ties, each landing on the even neighbour, one down, one up and one down -
+`MaxValue` and `MinValue` over one are themselves, `-(2⁶² steps)` over a half is exactly `MinValue`, and the
+same magnitude the other way, `MinValue` over one step, and anything over zero print
+`Fixed64 divide overflowed: the exact result is outside the range a Fixed64 holds.` and
+`Fixed64 divide by zero: the divisor is zero.` - the messages a player or a modder sees, in a Release build,
+from the engine's own assembly. `dotnet run --project src/Economicon.Cli -- info --json` reports
+`{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},...]}`, so the
+divide sits in the tier L assembly and is under the determinism bans by the build, not by review alone.
+`econ` still has nothing that prints a number: T6 puts the multiply loop behind `econ bench` and T16 adds the
+printed form, which is where a `Fixed64` first shows up in the CLI's output.
+
+**Measurements (full table).** Medians of 25 passes of 1,000,000 divides, Release, owner's PC. "under one" is
+a divisor in `[2⁻¹, 1)`, "over one" a divisor in `[2, 512)`.
+
+| what | under one, median ms | over one, median ms |
+|------|---|---|
+| plain long: (a << 32) / b, truncates and can wrap | 1.316 | 1.326 |
+| magnitudes, UInt128 /, remainder by multiply-and-subtract | 11.981 | 11.902 |
+| magnitudes, the rounding fixup without a branch | 12.226 | 12.525 |
+| magnitudes, range check on the 64-bit halves | 11.817 | 11.727 |
+| Int128 arithmetic throughout | 15.981 | 15.811 |
+| magnitudes, a 64-bit division when the numerator fits in one | 11.850 | 11.854 |
+| **UInt128.DivRem, 128-bit range check (chosen shape)** | **11.858** | **11.846** |
+| UInt128.DivRem, range check on the 64-bit halves | 11.936 | 13.086 |
+| UInt128 / and % separately (two divisions) | 14.618 | 14.358 |
+| two 64-bit divisions when the divisor is under one | 10.850 | 12.225 |
+| UInt128.DivRem built from the two 64-bit halves | 12.011 | 11.921 |
+| the chosen shape, no inlining attribute (the JIT decides) | 11.623 | 11.067 |
+| the chosen shape, forced out of line | 10.690 | 10.580 |
+| the shipped operator, through the probe's Fixed64 loop | 13.168 | - |
+
+**Decisions and assumptions.** The two decision records above. No new entry in questions.md: the exception
+types were settled by goal.md (`DivideByZeroException` "where it fits") and the failure mechanism by A5, the
+member name is the operator itself, and the file split follows A9. Nothing here needed the owner.
+
+**Follow-ups noticed (not tasks)**
+- The two-64-bit-divisions path is 8% faster for a divisor whose magnitude is under one and 3% slower for the
+  rest (10.85 against 11.86, 12.23 against 11.85). Measured and rejected above for want of a need; the
+  numbers are here if a divide-heavy path ever earns it.
+- Forcing the divide out of line with `NoInlining` is a further 6% (10.69 against 11.62). Rejected above as an
+  instruction to the JIT about callers we cannot see.
+- T3's follow-up expected divide to want `AggressiveInlining` "for the same measured reason". It does not, and
+  the measurement is above. The same follow-up says every `DMath` function on the per-tick path wants it: that
+  is still worth measuring per function in T11 to T14 rather than assumed either way, and the shape of the
+  body - a few instructions, or a call that stays - is what decides it.
+- `Fixed64Reference` now holds two expectation helpers and two pair sources. If T5's fingerprint wants a third
+  spread it goes in beside them rather than in a new file.
