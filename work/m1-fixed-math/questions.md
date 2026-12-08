@@ -262,3 +262,23 @@ number, and goal.md puts access to the raw bits in scope.
 **To change it later:** Adding the four to `Fixed64` is additive and would need the declared public API
 changed; the reflection test that pins `DMath`'s four would have to be widened to cover both. Adding a
 conversion operator would reverse the decision above and change what existing calling code means.
+
+## A19 (T9, 2026-12-08): Money and counts get four plainly named calls, and a rate has its own word
+**Question:** goal.md leaves the names and shape of the money helpers to agents. Where do they live, what are
+they called, and is the one that applies a rate a second `Multiply` or a name of its own?
+**Options:** (a) Four calls on `DMath` - `Add`, `Subtract`, `Multiply` for two `long`s and `Scale` for an
+amount times a `Fixed64` rate: `DMath` already says in its own summary that it is the math for the numbers a
+simulation holds, both the `long` counts and money and the `Fixed64` prices and rates, and design section 5
+names `DMath` as what tier L uses instead of the banned `System.Math`. `Scale` reads as the domain does - an
+amount scaled by a rate or a price - and it cannot be confused with the exact product of two counts.
+(b) The rate helper as a third `Multiply` overload, `Multiply(long, Fixed64)`: written out and compiled this
+session, it makes `DMath.Multiply(amount, 2)` fail to build at all, CS0121, because an `int` converts
+implicitly both to a `long` and to a `Fixed64` and neither conversion is the better one. Every caller who
+wrote a plain number for the rate or the count would hit it. (c) A separate `Money` class: money and counts
+are the same `long` arithmetic, and design section 5 is explicit that money is a `long` of minor units rather
+than a type of its own, so a second class would split one idea over two places.
+**Chosen:** (a). The ambiguity in (b) was watched, not reasoned about: the same build also showed that the
+`Min` and `Max` pairs T7 chose already have it for two plain numbers, which is a reason not to add a third
+pair of that kind rather than a reason to add one.
+**To change it later:** Renaming any of the four changes the declared public API, which the owner reviews, and
+every call site. Nothing stored or saved carries these names.

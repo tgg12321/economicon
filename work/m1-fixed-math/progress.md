@@ -1344,3 +1344,154 @@ as a `BigInteger`, is caught by the declared public API rather than by this test
   rate into a `long` - would have broken for no good reason. It now matches calls whose one and only argument
   is a `Fixed64`, which is what a way out is; a helper that takes an amount as well is a calculation, and T9
   is free to add it.
+
+## 2026-12-08 - T9: the helpers for counts and money, and the economy-scale tests at a billion billion
+
+`DMath` gained the four calls a simulation does its counting and its accounting with
+(`src/Economicon.Core/DMath.Money.cs`), all over `long` units and minor units, because Q32.32 holds only
+about ±2.1 billion and a treasury or an empire's output is far past that (design section 5):
+
+- `Add` and `Subtract`: the exact sum and difference, with the same three-instruction sign test `Fixed64`'s
+  add and subtract use (T1), over units rather than 2⁻³² steps.
+- `Multiply`: the exact product of two counts - ten billion units at a million in minor units each - checked
+  by taking the product in 128 bits and comparing it with its own low 64.
+- `Scale`: an amount times a `Fixed64` rate or price, back to whole units, rounded to the nearest with a tie
+  going to the even neighbour (goal.md, *Decisions already made*). Half a unit added before the shift, then
+  the one fixup for a tie, which is `Fixed64` multiply's shape (T1) and deliberately not the shape the
+  `Int128` reference in the tests uses.
+
+`FractionBits`, `FractionMask` and `HalfAWholeNumber` moved from `DMath.ToLong.cs` to `DMath.cs`: both files
+now read Q32.32's one scale, `DMath.ToLong.cs` as the fraction a value carries and `DMath.Money.cs` as the
+steps a rate measures in. Nothing else in T7's or T8's code changed.
+
+### Decision: how the money helpers check their own range (T9, 2026-12-08)
+**Options:** A `long`'s own `+ - *` wrap silently, and turning on checked arithmetic for every `long` in tier L
+is not this goal's to do (goal.md, *Out*), so each helper checks itself. Three ways, all three written out and
+timed this session over a million operations a pass, the median of nine passes, each row through a
+`Func<long, long, long>` so the delegate call is in every number (the plain wrapping multiply row is that
+floor): (a) the full product in an `Int128`, compared with its own low 64 bits - 2.341, 2.346 and 2.352 ms
+over three runs, and 2.392 ms with every operand at economy scale; no special cases, and the cost does not
+depend on how big the operands are. (b) Multiply unchecked and divide the product back by one operand -
+2.139, 2.146 and 2.141 ms, and 2.324 ms at economy scale; faster here because the division's result is only
+compared and never added, so it sits off the loop's dependency chain, but it needs `left == -1` and
+`long.MinValue` handled as their own case, which is exactly the corner that wraps. (c) A `checked` context -
+2.147, 2.176 and 2.160 ms: the cheapest, and ruled out on behaviour rather than speed. It cannot name the
+operation in its message, and what it does depends on a project-wide setting the goal may not change, so
+Debug and Release could differ - the two reasons A5 already gave for testing every range in the code.
+**Sources:** The measurements above (`tmp/t9/timing/`, a throwaway console referencing only the built
+`Economicon.Core.dll`, A2), on the owner's PC under the agent job. The spread between the three is 0.2 ms a
+million operations, about 0.2 ns an operation, against a delegate-call floor of 1.9 to 2.0 ms.
+**Chosen:** (a). It is the only one of the three with no special case and no dependence on a setting, it names
+the operation it belongs to, and the measurement says the choice costs about a fifth of a nanosecond an
+operation - nothing this goal's budgets would notice. `Scale` needs the 128 bits anyway: an amount near 10¹⁸
+times a Q32.32 rate is 127 bits before the shift puts the point back.
+
+### Decision: the names and shape of the four helpers (T9, 2026-12-08)
+**Options:** Recorded in full as A19 in questions.md: four calls on `DMath` named `Add`, `Subtract`,
+`Multiply` and `Scale`, against a `Multiply(long, Fixed64)` overload for the rate and against a separate
+`Money` class. The overload was written out and compiled: it makes `DMath.Multiply(amount, 2)` fail to build,
+CS0121, because an `int` converts implicitly both to a `long` and to a `Fixed64` and neither conversion is
+better. **Sources:** that build, and design section 5, which holds money as a `long` of minor units rather
+than a type of its own. **Chosen:** the four names above, `Scale` for the rate.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 73.3s` (Release; build 9.0s, tests 63.4s, guard
+  scan 0.9s), against T8's `GREEN in 72.1s`. The fast Debug gate is `GREEN in 13.5s` (build 8.3s, tests 4.3s,
+  guard scan 0.9s). This task adds 967 fast cases and four slow fingerprint rows for about a second of the
+  full gate.
+- **The economy-scale sizes goal.md names, each against an `Int128`.** 10,000,000,000 units ×
+  100,000,000 minor units = 1,000,000,000,000,000,000 exactly
+  (`Multiply_TenBillionUnitsByAMillionInMinorUnits_IsABillionBillion`); ten instalments of a hundred thousand
+  trillion added one at a time through `Add`, so every intermediate total is range-checked, reaching a billion
+  billion (`Add_TenInstalmentsOfAHundredThousandTrillion_SumsToABillionBillion`); and a rate applied to
+  999,999,999,999,999,999 - at about 7%, where the answer is a rounded one
+  (`Scale_AnAmountNearABillionBillionBySevenPercent_IsTheProductRoundedHalfToEven`), and at exactly a half,
+  where the amount lands precisely between two minor units and the even neighbour wins
+  (`Scale_AnOddAmountNearABillionBillionByAHalf_IsTheEvenNeighbour`).
+- **The whole reference set, four ways.** Every pair of the fifteen reference values - both ends of the range,
+  one step inside each, the values around zero and around one, two spread bit patterns - run through each
+  helper against an `Int128`, which holds every sum, difference and product of two `long`s exactly:
+  `Add_TwoValues_IsTheirExactSumOrThrowsNamingAdd` and its three siblings, 900 cases. `Scale`'s sibling checks
+  it against `Fixed64Reference.ProductRoundedHalfToEven`, the floor-then-test-the-remainder form T3 already
+  uses, so the two shapes have to agree.
+- **The ends, named.** Each helper has a case at `long.MaxValue`, at `long.MinValue`, one step inside each
+  (which must not throw) and one step past (which must), with the whole message asserted:
+  `Add_ASumThatDoesNotFitInALong_ThrowsNamingAdd` and its three siblings. The corners that catch a lazy check
+  are in there: 2⁶² × 2 is one step past the top, `long.MinValue × -1` one step past it the other way, and
+  `Scale(long.MaxValue, -1)` fits while `Scale(long.MinValue, -1)` does not, because the lowest value is one
+  step further from zero than the highest
+  (`Scale_TheEndsOfTheRangeByMinusOne_FitsAtOneEndAndThrowsAtTheOther`).
+- **Four fingerprint rows, derived before they were written down.** A Python mirror of the generator, the four
+  shapes, the edge table, the FNV fold and the four helpers - the rate one written with exact `Fraction`
+  arithmetic and Python's own banker's rounding, nothing like the C# - produced all four constants
+  (`tmp/t9/reference.py`, throwaway under A2), and the C# agreed on its first run.
+
+  | row | fingerprint | also recorded as |
+  |---|---|---|
+  | `Add of long` | `0x8FBFA2D542CFCC60` | T5's `add` |
+  | `Subtract of long` | `0x5E1A6B38E855F5D2` | T5's `subtract` |
+  | `Multiply of long` | `0x2EC23F39312361BE` | new |
+  | `Scale` | `0x8FDAFD153C59C57C` | T5's `multiply` |
+
+  Three of the four coinciding is the point, not a coincidence: a checked sum or difference of two `long`s is
+  the arithmetic `Fixed64`'s add and subtract do over the same bits, and scaling an amount by a rate is the
+  arithmetic its multiply does, over units instead of 2⁻³² steps. The mirror reproduced T5's `add` and
+  `multiply` constants from its own code as the control that says it is the same stream and the same fold.
+  They are still rows of their own: each of the mutations below moved one of them and left T5's where it was.
+- **Every row was watched failing, and only its own row.** Seven mutations of `DMath.Money.cs`, one at a time,
+  against the money tests, the allocation test and the whole fingerprint fixture:
+
+  | mutation | behaviour cases red | fingerprint row that moved |
+  |---|---|---|
+  | `Add` drops its range check | 49 | `Add of long` |
+  | `Subtract` uses the add's sign test | 107 | `Subtract of long` |
+  | `Multiply` drops its range check | 151 | `Multiply of long` |
+  | `Multiply` tests only the product's high word | 45 | `Multiply of long` |
+  | `Scale` ties go up instead of to even | 4 | `Scale` |
+  | `Scale` floors instead of rounding | 88, the allocation test's own assertion among them | `Scale` |
+  | `Scale` drops its range check | 60 | `Scale` |
+
+  No row recorded by T5, T7 or T8 moved in any of the seven, and the ties-go-up mutation is the one-step
+  change goal.md asks to see: it moves only `Scale`, and only through the inputs that land exactly midway.
+- **Zero bytes.** `DMathAllocationTests.TheMoneyHelpers_AfterWarmUp_AllocateNothing`, 100,000 measured runs of
+  all four after 1,000 warm-up runs. It asserts the four answers too - including a tie that rounds up to
+  500,050,500 - so a loop the JIT hoisted away could not pass it. An `Int128` is a struct, so `Multiply` and
+  `Scale` reach 128 bits without touching the heap.
+- **Debug and Release both.** The money tests are fast tier, so the Debug gate and the Release `-Full` gate
+  each run all 967 cases, and both are green above. Nothing here relies on a `checked` context, which is why
+  the two builds cannot differ (the decision above).
+- **`engine:fixed-math` is unchanged.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine`:
+  median 1,326,200 ns, 99th percentile 1,332,800 ns, maximum 1,335,400 ns, hitches 0, bytes 0, against T6's
+  1.322 to 1.341 ms and T8's 1.324 ms. Both scenarios still report their missing baseline as their one
+  failure, which is A7's state until T19.
+- **What the helpers cost, for later.** From the timing console above, a million calls a pass through a
+  delegate: `Add` 1.959 to 2.162 ms, `Multiply` 2.344 to 2.390 ms, `Scale` 2.742 to 2.830 ms, against a plain
+  wrapping `long` multiply at 1.941 to 1.975 ms and `Fixed64`'s own multiply at 3.477 to 3.716 ms through the
+  same delegate. No scenario in this goal times them; T18's mod scenario is where a real number comes from,
+  and A17's rule holds until then - no inlining attribute without a measurement that asks for one.
+
+**What was looked at, beyond the tests.** The four were used from outside the engine the way a mod reaches
+them: a throwaway console referencing only the built `Economicon.Core.dll`, with no project reference
+(`tmp/t9/modlike/`, A2). It printed ten billion units at a million in minor units each as
+1,000,000,000,000,000,000; the two economy-scale sums; a treasury of 999,999,999,999,999,999 halved as
+500,000,000,000,000,000 and taxed at about 7% as 69,999,999,832,361,936; ten billion units at a price of a
+million as a billion billion; and the ties in both signs as the owner's rule reads them - 1 halved to 0, 3 to
+2, 5 to 2, -5 to -2. The four failures printed their own messages: `DMath Add overflowed`,
+`DMath Subtract overflowed`, `DMath Multiply overflowed` and `DMath Scale overflowed`, each saying which
+result it could not hold. `econ info --json` and `econ bench engine` were both run and read; `info` still
+reports `Economicon.Core` at tier L.
+
+**Assumption recorded:** A19 - the four live on `DMath` as `Add`, `Subtract`, `Multiply` and `Scale`, the rate
+one with a name of its own rather than a third `Multiply`.
+
+**Follow-ups noticed (not tasks)**
+- `DMath.Min(1, 2)` and `DMath.Max(1, 2)` do not compile: an `int` converts implicitly both to a `long` and to
+  a `Fixed64`, so the two overloads T7 chose are ambiguous for a plain number. Watched this session in the
+  same build that ruled out a `Multiply(long, Fixed64)` overload. Nothing in the repo calls them that way, and
+  a caller writing `1L` or `(Fixed64)1` is unambiguous, so it is a sharp edge rather than a defect - worth the
+  owner's view at the end of the goal, since the fix would be either a differently named pair or a `Fixed64`
+  that implements the numeric interfaces A14 declined.
+- `Fixed64FingerprintTests` now holds 18 `DMath` rows and 15 `Fixed64` ones, so its name is narrower still.
+  T7 and T8 logged the rename and left it to the end of the goal; still the right call, with T11 to T14 all
+  adding rows.
