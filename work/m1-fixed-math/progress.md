@@ -688,8 +688,9 @@ fingerprint over it would enshrine the one member whose value nothing may depend
   be read out of the gate's own spread. The fast Debug gate is unchanged at `GREEN in 6.0s`:
   the fixture is `[Category("Slow")]`, so the fast tier never runs it.
 - **CI, the same 15 constants on three machines.** Run
-  https://github.com/tgg12321/economicon/actions/runs/48025005333 on commit `2000c49`: `success`, with
-  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all green. The
+  https://github.com/tgg12321/economicon/actions/runs/48028299988 on commit `feb4393`, the commit this task
+  ends on: `success`, with `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and
+  `native-aot` all green. Run 48025005333 on `2000c49` was green the same way before the review's fixes. The
   macOS job's log reports its image as `macos-26-arm64`, so the three are Windows x64, Linux x64 and macOS
   ARM64 as the outcome asks. CI runs `check.ps1 -Full`, which does not filter out the slow category, so the
   fixture really ran on all three and folded to the same constants on each - which is the whole point of the
