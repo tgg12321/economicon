@@ -3683,9 +3683,10 @@ may use here, so the way to get another macOS job is another push.
 | [48154999336](https://github.com/tgg12321/economicon/actions/runs/48154999336) | `4b1ab1a`, docs | success | success | success | success |
 | [48155169269](https://github.com/tgg12321/economicon/actions/runs/48155169269) | `a92db75`, docs | success | success | cancelled in the queue | success |
 | [48158259231](https://github.com/tgg12321/economicon/actions/runs/48158259231) | `706e4d3`, docs | success | success | cancelled in the queue | success |
+| [48161715881](https://github.com/tgg12321/economicon/actions/runs/48161715881) | `4f78778`, docs | success | success | success | success |
 
-Two runs over the same tests give all four jobs green, one of them - 48148388971 - over every line of code the
-goal added; the three cancellations are all the same thing and none of them ran a step. The last one is the
+Three runs over the same tests give all four jobs green - 48148388971 over every line of code the goal added,
+and 48161715881 once the pool freed up; the three cancellations are all the same thing and none of them ran a step. The last one is the
 clearest: the job was created at 20:50:03Z and cancelled at 21:05:03Z, fifteen minutes later to the second,
 with an empty step list. That is GitHub cancelling a job its hosted macOS pool never picked up, and it happened
 on three of the four pushes in the half hour after `f7a0bef` while passing on the fourth. The engine's own
