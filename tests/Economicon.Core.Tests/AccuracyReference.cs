@@ -25,6 +25,14 @@ internal static partial class AccuracyReference
     // Q32.32's own scale, which a Fixed64's raw value counts in.
     private const int Fixed64FractionBits = 32;
 
+    // The largest argument the exponential takes. Q32.32 holds about ±2.1 billion, and e²⁴ is 26 billion, so
+    // every argument whose result a Fixed64 could hold is well inside this: past it the reference refuses
+    // rather than returning a number no caller can use.
+    private const int ExponentLimit = 24;
+
+    /// <summary>One, as a reference value.</summary>
+    public static BigInteger One => BigInteger.One << FractionBits;
+
     /// <summary>
     /// The square root, which is exact: the integer square root of the value shifted up by twice the
     /// reference's fraction bits is the root to the step below, with nothing approximated on the way.
@@ -41,5 +49,49 @@ internal static partial class AccuracyReference
 
         // √(raw·2⁻³²)·2¹²⁸ = √(raw·2²·¹²⁸⁻³²), so one integer square root gives the whole result.
         return IntegerSquareRoot((BigInteger)value.Raw << ((2 * FractionBits) - Fixed64FractionBits));
+    }
+
+    /// <summary>e to the power of <paramref name="value"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="value"/> is further from zero than the largest argument whose result is anywhere near
+    /// the range a <see cref="Fixed64"/> holds.
+    /// </exception>
+    public static BigInteger Exp(Fixed64 value)
+    {
+        var argument = AtWorkingScale(value);
+        GuardTheExponent(argument, nameof(value), "Exp");
+
+        return Rounded(WorkingExponential(argument));
+    }
+
+    /// <summary>The natural logarithm of <paramref name="value"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="value"/> is zero or negative, which has no real logarithm.
+    /// </exception>
+    public static BigInteger Log(Fixed64 value)
+    {
+        if (value.Raw <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                "The reference Log is defined above zero; zero and negative values have no real logarithm.");
+        }
+
+        return Rounded(WorkingLogarithm(value.Raw));
+    }
+
+    private static void GuardTheExponent(BigInteger argument, string parameter, string function)
+    {
+        if (BigInteger.Abs(argument) <= ExponentLimit * WorkingOne)
+        {
+            return;
+        }
+
+        // The parameter name is passed in because the name an ArgumentOutOfRangeException carries has to be a
+        // parameter of the method that threw it, which this helper is not.
+        throw new ArgumentOutOfRangeException(
+            parameter,
+            $"The reference {function} takes an exponent of at most {ExponentLimit} away from zero; past "
+            + "that no result is anywhere near the range a Fixed64 holds.");
     }
 }
