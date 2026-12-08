@@ -195,35 +195,6 @@ and got the same three numbers, confirmed every one of the 106 million iteration
 pass cannot throw, re-ran the full gate (`GREEN in 73.0s`) and reproduced the scenario's numbers
 (median 1.328 ms, 0 bytes).
 
-**Reviewer.** PASS on the first pass, with five nits. Three taken, two kept as notes.
-
-- Nit taken: `**Updated:**` in status.md said 14:40Z for a rewrite made at 10:50Z, and T7's line drifted the
-  same way. It is the owner's freshness signal on his board, so it is now the real time of the rewrite, read
-  from the clock rather than estimated.
-- Nit taken: `Fixed64_HasNoConversionOperatorToAnInteger` forbade *every* conversion out, not only the ones to
-  an integer, so T16's display-only conversion to a `double` - which goal.md explicitly allows - would have
-  turned it red and had to be edited. It now matches a listed set of integer return types, so the allowed
-  conversion is outside it by construction. **Both halves of the narrowing were watched**, by writing a
-  conversion operator onto `Fixed64` and declaring it: an `explicit operator long` turns the test red, an
-  `explicit operator double` leaves it green. Worth noting from that run: until the operator was *also*
-  declared in `PublicAPI.Unshipped.txt`, the build itself failed with `RS0016`, so the owner-reviewed public
-  API is the first gate on a new way out and the reflection test is the second.
-- Nit taken: the gate paragraph above said 57 new fast tests; it is 55 (52 cases, two reflection tests and
-  one allocation test), with five more in the slow tier.
-- Note: the commit subject `feat: take a Fixed64 out to a long with DMath Floor, Ceiling, Round and Truncate`
-  is 79 characters, over CLAUDE.md's 72. Already pushed, so not rewritten; the limit is kept from here.
-- Note: narrowing the second reflection test to a single `Fixed64` argument lets a two-argument way out past
-  (`Round(Fixed64, int)`, say), and any unary `Fixed64` to `int` or `ulong`. Those are caught by the declared
-  public API, which only the owner changes. Logged as a follow-up below rather than widened now, because the
-  widening that would catch them is the one that would have caught T9's money helper too.
-
-The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
-from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
-it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
-
 **Follow-ups noticed (not tasks)**
 - T5's `status.md` carried `2026-12-08T09:58:00Z`, which was ahead of the clock: its commit is 09:23:53Z and
   this task's rewrite is the time below. The owner's board will show this update's time as close to T5's
@@ -304,35 +275,6 @@ and T3 still owes the multiply.
 adding `GetHashCode_ZeroAndOne_DiffersBetweenThem`, which that constant fails; zero and one are picked
 deliberately, because a `long` folds its two halves together and some pairs of different values do hash alike
 (raw -1 and raw 0 both hash to 0). The second finding was a nit asking for this entry's A8 and A9.
-
-**Reviewer.** PASS on the first pass, with five nits. Three taken, two kept as notes.
-
-- Nit taken: `**Updated:**` in status.md said 14:40Z for a rewrite made at 10:50Z, and T7's line drifted the
-  same way. It is the owner's freshness signal on his board, so it is now the real time of the rewrite, read
-  from the clock rather than estimated.
-- Nit taken: `Fixed64_HasNoConversionOperatorToAnInteger` forbade *every* conversion out, not only the ones to
-  an integer, so T16's display-only conversion to a `double` - which goal.md explicitly allows - would have
-  turned it red and had to be edited. It now matches a listed set of integer return types, so the allowed
-  conversion is outside it by construction. **Both halves of the narrowing were watched**, by writing a
-  conversion operator onto `Fixed64` and declaring it: an `explicit operator long` turns the test red, an
-  `explicit operator double` leaves it green. Worth noting from that run: until the operator was *also*
-  declared in `PublicAPI.Unshipped.txt`, the build itself failed with `RS0016`, so the owner-reviewed public
-  API is the first gate on a new way out and the reflection test is the second.
-- Nit taken: the gate paragraph above said 57 new fast tests; it is 55 (52 cases, two reflection tests and
-  one allocation test), with five more in the slow tier.
-- Note: the commit subject `feat: take a Fixed64 out to a long with DMath Floor, Ceiling, Round and Truncate`
-  is 79 characters, over CLAUDE.md's 72. Already pushed, so not rewritten; the limit is kept from here.
-- Note: narrowing the second reflection test to a single `Fixed64` argument lets a two-argument way out past
-  (`Round(Fixed64, int)`, say), and any unary `Fixed64` to `int` or `ulong`. Those are caught by the declared
-  public API, which only the owner changes. Logged as a follow-up below rather than widened now, because the
-  widening that would catch them is the one that would have caught T9's money helper too.
-
-The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
-from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
-it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
 
 **Follow-ups noticed (not tasks)**
 - The previous status.md said `**Updated:** 2026-12-08T08:12:00Z`, an hour ahead of the commit that wrote it
@@ -448,35 +390,6 @@ doc comment though it speaks for all three, so it moved onto the type. The revie
 (`GREEN in 69.4s`), re-ran two of the five mutations and the probe (1.442 ms, the same measurement within
 noise), and agreed the attribute on the exact operations belongs to this task rather than a follow-up: the
 measurement only became possible once multiply shipped, and T6 records its baseline against the faster number.
-
-**Reviewer.** PASS on the first pass, with five nits. Three taken, two kept as notes.
-
-- Nit taken: `**Updated:**` in status.md said 14:40Z for a rewrite made at 10:50Z, and T7's line drifted the
-  same way. It is the owner's freshness signal on his board, so it is now the real time of the rewrite, read
-  from the clock rather than estimated.
-- Nit taken: `Fixed64_HasNoConversionOperatorToAnInteger` forbade *every* conversion out, not only the ones to
-  an integer, so T16's display-only conversion to a `double` - which goal.md explicitly allows - would have
-  turned it red and had to be edited. It now matches a listed set of integer return types, so the allowed
-  conversion is outside it by construction. **Both halves of the narrowing were watched**, by writing a
-  conversion operator onto `Fixed64` and declaring it: an `explicit operator long` turns the test red, an
-  `explicit operator double` leaves it green. Worth noting from that run: until the operator was *also*
-  declared in `PublicAPI.Unshipped.txt`, the build itself failed with `RS0016`, so the owner-reviewed public
-  API is the first gate on a new way out and the reflection test is the second.
-- Nit taken: the gate paragraph above said 57 new fast tests; it is 55 (52 cases, two reflection tests and
-  one allocation test), with five more in the slow tier.
-- Note: the commit subject `feat: take a Fixed64 out to a long with DMath Floor, Ceiling, Round and Truncate`
-  is 79 characters, over CLAUDE.md's 72. Already pushed, so not rewritten; the limit is kept from here.
-- Note: narrowing the second reflection test to a single `Fixed64` argument lets a two-argument way out past
-  (`Round(Fixed64, int)`, say), and any unary `Fixed64` to `int` or `ulong`. Those are caught by the declared
-  public API, which only the owner changes. Logged as a follow-up below rather than widened now, because the
-  widening that would catch them is the one that would have caught T9's money helper too.
-
-The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
-from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
-it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
 
 **Follow-ups noticed (not tasks)**
 - T4's divide and every `DMath` function on the per-tick path want the same attribute, for the same measured
@@ -733,35 +646,6 @@ left to do and the spread between those two is noise. The call-site numbers are 
 types were settled by goal.md (`DivideByZeroException` "where it fits") and the failure mechanism by A5, the
 member name is the operator itself, and the file split follows A9. Nothing here needed the owner.
 
-**Reviewer.** PASS on the first pass, with five nits. Three taken, two kept as notes.
-
-- Nit taken: `**Updated:**` in status.md said 14:40Z for a rewrite made at 10:50Z, and T7's line drifted the
-  same way. It is the owner's freshness signal on his board, so it is now the real time of the rewrite, read
-  from the clock rather than estimated.
-- Nit taken: `Fixed64_HasNoConversionOperatorToAnInteger` forbade *every* conversion out, not only the ones to
-  an integer, so T16's display-only conversion to a `double` - which goal.md explicitly allows - would have
-  turned it red and had to be edited. It now matches a listed set of integer return types, so the allowed
-  conversion is outside it by construction. **Both halves of the narrowing were watched**, by writing a
-  conversion operator onto `Fixed64` and declaring it: an `explicit operator long` turns the test red, an
-  `explicit operator double` leaves it green. Worth noting from that run: until the operator was *also*
-  declared in `PublicAPI.Unshipped.txt`, the build itself failed with `RS0016`, so the owner-reviewed public
-  API is the first gate on a new way out and the reflection test is the second.
-- Nit taken: the gate paragraph above said 57 new fast tests; it is 55 (52 cases, two reflection tests and
-  one allocation test), with five more in the slow tier.
-- Note: the commit subject `feat: take a Fixed64 out to a long with DMath Floor, Ceiling, Round and Truncate`
-  is 79 characters, over CLAUDE.md's 72. Already pushed, so not rewritten; the limit is kept from here.
-- Note: narrowing the second reflection test to a single `Fixed64` argument lets a two-argument way out past
-  (`Round(Fixed64, int)`, say), and any unary `Fixed64` to `int` or `ulong`. Those are caught by the declared
-  public API, which only the owner changes. Logged as a follow-up below rather than widened now, because the
-  widening that would catch them is the one that would have caught T9's money helper too.
-
-The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
-from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
-it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
-
 **Follow-ups noticed (not tasks)**
 - The two-64-bit-divisions path is 8% faster for a divisor whose magnitude is under one and 3% slower for the
   rest (10.85 against 11.86, 12.23 against 11.85). Measured and rejected above for want of a need; the
@@ -944,35 +828,6 @@ nothing. The mixer would still have been sound, but the comment naming it would 
 Vigna's source caught it; the generator now multiplies, and all 15 constants were recomputed from the
 corrected sequence before anything was recorded as final.
 
-**Reviewer.** PASS on the first pass, with five nits. Three taken, two kept as notes.
-
-- Nit taken: `**Updated:**` in status.md said 14:40Z for a rewrite made at 10:50Z, and T7's line drifted the
-  same way. It is the owner's freshness signal on his board, so it is now the real time of the rewrite, read
-  from the clock rather than estimated.
-- Nit taken: `Fixed64_HasNoConversionOperatorToAnInteger` forbade *every* conversion out, not only the ones to
-  an integer, so T16's display-only conversion to a `double` - which goal.md explicitly allows - would have
-  turned it red and had to be edited. It now matches a listed set of integer return types, so the allowed
-  conversion is outside it by construction. **Both halves of the narrowing were watched**, by writing a
-  conversion operator onto `Fixed64` and declaring it: an `explicit operator long` turns the test red, an
-  `explicit operator double` leaves it green. Worth noting from that run: until the operator was *also*
-  declared in `PublicAPI.Unshipped.txt`, the build itself failed with `RS0016`, so the owner-reviewed public
-  API is the first gate on a new way out and the reflection test is the second.
-- Nit taken: the gate paragraph above said 57 new fast tests; it is 55 (52 cases, two reflection tests and
-  one allocation test), with five more in the slow tier.
-- Note: the commit subject `feat: take a Fixed64 out to a long with DMath Floor, Ceiling, Round and Truncate`
-  is 79 characters, over CLAUDE.md's 72. Already pushed, so not rewritten; the limit is kept from here.
-- Note: narrowing the second reflection test to a single `Fixed64` argument lets a two-argument way out past
-  (`Round(Fixed64, int)`, say), and any unary `Fixed64` to `int` or `ulong`. Those are caught by the declared
-  public API, which only the owner changes. Logged as a follow-up below rather than widened now, because the
-  widening that would catch them is the one that would have caught T9's money helper too.
-
-The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
-from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
-it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
-
 **Follow-ups noticed (not tasks)**
 - `equals` and `equal` fold to the same constant (`0x741F4FC1668147A5`), which is right: `Equals` and `==`
   are the same predicate on the same field. Nothing in the test says they must agree, so if a later task ever
@@ -1154,35 +1009,6 @@ Release on the owner's PC and their output read, which is the table above: the s
 `diag-load` with its five numbers, its missing baseline named as the one failure, and 0 bytes. This is the
 first number `econ` prints for `Fixed64`: T1 to T5 had no engine code the CLI could show.
 
-**Reviewer.** PASS on the first pass, with five nits. Three taken, two kept as notes.
-
-- Nit taken: `**Updated:**` in status.md said 14:40Z for a rewrite made at 10:50Z, and T7's line drifted the
-  same way. It is the owner's freshness signal on his board, so it is now the real time of the rewrite, read
-  from the clock rather than estimated.
-- Nit taken: `Fixed64_HasNoConversionOperatorToAnInteger` forbade *every* conversion out, not only the ones to
-  an integer, so T16's display-only conversion to a `double` - which goal.md explicitly allows - would have
-  turned it red and had to be edited. It now matches a listed set of integer return types, so the allowed
-  conversion is outside it by construction. **Both halves of the narrowing were watched**, by writing a
-  conversion operator onto `Fixed64` and declaring it: an `explicit operator long` turns the test red, an
-  `explicit operator double` leaves it green. Worth noting from that run: until the operator was *also*
-  declared in `PublicAPI.Unshipped.txt`, the build itself failed with `RS0016`, so the owner-reviewed public
-  API is the first gate on a new way out and the reflection test is the second.
-- Nit taken: the gate paragraph above said 57 new fast tests; it is 55 (52 cases, two reflection tests and
-  one allocation test), with five more in the slow tier.
-- Note: the commit subject `feat: take a Fixed64 out to a long with DMath Floor, Ceiling, Round and Truncate`
-  is 79 characters, over CLAUDE.md's 72. Already pushed, so not rewritten; the limit is kept from here.
-- Note: narrowing the second reflection test to a single `Fixed64` argument lets a two-argument way out past
-  (`Round(Fixed64, int)`, say), and any unary `Fixed64` to `int` or `ulong`. Those are caught by the declared
-  public API, which only the owner changes. Logged as a follow-up below rather than widened now, because the
-  widening that would catch them is the one that would have caught T9's money helper too.
-
-The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
-from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
-it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
-
 **Follow-ups noticed (not tasks)**
 - `benchmarks/baselines.jsonl` holds a `diag-load` baseline recorded at **32** logical processors, and a run
   inside the agent job sees **16**, so that baseline does not match this machine any more and `diag-load`
@@ -1358,35 +1184,6 @@ over both sides of the pairs combined, so an edge that only ever appeared as a r
 noticed by the one-argument rows. In fact `long.MinValue` appears 15,692 times as a left value, and the
 `Abs` outcome test pins exactly that.
 
-**Reviewer.** PASS on the first pass, with five nits. Three taken, two kept as notes.
-
-- Nit taken: `**Updated:**` in status.md said 14:40Z for a rewrite made at 10:50Z, and T7's line drifted the
-  same way. It is the owner's freshness signal on his board, so it is now the real time of the rewrite, read
-  from the clock rather than estimated.
-- Nit taken: `Fixed64_HasNoConversionOperatorToAnInteger` forbade *every* conversion out, not only the ones to
-  an integer, so T16's display-only conversion to a `double` - which goal.md explicitly allows - would have
-  turned it red and had to be edited. It now matches a listed set of integer return types, so the allowed
-  conversion is outside it by construction. **Both halves of the narrowing were watched**, by writing a
-  conversion operator onto `Fixed64` and declaring it: an `explicit operator long` turns the test red, an
-  `explicit operator double` leaves it green. Worth noting from that run: until the operator was *also*
-  declared in `PublicAPI.Unshipped.txt`, the build itself failed with `RS0016`, so the owner-reviewed public
-  API is the first gate on a new way out and the reflection test is the second.
-- Nit taken: the gate paragraph above said 57 new fast tests; it is 55 (52 cases, two reflection tests and
-  one allocation test), with five more in the slow tier.
-- Note: the commit subject `feat: take a Fixed64 out to a long with DMath Floor, Ceiling, Round and Truncate`
-  is 79 characters, over CLAUDE.md's 72. Already pushed, so not rewritten; the limit is kept from here.
-- Note: narrowing the second reflection test to a single `Fixed64` argument lets a two-argument way out past
-  (`Round(Fixed64, int)`, say), and any unary `Fixed64` to `int` or `ulong`. Those are caught by the declared
-  public API, which only the owner changes. Logged as a follow-up below rather than widened now, because the
-  widening that would catch them is the one that would have caught T9's money helper too.
-
-The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
-from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
-it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
-
 **Follow-ups noticed (not tasks)**
 - `DMath` is one file. T8 (`Floor`, `Ceiling`, `Round`, `Truncate`) and T11 to T14 (`Sqrt`, `Exp`, `Log`,
   `Pow`, with their tables) should split it by purpose as `Fixed64` was split (A9). `partial` was left off
@@ -1515,17 +1312,21 @@ two reflection tests keep it that way.
 The reviewer wrote its own Python mirror of the generator and the four functions, each formulated differently
 from the C#, and reproduced all four constants bit for bit, plus T7's `Abs of long` as the control that says
 it is the same stream. It also reproduced the three asserted counts and the distinct-answer counts, confirmed
-the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one overflowing
-integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes exactly one
-line, so no constant recorded by T5 or T7 could have changed.
+the "cannot overflow" reasoning end to end (including that `long.MinValue / 2³²` is exact, the one
+overflowing integer division needing a divisor of -1), and confirmed the diff over `src/` and `tests/` removes
+exactly one line, so no constant recorded by T5 or T7 could have changed.
 
 **Follow-ups noticed (not tasks)**
 - `Fixed64FingerprintTests` is now 14 `DMath` rows and 15 `Fixed64` rows, so its name is narrower than its
   contents. T7 logged this and left the rename to the end of the goal; still the right call, with T11 to T14
   all adding rows.
-- A fifth way out that takes a second argument, or a unary one returning an `int` or a `ulong`, is caught only
-  by the declared public API and not by `DMath_TakesAFixed64OutToALong_ThroughFourNamedCallsOnly`. Worth
+- A fifth way out that takes a second argument, or a unary one returning an `int` or a `ulong`, is caught
+  only by the declared public API and not by `DMath_TakesAFixed64OutToALong_ThroughFourNamedCallsOnly`. Worth
   widening once a later task adds another integer return type, which none planned does.
+- Noted against this session, not the code: the first attempt at this entry replaced
+  `**Follow-ups noticed (not tasks)**` over the whole file, which put T8's reviewer block into all eight task
+  sections. It was committed, caught by reading the diff's line count, and undone by restoring the file and
+  patching the T8 section alone. A heading that repeats per task needs the section cut out first.
 - One was found and fixed rather than logged:
   `DMath_TakesAFixed64OutToALong_ThroughFourNamedCallsOnly` first matched any `DMath` call returning a `long`
   with a `Fixed64` anywhere in its parameters, which T9's money helper - a `long` amount times a `Fixed64`
