@@ -142,7 +142,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2 and 3. The rate helper needs the same 128-bit path as multiply: an amount near 10^18 times a Q32.32 rate leaves 64 bits long before the result does. Turning on overflow checks for all `long` arithmetic in tier L is out of scope (a setting in `quality/Economicon.props`, not granted), so these helpers check their own and the design's 'counts and money are `long`' holds (design section 5)."
     },

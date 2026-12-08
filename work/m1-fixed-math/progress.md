@@ -1495,3 +1495,25 @@ one with a name of its own rather than a third `Multiply`.
 - `Fixed64FingerprintTests` now holds 18 `DMath` rows and 15 `Fixed64` ones, so its name is narrower still.
   T7 and T8 logged the rename and left it to the end of the goal; still the right call, with T11 to T14 all
   adding rows.
+
+**Reviewer.** PASS on the first pass, with one nit, taken: the comment above
+`Scale_AProductThatDoesNotFitInALong_ThrowsNamingScale` said the result was "a step and a half too far to
+hold", which is wrong for all five of its cases - a rate one step above one overshoots by the amount's own
+magnitude divided by 2³², about two billion units, and the last three cases overshoot by far more. The comment
+now says that.
+
+The reviewer re-derived all four fingerprint constants in its own Python mirror of the generator and the four
+helpers, and confirmed the three coincidences with T5's rows are forced by the arithmetic rather than copied.
+It also showed the rows can move, by folding a ties-go-up `Scale` (`0x41C71BA74D522493`), a flooring `Scale`
+(`0xBB4EE393F631FBFF`) and an unchecked `Multiply` (`0xF5910973F68BEDCE`) in that mirror, and it reproduced
+one row of the mutation table itself. Beyond that it checked `Scale`'s rounding against exact rational
+banker's rounding over 400,586 cases with no mismatch, emulated the add's and subtract's sign tests over
+839,056 pairs against the exact `Int128` answer, and confirmed that the tie fixup can never turn an in-range
+even boundary into an out-of-range value, so the range check after it is exact. Its own run of the full gate
+was `GREEN in 75.5s`, against the 73.3s recorded above - the owner's PC is shared with his game, so a gate
+time moves by a second or two between runs.
+
+One of its checks is worth keeping in writing: `Assert.That(() => DMath.Add(left, right), TheResultOf(...))`
+binds the lambda to NUnit's `ActualValueDelegate<long>` rather than to the void `TestDelegate`, so the
+`Is.EqualTo` branch really compares the returned `long` and not a delegate object. The 900-case sweep is
+therefore as strong as it reads.

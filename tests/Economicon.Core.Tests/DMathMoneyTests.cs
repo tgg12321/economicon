@@ -129,8 +129,10 @@ public class DMathMoneyTests
     public void Scale_AnAmountThatLandsNearlyMidway_IsTheNearerWholeNumber(long rateRaw, long expected) =>
         Assert.That(DMath.Scale(1L, Fixed64.FromRaw(rateRaw)), Is.EqualTo(expected));
 
-    // The rate is a step above one, so the amount's own magnitude is the smallest thing that can push it out:
-    // at either end of the range the result is a step and a half too far to hold.
+    // The first two rates are a step above one, which is the smallest rate that can push an amount at the end
+    // of the range out of it: the result overshoots by the amount's own magnitude divided by 2³², about two
+    // billion units. The last three overshoot by far more - ten times a billion billion, and the square of a
+    // value at either end.
     [TestCase(long.MaxValue, RawOne + 1)]
     [TestCase(long.MinValue, RawOne + 1)]
     [TestCase(ABillionBillion, 10 * RawOne)]
