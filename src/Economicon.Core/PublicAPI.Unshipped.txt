@@ -112,3 +112,4 @@ static Economicon.Core.Fixed64.implicit operator Economicon.Core.Fixed64(int val
 static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
 static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.Fixed64.operator +(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator *(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
