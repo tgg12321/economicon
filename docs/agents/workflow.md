@@ -5,7 +5,7 @@
 The owner hands over goals and expects agents to work for long stretches without checking in.
 
 - Goals live in `work/<goal>/` (see `work/README.md` in the engine repo): `goal.md` (owner), `plan.json`,
-  `progress.md`, `questions.md`, `summary.md`. Skills: `new-goal` (always with the owner) → `plan-goal` →
+  `progress.md`, `questions.md`, `status.md`, `summary.md`. Skills: `new-goal` (always with the owner) → `plan-goal` →
   `work-task` (repeat) → `finish-goal`. Never start work the owner hasn't approved as a goal; if the owner asks
   for something new and non-trivial in conversation, offer to run `new-goal` for it.
 - Every change is test-driven (`tdd` skill): red, green, refactor. Commit at each green step; never commit red.
@@ -26,6 +26,53 @@ The owner hands over goals and expects agents to work for long stretches without
 - The owner gives a goal and expects to hear back at the end. Technical decisions are yours: make them with
   evidence, log them and keep working. Stop a task only for the short list under "Stop for the owner". Don't
   ask permission for things these rules already allow.
+
+## Write for the owner
+
+The owner follows goals on a phone board that mirrors `work/<goal>/`, and does not read code. Each file he
+reads has an owner layer written for him; the technical text beside it stays for agents. The layer:
+
+| Field | Where | Limit |
+|-------|-------|-------|
+| `**Name:**` | goal.md, `## For the owner` (right after the header block) | 40 characters |
+| `**Summary:**` | same | 2 to 3 sentences, 280 characters |
+| `**You'll get:**` | same, bullets | 2 to 4 bullets, 80 characters each |
+| `**Parts:**` (epics only) | same, bullets `` - `<child goal folder>`: <plain name> `` in Breakdown order | names 40 characters |
+| `**Now:**` | status.md | 100 characters, present tense |
+| `**Health:**` | status.md | `on-track`, `slowed` or `stuck` |
+| `**Updated:**` | status.md | ISO 8601 UTC time, e.g. `2026-12-07T14:05:00Z` |
+| `## Q<n> (<task>, <date>): ` heading | questions.md | a plain question, 80 characters |
+| `**Decision:**` | questions.md, each `Q` entry, before the technical fields | 120 characters, ends with "?" |
+| `**Why it matters:**` | same | 200 characters |
+| `**Choices:**` | same, 2 to 4 bullets `- **<label>**: <what it means for you>`, the recommended one first and marked `- **<label>** (recommended): ...` (none for a creative question) | label 50, meaning 160 characters |
+| `**Recommendation:**` | same (left out for a creative question) | 200 characters: why the recommended choice |
+| `## A<n> (<task>, <date>): ` heading | questions.md | a plain statement of what was chosen, 90 characters |
+| `**What changed for you:**` | summary.md, `## For the owner` (right under the title) | 1 to 3 bullets, 80 characters each |
+| `**Before you merge:**` | same | 0 to 3 bullets, 100 characters each; none means nothing to check by hand |
+
+The formats in full are in the `new-goal`, `work-task` and `finish-goal` skills. Style rules for every field:
+
+- Written to the owner: "you", plain words, what he gets or has to choose. Sentence case.
+- None of: milestone codes (M0, M1), design-doc references (§13, "principle 8"), task, question or assumption
+  ids (T6, Q1, A2), file names or paths, code identifiers or anything in backticks, commit hashes, tool and
+  package names he does not use himself (GitHub is fine), test jargon ("passes", "golden", "tier"). Say "the
+  same result on every machine", not "deterministic"; "the build games ship as", not "NativeAOT".
+- Numbers only when they mean something to him ("1 comparison in 60", not "1,628,100 ns").
+- No creative or game-design content: the layer restates what he approved; it never adds to it.
+- The test for a line: would he understand it without opening another file?
+
+status.md is the agents' file: rewrite it at the end of every session (`work-task`), when you park a
+question, and at finish (`finish-goal`). It holds the three lines and nothing else:
+
+```
+**Now:** Building the basic sums; the speed check came in under budget
+**Health:** on-track
+**Updated:** 2026-12-07T14:05:00Z
+```
+
+`on-track`: tasks are passing. `slowed`: work goes on, but something costs time (a parked question, a task
+that needed a second approach, the goal growing past its plan). `stuck`: no task can be worked until the
+owner answers, or the repo cannot be made green.
 
 ## Decide with evidence
 
@@ -61,9 +108,14 @@ the summary for the owner.
 
 ## Log and continue (technical questions)
 
-A technical question the goal leaves open does not stop the work. Choose what the evidence supports, record it
-in `questions.md` as an assumption (the question, the options, what you chose and why, what it would cost to
+A technical question the goal leaves open does not stop the work, and does not go to the owner. Implementation
+choices are yours: algorithms, exact rounding rules, which helper functions to include, data layouts, naming,
+file layout, test method. Research it, choose what the evidence supports, prove it with tests, record it in
+`questions.md` as an assumption (the question, the options, what you chose and why, what it would cost to
 change later) and carry on. The owner reads the full list at the end and may reverse any of them.
+
+When unsure whether a choice is the owner's, ask yourself: would a reasonable owner who doesn't read code care
+about the consequence? If not, decide.
 
 ## Stop for the owner (park the task, keep working on others)
 
@@ -71,6 +123,9 @@ Park a question in `questions.md` and leave the task blocked only when a change 
 
 - make a **game-design or creative decision**: what the game is, its mechanics, content, balance, names, text,
   look or feel. Never decide or suggest these. Implement what the goal says and ask where it is unclear;
+- make a **design decision with a significant trade-off** that affects performance, portability, moddability,
+  multiplayer and determinism, or how the engine works for players, game makers or modders, **and** would be
+  costly to change later. Bring the options with their consequences and your recommendation;
 - **weaken a check**: delete, skip or loosen a test, suppress an analyzer, loosen a performance budget or
   re-record a baseline, or change an existing golden (`.verified.*`) or declared public API (`PublicAPI.*.txt`) file the goal does
   not grant;

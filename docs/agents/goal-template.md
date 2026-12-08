@@ -6,9 +6,9 @@ Every goal agents work on is a `work/<goal-name>/goal.md` written from this temp
 
 | Size | Typical scope | Required sections |
 |------|---------------|-------------------|
-| **tweak** | One behavior, a fix, a tuning change; hours of agent work | Why, Done when, Scope |
+| **tweak** | One behavior, a fix, a tuning change; hours of agent work | For the owner, Why, Done when, Scope |
 | **feature** | A coherent capability; one to a few days of agent work | All sections except Breakdown |
-| **epic** | A milestone or system; too big to verify as one unit | Why, Done when, Scope, Performance, Moddability, Breakdown. Each child is its own feature or tweak goal |
+| **epic** | A milestone or system; too big to verify as one unit | For the owner (with Parts), Why, Done when, Scope, Performance, Moddability, Breakdown. Each child is its own feature or tweak goal |
 
 ---
 
@@ -20,6 +20,16 @@ Every goal agents work on is a `work/<goal-name>/goal.md` written from this temp
 - **Created:** <YYYY-MM-DD> with the owner
 - **Parent:** <epic goal name, if this is a child goal>
 - **Repo:** economicon | tradegame-game
+
+## For the owner
+<The owner layer, in plain words for the owner (workflow doc, *Write for the owner*: no codes, ids, file or
+code names, design references or jargon).>
+**Name:** <what this gives the game, the engine or the owner; at most 40 characters>
+**Summary:** <2 to 3 sentences, at most 280 characters: what this gives him or the games, and why it matters>
+**You'll get:**
+- <2 to 4 bullets, at most 80 characters each: outcomes he can recognise>
+**Parts:** <epics only: every Breakdown child, in order, with a plain name of at most 40 characters>
+- `<child-goal-name>`: <plain name>
 
 ## Why
 <The problem or opportunity in two to five sentences: what is missing or wrong today, who or what it serves,
@@ -57,8 +67,11 @@ with a test pack. If nothing here is moddable (build, CI, internal tooling), wri
 Feature and epic only.>
 
 ## Agents decide / owner decides
-**Agents decide (record the choice in progress.md):** <e.g. internal naming, file layout, test structure>
-**Owner decides (park in questions.md):** <e.g. a game-design choice the goal leaves open, a changed budget>
+**Agents decide (record the choice in progress.md):** <every implementation choice: e.g. algorithms, exact
+rounding rules, which helper functions to include, internal naming, file layout, test structure>
+**Owner decides (park in questions.md):** <only what passes the bar in the workflow doc, *Stop for the
+owner*: e.g. a game-design choice the goal leaves open, a trade-off that changes speed, portability or what
+mods can do and is costly to undo, a changed budget>
 
 ## Owner files this goal may change
 <The owner-controlled files (the engine's `quality/protected-paths.txt`) agents may edit for this goal, one per
@@ -111,3 +124,8 @@ The `new-goal` skill checks every goal against these before it can be approved:
    with its purpose, so an unattended run does not stall on it.
 10. **It leaves no creative decision to agents**: every game-design or creative choice the work depends on is
     stated in the goal or listed under *Owner decides*.
+11. **It asks the owner only what is his**: *Owner decides* holds creative choices, significant trade-offs
+    that are costly to change later, and the guardrails (budgets, packages, owner files, weakened checks,
+    departures from the design). Implementation choices are under *Agents decide*.
+12. **The owner can read it**: every field under *For the owner* is plain language within its limit, with no
+    codes, ids, file or code names or design references (workflow doc, *Write for the owner*).
