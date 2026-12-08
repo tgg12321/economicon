@@ -141,3 +141,15 @@ static Economicon.Core.DMath.Sqrt(Economicon.Core.Fixed64 value) -> Economicon.C
 static Economicon.Core.DMath.Exp(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Log(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Pow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent) -> Economicon.Core.Fixed64
+Economicon.Core.NamespacedId
+Economicon.Core.NamespacedId.Equals(Economicon.Core.NamespacedId other) -> bool
+Economicon.Core.NamespacedId.Name.get -> string!
+Economicon.Core.NamespacedId.NamespacedId() -> void
+Economicon.Core.NamespacedId.NamespacedId(string! text) -> void
+Economicon.Core.NamespacedId.Pack.get -> string!
+const Economicon.Core.NamespacedId.MaxLength = 128 -> int
+override Economicon.Core.NamespacedId.Equals(object? obj) -> bool
+override Economicon.Core.NamespacedId.GetHashCode() -> int
+override Economicon.Core.NamespacedId.ToString() -> string!
+static Economicon.Core.NamespacedId.operator !=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator ==(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
