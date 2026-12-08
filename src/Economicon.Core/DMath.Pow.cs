@@ -7,24 +7,13 @@ namespace Economicon.Core;
 
 public static partial class DMath
 {
-    // The two ends of what the exponential answers, at the scale a logarithm is held at here: the same two
-    // facts Exp states in 2⁻³² steps, found by walking the function one 2⁻⁹⁶ step at a time, because the
-    // argument here is a product and lands between Exp's steps rather than on them
-    // (work/m1-fixed-math/progress.md, T14). Each is the two halves of a 128-bit value, as the logarithm of
-    // two is, because an Int128 cannot be a const.
-    private const ulong LargestLogarithmHigh = 0x0000_0015_7CD0_E702UL;
-
-    private const ulong LargestLogarithmLow = 0x681F_BBCC_68AF_0BCFUL;
-
-    private const ulong SmallestLogarithmHigh = 0x0000_0016_DFB5_16F2UL;
-
-    private const ulong SmallestLogarithmLow = 0x0BBE_AF24_065A_2698UL;
-
     // Past this many bits between the logarithm's whole 2⁻⁶⁴ steps and the exponent, their product is past
-    // both ends above whatever its low bits hold, and only its sign is left to decide. The further end is
-    // 22.874 at 2⁻⁹⁶, which is 101 bits, so 69 once the logarithm's low word is set aside; two factors of
-    // 71 bits between them multiply to at least 2⁶⁹, and two of 70 to under 2⁷⁰, which still leaves the
-    // product below inside a 128-bit value.
+    // both ends of what the exponential answers whatever its low bits hold, so only its sign is left to
+    // decide - and the product cannot be formed anyway, which is the other reason the two sizes are looked
+    // at first. Two factors of 71 bits between them multiply to at least 2⁶⁹, which is 32 once the
+    // logarithm's low word is put back, well past either end; two of 70 multiply to under 2⁷⁰, which leaves
+    // the product inside a 128-bit value. Anything higher than 70 would also be safe, just slower; 69 is
+    // not, and turns pairs away that the function answers (work/m1-fixed-math/progress.md, T14).
     private const int BitsTheEndsOfTheExponentialLeave = 70;
 
     /// <summary>
@@ -76,30 +65,22 @@ public static partial class DMath
         var steps = (ulong)(exponent.Raw < 0 ? unchecked(-exponent.Raw) : exponent.Raw);
         var belowOne = (logarithm < 0) != (exponent.Raw < 0);
 
+        // Both sizes together already settle it: the product is past both ends of what the exponential
+        // answers, so the sign is the whole answer - a result past the top of the range, or one so far
+        // under half a step that zero is the nearest value.
         if (BitsOf((ulong)(magnitude >> 64)) + BitsOf(steps) > BitsTheEndsOfTheExponentialLeave)
         {
             if (!belowOne)
             {
-                ThrowPowOverflowed();
+                ThrowExponentialOverflowed("Pow");
             }
 
             return Fixed64.Zero;
         }
 
-        var product = ScaledByTheExponent(magnitude, steps);
-        var exponentTimesLogarithm = belowOne ? -(Int128)product : (Int128)product;
+        var product = (Int128)ScaledByTheExponent(magnitude, steps);
 
-        if (exponentTimesLogarithm > (Int128)new UInt128(LargestLogarithmHigh, LargestLogarithmLow))
-        {
-            ThrowPowOverflowed();
-        }
-
-        if (exponentTimesLogarithm < -(Int128)new UInt128(SmallestLogarithmHigh, SmallestLogarithmLow))
-        {
-            return Fixed64.Zero;
-        }
-
-        return ExponentialOf(exponentTimesLogarithm);
+        return ExponentialOf(belowOne ? -product : product, "Pow");
     }
 
     /// <summary>
@@ -147,9 +128,4 @@ public static partial class DMath
         throw new DivideByZeroException(
             "DMath Pow of zero to a negative power asks for one over zero, which no value stands for.");
 
-    [DoesNotReturn]
-    private static void ThrowPowOverflowed() =>
-        throw new OverflowException(
-            "DMath Pow overflowed: the base to that power is outside the range a Fixed64 holds, which "
-            + "reaches about 2.1 billion.");
 }

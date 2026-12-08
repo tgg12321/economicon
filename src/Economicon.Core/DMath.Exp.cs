@@ -6,13 +6,14 @@ namespace Economicon.Core;
 
 public static partial class DMath
 {
-    // The two ends of what Exp answers. Above the first the true result is past Fixed64.MaxValue; below the
-    // second it is under half a step and zero is the nearest value. Both were found by walking the reference
-    // one step at a time rather than from the approximate 21.4 and -22.2 the goal quoted, and the tests
-    // restate them as literals so neither end can move unnoticed (work/m1-fixed-math/progress.md, T12).
-    private const long LargestExponent = 92_288_378_626L;
+    // The whole numbers just outside the ends of what the exponential answers, which are 21.487562597 and
+    // -22.873856958. Past these the reduction's whole number of logarithms of two would take the shifts
+    // below out of their range; inside them the mantissa decides where each end falls, exactly, so neither
+    // end is a number found by hand that a later change could leave one step wrong
+    // (work/m1-fixed-math/progress.md, T14).
+    private const int JustPastTheLargestLogarithm = 23;
 
-    private const long SmallestExponent = -98_242_467_570L;
+    private const int JustPastTheSmallestLogarithm = -24;
 
     // log2(e) in the same 2⁻³² steps a Fixed64 counts in. It is accurate to its own last step, so the whole
     // number of logarithms of two it picks can be one out either way; the remainder's two comparisons are
@@ -40,36 +41,27 @@ public static partial class DMath
     /// <paramref name="value"/> is above 21.487562597, whose result is outside the range a
     /// <see cref="Fixed64"/> holds.
     /// </exception>
-    public static Fixed64 Exp(Fixed64 value)
-    {
-        if (value.Raw > LargestExponent)
-        {
-            ThrowExpOverflowed();
-        }
-
-        if (value.Raw < SmallestExponent)
-        {
-            return Fixed64.Zero;
-        }
-
-        // The two guards above are the ones ExponentialOf asks its caller for, stated in the 2⁻³² steps an
-        // argument of this function counts in; Pow states the same two at the logarithm's own scale.
-        return ExponentialOf((Int128)value.Raw << (LogarithmFractionBits - FractionBits));
-    }
+    public static Fixed64 Exp(Fixed64 value) =>
+        ExponentialOf((Int128)value.Raw << (LogarithmFractionBits - FractionBits), "Exp");
 
     /// <summary>
     /// e to the power of <paramref name="logarithm"/>, which counts 2⁻⁹⁶ steps: the shared half of
     /// <see cref="Exp"/> and <see cref="Pow"/>, which reach it with an argument of their own and so meet
-    /// without a rounding in between.
+    /// without a rounding in between. <paramref name="function"/> is the name the failure carries, each
+    /// caller naming itself.
     /// </summary>
-    /// <remarks>
-    /// The caller has to have ruled out both ends first - a logarithm whose exponential the range cannot
-    /// hold, and one whose exponential is under half a step - because the answer here would wrap rather than
-    /// say so, and because each caller names itself in the failure. <see cref="Exp"/> and
-    /// <see cref="Pow"/> each guard before calling.
-    /// </remarks>
-    private static Fixed64 ExponentialOf(Int128 logarithm)
+    private static Fixed64 ExponentialOf(Int128 logarithm, string function)
     {
+        if (logarithm > (Int128)JustPastTheLargestLogarithm << LogarithmFractionBits)
+        {
+            ThrowExponentialOverflowed(function);
+        }
+
+        if (logarithm < (Int128)JustPastTheSmallestLogarithm << LogarithmFractionBits)
+        {
+            return Fixed64.Zero;
+        }
+
         var (powerOfTwo, remainder) = ReducedByLogarithmsOfTwo(logarithm);
 
         // The remainder splits once more: a whole number of 64ths, whose exponential is a table entry, and
@@ -82,7 +74,7 @@ public static partial class DMath
         var factor = ExponentialsOfSixtyFourths[sixtyFourths];
         var mantissa = factor + RoundedProduct(factor, ExponentialLessOne(leftOver), SeriesFractionBits);
 
-        return Fixed64.FromRaw(StepsOfTheMantissa(mantissa, powerOfTwo));
+        return Fixed64.FromRaw(StepsOfTheMantissa(mantissa, powerOfTwo, function));
     }
 
     /// <summary>
@@ -144,14 +136,28 @@ public static partial class DMath
     /// <summary>
     /// The 2⁻³² steps of 2 to the power of <paramref name="powerOfTwo"/> times the value
     /// <paramref name="mantissa"/> counts in 2⁻⁶³ steps, rounded to the nearest step with one exactly midway
-    /// going to the even neighbour (goal.md, Decisions already made).
+    /// going to the even neighbour (goal.md, Decisions already made). This is where both ends of what the
+    /// exponential answers are decided, and <paramref name="function"/> is the name a result past the top
+    /// carries.
     /// </summary>
-    private static long StepsOfTheMantissa(ulong mantissa, int powerOfTwo)
+    private static long StepsOfTheMantissa(ulong mantissa, int powerOfTwo, string function)
     {
         // A mantissa in [1, 2) at 2⁻⁶³ against a result at 2⁻³² times 2^powerOfTwo: the scales are 31 less
-        // the power apart. The guards at the top of Exp leave the power between -33 and 30, so the shift is
-        // between 1 and 64.
+        // the power apart. The two whole numbers ExponentialOf keeps the logarithm inside leave the power
+        // between -35 and 34, so the shift is between -3 and 66, and the three cases below cover the ends.
         var shift = 31 - powerOfTwo;
+        if (shift <= 0)
+        {
+            // The mantissa is at least one, so the result is at least 2³¹ and no Fixed64 holds it.
+            ThrowExponentialOverflowed(function);
+        }
+
+        if (shift >= 65)
+        {
+            // The mantissa is under two, so the result is under half a step and zero is the nearest value.
+            return 0;
+        }
+
         if (shift == 64)
         {
             // The one shift a ulong cannot take, its count being read modulo 64. Here the mantissa's own one
@@ -167,6 +173,13 @@ public static partial class DMath
         if (dropped > half || (dropped == half && (steps & 1) != 0))
         {
             steps++;
+        }
+
+        // The rounding is what can carry the count past the top: a shift of one leaves it just inside, and
+        // adding a step to the highest mantissa there is takes it one past.
+        if (steps > long.MaxValue)
+        {
+            ThrowExponentialOverflowed(function);
         }
 
         return (long)steps;
@@ -215,9 +228,11 @@ public static partial class DMath
         0x0006806806806807, 0x0000D00D00D00D01,
     ];
 
+    // The function name is passed in rather than written here, as DMath's other shared guards do it: Exp and
+    // Pow reach the same arithmetic and each failure names the one the caller asked for.
     [DoesNotReturn]
-    private static void ThrowExpOverflowed() =>
+    private static void ThrowExponentialOverflowed(string function) =>
         throw new OverflowException(
-            "DMath Exp overflowed: e to that power is outside the range a Fixed64 holds, which the "
-            + "exponents above 21.487562597 all are.");
+            $"DMath {function} overflowed: e to the power it reaches is outside the range a Fixed64 holds, "
+            + "which runs to just under 2.147483648 billion.");
 }
