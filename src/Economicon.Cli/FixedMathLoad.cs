@@ -14,11 +14,11 @@ public sealed class FixedMathLoad
     /// <summary>The multiply-and-adds one tick does (work/m1-fixed-math/goal.md, <c>Performance</c>).</summary>
     public const int ProductsPerTick = 1_000_000;
 
-    // Knuth's MMIX constants for a 64-bit linear congruential generator. The operands are generated in the
-    // loop rather than read from an array, so a tick measures the arithmetic and not memory: a million pairs
-    // in an array would be 16 MB of cache misses on top of the products (work/m1-fixed-math/progress.md, T1).
-    private const ulong Multiplier = 6364136223846793005;
-    private const ulong Increment = 1442695040888963407;
+    // The generator both engine loads draw from (LoadGenerator). A million pairs in an array would be 16 MB
+    // of cache misses on top of the products (work/m1-fixed-math/progress.md, T1). Stepped inline below
+    // rather than through LoadGenerator.Next: this loop's shape is the one T6 measured.
+    private const ulong Multiplier = LoadGenerator.Multiplier;
+    private const ulong Increment = LoadGenerator.Increment;
 
     /// <summary>
     /// The sum of every product the ticks so far accumulated; zero until the first tick. Read after a pass to

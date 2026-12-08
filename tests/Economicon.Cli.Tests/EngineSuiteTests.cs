@@ -15,6 +15,7 @@ public class EngineSuiteTests
 {
     private const string DiagLoad = "engine:diag-load";
     private const string FixedMath = "engine:fixed-math";
+    private const string DMath = "engine:dmath";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -29,8 +30,13 @@ public class EngineSuiteTests
     private const int FixedMathWarmUpTicks = 5;
     private const int FixedMathMeasuredTicks = 101;
 
-    // Recorded from a run of the pass below; see the comment there.
+    // dmath's definition and the budget T15 measured (goal.md, *Performance*; progress.md, T15).
+    private const int DMathWarmUpTicks = 5;
+    private const int DMathMeasuredTicks = 101;
+
+    // Recorded from a run of the passes below; see the comments there.
     private const long SumOfAPassOfFixedMath = 824_874_976_176_532;
+    private const long SumOfAPassOfDMath = 4_733_891_927_061_620_362;
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
@@ -39,7 +45,8 @@ public class EngineSuiteTests
 
         var scenarios = engine.Scenarios();
 
-        Assert.That(scenarios.Select(scenario => scenario.Name), Is.EqualTo(new[] { DiagLoad, FixedMath }));
+        Assert.That(
+            scenarios.Select(scenario => scenario.Name), Is.EqualTo(new[] { DiagLoad, FixedMath, DMath }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -72,6 +79,28 @@ public class EngineSuiteTests
     }
 
     [Test]
+    public void Scenarios_TheEnginesSuite_HoldDMathAtATwentyFiveThousandCallsOfEachAndItsMeasuredBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[2].Name, Is.EqualTo(DMath));
+        Assert.That(scenarios[2].WarmUpTicks, Is.EqualTo(DMathWarmUpTicks));
+        Assert.That(scenarios[2].MeasuredTicks, Is.EqualTo(DMathMeasuredTicks));
+        Assert.That(DMathLoad.CallsPerFunctionPerTick, Is.EqualTo(25_000));
+
+        // The median stays at the goal's provisional frame, which the owner's PC came in 1.56x under: too
+        // little room to tighten it on the machine he games on. The slowest tick may cost two frames, the
+        // most any frame may during play. A budget may be tightened and never loosened (goal.md,
+        // *Performance*; progress.md, T15).
+        Assert.That(scenarios[2].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(6.9),
+            Percentile99: TimeSpan.FromMilliseconds(6.9),
+            Maximum: TimeSpan.FromMilliseconds(13.8))));
+    }
+
+    [Test]
     public void Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns()
     {
         using var output = new StringWriter();
@@ -100,6 +129,7 @@ public class EngineSuiteTests
         var baselines = BaselineFile.ReadFrom(path);
         baselines.Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, FixedMath, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -153,6 +183,40 @@ public class EngineSuiteTests
         // is integer arithmetic throughout). A pass that skipped a tick, ran one twice or had part of a tick's
         // loop elided reaches another number.
         Assert.That(engine.FixedMathAccumulated.Raw, Is.EqualTo(SumOfAPassOfFixedMath));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The verb handed this scenario alone, as the test above is: the sum checked below is of its own 106
+    // ticks.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfDMath_AndReportsItWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[2]]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"ok      {DMath}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // The sum of the 106 ticks the pass runs, recorded from a run and the same on every machine: Sqrt,
+        // Exp, Log and Pow are integer arithmetic throughout. A pass that skipped a tick, ran one twice or
+        // had part of a tick's loop elided reaches another number.
+        Assert.That(engine.DMathAccumulated, Is.EqualTo(SumOfAPassOfDMath));
         Assert.That(exitCode, Is.Zero);
     }
 }
