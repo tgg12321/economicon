@@ -103,6 +103,18 @@ public class Fixed64FingerprintTests
         yield return Function("Ceiling", 0xC1B1_1327_BF53_24E7, (value, _, _) => Bits(DMath.Ceiling(Raw(value))));
         yield return Function("Round", 0x072F_F4AF_6F0C_7C20, (value, _, _) => Bits(DMath.Round(Raw(value))));
         yield return Function("Truncate", 0x71CF_B97D_FFDC_8E68, (value, _, _) => Bits(DMath.Truncate(Raw(value))));
+
+        // The helpers for counts and money, run over the pairs as longs of units rather than step counts.
+        // Three of the four carry a constant an operation above already records, and must: a checked sum or
+        // difference of two longs is the arithmetic Fixed64's add and subtract do over the same bits, and
+        // scaling an amount by a rate is the arithmetic its multiply does. They are still rows of their own -
+        // a helper that started rounding differently, or stopped checking its range, would move its row and
+        // leave the operation's where it was. Multiply is the one new constant: no Fixed64 operation gives the
+        // exact product of two longs.
+        yield return Function("Add of long", 0x8FBF_A2D5_42CF_CC60, (left, right, _) => Bits(DMath.Add(left, right)));
+        yield return Function("Subtract of long", 0x5E1A_6B38_E855_F5D2, (left, right, _) => Bits(DMath.Subtract(left, right)));
+        yield return Function("Multiply of long", 0x2EC2_3F39_3123_61BE, (left, right, _) => Bits(DMath.Multiply(left, right)));
+        yield return Function("Scale", 0x8FDA_FD15_3C59_C57C, (amount, rateRaw, _) => Bits(DMath.Scale(amount, Raw(rateRaw))));
     }
 
     [TestCaseSource(nameof(Operations))]
@@ -219,6 +231,15 @@ public class Fixed64FingerprintTests
                 CountOfTriplesWhere((value, minimum, maximum) => value >= minimum && value <= maximum),
                 Is.GreaterThan(0),
                 "left alone between the bounds");
+
+            // Each money helper gives a result for some pairs and overflows on others, so none of their rows
+            // folds one outcome a million times over.
+            Assert.That(OutcomeKindsReached((left, right, _) => Bits(DMath.Add(left, right))), Is.EqualTo(new ulong[] { 0, 1 }));
+            Assert.That(OutcomeKindsReached((left, right, _) => Bits(DMath.Subtract(left, right))), Is.EqualTo(new ulong[] { 0, 1 }));
+            Assert.That(OutcomeKindsReached((left, right, _) => Bits(DMath.Multiply(left, right))), Is.EqualTo(new ulong[] { 0, 1 }));
+            Assert.That(
+                OutcomeKindsReached((amount, rateRaw, _) => Bits(DMath.Scale(amount, Raw(rateRaw)))),
+                Is.EqualTo(new ulong[] { 0, 1 }));
         });
     }
 

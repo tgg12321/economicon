@@ -13,10 +13,14 @@ public class DMathAllocationTests
     private const int MeasuredRuns = 100_000;
     private const int LastRun = WarmUpRuns + MeasuredRuns - 1;
 
+    private const long ATreasury = 1_000_000_000;
+
     private (long Abs, int Sign, long Min, long Max, long Clamp) _longResults;
     private (Fixed64 Abs, int Sign, Fixed64 Min, Fixed64 Max, Fixed64 Clamp) _fixedResults;
 
     private (long Floor, long Ceiling, long Round, long Truncate) _toLongResults;
+
+    private (long Sum, long Difference, long Product, long Scaled) _moneyResults;
 
     // A rate clamped and compared for every entity in a tick cannot afford a byte: these functions pick one
     // of their arguments, and both a long and a Fixed64 travel by value, so nothing here touches the heap.
@@ -61,6 +65,26 @@ public class DMathAllocationTests
         Assert.That(_toLongResults, Is.EqualTo((Floor: -1L, Ceiling: 0L, Round: 0L, Truncate: 0L)));
     }
 
+    // A tax taken from every province and a price charged on every order, every tick. Scale reaches 128 bits
+    // on the way to its answer, and an Int128 is a struct, so even that path stays on the stack.
+    [Test]
+    public void TheMoneyHelpers_AfterWarmUp_AllocateNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, RunEveryMoneyHelper);
+
+        Assert.That(allocated, Is.Zero);
+
+        // The last run's amount is odd, so halving it lands exactly between two minor units and the even
+        // neighbour is the one above: 500,050,499.5 becomes 500,050,500.
+        Assert.That(
+            _moneyResults,
+            Is.EqualTo((
+                Sum: AmountFor(LastRun) + LastRun,
+                Difference: ATreasury,
+                Product: (long)LastRun * LastRun,
+                Scaled: 500_050_500L)));
+    }
+
     private void RunEveryLongFunction(int number)
     {
         var negative = -(long)number;
@@ -99,4 +123,19 @@ public class DMathAllocationTests
             DMath.Round(fraction),
             DMath.Truncate(fraction));
     }
+
+    private void RunEveryMoneyHelper(int number)
+    {
+        var amount = AmountFor(number);
+        var half = Fixed64.FromRaw(1L << 31);
+
+        _moneyResults = (
+            DMath.Add(amount, number),
+            DMath.Subtract(amount, number),
+            DMath.Multiply(number, number),
+            DMath.Scale(amount, half));
+    }
+
+    // A treasury the runs below add to, far enough from the ends that nothing here overflows.
+    private static long AmountFor(int number) => ATreasury + number;
 }
