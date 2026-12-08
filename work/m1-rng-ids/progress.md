@@ -44,3 +44,195 @@ Five assumptions are logged in questions.md (A1 to A5); no question is parked, s
   instruction on x64 and ARM64. So a candidate that needs a wide multiply is buildable in tier L, and
   `quality/approved-exceptions.txt` (which no goal can grant) is not in the way. T1 states this in its
   record.
+
+## T1 (2026-12-08): the spike that chose the random function and how a stream is keyed
+
+No engine code changed. The prototype is throwaway under git-ignored `tmp/t1/` (questions.md, A2): `spike/`
+(the candidates, the timing loop and the screens) and `kat/` (the search that pinned Philox's constants
+against its own known-answer vectors).
+
+### Decision: which counter-based function, keyed how, gives a fresh stream and a draw in 7 ns without correlating neighbouring keys (T1, 2026-12-08)
+
+**Options**
+
+1. **`squares64`** - Widynski's counter-based middle-square, 5 rounds, 64-bit output. Six 64x64->64
+   multiplies, no widening multiply at all. Published tests: 300 BigCrush runs with random keys; 300
+   PractRand runs to 256 GB and 25 to 32 TB; and - the ones that matter for this goal - "inter-stream
+   correlation tests, subset of counter space tests, counter tests with increments other than one,
+   bits-reversed tests, and a basic uniformity test, all with no failures", plus a "key counter" mode test
+   suggested by Philox's own author, run with the counter fixed at zero and only the key changing, which also
+   passed. The 64-bit version was "subjected to the same tests as the 32-bit version" with 25 PractRand runs
+   to 32 TB. One billion numbers took 1.35 s against Philox's 2.29 s on the author's i7-9700.
+2. **Philox-4x64-10** - D. E. Shaw Research's counter-based SP network: a 256-bit counter and a 128-bit key,
+   ten rounds of two 64x64->128 multiplies. Published tests: every PRNG in the paper is run through
+   SmallCrush, Crush and BigCrush over "all representative parallel sequences", "at least 89 x 212 = 18868
+   tests with 89 x 457 = 44786 p-values", and a generator that passes them all is called Crush-resistant.
+   Those sequences include strided counters with strides {1, 4, 31415, 10000000, 2^16, 2^32, 2^64, 2^96},
+   gray-coded and constant-Hamming counters, and "key counter" sequences "in which the counter is fixed and
+   only the key changes". Crush-resistance was verified at Philox-4x64-7, Philox-2x64-6 and Philox-4x32-7; the
+   authors recommend ten rounds as a safety margin. Its attraction here is that four counter words and two key
+   words hold 384 bits, so every part of a stream's key keeps its own 64 bits and nothing is folded.
+3. **A counter through a 64-bit mixing finalizer** - two were tried. Evensen's `rrxmrrxmsx_0` "has passed 128
+   TB of PractRand -tf 2 with a unitary counter" and shows 1 failure out of 128 subtests under his own
+   RR-64-40-TF2-0.94 procedure (a rotated, optionally bit-reversed counter). `splitmix64`'s finalizer - the
+   MurmurHash3 finalizer with Stafford's variant-13 constants, as printed in `splitmix64.c` - is the weaker
+   one: Vigna's own table records SplitMix failing a collision test at 256 GB, and Evensen's procedure "fails
+   the MurmurHash3 finalizer quickly" and "fails Variant 13 quickly too", at counters around 2^14 to 2^20.
+   Neither mixer takes a key, so with a mixer every bit of stream separation would rest on the fold alone.
+
+**Sources** (all opened in this session)
+
+- Bernard Widynski, "Squares: A Fast Counter-Based RNG", arXiv:2004.06278v7, <https://arxiv.org/pdf/2004.06278>
+  (sections 3 to 5; the `squares64` listing is on p. 4). Read as text with `pdftotext -layout`.
+- J. K. Salmon, M. A. Moraes, R. O. Dror, D. E. Shaw, "Parallel Random Numbers: As Easy as 1, 2, 3", SC'11,
+  <https://users.cs.utah.edu/~hari/teaching/bigdata/random123sc11.pdf> (section 2.2 for the test procedure
+  and the Crush-resistance definition, section 4.3 for the Philox bijection and its multipliers).
+- Random123's own known-answer vectors,
+  <https://raw.githubusercontent.com/DEShawResearch/random123/main/tests/kat_vectors>.
+- Sebastiano Vigna, `splitmix64.c`, <https://prng.di.unimi.it/splitmix64.c>, and the quality table on
+  <https://prng.di.unimi.it/>.
+- Pelle Evensen, "A better, stronger mixer and a test procedure",
+  <https://mostlymangling.blogspot.com/2019/01/better-stronger-mixer-and-test-procedure.html>.
+
+**How each is keyed.** A draw is `draw(seed, systemKey, lane, laneKind, tick, index)`, where `systemKey` is
+the namespaced ID's 64-bit key (T3), `lane` is the entity number or the chunk index, `laneKind` says which of
+the two, `tick` is the tick number and `index` is the draw's number within the stream. For `squares64` and the
+two mixers the six parts are folded into one 64-bit counter,
+
+```
+ctr = seed*W_seed + systemKey*W_system + lane*W_lane + tick*W_tick + kindSalt + index
+```
+
+with each `W` and each `kindSalt` a different odd 64-bit constant - the SHA-512 initial hash values, the
+fractional parts of the square roots of the first primes, so none of them is a number anyone chose - and
+`squares64` then called as `squares64(ctr, key)` with one fixed key. Philox needs no fold: the counter words
+are `(tick, lane, systemKey, index)` and the key words `(seed, kindSalt)`.
+
+Folding to 64 bits costs nothing in quality that the output does not already cost: the draw is 64 bits wide,
+so a true random function of the six parts would collide at the same 2^-64 rate per pair. What it would cost
+is *structured* collisions, and those need a delta of about 2^64 in a part, because each part enters multiplied
+by a different large odd constant - entity numbers and tick numbers never come within 2^24 of that. The fold
+also means the mixers and `squares64` never see a unit-increment counter in the entity, tick or seed
+direction: neighbouring entities are a stride of `W_lane` apart. Only successive draws of one stream
+(`index`, `index+1`) hand the function a unit increment, which is the case Evensen's procedure says the
+MurmurHash3-finalizer family fails and which the paper's "increments other than one" and strided-counter
+tests cover for `squares64` and Philox.
+
+**Entity and chunk streams are kept apart** by `kindSalt`: a different constant for each, added into the fold
+(or carried as Philox's second key word). With the same lane number the two draws differ - checked in the
+prototype for lanes 0, 1 and 2.
+
+**The world seed is one 64-bit value.** It is carried in its own `readonly struct` over a `ulong` rather than
+as a bare integer, so a seed cannot be passed where a tick or an entity number belongs - a mistake that would
+silently change every draw in a world and that no test of a single draw would catch. T5 confirms the name.
+
+**Measurements** - Release, the owner's PC (AMD Ryzen 9 9950X3D, Windows 11 Pro, .NET 10.0.404). The session
+saw 16 logical processors of the chip's 32, so it was running under an affinity limit; what else the machine
+was doing was not checked, which is why the median of 61 ticks is the number quoted and three separate runs
+are listed. The shape is `rng-draws` exactly: 1,000,000 lanes, one system key, one tick, a fresh stream derived for every draw, one
+64-bit draw from each, folded into a sum printed after the pass. 20 warm-up ticks, then 61 measured, median
+reported. Three runs:
+
+| Candidate | median (ms) | ns a draw | margin on the 6.9 ms provisional median |
+|-----------|-------------|-----------|------------------------------------------|
+| `squares64` | 1.122 / 1.120 / 1.118 | 1.12 | 6.2x under |
+| `philox4x64-10` | 9.168 / 9.154 / 9.123 | 9.15 | **1.33x over - fails the budget** |
+| `philox4x64-7` (the fewest Crush-resistant rounds) | 6.314 / 6.310 / 6.284 | 6.31 | 1.09x under, no margin |
+| `rrxmrrxmsx_0` | 0.771 / 0.768 / 0.764 | 0.77 | 9.0x under |
+| `splitmix64` finalizer | 0.605 / 0.603 / 0.601 | 0.60 | 11.4x under |
+| the fold alone, no mixing (loop floor) | 0.901 / 0.897 / 0.895 | 0.90 | - |
+
+The loop floor came out between the two mixers, so at this scale the fold, the loop and the cheapest mixers
+are not separable: 0.6 to 1.1 ms is all one band. What the measurement does separate is the two Philox rows -
+6.3 ms and 9.2 ms, both of them most of a frame for one tick's draws.
+
+**Philox's constants were pinned against its own known-answer vectors**, because a mistranscribed Philox
+would have been measured and screened as if it were Philox. The paper names the two Philox-4x64 multipliers
+and the two Weyl constants without saying which goes where, and the first two guesses were wrong. A search
+over the four assignments and two output orders found exactly one that reproduces all three of Random123's
+`philox4x64` vectors (`0/10`, `ffff.../10`, pi digits at 7 rounds): multiplier `0xD2E7470EE14C6C93` on counter
+word 0 and `0xCA5A826395121157` on counter word 2, key word 0 bumped by the golden ratio
+`0x9E3779B97F4A7C15` and key word 1 by `0xBB67AE8584CAA73B`. The timing above is of that version.
+
+**The neighbouring-key screen.** Chi-squared over 1,000,000 draws into 256 equal buckets, the bucket being
+the draw's top 8 bits; 255 degrees of freedom, so a statistic under 330.6 (the 99.9th percentile, by
+Wilson-Hilferty with z = 3.09023) passes. Four fixed inputs: successive draws of one stream; the first draw of
+lanes 0 to 999,999; of ticks 0 to 999,999; of seeds 0 to 999,999.
+
+| Candidate | successive | entities | ticks | seeds | |
+|-----------|-----------|----------|-------|-------|-|
+| `squares64` | 235.1 | 262.5 | 234.1 | 254.5 | pass |
+| `philox4x64-10` | 253.6 | 293.1 | 264.4 | 233.7 | pass |
+| `rrxmrrxmsx_0` | 276.2 | 286.7 | 239.5 | 249.4 | pass |
+| `splitmix64` finalizer | 243.3 | 246.6 | 228.1 | 284.1 | pass |
+| control: the fold unmixed | 255000000.0 | 0.1 | 0.0 | 0.1 | FAIL |
+| control: one xorshift-multiply round | 0.5 | 248.5 | 255.4 | 210.2 | pass |
+
+Every real candidate passes, and so does a single xorshift-multiply round - so a one-dimensional uniformity
+test is a floor, not a discriminator. The risk goal.md names is *dependence* between neighbouring keys, which
+a test of one draw at a time cannot see, so the same chi-squared was run over the joint of neighbours: 256
+buckets of (top 4 bits of the draw for key `i`, top 4 bits of the draw for key `i+1`), 1,000,000 pairs, same
+threshold.
+
+| Candidate | successive | entities | ticks | seeds | |
+|-----------|-----------|----------|-------|-------|-|
+| `squares64` | 239.2 | 268.0 | 263.1 | 298.0 | pass |
+| `philox4x64-10` | 269.5 | 227.2 | 286.5 | 238.8 | pass |
+| `rrxmrrxmsx_0` | 269.5 | 249.2 | 254.7 | 244.4 | pass |
+| `splitmix64` finalizer | 311.0 | 213.2 | 207.9 | 232.3 | pass |
+| control: the fold unmixed | 255000000.0 | 9456870.6 | 7902942.2 | 7519523.0 | FAIL |
+| control: one xorshift-multiply round | 10699634.9 | 244.1 | 265.0 | 242.7 | FAIL |
+
+That is the screen having teeth: one xorshift-multiply round is uniform in every direction on its own, and
+its successive draws are 10,699,634.9 against a limit of 330.6. The four real candidates pass both screens in
+all four directions. So the screen rules out a weak mix and does not choose between strong ones; speed and
+published evidence do.
+
+**Chosen: `squares64` with a fixed key, every part of the stream key and the draw index folded into the
+counter.** Why:
+
+- It is the only candidate that is both inside the budget with room (6.2x under) and backed by a published
+  test record that covers *this* use. The tests that matter here are not BigCrush on one stream - every
+  candidate has that - but the ones on how the counter is walked: subsets of the counter space, increments
+  other than one, bits reversed, inter-stream correlation, and the counter held fixed while the key moves.
+  `squares64`'s paper reports all of them with no failures, and Philox's reports strided, gray-coded,
+  constant-Hamming and key-counter sequences across 18,868 tests. A game draws by lane and by tick, which is
+  exactly a strided subset of the counter space.
+- Philox-4x64-10 is out on speed: 9.15 ms for one tick's million draws, against a 6.9 ms frame. Its
+  seven-round form fits with 9% to spare, which is no margin at all on a machine the owner is gaming on, and
+  it would mean shipping the fewest rounds its authors verified rather than the ten they recommend. Its one
+  real advantage - 384 bits of input, so no fold - buys nothing, because the fold costs nothing the 64-bit
+  output does not already cost (above).
+- The mixers are faster still, but `rrxmrrxmsx_0`'s evidence is one author's single procedure and no BigCrush,
+  and `splitmix64`'s finalizer has recorded failures (a collision test at 256 GB; Evensen's procedure fails
+  the variant-13 family at around 2^16 counters). Neither takes a key, so there is no second input lane if one
+  is ever wanted. `squares64` costs 0.35 ms more a tick than the better mixer and buys 300 BigCrush runs, 32
+  TB of PractRand and a paper.
+
+**The 64x64->128-bit product is not in the way, and `quality/approved-exceptions.txt` is not needed.**
+`squares64` uses only 64x64->64 multiplies, so the question does not arise for the chosen function. It does
+not arise for the rejected one either: the Philox prototype took its high halves with
+`(UInt128)c0 * PhiloxM0` and built and ran in this session, which is what `Fixed64.WidenedProduct`
+(`src/Economicon.Core/Fixed64.Multiply.cs`) already does for the same reason.
+
+**The fold wraps on purpose.** The repo does not set `CheckForOverflowUnderflow`, and `Fixed64` detects
+overflow itself where overflow would be a wrong answer. In the fold, wrapping *is* the arithmetic - it is
+mixing mod 2^64, not a quantity in the game - so T5 writes it in an explicit `unchecked` block to say so.
+
+**The budget can be tightened, and T14 sets it.** 1.122 ms is the slowest median of three runs of the exact
+`rng-draws` shape, 6.2x under the provisional 6.9 ms. By the convention the two `m1-fixed-math` scenarios set
+(`src/Economicon.Cli/EngineSuite.cs`: median at 1.9x the slowest median measured, 99th percentile at 2.5x the
+worst, slowest tick at the 6.9 ms frame), the real scenario should land near a 2.2 ms median. T14 measures the
+scenario itself - which carries the bench host's per-tick work, not only the loop - and sets the number from
+that; a provisional budget may be tightened and never loosened (goal.md, *Performance*).
+
+### Follow-ups noticed
+
+- The prototype's loop floor (the fold with no mixing) measured slower than two of the mixers, reproducibly
+  across three runs. At 0.6 to 1.1 ms for a million iterations this is code layout, not arithmetic, and it
+  does not affect the choice - the candidates that lost, lost by 6x. Worth knowing if a later goal tries to
+  measure something inside that band.
+- `squares64` has no published known-answer vectors; the paper prints the C listing and nothing else. The
+  implementation here is transcribed from that listing and frozen by T8's fingerprint, which is what keeps it
+  from drifting. If the author's software download is ever reachable, a known-answer test against it would be
+  a cheap extra check.

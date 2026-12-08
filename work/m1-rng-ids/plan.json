@@ -21,7 +21,7 @@
         "The record holds a neighbouring-key screen per candidate as chi-squared numbers over at least 1,000,000 draws into 256 buckets for successive draws, neighbouring entity IDs, neighbouring ticks and neighbouring seeds, names the chosen function and keying and why, and states that the 64x64->128-bit product a candidate may need is reached with `UInt128` without the banned `System.Math` (`Fixed64.WidenedProduct` already does it), so `quality/approved-exceptions.txt` is not needed."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
