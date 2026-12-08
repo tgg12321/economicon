@@ -1,5 +1,13 @@
 # The engine reports on itself: logging, metrics and profiler zones, one `econ` verb and its run folder
 
+## For the owner
+**What changed for you:**
+- The engine now keeps logs, measurements and a timeline of where time goes
+- None of it uses new memory or noticeably slows the game
+- Mods can log, measure and time their own code the same way
+**Before you merge:**
+- Nothing; already merged.
+
 **Status: ready to merge.** All eight *Done when* items are met, the full gate is green, CI is green on the
 head and the third adversary round says SHIP with no finding. No question is open. This completes M0.
 

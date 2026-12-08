@@ -1,6 +1,6 @@
 # Questions for the owner
 
-## A1 (plan, 2026-12-06): assumed
+## A1 (plan, 2026-12-06): A hitch is a tick slower than the scenario's own worst-case limit
 **Question:** The design defines a hitch for frames only (a frame over twice the frame budget). goal.md asks
 `econ bench` to print a hitch count for a sim scenario. What is a hitch there?
 **Options:** (a) A measured tick longer than the scenario's own maximum budget, as goal.md's *Performance*
@@ -12,7 +12,7 @@ it, so the count would say nothing.
 **Chosen:** (a), in T9 (the count) and T12 (the judgement). goal.md itself calls this an assumption to log.
 **To change it later:** One comparison where the count is taken, and its tests; the report's field stays.
 
-## A2 (plan, 2026-12-06): assumed
+## A2 (plan, 2026-12-06): Proof that needs your PC or the build server is recorded run output, not a test
 **Question:** Several things in *Done when* cannot be proven by a test in the suite: `diag-load`'s numbers,
 its committed baseline, the 20 runs and the comparison with the old benchmark on the owner's PC; the 60
 fast-tier runs; `tradegame-game`'s gate (a sibling repo CI does not have); CI green on the goal branch. What
@@ -24,7 +24,7 @@ never judges a time on a shared runner.
 **Chosen:** (a). The owner can repeat each from goal.md's *How the owner will check it*.
 **To change it later:** Nothing to redo.
 
-## A3 (plan, 2026-12-06): assumed
+## A3 (plan, 2026-12-06): Research experiments keep their notes and numbers; the throwaway code is not kept
 **Question:** goal.md asks for each research spike and its implementation as separate tasks. What does a
 spike leave in the repo?
 **Options:** (a) Its decision record and measurements in progress.md; the prototype is throwaway code under
@@ -33,7 +33,7 @@ for, kept green from then on, and replaced within a few tasks by the helper's an
 **Chosen:** (a), for T1, T2, T7 and T8.
 **To change it later:** Nothing to redo; a prototype can be re-created from its record.
 
-## A4 (plan, 2026-12-06): assumed
+## A4 (plan, 2026-12-06): The speed check's own tests use a fake clock, so they behave the same on any machine
 **Question:** *Done when* asks for tests that run the verb for each exit code, against a baseline whose
 stored median is half the measured one (exit 1) and "against the real baseline" (exit 0). The suite runs in
 a Debug build in the fast gate, in Release in the full gate, and on three CI runners, and goal.md says CI
@@ -50,7 +50,7 @@ time judged on a shared runner, and the 10 % rule cannot be tested exactly.
 **To change it later:** A slow-tier test that runs the built `econ` against the committed file could be
 added for the owner's PC only; it would need a way to skip elsewhere, which is the owner's to allow.
 
-## A5 (T1, 2026-12-06): assumed
+## A5 (T1, 2026-12-06): Reference numbers are the middle of 5 quiet runs; the 10% and 25% limits stay
 **Question:** How is a baseline taken from runs that differ, and do the provisional tolerances (median 10 %
 over the baseline, 99th percentile 25 % over) hold?
 **Options:** One run; the median of several runs' numbers; the lowest of several. Replayed over 150 quiet
@@ -64,7 +64,7 @@ and 32 % on the 99th percentile.
 **To change it later:** Two constants (the tolerances) and one (the number of runs); a tighter tolerance
 wants spread measured across days first. Committed baselines stay valid.
 
-## A6 (T1, 2026-12-06): assumed
+## A6 (T1, 2026-12-06): The report does not yet say when other work on the PC disturbed a run
 **Question:** goal.md asks that the report say when a run was disturbed "if that can be known". Can it,
 and does this goal build it?
 **Options:** (a) Report nothing. (b) Report the tick thread's or process's processor time against elapsed
@@ -80,7 +80,7 @@ busy PC is run again on a quiet one.
 **To change it later:** One per-OS read beside the machine identity (T10's boundary), one field in the
 text and JSON reports.
 
-## A7 (T2, 2026-12-06): assumed
+## A7 (T2, 2026-12-06): The memory checker refuses to run where its count could be wrong, and says why
 **Question:** The byte counter the helper reads can rise with no allocation in two ways: a background
 collection ending (up to 8 KB), and a table the runtime shares between threads, charged to whichever thread
 is calling when it grows (12,360 B). goal.md asks the helper to fail in a host that collects in the
@@ -102,7 +102,7 @@ check has nothing to read and the helper measures without it.
 **To change it later:** Remove one check and the NUnit reference from `Economicon.Testing` (T4) and its
 test; nothing in the five moved tests changes.
 
-## A8 (T7, 2026-12-06): assumed
+## A8 (T7, 2026-12-06): A suite's speed tests run in one program, one after another, in a fixed order
 **Question:** Does each scenario of a suite run in a process of its own, or all of them in one?
 **Options:** (a) A process per scenario, started by the verb: every scenario is measured cold. A child
 cannot be handed a scenario that was handed to the parent in-process, which until the mod loader (M6) is
@@ -119,7 +119,7 @@ later ones read as slower, which needs you to re-record them. A baseline's five 
 **To change it later:** When a child process can load a mod itself (M6), the verb can start one per
 scenario. Every baseline except the first scenario's in each suite would then be re-recorded.
 
-## A9 (T7, 2026-12-06): assumed
+## A9 (T7, 2026-12-06): The first speed test keeps its short warm-up, so start-up shows in its slowest ticks
 **Question:** `diag-load` is measured in a new process after 100 warm-up ticks (its M0 definition). There
 the first 2,550 to 2,770 of the 10,000 measured ticks run in code the JIT has not finished, so the 90th and
 99th percentiles (105 and 140 µs) and most of the maximum are the JIT's slow start, not the tick. A slower
@@ -132,7 +132,7 @@ scenario's definition, which goal.md fixes.
 theirs.
 **To change it later:** One number where `diag-load` is declared (T14), and its baseline re-recorded.
 
-## A10 (T7, 2026-12-06): assumed
+## A10 (T7, 2026-12-06): Reference numbers are taken the way the program normally starts, protection on
 **Question:** The same build measures 11 % apart depending on how it is started: `econ.exe` (what
 `dotnet run` starts) 55 µs a tick, `dotnet econ.dll` 49 µs. Since .NET 9 the executable is marked for
 hardware shadow stacks (a Windows protection against one class of exploit) and `dotnet.exe` behaves as
@@ -148,7 +148,7 @@ run on the median.
 `econ` and in a game's host (one project property each) would make a tick about 11 % faster at the price of
 that protection: a decision for you, not taken here. Every baseline would be re-recorded after it.
 
-## A11 (T7, 2026-12-06): assumed
+## A11 (T7, 2026-12-06): The speed check spots an unoptimised build from a mark the compiler leaves
 **Question:** goal.md's default is that `econ bench` in a build that is not optimised says so, measures
 nothing and exits 2. How does it know, and how far does that reach?
 **Options:** (a) A constant compiled into `econ`: wrong when `econ` is Release and `Economicon.Core` is
@@ -162,7 +162,7 @@ again at full speed. The evidence is in progress.md (*T7*).
 `diag-load` reads 516 µs and fails the budget, so it is not silent there).
 **To change it later:** One more fact read where the program starts (T15), with its test.
 
-## A12 (T8, 2026-12-06): assumed
+## A12 (T8, 2026-12-06): A machine is its processor model, system type and the number of cores it may use
 **Question:** A baseline is stored per machine, and a machine is identified by hardware and system facts
 only. Which facts, and is your PC under Windows and under Linux one machine or two?
 **Options:** (a) The CPU model alone: a virtual machine given 4 processors of a CPU shares the whole CPU's
@@ -185,7 +185,7 @@ run is the first real reading there.
 **To change it later:** Removing or adding a fact is a few lines where the identity is read and compared
 (T10), and every committed baseline is recorded again under the new identity.
 
-## A13 (T17, 2026-12-06): assumed
+## A13 (T17, 2026-12-06): Recording fills in missing reference numbers; it is an error only if none are missing
 **Question:** *Done when* outcome 4 says "asked to record, it writes a baseline only where none exists" and
 "asked to record over an existing one, it changes no file and exits 2 naming the entry". `econ bench --record`
 is asked for a suite, not for one scenario, so when is a recording run a usage error?
@@ -204,7 +204,7 @@ steps — is exactly the sentence's words.
 **To change it later:** One check in `Program.MeasureOnTheHost` (it already collects the scenarios that have
 a baseline) and its two tests; a `--record <scenario>` form would be a new task.
 
-## A14 (T21, 2026-12-06): assumed
+## A14 (T21, 2026-12-06): Any memory use seen is confirmed by a second run before it fails the check
 **Question:** The byte count the verb reads is not only the ticks' own: the runtime charges the thread that
 happens to be casting when a table it shares between threads grows (12,336 to 98,352 bytes, measured in 19 of
 160 processes), and a background collection leaves up to 8 KB behind (measured in 319 to 346 passes of 3,000
@@ -228,7 +228,7 @@ scenario that allocates per tick — what the rule is for — is reported as it 
 **To change it later:** Six lines in `ScenarioMeasurement.Of` and the two tests named in progress.md; no
 baseline and no stored number depends on it.
 
-## A15 (T20, 2026-12-06): assumed
+## A15 (T20, 2026-12-06): The 25% limit on the slowest ticks stays, though a busy PC can trip it
 **Question:** The 99th percentile's regression tolerance is 25 % over the stored baseline (provisional,
 yours to reverse). Measured again at the end of the goal, 11 of 35 Release runs of `econ bench engine` on
 unchanged code exited 1 on that check alone — because the PC was not quiet: the owner was playing a game
@@ -250,7 +250,14 @@ attempt*, section 6 and its decision record).
 **To change it later:** One number in the regression check and its test; no stored baseline and no measured
 number changes. Building A6's reading instead would add one per-OS read and one field in both reports.
 
-## Q1 (adversary round 1, 2026-12-06): open
+## Q1 (adversary round 1, 2026-12-06): Should the engine's stored speed numbers be recorded again?
+**Decision:** Should the engine's stored speed numbers be recorded again on your PC, now that they are out of date?
+**Why it matters:** The false alarms came from your busy PC, not slower code. The stored numbers also describe an older engine setting, so the everyday speed check can't use them as they are.
+**Choices:**
+- **Record them again** (recommended): The everyday speed check gets numbers that match today's engine. It takes one recording run on your PC.
+- **Leave them as they are**: Nothing to do now. The everyday check keeps warning about them; side-by-side checks still work.
+- **Loosen the limit**: Fewer warnings, but real slowdowns could hide; the measurements show it isn't needed.
+**Recommendation:** The code did not get slower, so loosening would be a mistake. Recording again makes the numbers mean something; side-by-side checks already work without them.
 **Question:** `econ bench engine`'s 99th-percentile check fires on your PC in the state it is normally in, and
 the stored baseline may simply be stale. Which is it, and what do you want done?
 
@@ -293,7 +300,7 @@ it is load and you record while anything heavy is resident.
 then decide with the share printed beside every run. It is the follow-up T1 named and round 1 named again; it
 would turn "was this run trustworthy?" from a guess into a number.
 
-**Recommendation:** run step 2 of goal.md's *How the owner will check it* twenty times on a genuinely quiet PC
+**Recommendation at the time:** run step 2 of goal.md's *How the owner will check it* twenty times on a genuinely quiet PC
 and look at the p99 range. In T19's 108–128 µs band it is load: take (a). Clustered near today's 136–157 µs it
 is drift: take (c). Either way we would not take (b) first — widening before knowing which spends half the
 check's remaining sensitivity on a question it does not answer.

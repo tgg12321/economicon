@@ -1,5 +1,15 @@
 # The build proves its own guarantees: tier stamp, banned-call tests, declared public API, NativeAOT job
 
+## For the owner
+
+**What changed for you:**
+- Code that could make games differ between machines now fails to build
+- Any change to what games and mods can use is flagged before it goes in
+- GitHub builds and checks the version games will ship as, on every change
+
+**Before you merge:**
+- Nothing; already merged.
+
 **Status: ready to merge.** All eight *Done when* items are met, the full gate is green and CI is green.
 The fourth adversary round found no bug and no unmet item; its one open point, the `ECON0001` build error in
 `quality/Economicon.props`, was ratified by the owner on 2026-12-05 (Q7). In the same reply he confirmed that

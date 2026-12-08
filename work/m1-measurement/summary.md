@@ -1,5 +1,15 @@
 # m1-measurement: every goal can prove its speed
 
+## For the owner
+
+**What changed for you:**
+- A speed check now times the engine and flags slowdowns against earlier runs
+- A memory check proves code wastes no memory while a game runs; mods can use both
+- While you play, the speed check can raise false alarms; one question is open
+
+**Before you merge:**
+- Nothing; already merged.
+
 **Status: ready for you.** Adversary verdict **SHIP** on the third round. 26 tasks, all passing.
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 27.4s** (build 1.2s, tests (all) 24.8s, guard
 scan 1.4s). CI on the branch head `e4e8d2a`: [run 47743038980](https://github.com/tgg12321/economicon/actions/runs/47743038980),

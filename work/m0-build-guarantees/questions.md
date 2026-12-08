@@ -1,6 +1,6 @@
 # Questions for the owner
 
-## A1 (plan, 2026-12-05): assumed
+## A1 (plan, 2026-12-05): A repeatable test proves the check catches changes to what games and mods can use
 **Question:** How is "check.ps1 exits 1 and names the difference" proven for an added, removed and changed
 public member, when a test must not edit the worktree it runs in?
 **Options:** (a) A slow-tier test copies the repo to a scratch folder, edits `Economicon.Core` there and runs
@@ -12,7 +12,7 @@ even if the golden test were not wired into the gate, which is what goal.md's *A
 together with the banned-call builds; if it cannot, that becomes a question for the owner, not a looser budget.
 **To change it later:** Replace T7's test with a recorded manual run; nothing else depends on it.
 
-## A2 (plan, 2026-12-05): assumed
+## A2 (plan, 2026-12-05): Proof that can't be a test is recorded as commands and their output, for you to repeat
 **Question:** Three *Done when* items cannot be proven by a test in the suite: `tradegame-game` builds (a
 sibling repo that CI does not have), CI green on the goal branch (GitHub), and the 6 s fast gate on the
 owner's PC. What counts as proof?
@@ -22,7 +22,7 @@ CI runners and for anyone without that checkout.
 **Chosen:** (a). The owner can repeat every one of them from *How the owner will check it*.
 **To change it later:** Nothing to redo; a later goal could add a CI job that checks out `tradegame-game`.
 
-## A3 (T1, 2026-12-05): assumed
+## A3 (T1, 2026-12-05): Each engine part's strictness label comes from a fixed list, so a typo fails the build
 **Question:** What type is the tier in `[SimAssembly]`: a string or an enum, and what are the enum members
 called?
 **Options:** (a) A string, `[SimAssembly("L")]`: simplest to generate, but any text builds and every reader
@@ -36,7 +36,7 @@ the `<EconomiconSimTier>` values. (c) An enum with longer names (`Lockstep`, `Au
 the one item in `quality/Economicon.props`; update the two stamp tests, whatever `econ info --json` prints
 (T2) and the API golden file (T6).
 
-## A4 (T2, 2026-12-05): assumed
+## A4 (T2, 2026-12-05): The engine describes itself in one compact line, the same shape for every part
 **Question:** What does `econ info --json` look like beyond the fields goal.md lists, and how does it show an
 assembly with no tier?
 **Options:** (a) One compact line, camelCase names, `assemblies` an array of `{name, tier}` in a fixed order,
@@ -49,7 +49,7 @@ rule asks for compact output by default.
 `EngineAssembly`) and the expected line in `InfoCommandTests`. The NativeAOT job compares two outputs with
 each other, not with a stored copy, so it needs no change.
 
-## A5 (T2, 2026-12-05): assumed
+## A5 (T2, 2026-12-05): The engine's info command rejects options it doesn't know instead of ignoring them
 **Question:** What should `econ info` do with an argument it does not know (`econ info --jsno`, `econ info
 --json extra`)? Before this task every extra argument was ignored and it exited 0.
 **Options:** (a) Exit 2 with a usage line on stderr and nothing on stdout: design section 9 calls 2 "usage
@@ -58,7 +58,7 @@ them: no behaviour change, but a typo silently changes the output format.
 **Chosen:** (a). `econ` with no arguments still prints the `info` text and exits 0, as before.
 **To change it later:** One `case` in `Program.Run` and one test with two cases.
 
-## A6 (T3, 2026-12-05): assumed
+## A6 (T3, 2026-12-05): The shipping version is switched on only when publishing, so everyday builds stay simple
 **Question:** Is NativeAOT switched on in `Economicon.Cli.csproj` or only on the publish command, and where
 does the spike run when Windows has no C++ build tools?
 **Options:** (a) `-p:PublishAot=true` on the command line: no project change, a plain build downloads no
@@ -73,7 +73,7 @@ section 12 says releases ship on the regular runtime, with NativeAOT only a CI c
 **To change it later:** Add the one property to `Economicon.Cli.csproj` and drop the flag from T8's CI job.
 Installing the "Desktop development with C++" workload would let the same command run on Windows itself.
 
-## A7 (T4, 2026-12-05): assumed
+## A7 (T4, 2026-12-05): Tests that run real builds get their own project and build inside the repo
 **Question:** Where do the tests that run builds live, and where do they build?
 **Options:** For the tests: (a) a new project `tests/Economicon.Quality.Tests`, named for what it tests
 (`quality/`, later the gate), costing about 0.4 s on the fast gate (3.2 s before, 3.5 to 4.0 s after, budget
@@ -86,7 +86,7 @@ which keeps the worktree untouched but has the test write the wiring it should p
 **To change it later:** Move the eight files into another test project and drop one line from
 `Economicon.slnx`; or change the one path in `ScratchFolder.Create` and write the two import files there.
 
-## A8 (T4, 2026-12-05): assumed
+## A8 (T4, 2026-12-05): The slow tests may use two standard tools on Linux and Mac to stop stuck builds
 **Question:** May the slow tier need `perl` (Linux and macOS only) and `pwsh` to run?
 **Options:** (a) Yes. On Unix a build is started through `perl` so that it leads its own process group, and a
 timed-out build is stopped by killing that group; the timeout test's fixture runs a `pwsh` script. Both are on
@@ -98,7 +98,14 @@ T4, *The macOS hang*). (c) Kill only the `dotnet` process: needs nothing, leaves
 moves to a .NET version whose tree kill is safe on macOS, both can go back to the one-line tree kill; the
 timeout test already proves the result on all three OSes.
 
-## Q1 (T6, 2026-12-05)
+## Q1 (T6, 2026-12-05): A test tool now needs a paid licence or a yearly exemption: what do we do?
+**Decision:** Use an older free version, declare an exemption, or drop the tool?
+**Why it matters:** The tool started failing every build until the project declares a paid sponsorship or a free exemption renewed yearly.
+**Choices:**
+- **Use the last free version** (recommended): No fee and no renewal date; the tool gets no updates until this is revisited.
+- **Declare an exemption or sponsor**: Stays current, but it's a claim about income only you can make, renewed yearly or every build fails.
+- **Skip the tool**: A small hand-written comparison instead; departs from the goal's plan and the testing rules.
+**Recommendation:** It changes no rules and has no date on which every build suddenly breaks.
 **Question:** `Verify.NUnit` 33.8.0 (the version in `quality/Packages.props`) fails every build that references
 it with `SponsorCheck error SC021: No license specified` until the repo declares a sponsorship or an exemption.
 Which declaration applies to Economicon, or should the golden test not use that version?
@@ -135,7 +142,7 @@ I did not use `Verify_SponsorshipLicenseIgnored`: it builds, but its own message
 breach of the package licence.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation of that day, not by the owner himself (he asked that work not halt on a question; he can reverse it). `quality/Packages.props` on `main` now pins `Verify.NUnit` 32.0.1 (commit `06add30`, merged into this branch). Evidence, from a scratch project outside the repo with NUnit 5.0.0, NUnit3TestAdapter 6.4.0 and Microsoft.NET.Test.Sdk 18.12.0 on net10.0: 33.8.0 fails the build with SC021; 32.0.1 builds, a `Verifier.Verify` test fails with no `.verified.txt`, and passes once the received file is accepted; both 32.0.1 nuspecs declare `MIT` and its build files contain no sponsor check. Option 2 was not taken because it is a statement about revenue only the owner can make. Use Verify as goal.md says; do not edit `quality/Packages.props` on this branch.
 
-## A9 (T6, 2026-12-05): assumed
+## A9 (T6, 2026-12-05): Accepted three side effects of the chosen test tool (the tool was later removed)
 **Question:** Referencing `Verify.NUnit` 32.0.1 changes three build settings of the test project that
 references it, through the package's own build files. Accept them, or undo them in the project file?
 **Options:** What the package does, read from `~/.nuget/packages/verify/32.0.1/build/Verify.props` and
@@ -158,7 +165,7 @@ Verify and re-run its golden tests. For 2, the owner removes `CA2255` from `NoWa
 `quality/Economicon.Tests.props`, after the package import). For 3, delete the `Using Remove` line and the
 `using NUnit.Framework;` lines in that project.
 
-## A10 (T7, 2026-12-05): assumed
+## A10 (T7, 2026-12-05): The feature-list check is tried with an addition, a removal and a change, each undone
 **Question:** Which public members does the gate test add, remove and change in its scratch copy, and how
 often does it run the gate?
 **Options:** For the members: (a) add a constant to `EngineInfo` (the task names it), and remove or change
@@ -176,7 +183,14 @@ test's name in the gate's output, so a red run from a broken build cannot pass.
 **To change it later:** The three `[TestCase]` lines and the four text constants above them in
 `PublicApiGateTests`. Dropping to four runs is the same method without its second `CheckAsync` for two cases.
 
-## Q3 (T13, 2026-12-05)
+## Q3 (T13, 2026-12-05): Should a wrongly set-up project fail with a clear message, not a confusing one?
+**Decision:** Add a clear error for projects that ask for the engine's strict rules without linking to the engine?
+**Why it matters:** Such a project already fails, but with a confusing message. A clear one helps game makers and modders; it means a check in the settings every game shares.
+**Choices:**
+- **Add the clear error now** (recommended): One small check in the shared settings; modders get a message that says what to fix.
+- **Wait for a later goal**: Costs nothing now; the confusing message stays until someone outside the engine meets it.
+- **Leave it**: The build still fails, just with a confusing message.
+**Recommendation:** It only adds a check, and costs about two seconds of extra test time.
 **Question:** May `quality/Economicon.props` gain a target that fails the build with a clear message when a
 project sets `<EconomiconSimTier>` and does not reference `Economicon.Core`?
 **Context:** Found by the adversary (progress.md, *Adversary round 1*, finding 4), which built such a project
@@ -200,7 +214,7 @@ tiered assembly); the first to meet it will be a game or C# mod author (M6).
    `Economicon.Core`.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation of that day, not by the owner himself (he asked that work not halt on a question; he can reverse it). It is a technical choice inside a file this goal already grants, and it adds a check without removing one. Conditions: decide "references `Economicon.Core`" from the references the build has resolved (so a project reference, a package reference and a plain assembly reference all count), not from the `ProjectReference` items; the target must not run for a project with no tier; add only lines to `quality/Economicon.props`; and repeat the `tradegame-game` build and test proof afterwards, since that repo shares the file.
 
-## A11 (T11, 2026-12-05): assumed
+## A11 (T11, 2026-12-05): The engine's command tool is tested where the other build tests live
 **Question:** Where does the test that starts the built `econ` live, and does it start `econ.dll` through
 `dotnet` or the launcher (`econ.exe`, `econ`) the build puts beside it?
 **Options:** For the place: (a) `tests/Economicon.Quality.Tests`, beside the process harness, which now
@@ -215,7 +229,14 @@ record in progress.md (T11).
 **To change it later:** For the place, move `EconProcessTests.cs` and share the harness (three files). For the
 start, one line in `EconProcessTests.RunEconAsync`: the launcher is already in the same folder.
 
-## Q4 (T12, 2026-12-05)
+## Q4 (T12, 2026-12-05): Is the 90-second limit on slow tests for your PC only, or GitHub's machines too?
+**Decision:** Is the 90-second limit on slow tests for your PC only, or for GitHub's machines too?
+**Why it matters:** On your PC they take about 25 seconds. On GitHub's shared machines the same code swings between about 45 and 100 seconds.
+**Choices:**
+- **Your PC only** (recommended): Like the 6-second limit; met with room; nothing limits how long GitHub's run takes.
+- **Run fewer checks in one test**: Saves about 7 seconds by dropping two "back to normal" checks, weakening that test a little.
+- **A larger limit for GitHub's machines**: About 120 seconds; one more number to keep, on machines we don't control.
+**Recommendation:** GitHub's machine speed isn't ours to hold, the limit is met on your PC, and nothing needs to change.
 **Question:** Does the 90 s the build-running tests may add to `check.ps1 -Full` (goal.md, *Performance*) hold
 on GitHub's hosted runners too, or on your PC only, as the 6 s does?
 **Context:** goal.md:74-77 says "The budget is the developer loop", names "the owner's PC" for the 6 s and no
@@ -255,7 +276,7 @@ a runner or put a test at risk (progress.md, T12, second decision). The task is 
    whose speed is not ours.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation of that day, not by the owner himself (he asked that work not halt on a question; he can reverse it). The 90 s was written by the same delegated session that wrote goal.md, and it meant the developer loop on the owner's PC, like the 6 s; goal.md names no machine for it by omission. Nothing is loosened: T12 passes as it is. State the hosted-runner figures in summary.md, and list "no limit on how long the CI job takes" there as a follow-up for the owner.
 
-## A12 (T13, 2026-12-05): assumed
+## A12 (T13, 2026-12-05): The engine's own build error gets a code you can search for
 **Question:** Does the engine's own build error carry a code, and which?
 **Options:** (a) `Code="ECON0001"` on the `<Error>`: the line reads `error ECON0001: ...`, in MSBuild's
 "Origin : Category Code : Text" form, so it can be searched for and a test can require that it is the only
@@ -267,7 +288,14 @@ planned for M1 will need diagnostic IDs too and may want this prefix or a differ
 **To change it later:** The `Code` attribute in `quality/Economicon.props` and one constant in
 `tests/Economicon.Quality.Tests/SimTierReferenceTests.cs`.
 
-## Q5 (finish, 2026-12-05)
+## Q5 (finish, 2026-12-05): Must the 6-second quick check also hold on the first run after a pause?
+**Decision:** Does the 6-second limit on the quick check also apply to the first run after a pause?
+**Why it matters:** Repeated runs take about 4 seconds, but the first run after a code change or a long pause takes about 6, right at the limit.
+**Choices:**
+- **Repeated runs only** (recommended): Nothing changes; the slower first run is a quirk of the build tools.
+- **First runs too**: About half a second has to be cut later, partly from the check script you own.
+- **A second limit for first runs**: For example 8 seconds, so a slowdown there is still caught.
+**Recommendation:** The first-run delay comes from the build tools, not from this project.
 **Question:** Is the 6 s fast-gate budget (goal.md, *Performance* and the last *Done when* item) a number for
 the warm developer loop, or must the first run after a code change or an idle pause hold it too?
 **Context:** Found by the adversary in round 2 (progress.md, *Adversary round 2*, finding 1). The *Done when*
@@ -295,7 +323,7 @@ check it* (add a constant, run the gate) is a cold-recompile run. Nothing was lo
 3. *A second, larger number for a cold run* (for example 8 s), so that a regression there is still caught.
 **Answer:** Option 1, by the owner on 2026-12-05: "The cold time seems fine to me. We dont have to obsess over that level of time, im worried about things that cost us minutes not seconds, unless its regarding framerate." The 6 s is the warm loop; a cold first run is not held to it. Do not park questions or add tasks over a second or two of gate or build time.
 
-## A13 (T15, 2026-12-05): assumed
+## A13 (T15, 2026-12-05): Five sorting differences that can't happen in practice are noted, not tested (removed)
 **Question:** The mutation sweep of `PublicApiListing` leaves five mutations alive: `StringComparer.Ordinal`
 swapped for `StringComparer.InvariantCulture` in each of its four sorts (types, members, a header's
 interfaces, a member's attributes) and in the lookup of attributes that are listed another way. Do they need
@@ -311,7 +339,7 @@ each of the five attribute names the lookup holds. Full record in progress.md (T
 **To change it later:** If `InvariantGlobalization` is ever switched off, add fixture names that differ in
 case at their first difference for types, interfaces and attributes; the member sort already has such a test.
 
-## A14 (T16, 2026-12-05): assumed
+## A14 (T16, 2026-12-05): The feature list shows three more kinds of type rule (this code was later removed)
 **Question:** How does the listing write `unmanaged`, `notnull` and `class?` on a type parameter, and does it
 tell a type parameter compiled without nullable annotations from one compiled with them?
 **Options:** (a) Add only what the line lacks today: `notnull` or `class?` as the first entry of the
@@ -334,7 +362,7 @@ the six cases that name `notnull`, `class?` or `IsUnmanagedAttribute` in `Public
 `Of_ATypeWithNoNullableMetadata_WritesNoNullabilityConstraint` if the unannotated case is to read differently. The golden
 file changes only once `Economicon.Core` has a generic type or method with such a constraint.
 
-## A15 (T17, 2026-12-05): assumed
+## A15 (T17, 2026-12-05): The feature list marks values that may be empty (this code was later removed)
 **Question:** How does the listing write a nullable annotation inside a constraint type, a base type or an
 interface, and what may it read them with?
 **Options:** For the writing: (a) a `?` in the type's name, as member types already have
@@ -362,7 +390,7 @@ expected strings that hold a `?` inside angle brackets or after a constraint in 
 the reading, the one method `PublicApiListing.Metadata`. The golden file changes only once `Economicon.Core`
 has a constraint type, base type or interface with a nullable annotation in it.
 
-## A16 (T17, 2026-12-05): assumed
+## A16 (T17, 2026-12-05): Types inside other types are listed with their outer type's rules (later removed)
 **Question:** A type nested in a generic type has its own copy of each of the outer type's type parameters.
 What does the listing write for a copy?
 **Options:** (a) What the copy's own metadata says, read like any other type parameter. Measured wrong: the
@@ -380,7 +408,7 @@ before this task had a type inside a generic type, and `Economicon.Core` has non
 **To change it later:** `AsDeclared` and its one call in `GenericParameters`; the six header cases on `IDepot`,
 `IYard` and `IPort` in `PublicApiListingTests`.
 
-## A17 (T18, 2026-12-05): assumed
+## A17 (T18, 2026-12-05): Names inside paired values are listed next to their type (this code was later removed)
 **Question:** How does the listing write the names of a tuple's elements inside an interface or a constraint
 type, and where do the names inside a base type go?
 **Options:** For the writing: (a) the compiler's attribute after the type it belongs to, in the text
@@ -406,7 +434,7 @@ strings that hold `TupleElementNamesAttribute` in `PublicApiListingTests` (throu
 For the base type, the filter in `PublicApiListing.Header` and the `RangeStock` case. The golden file
 changes only once `Economicon.Core` has an interface, a constraint type or a base type with a named tuple.
 
-## A18 (T19, 2026-12-05): assumed
+## A18 (T19, 2026-12-05): Whether a value may be empty is read from the compiler's own notes (later removed)
 **Question:** What does the listing read the nullable annotations of a member's type from: a field, a
 property, an event, a parameter, a return value?
 **Options:** (a) The runtime's `NullabilityInfoContext`, as before, with the one fix the task names: walk
@@ -434,7 +462,7 @@ its four callers; in `PublicApiListingTests`, the first, third and fifth case of
 `MembersOf_ATypeWithAnIndexer_ShowsTheNullableAnnotationsOfItsParameters` would read as the runtime reports
 them again. The golden file changes only once `Economicon.Core` has a member of one of those shapes.
 
-## A19 (T20, 2026-12-05): assumed
+## A19 (T20, 2026-12-05): Each type lists every capability it declares itself (this code was later removed)
 **Question:** Which of the interfaces its base type already brings does a type's header write?
 **Options:** (a) Every one the type has a row of its own for, with the names and the `?` of that row; the
 rest stay left to the base type, as since T6. No rule to compare with: the compiler writes a row for each
@@ -463,7 +491,7 @@ its header is as before (every interface reflection shows on it and not on its b
 would add a search for the base type's row with its type arguments substituted, across assemblies. The
 golden file changes only once a type in `Economicon.Core` lists again an interface its base type brings.
 
-## A20 (T21, 2026-12-05): assumed
+## A20 (T21, 2026-12-05): Low-level function references are listed as the compiled code records them (removed)
 **Question:** How does the listing write a function pointer type, and which type does it read it from?
 **Options:** For the reading: (a) the member's *modified type* (`FieldInfo.GetModifiedFieldType`,
 `PropertyInfo.GetModifiedPropertyType`, `ParameterInfo.GetModifiedParameterType`), walked like any other
@@ -494,7 +522,7 @@ expected strings of `MembersOf_AType_ShowsEachPartOfAFunctionPointer`. For the r
 `TypeName(Type, IEnumerable<CustomAttributeData>, MemberInfo)`. The golden file changes only once
 `Economicon.Core` has a member whose type holds a function pointer.
 
-## A21 (T22, 2026-12-05): assumed
+## A21 (T22, 2026-12-05): Values passed by reference are marked as such (this code was later removed)
 **Question:** How does the listing write a property and a field that are by reference, and what is the
 field's fixture when the build refuses a visible instance field?
 **Options:** For the writing: (a) `ref ` before the type, as a parameter and a return value already have
@@ -520,7 +548,7 @@ possible; a property by reference can be written today.
 cases of `MembersOf_AType_ShowsWhatIsByReference` that hold `ref`. The golden file changes only once
 `Economicon.Core` has a property or a field by reference.
 
-## A22 (T26, 2026-12-05): assumed
+## A22 (T26, 2026-12-05): The engine's feature list is marked as not yet released
 **Question:** Which of the two declared API files holds `Economicon.Core`'s public API before the engine has
 had a release?
 **Options:** (a) All of it in `PublicAPI.Unshipped.txt`; `PublicAPI.Shipped.txt` holds only
@@ -536,7 +564,14 @@ changes public API needs them granted, as this one has.
 **To change it later:** Move the nine lines to the other file; nothing else reads them. When and how lines
 move at a release is not decided here.
 
-## Q6 (finish, 2026-12-05)
+## Q6 (finish, 2026-12-05): Should every project be checked for code that breaks the shipping version?
+**Decision:** Turn on the shipping-version safety check for every project, in the settings every game shares?
+**Why it matters:** It catches code that won't work in the version games ship as. Two projects had it as one line each, deletable without anything noticing until GitHub's run.
+**Choices:**
+- **Switch it on in the shared settings** (recommended): Every engine, game and mod project gets it and it can't be quietly removed; a few mod techniques won't compile.
+- **Add a slow test instead**: No change to the shared settings; a project's own line could still be deleted unnoticed.
+- **Leave it**: GitHub's run catches problems on each push; the quick check on your PC doesn't.
+**Recommendation:** It matches the engine's design and protects games and mods the same way as the engine.
 **Question:** Where should the build-time AOT and trim analysis (`IsAotCompatible`) be switched on, so that
 removing it cannot pass the local gate?
 **Context:** Found by the adversary in round 3 (progress.md, *Adversary round 3*, finding 2). Today it is one
@@ -561,7 +596,13 @@ This was the third adversary round, so nothing was built.
 3. *Leave it*: the `native-aot` job catches a reflection-based call on every push; the local gate does not.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation, not by the owner himself (he can reverse it). Design principle 8 says every assembly is `IsAotCompatible`, so `quality/Economicon.props` on `main` now sets it for every project (commit `bcbd4a6`, merged here), and the gate's guard scan treats a project line that mentions it as a change to analysis settings. Checked on `main`: `check.ps1 -Full` green, `tradegame-game` builds with 0 warnings and its test passes, and `dotnet msbuild -getProperty` shows `IsAotCompatible` and `EnableTrimAnalyzer` true for a test project. `econ`'s own line was removed on this branch as redundant.
 
-## Q7 (finish, 2026-12-05)
+## Q7 (finish, 2026-12-05): Keep the clear build error that went beyond what the goal allowed?
+**Decision:** Keep the clear set-up error in the settings every game shares, or remove it?
+**Why it matters:** The goal only allowed that settings file to change for other reasons, and the error was approved on your behalf, not by you.
+**Choices:**
+- **Keep it** (recommended): Nothing changes; game makers and modders get a clear message for a set-up mistake.
+- **Remove it**: The build still fails for that mistake, with a confusing message, and its test goes too.
+**Recommendation:** It only adds a check, and the reviewer found it works correctly.
 **Question:** Do you ratify the ECON0001 target in `quality/Economicon.props` (Q3's delegated answer), or
 should it be reverted before the merge?
 **Context:** Found by the adversary in round 4 (progress.md, *Adversary round 4*, finding 2). goal.md grants

@@ -1,6 +1,6 @@
 # Questions for the owner
 
-## A1 (plan, 2026-12-06): assumed
+## A1 (plan, 2026-12-06): The build server runs the older speed test program, not the newer command
 **Question:** Outcomes 4 and 5 say "the `diag-load` benchmark". Two programs now run that scenario: the
 benchmark program (`benchmarks/Economicon.Benchmarks`, one pass of 10,000 ticks after 100 warm-up ticks,
 printing median, 99th percentile, maximum and bytes) and the verb `econ bench engine` added in
@@ -13,7 +13,7 @@ outcome 5 says CI must not.
 **Chosen:** (a), in T1, T6 and T7. T1 confirms it with the publish and one run before T6 writes the CI step.
 **To change it later:** The CI step and T7's recorded runs; no engine code depends on the choice.
 
-## A2 (plan, 2026-12-06): assumed
+## A2 (plan, 2026-12-06): On the build server the speed test fails on crashes or memory use, not time
 **Question:** Outcome 5 wants the CI step to fail on the binary's exit code, where the exit code covers a
 crash and zero allocation but no time. The benchmark program's `Main` today returns 1 unless
 `DiagLoadCost.IsWithinBudget`, which is the three time budgets and the zero-byte rule together, so running it
@@ -27,7 +27,7 @@ opposite of what outcome 5 asks for.
 **Chosen:** (a), in T6, with fast-tier tests for both ways of running it.
 **To change it later:** One flag and its tests, plus the CI step's command.
 
-## A3 (plan, 2026-12-06): assumed
+## A3 (plan, 2026-12-06): The test game always builds against the engine version being tested
 **Question:** Outcome 1 asks the fixture game to reference `Economicon.Core` by path "the way
 `tradegame-game` does", and that the test also pass the engine location in from outside. `tradegame-game`'s
 default walks up for a folder holding `economicon/Economicon.slnx`, which from anywhere under this worktree
@@ -43,7 +43,14 @@ about this branch.
 **Chosen:** (a), in T2 and T3; the reason is recorded in progress.md as the acceptance asks.
 **To change it later:** One line of the fixture's props and one test case.
 
-## Q1 (T1, 2026-12-06)
+## Q1 (T1, 2026-12-06): Install Windows build tools to measure the shipping engine natively?
+**Decision:** Should we install Microsoft's C++ tools so the shipping version of the engine can be measured on Windows?
+**Why it matters:** The version games will ship as cannot be built on this PC without those tools. Without them it can only be measured in a Linux container, so its Windows behaviour stays unmeasured.
+**Choices:**
+- **Measure in a Linux container on your PC** (recommended): Nothing to install and your own processor, but Windows behaviour stays unmeasured until a game ships.
+- **Install the C++ tools**: Several GB and an installer run; numbers closest to how games ship, and shipping builds work on Windows from then on.
+- **Use GitHub's shared machines**: Noisy machines that are not yours; only worth it if both other choices are rejected.
+**Recommendation:** No install, the same processor as your games use, and far steadier numbers than GitHub's shared machines.
 **Question:** The Windows NativeAOT toolchain is not on this PC, so no AOT binary can be built for Windows
 here. T7's three AOT runs will be measured in the official `mcr.microsoft.com/dotnet/sdk:10.0-noble-aot`
 container on this PC (Linux, your own CPU), with the three JIT runs taken the same way so the comparison is
@@ -70,7 +77,7 @@ of it is in progress.md under T1.
   (a) on every count - noisy hardware, not your PC - and it is only needed if you reject the container.
 **Answer:** (b), by the owner on 2026-12-06: "I dont want to deal with containers, WSL or anything else, lets just do it all native windows for now." Visual Studio's "Desktop development with C++" workload is being installed on this PC (started 2026-12-06 by the orchestrating session). Every measurement in this goal is native Windows: the NativeAOT `win-x64` binary against the JIT build, both run inside the agent job (`scripts/agent-job.ps1`). Do not use a container, Docker or WSL for any step; the container numbers already in progress.md stay as history only. If the toolchain is still missing when T7 starts, keep T7 blocked on this question and work on other tasks. Update the same day: the workload is installed (MSVC 14.44). A `win-x64` NativeAOT publish also needs the Visual Studio installer folder on PATH, because vcvarsall.bat calls `vswhere.exe` by name: prepend `${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer` to `$env:Path` in the command that publishes (`scripts/agent-job.ps1` on `main` now does this for new runs). The orchestrating session confirmed the publish works that way inside the agent job: `Economicon.Benchmarks.exe` 3.1 MB.
 
-## A4 (T4, 2026-12-06): assumed
+## A4 (T4, 2026-12-06): A now-unused speed setting was left in place and noted for later removal
 **Question:** T4 chose `TieredCompilation=false` as the development JIT setting. Dynamic profile-guided
 optimisation instruments tier-0 code, so with no tiering `TieredPGO=true` has nothing to instrument and does
 nothing. `TieredPGO=true` is set today in `src/Economicon.Cli/Economicon.Cli.csproj:8` and

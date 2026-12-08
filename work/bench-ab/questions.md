@@ -1,6 +1,6 @@
 # Questions for the owner
 
-## A1 (plan, 2026-12-07): assumed
+## A1 (plan, 2026-12-07): Proof that needs your PC or the build server is recorded run output, not a test
 **Question:** Several things in *Done when* cannot be proven by a test in the suite: the 20-of-20 runs on a busy
 PC, the 5-minute budget, the ratio against the baseline-recording commit, `tradegame-game`'s gate (a sibling
 repo CI does not have) and CI green on the goal branch. What counts as proof?
@@ -11,7 +11,7 @@ runner and for anyone without that checkout, and goal.md's *Scope* keeps timing 
 **Chosen:** (a). The owner can repeat each from goal.md's *How the owner will check it*.
 **To change it later:** Nothing to redo.
 
-## A2 (plan, 2026-12-07): assumed
+## A2 (plan, 2026-12-07): The side-by-side check ignores stored numbers from earlier runs
 **Question:** In `--against` mode, is the stored baseline still consulted, and does a missing baseline still
 fail the run?
 **Options:** (a) No to both: with `--against`, the comparison with the base commit is the judgement of whether
@@ -31,7 +31,7 @@ was `econ bench <suite> --json` in the folder econ was run in, so each one read 
 pair 1 (adversary round 1, finding 4). Since T17 every pass is given `--baselines` at a path nothing is at,
 which is what makes (a) true of the whole mode; see T17's decision record in progress.md.
 
-## A3 (plan, 2026-12-07): assumed
+## A3 (plan, 2026-12-07): The side-by-side check reads each run's report and makes the verdict itself
 **Question:** A pair's two runs are separate processes of two builds. What does the driver take from a child
 run, and when is a child's exit code fatal?
 **Options:** (a) The numbers come from the child's `--json` report and the verdict is the driver's: an exit 1
@@ -43,7 +43,7 @@ on this PC.
 **Chosen:** (a), in T4 and T6. Design section 9's codes still stand for the `--against` run itself.
 **To change it later:** One boundary in the child-run type and its tests.
 
-## A4 (plan, 2026-12-07): assumed
+## A4 (plan, 2026-12-07): The statistics are built here; they are small enough to need no outside package
 **Question:** The statistic is a job established packages do (BenchmarkDotNet's perfolizer, MathNet.Numerics).
 A package is the owner's to approve. Build or adopt (workflow doc, *Build or adopt*)?
 **Options:** (a) Build it here: the inputs can be listed exactly - N pairs of two whole-nanosecond medians -
@@ -56,7 +56,7 @@ parks the package as a question with the evidence and a recommendation and the g
 **To change it later:** The statistic sits behind one type (T2), so swapping it for a package's is that type
 and its tests.
 
-## A5 (plan, 2026-12-07): assumed
+## A5 (plan, 2026-12-07): The deliberately slowed copy lives on a throwaway branch, never in the engine
 **Question:** Outcome 2 needs a build that is deliberately about 20 % slower. Where does that code live?
 **Options:** (a) On a throwaway branch off the goal branch, never merged, named with its commit in progress.md
 (T11), the way `m1-measurement` took its disturbed runs. (b) A switch in `src/` (an environment variable or a
@@ -67,7 +67,7 @@ goal.md says.
 **To change it later:** Nothing to redo; the branch is named in progress.md and can be re-created from the
 record.
 
-## A6 (T1, 2026-12-07): assumed
+## A6 (T1, 2026-12-07): Busy-PC tests used made-up background load on the agent's own cores
 **Question:** Outcome 2 and the spike want the ratio's spread "on the owner's PC, with whatever is running".
 The owner was not playing while T1 measured (machine-wide busy share 0-9.5 %, median about 3 %), and a game
 cannot be started or reached from inside the agent job, whose affinity limit is a hard cap. What stands in for
@@ -87,7 +87,7 @@ measurement alone would have missed entirely.
 share; if the owner is playing then, those runs confirm or correct the 1 % figure directly and nothing in T2's
 choice has to move unless they disagree with it.
 
-## A7 (T4, 2026-12-07): assumed
+## A7 (T4, 2026-12-07): A stuck speed run is force-stopped; on Mac and Linux only that one program
 **Question:** A pass that never ends has to be stopped "with everything it started" (T4's third criterion).
 `Process.Kill(entireProcessTree: true)` is the one call that does that, and it is the call that took CI's macOS
 job down once already: on Unix the runtime sends SIGSTOP before SIGKILL, and when a process group with a
@@ -115,7 +115,14 @@ tree kill on Unix - the very thing that hangs macOS - fails it. Whatever is left
 its own on Unix - a base build that shells out, or a mod's scenario under T13 - the choice has to be
 revisited, and option (c) is what it would cost.
 
-## Q1 (T8, 2026-12-07)
+## Q1 (T8, 2026-12-07): May four tests be renamed to match the new behaviour?
+**Decision:** May four tests be renamed so their names match what they now check?
+**Why it matters:** This goal stops old stored numbers from failing a run, so four tests still described the old rule. Renaming them needs four lines from you in the safety checker's exception list.
+**Choices:**
+- **Add the four lines** (recommended): Test names match what they check; it costs you four lines.
+- **Keep the old names**: Nothing from you, but four names would say the opposite of what they check.
+- **Drop that part of the goal**: Old stored numbers keep failing runs on your busy PC, the false alarm this goal ends.
+**Recommendation:** It is the only route the rules allow, and you had already approved the change in behaviour.
 **Question:** Four tests that exist at `main` assert that a difference from the stored baseline fails the run,
 which this goal's fourth *Done when* item says it must stop doing. Updating them means renaming them, and
 `check.ps1`'s guard scan reports a renamed test as needing you ("test removed or renamed"). May the four
@@ -166,7 +173,14 @@ no case is dropped. Nothing else in the patch touches a protected path.
 
 **Answer:** Add the four lines, by the owner on 2026-12-07 ("Approved that question"). The orchestrating session added them to `quality/approved-exceptions.txt` on this branch. Apply `work/bench-ab/T8-the-stored-baseline-as-information.patch` and carry on with T8.
 
-## Q2 (T11, 2026-12-07)
+## Q2 (T11, 2026-12-07): How should your four approved lines reach this branch?
+**Decision:** How should your four approved lines reach this goal's branch so its checks can pass?
+**Why it matters:** The safety checker fails any change to its own list made outside the main branch, so every check on this branch failed. Only you could move the lines.
+**Choices:**
+- **Put them on the main branch** (recommended): Checks pass and the safety rule stays exactly as it is.
+- **Exempt the list itself**: One line and checks pass, but later changes to the checker's own list here go unnoticed.
+- **Undo the lines here**: Checks pass at once, but the renames you approved are blocked again.
+**Recommendation:** The lines belong on the main branch anyway, and nothing about the safety rule has to change.
 **Question:** Your four approved lines are committed on this branch (`75c1847`), and the guard scan now reports
 `quality/approved-exceptions.txt : owner-controlled file changed (the guard's own lists)` on every run, so the
 branch is red whatever a task does. The lines are not on `main`. How should they reach the branch so the gate
@@ -212,7 +226,7 @@ the stop gate blocks each session's end with it; nothing else in the goal is aff
 
 **Answer:** Owner, 2026-12-07: commit the four lines on `main` (done, `7c3c631`) and merge `main` into this branch (done). The file now equals the scan base's copy; the guard rule is unchanged.
 
-## A8 (T14, 2026-12-07): assumed
+## A8 (T14, 2026-12-07): Three timing allowances in the tests were widened so the build server stops failing
 **Question:** Closing CI needed three numbers in the test suite to change, each of them a tolerance rather
 than a budget or an expectation. How wide should each be?
 **Options:** (a) *A fixture run's start time is matched to the second* (`FixtureEcon.StartTimesAgreeWithin`),
@@ -244,7 +258,15 @@ discriminating: ubuntu failed it on "start time" at `e87c30c` and has been green
 **To change it later:** three constants and that one `[TestCase]` list. Narrowing (c) again would want the
 two stuck-pass tests to stop waiting on a fixed time, which is a different test and not a number.
 
-## Q3 (adversary round 2, 2026-12-07)
+## Q3 (adversary round 2, 2026-12-07): Should a side-by-side check fail on one slow tick?
+**Decision:** When comparing old and new code, should one slow run on a busy PC be allowed to fail the check?
+**Why it matters:** On unchanged code, about 1 comparison in 60 failed because one moment, during a game, ran over the worst-case speed limit. Any fix touches a speed limit, which is yours.
+**Choices:**
+- **Judge only "did it get slower"** (recommended): Comparisons stop failing at random. The everyday speed check still catches a single slow run.
+- **Ignore the slowest run, keep the rest**: Fewer random failures, but a real stutter could slip past the comparison.
+- **Loosen the speed limit**: Fixes it, but the everyday speed check gets weaker on your PC.
+- **Leave it as it is**: About 1 comparison in 60 keeps failing for no real reason.
+**Recommendation:** A comparison should answer whether a change made things slower; the everyday speed check keeps enforcing the limits on every run.
 **Question:** A same-commit `--against` run can fail on unchanged code through a route no tolerance reaches:
 one unlucky maximum in the twelve runs of the judged build fails the scenario. The maximum is your budget
 (goal.md, *Owner decides*: "any budget"), and goal.md's third *Done when* item says absolute budgets stay, so

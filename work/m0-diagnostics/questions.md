@@ -1,6 +1,6 @@
 # Questions for the owner
 
-## A1 (plan, 2026-12-05): assumed
+## A1 (plan, 2026-12-05): The quick memory test runs fewer ticks; the full speed test covers the rest
 **Question:** goal.md asks for a fast-tier test that shows zero bytes per tick of `diag-load` after its warm-up
 ticks. The scenario is 10,000 ticks after 100 warm-up ticks, and a fast test must finish in 1 s in a Debug
 build. How many ticks does the fast-tier test run?
@@ -14,7 +14,7 @@ from what a Debug tick costs.
 anything that only shows up late (a buffer that grows) is caught by the benchmark's full run.
 **To change it later:** One constant in the fast-tier test, or its category.
 
-## A2 (plan, 2026-12-05): assumed
+## A2 (plan, 2026-12-05): Speed numbers and outside checks are proven by recorded runs, not tests
 **Question:** Four things in *Done when* cannot be proven by a test in the suite: the benchmark's numbers on the
 owner's PC, `tradegame-game`'s gate (a sibling repo CI does not have), CI green on the goal branch, and the 6 s
 fast gate. What counts as proof?
@@ -25,7 +25,7 @@ checkout, and a time asserted on a shared runner flakes.
 **Chosen:** (a). The owner can repeat each from goal.md's *How the owner will check it*.
 **To change it later:** Nothing to redo.
 
-## A3 (plan, 2026-12-05): assumed
+## A3 (plan, 2026-12-05): Throwaway experiments keep only their notes and numbers, not their code
 **Question:** goal.md asks for the research spike and the implementation of each mechanism as separate tasks.
 What does a spike leave in the repo?
 **Options:** (a) Its decision record and measurements in progress.md; the prototype is throwaway code under
@@ -36,7 +36,15 @@ replace them within a few tasks.
 **Chosen:** (a). The numbers that last come from T4 to T8.
 **To change it later:** Nothing to redo; a prototype can be re-created from its record.
 
-## Q1 (T3, 2026-12-05)
+## Q1 (T3, 2026-12-05): How should logging avoid using memory while the game runs?
+**Decision:** How should logging avoid using new memory while the game runs?
+**Why it matters:** The standard logging tool uses a little memory whenever a line carries a number. New memory while the game runs causes stutters, so the tool, the rule or the plan had to give.
+**Choices:**
+- **Our own fast log call** (recommended): About 60 lines of extra code and no new memory in any build; modders use it in code that runs every tick.
+- **Build our own code generator now**: Keeps the original plan exactly, but pulls several hundred lines of later work into this job.
+- **Adopt an outside logging library**: Brings four more packages and its own way of writing files, and was never measured here.
+- **Accept some memory use**: A small cost per log line, so the rule that nothing uses new memory while the game runs is loosened.
+**Recommendation:** The only measured choice that keeps new memory at exactly zero in every build, with no new package. A later code generator can write these calls automatically.
 **Question:** A log method written by the logging package's source generator cannot hand an integer (any
 value-type parameter) to a sink without allocating, in any build; in a Debug build, which the fast gate
 tests, it cannot hand over any parameter without allocating. goal.md decides "source-generated log methods"
@@ -95,7 +103,7 @@ and T10 do not and go on.
    would be the only guard if a runtime update changed it.
 **Answer:** Option 1, decided on 2026-12-05 by the orchestrating Claude session under the owner's delegation, and confirmed by the owner on 2026-12-06 ("Sure lets go with your recommendation for now"), with the generator that writes the typed calls planned for M1 (design section 9 on `main`, commit `af54c4b`). The engine's loggers implement `ILogger`, so the package's generated methods work and are used where T3 measured them free (messages without parameters); a message with parameters on a tick path uses a typed call on the same logger that writes its values straight into the line. Reasons: it is the only measured option that keeps zero bytes exact in Debug, Release and NativeAOT; it adds no package and no project; options 4 and 5 loosen a *Done when* item, option 2 brings M1's generator project into this goal, option 3 is unmeasured and brings four packages and its own writer pipeline. goal.md's "source-generated log methods" and design section 9's "(source-generated log methods, so no allocation)" are read as "the logging API, generated methods where they are free"; the design doc's sentence is the owner's to amend. The allocation tests cover a generated method without parameters and a typed call with an integer and a string, and `diag-load` uses both. Keep the typed call small (T3's prototype was about 60 lines) and give it a boundary: the parameter types it takes are listed, anything else fails with a clear message and a test. To reverse: remove the typed call and its call sites; the sink and the `ILogger` path do not change. Follow-up for M1: a generator in `Economicon.Analyzers` can write the typed calls from attributed partial methods.
 
-## A4 (T5, 2026-12-05): assumed
+## A4 (T5, 2026-12-05): A measurement added mid-run reads zero for the moments before it existed
 **Question:** T2's record left open where a series starts when its instrument is created after sampling began
 (a mod that makes a counter on tick 500). What does the series hold for the ticks before it existed?
 **Options:** (a) Zero for every earlier tick still in the ring. It follows from what T2 already defined: a
@@ -110,7 +118,7 @@ first tick, which the goal does not say.
 **To change it later:** For (b), a first-tick field per series in `MetricSampler`, a way to read it, and the
 writer of T10; the instruments and the recording path do not change.
 
-## A5 (T6, 2026-12-05): assumed
+## A5 (T6, 2026-12-05): Errors handed to the log are written out in full on the same line
 **Question:** `ILogger.Log` hands the sink an exception beside the message, and the package's generated
 methods do not put it in the message. goal.md lists the fields of a line (`world`, `tick`, `system`, a level,
 a message) and says nothing of exceptions. What does a line do with one?
@@ -123,7 +131,7 @@ that throws while a failure is being logged hides the failure.
 **Chosen:** (a). Tested by `Log_WithAnException_WritesItAfterTheMessage`.
 **To change it later:** Five lines in `JsonLinesLog.WriteLine` and that test's expected line.
 
-## A6 (T8, 2026-12-06): assumed
+## A6 (T8, 2026-12-06): The speed test is a small program of our own, not an outside tool
 **Question:** `.claude/rules/performance.md` says "Until `econ bench` exists, use a BenchmarkDotNet benchmark
 or a `[Category("Slow")]` timing test, and say which", and goal.md leaves the choice between those two to the
 agents. Neither can report what the goal asks of the `diag-load` benchmark. What form does it take?
@@ -140,7 +148,7 @@ median, 99th percentile and maximum) and is the only one that reports the bytes 
 and config (`tmp/t8/BdnLook` was 80 lines; the package is already approved) and accept its numbers as they
 are; `DiagLoadCost` can stay. `econ bench` (M1) replaces either.
 
-## A7 (T8, 2026-12-06): assumed
+## A7 (T8, 2026-12-06): The engine's tools turn off a compile setting that caused 6 to 8 ms stutters
 **Question:** A new process's worst `diag-load` tick took 6 to 8 ms against the 2 ms budget, because the JIT
 compiled the tick's loop a second time on the tick's own thread (on-stack replacement, after tiered PGO put
 its instrumented version in). Which runtime setting does the engine's host run with?
@@ -158,7 +166,7 @@ test). Only `econ` is covered: a game's own program needs the same line, which i
 holds. To give every program on the engine the setting, the line would go into `quality/Economicon.props`
 (the owner's file).
 
-## A8 (T15, 2026-12-06): assumed
+## A8 (T15, 2026-12-06): The final check waited for the last fix and was taken again after it
 **Question:** T15 (the final proof) asks for CI green on the branch's latest commit. Everything else in it
 was proven, and CI was green on `0616734`, but the run on T15's own commit (`a26e01e`, a change to
 progress.md only) was red on `check (macos-latest)` with T16's intermittent allocation failure
@@ -175,7 +183,7 @@ very failure T16 is there to remove.
 **To change it later:** Remove `T16` from T15's `depends` and set `passes` on the evidence in progress.md
 (*T15*).
 
-## A9 (T16, 2026-12-06): assumed
+## A9 (T16, 2026-12-06): Memory tests run alone, with background cleanup off, so they stay exact
 **Question:** The fast-tier allocation tests failed now and then on bytes the tested code did not allocate:
 a table the runtime shares between threads (12,360 bytes, charged to whichever thread is calling when other
 threads' calls fill it), and its byte counter rising by up to 8 KB when a background collection ends its
@@ -194,7 +202,7 @@ The `diag-load` test's measured ticks went from 400 to 100 under A1, for the 1.0
 files and the three `TestHostTests`; `DiagLoadTests.MeasuredTicks` is one constant. If the setting moves to
 `quality/Economicon.Tests.props` (the owner's file), the three project lines go and the tests stay.
 
-## A10 (T17, 2026-12-06): assumed
+## A10 (T17, 2026-12-06): Log lines written outside any part of the game leave that field empty
 **Question:** In a run of `econ diag` the tick loop now sets the log's tick before each workload. What
 `system` does a line carry when the workload that wrote it named none?
 **Options:** (a) `""`, the value `JsonLinesLog.System` starts with: the field is there and says no system was

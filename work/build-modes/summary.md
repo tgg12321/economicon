@@ -1,5 +1,13 @@
 # build-modes - summary for the owner
 
+## For the owner
+**What changed for you:**
+- Your games' release builds now always get the fast, optimised engine
+- No more start-up stutters from code compiling while the game runs
+- The version games will ship as is measured and checked on every change
+**Before you merge:**
+- Nothing; already merged.
+
 **Every program on the engine builds and runs the way it ships: optimised engine, no compile stalls.**
 Branch `goal/build-modes`, 9 tasks, all passing. Adversary round 1: **SHIP, no findings.**
 
