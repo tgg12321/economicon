@@ -127,5 +127,4 @@ public static partial class DMath
     private static void ThrowPowOfZeroToANegativePower() =>
         throw new DivideByZeroException(
             "DMath Pow of zero to a negative power asks for one over zero, which no value stands for.");
-
 }

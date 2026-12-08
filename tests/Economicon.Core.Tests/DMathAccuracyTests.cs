@@ -128,8 +128,8 @@ public class DMathAccuracyTests
 
     // The bound Pow states, in units of the last place: one for the final rounding, plus the result's own
     // size times the exponent's over 2⁶⁵, which is the logarithm's error multiplied up by the exponent
-    // before e is raised to it. Both sizes are counts of 2⁻³² steps here rather than values, so the two
-    // scales add 64 to the shift.
+    // before e is raised to it. Dividing a result in units of the last place by its own value leaves the
+    // 2⁶⁵, and the exponent arrives as a count of 2⁻³² steps rather than as a value, which is the 32.
     private const int BoundShift = 65 + 32;
 
     private static readonly long[] ExponentInputs = GenerateExponents();

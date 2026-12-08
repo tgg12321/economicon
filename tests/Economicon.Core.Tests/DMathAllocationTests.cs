@@ -30,6 +30,8 @@ public class DMathAllocationTests
 
     private Fixed64 _power;
 
+    private Fixed64 _powerDecidedBySizeAlone;
+
     // The step that walks the whole range Exp answers over the measured runs, from its lowest argument to
     // within 47 million steps of its highest.
     private const long AStepAcrossExpsRange = 1_886_000L;
@@ -172,20 +174,31 @@ public class DMathAllocationTests
 
         Assert.That(allocated, Is.Zero);
 
-        // The last run is an odd one, so the answer is the second of the two below: a step over one raised
-        // to the largest power there is, which is 1.648778... to the step.
-        Assert.That(_power, Is.EqualTo(Fixed64.FromRaw(7_081_203_937L)));
+        // Both answers are kept, so a run shape that stopped reaching its branch would show up here rather
+        // than leave the branch unmeasured. The last even run's base is 2,147,462,385.575..., which the
+        // first power gives back unchanged; a half to the largest power there is is far under half a step,
+        // so the branch that decides from the two sizes alone answers zero.
+        Assert.That(_power, Is.EqualTo(Fixed64.FromRaw(9_223_280_715_435_375_295L)));
+        Assert.That(_powerDecidedBySizeAlone, Is.EqualTo(Fixed64.Zero));
     }
 
     // The even runs walk the whole of what Pow answers - the base over the magnitudes Log's run walks, to
     // the first power, which reproduces the base and so drives the exponential over the whole range as
-    // well, reaching every table entry on both sides. The odd ones take the branch that decides from the
-    // two sizes alone, without forming their product: a base a step from one against the largest exponent
-    // there is.
-    private void RunPow(int number) =>
-        _power = (number & 1) == 0
-            ? DMath.Pow(AValueAcrossLogsRange(number), Fixed64.One)
-            : DMath.Pow(Fixed64.One + Fixed64.Epsilon, Fixed64.MaxValue);
+    // well, reaching every table entry on both sides. The odd ones take the branch that answers from the
+    // sizes of the logarithm and the exponent alone, without forming their product: a base of a half needs
+    // 32 bits for its logarithm's whole steps, and the largest exponent 63, which is past the 70 the branch
+    // allows.
+    private void RunPow(int number)
+    {
+        if ((number & 1) == 0)
+        {
+            _power = DMath.Pow(AValueAcrossLogsRange(number), Fixed64.One);
+        }
+        else
+        {
+            _powerDecidedBySizeAlone = DMath.Pow(Fixed64.FromRaw(1L << 31), Fixed64.MaxValue);
+        }
+    }
 
     private static Fixed64 AValueAcrossLogsRange(int number) =>
         Fixed64.FromRaw((((1 + (number * AStepAcrossLogsRange)) >> (number % TheMagnitudesLogAccepts)) | 1));

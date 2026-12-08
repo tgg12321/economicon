@@ -7,10 +7,11 @@ namespace Economicon.Core;
 public static partial class DMath
 {
     // The whole numbers just outside the ends of what the exponential answers, which are 21.487562597 and
-    // -22.873856958. Past these the reduction's whole number of logarithms of two would take the shifts
-    // below out of their range; inside them the mantissa decides where each end falls, exactly, so neither
+    // -22.873856958. These are not where either end falls: the mantissa decides that, exactly, so neither
     // end is a number found by hand that a later change could leave one step wrong
-    // (work/m1-fixed-math/progress.md, T14).
+    // (work/m1-fixed-math/progress.md, T14). What they are for is the reduction below, whose whole number
+    // of logarithms of two has to stay inside an int and whose product with the logarithm of two has to
+    // stay inside an Int128 - an argument of 2³¹, which Exp takes, would break both.
     private const int JustPastTheLargestLogarithm = 23;
 
     private const int JustPastTheSmallestLogarithm = -24;

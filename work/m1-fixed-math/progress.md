@@ -2599,11 +2599,18 @@ integrality is the sign of a negative base.
 - **Zero bytes.** `DMathAllocationTests.Pow_AfterWarmUp_AllocatesNothing`: 1,000 warm-up and 100,000 measured
   runs. The even runs take a base over the whole of what `Pow` answers to the first power, which reproduces
   the base and so drives the exponential over the whole range as well, reaching every entry of all five
-  tables; the odd ones take the branch that decides from the two sizes alone without forming their product.
-  **0 bytes.** The 128-bit arithmetic the product reaches is `UInt128`, a struct, so it stays on the stack.
-- **Every test was watched failing.** Twenty-two mutations of the function and the halves it shares, one at a
-  time, against T14's tests (`tmp/t14/probe.py`, A2; the count is of the 88 tests in the six fixtures the
-  probe runs):
+  tables; the odd ones take the branch that answers from the sizes of the logarithm and the exponent alone,
+  without forming their product - a base of a half, whose logarithm needs 32 bits for its whole 2⁻⁶⁴ steps,
+  against the largest exponent there is, which needs 63, past the 70 the branch allows. Both answers are
+  kept and asserted, so a run shape that stopped reaching its branch would fail rather than quietly leave
+  the branch unmeasured; the reviewer's first pass found exactly that, a base a step over one that never
+  reached the branch its comment claimed. **0 bytes.** The 128-bit arithmetic the product reaches is
+  `UInt128`, a struct, so it stays on the stack.
+- **Every test was watched failing.** Twenty-three mutations of the function and the halves it shares, one
+  at a time, against T14's tests (`tmp/t14/probe.py`, A2; the count is of the 88 tests in the six fixtures
+  the probe runs). The twenty-third is not in the table because it is a mutation of the allocation test's
+  coverage rather than of an answer: making the branch that decides from the two sizes alone allocate an
+  array turns `Pow_AfterWarmUp_AllocatesNothing` red, which is what says its odd runs reach that branch.
 
   | mutation | tests red |
   |---|---|
@@ -2615,7 +2622,7 @@ integrality is the sign of a negative base.
   | the sign is taken from the exponent alone | 16 |
   | the sign is taken from the logarithm alone | 12 |
   | the two sizes are allowed one bit less | 12 |
-  | the early answer takes the sign the other way | 8 |
+  | the early answer takes the sign the other way | 9 |
   | the small end gives up one shift too early | 6 |
   | only the lowest base is refused, not every negative one | 5 |
   | the small end holds on one shift too long | 5 |
@@ -2637,10 +2644,11 @@ integrality is the sign of a negative base.
   the table above is the probe re-run against the version that does. **The six survivors are four facts:**
 
   *Two are deliberately loose.* The two coarse guards inside `ExponentialOf` only have to keep the
-  reduction's whole number of logarithms of two inside an `int` and the shifts inside their range; the ends
-  of the answer are decided after them. Moving either from 23 to 33, or from -24 to -34, changes nothing,
-  and the comment says so - but widening them to two billion, where the power of two itself overflows, turns
-  two tests red each, so they are not decoration. The same is true of the bit count before the early answer:
+  reduction's whole number of logarithms of two inside an `int` and its product with the logarithm of two
+  inside an `Int128`; the ends of the answer are decided after them, by the shifts. Moving either from 23 to
+  33, or from -24 to -34, changes nothing, and the comment says so - but widening them to two billion, where
+  an argument `Exp` accepts makes the power of two itself overflow, turns two tests red each, so they are
+  not decoration. The same is true of the bit count before the early answer:
   71 is as safe as 70 and only does more work, while 69 turns 12 tests red by refusing pairs the function
   answers, which is what says 70 is the tightest value and not a loose one.
 
@@ -2650,9 +2658,9 @@ integrality is the sign of a negative base.
   read modulo 64 before they can see the function is still right.
 
   *One is reachable but cannot be aimed at.* The check that the rounding has not carried the count past the
-  top fires only at a shift of one with a mantissa of 2⁶⁴-1 or 2⁶⁴-2 - two of 2⁶³ mantissas - and no input
-  can be aimed at either through the public surface, because the mantissa comes out of a table, a series and
-  a reduction. It is the one line of this function no test covers, and it stays because "never wraps" is a
+  top fires only at a shift of one with a mantissa of exactly 2⁶⁴-1 - one of 2⁶³ mantissas, the reviewer
+  having pointed out that 2⁶⁴-2 drops a zero bit and so stops one step short - and no input can be aimed at
+  it through the public surface, because the mantissa comes out of a table, a series and a reduction. It is the one line of this function no test covers, and it stays because "never wraps" is a
   promise the goal makes about every result, not about the ones a test can construct. As with T13's
   half-to-even branch, the way to cover it would be a test on the private rounding rather than on `Pow`.
 
@@ -2683,8 +2691,8 @@ integrality is the sign of a negative base.
   them. That is 1.47 ms of the `dmath` scenario's 6.9 ms budget for its 25,000 `Pow` calls; with `Sqrt`'s
   0.99 ms, `Exp`'s 0.51 ms and `Log`'s 0.69 ms from T11 to T13, the four come to about 3.7 ms of 6.9 ms.
   T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 78.8s` (Release; build 2.1s,
-  tests 75.2s, guard scan 1.5s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 76.2s` (Release; build 4.0s,
+  tests 70.7s, guard scan 1.5s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
   100,000-pair accuracy measurement is 2 s, because the reference runs two `BigInteger` series a pair, and
   the new million-pair fingerprint row is about 1 s. The fast Debug gate is `GREEN in 8.8s` warm (build 2.3s,
   tests 4.9s, guard scan 1.6s), against T13's `GREEN in 15.5s`, whose build was cold at 9.9s; the fast tests
