@@ -1,3 +1,3 @@
-**Now:** All 20 steps done and green here, in the game and on all three kinds of machine
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-08T21:10:00Z
+**Updated:** 2026-12-08T21:40:00Z
