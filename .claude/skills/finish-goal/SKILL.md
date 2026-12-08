@@ -57,8 +57,9 @@ argument-hint: <goal-folder-name>
    Never end your turn while a subagent or background command you started is still running: an unattended
    session stops them ten minutes later and their work is lost.
 6. Rewrite `status.md` (e.g. `**Now:** Finished; waiting for you to merge`). If goal.md names a *Parent*
-   epic, rewrite the epic's `work/<parent>/status.md` too: how many of its parts are done, counting this one,
-   and what comes next (e.g. `**Now:** 3 of 9 parts done; random numbers and names are next`). Commit
+   epic, rewrite the epic's `work/<parent>/status.md` too: what just finished and what comes next, without
+   counting parts (the board counts them, and a count here goes stale or disagrees with it), e.g.
+   `**Now:** Exact numbers and money is finished; random numbers and names are next`. Commit
    (`docs: finish <goal>`), push the branch, and open a pull request against main with the summary as its body:
    `gh pr create --base main --head goal/$ARGUMENTS --title "<the goal's plain Name>" --body-file work/$ARGUMENTS/summary.md`.
    The owner merges; never merge it yourself.
