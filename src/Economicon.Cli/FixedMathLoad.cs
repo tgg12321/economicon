@@ -20,6 +20,26 @@ public sealed class FixedMathLoad
     private const ulong Multiplier = LoadGenerator.Multiplier;
     private const ulong Increment = LoadGenerator.Increment;
 
+    private readonly int _productsPerTick;
+
+    /// <summary>The scenario's own tick: <see cref="ProductsPerTick"/> products.</summary>
+    public FixedMathLoad()
+        : this(ProductsPerTick)
+    {
+    }
+
+    /// <summary>
+    /// A tick of <paramref name="productsPerTick"/> products, for a caller that wants the loop without the
+    /// scenario's size: the pairs it draws and the rounding each product takes are the same at any size.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A tick of no products measures nothing.</exception>
+    public FixedMathLoad(int productsPerTick)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(productsPerTick);
+
+        _productsPerTick = productsPerTick;
+    }
+
     /// <summary>
     /// The sum of every product the ticks so far accumulated; zero until the first tick. Read after a pass to
     /// prove the pass ran: nothing in the loop can be dropped while its sum leaves the method.
@@ -27,7 +47,7 @@ public sealed class FixedMathLoad
     public Fixed64 Accumulated { get; private set; }
 
     /// <summary>
-    /// Multiplies and adds a million pairs, each pair from one step of the generator seeded by
+    /// Multiplies and adds the tick's pairs, each pair from one step of the generator seeded by
     /// <paramref name="tick"/>, onto <see cref="Accumulated"/>.
     /// </summary>
     /// <exception cref="OverflowException">
@@ -41,10 +61,11 @@ public sealed class FixedMathLoad
         var previous = unchecked((ulong)tick + Increment);
         var state = unchecked((previous * Multiplier) + Increment);
 
-        // The property is read and written once a tick: a million products accumulate in a local, so the
-        // loop measures the arithmetic and not a property.
+        // The property is read and written once a tick, and the size is read once: a million products
+        // accumulate in locals, so the loop measures the arithmetic and not a property or a field.
         var accumulated = Accumulated;
-        for (var product = 0; product < ProductsPerTick; product++)
+        var products = _productsPerTick;
+        for (var product = 0; product < products; product++)
         {
             // The top 40 bits of this step, signed, times the top 32 of the step before, unsigned: a left in
             // [-128, 128) and a right in [0, 1), the shape a price times a rate has. The true product is

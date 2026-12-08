@@ -18,6 +18,7 @@ public sealed class DMathLoad
     /// </summary>
     public const int CallsPerFunctionPerTick = 25_000;
 
+
     // The arguments below are built so that no call can leave its function's accepted range, since a tick
     // that throws measures nothing (work/m1-fixed-math/progress.md, T15). Sqrt and Log take the whole range
     // they accept; Exp and Pow take a part of theirs, sized here.
@@ -33,6 +34,26 @@ public sealed class DMathLoad
     private const int BitsOfThePowersBase = 33;
     private const int BitsOfThePowersExponent = 34;
 
+    private readonly int _callsPerFunctionPerTick;
+
+    /// <summary>The scenario's own tick: <see cref="CallsPerFunctionPerTick"/> calls to each function.</summary>
+    public DMathLoad()
+        : this(CallsPerFunctionPerTick)
+    {
+    }
+
+    /// <summary>
+    /// A tick of <paramref name="callsPerFunctionPerTick"/> calls to each function, for a caller that wants
+    /// the loop without the scenario's size: the arguments it draws are the same at any size.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A tick of no calls measures nothing.</exception>
+    public DMathLoad(int callsPerFunctionPerTick)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(callsPerFunctionPerTick);
+
+        _callsPerFunctionPerTick = callsPerFunctionPerTick;
+    }
+
     /// <summary>
     /// The raw bits of every result the ticks so far returned, summed as they came and wrapping where the
     /// sum passes a <see cref="long"/>; zero until the first tick. Read after a pass to prove the pass ran:
@@ -42,7 +63,7 @@ public sealed class DMathLoad
     public long Accumulated { get; private set; }
 
     /// <summary>
-    /// Calls each of the four functions 25,000 times, on arguments from a generator seeded by
+    /// Calls each of the four functions the tick's number of times, on arguments from a generator seeded by
     /// <paramref name="tick"/>, summing the raw bits of every result onto <see cref="Accumulated"/>.
     /// </summary>
     public void RunTick(long tick)
@@ -51,10 +72,11 @@ public sealed class DMathLoad
         // tick that was skipped shows in the sum.
         var state = unchecked((ulong)tick + LoadGenerator.Increment);
 
-        // The property is read and written once a tick: the calls accumulate in a local, so the loop measures
-        // the four functions and not a property.
+        // The property is read and written once a tick, and the size is read once: the calls accumulate in
+        // locals, so the loop measures the four functions and not a property or a field.
         var accumulated = Accumulated;
-        for (var call = 0; call < CallsPerFunctionPerTick; call++)
+        var calls = _callsPerFunctionPerTick;
+        for (var call = 0; call < calls; call++)
         {
             // A step of its own for every argument, each argument taken from the step's high bits: an
             // argument built from a state's low bits would cycle through a handful of values over a tick,
