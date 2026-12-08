@@ -1,3 +1,3 @@
-**Now:** The speed check for a million sums a tick is in and well under budget; 6 of 20 steps done
+**Now:** Basic math in: distance from zero, sign, smaller, larger, within limits; 7 of 20 done
 **Health:** on-track
-**Updated:** 2026-12-08T09:57:53Z
+**Updated:** 2026-12-08T12:05:00Z

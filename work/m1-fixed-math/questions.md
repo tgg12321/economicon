@@ -178,3 +178,67 @@ number; this one is measured.
 **To change it later:** Three numbers in `EngineSuite.FixedMathBudget` and the same three in
 `EngineSuiteTests`. Loosening any of them is the owner's decision, so a budget that proves too tight comes
 back to him as a question rather than being widened.
+
+## A14 (T7, 2026-12-08): Each function is written twice, once per kind of number, not once for both
+**Question:** `Abs`, `Sign`, `Min`, `Max` and `Clamp` are asked for both `long` and `Fixed64`. One generic
+method over `System.Numerics.INumber<T>` would serve both. Two overloads each, or one generic?
+**Options:** (a) Two concrete overloads a function, ten methods: every call resolves at compile time, the
+message a failure carries can name the kind of number the caller used (`DMath Abs of long`, `DMath Abs of
+Fixed64`), and nothing depends on the shared interface tables the runtime grows for generic calls - the same
+tables that make an exact allocation count unreliable (`src/Economicon.Testing/Allocation.cs:66`). (b) One
+generic method a function: five methods instead of ten, but `Fixed64` would have to implement
+`System.Numerics.INumber<T>`, which inherits 23 interfaces and declares 83 members across them (read by
+reflection this session) - among them `Parse`, `TryParse`, `TryFormat` and the float conversions goal.md puts
+*Out* - the failure message could not name the kind without reflection, and generic math over an interface
+needs the JIT or the AOT compiler to specialise each instantiation before the call costs nothing.
+**Chosen:** (a). Ten small methods, five of which are one line, against a dependency on numeric interfaces
+`Fixed64` does not implement and this goal is not building.
+**To change it later:** `Fixed64` would implement the numeric interfaces and the ten methods would collapse
+to five, with the failure messages losing the kind of number. Callers would not change.
+
+## A15 (T7, 2026-12-08): Asking to keep a number between limits that cross each other stops the run
+**Question:** `Clamp` with a minimum above its maximum has no answer. goal.md requires it to throw naming the
+operation and leaves the exception type to agents (default `OverflowException`, with
+`ArgumentOutOfRangeException` where it fits). Which, and what does the check look like?
+**Options:** (a) `ArgumentOutOfRangeException` on `minimum`, with a message naming the function and the kind
+of number: the bounds are arguments, one of them is outside the values that are valid for it, and the type
+says that to a modder's debugger without reading the message. (b) `OverflowException`: the goal's default, but
+nothing overflowed. (c) `ArgumentException`, which is what `System.Math.Clamp` throws: correct but less
+specific, and the goal names the derived type. The check is `minimum > maximum`, a comparison and not a
+difference: bounds a whole range apart would overflow a subtraction and let the call through.
+**Chosen:** (a), with the comparison. `Clamp_WithTheBoundsTheWholeRangeApart_ThrowsRatherThanOverflowingItsOwnCheck`
+is the test for the comparison, and a probe that replaced it with a difference turned it red.
+**To change it later:** Two throw sites and the four tests that assert the type and the message.
+
+## A16 (T7, 2026-12-08): The same-bits check gets a third stream of numbers, for the one function that takes three
+**Question:** The same-bits check folds one fingerprint per operation over a fixed set of a million generated
+pairs (A10). `Clamp` takes three numbers, not two. Where does the third come from, without disturbing the
+pairs the fifteen constants already recorded are taken over?
+**Options:** (a) A stream of its own, drawn from counter words the pairs do not use (the pairs use 0 to
+3,999,999; the bounds start at 4,000,000) and shaped by the same four shapes: every pair stays bit for bit as
+it was, so no recorded constant moves, and a bound is as likely to be an edge or a value near one as either
+side of a pair. Measured over it, 49.8% of the million inputs cross the bounds, 16.6% are clamped up to the
+minimum, 16.7% down to the maximum and 16.9% left alone, so the row folds all four outcomes.
+(b) Widen the generated input from a pair to a triple: the counter words would shift and all fifteen
+constants would have to be recomputed, which is re-recording expectations A3 exists to avoid.
+(c) Derive the third from the pair (the left value again, say): no new stream, but then the three arguments
+are not independent and the row reaches only two of the four outcomes.
+**Chosen:** (a). `GeneratedBounds_AreTheSameSpreadAsThePairs` holds the new stream to the check the pairs get
+(every edge reached, 347,792 bounds around zero, 344,877 around one, all 64 powers of two), and
+`GeneratedInputs_ForTheDMathFunctions_ReachEveryOutcomeTheyGive` holds the row to all four outcomes.
+**To change it later:** Only the two `Clamp` constants are taken over the new stream; changing it recomputes
+those two and nothing else.
+
+## A17 (T7, 2026-12-08): The basic functions are left for the compiler to decide about, unlike the sums
+**Question:** Every `Fixed64` operator carries `[MethodImpl(AggressiveInlining)]`, because the JIT declined
+its body and the call cost more than the arithmetic (T1, T3, T4 - a million multiply-and-adds went from
+4.998 ms to 1.419 ms). Should these ten functions carry it too?
+**Options:** (a) Leave it off until a measurement asks for it. Each body is a comparison and a select, well
+inside the budget the JIT inlines at by default, and the throw sites are separate methods so the hot path
+stays small. Adding the attribute with no number behind it is the micro-optimisation
+`.claude/rules/performance.md` asks not to make. (b) Add it to all ten now, by analogy with the operators:
+the operators' bodies are 128-bit multiplies and divides with rounding, nothing like these, so the analogy
+is the only evidence there would be.
+**Chosen:** (a). T15 measures 100,000 `DMath` calls a tick as `engine:dmath` and is where a number would come
+from; if it shows a call cost, it adds the attribute with the measurement beside it.
+**To change it later:** One attribute a method, and the numbers that justified it in progress.md.

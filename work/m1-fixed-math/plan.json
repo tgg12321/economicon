@@ -112,7 +112,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2 and 4. goal.md: '`Abs` of the smallest value throws instead of wrapping'. These are the exact functions, so they carry no error bound."
     },

@@ -1021,3 +1021,146 @@ first number `econ` prints for `Fixed64`: T1 to T5 had no engine code the CLI co
   wall.
 - `work/m1-fixed-math` now has one scenario whose Debug pass is seconds in the slow tier, and T15 adds
   another. If the slow tier grows uncomfortable, the measured tick counts are the dial, not the tick's size.
+
+## T7 done: `DMath`'s exact functions - `Abs`, `Sign`, `Min`, `Max` and `Clamp`, for `long` and `Fixed64` (2026-12-08)
+
+**What changed.** One new file in `src/Economicon.Core`, two new test files, one owner file touched under the
+grant, and the same-bits check extended.
+
+- `src/Economicon.Core/DMath.cs` (135 lines): a public static `DMath` with ten methods - `Abs`, `Sign`, `Min`,
+  `Max` and `Clamp`, once for `long` and once for `Fixed64`. `Abs` of the lowest value of either type throws
+  `OverflowException` naming the function and the kind of number; `Clamp` with a minimum above its maximum
+  throws `ArgumentOutOfRangeException` on `minimum`, naming both. Each throw lives in its own method, so the
+  hot path carries no message building. No floating point and no `System.Math`; T17's test will prove it.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: eleven new lines, the type and its ten methods. The goal
+  grants this file for exactly this.
+- `tests/Economicon.Core.Tests/DMathTests.cs` (177 lines, fast tier): 77 cases over negative, zero and
+  positive values and both ends of both types, the exact message of all four failures, and the bounds a whole
+  range apart.
+- `tests/Economicon.Core.Tests/DMathAllocationTests.cs` (73 lines, fast tier): every long function and every
+  `Fixed64` function run 100,000 times after warm-up, 0 bytes, with the last run's five results asserted so
+  no call can be dropped as dead.
+- `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs`: ten new rows, one a function, each with its own
+  constant (A3); a third stream of generated values for the one function that takes three arguments (A16);
+  and two new structural tests - the new stream held to the spread the pairs are held to, and the rows held
+  to every outcome they can give. No existing row, constant or generated pair changed: the fold now takes a
+  three-argument delegate and the fifteen existing rows pass through one wrapping lambda each, folding
+  exactly the two words an input they folded before.
+
+### Decision: ten concrete methods rather than five generic ones (T7, 2026-12-08)
+
+**Options:** (1) Two overloads a function, resolved at compile time, each able to name the kind of number in
+its failure message, and nothing touching the shared generic tables the runtime grows for interface-generic
+calls - the tables that make an exact allocation count unreliable
+(`src/Economicon.Testing/Allocation.cs:66`). (2) One method a function over `INumber<T>`: five methods
+instead of ten, but `Fixed64` would have to implement the .NET numeric interfaces, whose surface is parsing,
+formatting and float conversions that goal.md puts *Out*; and the failure message could not name the kind of
+number without reflection.
+
+**Sources:** .NET's generic math surface, read in this session by reflecting on the running framework's
+`System.Private.CoreLib` (.NET 9.0.10, the host this session's shell runs on; the contract is unchanged in
+.NET 10): `INumber<T>` inherits **23** interfaces - among them `IParsable<T>`, `ISpanParsable<T>`,
+`IUtf8SpanParsable<T>`, `IFormattable`, `ISpanFormattable`, `IUtf8SpanFormattable` and `INumberBase<T>` - and
+declares **83** members across them, including `Parse`, `TryParse`, `TryFormat`, `CreateChecked`,
+`CreateSaturating`, `CreateTruncating`, `Radix` and `op_Division`. And
+`src/Economicon.Testing/Allocation.cs:66`, which records the measurement from `work/m1-measurement` that the
+shared generic table's growth lands on whichever thread is calling.
+
+**Chosen:** (1). Five of the ten methods are one line, and the goal's *Out* list rules out the interface
+surface (2) would need. Recorded as A14.
+
+### Decision: where the third generated value for `Clamp` comes from (T7, 2026-12-08)
+
+**Options:** (1) A stream of its own, from counter words the pairs do not use (pairs 0 to 3,999,999, bounds
+from 4,000,000), shaped by the same four shapes. Every pair stays bit for bit as it was, so none of T5's
+fifteen constants moves. Measured over the million inputs: **49.8% cross the bounds** and throw, **16.6%** are
+clamped up to the minimum, **16.7%** down to the maximum and **16.9%** left alone - all four outcomes, none of
+them rare. (2) Widen the input from a pair to a triple: the counter words shift and all fifteen recorded
+constants have to be recomputed, which is the re-recording A3 exists to avoid. (3) Derive the third from the
+pair: no new stream, but the arguments stop being independent and the row reaches two outcomes of four.
+
+**Sources:** the measurements above, taken in this session from an independent Python mirror of the generator
+(`tmp/t7/reference.py`, throwaway under A2); A3 and A10 in questions.md for the one-constant-per-row rule and
+the generator itself.
+
+**Chosen:** (1). Recorded as A16.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.6s` (Release; build 8.3s, tests 60.5s, guard
+  scan 0.8s). T6's was `GREEN in 68.6s`, so this task costs about a second of the full gate - the ten new
+  fingerprint rows over a million inputs each. The fast Debug gate is unchanged at `GREEN in 6.0s` warm
+  (build 1.8s, tests 3.4s, guard scan 0.8s): the 79 new fast tests are too cheap to show.
+- **The ten constants were reproduced independently.** A Python mirror of the generator, the four shapes, the
+  edge table, the bounds stream, the five functions and the FNV fold, written from the goal's wording rather
+  than from the C# (`tmp/t7/reference.py`), gives all ten constants bit for bit:
+
+  | row | fingerprint | row | fingerprint |
+  |---|---|---|---|
+  | `Abs of long` | `0x818C3A4599563285` | `Abs of Fixed64` | `0x818C3A4599563285` |
+  | `Sign of long` | `0x581B77ED43174902` | `Sign of Fixed64` | `0x581B77ED43174902` |
+  | `Min of long` | `0xB3DFDB1B19179B39` | `Min of Fixed64` | `0xB3DFDB1B19179B39` |
+  | `Max of long` | `0x3388518748C6AE4C` | `Max of Fixed64` | `0x3388518748C6AE4C` |
+  | `Clamp of long` | `0x9373F32F983663E1` | `Clamp of Fixed64` | `0x9373F32F983663E1` |
+
+  The same mirror reproduces two of T5's recorded constants (`add` `0x8FBFA2D542CFCC60`, `negate`
+  `0x381404C7A60FE8DD`), which is what says it is the same generator and the same fold and not a second
+  implementation of the same mistake.
+- **Each function's two rows carry the same constant, and must.** Q32.32 puts the point in a fixed place, so
+  a `Fixed64`'s sign and order are its raw count of steps', and the two rows are the same arithmetic over the
+  same bits of the same inputs. They are still two rows: the mutation table below shows a change to one
+  overload moving its row and leaving the other where it was.
+- **The rows were watched failing.** Six mutations of `DMath`, one at a time, each run against the whole
+  fingerprint fixture:
+
+  | mutation | rows that moved | other tests red |
+  |---|---|---|
+  | `Abs(Fixed64)` one step high | `Abs of Fixed64` only | - |
+  | `Abs(long)` one step high | `Abs of long` only | - |
+  | `Max(Fixed64)` returns the lower | `Max of Fixed64` only | - |
+  | `Clamp(long)` refuses bounds that meet | `Clamp of long` only | - |
+  | `Abs(long)` wraps instead of throwing | `Abs of long` | the outcomes test |
+  | `Min(Fixed64)` ties go to the right | none | none - the result is identical either way |
+
+  The last row is the control: a change that cannot be seen in a result moves no fingerprint, which is what a
+  fingerprint over results should do. The first four are the one-step change goal.md asks to be shown turning
+  a row red, now for the functions as T5 showed it for the operations.
+- **The behaviour tests were watched failing.** Nine mutations of `DMath`, one at a time, against
+  `DMathTests` (77 cases): `Abs(long)` range check dropped (1 red), `Abs(Fixed64)` range check dropped (1),
+  `Sign(long)` treating zero as positive (2), `Min(long)` returning the higher (5), `Max(Fixed64)` returning
+  the lower (5), `Clamp(long)` refusing bounds that meet (3), `Clamp(long)` checking a difference instead of
+  a comparison (2), `Clamp(long)` dropping its lower bound (3), and `Clamp(Fixed64)` naming `long` in its
+  message (1).
+- **Zero bytes.** `DMathAllocationTests.TheLongFunctions_AfterWarmUp_AllocateNothing` and
+  `TheFixed64Functions_AfterWarmUp_AllocateNothing`. Both were watched failing with a value boxed into a
+  field inside the measured loop. A discarded box (`_ = (object)value;`) is dropped before it runs and proves
+  nothing, which is why the probe assigns the box to a field the test reads.
+- **Debug and Release both.** The four failures are explicit tests inside `DMath`, not `checked` arithmetic
+  (A5), and `DMathTests` is fast tier, so the Debug gate and the Release `-Full` gate each run all 77 cases.
+  Both are green above.
+- **`engine:fixed-math` is unchanged.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine`
+  on the owner's PC: median 1,377,200 ns, 99th percentile 1,460,400 ns, maximum 1,496,900 ns, hitches 0,
+  bytes 0, against T6's four medians of 1.322 to 1.341 ms on a quieter machine. Both scenarios still report
+  their missing baseline as their one failure, which is A7's state until T19.
+
+**What was looked at, beyond the tests.** `DMath` has no `econ` surface of its own yet - T15 adds
+`engine:dmath` and T18 the mod's scenario - so it was exercised from outside the engine instead, the way a
+mod reaches it: a throwaway console referencing only the built `Economicon.Core.dll` (`tmp/t7/modlike/`, A2)
+printed every function's result and all three failure messages. `Abs` of -9,000,000,000 gave 9,000,000,000;
+`Min` and `Max` of ±10¹⁸ gave the right ends; `Clamp` of 150 into 0 to 100 gave 100; `Abs` of -0.25 gave the
+raw 1,073,741,824 that is 0.25; `Min` of 0.75 and 0.5 gave 0.5 and `Max` gave 0.75; `Clamp` of 0.75 into
+-0.25 to 0.5 gave 0.5; and the three failures printed `DMath Abs of long overflowed: ...`,
+`DMath Abs of Fixed64 overflowed: ...` and `DMath Clamp of Fixed64: the minimum is above the maximum, so no
+value lies between them. (Parameter 'minimum')`. `econ bench engine` and `econ info --json` were both run and
+read; `info` still reports `Economicon.Core` at tier L.
+
+**Follow-ups noticed (not tasks)**
+- `DMath` is one file. T8 (`Floor`, `Ceiling`, `Round`, `Truncate`) and T11 to T14 (`Sqrt`, `Exp`, `Log`,
+  `Pow`, with their tables) should split it by purpose as `Fixed64` was split (A9). `partial` was left off
+  here rather than added for files that do not exist yet.
+- `Fixed64FingerprintTests` now folds `DMath` functions as well as `Fixed64` operations, so its name is
+  narrower than its contents. Renaming the fixture is safe - the guard scan compares test method names, not
+  fixture names - but was not done here: T8 and T11 to T14 all add rows to it, and one rename at the end
+  costs less than one a task. The class summary says what it covers.
+- The clamp rows' bounds stream crosses its bounds on 49.8% of inputs. That is the shape of the generated
+  set, not a judgement that half of all clamps should fail; nothing outside the test depends on the share.

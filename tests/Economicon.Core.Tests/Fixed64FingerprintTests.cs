@@ -6,10 +6,10 @@ using NUnit.Framework;
 namespace Economicon.Core.Tests;
 
 /// <summary>
-/// The same-bits check: every <see cref="Fixed64"/> operation run over one fixed set of a million generated
-/// inputs, the outcome of each input folded into one 64-bit fingerprint, and that fingerprint compared with a
-/// constant. CI runs this on Windows x64, Linux x64 and macOS ARM64, so a result that differs by one step on
-/// one machine turns the row for that operation red on that machine alone.
+/// The same-bits check: every <see cref="Fixed64"/> operation and every <see cref="DMath"/> function run over
+/// one fixed set of a million generated inputs, the outcome of each input folded into one 64-bit fingerprint,
+/// and that fingerprint compared with a constant. CI runs this on Windows x64, Linux x64 and macOS ARM64, so a
+/// result that differs by one step on one machine turns the row for that operation red on that machine alone.
 /// </summary>
 [Category("Slow")]
 public class Fixed64FingerprintTests
@@ -52,6 +52,11 @@ public class Fixed64FingerprintTests
     // costs less than generating them again for each row.
     private static readonly (long Left, long Right)[] Pairs = GeneratePairs();
 
+    // A third shaped value per input, for the functions that take three arguments. The pairs use counter
+    // words 0 to 3,999,999, so this stream starts past them and leaves every pair - and so every fingerprint
+    // already recorded over them - bit for bit as it was.
+    private static readonly long[] Bounds = GenerateBounds();
+
     private static IEnumerable<TestCaseData> Operations()
     {
         yield return Operation("add", 0x8FBF_A2D5_42CF_CC60, (left, right) => Bits(Raw(left) + Raw(right)));
@@ -71,16 +76,49 @@ public class Fixed64FingerprintTests
         yield return Operation("greater or equal", 0x9E62_49ED_7ED8_573D, (left, right) => Flag(Raw(left) >= Raw(right)));
     }
 
+    // One row per function, as the operations have (work/m1-fixed-math/questions.md, A3). The exact
+    // functions pick one of their arguments, so a row that moved would mean the pick itself differed.
+    //
+    // Each function's two rows carry the same constant, and must: Q32.32 puts the point in a fixed place, so
+    // a Fixed64's sign and order are its raw count's, and both rows are the same arithmetic over the same
+    // bits of the same inputs. They are still two rows, not one - a Fixed64 overload that started picking the
+    // other argument would move its row and leave the long row where it was.
+    private static IEnumerable<TestCaseData> Functions()
+    {
+        yield return Function("Abs of long", 0x818C_3A45_9956_3285, (value, _, _) => Bits(DMath.Abs(value)));
+        yield return Function("Abs of Fixed64", 0x818C_3A45_9956_3285, (value, _, _) => Bits(DMath.Abs(Raw(value))));
+        yield return Function("Sign of long", 0x581B_77ED_4317_4902, (value, _, _) => Sign(DMath.Sign(value)));
+        yield return Function("Sign of Fixed64", 0x581B_77ED_4317_4902, (value, _, _) => Sign(DMath.Sign(Raw(value))));
+        yield return Function("Min of long", 0xB3DF_DB1B_1917_9B39, (left, right, _) => Bits(DMath.Min(left, right)));
+        yield return Function("Min of Fixed64", 0xB3DF_DB1B_1917_9B39, (left, right, _) => Bits(DMath.Min(Raw(left), Raw(right))));
+        yield return Function("Max of long", 0x3388_5187_48C6_AE4C, (left, right, _) => Bits(DMath.Max(left, right)));
+        yield return Function("Max of Fixed64", 0x3388_5187_48C6_AE4C, (left, right, _) => Bits(DMath.Max(Raw(left), Raw(right))));
+        yield return Function("Clamp of long", 0x9373_F32F_9836_63E1, (value, minimum, maximum) => Bits(DMath.Clamp(value, minimum, maximum)));
+        yield return Function("Clamp of Fixed64", 0x9373_F32F_9836_63E1, (value, minimum, maximum) => Bits(DMath.Clamp(Raw(value), Raw(minimum), Raw(maximum))));
+    }
+
     [TestCaseSource(nameof(Operations))]
     public void Operation_OverAMillionGeneratedInputs_FoldsToItsRecordedFingerprint(
         string operation, ulong expected, Func<long, long, ulong> run)
+    {
+        var fingerprint = FingerprintOf((left, right, _) => run(left, right));
+
+        Assert.That(
+            fingerprint,
+            Is.EqualTo(expected),
+            FormattableString.Invariant($"Fixed64 {operation} folded to 0x{fingerprint:X16}"));
+    }
+
+    [TestCaseSource(nameof(Functions))]
+    public void Function_OverAMillionGeneratedInputs_FoldsToItsRecordedFingerprint(
+        string function, ulong expected, Func<long, long, long, ulong> run)
     {
         var fingerprint = FingerprintOf(run);
 
         Assert.That(
             fingerprint,
             Is.EqualTo(expected),
-            FormattableString.Invariant($"Fixed64 {operation} folded to 0x{fingerprint:X16}"));
+            FormattableString.Invariant($"DMath {function} folded to 0x{fingerprint:X16}"));
     }
 
     // Without this the rows above could all pass over a set that had quietly collapsed - every input zero,
@@ -91,7 +129,7 @@ public class Fixed64FingerprintTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(EdgesMissingFromTheInputs(), Is.Empty, "edges never generated");
+            Assert.That(EdgesMissingFrom(PairSides()), Is.Empty, "edges never generated");
 
             // Measured over this set, 574,400 pairs have a half around zero and 568,868 one around one (the
             // shape that aims there, plus what the edge table and the log-uniform tail contribute). The floor
@@ -105,7 +143,36 @@ public class Fixed64FingerprintTests
                 CountOfMagnitudesWhere(magnitude => magnitude is >= RawOne - 0x8000 and <= RawOne + 0x8000),
                 Is.GreaterThan(100_000),
                 "around one");
-            Assert.That(MagnitudeExponentsReached(), Is.EqualTo(ulong.MaxValue), "a bit per power of two reached");
+            Assert.That(
+                MagnitudeExponentsReached(PairSides()),
+                Is.EqualTo(ulong.MaxValue),
+                "a bit per power of two reached");
+        });
+    }
+
+    // The bounds the three-argument rows fold come from a stream of their own, so they need the check the
+    // pairs get: a stream that quietly collapsed would leave those rows saying nothing about any machine.
+    [Test]
+    public void GeneratedBounds_AreTheSameSpreadAsThePairs()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(EdgesMissingFrom(Bounds), Is.Empty, "edges never generated");
+
+            // Measured over this stream, 347,792 bounds fall around zero and 344,877 around one. The floor is
+            // the one the pairs are held to, for the same reason.
+            Assert.That(
+                Bounds.Count(bound => Magnitude(bound) is > 0 and < 0x1_FFFF),
+                Is.GreaterThan(100_000),
+                "around zero");
+            Assert.That(
+                Bounds.Count(bound => Magnitude(bound) is >= RawOne - 0x8000 and <= RawOne + 0x8000),
+                Is.GreaterThan(100_000),
+                "around one");
+            Assert.That(
+                MagnitudeExponentsReached(Bounds),
+                Is.EqualTo(ulong.MaxValue),
+                "a bit per power of two reached");
         });
     }
 
@@ -116,19 +183,61 @@ public class Fixed64FingerprintTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(OutcomeKindsReached((left, right) => Bits(Raw(left) * Raw(right))), Is.EqualTo(new ulong[] { 0, 1 }));
-            Assert.That(OutcomeKindsReached((left, right) => Bits(Raw(left) / Raw(right))), Is.EqualTo(new ulong[] { 0, 1, 2 }));
+            Assert.That(OutcomeKindsReached((left, right, _) => Bits(Raw(left) * Raw(right))), Is.EqualTo(new ulong[] { 0, 1 }));
+            Assert.That(OutcomeKindsReached((left, right, _) => Bits(Raw(left) / Raw(right))), Is.EqualTo(new ulong[] { 0, 1, 2 }));
+        });
+    }
+
+    // The same for the two functions that can fail, and for the three answers a clamp chooses between: a row
+    // whose inputs only ever reached one of them would fingerprint a third of the function.
+    [Test]
+    public void GeneratedInputs_ForTheDMathFunctions_ReachEveryOutcomeTheyGive()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OutcomeKindsReached((value, _, _) => Bits(DMath.Abs(value))), Is.EqualTo(new ulong[] { 0, 1 }));
+            Assert.That(
+                OutcomeKindsReached((value, minimum, maximum) => Bits(DMath.Clamp(value, minimum, maximum))),
+                Is.EqualTo(new ulong[] { 0, 3 }));
+            Assert.That(
+                CountOfTriplesWhere((value, minimum, maximum) => minimum <= maximum && value < minimum),
+                Is.GreaterThan(0),
+                "clamped up to the minimum");
+            Assert.That(
+                CountOfTriplesWhere((value, minimum, maximum) => minimum <= maximum && value > maximum),
+                Is.GreaterThan(0),
+                "clamped down to the maximum");
+            Assert.That(
+                CountOfTriplesWhere((value, minimum, maximum) => value >= minimum && value <= maximum),
+                Is.GreaterThan(0),
+                "left alone between the bounds");
         });
     }
 
     private static TestCaseData Operation(string name, ulong expected, Func<long, long, ulong> run) =>
         new TestCaseData(name, expected, run).SetArgDisplayNames(name);
 
-    private static long[] EdgesMissingFromTheInputs() =>
-        Edges.Where(edge => !Pairs.Any(pair => pair.Left == edge || pair.Right == edge)).ToArray();
+    private static TestCaseData Function(string name, ulong expected, Func<long, long, long, ulong> run) =>
+        new TestCaseData(name, expected, run).SetArgDisplayNames(name);
+
+    private static long[] EdgesMissingFrom(IEnumerable<long> raws) =>
+        Edges.Where(edge => !raws.Contains(edge)).ToArray();
+
+    // Both sides of every pair, one after the other, for the checks that look at values rather than pairs.
+    private static IEnumerable<long> PairSides()
+    {
+        foreach (var (left, right) in Pairs)
+        {
+            yield return left;
+            yield return right;
+        }
+    }
 
     private static int CountOfMagnitudesWhere(Func<ulong, bool> holds) =>
         Pairs.Count(pair => holds(Magnitude(pair.Left)) || holds(Magnitude(pair.Right)));
+
+    private static int CountOfTriplesWhere(Func<long, long, long, bool> holds) =>
+        Pairs.Where((pair, index) => holds(pair.Left, pair.Right, Bounds[index])).Count();
 
     // The lowest value's distance from zero is 2⁶³, which no long holds, so it is taken unsigned: negating it
     // wraps to the bit pattern that reads as 2⁶³.
@@ -138,12 +247,12 @@ public class Fixed64FingerprintTests
     /// A bit per power of two that some input's distance from zero falls on, bit 0 for a single step and bit
     /// 63 for the lowest value. All 64 set is what "a spread over the whole range" means here.
     /// </summary>
-    private static ulong MagnitudeExponentsReached()
+    private static ulong MagnitudeExponentsReached(IEnumerable<long> raws)
     {
         var reached = 0UL;
-        foreach (var (left, right) in Pairs)
+        foreach (var raw in raws)
         {
-            reached |= ExponentBit(left) | ExponentBit(right);
+            reached |= ExponentBit(raw);
         }
 
         return reached;
@@ -156,12 +265,17 @@ public class Fixed64FingerprintTests
         return magnitude == 0 ? 0 : 1UL << (63 - BitOperations.LeadingZeroCount(magnitude));
     }
 
-    private static ulong[] OutcomeKindsReached(Func<long, long, ulong> run) =>
-        Pairs.Select(pair => Outcome(run, pair.Left, pair.Right).Kind).Distinct().Order().ToArray();
+    private static ulong[] OutcomeKindsReached(Func<long, long, long, ulong> run) =>
+        Pairs.Select((pair, index) => Outcome(run, pair.Left, pair.Right, Bounds[index]).Kind)
+            .Distinct()
+            .Order()
+            .ToArray();
 
     private static Fixed64 Raw(long raw) => Fixed64.FromRaw(raw);
 
     private static ulong Bits(Fixed64 value) => (ulong)value.Raw;
+
+    private static ulong Bits(long raw) => (ulong)raw;
 
     private static ulong Flag(bool value) => value ? 1UL : 0UL;
 
@@ -169,14 +283,16 @@ public class Fixed64FingerprintTests
 
     /// <summary>
     /// The fingerprint of <paramref name="run"/> over the whole input set: two words folded per input, the
-    /// kind of outcome and its bits, so a result that happens to equal a marker cannot pass for a throw.
+    /// kind of outcome and its bits, so a result that happens to equal a marker cannot pass for a throw. A
+    /// function of fewer than three arguments ignores the ones it does not take, as negate ignores the right.
     /// </summary>
-    private static ulong FingerprintOf(Func<long, long, ulong> run)
+    private static ulong FingerprintOf(Func<long, long, long, ulong> run)
     {
         var fingerprint = OffsetBasis;
-        foreach (var (left, right) in Pairs)
+        for (var index = 0; index < Pairs.Length; index++)
         {
-            var (kind, bits) = Outcome(run, left, right);
+            var (left, right) = Pairs[index];
+            var (kind, bits) = Outcome(run, left, right, Bounds[index]);
             fingerprint = Fold(Fold(fingerprint, kind), bits);
         }
 
@@ -190,11 +306,12 @@ public class Fixed64FingerprintTests
 
     // What one input did: a value, or the failure it raised. The failures are part of the contract every
     // machine has to agree on, so which exception came out is folded in as well.
-    private static (ulong Kind, ulong Bits) Outcome(Func<long, long, ulong> run, long left, long right)
+    private static (ulong Kind, ulong Bits) Outcome(
+        Func<long, long, long, ulong> run, long left, long right, long third)
     {
         try
         {
-            return (0, run(left, right));
+            return (0, run(left, right, third));
         }
         catch (OverflowException)
         {
@@ -203,6 +320,10 @@ public class Fixed64FingerprintTests
         catch (DivideByZeroException)
         {
             return (2, 0);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return (3, 0);
         }
     }
 
@@ -220,6 +341,21 @@ public class Fixed64FingerprintTests
         }
 
         return pairs;
+    }
+
+    private static long[] GenerateBounds()
+    {
+        var bounds = new long[InputCount];
+        for (var index = 0; index < bounds.Length; index++)
+        {
+            // Two words a bound, shaped exactly as a side of a pair is, so a bound is as likely to be an edge
+            // or a value near one as either side is - and about half the inputs cross the bounds, which is
+            // the failure every machine has to agree on.
+            var counter = (InputCount * 4UL) + ((ulong)index * 2);
+            bounds[index] = Shaped(Mixed(counter), Mixed(counter + 1));
+        }
+
+        return bounds;
     }
 
     /// <summary>
