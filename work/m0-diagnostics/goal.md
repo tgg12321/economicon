@@ -6,6 +6,15 @@
 - **Parent:** m0-foundations
 - **Repo:** economicon
 
+## For the owner
+**Name:** The engine reports on itself
+**Summary:** Before the game world exists, the engine needs ways to report on itself: logs that say where and when, measurements over time, and a timeline of where time went. This builds all three, cheap enough not to slow the game, and one command that runs them.
+**You'll get:**
+- Logs that say which world, moment and part of the game wrote each line
+- Measurements over time and a timeline of where time went
+- No slowdown or wasted memory from any of it
+- Mods can add their own logs, measurements and timings
+
 ## Why
 M1's world, schedule and systems need somewhere to report: a log line that says which world, tick and system
 wrote it, metric series a run can be judged by, and a trace that shows where time went (design §9). None of

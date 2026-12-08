@@ -6,6 +6,18 @@
 - **Amended:** 2026-12-05 by the owner: the public API check is Microsoft's public-API analyzer with declared API files, not a golden file written with Verify
 - **Repo:** economicon
 
+## For the owner
+**Name:** Safety checks and self-reporting
+**Summary:** The groundwork everything else stands on. The build now refuses code that would break the engine's promises, such as running the same on every machine, and the engine can log, measure and time itself so agents can check their own work.
+**You'll get:**
+- Code that breaks the engine's rules fails to build
+- Changes to what games and mods can use are flagged
+- Logs, measurements and timings from every run
+- Mods can log, measure and time their own code
+**Parts:**
+- `m0-build-guarantees`: The build catches rule-breaking code
+- `m0-diagnostics`: The engine reports on itself
+
 ## Why
 Design §13 defines M0 as the base every later milestone stands on. The layout, the 3-OS CI and the
 banned-API lists exist, but nothing proves a banned call fails the build, a simulation assembly's tier

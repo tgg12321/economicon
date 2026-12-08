@@ -8,6 +8,14 @@
 - **Parent:** m1-core-sim-runtime
 - **Repo:** economicon
 
+## For the owner
+**Name:** Speed checks that work while you play
+**Summary:** Your PC usually has games running, which made the speed check report slowdowns that were not real. Now it runs the old and new code side by side, taking turns, so background load hits both alike and only a real slowdown fails. Agents can check speed without your PC sitting idle.
+**You'll get:**
+- Speed checks that stay reliable while you game
+- Real slowdowns still caught every time
+- Older stored speed numbers shown for reference, no longer failing a run
+
 ## Why
 `econ bench` (built in `m1-measurement`) judges a slowdown by comparing a run's median and 99th percentile with
 a baseline stored from an earlier run on the same PC. On the owner's PC games are running most of the time, so

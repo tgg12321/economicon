@@ -7,6 +7,14 @@
 - **Parent:** m0-foundations
 - **Repo:** economicon
 
+## For the owner
+**Name:** The build catches rule-breaking code
+**Summary:** The engine promises that game logic runs the same on every machine, that games and mods get a clear, stable set of features to build on, and that it works as the build games ship as. This makes the build check each promise, so breaking one fails at once.
+**You'll get:**
+- Code that could differ between machines fails to build
+- Changes to what games and mods can use are flagged for review
+- The build games ship as is made and checked on GitHub on every change
+
 ## Why
 The engine promises that simulation assemblies are deterministic by construction, that mods and games compile
 against a visible public API, and that the code stays AOT-compatible (design §5, §12, principle 8). Today the

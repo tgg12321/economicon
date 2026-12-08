@@ -6,6 +6,14 @@
   ("Approved for all your recommendations"); the research is summarised under *Decisions already made*
 - **Repo:** economicon
 
+## For the owner
+**Name:** Games use the fast engine, no stutters
+**Summary:** Two hidden problems hit every game built on the engine: a game's release build quietly got the slow, unoptimised engine, and a fresh run could stutter while code compiled. This fixes both for every game, and measures the build games will ship as.
+**You'll get:**
+- A game's release build always gets the fast engine
+- No compile stutters in development runs
+- Speed numbers for the build games will ship as, checked on every change
+
 ## Why
 Two findings from `work/m0-diagnostics/summary.md` affect every game built on the engine, not only `econ`:
 1. A game built in Release through its own solution gets the engine's **Debug** build. MSBuild strips the

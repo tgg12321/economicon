@@ -5,6 +5,25 @@
 - **Created:** 2026-12-06, drafted by Claude; approved by the owner on 2026-12-06 ("Im fine with your recommendations on those questions": the breakdown and its order, the economy-scale size, and provisional speed budgets that agents settle by measurement)
 - **Repo:** economicon
 
+## For the owner
+**Name:** The game world, the same on every PC
+**Summary:** The heart of the engine: a game world that moves forward step by step and can use many processor cores. Given the same start, it gives exactly the same result on any PC and with any number of cores, which multiplayer and replays depend on.
+**You'll get:**
+- A world that runs with identical results on Windows, Linux and Mac
+- The same result whether it uses 1 core or 32
+- Several worlds running side by side in one program
+- Mods can add their own data and logic the same way the engine does
+**Parts:**
+- `m1-measurement`: Tools that prove the engine stays fast
+- `m1-fixed-math`: Exact numbers and money on every PC
+- `m1-rng-ids`: Repeatable random numbers and names
+- `m1-determinism-analyzers`: Build checks for same-everywhere code
+- `m1-world-schedule`: A world that runs in a set order
+- `m1-table-stores-hashing`: World data you can check for a match
+- `m1-entities`: Things that come and go in the world
+- `m1-jobs`: Many cores, same result
+- `m1-acceptance`: The full-size proof on every system
+
 ## Why
 M0 gave the build its guarantees and the engine its logging, metrics and profiler. There is still no
 simulation: no numbers that behave the same on every CPU, no world, no schedule, no storage, and no way to
@@ -184,12 +203,17 @@ Proof: the **Mods** item in *Done when*, and one such item in every child.
 **Agents decide (record the choice in progress.md):** every implementation choice the design leaves open,
 with a decision record: internal naming, file layout, public type and member names, data layouts, the
 random algorithm, chunk sizes, how hashes reach CI, how a module's version is written, which `econ` verb
-prints what beyond the items above.
+prints what beyond the items above; further `DMath` functions and rounding details beyond what
+`m1-fixed-math`'s goal fixes (owner, 2026-12-07: technical minutiae are the agents' to decide, researched,
+tested and logged as assumptions).
 **Owner decides (park in questions.md):** loosening any budget, provisional or not; any new package; any owner-controlled file a
 child's goal.md does not grant; anything that weakens a check; re-recording a baseline; any departure from
-the design; which functions `DMath` ships and how `Fixed64` rounds (set in `m1-fixed-math`'s goal); the diagnostics
-budget's number. Decided by the owner on 2026-12-06: diagnostics are budgeted for the whole process per tick,
-never per world; many-worlds work has no speed target until `econ sweep` exists (M2).
+the design; the diagnostics budget's number; a design decision with a significant trade-off that is costly
+to change later (workflow doc, *Stop for the owner*). Decided by the owner on 2026-12-06: diagnostics are
+budgeted for the whole process per tick, never per world; many-worlds work has no speed target until
+`econ sweep` exists (M2). Decided by the owner on 2026-12-07: `Fixed64` rounds to nearest, ties to even;
+`DMath` ships `Abs`, `Sign`, `Min`, `Max`, `Clamp`, `Floor`, `Ceiling`, `Round`, `Truncate`, `Sqrt`, `Exp`,
+`Log`, `Pow` (recorded in `m1-fixed-math`'s goal).
 
 ## Risks and unknowns
 - **Goal growth.** M0's first goal grew from 9 tasks to 24. Each child here has an explicit Out list.

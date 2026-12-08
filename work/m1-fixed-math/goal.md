@@ -6,6 +6,15 @@
 - **Parent:** m1-core-sim-runtime
 - **Repo:** economicon
 
+## For the owner
+**Name:** Exact numbers and money on every PC
+**Summary:** Gives the engine its own numbers for prices, rates and money, so every PC and every player gets exactly the same result. Money can never silently overflow; it stops with a clear error. Speed is measured first, before anything is built on it.
+**You'll get:**
+- Same results on Windows, Linux and Mac, checked automatically
+- Exact money totals up to a billion billion, with no silent overflow
+- Square roots, powers and similar math, checked for accuracy
+- Mods can use the same numbers and math as the engine
+
 ## Why
 Every tier L number must come out bit for bit the same on Windows, Linux and macOS, on x64 and ARM64, JIT
 and NativeAOT (design §5). `float` and `double` do not promise that, and `System.Math` is already banned in
@@ -141,10 +150,11 @@ member names beyond those listed; the exception type (default: `OverflowExceptio
 (as tight as the method gives, within the budget); what `Pow` accepts (negative bases, integer exponents);
 the reference used in accuracy tests; how the fingerprint inputs are generated; how many digits
 `ToString` prints; the names and shape of the money helpers; whether the `fixed-math` scenario reports
-extra numbers.
-**Owner decides (park in questions.md):** any `DMath` function not listed above; a rounding rule other than
-ties to even; loosening any budget; re-recording a baseline; any package; any owner-controlled file not
-granted below; anything that weakens a check; any departure from the design doc.
+extra numbers; a `DMath` function not listed above that the work turns out to need; a rounding rule other
+than ties to even for a specific operation, where the evidence calls for it (each logged as an assumption;
+owner, 2026-12-07: technical minutiae are the agents' to decide).
+**Owner decides (park in questions.md):** loosening any budget; re-recording a baseline; any package; any
+owner-controlled file not granted below; anything that weakens a check; any departure from the design doc.
 
 ## Owner files this goal may change
 - `src/**/PublicAPI.*.txt`: declare `Fixed64`, `DMath`, the money helpers and any new public member the

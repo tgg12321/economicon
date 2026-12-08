@@ -6,6 +6,14 @@
 - **Parent:** m1-core-sim-runtime
 - **Repo:** economicon
 
+## For the owner
+**Name:** Tools that prove the engine stays fast
+**Summary:** Every part of the engine has to prove it is fast and wastes no memory. This gives agents a speed check that compares with earlier runs to catch slowdowns, and a memory check for their tests. Every later part of the engine uses both.
+**You'll get:**
+- A speed check that flags when the engine gets slower
+- A memory check that proves code wastes nothing while a game runs
+- Mods can add their own speed checks the same way
+
 ## Why
 Every M1 goal must state a performance budget and prove it (design §9, principle 11). The tools for that
 are thin today. Each M0 allocation test reads the runtime's byte counter by hand, and the rules that keep
