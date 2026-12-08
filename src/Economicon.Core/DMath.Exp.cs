@@ -19,10 +19,10 @@ public static partial class DMath
     // what make the reduction's range exact.
     private const long BinaryLogarithmOfE = 6_196_328_019L;
 
-    // The natural logarithm of two at 2⁻⁹⁶, as the two halves of a 128-bit value: an Int128 cannot be a
-    // const, and a static field would be state, while two constants compile to the same pair of immediates.
-    // 96 bits leaves the reduction's own error at 2⁻⁹¹ even after 34 logarithms are taken out, which is 2⁻²⁸
-    // of the last place the answer is rounded to.
+    // The natural logarithm of two at 2⁻⁹⁶, as the two halves of a 128-bit value, because an Int128 cannot
+    // be a const; the pair compiles to the same two immediates the value itself would. 96 bits leaves the
+    // reduction's own error at 2⁻⁹¹ even after 33 logarithms are taken out, which is 2⁻²⁸ of the last place
+    // the answer is rounded to.
     private const ulong LogarithmOfTwoHigh = 0x0000_0000_B172_17F7UL;
 
     private const ulong LogarithmOfTwoLow = 0xD1CF_79AB_C9E3_B398UL;
@@ -45,8 +45,9 @@ public static partial class DMath
     /// <summary>
     /// e to the power of <paramref name="value"/>, within one unit of the last place (2⁻³²) of the true
     /// result and exact at zero. Measured over the whole range it takes: no result is further than that from
-    /// the nearest <see cref="Fixed64"/>, and 95,773 of the 100,000 the accuracy test measures are that
-    /// nearest value (work/m1-fixed-math/progress.md, T12).
+    /// the nearest <see cref="Fixed64"/>, and most are that nearest value. The counts, and why no 64-bit
+    /// mantissa can promise the nearest value at the top of the range, are in
+    /// work/m1-fixed-math/progress.md, T12.
     /// </summary>
     /// <remarks>
     /// The small end does not throw: below -22.873856958 the true result is under half a step, so zero is

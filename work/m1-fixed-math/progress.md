@@ -559,7 +559,7 @@ the harness that measures what calling it costs; when the question is about a ca
 through the call a caller makes.
 
 **Evidence**
-- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.9s` (Release; build 9.0s, tests 60.3s, guard
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.9s` (Release; build 5.4s, tests 60.3s, guard
   scan 0.6s), and `GREEN in 69.3s` on the reviewer's own run. The fast Debug gate: `GREEN in 13.1s`. T3's
   full gate was 74.3s, so this task costs nothing measurable. The same 1,456 `Fixed64` cases pass in both
   builds, which is what proves the overflow and the division by zero throw in a Debug and in a Release
@@ -1396,7 +1396,7 @@ than a type of its own. **Chosen:** the four names above, `Scale` for the rate.
 
 **Evidence.**
 
-- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 73.3s` (Release; build 9.0s, tests 63.4s, guard
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 73.3s` (Release; build 5.4s, tests 63.4s, guard
   scan 0.9s), against T8's `GREEN in 72.1s`. The fast Debug gate is `GREEN in 13.5s` (build 8.3s, tests 4.3s,
   guard scan 0.9s). This task adds 967 fast cases and four slow fingerprint rows for about a second of the
   full gate.
@@ -1974,9 +1974,10 @@ out to hinge on are worth stating first, because each decided part of the design
   to the true result, so returning it is the rounding rule every other result follows. The large end has no
   nearest value at all, which is what "does not fit" means, and it throws.
 - **Nothing inside can overflow.** Taking out whole logarithms of two leaves a remainder in [0, ln 2), so the
-  mantissa is a value in [1, 2) and the only question is whether it can reach two and wrap. It cannot: over
-  the 66 whole logarithms the range reaches, the nearest the remainder comes to ln 2 is at ten of them, where
-  it falls 0.0153 steps of 2⁻³² short. That leaves the mantissa at most 2⁶⁴ less 66 million steps of 2⁻⁶³,
+  mantissa is a value in [1, 2) and the only question is whether it can reach two and wrap. It cannot: of the
+  64 whole logarithms the range reaches, one - the tenth - is where the remainder comes nearest to ln 2, and
+  there it still falls 0.0153 steps of 2⁻³² short (raw 32,747,489,190; the next nearest is 0.0306 short).
+  That leaves the mantissa at most 2⁶⁴ less 65,682,018 steps of 2⁻⁶³,
   so `Exp`, like `Sqrt`, needs no range check in its body - only the two guards on its argument.
 
 ### Decision: how `DMath.Exp` is computed, and the error it states (T12, 2026-12-08)
@@ -2123,10 +2124,10 @@ one. (e)'s extra accuracy buys nothing the stated bound can show, and the one pl
   it is 1.977 ms, 19.8 ns a call. That is 0.51 ms of the `dmath` scenario's 6.9 ms budget for its 25,000
   `Exp` calls; with `Sqrt`'s 0.99 ms, 5.4 ms is left for the 50,000 calls of `Log` and `Pow`, about 108 ns
   each. T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 74.8s` (Release; build 9.0s,
-  tests 64.6s, guard scan 1.1s), against T11's `GREEN in 67.5s` - the new 100,000-input measurement is about
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.2s` (Release; build 5.4s,
+  tests 64.7s, guard scan 1.2s), against T11's `GREEN in 67.5s` - the new 100,000-input measurement is about
   1 s of that and the new `Exp` fingerprint row about 0.5 s; the rest is the build, which was 3.9s for T11
-  on an idle machine. The fast Debug gate is `GREEN in 15.0s` (build 9.6s, tests 4.3s, guard scan 1.1s)
+  on an idle machine. The fast Debug gate is `GREEN in 15.1s` (build 9.7s, tests 4.3s, guard scan 1.1s)
   against T11's `GREEN in 9.3s`, all of it build: the fast tests gained 21 cases of integer arithmetic and
   held at 4.3s.
 
@@ -2140,6 +2141,10 @@ measured over a set drawn from its own range rather than over `Sqrt`'s narrowed 
   than a unit of the last place. The seam is already there in `ReducedByLogarithmsOfTwo` and
   `StepsOfTheMantissa`; option (e)'s numbers above say what a 128-bit mantissa would cost if the eight-term
   series in 64 bits is not enough for it.
+- The doc comment on `Exp` used to carry the count of results that are exactly the nearest value. Nothing
+  asserts that count, so it would have gone stale silently if the generated set ever changed; it now says
+  "most" and points here, where the number is measured. A count in a public doc comment wants an assertion
+  behind it or no number at all.
 - A span of constants wider than a byte allocates a fresh array on every call. Any later table in a
   per-tick path wants a `static readonly` field, as these two do, and an allocation test to prove it.
 - Monotonicity is measured over the million arguments below the top of the range, not proved. A function

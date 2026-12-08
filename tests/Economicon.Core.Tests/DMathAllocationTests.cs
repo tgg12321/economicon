@@ -113,9 +113,10 @@ public class DMathAllocationTests
 
     private void RunSqrt(int number) => _root = DMath.Sqrt((Fixed64)number);
 
-    // Exp runs for every price that compounds or decays in a tick, so it is held to the same zero. Its table
-    // is a span over data fixed in the assembly rather than an array, which is the one thing here that could
-    // have allocated: an array initialiser in a property would hand out a fresh array on every call.
+    // Exp runs for every price that compounds or decays in a tick, so it is held to the same zero. Its two
+    // tables are what could have allocated, and this test is why they are static readonly arrays: written
+    // first as spans over collection literals, which read better, they handed out a fresh array on every
+    // call - 144 bytes, which is what this measured.
     [Test]
     public void Exp_AfterWarmUp_AllocatesNothing()
     {
