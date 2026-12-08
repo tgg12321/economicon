@@ -22,6 +22,8 @@ public class DMathAllocationTests
 
     private (long Sum, long Difference, long Product, long Scaled) _moneyResults;
 
+    private Fixed64 _root;
+
     // A rate clamped and compared for every entity in a tick cannot afford a byte: these functions pick one
     // of their arguments, and both a long and a Fixed64 travel by value, so nothing here touches the heap.
     [Test]
@@ -84,6 +86,23 @@ public class DMathAllocationTests
                 Product: (long)LastRun * LastRun,
                 Scaled: 500_050_500L)));
     }
+
+    // A price or a distance taken as a root in a tick, as often as any pick above. The root runs a loop over
+    // 64-bit words with a 128-bit value nowhere in it, so there is nothing for it to put on the heap.
+    [Test]
+    public void Sqrt_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, RunSqrt);
+
+        Assert.That(allocated, Is.Zero);
+
+        // Every run takes the root of a whole number, which is irrational here, so the rounding at the end
+        // runs on every one of them and not only the loop: the root of 100,999 is 317.8033983455971, whose
+        // nearest step is this count.
+        Assert.That(_root, Is.EqualTo(Fixed64.FromRaw(1_364_955_202_452L)));
+    }
+
+    private void RunSqrt(int number) => _root = DMath.Sqrt((Fixed64)number);
 
     private void RunEveryLongFunction(int number)
     {

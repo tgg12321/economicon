@@ -115,6 +115,11 @@ public class Fixed64FingerprintTests
         yield return Function("Subtract of long", 0x5E1A_6B38_E855_F5D2, (left, right, _) => Bits(DMath.Subtract(left, right)));
         yield return Function("Multiply of long", 0x2EC2_3F39_3123_61BE, (left, right, _) => Bits(DMath.Multiply(left, right)));
         yield return Function("Scale", 0x8FDA_FD15_3C59_C57C, (amount, rateRaw, _) => Bits(DMath.Scale(amount, Raw(rateRaw))));
+
+        // The approximated functions, each a row of its own. Sqrt's constant is new and can be nothing else:
+        // no operation above takes a root, and about half the inputs are negative, so the row folds as many
+        // refusals as results.
+        yield return Function("Sqrt", 0xB33C_8CBC_253A_630F, (value, _, _) => Bits(DMath.Sqrt(Raw(value))));
     }
 
     [TestCaseSource(nameof(Operations))]
@@ -240,6 +245,12 @@ public class Fixed64FingerprintTests
             Assert.That(
                 OutcomeKindsReached((amount, rateRaw, _) => Bits(DMath.Scale(amount, Raw(rateRaw)))),
                 Is.EqualTo(new ulong[] { 0, 1 }));
+
+            // Sqrt takes zero and above and refuses the rest, so its row folds both: a row whose inputs were
+            // all one sign would fingerprint half the function.
+            Assert.That(
+                OutcomeKindsReached((value, _, _) => Bits(DMath.Sqrt(Raw(value)))),
+                Is.EqualTo(new ulong[] { 0, 3 }));
         });
     }
 
