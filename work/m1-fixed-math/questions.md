@@ -602,7 +602,7 @@ the rule that those tests finish in under a second. How should they be made to f
 - *Let each speed check be asked for a smaller batch, and have the tests ask for a thousand.* What those tests
   prove - that a tick asks nothing of memory, that it uses its own numbers, and that every result rounds the
   same way - holds at any batch size. Costs the multiplication check 2.9 %: 1.40 ms where it was 1.36 ms,
-  against a limit of 2.5 ms, measured in interleaved pairs against the commit before the change.
+  against a limit of 2.5 ms, measured in alternating pairs against the version before the change.
 - *Move those four tests to the slower set that runs at the end of a task.* Nothing costs anything, but the
   only check that a tick asks nothing of memory would stop running at every save, which is where it catches a
   mistake the same hour it is made.
