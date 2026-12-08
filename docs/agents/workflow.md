@@ -9,8 +9,13 @@ The owner hands over goals and expects agents to work for long stretches without
   `work-task` (repeat) → `finish-goal`. Never start work the owner hasn't approved as a goal; if the owner asks
   for something new and non-trivial in conversation, offer to run `new-goal` for it.
 - Every change is test-driven (`tdd` skill): red, green, refactor. Commit at each green step; never commit red.
-- Every task is checked by the `reviewer` agent before it is marked done; every goal by the `adversary` agent
-  before it goes to the owner as a pull request.
+- **Review once per goal, for whether it works.** A task is done when its tests and the full check are green
+  and its author has seen it working; there is no per-task review. Each goal is reviewed once, as a whole, by
+  the `adversary` agent before it goes to the owner as a pull request. Reviews block only on what changes
+  whether the work functions (a goal item not met, a bug, important untested behavior, a broken speed budget,
+  different results on different machines, something a mod cannot reach or an agent cannot see, a guardrail
+  crossed). Wording, comments, naming and notes never
+  block and never cost another review round.
 - **Your own branch, your own worktree, always.** Agents never work in the main checkout or on `main`, and never
   share a checkout. A goal gets branch `goal/<name>` in its own worktree (`pwsh scripts/worktree.ps1 new <name>`);
   so does any other change the owner asks for in a session.
@@ -63,7 +68,7 @@ The formats in full are in the `new-goal`, `work-task` and `finish-goal` skills.
 - No creative or game-design content: the layer restates what he approved; it never adds to it.
 - The test for a line: would he understand it without opening another file?
 
-status.md is the agents' file: rewrite it in every session (`work-task`, before the reviewer runs), when you
+status.md is the agents' file: rewrite it in every session (`work-task`, before marking the task done), when you
 park a question, and at finish (`finish-goal`, before the adversary runs and again at the end, when the
 parent epic's status.md is rewritten too). It holds the three lines and nothing else:
 
