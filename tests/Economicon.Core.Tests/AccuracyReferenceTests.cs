@@ -187,6 +187,59 @@ public class AccuracyReferenceTests
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Message.Contains("reference Log"));
     }
 
+    [TestCase(2)]
+    [TestCase(7)]
+    public void Pow_WithAnExponentOfZero_IsOneExactly(int whole)
+    {
+        Assert.That(AccuracyReference.Pow((Fixed64)whole, Fixed64.Zero), Is.EqualTo(AccuracyReference.One));
+    }
+
+    // A power with a whole exponent is a repeated product, so the result is a whole number the reference has
+    // to reach through the logarithm and the exponential without losing it.
+    [TestCase(2, 10, 1024)]
+    [TestCase(3, 5, 243)]
+    public void Pow_WithAWholeExponent_IsTheRepeatedProduct(int whole, int exponent, int expected)
+    {
+        var power = AccuracyReference.Pow((Fixed64)whole, (Fixed64)exponent);
+
+        Assert.That(
+            BigInteger.Abs(power - ((BigInteger)expected << AccuracyReference.FractionBits)),
+            Is.LessThanOrEqualTo((BigInteger)IdentityTolerance));
+    }
+
+    // A half power is the square root, which the reference reaches exactly and by a different route.
+    [TestCase(2L << 32)]
+    [TestCase(10L << 32)]
+    [TestCase(1L << 31)]
+    public void Pow_WithAnExponentOfAHalf_IsTheSquareRoot(long raw)
+    {
+        var value = Fixed64.FromRaw(raw);
+        var half = Fixed64.FromRaw(1L << 31);
+
+        Assert.That(
+            BigInteger.Abs(AccuracyReference.Pow(value, half) - AccuracyReference.Sqrt(value)),
+            Is.LessThanOrEqualTo((BigInteger)IdentityTolerance));
+    }
+
+    [TestCase(0L)]
+    [TestCase(-1L)]
+    public void Pow_OfZeroOrANegativeValue_ThrowsNamingTheReference(long raw)
+    {
+        Assert.That(
+            () => AccuracyReference.Pow(Fixed64.FromRaw(raw), Fixed64.One),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Message.Contains("reference Pow"));
+    }
+
+    // Two to the thousandth is 10³⁰¹, so the exponential behind the power is asked for an argument it
+    // refuses - and the message says so, rather than the series running for a result nobody can hold.
+    [Test]
+    public void Pow_WhoseResultIsNowhereNearTheRange_ThrowsNamingTheReference()
+    {
+        Assert.That(
+            () => AccuracyReference.Pow((Fixed64)2, (Fixed64)1000),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Message.Contains("reference Pow"));
+    }
+
     /// <summary>
     /// A decimal expansion as a count of the reference's own steps, rounded to the nearest one. The published
     /// digits are exact and this conversion is exact up to that one rounding, so a comparison against it is a

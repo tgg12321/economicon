@@ -80,6 +80,32 @@ internal static partial class AccuracyReference
         return Rounded(WorkingLogarithm(value.Raw));
     }
 
+    /// <summary>
+    /// <paramref name="value"/> raised to the power of <paramref name="exponent"/>, as the exponential of the
+    /// exponent times the logarithm. The logarithm is taken at the working scale and only the result is
+    /// rounded, so the exponent cannot multiply up a rounding this reference made: the exponential turns an
+    /// error in its argument into one the size of the result times it (MPFR, section 2.8), and the working
+    /// scale leaves 96 bits in hand for that.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="value"/> is zero or negative, which has no real logarithm, or the exponent times that
+    /// logarithm is past what <see cref="Exp"/> takes.
+    /// </exception>
+    public static BigInteger Pow(Fixed64 value, Fixed64 exponent)
+    {
+        if (value.Raw <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                "The reference Pow is defined above zero; zero and negative bases have no real logarithm.");
+        }
+
+        var argument = WorkingLogarithm(value.Raw) * AtWorkingScale(exponent) >> WorkingFractionBits;
+        GuardTheExponent(argument, nameof(exponent), "Pow");
+
+        return Rounded(WorkingExponential(argument));
+    }
+
     private static void GuardTheExponent(BigInteger argument, string parameter, string function)
     {
         if (BigInteger.Abs(argument) <= ExponentLimit * WorkingOne)
