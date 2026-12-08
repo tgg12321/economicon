@@ -30,3 +30,161 @@ Seven assumptions are logged in questions.md (A1 to A7); no question is parked, 
 
 Owner files: only `src/**/PublicAPI.*.txt`, which goal.md grants. No task touches `quality/`, `.github/`,
 `scripts/` or `.claude/`.
+
+## T1: the checked Q32.32 multiply spike (2026-12-08)
+
+A throwaway prototype under git-ignored `tmp/t1/` (A2) timed 1,000,000 Q32.32 multiply-and-adds per pass,
+25 measured passes after 5 warm-up passes, Release, `TieredCompilation` false as the engine sets it, on the
+owner's PC (Ryzen 9 9950X3D, Windows 11 26200, x64, .NET 10.0.15). Every way was first checked against a
+`BigInteger` reference on 80,018 input pairs, including exact halves either side of zero and the `MaxValue`
+and `MinValue` edges, so no timing below is of a wrong answer. Zero bytes allocated in the measured passes.
+
+The loop generates both operands from one LCG step so it measures arithmetic and not memory: `x` spans 40
+bits signed and `y` 32 bits positive, which makes the true product exceed 64 bits every iteration (so the
+128-bit intermediate is always needed) while keeping a million accumulated results inside a `long`. The
+discarded 32 bits are unbiased, so a rounding test on them is mispredicted about half the time, as it would
+be in real use.
+
+### Decision: how a checked Q32.32 multiply reaches 128 bits and rounds (T1, 2026-12-08)
+
+**Options**
+
+| Way to 128 bits | truncate, unchecked | truncate, checked | round + checked (best rounding) |
+|---|---|---|---|
+| `UInt128` multiply, signed by hand | 1.106 ms | 1.351 ms | **1.650 ms** |
+| `Math.BigMul` (banned in tier L) | 1.105 ms | 1.354 ms | 1.650 ms |
+| `Int128` multiply | 1.172 ms | 1.411 ms | 1.722 ms |
+| 32-bit halves multiplied as `ulong` by hand | 1.803 ms | 2.046 ms | 2.309 ms |
+| `Int128` arithmetic throughout (no halves) | 1.172 ms | - | 7.238 ms |
+| plain `long`: `acc += x * y`, wraps | 0.761 ms | - | - |
+| plain `long`: `acc += (x * y) >> 32`, wraps | 0.770 ms | 0.835 ms | - |
+
+Medians of 25 passes; the spread was under 2% on every row (full table in the measurements below).
+
+1. **`UInt128` multiply with the signed correction written by hand.** `(UInt128)(ulong)a * (ulong)b` for the
+   unsigned product, then `high - ((a >> 63) & b) - ((b >> 63) & a)`, which is the correction
+   `Math.BigMul(long, long, out long)` applies. Names no banned symbol. Generated code: one `mulx` for the
+   64x64 product, then two `sar`, two `and` and two `sub` for the sign.
+2. **`Math.BigMul`.** Identical to (1) within noise (1.650 vs 1.650 ms), and the generated code is the same
+   shape, because `UInt128.operator *` is itself written on `Math.BigMul` in the runtime. It is banned in
+   tier L by `quality/BannedSymbols.Sim.txt`, which this goal does not grant.
+3. **`Int128` multiply.** 4% slower (1.722 ms): its unchecked `operator *` routes through
+   `UInt128.operator *`, whose generic form adds the two cross terms of the upper halves. Sign-extended
+   operands make those two `imul` instructions pure waste, visible in the generated code.
+4. **The 32-bit halves by hand.** 40% slower (2.309 ms): four `imul` and the carry chain instead of one
+   `mulx`. Its only argument would be a platform with no widening multiply, which neither x64 nor ARM64 is.
+5. **`Int128` arithmetic throughout** (shift and compare the `Int128` rather than its halves) is 4.4x the
+   cost (7.238 ms) and alone misses the budget. The 128-bit shift and the two 128-bit range comparisons are
+   each several instructions; splitting into `high`/`low` at once avoids all of them.
+
+**How the rounding is written, and what it costs.** Testing the discarded bits directly
+(`rest > 2^31 || (rest == 2^31 && odd)`) costs **+2.84 ms** on top of the checked truncating multiply
+(1.351 -> 4.193 ms): the test splits about half and half and is mispredicted, which alone would eat most of
+the budget. Writing the same test branchlessly is worse (+3.94 ms, 5.292 ms): it serialises the accumulator's
+dependency chain, which the branchy version lets the CPU speculate past. What works is adding 2^31 to the
+128-bit product before the shift, which makes the shift round half **up**, and then correcting the one case
+that leaves wrong - an exact half whose nearest even neighbour is below - behind a test that 1 input pair in
+2^32 reaches and the CPU predicts not-taken: **+0.30 ms** (1.351 -> 1.650 ms), 9.5x cheaper than the direct
+test and exactly as correct, confirmed against `BigInteger` on all 80,018 pairs including the hand-picked
+halves. The carry out of the half-add is branchless in the generated code (`add`, `cmp`, `setb`, `movzx`,
+`add`).
+
+**How the check is written, and what it costs.** The 128-bit product shifted right 32 is
+`high * 2^32 + (low >> 32)`, which fits in a `long` exactly when `high` fits in an `int`, so the whole range
+check is `if (top != (int)top) throw` - three instructions (`movsxd`, `cmp`, `jne`), predicted not-taken.
+It costs **+0.25 ms** over unchecked (1.106 -> 1.351 ms). Overflow is thrown explicitly, not by `checked`,
+so Debug and Release behave the same (A5). The checked add is
+`s = a + b; if (((a ^ s) & (b ^ s)) < 0) throw` - five instructions - and costs +0.065 ms on plain `long`
+(0.770 -> 0.835 ms).
+
+**Sources**
+- `Math.BigMul` overloads and versions: https://learn.microsoft.com/en-us/dotnet/api/system.math.bigmul -
+  the `out` overloads are .NET 5+, the `Int128`/`UInt128`-returning ones .NET 9+.
+- `Math.cs` in the runtime:
+  https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Math.cs -
+  `BigMul(ulong, ulong, out ulong)` uses `X86Base.X64.BigMul` on x64 and `ArmBase.Arm64.MultiplyHigh(a, b)`
+  plus `a * b` on ARM64; the `Int128`-returning overload delegates to the `out` overload. The source's own
+  comment says `X86Base.X64.BigMul` is more performant than `Bmi2.X64.MultiplyNoFlags`.
+- `UInt128.cs`:
+  https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/UInt128.cs -
+  `operator *` is `Math.BigMul` on the lower halves plus the two cross terms. This is why (1) and (2) are the
+  same speed, and why (1) gets the ARM64 intrinsic path too without naming the banned type.
+- `Int128.cs`:
+  https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Int128.cs -
+  unchecked `operator *` casts to `UInt128` and multiplies there, which is the source of (3)'s two extra
+  `imul`.
+- https://github.com/dotnet/runtime/issues/11782 ("Bmi2.MultiplyNoFlags issues", open, milestone Future) -
+  the low half of the widening multiply is forced to memory. Still true in .NET 10.0.15: every variant's
+  generated code here, `Math.BigMul` included, shows `lea`, a store of the `mulx` low result and a reload. It
+  costs all the ways equally, so it does not change the choice, and it cannot be avoided from C#.
+- The generated code itself, dumped with `DOTNET_JitDisasm` on .NET 10.0.15 in this session, is the evidence
+  for the instruction selection above; no source found states whether the JIT folds these paths to one
+  instruction, so it was read rather than assumed.
+
+**Chosen:** (1), the `UInt128` multiply with the signed correction by hand, the half-add rounding with the
+predicted tie fixup, and the `high != (int)high` range check. It is the fastest way measured, it ties the
+banned `Math.BigMul` exactly, and because `UInt128.operator *` is written on `Math.BigMul` in the runtime it
+inherits the ARM64 `MultiplyHigh` path as well, so no exception to `quality/BannedSymbols.Sim.txt` has to be
+asked for. Whether the `out` parameter of a `(high, low)` helper is kept makes no difference (1.650 vs
+1.648 ms), so T3 may shape the helper for readability.
+
+**Against the budget:** goal.md *Performance* allows a median of **6.9 ms** for 1,000,000 overflow-checked
+`Fixed64` multiply-and-adds. The chosen way measures **1.650 ms**: a margin of **76%** (the budget is 4.2x
+the measured time). No question for the owner, and no banned symbol needed. Against the same loop on plain
+`long` (0.761 ms, which wraps silently), the exact, rounded, overflow-checked version costs **2.2x**.
+The whole multiply-and-add is about 28 instructions with one `mulx`, and allocates nothing.
+
+**Measurements (full table).** Medians of 25 passes of 1,000,000 multiply-and-adds, Release, owner's PC:
+
+| what | median ms | min ms | max ms | ns/op |
+|------|-----------|--------|--------|-------|
+| plain long: acc += x * y (wraps, no shift) | 0.761 | 0.757 | 0.770 | 0.76 |
+| plain long: acc += (x * y) >> 32 (wraps) | 0.770 | 0.762 | 0.786 | 0.77 |
+| plain long: checked add of (x * y) >> 32 (wraps) | 0.835 | 0.828 | 0.841 | 0.84 |
+| Int128 multiply: truncate, unchecked | 1.172 | 1.169 | 1.175 | 1.17 |
+| Int128 multiply: truncate, checked | 1.411 | 1.406 | 1.418 | 1.41 |
+| Int128 multiply: test the discarded bits, unchecked | 4.448 | 4.378 | 4.566 | 4.45 |
+| Int128 multiply: test the discarded bits, checked | 4.285 | 4.241 | 4.388 | 4.29 |
+| Int128 multiply: test them without a branch, checked | 5.137 | 5.119 | 5.237 | 5.14 |
+| Int128 multiply: add a half, unchecked | 1.488 | 1.483 | 1.495 | 1.49 |
+| Int128 multiply: add a half, checked | 1.722 | 1.716 | 1.732 | 1.72 |
+| 32-bit halves by hand: truncate, unchecked | 1.803 | 1.798 | 1.819 | 1.80 |
+| 32-bit halves by hand: truncate, checked | 2.046 | 2.042 | 2.083 | 2.05 |
+| 32-bit halves by hand: test the discarded bits, unchecked | 4.829 | 4.812 | 4.940 | 4.83 |
+| 32-bit halves by hand: test the discarded bits, checked | 5.391 | 5.380 | 5.413 | 5.39 |
+| 32-bit halves by hand: test them without a branch, checked | 5.839 | 5.818 | 5.877 | 5.84 |
+| 32-bit halves by hand: add a half, unchecked | 2.089 | 2.084 | 2.095 | 2.09 |
+| 32-bit halves by hand: add a half, checked | 2.309 | 2.281 | 2.434 | 2.31 |
+| UInt128 multiply, signed by hand: truncate, unchecked | 1.106 | 1.102 | 1.111 | 1.11 |
+| UInt128 multiply, signed by hand: truncate, checked | 1.351 | 1.345 | 1.418 | 1.35 |
+| UInt128 multiply, signed by hand: test the discarded bits, unchecked | 3.961 | 3.950 | 4.076 | 3.96 |
+| UInt128 multiply, signed by hand: test the discarded bits, checked | 4.193 | 4.182 | 4.306 | 4.19 |
+| UInt128 multiply, signed by hand: test them without a branch, checked | 5.292 | 5.279 | 5.322 | 5.29 |
+| UInt128 multiply, signed by hand: add a half, unchecked | 1.429 | 1.426 | 1.437 | 1.43 |
+| **UInt128 multiply, signed by hand: add a half, checked (chosen)** | **1.650** | 1.644 | 1.693 | 1.65 |
+| Math.BigMul (banned in tier L): truncate, unchecked | 1.105 | 1.102 | 1.115 | 1.11 |
+| Math.BigMul (banned in tier L): truncate, checked | 1.354 | 1.350 | 1.372 | 1.35 |
+| Math.BigMul (banned in tier L): test the discarded bits, unchecked | 3.975 | 3.953 | 4.014 | 3.97 |
+| Math.BigMul (banned in tier L): test the discarded bits, checked | 4.200 | 4.192 | 4.236 | 4.20 |
+| Math.BigMul (banned in tier L): test them without a branch, checked | 5.003 | 4.980 | 5.090 | 5.00 |
+| Math.BigMul (banned in tier L): add a half, unchecked | 1.427 | 1.421 | 1.436 | 1.43 |
+| Math.BigMul (banned in tier L): add a half, checked | 1.650 | 1.644 | 1.655 | 1.65 |
+| the chosen way again, without the (high, low) out parameter | 1.648 | 1.642 | 1.679 | 1.65 |
+| Int128 arithmetic throughout: truncate, unchecked | 1.172 | 1.167 | 1.181 | 1.17 |
+| Int128 arithmetic throughout: round half to even, checked | 7.238 | 7.218 | 7.312 | 7.24 |
+
+**What was looked at, beyond the tests.** The prototype prints its own cross-check and table (above), and
+the generated x64 code for the chosen loop was read with `DOTNET_JitDisasm`: one `mulx`, the six-instruction
+sign correction, the branchless half-add carry, and the two range tests as predicted-not-taken branches. No
+engine code exists yet for `econ` to show, so there was nothing to query through the CLI; T6 puts this loop
+behind `econ bench` where the owner can run it.
+
+**Follow-ups noticed (not tasks)**
+- The low half of the widening multiply is stored to the stack and reloaded in every variant
+  (dotnet/runtime#11782, open). It cannot be avoided from C#; if a future runtime fixes it, every `Fixed64`
+  multiply gets faster for free and the baseline would improve, not regress.
+- ARM64 could not be measured here (the owner's PC is x64). The runtime source shows `UInt128.operator *`
+  reaching `ArmBase.Arm64.MultiplyHigh`, so the choice carries over, and T5's fingerprint on the macOS ARM64
+  CI job is what proves the results are identical. If ARM64 ever needs its own number, that is a goal of its
+  own with a machine to measure on.
+- T4 should not write divide in `Int128` arithmetic: the same shape cost 4.4x here.

@@ -1,3 +1,3 @@
-**Now:** Planned in 20 steps; the first one measures how fast the new numbers are
+**Now:** Measured the new numbers first: they run 4 times faster than the speed they must hold
 **Health:** on-track
-**Updated:** 2026-12-08T06:34:29Z
+**Updated:** 2026-12-08T07:55:00Z
