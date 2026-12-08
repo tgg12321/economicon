@@ -252,7 +252,7 @@
         "T2",
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6 and 9, and the visibility rule ('New capability is reachable from the CLI or the control API, with `--json` output'). How many digits `ToString` prints is the agents' (goal.md *Agents decide*); 'two different values never print the same' is the test that settles it, and the smallest step is 2^-32, so a fixed number of decimals is the simplest thing that can pass. The shapes `econ` prints are source-generated through `EconJsonContext`, and the bench report's are `BenchReport` and `ScenarioReport`; whether the `fixed-math` scenario reports extra numbers is the agents' too. The conversion to `double` is the one floating-point exception goal.md allows, and T17's test must allow exactly it and nothing else."
     },

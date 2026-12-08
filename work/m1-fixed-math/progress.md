@@ -2916,3 +2916,105 @@ table and the cross-check in the first decision above.
   argument's size beside the number, not just the function.
 - `diag-load` and `fixed-math` still report a missing baseline on this machine, as T6 noted; T19 records all
   three.
+
+## 2026-12-08 - T16: `Fixed64.ToString()`, the display-only `double`, and the form `econ`'s JSON uses
+
+**What changed.** `Fixed64` gained the two ways a value leaves for a person to read, in a file of its own
+(`src/Economicon.Core/Fixed64.Display.cs`, as A9 splits the type by what each file does):
+
+- `ToString()`: the value in decimal to ten places, culture-invariant, zero-padded, the places below the
+  tenth rounded into it nearest and an exact half to the even place. `-267242409.5288888889`,
+  `0.0000000000`, `-2147483648.0000000000`, `2147483647.9999999998`.
+- `explicit operator double`: the one place floating point touches `Fixed64`, marked display-only in its doc
+  comment. `(double)Fixed64.MaxValue` is 2,147,483,648 - the whole number above the largest value, which no
+  `Fixed64` can hold - which is the conversion saying for itself why it is for labels and not for arithmetic.
+
+`econ bench` gained a line any scenario may fill: `BenchmarkScenario.Produced`, a `Func<string>?` the verb
+reads once after the pass, carried as `produced` in `--json` and printed under the scenario's line in the
+text report. The `engine:fixed-math` scenario fills it with the sum of its million products a tick, as its
+decimal text, so a `Fixed64` reaches the JSON in exactly the form `ToString` gives (A31).
+
+**Decision: how many decimal places, and how the rest are folded in.** A30. Ten places, always: the step
+between two values is 2⁻³² ≈ 2.33·10⁻¹⁰, so a ten-place grid (10⁻¹⁰) cannot print two values alike while a
+nine-place one (10⁻⁹) does. The digits are reached over whole numbers alone: 10¹⁰/2³² is 5¹⁰/2²², so the ten
+places of a fraction are `fraction · 9,765,625 >> 22`, which stays inside a `ulong` where `fraction · 10¹⁰`
+would be four times past it. Rounding up can never carry into the whole number: the largest fraction is
+1 - 2⁻³², whose ten places are 9,999,999,997.67.
+
+**Decision: the carrier for a `Fixed64` in `econ`'s JSON.** A31. A line of its own that any scenario may
+fill, rather than a field for this one scenario's sum: the verb stays ignorant of which suite it is running,
+and a mod's scenario reports what its pass made through the same public API (`.claude/rules/moddability.md`).
+
+**The command and the JSON it printed.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine
+--json` on the owner's PC (AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors inside the agent job),
+the `engine:fixed-math` object of the one object it prints:
+
+```json
+{"scenario":"engine:fixed-math","passes":false,"medianNanoseconds":1373800,"percentile99Nanoseconds":1387600,
+"maximumNanoseconds":1424300,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:fixed-math:
+the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet
+machine."],"againstTheBaseline":[],"recorded":null,"produced":"192056.1716371523"}
+```
+
+`diag-load` and `dmath` carry `"produced":null` in the same run. The text report of the same suite
+(`... -- bench engine`) prints the line under the scenario's own:
+
+```
+FAILED  engine:fixed-math: median 1377600 ns, 99th percentile 1423200 ns, maximum 1425000 ns, hitches 0, bytes 0
+        engine:fixed-math: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine.
+        produced 192056.1716371523
+```
+
+`192056.1716371523` is raw 824,874,976,176,532, the sum `EngineSuiteTests` has pinned for a 106-tick pass
+since T6: the same number through the type's own text, which is the point of the field.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 89.0s` (Release; build 11.1s, tests 76.1s,
+  guard scan 1.7s). T15's was `GREEN in 82.7s`; the two new fingerprint rows over a million inputs each are
+  most of the difference. The fast gate is `GREEN in 13.4s`.
+- **The tests.** `Fixed64DisplayTests` (24 fast tests): the eleven pinned texts and the four exact halves;
+  the exact-value sweep, which checks every text against the value worked out as `|raw|·10¹⁰/2³²` over
+  `BigInteger`, rounded the same way as one division rather than a whole part and a fraction; the ten-place
+  width of every text; that no two neighbouring values print alike; the same text under a culture that
+  writes a decimal comma, groups with a dot and marks a negative with `!`; and the five conversions to
+  `double`. The sweeps run over the edge table every `Fixed64` test uses, the two exact halves, and 20,000
+  counter values - 10,000 whole words and each shifted down a place, so every magnitude from the whole range
+  to a single step is reached.
+- `Fixed64FingerprintTests` gained two rows, `text` (0xC0182A7BF173EBC8) and `to double`
+  (0x5C16553B4DE741D2), each over the same million generated inputs as every other row (A3). The text row
+  folds each character of the text with the fingerprint's own step; the double row folds the bits of the
+  converted value. CI's three machines check both.
+- `EngineSuiteTests`: `Scenarios_FixedMathBeforeAPass_ProducesTheSumSoFarAsDecimalText`,
+  `Scenarios_TheOtherTwo_ProduceNothing`, and the existing slow pass test now also asserts the report prints
+  `produced 192056.1716371523`.
+- `BenchJsonReportTests`: `BenchJson_AScenarioThatSaysWhatItsPassProduced_CarriesThatTextAndSoDoesTheTextReport`
+  parses `produced` out of the verb's `--json` output and finds the same text in the text report;
+  `BenchJson_AScenarioThatSaysNothingAboutItsPass_CarriesNoProducedValue` holds the empty case to a `null`
+  field and no line, as a scenario with no baseline is held to a `null` baseline.
+- **The tests were watched failing.** Six mutations, one at a time: the rounding inverted (18 of 24 display
+  tests red); ties away from the even place instead of to it (6 red - the four exact halves and the two
+  sweeps); nine places instead of ten (20 red, the neighbour test among them, reporting
+  `raw -9223372036854775807 and -9223372036854775806 both printed -2147483647.1000000000`); the text
+  formatted through the current culture (1 red, the culture test alone, `-267242409,5288888889`); the
+  `double` conversion dropping the fraction (3 red); the verb no longer reading what a pass produced (the
+  JSON test red at `null`); and the `fixed-math` scenario reporting `dmath`'s raw sum instead (2 red). Two
+  mutations the build refuses before a test sees them: a rounding branch whose arms are the same, and a
+  `ToString` that leaves the ten-place helper unused.
+- **Where the fingerprint cannot see.** The ties-away mutation left both new rows exactly where they were:
+  an exact half needs `fraction · 5¹⁰ ≡ 2²¹ (mod 2²²)`, which 1,024 of 2³² fractions satisfy, so 1,000,000
+  inputs are expected to hold 0.24 of them and held none. The tie rule is proved by the four pinned halves
+  instead, and the rows are live all the same - a one-place change to any text moved `text` to
+  0x50038A9C81B2AE40 and turned it red on its own.
+
+**What was looked at, beyond the tests.** `econ bench engine` and `econ bench engine --json` were both run
+in Release on the owner's PC and their output read: the JSON object and the text lines above. The field is
+the one carrier of a `Fixed64` in `econ`'s JSON today, and it reads as the type prints.
+
+**Follow-ups noticed (not tasks)**
+- `econ bench --against <commit>` reports through `ComparisonReport` and carries no `produced` field: that
+  mode compares two builds' times and nothing a pass made. A goal that wants what each build produced - to
+  prove both ran the same work - would add it there too.
+- Nothing in the engine parses text back into a `Fixed64`; goal.md leaves parsing to M3's content work. The
+  ten-place text is exactly as precise as a value, so a parser can be exact, which is worth knowing when M3
+  writes one.

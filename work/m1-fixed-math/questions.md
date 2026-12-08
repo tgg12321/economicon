@@ -463,3 +463,41 @@ measurement: 6.9 ms clears the worst 99th measured by 37%, and 13.8 ms clears th
 **To change it later:** one budget in `EngineSuite` and the row of `EngineSuiteTests` that asserts it. A
 tighter median would want the first baseline (T19) recorded on a quiet machine first, so there is a number
 to tighten against.
+
+## A30 (T16, 2026-12-08): A price is written with ten places after the point, always
+**Question:** goal.md leaves how many decimal places `Fixed64.ToString()` prints to the agents, and asks
+only that two different values never print the same text. The smallest step is 2⁻³², about 2.33·10⁻¹⁰. How
+many places, and are trailing zeros trimmed?
+**Options:** (a) Ten places, always, zero-padded: the fewest that can tell neighbours apart, since a
+ten-place grid is 10⁻¹⁰ and the step is 2.3 times that, while nine places (10⁻⁹) print neighbouring values
+alike - `0.0000000002` and `0.0000000005` would both be `0.000000000`. One printed and one exact value. (b)
+All 32 places, the exact decimal expansion of every value (2⁻³² is 5³²/10³²): exact, and `1` prints as
+`1.00000000000000000000000000000000`, which no log line or label wants. (c) Ten places with trailing zeros
+trimmed, so one prints as `1`: shorter to read, two code paths, and numbers in a column no longer line up.
+**Chosen:** (a). Ten places is the fewest that keeps every value's text its own, which is what the goal
+asks; the width is then the same for every value, which a log line, a report column and a JSON field all
+read the same way. The places below the tenth are rounded into it, nearest and an exact half to the even
+place, as every rounded `Fixed64` result is (goal.md, *Decisions already made*) - a value an odd number of
+2048ths from zero is such a half, and `Fixed64DisplayTests` pins four of them in both signs. The exact
+expansion is still reachable: `Raw` is the value's whole truth, and a caller that needs all 32 places can
+work them out from it.
+**To change it later:** three constants and one line of `Fixed64.Display.cs`, the expected texts in
+`Fixed64DisplayTests`, the recorded text of the `fixed-math` pass in `EngineSuiteTests`, and the `text` row
+of `Fixed64FingerprintTests`, whose constant would have to be recorded again.
+
+## A31 (T16, 2026-12-08): A speed check may report one line about what its run made, as text
+**Question:** the JSON `econ bench` writes had nowhere to carry a `Fixed64`, and goal.md asks that the form
+`ToString` gives be the form the JSON uses. Which carrier?
+**Options:** (a) A line of its own that any scenario may fill, `Produced`, read once after the pass and
+carried as `produced` in the JSON and under the scenario's line in the text report. The `fixed-math`
+scenario fills it with the sum of its products; a mod's scenario can fill it with whatever its own pass
+made, through the same public API. (b) A field for this one scenario's sum in the bench report: shorter, and
+the verb would then know about one scenario of one suite, which is what every other number in the report
+avoids. (c) A new verb or a new JSON shape of its own: a second path to the same numbers, for one value.
+**Chosen:** (a). It costs one property on `BenchmarkScenario` and one field in the report, gives the number
+the owner can use to tell which pass really ran, and reaches a mod's scenario on the same terms as the
+engine's. `diag-load` and `dmath` leave it empty: the first counts its ticks through its profiler already,
+and the second's sum is raw bits rather than a value a person reads.
+**To change it later:** one property, one report field, the line `BenchCommand` reads it on, and the tests
+that assert the field and the line. The field is in `econ bench --json`, so anything already reading that
+JSON would have to be looked at.
