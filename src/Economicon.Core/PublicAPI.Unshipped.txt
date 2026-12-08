@@ -51,6 +51,8 @@ static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, 
 Economicon.Core.BenchmarkScenario
 Economicon.Core.BenchmarkScenario.BenchmarkScenario(string! name, int warmUpTicks, int measuredTicks, Economicon.Core.TickBudget budget, System.Func<System.TimeProvider!, System.Action<long>!>! start) -> void
 Economicon.Core.BenchmarkScenario.Budget.get -> Economicon.Core.TickBudget
+Economicon.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
+Economicon.Core.BenchmarkScenario.Produced.init -> void
 Economicon.Core.BenchmarkScenario.MeasuredTicks.get -> int
 Economicon.Core.BenchmarkScenario.Name.get -> string!
 Economicon.Core.BenchmarkScenario.Start(System.TimeProvider! time) -> System.Action<long>!
@@ -88,3 +90,54 @@ Economicon.Core.LogValue
 Economicon.Core.LogValue.LogValue() -> void
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long number) -> Economicon.Core.LogValue
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
+Economicon.Core.Fixed64
+Economicon.Core.Fixed64.Fixed64() -> void
+Economicon.Core.Fixed64.Raw.get -> long
+static Economicon.Core.Fixed64.Epsilon.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.FromRaw(long raw) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.MaxValue.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.MinValue.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.One.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.Zero.get -> Economicon.Core.Fixed64
+Economicon.Core.Fixed64.CompareTo(Economicon.Core.Fixed64 other) -> int
+Economicon.Core.Fixed64.Equals(Economicon.Core.Fixed64 other) -> bool
+override Economicon.Core.Fixed64.Equals(object? obj) -> bool
+override Economicon.Core.Fixed64.GetHashCode() -> int
+static Economicon.Core.Fixed64.operator !=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator <(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator <=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator ==(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator >(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator >=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.explicit operator Economicon.Core.Fixed64(long value) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.implicit operator Economicon.Core.Fixed64(int value) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator +(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator *(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.operator /(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+override Economicon.Core.Fixed64.ToString() -> string!
+static Economicon.Core.Fixed64.explicit operator double(Economicon.Core.Fixed64 value) -> double
+Economicon.Core.DMath
+static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Abs(long value) -> long
+static Economicon.Core.DMath.Clamp(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 minimum, Economicon.Core.Fixed64 maximum) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Clamp(long value, long minimum, long maximum) -> long
+static Economicon.Core.DMath.Max(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Max(long left, long right) -> long
+static Economicon.Core.DMath.Min(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Min(long left, long right) -> long
+static Economicon.Core.DMath.Sign(Economicon.Core.Fixed64 value) -> int
+static Economicon.Core.DMath.Sign(long value) -> int
+static Economicon.Core.DMath.Ceiling(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Floor(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Round(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Truncate(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Add(long left, long right) -> long
+static Economicon.Core.DMath.Multiply(long left, long right) -> long
+static Economicon.Core.DMath.Scale(long amount, Economicon.Core.Fixed64 rate) -> long
+static Economicon.Core.DMath.Subtract(long left, long right) -> long
+static Economicon.Core.DMath.Sqrt(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Exp(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Log(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Pow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent) -> Economicon.Core.Fixed64

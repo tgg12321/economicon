@@ -285,7 +285,8 @@ internal static class BenchCommand
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            var reported = ScenarioReport.Of(judgement, recorded);
+            // Read after the pass, so nothing a scenario does to say what it produced is measured.
+            var reported = ScenarioReport.Of(judgement, recorded, scenario.Produced?.Invoke());
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }

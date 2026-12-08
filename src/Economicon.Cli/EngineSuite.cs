@@ -32,10 +32,55 @@ public sealed class EngineSuite : IDisposable
     // a tick of a long run costs (benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs).
     private const int RingCapacity = 4_096;
 
+    // fixed-math's definition: a million overflow-checked Fixed64 multiply-and-adds a tick
+    // (work/m1-fixed-math/goal.md, *Performance*). An odd count of measured ticks puts the median on the
+    // middle tick rather than the lower of two, and 101 is the first odd count whose 99th percentile is not
+    // the slowest tick, by the nearest rank the measurement takes percentiles at
+    // (ScenarioMeasurement.AtPercent). A tick is milliseconds rather than microseconds, so a longer run would
+    // buy a steadier median with seconds of every pass. Five warm-up ticks: the engine compiles a method once
+    // and for all on its first call (TieredCompilation is off), so there is no tier to climb out of, only
+    // caches to fill.
+    private const int FixedMathWarmUpTicks = 5;
+    private const int FixedMathMeasuredTicks = 101;
+
+    // The goal's provisional budget was a median of 6.9 ms, the whole frame at 144 fps. Four Release runs on
+    // the owner's PC measured medians of 1.322 to 1.341 ms and 99th percentiles to 1.385 ms, and a loaded
+    // machine took a 99th percentile to 2.607 ms (work/m1-fixed-math/progress.md, T6), so the median is
+    // tightened to 1.9x the slowest median measured and the 99th percentile to 2.5x the worst, which leaves
+    // room for the owner's own game beside the run. The slowest tick keeps the frame: a million products may
+    // not cost a whole frame, however loaded the machine. A provisional budget may be tightened and never
+    // loosened (goal.md, *Performance*).
+    private static readonly TickBudget FixedMathBudget = new(
+        Median: TimeSpan.FromMilliseconds(2.5),
+        Percentile99: TimeSpan.FromMilliseconds(3.5),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
+
+    // dmath's definition: 25,000 calls each of Sqrt, Exp, Log and Pow a tick (work/m1-fixed-math/goal.md,
+    // *Performance*). The tick counts are fixed-math's and for its reasons: an odd count of measured ticks
+    // puts the median on the middle tick, 101 is the first odd count whose 99th percentile is not the slowest
+    // tick, and five warm-up ticks fill caches where there is no compilation tier to climb out of.
+    private const int DMathWarmUpTicks = 5;
+    private const int DMathMeasuredTicks = 101;
+
+    // The goal's provisional budget, set without a measurement, is a median of 6.9 ms - the whole frame at
+    // 144 fps - for the 100,000 calls. Eight Release runs on the owner's PC, four of them four at a time,
+    // measured medians of 4.252 to 4.435 ms, 99th percentiles to 5.034 ms and a slowest tick of 5.489 ms
+    // (work/m1-fixed-math/progress.md, T15). That is 1.56x under the provisional median, where fixed-math's
+    // measurement was 5x under its own, so the median stays where the owner set it: the frame. The 99th
+    // percentile is held to the same frame, and the slowest tick to two of them, which is the most any frame
+    // may cost during play (docs/design, section 9). A provisional budget may be tightened and never
+    // loosened (goal.md, *Performance*).
+    private static readonly TickBudget DMathBudget = new(
+        Median: TimeSpan.FromMilliseconds(6.9),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.8));
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
+    private FixedMathLoad? _fixedMath;
+    private DMathLoad? _dmath;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
@@ -43,9 +88,33 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagLoad.ZonesPerTick;
 
+    /// <summary>
+    /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
+    /// tick's million products are the pass's whole work, so the sum says which ticks really ran: nothing in
+    /// the loop can be dropped while its sum is read here.
+    /// </summary>
+    public Fixed64 FixedMathAccumulated => _fixedMath?.Accumulated ?? Fixed64.Zero;
+
+    /// <summary>
+    /// The raw bits of every result the latest pass of <c>dmath</c> summed; zero until it has run. A tick's
+    /// hundred thousand calls are the pass's whole work, so the sum says which ticks really ran: nothing in
+    /// the loop can be dropped while its sum is read here.
+    /// </summary>
+    public long DMathAccumulated => _dmath?.Accumulated ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
-        [new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad)];
+    [
+        new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad),
+        new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath)
+        {
+            // The sum of the pass's products, as the decimal text a Fixed64 prints in: the report then says
+            // which ticks really ran, and carries a Fixed64 in the form econ's JSON uses everywhere
+            // (work/m1-fixed-math/goal.md, *Done when*, "Visible").
+            Produced = () => FixedMathAccumulated.ToString(),
+        },
+        new($"{Name}:dmath", DMathWarmUpTicks, DMathMeasuredTicks, DMathBudget, StartDMath),
+    ];
 
     public void Dispose() => _diagLoadMetrics?.Dispose();
 
@@ -63,6 +132,25 @@ public sealed class EngineSuite : IDisposable
         _diagLoadMetrics?.Dispose();
         _diagLoadProfiler = profiler;
         _diagLoadMetrics = metrics;
+        return load.RunTick;
+    }
+
+    // A pass of its own for every start, as diag-load has: the sum read after a pass is that pass's alone.
+    // The loop reads no clock, so the host's is not passed on.
+    private Action<long> StartFixedMath(TimeProvider time)
+    {
+        var load = new FixedMathLoad();
+        _fixedMath = load;
+
+        return load.RunTick;
+    }
+
+    // A pass of its own for every start, as the two above have, and no clock read in the loop either.
+    private Action<long> StartDMath(TimeProvider time)
+    {
+        var load = new DMathLoad();
+        _dmath = load;
+
         return load.RunTick;
     }
 }

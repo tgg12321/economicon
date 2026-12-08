@@ -5,8 +5,9 @@ namespace Economicon.Cli;
 /// <summary>
 /// What <see cref="BenchReport"/> says about one scenario of the pass: the numbers the text report prints for
 /// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
-/// which are none and nothing when this machine has no baseline for it yet, and what <c>--record</c> stored
-/// for it, which is none when nothing was recorded.
+/// which are none and nothing when this machine has no baseline for it yet, what <c>--record</c> stored
+/// for it, which is none when nothing was recorded, and what the pass produced, which is none when the
+/// scenario says nothing beyond its times.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -19,7 +20,8 @@ internal sealed record ScenarioReport(
     ScenarioBaseline? Baseline,
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline,
-    RecordedRun? Recorded)
+    RecordedRun? Recorded,
+    string? Produced)
 {
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
@@ -27,7 +29,8 @@ internal sealed record ScenarioReport(
     /// </summary>
     internal const string ReasonIndent = "        ";
 
-    public static ScenarioReport Of(ScenarioJudgement judgement, RecordedRun? recorded) =>
+    public static ScenarioReport Of(
+        ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null) =>
         new(
             judgement.Scenario,
             judgement.Passes,
@@ -39,7 +42,8 @@ internal sealed record ScenarioReport(
             judgement.Baseline,
             judgement.Failures,
             judgement.AgainstTheBaseline,
-            recorded);
+            recorded,
+            produced);
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -72,6 +76,20 @@ internal sealed record ScenarioReport(
             output.WriteLine(ReasonIndent + difference);
         }
 
+        // What the pass made, where the scenario says: it is about this run rather than about a baseline, and
+        // a reader of the text report sees exactly what the JSON carries.
+        if (Produced is { } made)
+        {
+            output.WriteLine($"{ReasonIndent}produced {made}");
+        }
+
+        WriteWhatRecordingDid(output, recording);
+    }
+
+    // The last line of a scenario's report: what --record stored for it, how far it got, or why a run of it
+    // could not become a baseline. A run that was not recording says nothing here.
+    private void WriteWhatRecordingDid(TextWriter output, bool recording)
+    {
         if (Recorded is { Baseline: { } written })
         {
             output.WriteLine(

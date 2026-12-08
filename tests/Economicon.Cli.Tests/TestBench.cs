@@ -56,9 +56,13 @@ internal static class TestBench
         return (exitCode, output.ToString(), error.ToString());
     }
 
-    /// <summary>100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns.</summary>
-    public static BenchmarkScenario FiftyMicrosecondTicks(FakeClock clock, string name) =>
-        ScenarioOf(clock, name, static _ => 50);
+    /// <summary>
+    /// 100 measured ticks of 50 microseconds: every number of this scenario is 50,000 ns. With
+    /// <paramref name="produced"/> it also says what its pass produced, as a scenario may.
+    /// </summary>
+    public static BenchmarkScenario FiftyMicrosecondTicks(
+        FakeClock clock, string name, Func<string>? produced = null) =>
+        ScenarioOf(clock, name, static _ => 50, produced);
 
     /// <summary>
     /// 99 measured ticks of 10 microseconds and a last one of 100: the median and the 99th percentile are
@@ -72,6 +76,10 @@ internal static class TestBench
     /// clock is a microsecond later at each reading, so a tick that moves it on by one less than its length
     /// takes that length between the reading before it and the reading after it (ScenarioMeasurementTests).
     /// </summary>
-    public static BenchmarkScenario ScenarioOf(FakeClock clock, string name, Func<long, long> microsecondsOfTick) =>
-        new(name, WarmUpTicks, MeasuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1));
+    public static BenchmarkScenario ScenarioOf(
+        FakeClock clock, string name, Func<long, long> microsecondsOfTick, Func<string>? produced = null) =>
+        new(name, WarmUpTicks, MeasuredTicks, Budget, _ => tick => clock.Advance(microsecondsOfTick(tick) - 1))
+        {
+            Produced = produced,
+        };
 }

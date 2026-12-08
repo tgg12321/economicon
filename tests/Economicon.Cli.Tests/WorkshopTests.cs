@@ -18,10 +18,14 @@ namespace Economicon.Cli.Tests;
 [NonParallelizable]
 public class WorkshopTests
 {
-    // The workshop's tick is one zone, one counter and one log line, so a thousand of them cost a Debug build
-    // well under a millisecond each, and one small object a tick would read as 32,000 bytes.
+    // The workshop's tick is one zone, two counters, one priced batch and one log line, so a thousand of them
+    // cost a Debug build well under a millisecond each, and one small object a tick would read as 32,000 bytes.
     private const int WarmUpTicks = 100;
     private const int MeasuredTicks = 1_000;
+
+    // What the batches of all 1,100 ticks earn, recorded from a run and the same on every machine: the price
+    // and the money are integer arithmetic throughout (WidgetPricingTests).
+    private const long EarnedByEveryTick = 200_883_876;
 
     [Test]
     public void RunTick_AfterWarmUp_AllocatesNothing()
@@ -44,6 +48,10 @@ public class WorkshopTests
 
         // Tick n builds n + 1 widgets, and nothing sampled them on the way.
         Assert.That(metrics.GetValue(series: 0, sample: 0), Is.EqualTo(Ticks * (Ticks + 1) / 2));
+
+        // And sells that batch at the price its size earns: the money the mod made, through the same metric
+        // path as the widgets, so an agent reads it without a window (.claude/rules/visibility.md).
+        Assert.That(metrics.GetValue(series: 1, sample: 0), Is.EqualTo(EarnedByEveryTick));
     }
 
     [Test]
