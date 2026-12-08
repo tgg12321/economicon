@@ -245,3 +245,20 @@ coming, and the attribute stays off until a caller gives a reason for one.
 **To change it later:** One attribute a method. The number would have to come from a scenario written for
 these functions - either the mod's own scenario in T18, which already uses one of them, or a new one - and
 would go in progress.md beside the attribute, as T3's and T4's did.
+
+## A18 (T8, 2026-12-08): A price becomes a whole count only by asking for it, never by accident
+**Question:** goal.md asks that converting out to a `long` happen "only through named calls". The four calls
+could sit on `DMath`, on `Fixed64`, or on both, and a conversion operator could sit beside them. Which?
+**Options:** (a) The four on `DMath` alone (`Floor`, `Ceiling`, `Round`, `Truncate`), no conversion operator
+in either direction out, and two reflection tests that fail the moment one is written: one way out, one
+rounding rule a caller has to name. plan.json's T8 note asks for `DMath` unless there is a reason not to, and
+`DMath` is where goal.md lists them. (b) The same four as members on `Fixed64` as well: a second spelling of
+the same four results for callers to disagree over in review, with nothing a mod could not already reach.
+(c) An `explicit operator long`: the compiler would apply it wherever a `long` is wanted, so a cast written
+for its width would silently pick a rounding rule - exactly the accident this goal exists to stop. Watched:
+both `(long)Fixed64.One` and an assignment to a `long` fail to build, CS0030 and CS0029.
+**Chosen:** (a). `Fixed64.Raw` stays, and is not a second way out: it is the count of 2⁻³² steps, not a whole
+number, and goal.md puts access to the raw bits in scope.
+**To change it later:** Adding the four to `Fixed64` is additive and would need the declared public API
+changed; the reflection test that pins `DMath`'s four would have to be widened to cover both. Adding a
+conversion operator would reverse the decision above and change what existing calling code means.

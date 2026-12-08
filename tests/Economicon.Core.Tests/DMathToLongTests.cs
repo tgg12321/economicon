@@ -117,14 +117,16 @@ public class DMathToLongTests
     }
 
     // The companion to the check above: the way out is these four names and no others, so a fifth added
-    // without a rounding rule of its own recorded is noticed here.
+    // without a rounding rule of its own recorded is noticed here. A call that turns a Fixed64 into a long
+    // takes the one value and nothing else, which is what singles these four out from a helper that applies a
+    // rate to an amount - that takes the amount too, and is a calculation rather than a way out.
     [Test]
     public void DMath_TakesAFixed64OutToALong_ThroughFourNamedCallsOnly()
     {
         var names = typeof(DMath)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(method => method.ReturnType == typeof(long))
-            .Where(method => method.GetParameters().Any(parameter => parameter.ParameterType == typeof(Fixed64)))
+            .Where(method => method.GetParameters() is [{ ParameterType: var only }] && only == typeof(Fixed64))
             .Select(method => method.Name)
             .Order(StringComparer.Ordinal);
 

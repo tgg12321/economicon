@@ -1194,3 +1194,106 @@ noticed by the one-argument rows. In fact `long.MinValue` appears 15,692 times a
   costs less than one a task. The class summary says what it covers.
 - The clamp rows' bounds stream crosses its bounds on 49.8% of inputs. That is the shape of the generated
   set, not a judgement that half of all clamps should fail; nothing outside the test depends on the share.
+
+## 2026-12-08 - T8: out to a `long` through `Floor`, `Ceiling`, `Round` and `Truncate`, and no other way
+
+`DMath` gained the four named calls that turn a `Fixed64` into a `long`, in a file of its own
+(`src/Economicon.Core/DMath.ToLong.cs`, `DMath` now `partial`), which is the split A9 made for `Fixed64` and
+the follow-up T7 left. All four are shifts and comparisons on the raw step count:
+
+- `Floor`: `Raw >> 32`. An arithmetic shift is the floor for both signs, so there is nothing else to it.
+- `Ceiling`: the floor, plus a step when anything was dropped. Written this way rather than as
+  `-Floor(-value)` because negating `Fixed64.MinValue` is the one negation the type does not hold.
+- `Truncate`: `Raw / 2³²`. Integer division truncates towards zero by definition.
+- `Round`: the floor, then the fraction (the low 32 bits, measured up from the floor, so never negative)
+  against half of 2³² - one comparison decides both signs. At exactly half, the even neighbour: an odd floor
+  steps up, an even one stays.
+
+**None of the four can overflow, and that is a property of the format, not a check.** Q32.32 leaves 32 bits
+for the whole number, so every result lies in -2³¹ to 2³¹, which a `long` holds with 32 bits to spare. The top
+end is the interesting one: `Ceiling` and `Round` of `Fixed64.MaxValue` both give 2,147,483,648, one above the
+highest whole number a `Fixed64` itself holds. That is why these four return a `long` rather than a `Fixed64`,
+and why none of them needs the range check every other operation in this goal carries. T8's criterion asks for
+exactly this at both ends, and the test pins all four at `MinValue` and at `MaxValue`.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 72.1s` (Release; build 9.7s, tests 61.5s, guard
+  scan 0.9s). T7's was `GREEN in 69.6s`, so this task costs about two seconds of the full gate - four new
+  fingerprint rows over a million inputs each. The fast Debug gate is `GREEN in 12.0s` (build 7.8s, tests
+  3.5s, guard scan 0.8s); warm it is the same 6s as before, the 57 new fast tests being too cheap to show.
+- **The four fingerprint constants were derived independently before they were written down.** A Python mirror
+  of the generator, the four shapes, the edge table, the FNV fold and the four functions - written from
+  goal.md's wording, with each function formulated differently from the C# (Python floor division, a negated
+  floor, a magnitude division, and `Fraction` with `round()`'s banker's rule) - produced them
+  (`tmp/t8/reference.py`, throwaway under A2), and the C# agreed on its first run:
+
+  | row | fingerprint | row | fingerprint |
+  |---|---|---|---|
+  | `Floor` | `0x56ED57A25FA71735` | `Ceiling` | `0xC1B11327BF5324E7` |
+  | `Round` | `0x072FF4AF6F0C7C20` | `Truncate` | `0x71CFB97DFFDC8E68` |
+
+  As the control that says it is the same generator and the same fold, the mirror also reproduces T5's
+  `negate` (`0x381404C7A60FE8DD`) and T7's `Abs of long` (`0x818C3A4599563285`) bit for bit.
+- **The rows fold the cases that matter.** Of the million inputs, 918,056 carry a fraction at all, 31,254 of
+  those are exactly half a whole number (so the half-to-even rule is folded tens of thousands of times, not
+  once), and 30,919 round up past the highest whole number a `Fixed64` holds. Each count is asserted with a
+  floor far under it, as the existing spread checks are, in
+  `GeneratedInputs_ForTheConversionsOutToLong_ReachAFractionAMidwayValueAndTheTop`. The four rows see 79,028
+  to 79,100 distinct answers each, between -2,147,483,648 and 2,147,483,648.
+- **The rows were watched failing.** Four mutations of `DMath.ToLong.cs`, one at a time, against the whole
+  fingerprint fixture:
+
+  | mutation | rows that moved |
+  |---|---|
+  | `Floor` one step high | `Floor`, `Ceiling`, `Round` |
+  | `Truncate` rounds down instead of towards zero | `Truncate` only |
+  | `Ceiling` drops its step up | `Ceiling` only |
+  | `Round` ties go up instead of to even | `Round` only |
+
+  No row recorded before this task moved in any of the four. `Floor`'s mutation moving three rows is right,
+  not a flaw: `Ceiling` and `Round` are built on `Floor`, so a wrong floor is a wrong answer in all three, and
+  the other three mutations show each function's row moves on its own.
+- **The behaviour tests were watched failing.** Seven mutations against `DMathToLongTests` (54 cases):
+  `Floor` rounding towards zero (11 red), `Ceiling` dropping its step up (7), `Round` ties going up (4), ties
+  going down (4), `Truncate` rounding down (3), `Round` one step above a half going down (2), and one step
+  below a half going up (2). Two further mutations are controls that changed no result and turned nothing
+  red: writing `Round`'s below-half test as `<=`, and as `< Half + 1`. Both are unreachable at a half - the
+  branch above has already returned - so they are the same function, and a test suite that failed on them
+  would be testing the text and not the behaviour.
+- **Zero bytes.** `DMathAllocationTests.TheConversionsOutToLong_AfterWarmUp_AllocateNothing`, 100,000 measured
+  runs of all four after 1,000 warm-up runs. It asserts the four answers as well, so a loop the JIT hoisted
+  away could not pass it.
+- **Debug and Release both.** Nothing here throws and nothing relies on a `checked` context, so the two builds
+  can only differ if a shift or an integer division does. `DMathToLongTests` is fast tier, so the Debug gate
+  and the Release `-Full` gate each run all 54 cases; both are green above.
+- **`engine:fixed-math` is unchanged.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine`:
+  median 1,324,600 ns, 99th percentile 1,346,700 ns, maximum 1,348,900 ns, hitches 0, bytes 0, against T6's
+  medians of 1.322 to 1.341 ms. Both scenarios still report their missing baseline as their one failure,
+  which is A7's state until T19.
+
+**What was looked at, beyond the tests.** `DMath` has no `econ` surface of its own yet (T15 adds
+`engine:dmath`), so the four were exercised from outside the engine the way a mod reaches them: a throwaway
+console referencing only the built `Economicon.Core.dll`, with no project reference (`tmp/t8/modlike/`, A2).
+It printed all four answers for sixteen values - zero, a step either side, ±0.5, ±1, ±1.5, ±2.5, ±3.5, the
+price 19.99, and both ends. Half to even is visible in the printout as the owner's rule reads: 0.5 to 0, 1.5
+to 2, 2.5 to 2, 3.5 to 4, and the same in the negatives; `MaxValue` gives 2,147,483,647 down and
+2,147,483,648 up; `MinValue` gives -2,147,483,648 all four ways. Reflection from that console finds zero
+conversion operators out of `Fixed64`, and uncommenting either `(long)Fixed64.One` or an assignment of a
+`Fixed64` to a `long` fails to build (CS0030 and CS0029) - which is the half of "no other way out" a
+reflection test cannot show, since the test can only see what exists. `econ info --json` and
+`econ bench engine` were both run and read; `info` still reports `Economicon.Core` at tier L.
+
+**Assumption recorded:** A18 - the four sit on `DMath` alone, `Fixed64` gains no conversion operator out, and
+two reflection tests keep it that way.
+
+**Follow-ups noticed (not tasks)**
+- `Fixed64FingerprintTests` is now 14 `DMath` rows and 15 `Fixed64` rows, so its name is narrower than its
+  contents. T7 logged this and left the rename to the end of the goal; still the right call, with T11 to T14
+  all adding rows.
+- None left open by this task. One was found and fixed rather than logged:
+  `DMath_TakesAFixed64OutToALong_ThroughFourNamedCallsOnly` first matched any `DMath` call returning a `long`
+  with a `Fixed64` anywhere in its parameters, which T9's money helper - a `long` amount times a `Fixed64`
+  rate into a `long` - would have broken for no good reason. It now matches calls whose one and only argument
+  is a `Fixed64`, which is what a way out is; a helper that takes an amount as well is a calculation, and T9
+  is free to add it.
