@@ -49,4 +49,23 @@ internal static class Fixed64Reference
         exact >= long.MinValue && exact <= long.MaxValue
             ? Is.EqualTo((long)exact)
             : Throws.TypeOf<OverflowException>().With.Message.StartsWith($"Fixed64 {operation} overflowed");
+
+    /// <summary>
+    /// The raw result a multiply of <paramref name="leftRaw"/> and <paramref name="rightRaw"/> must give,
+    /// before the range is considered: their exact product in 2⁻⁶⁴ steps brought back to 2⁻³² steps, rounded
+    /// to the nearest step with a midway product going to the even neighbour. An <see cref="Int128"/> holds
+    /// the product of two <see cref="long"/>s exactly (at most 2¹²⁶), so this is the exact answer and not an
+    /// approximation of it. Written as floor-then-test-the-remainder, which is the textbook form and not the
+    /// form <see cref="Fixed64"/> uses, so the two agreeing says something.
+    /// </summary>
+    public static Int128 ProductRoundedHalfToEven(long leftRaw, long rightRaw)
+    {
+        var product = (Int128)leftRaw * rightRaw;
+        var steps = product >> 32;
+        var discarded = product - (steps << 32);
+        const long midway = 1L << 31;
+        var roundsUp = discarded > midway || (discarded == midway && !Int128.IsEvenInteger(steps));
+
+        return roundsUp ? steps + 1 : steps;
+    }
 }

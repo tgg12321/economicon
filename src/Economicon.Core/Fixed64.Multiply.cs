@@ -4,12 +4,43 @@ namespace Economicon.Core;
 
 public readonly partial struct Fixed64
 {
-    /// <summary>The product.</summary>
+    // Half a step of the result, in the 2⁻⁶⁴ steps the 128-bit product counts in.
+    private const ulong HalfAStepOfTheResult = 1UL << 31;
+
+    /// <summary>
+    /// The product, rounded to the nearest step, a product exactly midway between two steps going to the
+    /// even one.
+    /// </summary>
     public static Fixed64 operator *(Fixed64 left, Fixed64 right)
     {
         var (high, low) = WidenedProduct(left.Raw, right.Raw);
 
-        return FromRaw(unchecked((high << 32) | (long)(low >> 32)));
+        // Half a step added before the shift turns the shift's floor into rounding half up, for a tenth of
+        // what testing the discarded bits costs: that test splits half and half and is mispredicted on every
+        // other product, while the fixup below is reached by one product in 2³² and predicted not-taken
+        // (work/m1-fixed-math/progress.md, T1).
+        var rounded = low + HalfAStepOfTheResult;
+        if (rounded < low)
+        {
+            high++;
+        }
+
+        if (high != (int)high)
+        {
+            ThrowOverflow("multiply");
+        }
+
+        var raw = (high << 32) | (long)(rounded >> 32);
+
+        // The add carried the discarded bits to exactly zero, so the product was exactly midway and the add
+        // gave the upper of the two steps. Half to even wants the even one, so an odd result steps down.
+        // MinValue is even, so this never leaves the range.
+        if ((uint)rounded == 0 && (raw & 1) != 0)
+        {
+            raw--;
+        }
+
+        return FromRaw(raw);
     }
 
     // The full 128-bit product of two raw values, as its high and low halves. A Q32.32 product carries 64
