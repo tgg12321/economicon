@@ -57,8 +57,9 @@ public struct RandomSource
     /// <summary>The stream's next 64 random bits.</summary>
     public ulong NextBits()
     {
-        // Mixing modulo 2^64: here the wrap is the arithmetic, not a quantity that could overflow. A stream
-        // would have to be drawn from 2^64 times to reach the next stream's counter.
+        // Mixing modulo 2^64: here the wrap is the arithmetic, not a quantity that could overflow. The lane
+        // weight is about 2^62, so a source would have to be drawn from that many times before its counter
+        // reached the one the next entity's source starts at.
         unchecked
         {
             return Squares(_counter++);

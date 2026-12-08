@@ -564,3 +564,112 @@ was touched.
   put on it here. If a later goal gives a pack an identity of its own, the meter name is where it belongs.
 - `NamesAlreadyInUseTests` lists the four places names are created today. Each registry a later child adds
   (systems, defs) should check its own names, as goal.md says, rather than be added to this list.
+
+## 2026-12-08 - T5: the random source, derived from its key, giving 64 random bits
+
+`Economicon.Core` gained `WorldSeed` (`src/Economicon.Core/WorldSeed.cs`) and `RandomSource`
+(`src/Economicon.Core/RandomSource.cs`): the stream type design section 4.5 calls for, built exactly as T1's
+decision record chose - every part of the key times its own odd "nothing up my sleeve" weight, plus the salt
+that says whether the lane is an entity or a chunk, plus the draw's index, all folded into one 64-bit counter
+and put through Widynski's `squares64` with one fixed key. T1's record is the decision; nothing about the
+function or the keying changed between the prototype and the real type. What the real type added is the two
+things the prototype had no reason to have: `WorldSeed` as a type of its own (T1 reserved the name for this
+task), and the lane kinds as two factory methods, `ForEntity` and `ForChunk`, rather than a salt the caller
+passes - a caller cannot now hand in the wrong salt, and nothing in the public surface says "salt" at all.
+
+**Three things the task settled.**
+
+- **The type is `RandomSource`, not `RandomStream`.** CA1711 reserves the `Stream` suffix for byte streams and
+  is a build error here; the first build said so (`error CA1711: Rename type name RandomStream so that it does
+  not end in 'Stream'`). The design doc's word for the thing is "stream" and the goal's text uses it; the type
+  is named `RandomSource` and its summary says it is design section 4.5's stream, so the word is still
+  findable from the code.
+- **A source is a mutable struct.** It holds one `ulong` - the folded key plus the draws already taken - and
+  `NextBits()` advances it. A `readonly struct` would need the caller to carry the draw index, which is the
+  mistake the type exists to prevent. Copying a source copies its position, which the remarks say.
+- **The system part is proven with one thousand IDs a character apart, not with "one higher".** The acceptance
+  asks for each part of the key changed by one. The seed, the entity, the chunk and the tick are numbers and
+  are tested exactly that way. A system ID is not a number: its key is FNV-1a with Moremur over the text (T3),
+  so no pair of legal IDs one apart in key can be found. The test uses the neighbours a system really has -
+  `engine:sys0` to `engine:sys999`, a character apart - and requires all thousand first draws to be different.
+
+**The draws are pinned by a second implementation, in another language.** T1's follow-up noted that
+`squares64` has no published known-answer vectors, so a mistranscribed round would have been measured,
+screened and shipped as if it were `squares64`. The fold and the five rounds were therefore written a second
+time, in Python, from Widynski's listing (`tmp/t5/reference.py`, throwaway, questions.md A2), and the seven
+numbers it produced are the `[TestCase]` rows of
+`RandomSourceTests.NextBits_OfAnEntityKeyNamedInTheTest_IsTheNumberEveryMachineAgreesOn` and its chunk and
+second-draw siblings. The C# matched all seven first time. The edges are among them: seed 0 and
+`ulong.MaxValue`, tick 0 and `long.MaxValue`, and entity -1, which the fold takes as a 64-bit pattern rather
+than refusing it.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 11.9s` (build 7.0s, fast tests 4.2s, guard scan 0.7s).
+- `dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~RandomSource|FullyQualifiedName~WorldSeed"`:
+  22 passed. The acceptance criteria against the tests that prove them:
+  - the same key drawn in any order: `NextBits_OfTheSameKeysDrawnInReverse_IsWhatDrawingThemInOrderGave` and
+    `NextBits_OfTheSameKeysFromEightThreadsAtOnce_IsWhatOneThreadGave`, both over 10,000 generated keys;
+    `NextBits_FromASecondStreamWithTheSameKey_WalksTheSameSequence` for the n-th draw being a function of n.
+  - each part of the key reaching the draw: `NextBits_OfOneThousandNeighbouringSeeds_...`, `...Ticks_...`,
+    `...Entities_...`, `...Chunks_...` and `NextBits_OfOneThousandSystemIdsACharacterApart_...`, each
+    requiring a thousand neighbouring first draws to be all different.
+  - entity and chunk kept apart: `NextBits_OfAChunkAndAnEntityCarryingTheSameNumber_AreDifferentNumbers`, over
+    the same thousand numbers, requiring the two sets to share nothing.
+  - zero bytes: `RandomSourceAllocationTests.ForEntity_AndTheDrawsFromIt_AfterWarmUpAllocateNothing` and the
+    chunk one, 1,000 warm-up and 100,000 measured runs each through `Economicon.Testing.Allocation`.
+- **Each sensitivity test was shown to have teeth.** Six mutations of `RandomSource.cs`, each built and run
+  (and reverted):
+
+  | Mutation | What the suite did |
+  |----------|--------------------|
+  | the seed's weight is 0 | 1 failed: the neighbouring-seeds test |
+  | the system's weight is 0 | 1 failed: the system-IDs test |
+  | the lane's weight is 0 | 2 failed: neighbouring entities and neighbouring chunks |
+  | the tick's weight is 0 | 1 failed: the neighbouring-ticks test |
+  | one salt for both lane kinds | 1 failed: the entity-and-chunk test |
+  | the counter never reaches `squares64` | 7 failed, including the known-answer rows |
+
+  (Four other mutations - deleting a term of the fold outright, and dropping the `_counter++` - do not build:
+  the unused constant, parameter or field is itself a build error, which is a check of its own.)
+- New public members are declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (the file goal.md grants):
+  `WorldSeed` with its constructor and `Value`, `RandomSource` with `ForEntity`, `ForChunk` and `NextBits`.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 108.3s` (build 9.0s, all tests 97.9s, guard scan
+  1.4s). Before this task the full gate was 107.0s (T4), so the new tests cost about a second.
+
+**Looked at, not only tested.** Nothing here holds world state, and goal.md puts an `econ` verb for draws out
+of scope, so the real type was run through a throwaway program against the Release build of
+`Economicon.Core` (`tmp/t5/look`, `dotnet run -c Release --project tmp/t5/look`):
+
+```
+seed 99, tick 1000, system engine:rng-draws (key DF3A01558352338F)
+  entity 0: EF4C77B191193C64 614B3D7BE5C33296 D3B2CC765FCA2925   | chunk 0: 73515F38E236AD69
+  entity 1: 18F5CD1960D9DF1D 1273FC304217DF70 3A95AE3F23D060CB   | chunk 1: 03F102AA2ACB362D
+  entity 2: F0689D4A859E9F9A 89733EEDDCB27B24 6749D410B6E08461   | chunk 2: E6CCE63B46BED274
+the same entity and tick under a mod's system testmod:pricing (key 26B7AD24345750D5)
+  entity 0: engine EF4C77B191193C64  mod D584B1F7427CF8C8
+  entity 1: engine 18F5CD1960D9DF1D  mod 11049D02C16910D8
+the same key on this machine, drawn twice and from eight threads
+  one thread 642A74E6E61177A1; eight threads all equal: True
+one tick of a million entities, folded (the rng-draws shape)
+  sum 47C2935360867E05
+```
+
+Which is what goal.md describes: neighbouring entities share nothing, a chunk's draws are not the entity's of
+the same number, a mod's system draws differently from an engine system under the same seed, entity and tick,
+and eight threads agree with one. Entity 42's draw read `642A74E6E61177A1`, the number the known-answer test
+pins, so the Release build and the test's Debug build agree.
+
+### Follow-ups noticed
+
+- `WorldSeed` has no `ToString`. A seed in a log line or an error message would print the type's name today.
+  Whoever first logs a world's seed should add an invariant one (the determinism rule forbids a
+  culture-sensitive number format), with a test under the three cultures as `NamespacedId` has.
+- A source keyed by the default `NamespacedId` draws from system key 0 and nothing refuses it. It is a
+  well-defined, same-on-every-machine stream, so it is not wrong, only a sign that a caller forgot to pass its
+  system's ID. A guard would be a branch in the hottest path in the engine - a million calls a tick - so it
+  was left out; `m1-world-schedule`, which hands a system its sources, is where a system without an ID should
+  be refused instead.
+- `RandomSource` is a mutable struct, so `readonly RandomSource` field or an `in` parameter would silently
+  copy it on every draw and hand out the same numbers for ever. Nothing in the repo does that yet. If the
+  engine grows a place where one could, a Roslyn analyzer for it would be worth more than a comment.
