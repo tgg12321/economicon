@@ -661,7 +661,7 @@ inputs built to sit at the limits, and reproduced three of the nine mutation cou
 
 ## T5 done: the same-bits fingerprint, one constant an operation over a million inputs (2026-12-08)
 
-**What changed.** One new file, `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` (263 lines), in the
+**What changed.** One new file, `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` (276 lines), in the
 slow tier. Nothing in `src/` changed: this task only watches what T2 to T4 built. The fixture holds
 
 - **the input set**: a million pairs of raw values, generated once for the whole fixture from a counter
@@ -848,3 +848,30 @@ multiply and divide against exact round-half-to-even in big integers over all 1,
 each) and confirmed the fold's reversibility argument and that `Mixed` matches splitmix64.c constant by
 constant. It agreed with leaving out `GetHashCode` and `Equals(object?)` - the latter only forwards, so its
 row would fold the same words as `equals`.
+
+**A flaky test on main's gate, not this task's.** The CI run on `abcced5` went red on `check
+(windows-latest)` alone, in `ScratchFolderTests.Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`
+(`tests/Economicon.Quality.Tests/ScratchFolderTests.cs:14`), with
+`IOException: The process cannot access the file 'held.txt' because it is being used by another process`.
+Nothing in this task touches that test or anything it calls: the whole range `e5ee548..HEAD` changes one
+`Economicon.Core.Tests` file and the goal folder. The same test was green on the Windows job of the previous
+run on `2000c49`, and on every local full gate here (five of them this session).
+
+The cause is a timing assumption, read in `ScratchFolderTests.cs:11` and
+`tests/Economicon.Quality.Tests/FolderRemoval.cs:17`: the test hands the folder to a `Timer` that releases it
+after 200 ms, and `FolderRemoval.Delete` spins for 1 second and then lets the next failure through. On a
+runner whose thread pool is saturated by the rest of the suite, the 200 ms callback can be delayed past that
+1-second window, and the final attempt throws. The Windows job took 227 s against about 70 s here, so the
+runner was heavily contended. That is the shape of flake the workflow doc warns about: a check that only
+holds on an idle machine.
+
+It was left alone, deliberately. It is not T5's code, nothing in T5's scope reaches it, and changing a
+timing expectation in a test this goal did not write would be loosening a check that is not this goal's to
+loosen. Recorded as a follow-up instead:
+
+- **Follow-up for the owner:** `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` is flaky on a
+  contended Windows runner, for the reason above. The fix is to make the release deterministic rather than
+  timed - release the hold from the test's own thread after the delete has begun to wait, or widen
+  `WhileAFolderIsLetGoOf` with the reasoning written down - not to widen it to whatever makes CI pass. T20
+  proves goal-level CI green on the three OS jobs, so this will have to be settled by then; it is listed here
+  so T20 does not meet it cold.

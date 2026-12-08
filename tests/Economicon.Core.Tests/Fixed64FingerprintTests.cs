@@ -93,9 +93,10 @@ public class Fixed64FingerprintTests
         {
             Assert.That(EdgesMissingFromTheInputs(), Is.Empty, "edges never generated");
 
-            // A shape chosen by two bits lands on about a quarter of the million pairs on each side, so each
-            // of these is around 570,000. The floor is well under that and well over an accident: a generator
-            // edit that left a shape reachable by a handful of inputs is as wrong as one that lost it.
+            // Measured over this set, 574,400 pairs have a half around zero and 568,868 one around one (the
+            // shape that aims there, plus what the edge table and the log-uniform tail contribute). The floor
+            // is far under those and far over an accident: a generator edit that left a shape reachable by a
+            // handful of inputs is as wrong as one that lost it.
             Assert.That(
                 CountOfMagnitudesWhere(magnitude => magnitude is > 0 and < 0x1_FFFF),
                 Is.GreaterThan(100_000),
