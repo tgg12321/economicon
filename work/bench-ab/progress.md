@@ -4843,3 +4843,165 @@ detections went through the tolerance and nothing that detects a slowdown left w
   fails nothing. Renaming it is a `--json` field rename for every reader of a comparison, which is worth doing
   with the next change to that object rather than on its own.
 - T6's through T13's follow-ups stand, T8's two, T14's three, and T15's through T21's.
+
+## 2026-12-07 - Adversary round 3: FIX FIRST, two findings, no tasks (third round)
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `goal/bench-ab` at `b53331b` before the review:
+`build 1.9s`, `tests (all) 57.4s`, `guard scan 1.4s`, **GREEN in 60.8s**. All 22 tasks `passes`. CI at the
+head is green: run **47954100705** at `b53331b`, success on all four jobs (`native-aot`,
+`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`), read with
+`gh run list --branch goal/bench-ab`. The adversary ran in its own detached worktree at `b53331b`
+(`economicon--bench-ab--adversary`, removed afterwards) and reported the gate green there too: `build 10.7s`,
+`tests (all) 61.0s`, `guard scan 1.4s`, **GREEN in 73.2s**, and green again on the fast gate after it
+reverted every mutation.
+
+**Verdict: FIX FIRST**, two findings. **This was the third round, so neither becomes a task**
+(`finish-goal`, step 4: "After a third round that still found real problems, add no tasks: list the findings
+in the summary and give it the status *needs owner*"). Both are listed in `summary.md` and in the pull
+request. I agree with both; nothing is disagreed with.
+
+### Finding 1 (untested). `JudgedRuns.WorstOf` is the worst of the judged build's runs in name only
+
+`src/Economicon.Cli/JudgedRuns.cs:64-79` folds twelve head runs into one worst reading. Nothing in the repo
+can tell three of its four numbers - maximum, 99th percentile, allocated bytes - from "whatever the last run
+reported". Mutating one line, `worst.MaximumNanoseconds = long.Max(worst.MaximumNanoseconds, run.MaximumNanoseconds);`
+to `worst.MaximumNanoseconds = run.MaximumNanoseconds;`, leaves the full check **GREEN in 62.9s**
+(`build 4.2s`, `tests (all) 57.3s`, `guard scan 1.3s`). The one test that reads these numbers,
+`ComparedBuildsTests.TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson`
+(`tests/Economicon.Quality.Tests/ComparedBuildsTests.cs:424-463`), drives a fixture whose script lines ascend
+(`ok=50000`, `hitching=52000`, `allocating=54000`) over a pair count that is a multiple of three, so the last
+run is also the worst one and the assertion cannot separate the two rules. Mutating all four numbers at once
+*is* caught, but only by the `hitches` assertion, because the hitching line is not last.
+
+These are the numbers T16 exists to report, the numbers a reader of a *passing* comparison reads its margin
+off, and - as `worstMaximumNanoseconds` - the numbers T19's whole worst-of-12 distribution is read from: the
+evidence goal.md's *How the owner will check it* step 3 sends the owner to, and the evidence the owner
+answered Q3 on. Those measurements are not in doubt (the adversary recomputed every one of T19's figures from
+the committed raw data independently, and they reproduce), but the rule that produced them is pinned by
+nothing.
+
+The fix is proven and changes no assertion, because the ratio multiset and every printed number stay
+identical - only the worst run stops being the last: reorder that test's head script to
+`["allocating engine:diag-load=54000", "ok engine:diag-load=50000", "hitching engine:diag-load=52000"]`,
+with a comment saying why the worst line is first. The adversary ran exactly that -
+`dotnet test tests/Economicon.Quality.Tests -c Release --filter FullyQualifiedName~TheJudgedBuildsOwnNumbers`
+gives `Passed! 1` on the real code and `Failed! 1` (`Expected: ... maximum 162000 ns ...`) with the mutation
+applied.
+
+### Finding 2 (decision). After T22 the goal's own records still state the verdict the code no longer has
+
+The owner's answer to Q3 made a comparison judge on the tolerance and the zero-byte rule alone, and T22
+carried it out, but four places in this file still describe the old verdict where a reader meets them:
+
+- `:4064`, T19's opening sentence: "`ScenarioComparison.Passes` is `WithinTheTolerance && WithinItsOwnBudget`
+  (`src/Economicon.Cli/ScenarioComparison.cs:44`)". At the head it is
+  `public bool Passes => WithinTheTolerance && AllocatedNothing;` at `ScenarioComparison.cs:51`.
+- `:4144-4151`, T19's *The two routes to exit 1, counted apart*, still presents the budget half as a route to
+  exit 1 of this mode. This is the entry the owner is sent to for *Done when* item 2.
+- `:2107-2111`, T11's *"Restated by T19"* note, now reads wrong itself: "a second route to exit 1 that no
+  tolerance reaches, measured in T19 and parked as Q3" - Q3 is answered and the route is gone.
+- `:1353`, T7's bullet, describes the budget as part of a comparison's verdict.
+
+T22's entry does restate T19's heading, but the restatement lives 500 lines later and `grep -n "T22"` finds no
+annotation anywhere before T22's own entry, while every comparable supersession in this file was annotated
+where a reader meets it (`:2107` by T19; T19's reviewer finding 5 made that the rule; T18 and T21 were whole
+tasks for exactly this class). Of the eight places `WithinItsOwnBudget` appears, only `:3981`, `:4449`,
+`:4450` and `:4632` are historical by construction (an adversary round, and T22's own before-and-after).
+No measurement is wrong: T19's numbers all stand as measurements. The fix is the one-line annotation this
+file already uses - "**Restated by T22**: a comparison is judged on the tolerance and the zero-byte rule; the
+budget half is reported and fails nothing" - at `:2107-2111`, `:4064`, above the two-route table at `:4144`,
+and on T7's bullet at `:1353`.
+
+### What round 3 re-verified, and held
+
+- **T19's 25-run re-measurement and its restatements: held.** `python -I work/bench-ab/t19/recompute.py`
+  reproduces `recomputed.txt` content-identically, and the adversary re-derived every table from
+  `run-*.json` and `plain-*.jsonl` without that script: n = 25, worst-of-12 maximum min 114,000 / median
+  218,600 / p90 927,600 / max 1,068,500 ns, 2 over 1 ms, **0 over 2 ms**, 1.87x headroom at the worst; p99
+  57,100..95,900; lower bound 0.9725..1.0000; plain sets median 186,500 with max 3,163,200 and 1 of 25 over
+  the 2 ms budget; A/B over plain 1.17x. Every figure in the entry matches.
+- **T20's pinned sentence: held.** Replacing `ComparisonReport.cs:139` with its literal opposite turns
+  `ComparedBuildsTests.TwoBuildsThatMeasureTheSame_AreReportedAtARatioOfOne_AndExitZero` red
+  (`Failed! 1, Passed 20`).
+- **T21's CI record: held**, and item 7 is green at the head (run 47954100705 above). The record names
+  `47944285555` at `2fb3cfd`, five commits back, which its own follow-up predicts ("No entry can hold the run
+  of its own commit"); this entry names the head's run, and the pull request's own run is what finally closes
+  item 7.
+- **T22 did the owner's answer and nothing more: held.** Reproduced against the real Release `econ` inside
+  the agent job, not through a test: with `EngineSuite`'s `DiagLoadBudget` median dropped to 40 µs,
+  `econ bench engine --against HEAD` printed `ok engine:diag-load: ratio 1.000, interval 0.996 to 1.006`, the
+  line `over its own budget, which this mode reports and does not fail on:`, twelve
+  `head run n of 12: the median of ... is over its budget of 40000 ns.` lines, and **exited 0**; the plain
+  verb of that same build printed `FAILED engine:diag-load` and **exited 1**. Nine mutations all killed:
+  restoring `&& WithinItsOwnBudget` (3 red), dropping `AllocatedNothing` (3 red), weakening
+  `ScenarioNotCompared.Passes` (red on exactly the test T22 added), removing the plain verb's budget gate from
+  `ScenarioJudgement.Of` (6 red), inverting `BudgetsAreReported` (3 red), an off-by-one in `head run {run + 1}`
+  (7 red), printing the budget lines only under a failing scenario (2 red), the suite count ignoring
+  uncompared verdicts (1 red), and the `--against` usage sentence reverted to its pre-Q3 wording (1 red).
+- Round 1's **T15** and **T17** were re-verified incidentally and hold (`PairedComparison.Passes` to
+  `UpperBound` or to `MedianRatio`, 1 red each; pointing `BenchPass.NoStoredBaseline` back at
+  `benchmarks/baselines.jsonl` turns `Measure_APass_IsGivenABaselineFileNothingIsAt_AndMeasuresAllTheSame`
+  red).
+
+### Probes that held, worth reading
+
+- *Done when* 1 end to end: `econ bench engine --against HEAD --json` at the head exits 0 in 22 s, one object
+  on stdout and nothing on stderr; ratio 0.998, interval 0.9943..1.0039 at 961 per mille, 12 pairs, the seed
+  and the test named.
+- *Done when* 4 end to end: against a hand-written baseline of 20,000 ns the plain verb prints
+  `+161.0 % ... more than the 10 % tolerance` and `+175.5 % ... more than the 25 % tolerance` and **exits 0**;
+  a missing baseline still fails; `--record` still refuses to overwrite and still needs five clean runs.
+- *Done when* 2's must-fail half under the new verdict, recomputed from `work/bench-ab/t11/*.json`: all 20
+  slowed runs fail on the tolerance (lower bound 1.1808..1.1915) with `withinItsOwnBudget` **true** in all
+  20, and all 20 swapped runs pass at 0.82..0.85 - so removing the budget route removed nothing that detects a
+  slowdown.
+- The statistic, reimplemented independently against `math.comb` for every n from 6 to 64: rank and exact
+  coverage agree in all 59 cases, rank >= 1 everywhere, coverage >= 950 per mille (n = 12 gives rank 3 and 961
+  per mille; n = 64 gives rank 24 and 967), so the interval is the standard sign-test interval and the
+  incremental binomial update is exact.
+- Two comparisons of the same uncached sha started at once: both report `baseBuiltNow: true`, both exit 0,
+  both pass, and neither `git worktree list` nor the cache folder holds a `building-*` leftover.
+- Usage boundaries: `--against no-such-ref` exits 2 with git's own words and no `(Parameter ...)` tail;
+  `--against HEAD --record` and `--against HEAD --baselines x` exit 2 naming the option; `--against` with no
+  commit exits 2 with the usage block; a repeated `--against` takes the last; a run from outside any
+  repository exits 2 naming the folder.
+- `--baselines` has existed since the first bench commit (`060fbca`), so T17's added child option cannot turn
+  an old base build into an exit-2 usage error; the baseline-recording commit `eba39b2` accepts it.
+- Owner-controlled files: the diff from `merge-base HEAD origin/main` touches nothing under `quality/`,
+  `scripts/`, `.github/`, `.claude/` or `docs/agents/`, no `PublicAPI.*.txt`, no `.verified.*` and no goal
+  statement; the only file outside `work/bench-ab/`, `src/` and `tests/` is `work/m1-measurement/questions.md`,
+  which gains a dated answer section and leaves the owner's own `**Answer:**` line empty.
+- Item 7's game-repo clause is unaffected by the commits after T14: `tradegame-game` imports only
+  `$(EngineRoot)quality/Economicon.props` and references only `src/Economicon.Core`, neither of which this
+  goal changes, so that gate was not re-run.
+- Moddability as goal.md scopes it: `testmod:workshop` and a second mod scenario go through the same path with
+  their own budgets and the zero-byte rule (`ComparedBuildsTests.cs:491-570`); a mod cannot set the tolerance,
+  which `ScenarioJudgement.cs:26` says is deliberate. Reaching a mod's suite from the real CLI still waits on
+  the mod loader (`Program.cs:52`, M6), which is pre-existing and not this goal's.
+- Code read and nothing found: `ChildProcess` reads both pipes asynchronously and kills the tree on Windows
+  only; `MeasuredPair` compares and orders through `Int128` with no division; `PairedRuns` refuses an
+  out-of-range pair count before measuring and names the build and the pair for a throw or a half-measured
+  scenario; `BaseBuildCache` resolves the sha before creating anything, builds in a GUID worktree and
+  publishes with one rename; a base build costs about 750 KB (20 MB over 28 commits).
+- Performance: a default `--against engine` run took 16.5-26 s against goal.md's 5 minutes, and cost is linear
+  in pairs x scenarios; a stuck pass is bounded at two minutes with a message.
+
+### Risks the adversary raised, which are not findings
+
+- Every CI record in this goal is at least one commit behind its own head by construction, and the
+  `tradegame-game` record is ten code-commits behind. Both claims hold at `b53331b`, but the pull request's
+  own head run is what actually closes item 7.
+- The mod-bench test that took `check (windows-latest)` down once at `05b4ffa` (2.3 s against the nested fast
+  gate's 1 s rule) can flake again on the pull request. Already a follow-up from T21.
+- After the owner's Q3 answer, `engine:diag-load`'s 2 ms maximum is gated only by the plain verb, which this
+  goal's own data shows breaking about once in 300 passes on this PC under game load. Nothing is wrong about
+  it, but the next agent to run `econ bench engine` on a loaded PC may see a red run that is load, not code.
+  Already a follow-up from T19.
+- Two naming traps in the shipped `--json` object: `withinItsOwnBudget` now reads the time budgets only and
+  fails nothing, and `worstMaximumNanoseconds` and its siblings report the worst number without saying which
+  run it came from. Both are already follow-ups (T22's and T19's).
+
+### Follow-ups noticed
+
+- T6's through T13's follow-ups stand, T8's two, T14's three, and T15's through T22's. Round 3 adds no new
+  ones: both of its findings are above, and every risk it raised is already a recorded follow-up.
