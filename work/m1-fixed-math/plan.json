@@ -187,7 +187,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2, 4 and 5; goal.md *Risks*, 'Accuracy of `Exp`, `Log`, `Pow` near the ends of the range': `Exp` overflows above about 21.4 and underflows to zero below about -22.2. Find the exact boundary inputs rather than using those approximate numbers, and test the step either side of each. Any table is read-only with its contents fixed in source (goal.md *Decisions already made*)."
     },

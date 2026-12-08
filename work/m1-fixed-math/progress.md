@@ -1955,3 +1955,193 @@ measured one as current and the 2³² attempt as superseded. The reviewer re-der
 (2·root = 92,681.90 at the top, and 82,731 steps to the first change), and confirmed that 82,731 is the first
 drop of the value `Sqrt` returns rather than of the floor underneath it - 36,391 - so it is the quantity the
 test actually asserts. Its own full gate on a clean tree was `GREEN in 75.3s`.
+
+## 2026-12-08 - T12: `DMath.Exp` for `Fixed64`, with its error bound measured and stated
+
+`DMath.Exp(Fixed64)` is in `src/Economicon.Core/DMath.Exp.cs`: 64-bit integer arithmetic with one widening
+product a step, a 45-entry table and an eight-term series, **within one unit of the last place (2⁻³²) over
+the whole range it answers** and **20.6 ns a call** on the owner's PC. Three things the task's shape turned
+out to hinge on are worth stating first, because each decided part of the design:
+
+- **Both ends had to be found, not assumed.** goal.md put them at "about 21.4" and "about -22.2". The first
+  is near: the largest argument whose result a `Fixed64` holds is 21.487562597263604 (raw 92,288,378,626),
+  whose answer is 9,223,372,035,981,320,729 against a `MaxValue` of 9,223,372,036,854,775,807 - 873 million
+  steps of headroom, so no implementation error of a step or two can move where the refusal begins. The
+  second is not: -22.2 is where the true result falls below one whole step, but the goal rounds to nearest,
+  so the answer stays at one step all the way down to -22.873856958467513 (raw -98,242,467,570), where it
+  drops below half a step. Both were found by bisecting the reference, and both are literals in the tests.
+- **The small end answers rather than refuses** (A24). Zero is a value a `Fixed64` holds and the nearest one
+  to the true result, so returning it is the rounding rule every other result follows. The large end has no
+  nearest value at all, which is what "does not fit" means, and it throws.
+- **Nothing inside can overflow.** Taking out whole logarithms of two leaves a remainder in [0, ln 2), so the
+  mantissa is a value in [1, 2) and the only question is whether it can reach two and wrap. It cannot: over
+  the 66 whole logarithms the range reaches, the nearest the remainder comes to ln 2 is at ten of them, where
+  it falls 0.0153 steps of 2⁻³² short. That leaves the mantissa at most 2⁶⁴ less 66 million steps of 2⁻⁶³,
+  so `Exp`, like `Sqrt`, needs no range check in its body - only the two guards on its argument.
+
+### Decision: how `DMath.Exp` is computed, and the error it states (T12, 2026-12-08)
+**Options:** Five, written out and measured against each other in `tmp/t12/spike/` (throwaway under A2). All
+five share the same first step, reducing the argument to whole logarithms of two and a remainder, and differ
+in how they turn the remainder into a mantissa. Each was measured against a `BigInteger` reference over
+100,000 inputs spread across the whole range plus the 200,000 arguments below the top of it, through a
+delegate; the three contenders were timed again at a direct call site, which left the ordering unchanged
+(2.413, 3.860 and 2.711 ms against 2.458, 3.954 and 2.635 ms).
+(a) **A 45-entry table of e^(j/64) and a nine-term Horner series, 64-bit mantissa**: worst error 1 unit of
+the last place, 24.6 ns a call, 92,736 of the 100,000 exactly the nearest value. The table costs 360 bytes
+and the series eight widening products. (b) **The same with no table**, Horner over the whole remainder in
+[0, ln 2), which needs 20 terms for the same accuracy: worst error 1 unit, 39.5 ns, 1.6x (a). The table buys
+12 of the 20 terms for 360 bytes. (c) **Brent's method as MPFR describes it**, halving the remainder four
+times, ten terms, then four squarings: worst error **21 units**, 30.6 ns. Each squaring doubles the relative
+error before it adds its own, so four of them turn a half-step rounding into eight, and no term count fixes
+that - the method is for arbitrary precision, where the working precision simply grows. (d) **Bit
+decomposition**, a 20-entry table of e^(2⁻ⁱ) multiplied in for each set bit and a shift-add tail for the
+rest: worst error **19 units** and 128.6 ns, the slowest and nearly the least accurate. Its first form was
+far worse (1.4 million units) because 1 + 2⁻ⁱ is only good to 2⁻²ⁱ; adding the square term brought it to 19,
+and the 40-odd shift-adds a call are what the time goes on. (e) **(a) with a 2⁻¹²⁷ mantissa**, the table
+holding 128-bit entries and two products instead of one in the combining step: worst error 1 unit, 26.4 ns,
+and 99,753 of the 100,000 exactly nearest - 30 times fewer off-by-ones than (a), for 7% more time and a
+table of 720 bytes.
+**Sources:** fdlibm's `__ieee754_exp` (https://www.netlib.org/fdlibm/e_exp.c, Sun Microsystems 2004, read
+this session) is the shape (a), (b) and (e) take. It states the reduction as "Reduce x to an r so that
+|r| <= 0.5*ln2 ~ 0.34658" and "x = k*ln2 + r", the reconstruction as "exp(x) = 2^k * exp(r)", and it reaches
+r by rounding k to nearest (`k = (int)(invln2*x+halF[xsb])`) where the table here floors instead, which is
+what makes the remainder non-negative and the table one-sided. It holds ln2 in two parts, ln2HI and ln2LO,
+with the comment "t*ln2HI is exact here" and, on `r = hi-lo`, "Here r will be represented as r = hi-lo for
+better accuracy" - the same problem the 96-bit constant here solves by being wider than the argument rather
+than by splitting. For the remainder it uses a degree-5 Remez polynomial in r² whose "maximum error of this
+polynomial approximation is bounded by 2**-59", claiming "the error is always less than 1 ulp (unit in the
+last place)" overall: a Remez fit is the one thing not copied here, because 2⁻⁵⁹ is far short of what a
+63-bit mantissa needs and a fit tight enough would have to be generated and then trusted, where a Taylor
+series' error is a term that can be bounded by reading it. Its thresholds are the same two-ended shape:
+"if x > 7.09782712893383973096e+02 then exp(x) overflow" and "if x < -7.45133219101941108420e+02 then exp(x)
+underflow". MPFR's *The MPFR Library: Algorithms and Proofs*
+(https://www.mpfr.org/algorithms.pdf, section 4.4, read this session) gives (c): "if r = (x - n log 2)/2^k
+where 0 <= r < log 2, then exp(x) = 2^n * exp(r)^(2^k)", with "As r < 2^-k, if the target precision is n
+bits, then only about l = n/k terms of the Taylor expansion are needed" and the optimal k "about n^(1/2)"
+for a naive sum - at 64 bits that is k = 8, close to the four that measured best here. Its section 2.8 is
+the error analysis both the reference (T10) and the bound below rest on: "error(v) = |v - e^x| <= |v - e^u|
++ |e^u - e^x| <= c_v ulp(v) + e^t|u - x| with Rolle's theorem", so an error in the argument comes out
+multiplied by the result.
+**Chosen:** (a), with eight terms rather than nine. It is the fastest of the five and the smallest, its
+bound is the same one unit (e) reaches, and the bound is not merely measured but adds up: the table entry is
+within half a step of 2⁻⁶³, the series' own roundings leave the mantissa within 0.05 of a step more, the
+combining step's rounding is another half, and the series argument's truncation from 2⁻⁹⁶ to 2⁻⁶⁸ is 0.06 -
+1.13 steps of 2⁻⁶³ in all. The final shift is by at least one bit, so that is at most 0.57 of the result's
+last place, and the rounding there adds half: 1.07, and against a result that counts whole steps, at most
+one. (e)'s extra accuracy buys nothing the stated bound can show, and the one place it would matter is
+`Pow`, which multiplies up whatever `Log` rounds - T14 should take the mantissa and power of two from inside
+`Exp` rather than its rounded result, and (e)'s numbers are here if that is not enough.
+
+**Evidence.**
+
+- **Within one unit of the last place over the whole range.** `DMathAccuracyTests`
+  (`Exp_OverTheWholeAcceptedRange_IsWithinOneUnitOfTheLastPlace`), slow tier per A20: 100,000 generated
+  arguments with the 12 edges among them, each measured against T10's reference with
+  `AccuracyReference.ErrorInUlps`. **95,773 are exactly the nearest value, 4,227 are one step off, and none
+  is further.** goal.md asks `Exp` for a stated bound rather than for correct rounding, and one unit is
+  what the method gives: at the top of the range one unit of the last place *is* the mantissa's 63rd bit, so
+  no 64-bit mantissa can promise the nearest value there. The set has its own spread check
+  (`GeneratedExponents_AreTheSpreadExpIsMeasuredOver`): every edge generated, 14,564 arguments within a
+  million steps of the top and 14,503 of the bottom, 47,961 negative, all 37 powers of two the range
+  reaches, and answers that reach both a single step (15,480) and the top quarter of the range (15,662).
+  Exp draws this set rather than narrowing `Sqrt`'s (A25): `Sqrt`'s spans the whole of `Fixed64` and holds no
+  negative value, so narrowed it would measure the refusal and never see half of `Exp`'s range.
+- **The cases a reader can check by hand.** `DMathExpTests`, 21 cases in the fast tier: zero exactly one;
+  nine whole-number arguments against the reference's nearest step, taken in Python over exact integers,
+  from -22 (one step) up to 20 (two million billion steps); the rounded logarithm of two, which comes out
+  exactly two and is the argument that drives the reduction hardest; the top of the range; the two arguments
+  a step either side of each end; and the 45 arguments where the table is the whole answer, each held to the
+  reference at no units off. That last one is what holds the table itself: an entry mistyped or generated at
+  the wrong scale shows up nowhere else, which the probe below confirms.
+- **The one case the bound is spent on, written out.** `Exp_OfAWholeNumberWhoseResultFillsTheRange_...` takes
+  the argument 21, where the true nearest step is 5,664,270,449,055,626,585 and the function gives the step
+  above it. It is in the fixture by name so a reader can see what one unit of the last place means here
+  rather than taking it from a measurement: the answer is still exact to 18 of its 19 digits.
+- **The fingerprint.** `Fixed64FingerprintTests` gains the `Exp` row, `0x2F45_963E_9F9C_3952`, over the same
+  million generated inputs as every other row, and the outcome-kinds test now asserts the row folds both an
+  answer and an overflow - and only those two, because everything below the small end is an answer of zero
+  rather than a refusal. goal.md asks progress.md to show the fingerprint turning red on a one-step change:
+  adding one step to every result turns exactly one of the 40 rows red, `Exp`, folding to
+  `0x86D9D570B153A23E`, and leaves the other 39 green.
+- **Zero bytes.** `DMathAllocationTests.Exp_AfterWarmUp_AllocatesNothing`: 1,000 warm-up and 100,000
+  measured runs walking the whole range in steps of 1,886,000, so every table entry and every shift the
+  scaling takes is reached; 0 bytes. This test earned its place immediately. The two tables were written
+  first as `ReadOnlySpan<ulong>` properties over collection literals, which read better than fields - and
+  allocate **144 bytes a call**, because the compiler only lays a span of constants out in the assembly for
+  single-byte types and hands out a fresh array for anything wider (confirmed on its own in
+  `tmp/t12/alloc/`: 72 bytes a call for a five-element `ReadOnlySpan<ulong>`, 0 for a `ReadOnlySpan<byte>`).
+  They are private `static readonly` fields, read and never written.
+- **Every test was watched failing.** Fourteen mutations of the function, one at a time, against T12's
+  tests (`tmp/t12/probe.py`, `probe2.py`, `probe3.py`, A2):
+
+  | mutation | tests red |
+  |---|---|
+  | the table is read one entry too low | 15 |
+  | the series argument is taken at the wrong scale | 14 |
+  | the table and the series are added instead of multiplied | 14 |
+  | the last step floors instead of rounding | 6 |
+  | the tie at the one shift a ulong cannot take goes the other way | 4 |
+  | a negative remainder is not corrected | 3 |
+  | a remainder past the logarithm of two is not corrected | 3 |
+  | every product floors instead of rounding | 2 |
+  | the series drops its last term | 1 |
+  | a tie rounds up instead of to the even neighbour | 1 |
+  | the largest exponent is one step too high | 1 |
+  | the smallest exponent is one step too high | 1 |
+  | the binary logarithm of e is one step out | 0 |
+  | the logarithm of two is one step out | 0 |
+
+  **The probe changed the shipped code.** The series had nine terms, and dropping the ninth turned no test
+  red - not a gap in the tests but dead work in the function: a ninth term is under 2⁻⁷²·⁵ of the answer, a
+  thousandth of its last place. It was removed, and the `Exp` fingerprint over a million inputs did not
+  move, which says the term changed no result at all. With eight, dropping the last one *is* caught, and
+  dropping the eighth would put 0.8 of a last place back and break the bound. Every term now carries.
+
+  The two survivors are the last steps of the two constants, and both survive by design rather than by
+  oversight. `BinaryLogarithmOfE` only has to pick the whole number of logarithms of two to within one,
+  which the remainder's own two comparisons then correct - that is what those comparisons are for, and the
+  mutation that removes either of them is caught three times over. The logarithm of two is held at 2⁻⁹⁶,
+  which is 33 bits finer than anything a result can show, so its last step is not meant to be observable;
+  what is observable is the constant being wrong by more, which the hand-checked cases and the 100,000-input
+  measurement would both catch. A test that pinned either constant's bits would be testing the source
+  against itself.
+- **What was looked at, beyond the tests.** A throwaway console printed `DMath.Exp` beside the reference in
+  decimal to 30 places over 16 arguments (`tmp/t12/look/`, A2). Read by eye: e comes out
+  2.718281828565523028 against a true 2.718281828459045235, e⁻¹ as 0.367879441240802407 against
+  0.367879441171442321, and e¹⁰ as 22026.465794806601479 against 22026.465794806716516 - each agreeing to
+  about the 10th significant figure past the point, which is where 2⁻³² (2.3e-10) says they must part -
+  while e⁰ is exactly one and e to the rounded logarithm of two is exactly two. At the top, the largest
+  argument gives 2147483647.796632891 against a true 2147483647.796632891, just under the 2³¹ the format
+  holds. The same run walked the million arguments below the top of the range and found **no argument whose
+  answer steps backwards** as the argument steps forward, so the one-unit bound does not cost monotonicity
+  where it is loosest. `econ info --json` still reports `Economicon.Core` at tier L, and the function
+  compiles inside it, so the ban on `System.Math` and floating point holds by construction and not by
+  review.
+- **What the function itself costs.** The same console timed the shipped method over the accuracy fixture's
+  own 100,000 arguments on the owner's PC under the agent job, Release, median of nine passes after a warm-up
+  pass: **2.057 ms, 20.6 ns a call** (2.052 to 2.085). Over 100,000 log-uniform arguments, which lean small,
+  it is 1.977 ms, 19.8 ns a call. That is 0.51 ms of the `dmath` scenario's 6.9 ms budget for its 25,000
+  `Exp` calls; with `Sqrt`'s 0.99 ms, 5.4 ms is left for the 50,000 calls of `Log` and `Pow`, about 108 ns
+  each. T15 is where that is settled.
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 74.8s` (Release; build 9.0s,
+  tests 64.6s, guard scan 1.1s), against T11's `GREEN in 67.5s` - the new 100,000-input measurement is about
+  1 s of that and the new `Exp` fingerprint row about 0.5 s; the rest is the build, which was 3.9s for T11
+  on an idle machine. The fast Debug gate is `GREEN in 15.0s` (build 9.6s, tests 4.3s, guard scan 1.1s)
+  against T11's `GREEN in 9.3s`, all of it build: the fast tests gained 21 cases of integer arithmetic and
+  held at 4.3s.
+
+**Assumptions recorded:** A24 - the small end answers zero and only the large end throws. A25 - `Exp` is
+measured over a set drawn from its own range rather than over `Sqrt`'s narrowed down.
+
+**Follow-ups noticed (not tasks)**
+
+- `Pow` (T14) wants the mantissa and power of two from inside `Exp`, not its rounded result: an exponent
+  multiplies up whatever the logarithm rounded, so composing the two public functions would lose far more
+  than a unit of the last place. The seam is already there in `ReducedByLogarithmsOfTwo` and
+  `StepsOfTheMantissa`; option (e)'s numbers above say what a 128-bit mantissa would cost if the eight-term
+  series in 64 bits is not enough for it.
+- A span of constants wider than a byte allocates a fresh array on every call. Any later table in a
+  per-tick path wants a `static readonly` field, as these two do, and an allocation test to prove it.
+- Monotonicity is measured over the million arguments below the top of the range, not proved. A function
+  within one unit of the last place may in principle step backwards somewhere; nothing in M1 depends on it,
+  and a proof would need the error's sign, not only its size.

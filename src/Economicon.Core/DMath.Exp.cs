@@ -45,8 +45,8 @@ public static partial class DMath
     /// <summary>
     /// e to the power of <paramref name="value"/>, within one unit of the last place (2⁻³²) of the true
     /// result and exact at zero. Measured over the whole range it takes: no result is further than that from
-    /// the nearest <see cref="Fixed64"/>, and over 92 in 100 are that nearest value
-    /// (work/m1-fixed-math/progress.md, T12).
+    /// the nearest <see cref="Fixed64"/>, and 95,773 of the 100,000 the accuracy test measures are that
+    /// nearest value (work/m1-fixed-math/progress.md, T12).
     /// </summary>
     /// <remarks>
     /// The small end does not throw: below -22.873856958 the true result is under half a step, so zero is
@@ -119,8 +119,10 @@ public static partial class DMath
 
     /// <summary>
     /// e to the power of <paramref name="leftOver"/>, less one, in the same 2⁻⁶⁸ steps: the Taylor series of
-    /// the exponential in Horner's form (MPFR, section 4.4). The argument is under 2⁻⁶, so the first term
-    /// the nine do not carry is under 2⁻⁸² and nothing it drops reaches the mantissa's last bit.
+    /// the exponential in Horner's form (MPFR, section 4.4). Eight terms is what the argument's size asks
+    /// for exactly: it is under 2⁻⁶, so the ninth term is under 2⁻⁷²·⁵ of the answer, a thousandth of its
+    /// last place, while dropping the eighth would put 0.8 of a last place back and break the bound
+    /// (work/m1-fixed-math/progress.md, T12).
     /// </summary>
     private static ulong ExponentialLessOne(ulong leftOver)
     {
@@ -181,7 +183,13 @@ public static partial class DMath
     /// <c>DMathExpTests</c> holds all 45 to the reference at the arguments where the table is the whole
     /// answer.
     /// </summary>
-    private static ReadOnlySpan<ulong> ExponentialsOfSixtyFourths =>
+    /// <remarks>
+    /// Read once per call and never written, which is why a field holds it rather than a
+    /// <see cref="ReadOnlySpan{T}"/> property: the compiler only lays a span of constants out in the
+    /// assembly for single-byte types, and for a span of <see cref="ulong"/> it hands out a fresh array on
+    /// every call - 144 bytes a call across the two tables here, which the allocation test caught.
+    /// </remarks>
+    private static readonly ulong[] ExponentialsOfSixtyFourths =
     [
         0x8000000000000000, 0x8204055AAEF1C8BD, 0x84102B00893F64C7,
         0x862491B414F45E15, 0x88415ABBE9A76BEB, 0x8A66A7E4C4E6B22B,
@@ -201,14 +209,14 @@ public static partial class DMath
     ];
 
     /// <summary>
-    /// One over each of the first nine factorials, at 2⁻⁶³: the coefficients of the series above, in order,
-    /// so the first is one over one factorial.
+    /// One over each of the first eight factorials, at 2⁻⁶³: the coefficients of the series above, in
+    /// order, so the first is one over one factorial. A field for the same reason as the table above.
     /// </summary>
-    private static ReadOnlySpan<ulong> FactorialReciprocals =>
+    private static readonly ulong[] FactorialReciprocals =
     [
         0x8000000000000000, 0x4000000000000000, 0x1555555555555555,
         0x0555555555555555, 0x0111111111111111, 0x002D82D82D82D82E,
-        0x0006806806806807, 0x0000D00D00D00D01, 0x0000171DE3A556C7,
+        0x0006806806806807, 0x0000D00D00D00D01,
     ];
 
     [DoesNotReturn]

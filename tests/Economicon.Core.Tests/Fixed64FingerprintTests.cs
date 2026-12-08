@@ -120,6 +120,7 @@ public class Fixed64FingerprintTests
         // no operation above takes a root, and about half the inputs are negative, so the row folds as many
         // refusals as results.
         yield return Function("Sqrt", 0xB33C_8CBC_253A_630F, (value, _, _) => Bits(DMath.Sqrt(Raw(value))));
+        yield return Function("Exp", 0x2F45_963E_9F9C_3952, (value, _, _) => Bits(DMath.Exp(Raw(value))));
     }
 
     [TestCaseSource(nameof(Operations))]
@@ -251,6 +252,13 @@ public class Fixed64FingerprintTests
             Assert.That(
                 OutcomeKindsReached((value, _, _) => Bits(DMath.Sqrt(Raw(value)))),
                 Is.EqualTo(new ulong[] { 0, 3 }));
+
+            // Exp answers over about 21.5 either side of zero and overflows above that, so its row folds
+            // both as well. Everything below its lower end is an answer of zero rather than a refusal, which
+            // is why the kinds here are a result and an overflow and nothing else.
+            Assert.That(
+                OutcomeKindsReached((value, _, _) => Bits(DMath.Exp(Raw(value)))),
+                Is.EqualTo(new ulong[] { 0, 1 }));
         });
     }
 

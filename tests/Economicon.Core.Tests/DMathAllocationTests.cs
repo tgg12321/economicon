@@ -24,6 +24,14 @@ public class DMathAllocationTests
 
     private Fixed64 _root;
 
+    private Fixed64 _exponential;
+
+    // The step that walks the whole range Exp answers over the measured runs, from its lowest argument to
+    // within 47 million steps of its highest.
+    private const long AStepAcrossExpsRange = 1_886_000L;
+
+    private const long SmallestExponent = -98_242_467_570L;
+
     // A rate clamped and compared for every entity in a tick cannot afford a byte: these functions pick one
     // of their arguments, and both a long and a Fixed64 travel by value, so nothing here touches the heap.
     [Test]
@@ -104,6 +112,25 @@ public class DMathAllocationTests
     }
 
     private void RunSqrt(int number) => _root = DMath.Sqrt((Fixed64)number);
+
+    // Exp runs for every price that compounds or decays in a tick, so it is held to the same zero. Its table
+    // is a span over data fixed in the assembly rather than an array, which is the one thing here that could
+    // have allocated: an array initialiser in a property would hand out a fresh array on every call.
+    [Test]
+    public void Exp_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, RunExp);
+
+        Assert.That(allocated, Is.Zero);
+
+        // The runs walk the whole range Exp answers, so every table entry and every shift the scaling takes
+        // is reached. The last run's argument is 21.476681909..., near the top where the answer fills the
+        // range, and its nearest step is this count.
+        Assert.That(_exponential, Is.EqualTo(Fixed64.FromRaw(9_123_559_408_963_423_911L)));
+    }
+
+    private void RunExp(int number) =>
+        _exponential = DMath.Exp(Fixed64.FromRaw(SmallestExponent + (number * AStepAcrossExpsRange)));
 
     private void RunEveryLongFunction(int number)
     {

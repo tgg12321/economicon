@@ -346,3 +346,35 @@ editing the same lines. (c) A fixture a function: the input generator and the er
 about one function's edges and read better next to it.
 **To change it later:** Moving a method between partial files changes nothing a caller sees; splitting the
 accuracy fixture would copy its generator and its spread check.
+
+## A24 (T12, 2026-12-08): A power too small to show stops at zero; one too large stops the run
+**Question:** The exponential leaves the range a `Fixed64` holds at both ends: above 21.487562597 the result
+is past `MaxValue`, and below -22.873856958 it is under half a step. goal.md says an operation whose true
+result does not fit throws naming it. Does the small end throw too?
+**Options:** (a) The small end answers zero and only the large end throws. Zero is a value the type holds and
+the nearest one to the true result, so rounding to it is the same rule every other result follows; the large
+end has no nearest value at all, which is what "does not fit" means. (b) Both ends throw: a caller
+compounding a decay would have to guard every call against an argument that is merely very negative, and a
+rate that decays to nothing is ordinary in an economy. (c) The small end returns zero but the function also
+reports that it underflowed, which needs an out parameter or a second method nobody has asked for.
+**Chosen:** (a). The two ends are tested a step either side (`DMathExpTests`), and the doc comment states the
+small end's behaviour and the exact argument where it begins.
+**To change it later:** Four test cases, the doc comment, and the `Exp` row of the same-bits check, whose
+constant folds a zero today where it would fold a refusal.
+
+## A25 (T12, 2026-12-08): The very precise check of powers uses numbers drawn from the range powers accept
+**Question:** T11 measured `Sqrt` over one set of 100,000 generated values spread across the whole of
+`Fixed64`, and the plan was for `Exp`, `Log` and `Pow` to narrow that same set to the range each accepts.
+`Exp` accepts about 21.5 either side of zero, a hundred-millionth of that range, and the set holds no
+negative values at all.
+**Options:** (a) `Exp` draws its own set over its own range, shaped the same way (both ends, the last steps
+either side of zero, a thousand steps inside each end, and every magnitude in between in both signs), from
+counter words past the ones the first set uses so neither set moves when the other changes. (b) Narrow the
+first set: almost every input lands outside the range, so the measurement folds the refusal rather than the
+function, and the whole negative half of `Exp`'s range is never reached. (c) Scale the first set into the
+range: the values around one, where a rate sits, would land somewhere arbitrary, and the two sets would stop
+being comparable anyway.
+**Chosen:** (a). The new set has its own spread check, which holds it to both ends, both signs, every power
+of two the range reaches, and answers that reach both a single step and the top quarter of the range.
+**To change it later:** One generator and one spread check in the accuracy fixture; the first set and `Sqrt`'s
+measurement are untouched either way.

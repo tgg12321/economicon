@@ -40,8 +40,37 @@ public class DMathAccuracyTests
         long.MaxValue,
     ];
 
-    // Generated once for the fixture: every function is measured over the same set, and the functions T12 to
-    // T14 add narrow it to the range each of them accepts rather than drawing their own.
+    // The two ends of what Exp answers, restated here as literals so the set is fixed by the test and not by
+    // the function under test, exactly as RawOne above is.
+    private const long LargestExponent = 92_288_378_626L;
+
+    private const long SmallestExponent = -98_242_467_570L;
+
+    // Both ends of Exp's range and one step inside each, zero and a step either side, one in both signs, and
+    // the whole numbers nearest each end. The generator draws from these as well.
+    private static readonly long[] ExponentEdges =
+    [
+        SmallestExponent,
+        SmallestExponent + 1,
+        LargestExponent,
+        LargestExponent - 1,
+        0,
+        1,
+        -1,
+        RawOne,
+        -RawOne,
+        RawOne - 1,
+        21 * RawOne,
+        -22 * RawOne,
+    ];
+
+    private static readonly long[] ExponentInputs = GenerateExponents();
+
+    // Generated once for the fixture: the functions whose range is the whole of Fixed64 are all measured
+    // over this one set. Sqrt is one of them. Exp is not: its range is about ±21.5, so narrowing this set to
+    // it - the plan before T12 looked at the cost - would put almost every input outside the range and
+    // measure the refusal rather than the function, and it draws only values at or above zero while Exp's
+    // whole lower half is negative. Exp has a set of its own below, shaped the same way over its own range.
     private static readonly long[] Inputs = Generate();
 
     /// <summary>
@@ -51,12 +80,71 @@ public class DMathAccuracyTests
     [Test]
     public void Sqrt_OverTheWholeAcceptedRange_IsTheNearestValueToTheTrueRoot()
     {
-        var (worst, raw) = WorstError(DMath.Sqrt, AccuracyReference.Sqrt);
+        var (worst, raw) = WorstError(Inputs, DMath.Sqrt, AccuracyReference.Sqrt);
 
         Assert.That(
             worst,
             Is.EqualTo((Int128)0),
             FormattableString.Invariant($"worst error {worst} units of the last place, at raw {raw}"));
+    }
+
+    /// <summary>
+    /// What <see cref="DMath.Exp"/> is worth over the whole range it answers. goal.md asks for a stated
+    /// error bound rather than the nearest value every time, which no method reaches here: at the top of the
+    /// range one unit of the last place is the 63rd bit of the result, so a mantissa of 64 bits cannot
+    /// promise it. One unit is what the doc comment states and what this holds the function to.
+    /// </summary>
+    [Test]
+    public void Exp_OverTheWholeAcceptedRange_IsWithinOneUnitOfTheLastPlace()
+    {
+        var (worst, raw) = WorstError(ExponentInputs, DMath.Exp, AccuracyReference.Exp);
+
+        Assert.That(
+            Int128.Abs(worst),
+            Is.LessThanOrEqualTo((Int128)1),
+            FormattableString.Invariant($"worst error {worst} units of the last place, at raw {raw}"));
+    }
+
+    // The same check the set above gets, for the same reason: a set that had quietly collapsed would leave
+    // the measurement passing and saying nothing about the function.
+    [Test]
+    public void GeneratedExponents_AreTheSpreadExpIsMeasuredOver()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                ExponentEdges.Where(edge => !ExponentInputs.Contains(edge)), Is.Empty, "edges never generated");
+
+            // Measured over this set: 14,564 inputs sit within a million steps of the top of the range and
+            // 14,503 within a million of the bottom, which is where the answer is largest and smallest and
+            // the rounding hardest. 47,961 are negative, so neither half of the range is left to chance.
+            // 15,662 answers land in the top quarter of the range and 15,480 come out as a single step. The
+            // floors below are far under those and far over an accident, as the set above's are.
+            Assert.That(
+                ExponentInputs.Count(raw => raw > LargestExponent - 0x100000),
+                Is.GreaterThan(10_000),
+                "just under the top");
+            Assert.That(
+                ExponentInputs.Count(raw => raw < SmallestExponent + 0x100000),
+                Is.GreaterThan(10_000),
+                "just over the bottom");
+            Assert.That(ExponentInputs.Count(raw => raw < 0), Is.GreaterThan(40_000), "negative");
+
+            // Every power of two an exponent's distance from zero can fall on: the range reaches just past
+            // 2³⁶, so 37 of them is the whole spread.
+            Assert.That(ExponentMagnitudesReached(), Is.EqualTo((1UL << 37) - 1), "a bit per power of two");
+
+            // And the results span the range they are rounded into, from a single step to the top: a set
+            // that only ever reached small answers would never see the rounding that the bound is about.
+            Assert.That(
+                ExponentInputs.Count(raw => DMath.Exp(Fixed64.FromRaw(raw)).Raw > 1L << 62),
+                Is.GreaterThan(1_000),
+                "an answer in the top quarter of the range");
+            Assert.That(
+                ExponentInputs.Count(raw => DMath.Exp(Fixed64.FromRaw(raw)).Raw == 1),
+                Is.GreaterThan(1_000),
+                "an answer of a single step");
+        });
     }
 
     // Without this the measurement above could pass over a set that had quietly collapsed - every input zero,
@@ -85,16 +173,70 @@ public class DMathAccuracyTests
     }
 
     /// <summary>
+    /// Exp's own input set: an edge, a value around zero, a value just inside either end of the range, or
+    /// any exponent the range holds. Drawn from the same mixing rounds as the set above, from counter words
+    /// past the ones it uses, so neither set moves when the other changes.
+    /// </summary>
+    private static long[] GenerateExponents()
+    {
+        var inputs = new long[InputCount];
+        for (var index = 0; index < inputs.Length; index++)
+        {
+            var counter = (InputCount * 2UL) + ((ulong)index * 2);
+            var shape = Mixed(counter);
+            var payload = Mixed(counter + 1);
+            inputs[index] = (shape & 7) switch
+            {
+                0 => ExponentEdges[(shape >> 9) % (ulong)ExponentEdges.Length],
+                // The last steps either side of zero, where the answer is nearest to one.
+                1 => (long)(payload % 0x20000) - 0x10000,
+                2 => LargestExponent - (long)(payload % 0x100000),
+                3 => SmallestExponent + (long)(payload % 0x100000),
+                _ => ExponentOfEveryMagnitude(shape, payload),
+            };
+        }
+
+        return inputs;
+    }
+
+    /// <summary>
+    /// An exponent of any magnitude the range holds, in either sign: the payload brought inside the half of
+    /// the range the sign bit picks and then shifted down by a shift the shape picks, so each power of two
+    /// gets about as many values as every other. Drawn uniformly instead, the magnitudes below 2²¹ would
+    /// never appear at all - a millionth of the range is a millionth of the draws.
+    /// </summary>
+    private static long ExponentOfEveryMagnitude(ulong shape, ulong payload)
+    {
+        var shift = (int)((shape >> 3) % 37);
+
+        return (shape & 0x100) != 0
+            ? -(long)((payload % (-SmallestExponent + 1)) >> shift)
+            : (long)((payload % (LargestExponent + 1)) >> shift);
+    }
+
+    private static ulong ExponentMagnitudesReached()
+    {
+        var reached = 0UL;
+        foreach (var raw in ExponentInputs)
+        {
+            var magnitude = (ulong)(raw < 0 ? -raw : raw);
+            reached |= magnitude == 0 ? 0 : 1UL << (63 - BitOperations.LeadingZeroCount(magnitude));
+        }
+
+        return reached;
+    }
+
+    /// <summary>
     /// The largest error <paramref name="function"/> makes against <paramref name="reference"/> over the
     /// input set, and the raw value it was made on. Signed, so a function that leans one way can be read as
     /// leaning rather than only as wrong.
     /// </summary>
     private static (Int128 Worst, long Raw) WorstError(
-        Func<Fixed64, Fixed64> function, Func<Fixed64, BigInteger> reference)
+        long[] inputs, Func<Fixed64, Fixed64> function, Func<Fixed64, BigInteger> reference)
     {
         Int128 worst = 0;
         long worstRaw = 0;
-        foreach (var raw in Inputs)
+        foreach (var raw in inputs)
         {
             var value = Fixed64.FromRaw(raw);
             var error = AccuracyReference.ErrorInUlps(function(value), reference(value));
