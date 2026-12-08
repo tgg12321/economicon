@@ -1353,6 +1353,9 @@ says which of the two failed, and `--json` carries both.
 - `ScenarioComparison` holds `WithinTheTolerance` and `BudgetFailures`, with `WithinItsOwnBudget` and
   `Passes` computed from them, so the two judgements cannot disagree with the verdict. `--json` carries all
   four.
+  (**Restated by T22.** `Passes` no longer reads the budget: a comparison is judged on the tolerance and the
+  zero-byte rule alone (`ScenarioComparison.cs:51`), and `WithinItsOwnBudget` is reported and fails nothing.
+  The plain verb still fails on its own budget. The owner's answer to Q3; see the T22 entry.)
 - `BenchComparison` and `ComparisonReport` are handed the suite as this build declares it: the builds report
   times, and only the parent knows what a scenario's times may be.
 
@@ -2110,6 +2113,11 @@ must-fail - and not both halves of `ScenarioComparison.Passes`, which is
 `WithinTheTolerance && WithinItsOwnBudget`. The tolerance half is what everything below establishes and it
 holds. The budget half is a second route to exit 1 that no tolerance reaches, measured in T19 and parked as
 Q3. The heading overstates what the bracket can carry; the bracket itself is right and T18 made it wider.)
+
+(**Restated by T22.** The budget half is no longer a route to exit 1 at all: the owner answered Q3 and a
+comparison is judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), with the
+budget reported and failing nothing. The note above describes the code before T22; the tolerance bracket,
+which is what the heading is about, still holds.)
 
 T10's 20 same-commit runs and T11's 20 slowed runs together bracket the tolerance:
 
@@ -3999,6 +4007,10 @@ re-measures and restates both records against the statistic the verdict reads; t
 because every way out touches the budget, the rule that absolute budgets stay, or the count of runs a budget
 judges - all the owner's.
 
+(**Restated by T22.** The owner answered Q3 and the route this finding is about is gone: a comparison is
+judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), and the budget is reported
+and fails nothing. The finding and its numbers stand as a record of `3007602`; its present tense does not.)
+
 ### Finding 2 -> T20. The one sentence round 1's finding 4 was about is pinned by no test
 
 `grep -rn "no stored baseline is read" src/ tests/` returns exactly one hit: `ComparisonReport.cs:136`, the
@@ -4066,6 +4078,12 @@ time before a third round.
 governs only the first half. T10's and T11's run files predate T16, so they carry `withinItsOwnBudget: true`
 and no number at all. **This is the measurement with both halves readable.** Starting commit: `f605b65`, the
 goal's head; no code changed, as in T10 and T11 (plan.json, T19; questions.md, A1).
+
+(**Restated by T22.** Every measurement in this entry stands, but the verdict it opens with is not the code's
+any more: after the owner's answer to Q3, `Passes => WithinTheTolerance && AllocatedNothing`
+(`ScenarioComparison.cs:51`), so a comparison is judged on the tolerance and the zero-byte rule, and the
+budget half is reported and fails nothing. Where this entry says "both halves", the budget half is now the
+reported half.)
 
 **25 of 25 `econ bench engine --against f605b65` runs exited 0**, every one of them within the tolerance
 *and* within `engine:diag-load`'s own budget. Interleaved strictly with them, in the same window, **25 sets of
@@ -4144,6 +4162,10 @@ and every run reported `allowedProcessors: 16-31 (mask 0xFFFF0000)`.
 ### The two routes to exit 1, counted apart
 
 This is what T19 exists to separate, because only the first is what the tolerance was tuned for:
+
+(**Restated by T22.** Only the first row is a route to exit 1 now. After the owner's answer to Q3 a comparison
+is judged on the tolerance and the zero-byte rule (`ScenarioComparison.cs:51`); the budget row is reported and
+fails nothing. Both rows read **0 of 25** here, so no count below changes.)
 
 | route | the figure it reads | runs that failed on it |
 |---|---|---|
@@ -4254,6 +4276,11 @@ regression of this scenario does not break its absolute
 budget, so the budget cannot *see* a real slowdown - and says nothing about a false alarm, which is the other
 direction.
 
+(**Restated by T22.** `Passes` is no longer a conjunction over the budget: the owner answered Q3 and a
+comparison is judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), so there is
+no budget half of the verdict left to hold or fail - the budget is reported. The tolerance half above, which
+is what the heading is about, is unaffected.)
+
 ### *Done when* item 2's status, against what was measured
 
 - **Same commit, must pass:** `--against` the same commit as the head passed **25 of 25** at `f605b65` in this
@@ -4264,6 +4291,10 @@ direction.
 - **The deliberate 20 % slowdown, must fail:** unchanged, T11's 20 of 20.
 - The item is therefore reported to the owner as *met, with the residual budget route parked as Q3*, and not
   as a bare 20-of-20 claim.
+  (**Restated by T22.** Q3 is answered and the residual route is gone: a comparison is judged on the tolerance
+  and the zero-byte rule (`ScenarioComparison.cs:51`), so item 2 is met outright on these 25 runs, and the 62
+  of 63 at `3007602` would be 63 of 63 under this verdict - its one failure was on the absolute maximum, which
+  this mode now reports and does not fail on.)
 
 ### The 5-minute budget, still
 
