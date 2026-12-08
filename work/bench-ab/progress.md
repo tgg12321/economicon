@@ -5054,17 +5054,26 @@ no hitch while runs 2 and 5 reported three; the other three were not. Every muta
 ### What I looked at, besides the tests
 
 The report text the failing assertion prints, which is what an `--against` run shows a reader: with the
-maximum fold mutated, the line read `maximum 156000 ns` (the last run's) where the worst is 162000 ns, and the
-same run's allocation lines named `head run 2 of 6` and `head run 5 of 6` - the runs the new comment says hold
-the bytes. The real behaviour and the comment agree.
+maximum fold mutated, the line read `maximum 150000 ns` - the last run's, 3 x the `ok` line's 50000 - where
+the worst is 162000 ns, and the same run's allocation lines named `head run 2 of 6` and `head run 5 of 6`, the
+runs the new comment says hold the bytes. The real behaviour and the comment agree. (The first version of
+this paragraph said 150000 was 156000, reasoning from the `hitching` line's median instead of reading the
+output; the reviewer caught it and both of us have now read the two maxima the mutated report prints, 150000
+and 162000.)
 
 ### Evidence
 
-- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.1s`.
-- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 9.9s`.
-- Reviewer: CHANGES REQUIRED on this record being absent (written now), one nit on the comment's summary
-  clause (reworded: it no longer says each of the four is in a different run, since bytes, 99th percentile and
-  maximum are all worst in the `allocating` runs), and one follow-up that is not this task's code (below).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.1s` on the fixture reorder, `GREEN in 63.4s`
+  once the record and the reworded comment were in, and `GREEN in 68.2s` on the reviewer's own run of the
+  final tree.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 13.9s`.
+- Reviewer, second round: CHANGES REQUIRED on the wrong maximum above, corrected; everything else re-derived
+  and confirmed, including the mutation table against its own runs, and `plan.json`'s only change being
+  T23's `passes`.
+- Reviewer, first round: CHANGES REQUIRED on this record being absent (written now), one nit on the
+  comment's summary clause (reworded: it no longer says each of the four is in a different run, since the
+  bytes, the 99th percentile and the maximum are all worst in the `allocating` runs), and one follow-up that
+  is not this task's code (below).
   The reviewer re-derived the whole arithmetic from `FixtureEcon` and ran all four mutations itself, with the
   same results.
 
