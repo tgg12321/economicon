@@ -406,10 +406,10 @@ logarithm, and if it could not meet its own bound the terms would have to come b
 computes it. The logarithm's own error is multiplied by the exponent before e is raised to it, and a
 `Fixed64` exponent reaches 2³¹, so the error cannot be stated as a flat number of units of the last place
 the way `Exp`'s and `Log`'s are. What does it state, and is the amplification worth spending more work on?
-**Options:** (a) State the bound as a formula - one unit of the last place, plus the result's own size times
-the exponent's over 2⁶⁵, which is at most 2⁻³⁴ of the result - and compute the allowance per pair in the
-accuracy test. Measured: no pair of 100,256 past it, worst 142,444,144 steps on a result of
-5,664,270,449,055,626,566, at 58.6 ns a call. MPFR's section 4.21 derives the same shape of bound for the
+**Options:** (a) State the bound as a formula - the exponential's own one unit of the last place, plus the
+result's own size times the exponent's over 2⁶⁴, which is at most 2⁻³³ of the result - and compute the
+allowance per pair in the accuracy test. Measured: no pair of 1,600,256 past it, worst 142,444,144 steps on a
+result of 5,664,270,449,055,626,566, at 58.6 ns a call. MPFR's section 4.21 derives the same shape of bound for the
 same algorithm, and glibc's `pow` carries the same amplification in its own header figure. (b) Carry the
 logarithm's table of 64ths as two words, which is what glibc does, removing the one absolute rounding the
 exponent multiplies up: measured 3.5 bits better (7,709,206 steps instead of 142,444,144) for 512 bytes more
@@ -419,7 +419,7 @@ function. (d) Add a second algorithm, repeated squaring, for a whole number of p
 of (a) on every whole-exponent pair tried, with up to 31 multiplications a call, and it would make x² more
 accurate than x raised to a hair over two, a difference a caller cannot see coming. Neither fdlibm nor glibc
 has such a path.
-**Chosen:** (a). 2⁻³⁴ of the answer is one part in 17 billion, and that worst case needs an exponent of two
+**Chosen:** (a). 2⁻³³ of the answer is one part in 8.6 billion, and that worst case needs an exponent of two
 billion against a base within a few steps of one; at an exponent of a thousand the bound is 2⁻⁵⁵ of the
 answer, and every pair measured with an exponent under 32 is within one step. (b) is written up as a
 follow-up with its numbers, so it can be had later without redoing anything.

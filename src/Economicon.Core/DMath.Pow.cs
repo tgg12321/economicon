@@ -22,11 +22,11 @@ public static partial class DMath
     /// </summary>
     /// <remarks>
     /// The error grows with the exponent as well as with the result, because the logarithm's own error is
-    /// multiplied by the exponent before e is raised to it. The result is within one unit of the last place
-    /// (2⁻³²) of the true one, plus the result's own size times the exponent's over 2⁶⁵ - at most 2⁻³⁴ of
-    /// the result over the whole range, the exponent being at most 2³¹. Measured over 100,000 pairs the
-    /// worst was 142,444,144 steps on a result of 5,664,270,449,055,626,566, which is 2⁻³⁵ of it
-    /// (work/m1-fixed-math/progress.md, T14).
+    /// multiplied by the exponent before e is raised to it. The result is within <see cref="Exp"/>'s own one
+    /// unit of the last place (2⁻³²) of the true one, plus the result's own size times the exponent's over
+    /// 2⁶⁴, which is that multiplication - at most 2⁻³³ of the result over the whole range, the exponent
+    /// being at most 2³¹. Measured over 100,000 pairs the worst was 142,444,144 steps on a result of
+    /// 5,664,270,449,055,626,566, which is 2⁻³⁵ of it (work/m1-fixed-math/progress.md, T14).
     /// <para>
     /// The small end answers rather than throwing, as <see cref="Exp"/>'s does: a result under half a step
     /// has zero as the nearest value a <see cref="Fixed64"/> holds. The large end has no such answer.

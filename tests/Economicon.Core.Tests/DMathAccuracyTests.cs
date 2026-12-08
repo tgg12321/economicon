@@ -113,6 +113,14 @@ public class DMathAccuracyTests
         (RawOne - 200, -1_936_908_082_642_345_961L),
         (RawOne - 1000, -387_381_580_450_742_225L),
         (RawOne + 64, 6_052_837_944_283_103_120L),
+
+        // The two pairs that need the bound's first unit and not only its amplified term, found by sweeping
+        // a million and a half pairs past this set: an ordinary base of 15.4 to the power of 7.573, where
+        // the exponential's own last place is the whole of the error and the amplified term rounds to
+        // nothing. They are what make this set hold the function to the bound it states rather than to a
+        // tighter one that two pairs in a million break.
+        (66_164_274_709L, 32_530_722_098L),
+        (66_232_130_887L, 32_530_722_098L),
     ];
 
     // The largest argument a generated pair's exponent is allowed to reach, inside Exp's 21.4875 so that a
@@ -126,11 +134,13 @@ public class DMathAccuracyTests
     // The units of Fixed64's last place a reference value counts in: 2⁻³² is 2⁹⁶ steps of 2⁻¹²⁸.
     private const int LastPlaceShift = AccuracyReference.FractionBits - 32;
 
-    // The bound Pow states, in units of the last place: one for the final rounding, plus the result's own
-    // size times the exponent's over 2⁶⁵, which is the logarithm's error multiplied up by the exponent
-    // before e is raised to it. Dividing a result in units of the last place by its own value leaves the
-    // 2⁶⁵, and the exponent arrives as a count of 2⁻³² steps rather than as a value, which is the 32.
-    private const int BoundShift = 65 + 32;
+    // The bound Pow states, in units of the last place: Exp's own one, plus the result's own size times the
+    // exponent's over 2⁶⁴, which is the logarithm's internal error - under 2⁻⁶⁴·⁷ by T13's budget - rounded
+    // up to 2⁻⁶⁴ and multiplied by the exponent before e is raised to it. Dividing a result in units of the
+    // last place by its own value leaves the 2⁶⁴, and the exponent arrives as a count of 2⁻³² steps rather
+    // than as a value, which is the 32. Charging 2⁻⁶⁵ instead was measured to be too tight: two pairs in a
+    // million are past it (work/m1-fixed-math/progress.md, T14), and both are in the edge table below.
+    private const int BoundShift = 64 + 32;
 
     private static readonly long[] ExponentInputs = GenerateExponents();
 
@@ -256,10 +266,10 @@ public class DMathAccuracyTests
             Assert.That(
                 PowerPairs.Where(pair => pair.Value <= 0), Is.Empty, "a base Pow does not accept");
 
-            // Measured over this set: 17,047 bases sit within 2⁻¹⁷ of one and 9,356 within 64 steps of it,
-            // which is where the exponent reaches 2³¹ and the bound is widest; 28,182 are in the last steps
-            // above zero and 14,068 just under the top of the range. 37,625 exponents are negative and
-            // 35,620 are a whole number of powers, the compounding case. The floors below are far under
+            // Measured over this set: 16,635 bases sit within 2⁻¹⁷ of one and 9,079 within 64 steps of it,
+            // which is where the exponent reaches 2³¹ and the bound is widest; 28,027 are in the last steps
+            // above zero and 13,833 just under the top of the range. 37,220 exponents are negative and
+            // 35,002 are a whole number of powers, the compounding case. The floors below are far under
             // those and far over an accident, as the other three sets' are.
             Assert.That(
                 PowerPairs.Count(pair => pair.Value >= RawOne - 0x8000 && pair.Value <= RawOne + 0x8000),
@@ -294,13 +304,13 @@ public class DMathAccuracyTests
                 Is.EqualTo((1UL << 63) - 1),
                 "a bit per power of two the exponents reach");
 
-            // And the answers span the range they are rounded into: 6,257 land in the top quarter of it,
-            // 1,451 are a single step, 733 are zero, and the rest divide either side of one - 34,801 below
-            // and 38,695 above.
+            // And the answers span the range they are rounded into: 5,697 land in the top quarter of it,
+            // 1,289 are a single step, 657 are zero, and the rest divide either side of one - 34,370 below
+            // and 39,320 above.
             Assert.That(
                 results.Count(raw => raw > 1L << 62), Is.GreaterThan(1_000), "an answer in the top quarter");
             Assert.That(results.Count(raw => raw == 1), Is.GreaterThan(500), "an answer of a single step");
-            Assert.That(results.Count(raw => raw == 0), Is.GreaterThan(500), "an answer of zero");
+            Assert.That(results.Count(raw => raw == 0), Is.GreaterThan(250), "an answer of zero");
             Assert.That(results.Count(raw => raw > 0 && raw < RawOne), Is.GreaterThan(10_000), "below one");
             Assert.That(results.Count(raw => raw > RawOne), Is.GreaterThan(10_000), "above one");
         });

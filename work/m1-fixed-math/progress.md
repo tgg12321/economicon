@@ -2364,9 +2364,11 @@ input among the 1,100,000 measured is such a case, and the doc comment states bo
   call, so the spread the inputs are drawn over does not move the cost. That is 0.69 ms of the `dmath`
   scenario's 6.9 ms budget for its 25,000 `Log` calls; with `Sqrt`'s 0.99 ms and `Exp`'s 0.51 ms, 4.7 ms is
   left for `Pow`'s 25,000 calls, about 188 ns each. T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.4s` (Release; build 3.7s, tests 66.5s, guard scan 1.2s), against T12's
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.4s` (Release; build 3.7s, tests 66.5s,
+guard scan 1.2s), against T12's
   `GREEN in 71.2s` - the new 100,000-input measurement is about 1.2 s of that and the new `Log` fingerprint
-  row about 0.5 s. The fast Debug gate is `GREEN in 15.5s` (build 9.9s, tests 4.4s, guard scan 1.1s) against T12's `GREEN in 15.1s`.
+row about 0.5 s. The fast Debug gate is `GREEN in 15.5s` (build 9.9s, tests 4.4s, guard scan 1.1s) against T12's
+  `GREEN in 15.1s`.
 
 **Assumptions recorded:** A26 - the logarithm keeps about 32 bits more precision than its own answers need,
 because powers will multiply it up.
@@ -2408,16 +2410,19 @@ with no new findings.
 
 `DMath.Pow(Fixed64, Fixed64)` is in `src/Economicon.Core/DMath.Pow.cs`: e to the power of the exponent times
 the logarithm, taken at the 2⁻⁹⁶ scale `Exp` and `Log` already work in so that nothing is rounded between
-them, with a stated bound of **one unit of the last place (2⁻³²) plus the result's own size times the
-exponent's over 2⁶⁵** - at most **2⁻³⁴ of the result** - and **58.6 ns a call** on the owner's PC. Four
-things shaped it:
+them, with a stated bound of **`Exp`'s own one unit of the last place (2⁻³²) plus the result's own size
+times the exponent's over 2⁶⁴** - at most **2⁻³³ of the result** - and **58.6 ns a call** on the owner's PC.
+Four things shaped it:
 
 - **The error grows with the exponent, not only with the result.** The logarithm's own error is multiplied by
   the exponent before e is raised to it, and a `Fixed64` exponent reaches 2³¹, so the widest the bound ever
-  gets is 2³¹ times the logarithm's 2⁻⁶⁵: 2⁻³⁴ of the result. That is why the bound is a formula in both
+  gets is 2³¹ times the logarithm's 2⁻⁶⁴: 2⁻³³ of the result. That is why the bound is a formula in both
   sizes rather than a flat number of units, and why the accuracy test computes its allowance per pair. The
   worst the 100,000 pairs reach is **142,444,144 steps on a result of 5,664,270,449,055,626,566**, which is
-  2⁻³⁵·² of it.
+  2⁻³⁵·² of it. The 2⁻⁶⁴ is T13's budget for the logarithm's internal error, under 2⁻⁶⁴·⁷, rounded up to a
+  whole bit, and the first unit is the one `Exp` already states - **2⁻⁶⁵ was tried first and is too tight**,
+  by two pairs in a million and a half, which is the one thing this task got wrong and had to measure its
+  way out of.
 - **Only bases below one pay it.** Just above one the reduction's table entry is zero and its reciprocal is
   exactly one, so the logarithm there carries no absolute rounding at all and the answers come out exact: a
   base 64 steps *over* one against the largest exponent it answers is off by 0 steps, and the same base 64
@@ -2448,7 +2453,8 @@ only in how much precision the logarithm carries into the exponent's multiplicat
   The logarithm comes out of `LogarithmOf` at 2⁻⁹⁶ with an absolute error T13 measured at 2⁻⁶⁴·⁹; the
   exponent multiplies it, one rounding at 2⁻⁹⁶ puts it back on scale, and `ExponentialOf` takes it from
   there. Measured here: **58.6 ns a call**, worst error **142,444,144 steps** (2⁻³⁵·² of the result) over the
-  100,000-pair set, and **no pair of the 100,256 measured past the bound** `1 + result·|exponent|/2⁶⁵`.
+  100,000-pair set, and **no pair of the 1,600,256 measured past the bound**
+  `1 + result·|exponent|/2⁶⁴`.
 - **(b) the same, with the logarithm's table of 64ths carried as two words.** The absolute rounding that the
   exponent multiplies up is the table's, half a step of 2⁻⁶⁴; giving each of its 64 entries a second word at
   2⁻¹²⁸ removes that term and leaves the reciprocal's and the leftover's, which are 2⁻⁶⁸ or finer. Written
@@ -2462,7 +2468,7 @@ only in how much precision the logarithm carries into the exponent's multiplicat
   algorithm beside (a), chosen when the exponent's fraction bits are zero. Modelled and measured in
   `tmp/t14/variants.py`: over the 3,960 whole-exponent pairs of a 20,000-pair trial set its worst error is
   **1 step** against (a)'s **1 step** on the same pairs, with up to **31 multiplications** a call. The gain
-  it promises is at the extremes (31 roundings of 2⁻⁶⁴ is 2⁻⁵⁸·⁹ relative, against (a)'s 2⁻³⁴ at an exponent
+  it promises is at the extremes (31 roundings of 2⁻⁶⁴ is 2⁻⁵⁸·⁹ relative, against (a)'s 2⁻³³ at an exponent
   of 2³¹), but only for whole exponents, and only there.
 
 **Sources:**
@@ -2510,7 +2516,7 @@ only in how much precision the logarithm carries into the exponent's multiplicat
 of units, and the domain taken as a base at or above zero.
 
 (b) is the one that was close. It buys 3.5 bits for about 3 ns and 512 bytes, and nothing in this goal needs
-them: 2⁻³⁴ of the result is one part in 17 billion, and it is only reached by an exponent of 2³¹ against a
+them: 2⁻³³ of the result is one part in 8.6 billion, and it is only reached by an exponent of 2³¹ against a
 base within a few steps of one - a question a game asks when it compounds a rate of 1.0000000002 over two
 billion periods. At any exponent a game plausibly uses the bound is far tighter: at an exponent of 1,000 it
 is 2⁻⁵⁵ of the result, and the measured error over the whole 100,000-pair set is 1 step or less on every pair
@@ -2554,25 +2560,33 @@ integrality is the sign of a negative base.
 
 - **The bound over the whole range.** `DMathAccuracyTests`
   (`Pow_OverTheWholeAcceptedRange_IsWithinItsStatedBound`), slow tier per A20: 100,000 generated pairs with
-  the 17 pairs of the edge table among them, each measured against T10's reference with
+  the 19 pairs of the edge table among them, each measured against T10's reference with
   `AccuracyReference.ErrorInUlps` and compared with an allowance computed from that pair's own result and
   exponent. **No pair is past the bound**, and the worst error over the set is **142,444,144 steps**, which
   the test asserts as well, because that number is the one the doc comment quotes. The allowance is tight
-  rather than generous: the pair that comes closest to using all of it uses exactly all of it, 2 steps of 2
-  allowed. Outside the fixture, 256 directed pairs - every base within 65,536 steps either side of one
-  against the largest exponent it answers, at four argument sizes - were measured the same way in
-  `tmp/t14/verify.py` with the same result: 100,256 pairs, 0 past the bound, 0 where the function and the
-  reference disagree about whether there is an answer at all.
+  rather than generous, and was measured to be so twice over.
+
+  First, outside the fixture: 256 directed pairs - every base within 65,536 steps either side of one against
+  the largest exponent it answers, at four argument sizes - and then 1,500,000 more from two independent
+  streams, the fixture's shapes and a plain one with no edges and no clustering near one
+  (`tmp/t14/verify.py` and `tmp/t14/tighten.py`, A2). **That is where the bound was corrected.** The first
+  version charged 2⁻⁶⁵ for the logarithm's error instead of 2⁻⁶⁴, and the fixture's 100,000 pairs passed it -
+  but **two pairs in the 1,500,000 are past it**, both an ordinary base of 15.4 to the power of 7.573, where
+  the amplified term rounds away to nothing and the whole error is the exponential's own last place: 2 units
+  off where 1 was allowed. Both are now in the edge table by name, so the fixture holds the function to the
+  bound it states and not to a tighter one: putting 2⁻⁶⁵ back turns the test red at exactly those two pairs.
+  Over the corrected bound, **1,600,256 pairs, 0 past it**, the tightest using exactly all of its allowance
+  of 1, and 0 where the function and the reference disagree about whether there is an answer at all.
 - **The spread the pairs are drawn over.** `GeneratedPowers_AreTheSpreadPowIsMeasuredOver`. Every pair in the
   set is one `Pow` answers, which is what makes 100,000 of them a measurement of the function rather than of
   its refusal: the exponent of each is capped by an *upper* bound on the logarithm's own size, taken from the
   base's leading bit and its distance from one and needing no series, so the argument it allows is always at
-  most 21 and always inside the 21.4875 the exponential takes. Measured over it: all 17 edge pairs
-  generated, no base at or below zero, 17,047 bases within 2⁻¹⁷ of one and 9,356 within 64 steps of it
-  (where the bound is widest), 28,182 in the last steps above zero, 14,068 just under the top of the range,
-  all 63 powers of two on both the bases and the exponents, 37,625 negative exponents, 35,620 exponents that
-  are a whole number of powers, and answers that span the range: 6,257 in its top quarter, 1,451 a single
-  step, 733 zero, 34,801 below one and 38,695 above it.
+  most 21 and always inside the 21.4875 the exponential takes. Measured over it: all 19 edge pairs
+  generated, no base at or below zero, 16,635 bases within 2⁻¹⁷ of one and 9,079 within 64 steps of it
+  (where the bound is widest), 28,027 in the last steps above zero, 13,833 just under the top of the range,
+  all 63 powers of two on both the bases and the exponents, 37,220 negative exponents, 35,002 exponents that
+  are a whole number of powers, and answers that span the range: 5,697 in its top quarter, 1,289 a single
+  step, 657 zero, 34,370 below one and 39,320 above it.
 - **The cases a reader can check by hand.** `DMathPowTests`, 66 cases in the fast tier: eleven pairs whose
   power was taken over exact decimals in Python (two squared, cubed and to the tenth, ten cubed, a half
   squared, the roots of two and ten, a quarter to the minus half, a third, and two compounding rates a game
@@ -2660,7 +2674,8 @@ integrality is the sign of a negative base.
   *One is reachable but cannot be aimed at.* The check that the rounding has not carried the count past the
   top fires only at a shift of one with a mantissa of exactly 2⁶⁴-1 - one of 2⁶³ mantissas, the reviewer
   having pointed out that 2⁶⁴-2 drops a zero bit and so stops one step short - and no input can be aimed at
-  it through the public surface, because the mantissa comes out of a table, a series and a reduction. It is the one line of this function no test covers, and it stays because "never wraps" is a
+it through the public surface, because the mantissa comes out of a table, a series and a reduction. It is the one line
+  of this function no test covers, and it stays because "never wraps" is a
   promise the goal makes about every result, not about the ones a test can construct. As with T13's
   half-to-even branch, the way to cover it would be a test on the private rounding rather than on `Pow`.
 
@@ -2691,10 +2706,12 @@ integrality is the sign of a negative base.
   them. That is 1.47 ms of the `dmath` scenario's 6.9 ms budget for its 25,000 `Pow` calls; with `Sqrt`'s
   0.99 ms, `Exp`'s 0.51 ms and `Log`'s 0.69 ms from T11 to T13, the four come to about 3.7 ms of 6.9 ms.
   T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 76.2s` (Release; build 4.0s,
-  tests 70.7s, guard scan 1.5s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.8s` (Release; build 4.1s,
+  tests 66.5s, guard scan 1.2s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
   100,000-pair accuracy measurement is 2 s, because the reference runs two `BigInteger` series a pair, and
-  the new million-pair fingerprint row is about 1 s. The fast Debug gate is `GREEN in 8.8s` warm (build 2.3s,
+  the new million-pair fingerprint row is about 1 s; the rest is the run-to-run spread of a 70 s gate on a
+  machine the owner also games on, which is why the two figures are quoted as a pair rather than as a
+  difference. The fast Debug gate is `GREEN in 8.8s` warm (build 2.3s,
   tests 4.9s, guard scan 1.6s), against T13's `GREEN in 15.5s`, whose build was cold at 9.9s; the fast tests
   themselves went from 4.4s to 4.9s.
 
