@@ -1,0 +1,328 @@
+{
+  "goal": "m1-fixed-math",
+  "outcomes": [
+    "**`Fixed64` arithmetic.** A public `Fixed64` struct in `Economicon.Core` holds a Q32.32 value. Tests show: add, subtract, negate and compare are exact; multiply and divide round to the nearest value, an exact half going to the even neighbour, checked by tests at exact halves both ways, for positive and negative results, against a reference computed with `Int128` or `BigInteger`; a `long` or `int` converts in exactly; converting out to `long` happens only through named calls (floor, ceiling, round half to even, truncate).",
+    "**Never wraps.** Every `Fixed64` operation and every `DMath` function whose true result does not fit throws an exception whose message names the operation (for example `Fixed64 multiply`), in Debug and in Release. Division by zero and `Sqrt` or `Log` of a value they do not accept throw the same way. A test per operation proves it at the edges: `MaxValue`, `MinValue`, and one step inside each.",
+    "**Money helpers.** Public helpers add, subtract and multiply `long` counts and money, and multiply a `long` amount by a `Fixed64` rate or price into a `long` (rounded half to even). Tests at the economy-scale sizes get exact results: 10,000,000,000 units × 100,000,000 minor units (1,000,000.00) = 10¹⁸; a sum of values reaching 10¹⁸; and a `Fixed64` rate applied to an amount near 10¹⁸. Every helper whose result does not fit in a `long` throws naming the operation, in every build.",
+    "**`DMath`.** A public `DMath` class gives, for `long` and for `Fixed64`: `Abs`, `Sign`, `Min`, `Max`, `Clamp`; for `Fixed64` also `Floor`, `Ceiling`, `Round` (half to even), `Truncate`, `Sqrt` (correctly rounded), `Exp`, `Log` and `Pow`. Each of `Exp`, `Log` and `Pow` states its largest error in units of the last place (2⁻³²) in its doc comment, and a test checks at least 100,000 inputs spread over its whole accepted range against a reference more precise than `Fixed64` (not `double`), and fails above that error. `Abs` of the smallest value throws instead of wrapping.",
+    "**Same bits everywhere.** A test runs every `Fixed64` operation and `DMath` function over a fixed set of at least 1,000,000 generated inputs (edges included), folds the result bits into one fingerprint and compares it with a constant in the test. CI runs it on Windows x64, Linux x64 and macOS ARM64, all green with the same constant. progress.md shows the test turning red when one function's result is changed by one step.",
+    "**No floating point inside.** No `float`, `double`, `decimal` or `System.Math` call in `Fixed64`, `DMath` or the money helpers (`git grep` in the summary shows it). The one exception: an explicit conversion to `double` for display, marked as such.",
+    "**Benchmarks.** `econ bench` has the scenarios in *Performance*; on the owner's PC in Release each exits 0 within its budget at exactly 0 bytes, and each has a committed baseline for that PC. The numbers, and the 1,000,000-multiply time against the same loop on plain `long`, are in progress.md.",
+    "**A mod can use it.** `testmods/TestMod` uses `Fixed64`, `DMath` and a money helper through the public API alone; a test of TestMod's code checks one result of each, and TestMod adds its own bench scenario that uses them, reported by `econ bench` with its own baseline.",
+    "**Visible.** `Fixed64.ToString()` prints the value in decimal, culture-invariant, with enough digits that two different values never print the same; the JSON `econ` writes uses that form. A test checks both, under a culture that writes a decimal comma.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: how a checked Q32.32 multiply reaches 128 bits, rounds half to even, and what a million of them cost",
+      "acceptance": [
+        "progress.md holds the decision record for the 128-bit intermediate: at least two ways compared (`Int128` or `UInt128` multiply; the 32-bit halves multiplied as `ulong` by hand; and `Math.BigMul`, which `quality/BannedSymbols.Sim.txt` bans in tier L and this goal does not grant), the sources opened in this session, and the generated code it rests on where that is the evidence.",
+        "The record holds measurements from a throwaway Release prototype on the owner's PC for 1,000,000 multiply-and-add: the time for each way with the overflow check and the round-half-to-even in place, the time without them, and the same loop on plain `long`; it says how the check and the rounding are written and what each costs.",
+        "The record says whether the chosen way meets the provisional budget (median <= 6.9 ms for 1,000,000 multiply-and-add, goal.md *Performance*) and by what margin in percent. If no way that avoids a banned symbol meets it, the numbers are parked as a question for the owner and the record says so."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 2 and 7; goal.md *Risks*, 'Speed of a checked 128-bit multiply' and '`System.Math` is banned in tier L'; *Approach*, 'Measure first'. The prototype is throwaway code under git-ignored `tmp/t1/` and is not committed (A2). The ban is a build error in every project that sets `<EconomiconSimTier>`, and `Economicon.Core` sets `L`; a prototype outside that tier can still time `Math.BigMul` for the comparison, which is what makes the question answerable with numbers if it ever has to be asked. Overflow is thrown explicitly rather than by `checked`, so one implementation serves Debug and Release (A5). No owner file is touched."
+    },
+    {
+      "id": "T2",
+      "title": "`Fixed64`: its bits, its constants, and the exact operations (add, subtract, negate, compare)",
+      "acceptance": [
+        "`Economicon.Core` has a public `readonly struct Fixed64` holding a Q32.32 value, with `Zero`, `One`, `MinValue`, `MaxValue` and the smallest step, the raw `long` bits in and out through named members, and `int` and `long` converting in exactly; a `long` outside the representable range throws naming the conversion. Tests prove each.",
+        "Add, subtract, negate and the comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`, `CompareTo`, `Equals`, `GetHashCode`) are exact, checked against a reference computed with `Int128` over the edges, around zero and one, and over a spread of values.",
+        "Each of add, subtract, negate and the conversion in throws naming the operation (for example `Fixed64 add`) when the true result does not fit, in a Debug and in a Release build, with a test at `MaxValue`, at `MinValue` and one step inside each; every new member is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (the one owner file this goal grants) and a test shows the operations allocate 0 bytes."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 2. `Economicon.Core` is tier L, so this code is integer-only, with no `System.Math`, no `float`/`double`/`decimal` and no static mutable state (`.claude/rules/determinism.md`); only the display conversion T16 adds may touch `double`. Where the struct lives and how its files are split are the agents' (goal.md *Agents decide*), and the guard's limit of 400 lines per source file applies, so split by responsibility (operators, conversions, formatting) rather than letting one file grow. `Economicon.Testing`'s allocation helper is how bytes are counted. No implicit conversion out to `long`: T8 adds the named calls."
+    },
+    {
+      "id": "T3",
+      "title": "`Fixed64` multiply: nearest, exact half to the even neighbour, and an overflow that throws",
+      "acceptance": [
+        "`Fixed64` multiplies through the 128-bit path T1 chose, rounding to nearest with an exact half going to the even neighbour; a test compares the result with a reference computed with `Int128` or `BigInteger` over a spread of values and at exact halves both ways, for positive and for negative results.",
+        "Multiply throws naming `Fixed64 multiply` when the true product does not fit, in a Debug and in a Release build, with a test at `MaxValue`, at `MinValue` and one step inside each.",
+        "A test shows a multiply allocates 0 bytes, the new members are declared in `PublicAPI.Unshipped.txt`, and progress.md points at T1's record and states anything that changed from the prototype."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 2. This is the operation the whole goal rests on and the one the budget is written for, so the reference comparison matters more here than anywhere: pick the halves deliberately (a product whose discarded bits are exactly 2^-33, both signs, with an odd and an even neighbour) rather than only random values."
+    },
+    {
+      "id": "T4",
+      "title": "`Fixed64` divide: the same rounding, and division by zero that throws",
+      "acceptance": [
+        "`Fixed64` divides with the same rounding (nearest, exact half to the even neighbour), checked against an `Int128` or `BigInteger` reference over a spread of values and at exact halves both ways, for positive and for negative results.",
+        "Dividing by zero throws naming the operation, and a division whose true result does not fit throws naming `Fixed64 divide`, both in a Debug and in a Release build, with a test at `MaxValue`, at `MinValue` and one step inside each.",
+        "A test shows a divide allocates 0 bytes and the new members are declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 2. Divide needs the same 128-bit intermediate as multiply (the numerator is shifted left by 32 before the division), so reuse T1's choice and say in progress.md if divide needed a different one and why. `MinValue` divided by the smallest step and by -1 are the edges that wrap in a naive implementation."
+    },
+    {
+      "id": "T5",
+      "title": "The same-bits fingerprint test: a million generated inputs, one fingerprint per operation, red on a one-step change",
+      "acceptance": [
+        "A `[Category(\"Slow\")]` test generates a fixed set of at least 1,000,000 inputs from a seed written in the test (the edges, values around zero and one, and a spread over the whole range included), runs every `Fixed64` operation that exists over them, folds the result bits of each into one fingerprint and compares it with a constant in the test. Each operation has a constant of its own, so a later function adds a row and changes no existing expectation.",
+        "progress.md shows the test turning red when one operation's result is changed by one step: the change, the operation and the message the test printed.",
+        "The test is green in `pwsh scripts/check.ps1 -Full` here and on the three CI OS jobs of the pushed commit with the same constants (Windows x64, Linux x64, macOS ARM64); progress.md holds the run link and what the test costs."
+      ],
+      "depends": [
+        "T3",
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 5; *Approach*: 'The fingerprint test lands early and grows with each function, so CI checks the three machines from the first operation on'. CI already runs the full gate on the three runners and macOS is ARM64, so no CI file is touched (`.github/` is not granted). Slow tier because of the input count; the full gate and CI run it, the fast gate does not. The generator must be written out in the test (a counter-based or multiply-shift sequence, never `System.Random`, never a culture-dependent step) so another machine reproduces the same inputs. A constant that is wrong fails all three jobs the same way, which is the right failure (goal.md *Risks*). Every later task that adds an operation or a function adds its row here."
+    },
+    {
+      "id": "T6",
+      "title": "`engine:fixed-math`: a million overflow-checked multiply-and-adds a tick, measured on the owner's PC",
+      "acceptance": [
+        "`EngineSuite` declares `engine:fixed-math`, one tick being 1,000,000 overflow-checked `Fixed64` multiply-and-adds, with what the pass accumulated readable after it so no part of the loop can be optimised away (as `DiagLoadTicksRun` is readable today). Its budget is the goal's, tightened to what the measurement supports and never loosened.",
+        "A Release run of `econ bench engine` on the owner's PC reports the scenario's median, 99th percentile, maximum and exactly 0 bytes; progress.md holds the numbers, the exact command and the time of the same loop on plain `long`.",
+        "A test shows the scenario's tick allocates 0 bytes after warm-up, and `EngineSuiteTests` covers the new scenario beside `diag-load`."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7. The scenario's first baseline is recorded once, at the end (T19), so nothing is ever re-recorded (A6); until then `econ bench engine` reports a missing baseline for this scenario and exits 1 while printing its numbers (A7). The gate does not run the verb, but `tests/Economicon.Quality.Tests/PassBaselinesTests.cs` and `BenchPassTests.cs` run a real `econ` pass, so check them. A provisional budget may be tightened by an agent and never loosened (goal.md *Performance*); one that cannot be met is parked with the measurements while other tasks go on."
+    },
+    {
+      "id": "T7",
+      "title": "`DMath`: `Abs`, `Sign`, `Min`, `Max` and `Clamp` for `long` and for `Fixed64`",
+      "acceptance": [
+        "A public static `DMath` class in `Economicon.Core` gives `Abs`, `Sign`, `Min`, `Max` and `Clamp` for `long` and for `Fixed64`, each tested on negative, zero and positive values and at the edges of both types.",
+        "`Abs` of `long.MinValue` and of `Fixed64.MinValue` throws naming the operation, in a Debug and in a Release build, and `Clamp` with a minimum above its maximum throws naming the operation.",
+        "The members are declared in `PublicAPI.Unshipped.txt`, the fingerprint test gains a row for each new function, and a test shows they allocate 0 bytes."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2 and 4. goal.md: '`Abs` of the smallest value throws instead of wrapping'. These are the exact functions, so they carry no error bound."
+    },
+    {
+      "id": "T8",
+      "title": "`DMath`: out to `long` through `Floor`, `Ceiling`, `Round` and `Truncate`, and no other way out",
+      "acceptance": [
+        "`DMath` converts a `Fixed64` out to `long` through `Floor`, `Ceiling`, `Round` (nearest, exact half to the even neighbour) and `Truncate`, tested on positive and negative values, at the whole numbers, and for `Round` at exact halves both ways.",
+        "There is no implicit or explicit conversion from `Fixed64` to `long`: the declared public API shows those four named calls as the only way out, and each returns the exact value at `Fixed64.MinValue` and at `MaxValue` without wrapping.",
+        "The members are declared in `PublicAPI.Unshipped.txt`, the fingerprint test gains a row for each new function, and a test shows they allocate 0 bytes."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 4: goal.md asks that 'converting out to `long` happens only through named calls (floor, ceiling, round half to even, truncate)'. Whether these sit on `DMath`, on `Fixed64` or on both is the agents'; goal.md lists them under `DMath`, so put them there unless the record says why not."
+    },
+    {
+      "id": "T9",
+      "title": "The money helpers for `long`, and the economy-scale tests at 10^18",
+      "acceptance": [
+        "Public helpers in `Economicon.Core` add, subtract and multiply `long` counts and money, and multiply a `long` amount by a `Fixed64` rate or price into a `long` rounded to nearest with an exact half going to the even neighbour; their names and shape are chosen and recorded in progress.md.",
+        "The economy-scale tests get exact results: 10,000,000,000 units times 100,000,000 minor units (1,000,000.00) = 10^18; a sum of values reaching 10^18; and a `Fixed64` rate applied to an amount near 10^18, each checked against an `Int128` or `BigInteger` reference.",
+        "Every helper throws naming the operation when its result does not fit in a `long`, in a Debug and in a Release build, with a test at `long.MaxValue`, at `long.MinValue` and one step inside each; the helpers are declared in `PublicAPI.Unshipped.txt`, gain their fingerprint rows, and allocate 0 bytes."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2 and 3. The rate helper needs the same 128-bit path as multiply: an amount near 10^18 times a Q32.32 rate leaves 64 bits long before the result does. Turning on overflow checks for all `long` arithmetic in tier L is out of scope (a setting in `quality/Economicon.props`, not granted), so these helpers check their own and the design's 'counts and money are `long`' holds (design section 5)."
+    },
+    {
+      "id": "T10",
+      "title": "The accuracy reference for `Sqrt`, `Exp`, `Log` and `Pow`, in the tests",
+      "acceptance": [
+        "progress.md holds the decision record for the reference: at least two options (for example a `BigInteger` fixed-point reference with many extra fraction bits, or a rational or interval computation), why `double` cannot check a `Fixed64` last bit, the sources opened in this session, the error bound the chosen one proves, and its measured cost per input.",
+        "A test-only reference computes `Sqrt`, `Exp`, `Log` and `Pow` to at least 32 bits beyond `Fixed64`'s last place, with its own tests against values known exactly or reached another way (for example `Sqrt` of perfect squares, `Log` of one, `Exp` of zero, and published digits of e and of the natural logarithm of two).",
+        "A helper reports the error of a `Fixed64` result against the reference in units of the last place (2^-32), and progress.md states the measured cost of 100,000 inputs and which test tier the accuracy tests therefore use."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 4 and goal.md *Risks*, 'The reference for accuracy tests'. The reference lives in the test project, which is not a simulation assembly, so `BigInteger`, `System.Math` and `double` are all allowed there; the ban is on `Fixed64`, `DMath` and the money helpers (A4). Published digits cited in the record must come from a source opened in the session, never from memory (workflow doc, *Decide with evidence*). The cost measured here decides whether the 100,000-input tests of T11 to T14 are fast or slow tier."
+    },
+    {
+      "id": "T11",
+      "title": "`DMath.Sqrt` for `Fixed64`, correctly rounded",
+      "acceptance": [
+        "progress.md holds the decision record for `Sqrt`: at least two methods with their sources, how correct rounding is reached and what it costs; `DMath.Sqrt` for `Fixed64` rounds to nearest with an exact half going to the even neighbour.",
+        "A test checks at least 100,000 inputs spread over the whole accepted range, the edges included, against T10's reference, and fails on any result off by more than 0 units of the last place; the doc comment states that it is correctly rounded.",
+        "`Sqrt` of a negative value throws naming the operation; the member is declared in `PublicAPI.Unshipped.txt`, gains its fingerprint row, and allocates 0 bytes."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2, 4 and 5. goal.md asks for `Sqrt` 'correctly rounded', which is the tightest of the four and the one that needs no stated error bound. An integer square root of the 128-bit shifted value, with the remainder deciding the rounding, is the usual way; compare it against at least one other before choosing."
+    },
+    {
+      "id": "T12",
+      "title": "`DMath.Exp` for `Fixed64`, with its error bound measured and stated",
+      "acceptance": [
+        "progress.md holds the decision record for `Exp`: at least two methods with their sources, the table sizes if any (read-only, contents fixed in source), the measured largest error in units of the last place (2^-32), and the cost per call.",
+        "`DMath.Exp` states that error bound in its doc comment, and a test checks at least 100,000 inputs spread over its whole accepted range against T10's reference and fails above the bound.",
+        "An input whose true result does not fit throws naming the operation, the behaviour at the small end is stated in the doc comment and tested at the exact boundary inputs, and the member is declared, gains its fingerprint row and allocates 0 bytes."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2, 4 and 5; goal.md *Risks*, 'Accuracy of `Exp`, `Log`, `Pow` near the ends of the range': `Exp` overflows above about 21.4 and underflows to zero below about -22.2. Find the exact boundary inputs rather than using those approximate numbers, and test the step either side of each. Any table is read-only with its contents fixed in source (goal.md *Decisions already made*)."
+    },
+    {
+      "id": "T13",
+      "title": "`DMath.Log` for `Fixed64`, with its error bound measured and stated",
+      "acceptance": [
+        "progress.md holds the decision record for `Log`: at least two methods with their sources, the table sizes if any (read-only, contents fixed in source), the measured largest error in units of the last place (2^-32), and the cost per call.",
+        "`DMath.Log` states that error bound in its doc comment, and a test checks at least 100,000 inputs spread over its whole accepted range against T10's reference and fails above the bound.",
+        "`Log` of zero and of a negative value each throw naming the operation; the member is declared, gains its fingerprint row and allocates 0 bytes."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2, 4 and 5. The error is worst where the result is small (an input just above one), so spread the inputs over magnitudes rather than uniformly over the range, and say in the record how they were spread."
+    },
+    {
+      "id": "T14",
+      "title": "`DMath.Pow` for `Fixed64`: what it accepts, and its error bound measured and stated",
+      "acceptance": [
+        "progress.md holds the decision record for `Pow`: at least two methods with their sources, what it accepts (negative bases, integer exponents), the measured largest error in units of the last place and how it grows with the result, and the cost per call.",
+        "`DMath.Pow` states its error bound in its doc comment, and a test checks at least 100,000 input pairs spread over its whole accepted range against T10's reference and fails above the bound.",
+        "An input pair it does not accept, and one whose true result does not fit, each throw naming the operation; the member is declared, gains its fingerprint row and allocates 0 bytes."
+      ],
+      "depends": [
+        "T12",
+        "T13"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2, 4 and 5; goal.md *Risks*: '`Pow` combines two approximations and its error grows with the result', and *Agents decide*: 'what `Pow` accepts (negative bases, integer exponents)'. If it is built on `Exp` and `Log`, the record must say how their two bounds combine into the one it states."
+    },
+    {
+      "id": "T15",
+      "title": "`engine:dmath`: 100,000 function calls a tick, measured on the owner's PC",
+      "acceptance": [
+        "`EngineSuite` declares `engine:dmath`, one tick being 25,000 calls each of `Sqrt`, `Exp`, `Log` and `Pow`, with what the pass accumulated readable after it. Its budget is the goal's, tightened to what the measurement supports and never loosened.",
+        "A Release run of `econ bench engine` on the owner's PC reports the scenario's median, 99th percentile, maximum and exactly 0 bytes; progress.md holds the numbers, the exact command and the cost per call.",
+        "A test shows the scenario's tick allocates 0 bytes after warm-up and `EngineSuiteTests` covers it; if the budget cannot be met, the measurements are parked as a question for the owner and the task says so."
+      ],
+      "depends": [
+        "T11",
+        "T12",
+        "T13",
+        "T14"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7. goal.md calls this budget provisional and set without a measurement (about 69 ns a call), and asks agents to tighten it from the spike: say what each of the four functions costs, so a later goal can budget them separately. The inputs the scenario feeds must stay inside each function's accepted range, or the tick throws instead of measuring."
+    },
+    {
+      "id": "T16",
+      "title": "`Fixed64.ToString()`, the display-only conversion to `double`, and the form `econ`'s JSON uses",
+      "acceptance": [
+        "`Fixed64.ToString()` prints the value in decimal, culture-invariant, with enough digits that two different values never print the same; tests prove both, including neighbouring values one step apart at several magnitudes, and a test under a culture that writes a decimal comma gets the same text.",
+        "The JSON `econ` writes for a `Fixed64` uses that form: the carrier is chosen and recorded (for example the `fixed-math` scenario's accumulated value in the bench report), and a test parses it out of the verb's `--json` output; progress.md holds the command and the JSON it printed.",
+        "`Fixed64` has one explicit conversion to `double`, marked display-only in its doc comment and tested; the new members are declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T2",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 6 and 9, and the visibility rule ('New capability is reachable from the CLI or the control API, with `--json` output'). How many digits `ToString` prints is the agents' (goal.md *Agents decide*); 'two different values never print the same' is the test that settles it, and the smallest step is 2^-32, so a fixed number of decimals is the simplest thing that can pass. The shapes `econ` prints are source-generated through `EconJsonContext`, and the bench report's are `BenchReport` and `ScenarioReport`; whether the `fixed-math` scenario reports extra numbers is the agents' too. The conversion to `double` is the one floating-point exception goal.md allows, and T17's test must allow exactly it and nothing else."
+    },
+    {
+      "id": "T17",
+      "title": "A test that keeps floating point out of `Fixed64`, `DMath` and the money helpers",
+      "acceptance": [
+        "A test fails when `float`, `double`, `decimal` or a `System.Math` call appears in the sources of `Fixed64`, `DMath` or the money helpers, naming the file and the line, with the display-only conversion to `double` as the only allowed hit.",
+        "progress.md shows the test failing on a temporary change that adds a `double` elsewhere in those files, and holds the `git grep` output the goal's summary will show.",
+        "No file under `quality/` is changed: this test is the goal's own, beside the existing banned-call tests."
+      ],
+      "depends": [
+        "T9",
+        "T14",
+        "T16"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 6. `quality/BannedSymbols.Sim.txt` is owner-controlled and not granted, so the ban cannot be added to the build's list here, and the analyzers that would catch `float`/`double` in tier L are a later goal (`m1-determinism-analyzers`); until then the rule is enforced by review and by this test. Shapes to follow: `tests/Economicon.Quality.Tests/SimBannedCallTests.cs` and `BannedCallTests.cs`."
+    },
+    {
+      "id": "T18",
+      "title": "A mod uses `Fixed64`, `DMath` and a money helper, and brings its own scenario",
+      "acceptance": [
+        "`testmods/TestMod` uses `Fixed64`, `DMath` and a money helper through `Economicon.Core`'s public API alone (no `InternalsVisibleTo`) in its workshop's tick.",
+        "A test of TestMod's code checks one result of each of the three.",
+        "TestMod adds its own bench scenario that uses them, handed to `econ bench` the way `testmod:workshop` is today and reported with its own numbers against its own baseline; a test shows its tick allocates 0 bytes."
+      ],
+      "depends": [
+        "T9",
+        "T14"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 8, and the moddability rule ('A feature a mod cannot reach is unfinished'). Shapes to follow: `testmods/TestMod/WorkshopBenchmark.cs` and `tests/Economicon.Cli.Tests/TestModBenchTests.cs`, which hands a mod's scenario to the verb in-process with a baseline file of its own in a temporary folder. TestMod sets `<EconomiconSimTier>L</EconomiconSimTier>`, so the determinism bans apply to its code too, which is itself part of the proof. Nothing here is a number a game or mod would tune (goal.md *Moddability*): no hooks, callbacks or options."
+    },
+    {
+      "id": "T19",
+      "title": "The scenarios' first baselines on the owner's PC, and the numbers for the owner to read",
+      "acceptance": [
+        "`econ bench engine` in Release on the owner's PC exits 0 with every scenario inside its budget at exactly 0 bytes, and the mod's scenario does the same; the first baseline of `engine:fixed-math`, of `engine:dmath` and of the mod's scenario for that PC is committed.",
+        "progress.md holds the `--json` report of each run with the exact command, and the final time of 1,000,000 multiplies against the same loop on plain `long`.",
+        "No baseline is re-recorded: every new entry is written where none existed, and `benchmarks/baselines.jsonl` keeps its `engine:diag-load` entry unchanged."
+      ],
+      "depends": [
+        "T6",
+        "T15",
+        "T18"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7. `econ bench <suite> --record` writes a baseline only where none exists and exits 2 over an existing entry, so a first record is safe and a second needs the owner (A6). The owner games on this PC while agents work, so run inside the agent job and say what else was running (workflow doc)."
+    },
+    {
+      "id": "T20",
+      "title": "Final proof: both gates here, `tradegame-game`, CI, and what the gates cost",
+      "acceptance": [
+        "`pwsh scripts/check.ps1 -Full` is green in this worktree, and green in `../tradegame-game` built against this worktree with no file in that repo changed (its `git status` in progress.md).",
+        "CI on the goal branch is green: the three OS jobs and the NativeAOT job, with the run links in progress.md.",
+        "progress.md holds the full gate's time and the fast tier's time before and after the goal, the follow-ups found on the way, and a pointer to the assumptions in questions.md for the owner to read."
+      ],
+      "depends": [
+        "T5",
+        "T16",
+        "T17",
+        "T19"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 10, and goal.md *How the owner will check it*. `tradegame-game` is the sibling checkout `../tradegame-game`; how it is built against a worktree is in `work/m1-measurement` (its last task) and in `tests/Economicon.Quality.Tests/GameOutsideTheSolutionTests.cs`. Proof that needs this PC or the build server is recorded output, not a test (A1). summary.md is written by `finish-goal`, not here."
+    }
+  ]
+}

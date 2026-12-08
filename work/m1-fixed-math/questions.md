@@ -1,0 +1,78 @@
+# Questions for the owner
+
+## A1 (plan, 2026-12-08): Proof that needs your PC or the build server is recorded output, not a test
+**Question:** Several *Done when* items cannot be proven by a test in the suite: the speed numbers and the
+committed baselines on the owner's PC, the gate in `../tradegame-game`, and CI green on the goal branch.
+What counts as proof?
+**Options:** (a) Run the command and record its output, the machine and the CI run link in progress.md
+(T1, T6, T15, T19, T20), as both M0 goals and `m1-measurement` did (its A2). (b) Tests that reach into the
+sibling repo, call GitHub or assert a real time: they fail on CI runners and for anyone without that
+checkout, and the epic says CI never judges a time on a shared runner.
+**Chosen:** (a). The owner can repeat each step from goal.md, *How the owner will check it*.
+**To change it later:** Nothing to redo.
+
+## A2 (plan, 2026-12-08): Research prototypes keep their notes and numbers; the throwaway code is not kept
+**Question:** goal.md asks for each research spike and its implementation as separate tasks. What does a
+spike leave in the repo?
+**Options:** (a) Its decision record and measurements in progress.md; the prototype is throwaway code under
+git-ignored `tmp/t<n>/` and is not committed, as in M0 and `m1-measurement` (their A3). (b) Commit the
+prototypes: code nobody asked for, kept green from then on, and replaced within a task or two by the real
+type's own tests.
+**Chosen:** (a), for T1 and for any prototype T10 to T14 needs while choosing a method.
+**To change it later:** Nothing to redo; a prototype can be rebuilt from its record.
+
+## A3 (plan, 2026-12-08): The same-bits check keeps one fingerprint per operation, so a new one adds a row
+**Question:** goal.md asks for one fingerprint over every operation and function, compared with a constant in
+the test. The test lands after the first two rounded operations and then grows with each function. One
+constant over everything would have to be changed by every later task, which is re-recording an expectation.
+**Options:** (a) One fingerprint per operation, each with its own constant, over the same generated input
+set: a later function adds a row and changes no existing expectation, and a failure names the operation that
+moved. (b) One constant over all operations: smaller, but every task from T7 on rewrites it, and a failure
+says only that something moved.
+**Chosen:** (a), in T5, extended by T7 to T14. The goal's wording is met: every operation and function is run
+over the same fixed set of at least 1,000,000 inputs and its result bits are folded into a fingerprint
+compared with a constant in the test.
+**To change it later:** The rows would be folded into one constant computed once; the input generation and
+the test's shape stay.
+
+## A4 (plan, 2026-12-08): The very precise comparison the math functions are checked against does not ship
+**Question:** goal.md asks the accuracy tests to use a reference more precise than `Fixed64` and not
+`double`. `BigInteger` and `System.Math` are banned in simulation assemblies. Where does the reference live?
+**Options:** (a) In the test project, which sets no determinism tier, so `BigInteger`, `System.Math` and
+`double` are all allowed there; the ban stays on `Fixed64`, `DMath` and the money helpers, which T17's test
+also proves. (b) In `Economicon.Core` beside `DMath`: it would have to be integer-only and would ship in the
+engine for nobody's use.
+**Chosen:** (a), in T10.
+**To change it later:** Moving the reference into a shipping assembly would mean rewriting it integer-only.
+
+## A5 (plan, 2026-12-08): A number too big to hold stops the run, naming what was being done
+**Question:** goal.md's default is `OverflowException`, with `DivideByZeroException` and
+`ArgumentOutOfRangeException` where they fit, and the message naming the operation. How is the failure
+produced, so that Debug and Release behave the same?
+**Options:** (a) Each operation checks its own result and throws explicitly, so one implementation serves
+both builds and the message can name the operation. (b) Rely on `checked` arithmetic: the message is the
+runtime's and names nothing, and the project-wide setting that would make it the default lives in
+`quality/Economicon.props`, which this goal does not grant.
+**Chosen:** (a), from T2 on.
+**To change it later:** The checks stay even if the project-wide setting is ever turned on; that setting is a
+follow-up for the owner with its measured cost (goal.md *Out*).
+
+## A6 (plan, 2026-12-08): Each new scenario's baseline is recorded once, at the end, so none is re-recorded
+**Question:** Two engine scenarios and the mod's are added while the implementation is still changing. When
+is each baseline recorded?
+**Options:** (a) Once, in T19, after every function is final: `econ bench --record` writes a baseline only
+where none exists and refuses an existing entry, so a first record needs nobody and a second would need the
+owner. (b) Record early and re-record at the end: re-recording a baseline is the owner's decision.
+**Chosen:** (a). T6 and T15 report their measured numbers in progress.md; T19 commits the baselines.
+**To change it later:** Nothing to redo.
+
+## A7 (plan, 2026-12-08): Until its baseline exists, the speed check reports a scenario as missing one
+**Question:** A scenario with no baseline for this machine makes `econ bench` report it as missing one and
+exit 1 while still printing its numbers. T6 and T15 add scenarios; T19 records the baselines. Is that
+acceptable in between?
+**Options:** (a) Yes: the gate (`scripts/check.ps1`) does not run the verb, the numbers each task needs are
+printed either way, and it is the behaviour `m1-measurement` built on purpose. (b) Record a baseline with
+each scenario as it lands, which is (b) of A6 and means re-recording later.
+**Chosen:** (a). T6 and T15 check that the tests which run a real `econ` (`PassBaselinesTests`,
+`BenchPassTests`) still pass with the new scenarios in the suite.
+**To change it later:** Nothing to redo.
