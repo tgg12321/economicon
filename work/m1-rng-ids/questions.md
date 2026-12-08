@@ -1,0 +1,65 @@
+# Questions for the owner
+
+## A1 (plan, 2026-12-08): Proof that needs your PC or the build server is recorded output, not a test
+**Question:** Several *Done when* items cannot be proven by a test in the suite: the speed numbers and the
+committed baselines on the owner's PC, the gate in `../tradegame-game`, and CI green on the goal branch.
+What counts as proof?
+**Options:** (a) Run the command and record its output, the machine and the CI run link in progress.md
+(T1, T10, T14, T15, T17, T18), as `m1-fixed-math` and both M0 goals did (their A1 and A2). (b) Tests that
+reach into the sibling repo, call GitHub or assert a real time: they fail on CI runners and for anyone
+without that checkout, and the epic says CI never judges a time on a shared runner.
+**Chosen:** (a). The owner can repeat each step from goal.md, *How the owner will check it*.
+**To change it later:** Nothing to redo.
+
+## A2 (plan, 2026-12-08): Research prototypes keep their notes and numbers; the throwaway code is not kept
+**Question:** goal.md asks for each research spike and its implementation as separate tasks. What does a
+spike leave in the repo?
+**Options:** (a) Its decision record and measurements in progress.md; the prototype is throwaway code under
+git-ignored `tmp/t<n>/` and is not committed, as in `m1-fixed-math` (its A2), M0 and `m1-measurement`.
+(b) Commit the prototypes: code nobody asked for, kept green from then on, and replaced within a task or two
+by the real type's own tests.
+**Chosen:** (a), for T1 and T10 and for any prototype a later task needs while choosing a method.
+**To change it later:** Nothing to redo; a prototype can be rebuilt from its record.
+
+## A3 (plan, 2026-12-08): The same-bits check keeps one fingerprint per piece, so a new piece adds a row
+**Question:** goal.md asks for one fingerprint over the draws, the ID keys and the allocator's IDs, compared
+with a constant in the test. The test lands with the draws (T8) and then grows with the allocator (T13). One
+constant over everything would have to be changed by the later task, which is re-recording an expectation.
+**Options:** (a) One fingerprint per piece - each draw kind, the ID keys, the allocator's IDs - each with its
+own constant over the same generated key set: a later piece adds a row and changes no existing expectation,
+and a failure names what moved. (b) One constant over everything: smaller, but T13 rewrites it and a failure
+says only that something moved.
+**Chosen:** (a), in T8, extended by T13. The goal's wording is met: at least 1,000,000 draws over generated
+keys including the edges, every draw kind, the ID keys and the allocator's IDs are each folded into a
+fingerprint compared with a constant in the test, and CI runs all of it on the three machines.
+**To change it later:** The rows would be folded into one constant computed once; the key generation and the
+test's shape stay.
+
+## A4 (plan, 2026-12-08): One metric test's uppercase name becomes a legal name, keeping what it proves
+**Question:** The ID rule goal.md defaults to allows lowercase only, and goal.md requires the engine's
+existing name checks to move onto it and every existing name to pass. `MetricJsonTests` deliberately feeds
+`B:widgets` beside `a:widgets` and `b:widgets` to prove the series are sorted ordinally and not by culture,
+and an uppercase pack is exactly what the stricter rule rejects. What happens to that test?
+**Options:** (a) Keep the rule strict and change that test's input to a legal name that sorts before `a`
+ordinally but not under a culture-aware comparison (`_`, `.`, `-` and the digits all do), so the test keeps
+proving the same thing with a name the engine would accept. (b) Let the rule allow uppercase, so no test
+changes: but then two IDs differing only in case are different IDs forever, which is a trap for modders and
+cannot be tightened later without breaking their names.
+**Chosen:** (a), in T4. It is an input change, not a weaker expectation: the test still fails if the ordering
+ever becomes culture-aware. The commit message says which test changed and why.
+**To change it later:** If the rule ever allowed uppercase, the test could take its old input back; nothing
+else would move.
+
+## A5 (plan, 2026-12-08): A stream is keyed by an entity's plain number, so streams come before entity IDs
+**Question:** goal.md's *Approach* builds the streams (step 3) before the entity ID type and its allocator
+(step 4), but a stream is keyed by "entity ID or chunk index". What does the stream take before the entity ID
+type exists?
+**Options:** (a) The stream is keyed by a plain integer for the entity and a plain integer for the chunk, and
+the entity ID type, when T11 lands it, keys a stream through its own value - which is also what a mod and the
+job scheduler will do, since design section 4.3 keeps state in plain integer IDs anyway. (b) Build the entity
+ID type first, against goal.md's order, which would put the layout spike (T10) and its measurements before
+the draws that the fingerprint and the quality tests need.
+**Chosen:** (a). T5 keys entity and chunk streams by integers and keeps them apart; T11 then proves an entity
+ID keys an entity stream and that two different IDs give different draws.
+**To change it later:** If the stream should only ever take the entity ID type, T5's entity overload would
+narrow to it; the keying, the draws and every fingerprint over them stay as they are.

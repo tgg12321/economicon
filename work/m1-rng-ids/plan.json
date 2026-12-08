@@ -1,0 +1,273 @@
+{
+  "goal": "m1-rng-ids",
+  "outcomes": [
+    "**Namespaced IDs.** A public type in `Economicon.Core` holds a `pack:name` ID. Creating one from text accepts exactly the IDs the rule in *Agents decide* allows and rejects every other with an exception whose message quotes the text and names the reason; a test per reason (empty pack, empty name, no colon, more than one colon, a character the rule forbids, over the length limit). It exposes its pack and its name. Equality and order are ordinal, and a test shows the same order and equality under the invariant, `en-US` and `tr-TR` cultures. Each ID has a 64-bit key that is the same in every process and on every machine (never `string.GetHashCode`). `ToString()` prints `pack:name`, and parsing that text gives an equal ID. The engine's existing `pack:name` checks (bench scenario names, metric names) use the same rule, and every existing name in the repo passes it.",
+    "**Entity IDs.** A public entity ID type and a public allocator in `Economicon.Core`, one allocator per world, no static state. Tests show: the same sequence of allocate and remove calls gives the same IDs on two allocators and in two runs; a removed ID reads as not alive; over at least 1,000,000 remove-and-allocate cycles that reuse storage, no removed ID ever reads as alive again; the default value is never allocated and reads as not alive; IDs have one total order, which later storage iterates in. Where the chosen layout has a limit (live IDs, reuses of one slot), passing it throws an exception naming the limit, and a test reaches it. After warm-up, allocating and removing allocate exactly 0 bytes (checked with the `Economicon.Testing` helper). `ToString()` prints one fixed, culture-invariant form that parses back to an equal ID.",
+    "**Random streams.** A public stream type in `Economicon.Core` is derived from (world seed, system ID, entity ID or chunk index, tick); its n-th draw is a pure function of those and n. Tests show: the same 10,000 keys drawn in order, in reverse and from 8 threads at once give identical values; changing any one part of the key by one (seed, system ID, entity ID, chunk index, tick) changes the draws; an entity stream and a chunk stream with the same number give different draws. Creating a stream and drawing allocate exactly 0 bytes.",
+    "**Draws.** A stream gives: 64 random bits; a `long` in a range `[min, max)`; a `Fixed64` in `[0, 1)`, one of the 2³² steps of 2⁻³² in that range. Range draws have no modulo bias: the decision record names the method and its source, and a test reaches the step of that method that removes the bias (the redraw, for a rejection method) and checks the result is in range and repeatable. Tests at the edges: a range of one value returns it; `[long.MinValue, long.MaxValue)` works; `min >= max` throws naming the draw.",
+    "**Random quality.** Fixed-input tests, each a chi-squared over at least 1,000,000 draws into 256 equal buckets, stay below the 99.9th percentile of their distribution for: one stream's successive draws; the first draw of 1,000,000 neighbouring entity IDs; of 1,000,000 neighbouring ticks; of 1,000,000 neighbouring seeds; and the `[0, 1)` draw. The decision record for the algorithm cites its published statistical test results from a source opened in this goal.",
+    "**Same bits everywhere.** A test folds into one fingerprint, compared with a constant in the test: at least 1,000,000 draws over generated keys (edges included: seed 0 and maximum, tick 0 and `long.MaxValue`, entity and chunk edges), every draw kind, the 64-bit keys of a fixed list of IDs, and the IDs an allocator hands out for a fixed sequence of allocate and remove calls. CI runs it on Windows x64, Linux x64 and macOS ARM64, all green with the same constant. progress.md shows the test turning red when one bit of the random function's output is changed. No `float`, `double`, `decimal`, `System.Math` or `System.Random` call is in the random streams, IDs or allocator (`git grep` in the summary shows it).",
+    "**Benchmarks.** `econ bench` has the scenarios in *Performance*; on the owner's PC in Release each exits 0 within its budget at exactly 0 bytes, and each has a committed baseline for that PC. The numbers are in progress.md.",
+    "**A mod can use it.** `testmods/TestMod` creates IDs in its own pack, draws from a stream keyed by its own system ID and uses an entity ID allocator, through the public API alone. A test of TestMod's code checks one result of each, and that its stream's draws differ from an engine system's stream with the same seed, entity and tick. TestMod adds its own bench scenario that draws from its streams, reported by `econ bench` with its own baseline.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: which counter-based function, keyed how, meets 7 ns a fresh stream and does not correlate neighbours",
+      "acceptance": [
+        "progress.md holds the decision record for the random function: at least two real counter-based candidates (for example a counter put through a 64-bit mixing finalizer, Widynski's `squares`, and Philox) with the sources opened in this session, including each one's published statistical test results, and how each is keyed from (world seed, system ID key, entity ID or chunk index, tick) and the draw index, with how entity and chunk streams are kept apart and what type the world seed is.",
+        "The record holds measurements from a throwaway Release prototype on the owner's PC for the `rng-draws` shape (1,000,000 draws, a fresh stream derived for every draw, folded into a sum): the time per candidate and its margin against the provisional budget (median <= 6.9 ms, goal.md *Performance*), and says whether the budget can be tightened.",
+        "The record holds a neighbouring-key screen per candidate as chi-squared numbers over at least 1,000,000 draws into 256 buckets for successive draws, neighbouring entity IDs, neighbouring ticks and neighbouring seeds, names the chosen function and keying and why, and states that the 64x64->128-bit product a candidate may need is reached with `UInt128` without the banned `System.Math` (`Fixed64.WidenedProduct` already does it), so `quality/approved-exceptions.txt` is not needed."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "The namespaced ID: its character rule, parsing, validation, and its pack and name",
+      "acceptance": [
+        "`Economicon.Core` has a public type holding a `pack:name` ID that exposes its pack and its name; creating one from text accepts exactly the IDs the rule allows and rejects every other with an `ArgumentException` whose message quotes the text and names the reason, with a test per reason: empty pack, empty name, no colon, more than one colon, a character the rule forbids, and over the length limit.",
+        "progress.md holds the decision record for the character rule and the length limit: goal.md's default (lowercase ASCII letters, digits, `_`, `-` and `.` on each side of one colon, at most 128 characters), what else was considered, and why a rule that can only be loosened later is the safe direction.",
+        "`ToString()` prints `pack:name` and a test shows parsing that text gives an equal ID; the new members are declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`, which goal.md grants."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "The ID's ordinal order and equality, and the 64-bit key every machine agrees on",
+      "acceptance": [
+        "Equality and order are ordinal, with a test showing the same order and the same equality under the invariant, `en-US` and `tr-TR` cultures (the Turkish dotless i among the inputs).",
+        "Each ID has a 64-bit key computed from its text without `string.GetHashCode`, with a test comparing the keys of a fixed list of IDs against constants written in the test; progress.md holds the decision record for how the key is computed, its source, and what a collision would mean.",
+        "The new members are declared in `PublicAPI.Unshipped.txt`, and a test shows reading an ID's key allocates 0 bytes, since the tick path uses the key and never the text."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Move the engine's existing `pack:name` checks onto the new rule",
+      "acceptance": [
+        "`BenchmarkScenario` and `MetricSampler` validate names through the new type's rule and the internal `PackName` helper is deleted rather than left beside it; their existing tests still prove that a bad name throws naming the scenario or the metric.",
+        "A test shows every `pack:name` the repo already uses passes the rule: the engine suite's scenario names, TestMod's scenario names and the metric names the engine and TestMod create; `econ bench engine` still runs and reports them.",
+        "Where an existing test fed a name the stricter rule rejects (`MetricJsonTests` sorts an uppercase `B:widgets`), its input becomes a legal name that still proves the ordering is ordinal and not culture-aware, and the commit message says which test changed and why; no test is deleted, skipped or loosened, and no file under `quality/` is changed."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "The random stream: derived from its key, giving 64 random bits",
+      "acceptance": [
+        "`Economicon.Core` has a public stream type derived from (world seed, system ID, entity ID or chunk index, tick) that gives 64 random bits, its n-th draw a pure function of those and n: a test draws the same 10,000 keys in order, in reverse and from 8 threads at once and gets identical values.",
+        "Changing any one part of the key by one (seed, system ID, entity ID, chunk index, tick) changes the draws, and an entity stream and a chunk stream with the same number give different draws, with a test for each.",
+        "A test shows creating a stream and drawing from it allocate exactly 0 bytes (`Economicon.Testing.Allocation`); the new members are declared in `PublicAPI.Unshipped.txt`, and progress.md points at T1's record and states anything the real type changed from the prototype."
+      ],
+      "depends": [
+        "T1",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "The range draw: a `long` in `[min, max)` with no modulo bias",
+      "acceptance": [
+        "progress.md holds the decision record for the range method: at least two methods with the sources opened in this session (for example Lemire's multiply-and-reject and rejection on a power-of-two mask), how each removes the bias, and what each costs measured on the stream.",
+        "A stream gives a `long` in `[min, max)`; a test reaches the step of the chosen method that removes the bias (the redraw, for a rejection method) and checks the result is in range and the same on a second draw of the same key, and tests at the edges show a range of one value returns it and `[long.MinValue, long.MaxValue)` works.",
+        "`min >= max` throws an `ArgumentOutOfRangeException` naming the draw, the draw allocates 0 bytes, and the member is declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "The `Fixed64` draw: one of the 2³² steps of `[0, 1)`",
+      "acceptance": [
+        "A stream gives a `Fixed64` in `[0, 1)`, one of the 2³² steps of 2⁻³²: tests show every result is at least `Fixed64.Zero` and below `Fixed64.One`, and that the lowest and the highest step each come out of a key named in the test.",
+        "The draw is built on `Fixed64.FromRaw` through the public API with no `float`, `double` or `System.Math`; progress.md records that `m1-fixed-math` shipped `FromRaw`, so goal.md's grant for a raw-bits constructor is not used.",
+        "A test shows the draw allocates 0 bytes and the member is declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "The same-bits fingerprint: a million generated keys, every draw kind, red on a one-bit change",
+      "acceptance": [
+        "A `[Category(\"Slow\")]` test generates at least 1,000,000 keys from a fixed recipe written in the test, the edges included (seed 0 and maximum, tick 0 and `long.MaxValue`, entity and chunk edges), takes every draw kind from each and folds the result bits into one 64-bit fingerprint per draw kind compared with a constant in the test, with a further row for the 64-bit keys of a fixed list of IDs.",
+        "progress.md shows the test turning red when one bit of the random function's output is changed: the change, the row that moved and the message the test printed.",
+        "The test is green in `pwsh scripts/check.ps1 -Full` here and on the three CI OS jobs of the pushed commit with the same constants (Windows x64, Linux x64, macOS ARM64), with the run link in progress.md."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "The quality tests: chi-squared over a million draws, for the stream and for neighbouring keys",
+      "acceptance": [
+        "Fixed-input `[Category(\"Slow\")]` tests, each a chi-squared over at least 1,000,000 draws into 256 equal buckets, stay below the 99.9th percentile of the chi-squared distribution with 255 degrees of freedom for: one stream's successive draws; the first draw of 1,000,000 neighbouring entity IDs; of 1,000,000 neighbouring ticks; of 1,000,000 neighbouring seeds; and the `[0, 1)` draw.",
+        "The threshold is a named constant in the test with its source, and a failing test prints the statistic, the bucket counts' worst offenders and the input that produced them, so a failure by chance can be told from a real one.",
+        "progress.md holds each test's measured statistic against the threshold and the decision record's citation of the chosen algorithm's published statistical test results from a source opened in this goal; if a test fails by chance, the record shows the failure and a larger sample, and the input is not changed."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Spike: the entity ID layout and the allocator's reuse order, measured on the `entity-ids` shape",
+      "acceptance": [
+        "progress.md holds the decision record for the entity ID layout and the allocator's reuse order: at least two layouts (for example a 32-bit slot index with a 32-bit reuse counter, and a counter that is never reused) and at least two reuse orders (most-recently-freed first, least-recently-freed first), with the sources opened in this session, and what each means for `m1-entities`' lookup from ID to row and for M2 snapshots.",
+        "The record holds measurements from a throwaway Release prototype on the owner's PC for the `entity-ids` shape (1,000 allocations and 1,000 removals in an allocator holding 100,000 live IDs) per layout and reuse order, with the margin against the provisional budget (median <= 100 µs, goal.md *Performance*) and whether it can be tightened.",
+        "The record names the chosen layout and reuse order, why, the limits that layout carries (live IDs, reuses of one slot) and what their exact values are."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "The entity ID type and the per-world allocator",
+      "acceptance": [
+        "`Economicon.Core` has a public entity ID type and a public allocator, one per world with no static state: tests show the same sequence of allocate and remove calls gives the same IDs on two allocators and in two runs, a removed ID reads as not alive, and the default value is never allocated and reads as not alive.",
+        "Entity IDs have one total order through comparison and `CompareTo`, tested over IDs from different slots and different reuses of one slot; `ToString()` prints one fixed, culture-invariant form that parses back to an equal ID, with a test under the invariant, `en-US` and `tr-TR` cultures.",
+        "An entity ID keys an entity stream, with a test showing two different IDs give different draws; the new members are declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "The allocator's limits, its million-cycle reuse soak and its zero bytes",
+      "acceptance": [
+        "A `[Category(\"Slow\")]` test runs at least 1,000,000 remove-and-allocate cycles that reuse storage and shows no removed ID ever reads as alive again.",
+        "Passing each limit the chosen layout carries (live IDs, reuses of one slot) throws an `InvalidOperationException` naming the limit and its value, with a test that reaches each one.",
+        "A test shows that after warm-up, allocating and removing allocate exactly 0 bytes (`Economicon.Testing.Allocation`)."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "The allocator in the fingerprint, and the test that keeps floating point out of all three",
+      "acceptance": [
+        "The fingerprint test gains a row for the IDs an allocator hands out over a fixed sequence of allocate and remove calls written in the test, compared with a constant, green in `pwsh scripts/check.ps1 -Full` here and on the three CI OS jobs of the pushed commit with the same constant.",
+        "A test fails when `float`, `double`, `decimal`, a `System.Math` call or a `System.Random` use appears in the sources of the random stream, the namespaced ID, the entity ID or the allocator, naming the file and the line, built beside the existing `NoFloatingPointInFixedMathTests` and finding a new source file of any of them by its declaration rather than by a list.",
+        "progress.md shows that test failing on a temporary change that adds a `double` to one of those files, and holds the `git grep` output the goal's summary will show; no file under `quality/` is changed."
+      ],
+      "depends": [
+        "T8",
+        "T12"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T14",
+      "title": "`engine:rng-draws`: a million fresh streams and draws a tick, measured on the owner's PC",
+      "acceptance": [
+        "`EngineSuite` declares `engine:rng-draws`, one tick being 1,000,000 entity IDs each giving one 64-bit draw from its own stream under one system ID and one tick, folded into a sum readable after the pass so no draw can be skipped.",
+        "A Release run of `econ bench engine` on the owner's PC reports the scenario's median, 99th percentile, maximum and exactly 0 bytes; progress.md holds the numbers, the exact command and the budget chosen, tightened from the provisional median of 6.9 ms and never loosened (if it cannot be met, the measurements are parked as a question for the owner and the task stops there).",
+        "A test shows the scenario's tick allocates 0 bytes after warm-up, and `EngineSuiteTests` covers the new scenario beside the existing ones."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T15",
+      "title": "`engine:entity-ids`: a thousand allocations and removals a tick at 100,000 live IDs",
+      "acceptance": [
+        "`EngineSuite` declares `engine:entity-ids`, one tick being 1,000 allocations and 1,000 removals in an allocator holding 100,000 live IDs, with what the pass did readable after it so no tick can be skipped, and the allocator's live count returning to 100,000 at the end of every tick so each tick costs what the next one does.",
+        "A Release run of `econ bench engine` on the owner's PC reports the scenario's median, 99th percentile, maximum and exactly 0 bytes; progress.md holds the numbers, the exact command and the budget chosen, tightened from the provisional median of 100 µs and never loosened (if it cannot be met, the measurements are parked as a question for the owner and the task stops there).",
+        "A test shows the scenario's tick allocates 0 bytes after warm-up, and `EngineSuiteTests` covers the new scenario."
+      ],
+      "depends": [
+        "T12"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T16",
+      "title": "A mod names its own IDs, draws from its own streams and allocates its own entity IDs",
+      "acceptance": [
+        "`testmods/TestMod` creates IDs in its own pack, draws from a stream keyed by its own system ID and uses an entity ID allocator in its tick, through `Economicon.Core`'s public API alone (no `InternalsVisibleTo`).",
+        "A test of TestMod's code checks one result of each of the three, and that its stream's draws differ from an engine system's stream with the same seed, entity and tick.",
+        "TestMod adds its own bench scenario that draws from its streams, handed to `econ bench` the way `testmod:pricing` is today and reported with its own numbers against its own budget; a test shows its tick allocates 0 bytes after warm-up."
+      ],
+      "depends": [
+        "T6",
+        "T7",
+        "T12"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T17",
+      "title": "The scenarios' first baselines on the owner's PC, and the numbers for the owner to read",
+      "acceptance": [
+        "`econ bench engine` in Release on the owner's PC exits 0 with every scenario inside its budget at exactly 0 bytes, and the mod's scenario does the same; the first baselines for this PC are recorded for `engine:rng-draws`, `engine:entity-ids` and TestMod's new scenario.",
+        "progress.md holds the `--json` report of each run with the exact command, and the time of 1,000,000 fresh streams and draws against the same loop's own overhead, so what a draw costs is a number the owner can read.",
+        "No baseline is re-recorded: every new entry is written where none existed, and every entry already in `benchmarks/baselines.jsonl` is unchanged."
+      ],
+      "depends": [
+        "T14",
+        "T15",
+        "T16"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T18",
+      "title": "Final proof: both gates here, `tradegame-game`, CI, and what the gates cost",
+      "acceptance": [
+        "`pwsh scripts/check.ps1 -Full` is green in this worktree, and green in `../tradegame-game` built against this worktree with no file in that repo changed (its `git status` is clean).",
+        "CI on the goal branch is green: the three OS jobs and the NativeAOT job, with the run links in progress.md.",
+        "progress.md holds the full gate's time and the fast tier's time before and after the goal, the follow-ups found on the way, and a pointer to the assumptions in questions.md."
+      ],
+      "depends": [
+        "T4",
+        "T9",
+        "T13",
+        "T17"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
