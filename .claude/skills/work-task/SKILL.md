@@ -47,7 +47,7 @@ an unattended session stops them ten minutes later and their work is lost.
 - First rewrite `status.md` for the owner as it will stand once this task passes (workflow doc, *Write for the
   owner*): `**Now:**` what is happening, present tense, at most 100 characters (e.g. "Building the basic
   sums; 3 of 9 steps done"), `**Health:**` (`on-track`, `slowed` or `stuck`) and `**Updated:**` (ISO 8601
-  UTC). The reviewer checks it with the rest of the change.
+  UTC). Commit it, so the reviewer checks it with the rest of the change.
 - Run the `reviewer` agent with the goal folder, task id and commit range (`<starting commit>..HEAD`). Fix every finding it marks required, re-run the
   check, and re-run the reviewer until PASS. If you disagree with a finding, say why in the progress entry
   instead of silently ignoring it.

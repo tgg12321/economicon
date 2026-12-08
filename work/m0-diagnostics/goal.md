@@ -12,7 +12,7 @@
 **You'll get:**
 - Logs that say which world, moment and part of the game wrote each line
 - Measurements over time and a timeline of where time went
-- No slowdown or wasted memory from any of it
+- No wasted memory, and all of it within a strict speed budget
 - Mods can add their own logs, measurements and timings
 
 ## Why
