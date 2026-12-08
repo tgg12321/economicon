@@ -82,7 +82,7 @@
         "T3",
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 5; *Approach*: 'The fingerprint test lands early and grows with each function, so CI checks the three machines from the first operation on'. CI already runs the full gate on the three runners and macOS is ARM64, so no CI file is touched (`.github/` is not granted). Slow tier because of the input count; the full gate and CI run it, the fast gate does not. The generator must be written out in the test (a counter-based or multiply-shift sequence, never `System.Random`, never a culture-dependent step) so another machine reproduces the same inputs. A constant that is wrong fails all three jobs the same way, which is the right failure (goal.md *Risks*). Every later task that adds an operation or a function adds its row here."
     },

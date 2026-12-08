@@ -92,11 +92,17 @@ public class Fixed64FingerprintTests
         Assert.Multiple(() =>
         {
             Assert.That(EdgesMissingFromTheInputs(), Is.Empty, "edges never generated");
+
+            // A shape chosen by two bits lands on about a quarter of the million pairs on each side, so each
+            // of these is around 570,000. The floor is well under that and well over an accident: a generator
+            // edit that left a shape reachable by a handful of inputs is as wrong as one that lost it.
             Assert.That(
-                CountOfMagnitudesWhere(magnitude => magnitude is > 0 and < 0x1_FFFF), Is.GreaterThan(0), "around zero");
+                CountOfMagnitudesWhere(magnitude => magnitude is > 0 and < 0x1_FFFF),
+                Is.GreaterThan(100_000),
+                "around zero");
             Assert.That(
                 CountOfMagnitudesWhere(magnitude => magnitude is >= RawOne - 0x8000 and <= RawOne + 0x8000),
-                Is.GreaterThan(0),
+                Is.GreaterThan(100_000),
                 "around one");
             Assert.That(MagnitudeExponentsReached(), Is.EqualTo(ulong.MaxValue), "a bit per power of two reached");
         });
@@ -243,12 +249,18 @@ public class Fixed64FingerprintTests
     }
 
     /// <summary>
-    /// SplitMix64's <paramref name="counter"/>-th word from a zero seed: the golden-ratio stride times the
-    /// counter, then the two mixing rounds. Integer multiply, xor and shift only, so the word is the same on
-    /// every machine; and it is a function of the counter alone, so no state is carried between inputs and any
-    /// one input can be reproduced without replaying the ones before it. <see cref="System.Random"/> is not an
-    /// option - its sequence is not promised to stay the same between runtimes.
+    /// SplitMix64's mixing rounds over the golden-ratio stride times <paramref name="counter"/>. Integer
+    /// multiply, xor and shift only, so the word is the same on every machine; and it is a function of the
+    /// counter alone, so no state is carried between inputs and any one input can be reproduced without
+    /// replaying the ones before it. <see cref="System.Random"/> is not an option - its sequence is not
+    /// promised to stay the same between runtimes.
     /// </summary>
+    /// <remarks>
+    /// For every counter above zero this is the counter-th word the reference generator emits from a zero
+    /// seed. At zero it is the mixer's one fixed point, zero, which is not a word of that stream, so the
+    /// sequence here is the stream with a zero word in front. That costs one word of the four million: the
+    /// first shape word of input 0, which then picks the first edge.
+    /// </remarks>
     private static ulong Mixed(ulong counter)
     {
         // Vigna's reference splitmix64.c (https://prng.di.unimi.it/splitmix64.c), a fixed-increment version

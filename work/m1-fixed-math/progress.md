@@ -683,9 +683,17 @@ fingerprint over it would enshrine the one member whose value nothing may depend
 **Evidence.**
 
 - `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.5s` (Release; build 9.7s, tests 59.2s, guard
-  scan 0.6s). T4's full gate ran between 69.3s and 71.2s across its passes, so this task's 17 tests cost
-  nothing that can be read out of the gate's own spread. The fast Debug gate is unchanged at `GREEN in 6.0s`:
+  scan 0.6s), `GREEN in 72.1s` on the reviewer's own run, and `GREEN in 64.0s` after the review's fixes.
+  T4's full gate ran between 69.3s and 71.2s across its passes, so this task's 17 tests cost nothing that can
+  be read out of the gate's own spread. The fast Debug gate is unchanged at `GREEN in 6.0s`:
   the fixture is `[Category("Slow")]`, so the fast tier never runs it.
+- **CI, the same 15 constants on three machines.** Run
+  https://github.com/tgg12321/economicon/actions/runs/48025005333 on commit `2000c49`: `success`, with
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all green. The
+  macOS job's log reports its image as `macos-26-arm64`, so the three are Windows x64, Linux x64 and macOS
+  ARM64 as the outcome asks. CI runs `check.ps1 -Full`, which does not filter out the slow category, so the
+  fixture really ran on all three and folded to the same constants on each - which is the whole point of the
+  test.
 - The fixture alone: 17 tests, **2 s in Debug, 1 s in Release**. Per row, Debug: 16 ms (`from int`) to 252 ms
   (`divide`), with `from long` the outlier at about 1 s. The spread is exception cost, not arithmetic -
   `from int` can never throw and `from long` throws on 56% of its inputs.
@@ -720,7 +728,9 @@ fingerprint over it would enshrine the one member whose value nothing may depend
   So no row but the conversion in from `long` is mostly fingerprinting its failure path, and every failure
   path that exists is reached. The `long` conversion's 56% is right and not a flaw: only the inputs inside
   `int`'s range can fit, and `from int` is the row that fingerprints a conversion that never fails. Of the
-  million pairs, 695,101 have a half within 2⁻¹⁵ of zero and 687,164 a half within 2⁻¹⁷ of one.
+  two million values making up the pairs, 695,101 fall within 2⁻¹⁵ of zero and 687,164 within 2⁻¹⁷ of one;
+  counted as pairs with at least one such half, which is what the fixture's own guard asserts, that is
+  574,400 and 568,868.
 - `Fixed64FingerprintTests` test names: the 15 rows render as
   `Operation_OverAMillionGeneratedInputs_FoldsToItsRecordedFingerprint(add)` and so on, so a CI log names the
   operation without opening the test.
@@ -769,7 +779,11 @@ the whole range. Which sequence, and which spread?
   shifts the test now uses, checked against it line by line. It describes itself as "a fixed-increment
   version of Java 8's SplittableRandom generator" and credits http://dx.doi.org/10.1145/2714064.2660195.
   Its state advances by the stride a call, so the counter-th call from a zero seed sees the stride times the
-  counter, which is how the test computes it.
+  counter, which is how the test computes it - exactly, for every counter above zero. At counter zero the
+  mixer is at its one fixed point and returns zero, which is not a word the stream emits; the sequence the
+  test folds is therefore the stream with a zero word in front of it. It costs one word of four million (the
+  first shape word of input 0, which then picks the first edge), and the doc comment on `Mixed` says so
+  rather than claiming the streams are identical.
 - The FNV reference parameters (http://www.isthe.com/chongo/tech/comp/fnv/), opened this session: 64-bit
   offset basis 14695981039346656037, 64-bit prime 2⁴⁰ + 2⁸ + 0xb3 = 1099511628211, and FNV-1a's step as "xor
   first, then multiply" (the page states that the order of the xor and the multiply is the only difference
@@ -810,3 +824,27 @@ corrected sequence before anything was recorded as final.
   `[OneTimeSetUp]`/`[OneTimeTearDown]` pair.
 - Every task from T7 on adds a row here, as the plan says. The rows are an ordinary `TestCaseSource`, so a
   `DMath` function is one `yield return` and one constant.
+
+**Reviewer.** CHANGES REQUIRED on the first pass: two required findings and two nits, all four taken.
+
+- The CI run link and the statement that the three OS jobs went green were missing, which left outcome 3
+  unproven however green CI actually was. Both are in the evidence above now, with the macOS image name as
+  the evidence that the third machine is ARM64.
+- "695,101 pairs have a half within 2⁻¹⁵ of zero" counted values, not pairs: the throwaway test incremented
+  once per half, so those two figures are out of the two million halves, and the per-pair figures are 574,400
+  and 568,868. The reviewer recomputed both from the generator. Reworded, with both counts.
+- Nit: the two shape guards asserted only "more than none" where the real counts are around 570,000, so a
+  generator edit that left a shape reachable by a handful of inputs would still have passed. They now assert
+  a floor of 100,000, with a comment saying where the number comes from.
+- Nit: `Mixed(0)` is zero, the mixer's fixed point, which is not a word the reference stream emits, so the
+  doc comment's claim that `Mixed` *is* that stream's counter-th word was true only above zero. The comment
+  now says what the one-word difference is and what it costs; the constants are unchanged, since altering the
+  generator to remove a single word of four million would have meant recomputing all 15 for nothing.
+
+The reviewer reimplemented the generator, the four shapes, the edge table, every operation's semantics and
+the FNV fold independently in Python and reproduced all 15 constants bit for bit, the whole outcome
+distribution, both mutation fingerprints, and the uniform-raws measurement. It also checked the committed
+multiply and divide against exact round-half-to-even in big integers over all 1,000,000 pairs (0 mismatches
+each) and confirmed the fold's reversibility argument and that `Mixed` matches splitmix64.c constant by
+constant. It agreed with leaving out `GetHashCode` and `Equals(object?)` - the latter only forwards, so its
+row would fold the same words as `equals`.
