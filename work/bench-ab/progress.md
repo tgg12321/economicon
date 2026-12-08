@@ -5227,3 +5227,125 @@ two-space lazy continuations inside their bullets by design, the other five stan
 - Nothing in the repo stops this file from drifting again when the code moves. A check that every
   `ScenarioComparison.Passes` quotation in `work/` matches the source would be a guard-scan rule, not a task
   of this goal.
+
+## 2026-12-07 - Adversary round 4: SHIP, one finding, fixed by this session's summary rewrite
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` on `goal/bench-ab` at `58a3c8f` before the review:
+`build 1.9s`, `tests (all) 58.7s`, `guard scan 1.5s`, **GREEN in 62.2s**. All 24 tasks `passes`. CI at the head
+is green: run **47966476295** (push) and **47966485045** (pull_request) at `58a3c8f`, success on all four jobs
+(`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot`), read with
+`gh run list --branch goal/bench-ab`. The adversary ran in its own detached worktree at `58a3c8f`
+(`economicon--bench-ab--adversary`, removed afterwards) and reported the gate green there too: `GREEN in 63.5s`
+(`build 5.4s`, `tests (all) 56.7s`, `guard scan 1.4s`), and green again after every mutation was reverted. It
+left this worktree byte-identical (`git status --short` empty, head still `58a3c8f`).
+
+Round 4 exists because the owner reversed round 3's "no tasks" outcome and had its two findings done as T23 and
+T24. Its brief was therefore: prove T23 and T24 close round 3's findings with its own mutations, and attack what
+rounds 1-3 did not.
+
+**Verdict: SHIP**, one finding, which is this session's own step 5.
+
+### Finding 1 (decision). `summary.md` still describes the goal as it stood before T23 and T24
+
+`work/bench-ab/summary.md:1-60` said `head b53331b`, *"Status: needs owner. 22 of 22 tasks pass"*, and
+presented round 3's two findings as open work ending *"Say the word and the next session does them as T23 and
+T24"*; *The check* cited `b53331b`'s gate and CI run 47954100705. At `58a3c8f` there are 24 tasks, all passing,
+both findings are fixed and recorded, and `b53331b` is five commits back. T24's own entry had already listed
+this as the follow-up `finish-goal` would close. **Fixed in this session**: the summary is rewritten at
+`58a3c8f` with the status, the task count, round 4's verdict, T23 and T24 as the closure of round 3, and the
+head's own gate and CI numbers. No *Done when* item was affected and no code changed.
+
+### What round 4 verified, and held
+
+- **T23 holds, and closes round 3's finding 1 for all four numbers separately.** The adversary mutated each
+  fold in `JudgedRuns.WorstOf` to the plain `run.<X>` one at a time, reverting between, and ran
+  `dotnet test tests/Economicon.Quality.Tests -c Release --filter "FullyQualifiedName~ComparedBuildsTests"`:
+  the 99th percentile, the maximum, the hitches and the allocated bytes each give `Failed! 1, Passed 20`, all
+  four on `TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson`. Round 3's complaint -
+  three of the four untellable from "whatever the last run reported" - is gone. The reordered script does what
+  its comment says: over six pairs the `ok` run is last and is strictly lowest in all four numbers.
+- **T24 holds.** Twelve hits for `WithinItsOwnBudget`/`WithinTheTolerance &&` in this file: seven carry a
+  *Restated by T22* annotation in place, the remaining five are historical by construction and self-dating.
+  Every annotation's claim about the code is true at the head (`ScenarioComparison.cs:51` is
+  `WithinTheTolerance && AllocatedNothing`; `WithinItsOwnBudget` reads the time budgets only;
+  `ScenarioJudgement.Of` still adds them to the plain verb's failures). One residual nit, not a finding: T7's
+  annotated historical bullet still names the field `BudgetFailures`, which is `BrokenBudgets` at the head.
+- ***Done when* item 2, both halves, re-measured under the post-T22 verdict** at `58a3c8f`, inside the agent
+  job on processors 16-31 with Steam, `javaw`, Scapewatch and Chrome resident: **same commit 20 of 20 exit 0**
+  at the default 12 pairs, lower bound min 0.9942 / median 0.9962 / max 1.0019 against the 1.05 tolerance, no
+  run allocating a byte, 16.3-16.6 s against the 5-minute budget; **the deliberate 20 % slowdown 6 of 6 exit
+  1** (`work/bench-ab/t11/diag-load-spin.diff` applied in its own worktree and reverted), median ratio
+  1.1881-1.1977, lower bound 1.1836-1.1942, consistent with T11's recorded 1.1808-1.1915.
+- **The owner's Q3 answer working on real data, not through a test:** 1 of those 20 runs held a head pass over
+  the 2 ms maximum and still **exited 0**, carrying
+  `brokenBudgets: ["head run 5 of 12: the maximum of 4872500 ns is over its budget of 2000000 ns."]`.
+- **Nine new mutations, all killed**, in code the earlier rounds did not mutate: `PairedComparison.Of`'s bounds
+  swapped (8 + 3 red); `MeasuredPair.IsSlowerByMoreThan` `>` to `>=` (2 red, both named "exactly at the
+  tolerance", so the boundary is pinned exactly); `MeasuredPair.ByRatio` negated (9 + 3 red);
+  `BenchPass.Measure` made fatal on a base build's own exit 1 (red on the test A3's rule rests on);
+  `JudgedRuns.WhatTheirOwnNumbersSay` looping only the first run (8 red, so T7's "every head run" is pinned);
+  `ComparisonReport.Of`'s `BaseBuiltNow` forced false (2 red); `ScenarioNotCompared.Why`'s reasons swapped
+  (2 red); `PairedRuns.DefaultPairs` 12 to 6 (`DefaultPairs_IsAtLeastTheTenPairsTheGoalAsksFor` red, so
+  goal.md's "at least ten pairs" is pinned by name). One survivor, `PairedComparison.BoundOf`'s
+  `200 * wider > allowedMisses` to `>=`, is an equivalent mutant: `200w = 5*2^n` needs `2^n` divisible by 40,
+  which is impossible. Not a gap.
+- **Usage and boundary probes against the real Release `econ`**, all exiting as design section 9 says with a
+  message naming the cause: `--against ""` exits 2 with git's own words; `--against HEAD^{tree}` exits 2
+  ("expected commit type"), so the `^{commit}` peel does its job; an abbreviated sha exits 0 with the full
+  40-hex `baseCommit`; a commit with no `Economicon.Cli` project exits 3 carrying `MSB1009` and the whole
+  build command line; a commit whose econ has no `bench` verb exits 3 naming the build, pair 1 of 12, the
+  child command line and the child's own `Unknown command 'bench'`; an older commit that has the verb exits 1
+  at ratio 1.053 (interval 1.051-1.059), reproducing T12's runtime-setting finding; `bench --help`, the option
+  in the suite's place, a missing commit, `--against --json`, a trailing extra argument, `--record` and
+  `--baselines` all exit 2 with the right block; and a run from `src/Economicon.Core` exits 0 at ratio 0.998,
+  so the repository is found from anywhere in the checkout.
+- **Read with nothing found:** `ChildProcess` (both pipes read before the wait, tree kill on Windows only,
+  `Win32Exception` turned into a named engine error, output bounded at 2,000 characters per stream),
+  `BaseBuildCache` (sha resolved with `--verify --end-of-options ... ^{commit}` before anything is created and
+  validated as hex before becoming a folder name, GUID worktree, race settled by one `Directory.Move`, the
+  real worktree path re-read from git), `PairedRuns` (pair-index pairing exact; a half-measured scenario and a
+  zero-overlap suite each throw naming the build and the pair), `PairedComparison`/`MeasuredPair` (all
+  comparisons through `Int128`, no division in the judgement), and `ScenarioJudgement.OnlyTheBaselineIsMissing`
+  (so `--record` still cannot store a run that is over its own budget or allocated).
+- **Owner-controlled files: none.** `git diff origin/main..HEAD --name-only -- quality/ .github/ scripts/
+  .claude/ docs/agents/ '*.verified.*' '*PublicAPI*'` is empty; the goal's one grant went unused, and the
+  owner's `7c3c631` is an ancestor of the head, so Q1/Q2's `quality/approved-exceptions.txt` change is in the
+  merge base and not in this goal's diff.
+- ***Done when* item 7's game-repo clause re-derived:** `tradegame-game` imports only
+  `quality/Economicon.props` (and `quality/Packages.props` by a walk-up) and references only
+  `src/Economicon.Core`; this goal's diff touches nothing outside `work/`, `src/Economicon.Cli/` and `tests/`,
+  so neither can have moved since T14 ran that gate.
+- **Extensibility sketched with no friction worth reporting:** `--pairs` and `--seed` are two fields on
+  `BenchOptions` threaded into `BenchComparison.Against`, which already takes both as record parameters;
+  printing `RanFirst` and the per-pair medians is two added fields on `ComparisonReport`/`ScenarioComparison`,
+  which `PairedRuns` already carries; comparing against a prebuilt econ needs no change at all, because
+  `BenchComparison` takes `Func<BaseBuild>`.
+
+### A methodology trap worth knowing, from the adversary's own first attempt
+
+`dotnet test tests/Economicon.Cli.Tests -c Release` rebuilds `src/Economicon.Cli/bin/Release/net10.0/econ.dll`,
+so a mutation under test leaked into the binary a background measurement loop was using mid-run. The adversary
+caught it from `"pairs": 6` and `"head run 1 of 6"` in the JSON and redid the whole set against a freshly built
+clean binary. Any later session that measures with the real `econ` while anything else builds or tests must
+measure from a binary nothing else can rebuild under it.
+
+### The three risks round 4 raises (follow-ups, in the summary; none is a task)
+
+1. **The 2 ms maximum's false-alarm rate on this PC is worse than any earlier record.** In the clean 20 runs
+   (240 head passes) one pass reached **4,872,500 ns, 2.44x the budget** - more than four times the worst T19
+   saw (1,068,500 ns), and a contaminated earlier set reached 6,464,400 ns. `--against` reports and does not
+   fail on it (the owner's Q3 answer), but the **plain** `econ bench engine` still exits 1 on such a pass, so
+   an agent running it while the owner plays can see a red run that is load, not code. The follow-up already
+   stood from T19/T22; only the magnitude is new.
+2. **A throwaway branch carrying the deliberate 20 % slowdown is on the public remote.**
+   `git ls-remote --heads origin` lists `refs/heads/spike/t1-slow` at `5257907` ("test: spin diag-load 20 %
+   slower for the T1 spike"), named in this file at `:56` and not an ancestor of `main`, so nothing merges it.
+   T11's equivalent branch was kept local and nothing says who deletes the pushed one:
+   `git push origin --delete spike/t1-slow` after the merge.
+3. **A nested worktree is still registered inside this goal worktree.** `git worktree list` shows
+   `economicon--bench-ab/tmp/t11-slow 6c07d32 [throwaway/t11-slow-diag-load]`, T11's measurement worktree
+   under the git-ignored `tmp/`. It is in no diff, but `scripts/worktree.ps1 remove bench-ab` may balk until
+   that inner one is removed first.
+
+All three are recorded as follow-ups in `summary.md`; none is a *Done when* item and none is this goal's code
+being wrong for an input its own use reaches (workflow doc, *Keep the goal the size it was approved at*).
