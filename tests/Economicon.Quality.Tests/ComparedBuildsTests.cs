@@ -417,22 +417,24 @@ public class ComparedBuildsTests
     // scenario's budget and fail nothing (the owner's answer to Q3) and hitches are read by no budget at all
     // (work/bench-ab/progress.md, T16 and T20; JudgedRuns.WorstOf). All four are reported because a build
     // whose worst run was slow or stuttered is worth seeing whether or not it failed. The head's three
-    // script lines put each of the four in a different run - the hitches in runs 2 and 5, the bytes and the
-    // longest times in runs 3 and 6 - so a report of one run's numbers, the median pair's among them, cannot
-    // pass this.
+    // script lines put each of the four in a different run - the hitches in runs 1 and 4, the bytes and the
+    // longest times in runs 2 and 5 - and its last line is lowest in all four, so neither a report of the
+    // median pair's run nor one of the last run can pass this.
     [Test]
     public void TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson()
     {
-        // Ratios 1.000, 1.040 and 1.080, twice each over six pairs: the median pair is 1.040 and the lower
+        // Ratios 1.040, 1.080 and 1.000, twice each over six pairs: the median pair is 1.040 and the lower
         // bound 1.000, so the tolerance is clear and only the zero-byte rule fails the scenario. Three lines
         // over six pairs come round whole, so the second run of the comparison measures the same six
-        // (FixtureEcon).
+        // (FixtureEcon). The `ok` line comes last, and so is run 6: a script's n-th line is its n-th run, so
+        // the last run is always the last line, and only an `ok` line is lowest in all four numbers at once -
+        // it neither hitches nor allocates, and its median is the smallest of the three.
         var suite = Scripts(
             ["ok engine:diag-load=50000"],
             [
-                "ok engine:diag-load=50000",
                 "hitching engine:diag-load=52000",
                 "allocating engine:diag-load=54000",
+                "ok engine:diag-load=50000",
             ]);
         using var output = new StringWriter();
         using var asJson = new StringWriter();
