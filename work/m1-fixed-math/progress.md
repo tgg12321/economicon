@@ -3018,3 +3018,116 @@ the one carrier of a `Fixed64` in `econ`'s JSON today, and it reads as the type 
 - Nothing in the engine parses text back into a `Fixed64`; goal.md leaves parsing to M3's content work. The
   ten-place text is exactly as precise as a value, so a parser can be exact, which is worth knowing when M3
   writes one.
+
+## 2026-12-08 - T17: a test that keeps floating point out of `Fixed64`, `DMath` and the money helpers
+
+`pwsh scripts/check.ps1 -Full`: `build 10.0s`, `tests (all) 67.3s`, `guard scan 1.5s`, `GREEN in 78.9s`.
+The seven new tests are fast-tier: 33 ms for the five over made-up sources, 39 ms for the two over the real
+ones.
+
+**What the rule is.** goal.md, *Done when*, "No floating point inside": no `float`, `double`, `decimal` or
+`System.Math` call in `Fixed64`, `DMath` or the money helpers, with one exception, the explicit conversion
+to `double` for display. Until `m1-determinism-analyzers` lands, nothing in the build enforces it: the tier
+L ban in `quality/BannedSymbols.Sim.txt` covers `System.Math` but not the three types.
+
+### Decision: how is floating point kept out of those sources until the analyzers exist? (T17, 2026-12-08)
+**Options:** (a) Add `T:System.Double`, `T:System.Single` and `T:System.Decimal` to
+`quality/BannedSymbols.Sim.txt` and let `Microsoft.CodeAnalysis.BannedApiAnalyzers` fail the build, as
+`SimBannedCallTests` shows it already does for `DateTime.Now` (RS0030, naming the symbol). The cleanest
+enforcement by far - it is the compiler, and it covers every tier L assembly, not only these files. But the
+ban would also have to carry the one allowed hit as an exception, and both files sit under `quality/`:
+`quality/protected-paths.txt` marks that path *grantable*, and goal.md's *Owner files this goal may change*
+grants only `src/**/PublicAPI.*.txt`. `quality/approved-exceptions.txt` can never be granted at all. So this
+option is the owner's to take, not this goal's, and T17's own notes say so. (b) Parse the sources with
+Roslyn in the test and look for `PredefinedTypeSyntax` of the three types: exact, no hand-written reader.
+`quality/Packages.props` has no `Microsoft.CodeAnalysis.CSharp`, only the two analyzer packages, and adding
+a package is an owner decision (goal.md, *Owner decides*). Also the owner's to take. (c) A test that reads
+the files as text, blanks what is prose, and compares every remaining hit with the one that is allowed. No
+package, no owner-controlled file, and it reads the sources that are actually committed rather than a
+fixture.
+**Sources:** `tests/Economicon.Quality.Tests/SimBannedCallTests.cs` (how a tier L ban fails a build today);
+`quality/BannedSymbols.Sim.txt` and `quality/protected-paths.txt` (the ban's file and its grantability);
+`quality/Packages.props` (the approved package list, no Roslyn); `work/m1-fixed-math/goal.md`, *Owner files
+this goal may change* and *Owner decides*; T17's notes in `plan.json`.
+**Chosen:** (c), with (a) left as the follow-up below. It is the only one of the three this goal may build.
+It is also the one that reads the committed sources, so it cannot pass on a fixture while the real files
+drift; against that, it is a word search rather than a compiler, so its boundary is written down in A32.
+
+**How it reads a source.** `CSharpCode.WithoutCommentsOrLiteralText` walks the file and blanks every comment
+and the text of every literal, a space for a character and newlines left alone, so the result's lines still
+line up with the source's. What is left is code. Two details earn their place:
+- These files talk about floating point constantly in prose - `Fixed64.Display.cs` alone explains why a
+  `double` carries 53 significant bits where a `Fixed64` carries 64 - so a scan that did not blank comments
+  would report 4 of 4 comment lines in the made-up fixture and dozens in the real sources.
+- An interpolated string's *holes* are code and are kept; only its text is blanked. That is not theoretical:
+  the mutation below hid a `(double)` cast inside the hole of a `$"..."` message, which is exactly where a
+  value would be turned into a `double` for a person to read, and the scan found it.
+Verbatim (`@"`) and raw (`"""`) string literals are the boundary: no scanned source holds one, and rather
+than read one wrongly the reader throws naming the file and the line (A32).
+
+**What is scanned.** `FixedMathSources` finds every `.cs` under `src/Economicon.Core` that declares
+`partial struct Fixed64` or `partial class DMath` - 13 files today, the six of `Fixed64`, the seven of
+`DMath`, the money helpers among them in `DMath.Money.cs`. Found by its declaration rather than listed, so a
+new part of either type is scanned the day it is written, and `obj/`'s generated sources are left out
+because they declare neither.
+
+**The tests.**
+- `FloatingPointUseTests` (5 fast tests) holds the reader to made-up sources: a `double` declared on line 5
+  is reported as `Rate.cs:5: public static double Share => 1;`; four lines of comments about `Math`,
+  `double`, `float` and `decimal` (line, doc and block) report nothing; four lines of literal text saying
+  the same, including `'"'`, `"a \" double \""` and `{{Math}}`, report nothing; `Math.Abs` inside an
+  interpolated hole whose own argument is a nested string reports its line; and `@"C:\economicon"` throws
+  `Folder.cs:1 holds a verbatim or raw string literal, which this scan does not read.`
+- `NoFloatingPointInFixedMathTests` (2 fast tests) holds the real sources: every hit in the 13 files is
+  exactly the one allowed, and the found set holds `Fixed64.cs`, `DMath.cs` and `DMath.Money.cs` so a
+  discovery that found nothing cannot pass quietly.
+
+**The tests were watched failing.** Each of the seven was seen red before the code that makes it green:
+- The `double` on line 5: against a reader that searched for `float` only, `Missing: < "Rate.cs:5: public
+  static double Share => 1;", ... >`.
+- Comments: against a reader that blanked nothing, 4 of 4 fixture lines reported, the block comment among
+  them.
+- Literal text: against a reader that blanked comments only, 3 lines reported, `"a double, a float, a
+  decimal and Math"`, `"a \" double \" between quotes"` and `$"a double of {steps} {{Math}}"`.
+- The interpolated hole: against a reader that blanked the hole along with the text, the `Math.Abs` line
+  went unreported.
+- The verbatim literal: against a reader with no boundary, it threw nothing and the scan read on.
+- The real sources: `$"rounded product {(double)scaled} of the amount and the rate"` was put in place of the
+  plain message `DMath.Scale` throws, one line of `DMath.Money.cs`, nowhere near the display conversion. The
+  test went red naming the file and the line, and left the allowed hit alone:
+
+  ```
+  Floating point in Fixed64, DMath or the money helpers:
+  src/Economicon.Core/DMath.Money.cs:99: ThrowMoneyOverflowed("Scale", $"rounded product {(double)scaled} of the amount and the rate");
+  src/Economicon.Core/Fixed64.Display.cs:44: public static explicit operator double(Fixed64 value) => value.Raw / (double)RawOne;
+  ```
+
+  `git checkout -- src/Economicon.Core/DMath.Money.cs` put it back and the test went green; `git diff` over
+  `src/` is empty.
+- The found set: with the discovery pointed at `src/Economicon.Cli` instead, which declares neither type,
+  `Expected: superset of < "Fixed64.cs", "DMath.cs", "DMath.Money.cs" > But was: <empty>`. That is the red
+  a discovery which quietly found nothing would show.
+
+**The `git grep` the goal's summary will show.** The pattern is the test's own word list, with the lines that
+are comments taken out, over the 13 files:
+
+```
+$ git grep -n -E "\b(float|double|decimal|Single|Double|Decimal|Math|MathF)\b" -- src/Economicon.Core/Fixed64*.cs src/Economicon.Core/DMath*.cs
+src/Economicon.Core/Fixed64.Display.cs:44:    public static explicit operator double(Fixed64 value) => value.Raw / (double)RawOne;
+```
+
+**What was looked at, beyond the tests.** The `git grep` above, run by hand over the committed sources, and
+the red run's own message, which is what an agent or the owner would read when the rule is broken: it names
+the file, the line and the code, and it lists the allowed hit beside the breach rather than hiding it. No
+file under `quality/` was touched: `git status` over the task shows two new files under
+`tests/Economicon.Quality.Tests/` and nothing else.
+
+**Follow-ups noticed (not tasks)**
+- **The real ban is the owner's to turn on.** Adding `T:System.Double`, `T:System.Single` and
+  `T:System.Decimal` to `quality/BannedSymbols.Sim.txt`, with the display conversion listed in
+  `quality/approved-exceptions.txt`, would make the compiler enforce this in every tier L assembly instead
+  of one test over 13 files. `m1-determinism-analyzers` is the goal that owns that decision; this test is
+  what holds the line until then, and should be deleted when the analyzer lands rather than left beside it.
+- The reader is a word search, not a compiler: `Convert.ToDouble` and a `var` would slip past it, and
+  `Single` would be reported if a sim source ever called LINQ's `Single()`. Both are listed in A32; neither
+  is reachable from anything in the repo today.

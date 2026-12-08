@@ -1,3 +1,3 @@
-**Now:** Prices now print and show up in the speed check's output; 16 of 20 steps done
+**Now:** A check now stops floating point getting into the new numbers; 17 of 20 steps done
 **Health:** on-track
-**Updated:** 2026-12-08T18:37:44Z
+**Updated:** 2026-12-08T19:02:00Z

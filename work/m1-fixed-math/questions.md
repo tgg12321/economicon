@@ -501,3 +501,28 @@ and the second's sum is raw bits rather than a value a person reads.
 **To change it later:** one property, one report field, the line `BenchCommand` reads it on, and the tests
 that assert the field and the line. The field is in `econ bench --json`, so anything already reading that
 JSON would have to be looked at.
+
+## A32 (T17, 2026-12-08): Floating point is kept out of the new numbers by a test that reads the sources
+**Question:** goal.md asks that no `float`, `double`, `decimal` or `System.Math` call appear in `Fixed64`,
+`DMath` or the money helpers, with the display conversion as the only exception. The compiler cannot be told
+to enforce it here: the ban list and the exception list both sit under `quality/`, which this goal does not
+grant, and a Roslyn package is not on the approved list. So the test reads the sources as text. Which words
+does it look for, and what does it do with a construct it cannot read?
+**Options:** (a) The three keywords (`float`, `double`, `decimal`), their framework names (`Single`,
+`Double`, `Decimal`) and `Math`/`MathF`, matched as whole words in code after comments and literal text are
+blanked out; a verbatim (`@"`) or raw (`"""`) string literal, which no scanned source holds, throws naming
+the file and the line rather than being read wrongly. (b) The three keywords alone: shorter, and
+`System.Double` spelled out or a `Math` call written through the framework name would pass. (c) Every word
+that could reach floating point, `Half`, `Convert.ToDouble`, `BitConverter` and the rest: `Half` is already
+the name of a constant in `Fixed64.Display.cs`, so the list would report code that is right, and the test
+that cries wolf is the test that gets deleted.
+**Chosen:** (a). It covers every way these sources could name floating point today and reports exactly one
+hit, the display conversion, against the 13 files. Two holes are left open deliberately: `Convert.ToDouble`
+assigned to a `var` names no banned word, and `Single` would be reported if a sim source ever called LINQ's
+`Single()` - LINQ is already out in per-tick code, and neither case is reachable from anything in the repo.
+The boundary is the point: this is a word search, not a compiler, and the day it meets a literal it cannot
+read it stops and says so instead of guessing.
+**To change it later:** one regex and one list in `tests/Economicon.Quality.Tests/`. If the owner takes the
+follow-up and the ban goes into `quality/BannedSymbols.Sim.txt` with the conversion listed as an approved
+exception, the compiler enforces it in every tier L assembly and these tests are deleted outright, not kept
+beside it.

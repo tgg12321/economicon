@@ -269,7 +269,7 @@
         "T14",
         "T16"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6. `quality/BannedSymbols.Sim.txt` is owner-controlled and not granted, so the ban cannot be added to the build's list here, and the analyzers that would catch `float`/`double` in tier L are a later goal (`m1-determinism-analyzers`); until then the rule is enforced by review and by this test. Shapes to follow: `tests/Economicon.Quality.Tests/SimBannedCallTests.cs` and `BannedCallTests.cs`."
     },
