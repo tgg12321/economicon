@@ -2243,13 +2243,13 @@ the exponential.
 **Chosen:** (a), with 64-entry tables and ten terms. It is within 1.5 ns of the fastest measured and its
 tables are half the size; (b) costs 19 ns more for a worse internal error; (c) and (d) cost five to seven
 times as much, which is the same answer T12 got for the same two families. Ten terms is where the series
-stops being the largest term of the error: the eleventh term is under 2⁻⁶⁹·⁵, below the table's own
-rounding at 2⁻⁶⁵, and twelve terms were measured to move the internal error not at all, while nine would put
-the series back on top of the table at 2⁻⁶³·³. The bound is not merely measured but adds up: the logarithm
-table's rounding is half a step of 2⁻⁶⁴, the reciprocal's rounding and the leftover's truncation together are
-under 2⁻⁶⁸, the series' own roundings are damped by the leftover's own size to under 2⁻⁶⁸·⁹, the series'
-truncation is 2⁻⁶⁹·⁵ and the constant's share is 2⁻⁹² - 2⁻⁶⁴·⁸ in all, which the measurement puts at
-2⁻⁶⁴·⁹. **So the answer is the nearest `Fixed64` unless the true logarithm lies within 2⁻⁶⁴ of exactly
+stops being the largest term of the error: the eleventh term is under 2⁻⁶⁹·⁴ - an absolute error, not a
+share of the answer - below the table's own rounding at 2⁻⁶⁵, and twelve terms were measured to move the
+internal error not at all, while nine would put the series back on top of the table at 2⁻⁶³·³ (measured, not
+only computed). The bound is not merely measured but adds up: the logarithm table's rounding is half a step
+of 2⁻⁶⁴, the reciprocal's rounding and the leftover's truncation together are under 2⁻⁶⁸, the series' own
+roundings are damped by the leftover's own size to under 2⁻⁶⁸·⁹, the series' truncation is 2⁻⁶⁹·⁴ and the
+constant's share is 2⁻⁹² - 2⁻⁶⁴·⁷ in all, which the measurement puts at 2⁻⁶⁴·⁹. **So the answer is the nearest `Fixed64` unless the true logarithm lies within 2⁻⁶⁴ of exactly
 midway between two of them, where it may be the other neighbour: one unit of the last place at worst.** No
 input among the 1,100,000 measured is such a case, and the doc comment states both halves of that.
 
@@ -2314,15 +2314,28 @@ input among the 1,100,000 measured is such a case, and the doc comment states bo
   | a tie rounds up instead of to the even neighbour | 0 |
   | the logarithm of two is one step out | 0 |
 
-  **The probe did not change the shipped code this time, and the reason is the point of the table.** Five of
-  the six survivors are the same fact said five ways: the function carries about 32 bits more precision than
-  any *answer* needs, so the parts of the error budget below the table's own rounding cannot be observed in a
-  result at all. That precision is not slack. It is what the stated bound is made of, and it is what T14's
-  `Pow` consumes: `Pow(x, y)` is the exponential of y times the logarithm of x, so an error in the logarithm
-  comes out multiplied by the exponent, and an exponent of 2³¹ is reachable whenever the logarithm is small -
-  which is exactly where the inputs crowd. At 2⁻⁶⁴·⁹ that product is 2⁻³³·⁹ and `Pow` has room; with eight
-  terms, which no test here would notice, it would be 2⁻²⁶·² and `Pow` could not be built on it. The round
-  trip measured below shows the same thing from the other side. The two remaining survivors are by design:
+  **The probe did not change the shipped code, and the six survivors are not one fact but three.** The
+  reviewer's finding on this paragraph was taken: the first draft bundled them all as "the precision the
+  bound is made of", and a measurement says that is true of only two of them.
+
+  *The two series terms are the bound.* The function carries about 32 bits more precision than any *answer*
+  needs, so the ninth and tenth terms cannot be observed in a result - but they are what T14's `Pow` will
+  consume. `Pow(x, y)` is the exponential of y times the logarithm of x, so an error in the logarithm comes
+  out multiplied by the exponent, and an exponent of 2³¹ is reachable whenever the logarithm is small, which
+  is exactly where the inputs crowd. At 2⁻⁶⁴·⁹ that product is 2⁻³³·⁹ and `Pow` has room; at the 2⁻⁵⁷·² eight
+  terms give, which no test here would notice, it would be 2⁻²⁶·², and `Pow` could not be built on it. The
+  round trip measured below shows the same thing from the other side. Eight terms measured 24.2 ns a call
+  against ten at 27.5, so those 7.7 bits cost 3.3 ns.
+
+  *The two internal roundings are not.* Flooring both of them instead - the survivors the probe found at the
+  Horner step and at the leftover's own product - leaves the internal error at **2⁻⁶⁴·⁹**, measured over the
+  same 100,000 inputs: 9,835,255,225,669,706,330 steps of 2⁻¹²⁸ against the shipped code's
+  9,885,683,720,637,362,732, which is no difference the bound can see. The budget above says why: each is
+  worth at most half a step of its own scale, 2⁻⁶⁸·⁹ and 2⁻⁹⁷, against the table's 2⁻⁶⁵ floor. They stay
+  because each is one add with no measurable cost and they leave the error unbiased, where flooring would
+  lean it the same way on every call - not because they buy the bound.
+
+  *The last two survivors are by design:*
   the logarithm of two is held 33 bits finer than a result can show, so its last step is not meant to be
   observable (T12's probe found the same, for the same constant); and a tie exactly midway between two
   values cannot be reached by any input tried - a true logarithm is irrational except at one, where the
@@ -2351,7 +2364,7 @@ input among the 1,100,000 measured is such a case, and the doc comment states bo
   call, so the spread the inputs are drawn over does not move the cost. That is 0.69 ms of the `dmath`
   scenario's 6.9 ms budget for its 25,000 `Log` calls; with `Sqrt`'s 0.99 ms and `Exp`'s 0.51 ms, 4.7 ms is
   left for `Pow`'s 25,000 calls, about 188 ns each. T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 73.2s` (Release; build 6.3s, tests 65.7s, guard scan 1.1s), against T12's
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.4s` (Release; build 3.7s, tests 66.5s, guard scan 1.2s), against T12's
   `GREEN in 71.2s` - the new 100,000-input measurement is about 1.2 s of that and the new `Log` fingerprint
   row about 0.5 s. The fast Debug gate is `GREEN in 15.5s` (build 9.9s, tests 4.4s, guard scan 1.1s) against T12's `GREEN in 15.1s`.
 

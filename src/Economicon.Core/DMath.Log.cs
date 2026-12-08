@@ -81,9 +81,9 @@ public static partial class DMath
     /// </summary>
     /// <remarks>
     /// Ten terms is what the argument's size asks for. It is under 2⁻⁶, so the eleventh term is under
-    /// 2⁻⁶⁹·⁵ of the answer, well below the table's own rounding at 2⁻⁶⁵, and a twelfth was measured to move
-    /// nothing; with nine the series would be the largest term of the error instead of the table
-    /// (work/m1-fixed-math/progress.md, T13).
+    /// 2⁻⁶⁹·⁴ - an absolute error, not a share of the answer - well below the table's own rounding at 2⁻⁶⁵,
+    /// and a twelfth was measured to move the error not at all; with nine the series would be the largest
+    /// term of the error instead of the table, at 2⁻⁶³·³ (work/m1-fixed-math/progress.md, T13).
     /// </remarks>
     private static Int128 LogarithmOfOnePlus(ulong beyondTheEntry)
     {
@@ -91,7 +91,8 @@ public static partial class DMath
         var ratio = reciprocals[^1];
         for (var term = reciprocals.Length - 2; term >= 0; term--)
         {
-            ratio = reciprocals[term] + RoundedProduct(beyondTheEntry, ratio, BeyondTheEntryFractionBits);
+            ratio = reciprocals[term]
+                + SignedRoundedProduct(beyondTheEntry, ratio, BeyondTheEntryFractionBits);
         }
 
         // The product carries both scales, 2⁻⁶⁹ and 2⁻⁶², which the shift brings back to the 2⁻⁹⁶ the whole
@@ -126,10 +127,12 @@ public static partial class DMath
 
     /// <summary>
     /// The product of a count of 2⁻⁶⁹ steps and a signed count of 2⁻⁶² steps, rounded back to the second of
-    /// those scales. The unsigned form cannot take the series' alternating signs, and a shift of a negative
-    /// value floors, so the half step added here is what rounds it.
+    /// those scales. Named apart from the unsigned <see cref="RoundedProduct"/> rather than overloading it:
+    /// the two differ only in the second argument's signedness, so an overload would be chosen silently by
+    /// the type of a local, and reading a negative term as an unsigned one would be a vast error with no
+    /// compiler word. A shift of a negative value floors, so the half step added here is what rounds it.
     /// </summary>
-    private static long RoundedProduct(ulong left, long right, int shift) =>
+    private static long SignedRoundedProduct(ulong left, long right, int shift) =>
         (long)((((Int128)left * right) + (Int128.One << (shift - 1))) >> shift);
 
     /// <summary>
