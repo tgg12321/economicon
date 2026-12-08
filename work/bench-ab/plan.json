@@ -344,6 +344,31 @@
       "passes": true,
       "blocked_by": null,
       "notes": "The owner answered Q3 on 2026-12-07 (commit `e79b813`, landed mid-T20): \"the first option. A `--against` comparison is judged on the tolerance alone (and the zero-byte rule); it reports the judged build's budget numbers without failing on them. The plain verb keeps failing on its own budget exactly as today. This is the owner's reading of *Done when* item 3 for this goal; no budget changes.\" No task in this plan carried it, so this one does. It is the owner's own reading of item 3, so it is not an agent weakening a check: the code change is to the A/B mode's verdict only, and no budget moves. Owner files: none."
+    },
+    {
+      "id": "T23",
+      "title": "Pin that JudgedRuns.WorstOf takes the worst of the judged runs, not the last",
+      "acceptance": [
+        "The fixture behind `tests/Economicon.Quality.Tests/ComparedBuildsTests.cs:424` (or another test) is arranged so the worst judged run is not the last one, with a comment saying why; no assertion is changed or weakened.",
+        "Mutating `long.Max(worst.MaximumNanoseconds, run.MaximumNanoseconds)` to `run.MaximumNanoseconds` in `src/Economicon.Cli/JudgedRuns.cs` turns at least one test red, and so does the same mutation for the 99th percentile and for bytes; progress.md records each mutation run.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Owner, 2026-12-07, on reading summary.md after adversary round 3: fix both round-3 findings, then run one more adversary round; the goal merges when it says SHIP and CI is green. Findings: progress.md, 'Adversary round 3'. Adversary round 3, finding 1."
+    },
+    {
+      "id": "T24",
+      "title": "Annotate the records that still state the verdict from before T22",
+      "acceptance": [
+        "Each place adversary round 3's finding 2 names (progress.md near lines 4064, 4144-4151, 2107-2111 and 1353, as they stood at `9ffc339`) carries a one-line **Restated by T22** annotation saying what the verdict is now (`ScenarioComparison.cs:51`); no earlier text is deleted.",
+        "A search of progress.md for the old `Passes => WithinTheTolerance && WithinItsOwnBudget` finds no place presented as current without such an annotation."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Owner, 2026-12-07, on reading summary.md after adversary round 3: fix both round-3 findings, then run one more adversary round; the goal merges when it says SHIP and CI is green. Findings: progress.md, 'Adversary round 3'. Adversary round 3, finding 2."
     }
   ]
 }
