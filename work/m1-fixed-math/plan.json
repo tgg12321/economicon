@@ -202,7 +202,7 @@
       "depends": [
         "T10"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2, 4 and 5. The error is worst where the result is small (an input just above one), so spread the inputs over magnitudes rather than uniformly over the range, and say in the record how they were spread."
     },

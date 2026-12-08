@@ -2390,3 +2390,16 @@ because powers will multiply it up.
   the half-to-even branch in `StepsOfTheLogarithm` is the one line of this function no test covers. If a
   later goal ever needs every branch covered, the way to cover it is a test on the private rounding rather
   than on `Log`, which is why it was not written here.
+
+**Review.** The `reviewer` agent returned CHANGES REQUIRED on the first pass with three findings, all taken
+in `a3d58eb`. The one that mattered: the record and A26 had bundled the two internal roundings with the two
+series terms as "the precision the bound is made of", and a measurement says that is true only of the terms.
+Flooring both roundings was measured here (the spike's `(aF)` variants) and independently by the reviewer,
+and leaves the internal error at 2⁻⁶⁴·⁹ either way; the record now attributes each survivor to what its own
+measurement shows, and A26's option (b) is the term count alone, at its measured 24.2 ns. The other two were
+wording and naming: two bounds had been rounded the optimistic way (the eleventh term is under 2⁻⁶⁹·⁴, not
+2⁻⁶⁹·⁵, and the budget sums to 2⁻⁶⁴·⁷, not 2⁻⁶⁴·⁸), and the signed rounded product is now
+`SignedRoundedProduct` rather than a second overload of `RoundedProduct` - the two differed only in the
+second argument's signedness, so which one ran was decided silently by a local's type, and reading a
+negative term as unsigned would have been a vast error with no compiler word. The second pass returned PASS
+with no new findings.
