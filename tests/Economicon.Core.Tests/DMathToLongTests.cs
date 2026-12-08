@@ -30,6 +30,16 @@ public class DMathToLongTests
 
     private static readonly string[] TheFourNamedCalls = ["Ceiling", "Floor", "Round", "Truncate"];
 
+    // Every integer type a conversion out could target. Listed rather than tested for with a predicate, so
+    // the one conversion out goal.md does allow - to a double, for display, which T16 adds - is outside this
+    // check by construction and not by an exclusion someone has to remember.
+    private static readonly Type[] IntegerTypes =
+    [
+        typeof(long), typeof(ulong), typeof(int), typeof(uint),
+        typeof(short), typeof(ushort), typeof(sbyte), typeof(byte),
+        typeof(nint), typeof(nuint), typeof(Int128), typeof(UInt128),
+    ];
+
     [TestCase(0L, 0L)]
     [TestCase(1L, 0L)]
     [TestCase(-1L, -1L)]
@@ -110,7 +120,7 @@ public class DMathToLongTests
         var conversions = typeof(Fixed64)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(method => method.Name is "op_Explicit" or "op_Implicit")
-            .Where(method => method.ReturnType != typeof(Fixed64))
+            .Where(method => IntegerTypes.Contains(method.ReturnType))
             .Select(method => method.ToString());
 
         Assert.That(conversions, Is.Empty);

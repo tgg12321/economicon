@@ -127,7 +127,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 4: goal.md asks that 'converting out to `long` happens only through named calls (floor, ceiling, round half to even, truncate)'. Whether these sit on `DMath`, on `Fixed64` or on both is the agents'; goal.md lists them under `DMath`, so put them there unless the record says why not."
     },
