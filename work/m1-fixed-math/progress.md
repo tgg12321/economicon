@@ -397,10 +397,10 @@ divisor so the subtraction cannot wrap. The step is then added **in 128 bits** a
 magnitude the result will really have, against `2⁶³` for a negative result and `2⁶³ - 1` for a positive one.
 
 **What differs from multiply.** Multiply reaches 128 bits by widening a product; divide has to divide a
-96-bit numerator by a 64-bit divisor, which is a different instruction and a different cost (about 7x a
-multiply). T1's warning that divide should not be written in `Int128` arithmetic held: that shape is 37%
-slower here. The divide carries no inlining attribute, where every other operator does; see the decision
-below.
+96-bit numerator by a 64-bit divisor, which is a different instruction and a different cost (about 8x a
+multiply). T1's warning that divide should not be written in `Int128` arithmetic held: that shape is 35%
+slower here. Like every other operator, the divide is marked for inlining; see the second decision below,
+which corrects what this entry first claimed.
 
 ### Decision: how a checked, half-to-even Q32.32 divide reaches 128 bits and rounds (T4, 2026-12-08)
 
@@ -410,6 +410,12 @@ runtime's own fast paths turn on the divisor's width: a divisor under one (in `[
 and a divisor over one (in `[2, 512)`, the shape of a price). Every way was first checked against a
 `BigInteger` reference on 600,694 input pairs - all pairs of a 23-value spread, hand-picked exact ties either
 side of zero, and 600,000 generated pairs - so no timing below is of a wrong answer.
+
+Every row of this table comes from one harness, which dispatches through a generic type parameter constrained
+to a struct so the JIT compiles the loop once per way. That makes the ways comparable with each other, which
+is what this decision needs, but it inlines each way into the loop by construction, so **none of these
+numbers is what a caller of the shipped operator pays**. The second decision below measures that separately,
+at a plain call site, and the chosen shape costs 11.70 ms there.
 
 | Way to the 96-by-64 division | divisor under one | divisor over one |
 |---|---|---|
@@ -483,44 +489,62 @@ for the owner.
 
 **Against a budget:** goal.md *Performance* sets no budget for divide - its two scenarios are the
 multiply-and-add and the `DMath` calls - so there is nothing to meet or to tighten, and no scenario is added
-here (that would grow the goal past its plan). The number is recorded for whoever needs it: **11.86 ms** per
-1,000,000 divides as a bare operator, **13.17 ms** measured through the shipped type in the probe's loop,
-which also wraps and unwraps a `Fixed64` for each accumulate. Against the same loop on plain `long`
-(1.32 ms, which truncates and wraps silently), the exact, rounded, overflow-checked divide costs **9x**, and
-against T3's multiply (1.42 ms) about **8x** - a division instruction, not a widening multiply.
+here (that would grow the goal past its plan). The number is recorded for whoever needs it: **11.70 ms** per
+1,000,000 divides at a plain call site through the shipped assembly, the figure the second decision below
+settles. Against the same loop on plain `long` (1.32 ms, which truncates and wraps silently), the exact,
+rounded, overflow-checked divide costs **9x**, and against T3's multiply-and-add (1.42 ms) about **8x** - a
+division instruction, not a widening multiply.
 
-### Decision: the divide carries no inlining attribute (T4, 2026-12-08)
+### Decision: the divide is marked for inlining, like every other operator (T4, 2026-12-08)
 
-**Options**
+**This record replaces a wrong one.** This entry first said the divide should carry no inlining attribute, on
+the strength of the generic-struct harness above, and the reviewer could not reproduce it. The reviewer was
+right. Two faults: that harness inlines every way into its loop by construction, so it cannot answer what an
+attribute on the operator does for a caller; and the row this entry quoted for the attribute (11.94 | 11.73)
+was not one measurement at all - the second number belonged to a different variant in the full table. The
+decision was re-measured at a plain call site and came out the other way. The numbers below replace it.
 
-| A million divides a tick, Release, owner's PC | divisor under one | divisor over one |
+**Options.** A million divides a tick, Release, `TieredCompilation` false, on the owner's PC. The loop calls
+the shipped `Fixed64` operator through a `ProjectReference` to `Economicon.Core` - what a game or a mod gets -
+and only the attribute on the operator changes between runs. Run A, B, A, B so drift cannot be mistaken for
+an effect:
+
+| A million divides a tick, at a plain call site | divisor under one | divisor over one |
 |---|---|---|
-| `AggressiveInlining` on the divide | 11.94 | 11.73 |
-| **no attribute, the JIT decides (chosen)** | **11.62** | **11.07** |
-| forced out of line (`NoInlining`) | 10.69 | 10.58 |
+| no attribute, the JIT decides | 13.102 | 12.911 |
+| **`AggressiveInlining` (chosen)** | **11.701** | **11.708** |
+| no attribute again | 13.121 | 12.891 |
+| `AggressiveInlining` again | 11.679 | 11.674 |
 
-1. **Mark it `AggressiveInlining`**, as T3 did for multiply, add, subtract and negate, and as T3's follow-up
-   expected this task to do. It is the slowest of the three.
-2. **Leave the attribute off** (chosen): the JIT's own decision is 3-6% faster than forcing the inline, and
-   forcing it *out* of line is faster still. The reason the measurement goes the other way from multiply is
-   that the body ends in a call to `UInt128.DivRem` whichever way it is compiled, so inlining the operator
-   removes no call and only lengthens the caller's loop. T3's gain came from the opposite situation: a few
-   instructions behind a call that inlining removed entirely.
+1. **Leave the attribute off.** The JIT declines this body at its default budget, and the call costs about
+   11% of the operation: 13.10 ms against 11.70 ms, on both operand shapes, in both repetitions. Nothing is
+   breached - divide has no budget in goal.md - but it is 11% for one attribute.
+2. **Mark it `[MethodImpl(MethodImplOptions.AggressiveInlining)]`** (chosen), as T3 did for multiply, add,
+   subtract and negate. The body is larger than those, and ends in a call to `UInt128.DivRem` either way, so
+   the gain is smaller than T3's 3.5x - but it is the same gain for the same reason, and it is consistent:
+   every arithmetic operator on the type is now inlined, and a reader does not have to ask why one is not.
 
-**Sources:** the measurements above, each of the three compiled from the same source in the same run, with
-the dispatch going through a generic type parameter constrained to a struct so the JIT specialises the loop
-per way instead of hiding every way behind one delegate; and T3's record in this file for the multiply.
+**Sources:** the A/B/A/B measurements above, taken in this session with the probe under git-ignored
+`tmp/t4/probe/` (A2); the reviewer's independent A/B/A on the same machine, which found the same direction
+and a similar size (about 15% in its loop shape, 8.82 ms against 10.42 ms); and T3's record in this file for
+the multiply.
 
-**Chosen:** (2). It is the fastest of the two shapes a reader would expect, it is one less attribute to
-explain, and the comment on the operator records the number so the next task does not try the attribute
-again. Forcing it out of line is 6% faster still and was not taken: `NoInlining` on a public operator is an
-instruction to the JIT about a caller we cannot see, and 6% of an operation with no budget does not buy that.
-T3's follow-up expected the attribute here and it was wrong; measuring it was the point.
+**Chosen:** (2). The spread between the two is larger than the noise and it reproduces in four runs here and
+four more in the review. Repeating the whole probe later in the session gave 12.07 and 12.04 ms with the
+attribute, so across runs it sits between 11.67 and 12.07 against 12.89 to 13.12 without - the owner games on
+this PC while agents work, and the two bands still do not meet. Forcing the operator *out* of line was
+measured in the harness above and is not on the table: `NoInlining` on a public operator is an instruction to
+the JIT about callers we cannot see.
+
+**What this cost, and the lesson.** One wrong decision record and one wrong comment in shipped source, both
+caught by the review before the task passed. The harness that compares implementations of an operation is not
+the harness that measures what calling it costs; when the question is about a call, the measurement has to go
+through the call a caller makes.
 
 **Evidence**
-- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 72.5s` (Release; build 9.4s, tests 62.4s, guard
-  scan 0.6s). The fast Debug gate: `GREEN in 13.1s`. T3's full gate was 74.3s, so this task costs nothing
-  measurable. The same 1,456 `Fixed64` cases pass in both builds, which is what proves the overflow and the
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.9s` (Release; build 9.0s, tests 60.3s, guard
+  scan 0.6s), and `GREEN in 69.3s` on the reviewer's own run. The fast Debug gate: `GREEN in 13.1s`. T3's
+  full gate was 74.3s, so this task costs nothing measurable. The same 1,456 `Fixed64` cases pass in both builds, which is what proves the overflow and the
   division by zero throw in a Debug and in a Release build - the checks are explicit (A5), so there is no
   build-dependent path to differ.
 - The reference is `Int128`, which holds the 96-bit numerator exactly, so it gives the exact answer and not an
@@ -596,7 +620,10 @@ a divisor in `[2⁻¹, 1)`, "over one" a divisor in `[2, 512)`.
 | UInt128.DivRem built from the two 64-bit halves | 12.011 | 11.921 |
 | the chosen shape, no inlining attribute (the JIT decides) | 11.623 | 11.067 |
 | the chosen shape, forced out of line | 10.690 | 10.580 |
-| the shipped operator, through the probe's Fixed64 loop | 13.168 | - |
+
+The three rows above are the ones the second decision record shows cannot be read as call-site costs: in this
+harness every way is inlined into the loop, so the attribute has almost nothing left to do and the spread
+between them is noise. The call-site numbers are in that record's own table.
 
 **Decisions and assumptions.** The two decision records above. No new entry in questions.md: the exception
 types were settled by goal.md (`DivideByZeroException` "where it fits") and the failure mechanism by A5, the
@@ -606,11 +633,13 @@ member name is the operator itself, and the file split follows A9. Nothing here 
 - The two-64-bit-divisions path is 8% faster for a divisor whose magnitude is under one and 3% slower for the
   rest (10.85 against 11.86, 12.23 against 11.85). Measured and rejected above for want of a need; the
   numbers are here if a divide-heavy path ever earns it.
-- Forcing the divide out of line with `NoInlining` is a further 6% (10.69 against 11.62). Rejected above as an
-  instruction to the JIT about callers we cannot see.
-- T3's follow-up expected divide to want `AggressiveInlining` "for the same measured reason". It does not, and
-  the measurement is above. The same follow-up says every `DMath` function on the per-tick path wants it: that
-  is still worth measuring per function in T11 to T14 rather than assumed either way, and the shape of the
-  body - a few instructions, or a call that stays - is what decides it.
+- T3's follow-up expected divide to want `AggressiveInlining` "for the same measured reason", and it does:
+  11% here against T3's 3.5x for the multiply, because this body keeps a call either way. The same follow-up
+  says every `DMath` function on the per-tick path wants it. That is still worth measuring per function in
+  T11 to T14 rather than assumed, but it must be measured **at a plain call site**, not in a harness that
+  compares implementations - which is the mistake this task made and the review caught.
+- T3's other follow-up asked whether the attribute, now on six members, deserves a line in the performance
+  rules rather than a comment on each. Six is still not a rule, but the next task that adds one should say so
+  rather than repeat the comment a seventh time.
 - `Fixed64Reference` now holds two expectation helpers and two pair sources. If T5's fingerprint wants a third
   spread it goes in beside them rather than in a new file.

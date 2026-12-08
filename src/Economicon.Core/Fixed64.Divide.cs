@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Economicon.Core;
 
@@ -14,9 +15,11 @@ public readonly partial struct Fixed64
     /// <exception cref="OverflowException">
     /// The rounded quotient is outside the range a <see cref="Fixed64"/> holds.
     /// </exception>
-    // No inlining attribute, unlike the multiply and the exact operations: the body is large and ends in a
-    // call to UInt128.DivRem either way, so inlining it only bloats the caller's loop. A million divides a
-    // tick measure 11.6 ms left to the JIT against 11.9 ms forced inline (work/m1-fixed-math/progress.md, T4).
+    // Marked for inlining as the multiply and the exact operations are: a million divides a tick go from
+    // 13.1 ms to 11.7 ms at a plain call site, because the JIT declines this body at its default budget
+    // (work/m1-fixed-math/progress.md, T4). The two throws live in their own methods, so only the hot path
+    // is inlined and neither message is built here.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 operator /(Fixed64 left, Fixed64 right)
     {
         if (right.Raw == 0)

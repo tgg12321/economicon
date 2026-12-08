@@ -42,7 +42,8 @@ public class Fixed64DivideTests
     }
 
     // A quarter and three quarters of a step: not a tie, so the nearest step wins outright and the even
-    // neighbour has no say. Truncating would give 0 for every one of these.
+    // neighbour has no say. Truncating would give the step below for every one of these, which is zero for
+    // the quarters and one step too low for the rest.
     [TestCase(1, 0)]
     [TestCase(3, 1)]
     [TestCase(5, 1)]
