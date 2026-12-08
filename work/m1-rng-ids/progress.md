@@ -236,3 +236,99 @@ that; a provisional budget may be tightened and never loosened (goal.md, *Perfor
   implementation here is transcribed from that listing and frozen by T8's fingerprint, which is what keeps it
   from drifting. If the author's software download is ever reachable, a known-answer test against it would be
   a cheap extra check.
+
+## T2 (2026-12-08): the namespaced ID, its character rule, its parsing and its pack and name
+
+`src/Economicon.Core/NamespacedId.cs` is the public `readonly struct` holding one `pack:name`. It exposes
+`Pack`, `Name` and `ToString()`, declares `MaxLength`, and its constructor is the only way in: it rejects
+anything that is not `pack:name` with an `ArgumentException` whose message quotes the text and names the
+reason. `tests/Economicon.Core.Tests/NamespacedIdTests.cs` has 20 cases: the three accepted shapes, every
+allowed character on both sides, the exact length limit, one test per rejection reason (no colon, more than
+one colon, empty pack, empty name, six forbidden characters, over the limit), null, the round trip through
+`ToString()` and what the struct's default value reads as.
+
+Equality (`Equals`, `==`, `!=`) landed here rather than in T3 because the round-trip test asserts that parsing
+`ToString()` gives an *equal* ID. It is ordinal on the text by construction; T3 adds the order, the culture
+proof over all three cultures and the 64-bit key.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1` -> `GREEN in 12.3s` (build 7.5s, fast tests 4.3s,
+guard scan 0.5s). The 20 new cases are `Economicon.Core.Tests.NamespacedIdTests`, 38 ms.
+
+**Looked at it, not only the tests.** No `econ` verb reaches an ID yet (T4 moves the bench and metric name
+checks onto this rule; nothing else in the CLI touches it), so the look was a throwaway Release program under
+git-ignored `tmp/t2/look/` that printed what a developer would see:
+
+```
+ok   engine:rng-draws -> pack='engine' name='rng-draws' ToString='engine:rng-draws' roundtrip=True
+ok   my_pack-2.0:some.name_1-x -> pack='my_pack-2.0' name='some.name_1-x' ... roundtrip=True
+no   Namespaced ID 'rngdraws' must be 'pack:name': it has no colon. (Parameter 'text')
+no   Namespaced ID 'engine:rng:draws' must be 'pack:name': it has more than one colon. (Parameter 'text')
+no   Namespaced ID ':rng-draws' must be 'pack:name': its pack, before the colon, is empty. (Parameter 'text')
+no   Namespaced ID 'engine:' must be 'pack:name': its name, after the colon, is empty. (Parameter 'text')
+no   Namespaced ID 'Engine:rng' must be 'pack:name': 'E' at 0 is not allowed; only lowercase ASCII letters,
+     digits, '_', '-' and '.' are. (Parameter 'text')
+no   Namespaced ID 'engine:aaa...aaa' must be 'pack:name': it is 135 characters, over the limit of 128.
+default -> pack='' name='' ToString=''
+```
+
+Every message names the reason and quotes the text, and the forbidden-character one names the character and
+where it sits - which is what a modder with a typo in a 40-character name actually needs.
+
+### Decision: what characters a `pack:name` may hold, and how long it may be (T2, 2026-12-08)
+
+**Options**
+
+1. **goal.md's default, taken as written**: lowercase ASCII letters, digits, `_`, `-` and `.` on each side of
+   exactly one colon, at most 128 characters for the whole text. This is Minecraft's Java-Edition identifier
+   rule almost exactly: its wiki lists the legal symbols as the digits `0123456789`, the lowercase letters
+   `abcdefghijklmnopqrstuvwxyz`, `_`, `-` and `.`, says "The string may have at most one `:` (colon)
+   character", and gives `mymap:schrödingers_var` -> "Invalid character `ö`" and `custom_pack:Capital` ->
+   "Invalid character `C`" as worked examples of what it refuses. Its 1.11 history entry is "Disallowed
+   uppercase characters in resource locations" - a tightening they had to make after shipping the loose rule,
+   which is the direction this record is about. Minecraft sets no length limit.
+2. **Allow uppercase as well** (the shape of OCI's *tag* rule, `[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}`). Nothing
+   in the repo needs it except one test input (questions.md, A4). Two costs: `engine:Market` and
+   `engine:market` would be different IDs forever, which is a trap for a modder reading someone else's pack
+   and for anyone typing a name into the CLI; and it can never be tightened later without breaking names mods
+   already ship. OCI's own *name* rule, the part that identifies a thing rather than labels it, is
+   lowercase-only: `[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(\/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*`.
+3. **Allow `/` in the name**, as both prior arts do for paths (Minecraft: `/` is "illegal in the namespace,
+   but acceptable in the path"; OCI's name grammar allows `/`-separated components). Both allow it because
+   their names address files in a tree. Nothing here does: an ID names a system, a metric or a scenario, and
+   `.` already groups (`diag:system0.series0`). It can be added later without breaking a name.
+4. **No length limit** (Minecraft's choice). Rejected: every error message quotes the text, every report
+   column holds it, and M2 snapshots will carry the string for every dense ID, so an unbounded name is
+   unbounded output in all three. OCI shows what the absence costs - its spec sets no normative name limit and
+   then has to carry an implementers' note that "Many clients impose a limit of 255 characters" on the
+   hostname plus name, and advise registries to stay under a limit the spec never states.
+
+**Sources** (both opened in this session)
+
+- Minecraft Wiki, "Identifier" (redirected from "Resource location"), <https://minecraft.wiki/w/Identifier>:
+  the `namespace:path` form, the legal symbol list, the one-colon rule, the invalid-character examples, `/`
+  allowed in the path only, and the 1.11 entry disallowing uppercase.
+- OCI Distribution Specification, <https://raw.githubusercontent.com/opencontainers/distribution-spec/main/spec.md>:
+  the `<name>` regular expression (lowercase-only), the tag rule "MUST be at most 128 characters in length"
+  with `[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127}`, and the implementers' note about the 255-character client limit.
+
+**Chosen: option 1, goal.md's default exactly** - lowercase ASCII letters, digits, `_`, `-`, `.`, one colon,
+both sides non-empty, at most 128 characters including the colon. Why:
+
+- **It can only be loosened.** Every name legal under this rule stays legal under any looser one, so adding
+  uppercase or `/` later breaks nothing that exists. Going the other way breaks every mod that used what was
+  allowed - which is exactly the migration Minecraft had to run in 1.11. A rule is a promise to modders, and
+  the safe direction for a promise is the narrow one.
+- **One spelling per thing.** With no case to vary, an ID has exactly one text, so the ordinal comparison T3
+  builds on is the only comparison anyone needs, and `engine:Market` cannot shadow `engine:market` in a report,
+  a save or a log.
+- **The limit is generous and bounded.** The longest `pack:name` in the repo today is 20 characters
+  (`economicon:diag-load`, `diag:system9.series9`), so 128 is over six times the longest real name, and it is
+  the same number OCI chose for the one identifier it does bound. 128 also keeps the whole ID inside one line
+  of an error message and one column of a report.
+- **The reasons are separate on purpose.** Six rejection reasons, each with its own message and its own test,
+  because the author of a bad name is usually a modder with no access to our code: "it has more than one
+  colon" and "'E' at 0 is not allowed" are fixable; "invalid ID" is not.
+
+**To change it later:** loosening the character set or raising the limit is a one-line change to
+`NamespacedId` plus the test cases that pin the refusals; no name already in use would move. Tightening it
+would need a migration for every pack, which is the whole reason it starts strict.

@@ -33,7 +33,7 @@
         "`ToString()` prints `pack:name` and a test shows parsing that text gives an equal ID; the new members are declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`, which goal.md grants."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
