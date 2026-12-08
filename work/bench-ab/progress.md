@@ -1353,9 +1353,10 @@ says which of the two failed, and `--json` carries both.
 - `ScenarioComparison` holds `WithinTheTolerance` and `BudgetFailures`, with `WithinItsOwnBudget` and
   `Passes` computed from them, so the two judgements cannot disagree with the verdict. `--json` carries all
   four.
-  (**Restated by T22.** `Passes` no longer reads the budget: a comparison is judged on the tolerance and the
-  zero-byte rule alone (`ScenarioComparison.cs:51`), and `WithinItsOwnBudget` is reported and fails nothing.
-  The plain verb still fails on its own budget. The owner's answer to Q3; see the T22 entry.)
+  (**Restated by T22.** `Passes` no longer reads the time budgets: a comparison is judged on the tolerance and
+  the zero-byte rule alone (`ScenarioComparison.cs:51`), and `WithinItsOwnBudget` - which now reads the time
+  budgets only - is reported and fails nothing. The plain verb still fails on its own budget. The owner's
+  answer to Q3; see the T22 entry.)
 - `BenchComparison` and `ComparisonReport` are handed the suite as this build declares it: the builds report
   times, and only the parent knows what a scenario's times may be.
 
@@ -2114,10 +2115,10 @@ must-fail - and not both halves of `ScenarioComparison.Passes`, which is
 holds. The budget half is a second route to exit 1 that no tolerance reaches, measured in T19 and parked as
 Q3. The heading overstates what the bracket can carry; the bracket itself is right and T18 made it wider.)
 
-(**Restated by T22.** The budget half is no longer a route to exit 1 at all: the owner answered Q3 and a
-comparison is judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), with the
-budget reported and failing nothing. The note above describes the code before T22; the tolerance bracket,
-which is what the heading is about, still holds.)
+(**Restated by T22.** The time half of that budget is no longer a route to exit 1: the owner answered Q3 and a
+comparison is judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), so the median,
+99th percentile and maximum are reported and fail nothing, while the zero-byte rule still fails. The note above
+describes the code before T22; the tolerance bracket, which is what the heading is about, still holds.)
 
 T10's 20 same-commit runs and T11's 20 slowed runs together bracket the tolerance:
 
@@ -4007,9 +4008,10 @@ re-measures and restates both records against the statistic the verdict reads; t
 because every way out touches the budget, the rule that absolute budgets stay, or the count of runs a budget
 judges - all the owner's.
 
-(**Restated by T22.** The owner answered Q3 and the route this finding is about is gone: a comparison is
-judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), and the budget is reported
-and fails nothing. The finding and its numbers stand as a record of `3007602`; its present tense does not.)
+(**Restated by T22.** The owner answered Q3 and the route this finding is about - a time budget broken by one
+of twelve head runs - is gone: a comparison is judged on the tolerance and the zero-byte rule alone
+(`ScenarioComparison.cs:51`), and the time budgets are reported and fail nothing. The finding and its numbers
+stand as a record of `3007602`; its present tense does not.)
 
 ### Finding 2 -> T20. The one sentence round 1's finding 4 was about is pinned by no test
 
@@ -4081,9 +4083,9 @@ goal's head; no code changed, as in T10 and T11 (plan.json, T19; questions.md, A
 
 (**Restated by T22.** Every measurement in this entry stands, but the verdict it opens with is not the code's
 any more: after the owner's answer to Q3, `Passes => WithinTheTolerance && AllocatedNothing`
-(`ScenarioComparison.cs:51`), so a comparison is judged on the tolerance and the zero-byte rule, and the
-budget half is reported and fails nothing. Where this entry says "both halves", the budget half is now the
-reported half.)
+(`ScenarioComparison.cs:51`), so a comparison is judged on the tolerance and the zero-byte rule, and the time
+budgets are reported and fail nothing. Where this entry says "both halves", the second half is now the
+reported one, bar the zero-byte rule it also counted.)
 
 **25 of 25 `econ bench engine --against f605b65` runs exited 0**, every one of them within the tolerance
 *and* within `engine:diag-load`'s own budget. Interleaved strictly with them, in the same window, **25 sets of
@@ -4163,9 +4165,10 @@ and every run reported `allowedProcessors: 16-31 (mask 0xFFFF0000)`.
 
 This is what T19 exists to separate, because only the first is what the tolerance was tuned for:
 
-(**Restated by T22.** Only the first row is a route to exit 1 now. After the owner's answer to Q3 a comparison
-is judged on the tolerance and the zero-byte rule (`ScenarioComparison.cs:51`); the budget row is reported and
-fails nothing. Both rows read **0 of 25** here, so no count below changes.)
+(**Restated by T22.** After the owner's answer to Q3 a comparison is judged on the tolerance and the zero-byte
+rule (`ScenarioComparison.cs:51`), so the second row is no longer one route: its **time** budgets are reported
+and fail nothing, while the zero-byte rule in it still fails a comparison. Both rows read **0 of 25** here, so
+no count below changes.)
 
 | route | the figure it reads | runs that failed on it |
 |---|---|---|
@@ -4276,10 +4279,10 @@ regression of this scenario does not break its absolute
 budget, so the budget cannot *see* a real slowdown - and says nothing about a false alarm, which is the other
 direction.
 
-(**Restated by T22.** `Passes` is no longer a conjunction over the budget: the owner answered Q3 and a
-comparison is judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), so there is
-no budget half of the verdict left to hold or fail - the budget is reported. The tolerance half above, which
-is what the heading is about, is unaffected.)
+(**Restated by T22.** `Passes` is no longer a conjunction over the time budgets: the owner answered Q3 and a
+comparison is judged on the tolerance and the zero-byte rule alone (`ScenarioComparison.cs:51`), so the second
+route named here is gone - the time budgets are reported, and only the zero-byte rule it also counted still
+fails. The tolerance half above, which is what the heading is about, is unaffected.)
 
 ### *Done when* item 2's status, against what was measured
 
@@ -5128,3 +5131,99 @@ past the end of untouched lines means the file's line endings, not its code.
   reader of `worstMaximumNanoseconds` cannot tell whether one run was bad or all of them were. Already a
   follow-up from T19; this task makes it visible again, because the test now depends on the four numbers
   coming from three different runs.
+
+## 2026-12-07 - T24: the pre-T22 verdict annotated wherever a reader meets it
+
+Adversary round 3's finding 2: after T22 carried out the owner's answer to Q3, four places in this file still
+state the old verdict in the present tense, unannotated, including the entry the owner is sent to for *Done
+when* item 2. Starting commit: `7cf0ed2`. Documentation only - no file outside `work/bench-ab/progress.md`
+changed, so there is no red-green cycle; `git diff --numstat 7cf0ed2..HEAD` is insertions only.
+
+### What the annotations say
+
+The verdict at the head is `public bool Passes => WithinTheTolerance && AllocatedNothing;`
+(`src/Economicon.Cli/ScenarioComparison.cs:51`). `WithinItsOwnBudget` survives as a reported fact reading the
+time budgets only. So each annotation says the same thing in the place's own terms: a comparison is judged on
+the tolerance and the zero-byte rule, the scenario's median, 99th percentile and maximum are reported and fail
+nothing, and the plain verb still fails on its own budget exactly as before.
+
+### The seven places, and the five left alone
+
+The four the finding names, at the line numbers it used (`git show 9ffc339:work/bench-ab/progress.md`):
+
+| at `9ffc339` | what it said | now |
+|---|---|---|
+| `:1353` | T7's bullet: `Passes` computed from `WithinTheTolerance` and `WithinItsOwnBudget` | annotated |
+| `:2107-2111` | T11's own *Restated by T19* note, calling the budget half a second route to exit 1 parked as Q3 | annotated |
+| `:4064` | T19's opening sentence quoting `WithinTheTolerance && WithinItsOwnBudget` at `ScenarioComparison.cs:44` | annotated |
+| `:4144-4151` | T19's *The two routes to exit 1, counted apart* table | annotated above the table |
+
+**Three more, beyond what the finding named**, because acceptance 2 is a search over the whole file and each of
+these states the old verdict in the present tense where a reader meets it:
+
+- round 2's finding 1 (`:3981` in the finding's numbering), whose heading claims the same-commit check *can*
+  fail through a route no tolerance reaches. Round 3 classed this one historical by construction (an adversary
+  round is a dated review of one commit) and I agree with the rule, but the paragraph already carries a
+  *Restated by T19* bracket by that same convention, and the route it is about is now gone, not re-measured.
+- T19's *The "Both halves of goal.md's Performance clause hold" heading, restated* section: "`Passes` is a
+  conjunction" and "the budget half is a second route that no tolerance reaches, which is Q3's and the
+  owner's".
+- T19's *Done when* item 2 bullet: "reported to the owner as *met, with the residual budget route parked as
+  Q3*". Q3 is answered and the route is gone, so the annotation says item 2 is met outright on those 25 runs,
+  and that the adversary's 62 of 63 at `3007602` would be 63 of 63 under this verdict - its one failure was
+  within the tolerance (interval 0.9711..1.0000) and broke the 2 ms maximum with bytes at 0 (Q3's own text in
+  `work/bench-ab/questions.md`), which this mode now reports and does not fail on. The reviewer checked that
+  inference against Q3 and T22's own count of that failure and called it sound.
+
+**Five occurrences left unannotated, each historical by construction** (my own
+`grep -n "WithinTheTolerance" work/bench-ab/progress.md`, twelve hits; the reviewer re-ran it and agreed with
+the split):
+
+- T7's reviewer mutation record (`Passes => WithinTheTolerance` watched failing) - a mutation, past tense,
+  ninety lines under the T7 bullet that is now annotated.
+- T20's *Not part of T20* entry - says the verdict "is **still**" the old one at that commit and appends T22
+  for it in the next sentence.
+- T22's own before-and-after table - the old verdict is the "before" column.
+- Round 3's finding 2 - quotes the stale text as the thing to fix and gives the new code on the next line.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 1.9s`, `tests (all) 57.5s`, `guard scan 1.4s`,
+  **GREEN in 60.8s**; the reviewer's own run **GREEN in 71.0s**.
+- **What was looked at, not only the file:** the real Release `econ` inside the agent job
+  (`. scripts/agent-job.ps1; Enter-AgentJob`, processors 16-31), `bench engine --against HEAD` at `7cf0ed2`.
+  It printed the header line *"this build's own runs are still held to the zero-byte rule; their times are
+  reported against each scenario's budget and do not fail a comparison"*, then
+  `ok engine:diag-load: ratio 0.998, interval 0.998 to 1.006 at 961 per mille, base median 52600 ns, head
+  median 52500 ns, 12 pairs; this build at worst: 99th percentile 84700 ns, maximum 202000 ns, hitches 0,
+  bytes 0`, and **exited 0**. That is the shipped text saying what these annotations say, which is what makes
+  them checkable without reading the source.
+- No test was added or changed: an annotation of a record leaves no code to pin (same reading as T19 and T21;
+  questions.md, A1).
+
+### The reviewer
+
+**PASS**, two findings, both taken:
+
+1. *(decision)* The progress entry must carry the reasoning that exists nowhere else - the three places
+   annotated beyond the four named, and why the remaining five were left - or round 4 will re-derive it. This
+   entry is that, under *The seven places, and the five left alone* above.
+2. *(nit)* The two-route table's annotation said "the budget row is reported and fails nothing", looser than
+   the row itself, whose text counts the zero-byte rule in with the times. Fixed, and the same looseness
+   fixed in the other four annotations that spoke of "the budget half": each now says the **time** budgets are
+   reported and that the zero-byte rule still fails.
+
+It also confirmed insertions only (`31 0 work/bench-ab/progress.md` before the nit fix), that every
+annotation's claim about the code holds at the head (including that `ScenarioJudgement.Of` still adds the time
+budgets to the plain verb's failures), and that nothing renders badly - the two bullet annotations are
+two-space lazy continuations inside their bullets by design, the other five standalone parentheticals.
+
+### Follow-ups noticed
+
+- `work/bench-ab/summary.md:54-73` still lists round 3's two findings as open work with "Say the word and the
+  next session does them as T23 and T24" - true when it was written, and `finish-goal` rewrites the summary
+  for round 4, which is the next step. Not touched here: T24's acceptance is about progress.md, and a summary
+  rewritten half-way would misstate the goal's status either way.
+- Nothing in the repo stops this file from drifting again when the code moves. A check that every
+  `ScenarioComparison.Passes` quotation in `work/` matches the source would be a guard-scan rule, not a task
+  of this goal.
