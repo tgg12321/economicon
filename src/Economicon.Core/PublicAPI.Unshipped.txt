@@ -88,3 +88,22 @@ Economicon.Core.LogValue
 Economicon.Core.LogValue.LogValue() -> void
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(long number) -> Economicon.Core.LogValue
 static Economicon.Core.LogValue.implicit operator Economicon.Core.LogValue(string? text) -> Economicon.Core.LogValue
+Economicon.Core.Fixed64
+Economicon.Core.Fixed64.Fixed64() -> void
+Economicon.Core.Fixed64.Raw.get -> long
+static Economicon.Core.Fixed64.Epsilon.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.FromRaw(long raw) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.MaxValue.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.MinValue.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.One.get -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.Zero.get -> Economicon.Core.Fixed64
+Economicon.Core.Fixed64.CompareTo(Economicon.Core.Fixed64 other) -> int
+Economicon.Core.Fixed64.Equals(Economicon.Core.Fixed64 other) -> bool
+override Economicon.Core.Fixed64.Equals(object? obj) -> bool
+override Economicon.Core.Fixed64.GetHashCode() -> int
+static Economicon.Core.Fixed64.operator !=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator <(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator <=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator ==(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator >(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.operator >=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
