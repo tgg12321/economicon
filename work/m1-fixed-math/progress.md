@@ -1875,7 +1875,8 @@ optimising; T15 measures that scenario, and if the budget bites, (e)'s number an
   10th decimal place, which is where 2⁻³² (2.3e-10) says they must part - while 100, 2,147,395,600 and 2³⁰
   come out at exactly 10, 46,340 and 32,768. The largest value a `Fixed64` holds roots to
   46,340.950011841487139, and the two highest values come out on the same root, which is what the scales say
-  must happen: a step of the value is 2⁻³², and a step of a root that size is worth about 2³² of them. The
+  must happen: at that size the root grows about one step for every 92,700 the value grows, and walking down
+  from the largest value it takes 82,731 steps before the root changes at all. The
   same run squared each root back: the difference from the value it came from is always well inside one step
   of the root, which is what a correctly placed floor means. `econ info --json` still reports
   `Economicon.Core` at tier L, and the function compiles inside it, so the ban on `System.Math` and floating
@@ -1913,7 +1914,11 @@ file beside `DMath`'s, and the accuracy measurements share one fixture.
   prints one value for both. The reviewer re-ran the console to confirm it. The two collapse onto one root
   and have to: a step of the value is 2⁻³², and a step of a root that size is worth about 2³² of them, so the
   last step of the range cannot move the root at all. Both the test comment and the progress bullet now say
-  that, and what the case really shows - that the result sits nowhere near the top of the range.
+  that, and what the case really shows - that the result sits nowhere near the top of the range. The first
+  replacement text was wrong too, and is corrected here: it put the ratio of the two scales at 2³². A root
+  grows about one step for every 92,700 the value grows at that size, which is the value's own root over 2¹⁵,
+  and walking down from the largest value it takes 82,731 steps before the root changes at all - both
+  measured, not derived.
 - **Taken.** The A23 heading, which the owner reads, used the word "fixture". The same file's A20 avoids test
   jargon; A23 now says "under one set of accuracy checks".
 - **Taken.** The allocation test's comment quoted 317.8033983455971 as the root of 100,999, which is the
