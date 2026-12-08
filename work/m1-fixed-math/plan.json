@@ -302,7 +302,7 @@
         "T15",
         "T18"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7. `econ bench <suite> --record` writes a baseline only where none exists and exits 2 over an existing entry, so a first record is safe and a second needs the owner (A6). The owner games on this PC while agents work, so run inside the agent job and say what else was running (workflow doc)."
     },

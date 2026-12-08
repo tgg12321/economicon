@@ -562,3 +562,34 @@ with the slower set?
 **Chosen:** The slower set. The quick set still checks the mod's check declares the right name, size and
 budget, and that a run says what it earned, both in milliseconds; only the pass through the report moved.
 **To change it later:** Removing one line from the test. Nothing else depends on where it runs.
+
+## A35 (T19, 2026-12-08): The speed figures were taken on the part of your PC agents are allowed to use
+**Question:** The speed figures a run is compared against are stored per machine, and the count of processors
+is part of what names a machine. Agents are confined to the half of this PC that does not share the game's
+cache, so a run of theirs reads a different machine from a run you start yourself. Which one are the figures
+stored for?
+**Options:**
+- *The confined half, where every figure in this goal was measured.* The stored figures are then the median of
+  five runs of exactly the kind of run they will be compared against, and every later session gets a real
+  comparison and a clean pass. What it costs: when you run the speed check yourself, from your own window, it
+  reports the three new ones as having no stored figure yet, and says so rather than failing quietly. The one
+  figure stored before this goal, for the older check, has the opposite problem today and always has: it was
+  taken on the whole PC, so no agent run has ever been compared against it.
+- *The whole PC.* Not something an agent can measure: the confinement is enforced by Windows and cannot be
+  undone from inside, and your games are the reason it is there.
+**Chosen:** The confined half. Both speed checks now pass here with every number well inside its limit.
+**To change it later:** You run the check five times with the recording switch from your own window and it
+stores figures for the whole PC too; it takes about a minute and nothing stored is written over.
+
+## A36 (T19, 2026-12-08): Two older checks got their first stored figures too, so a run can pass as a whole
+**Question:** A speed check with no stored figure for the machine it ran on counts as a failure, and a run
+reports a failure if any one of its checks has one. Two checks from earlier goals had no figure for the
+machine agents measure on. Record them, or leave the run reporting a failure?
+**Options:**
+- *Record them.* Five first figures in all: the three this goal adds and the two older ones. Both runs then
+  report a clean pass, which is what this goal promised you, and each of the five is a first figure, written
+  where none existed - nothing stored was replaced, and the older figure for the whole PC is untouched.
+- *Leave them.* The two runs would keep reporting a failure for a reason that has nothing to do with this
+  goal's work, and the promise that each one passes could not be kept.
+**Chosen:** Record them. Five figures, each the median of five separate runs, none of them a replacement.
+**To change it later:** Remove any line you do not want from the stored figures and record it again.
