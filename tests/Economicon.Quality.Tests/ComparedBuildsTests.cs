@@ -60,6 +60,22 @@ public class ComparedBuildsTests
         "no stored baseline is read in this mode: the base build is what this one is judged against";
 
     /// <summary>
+    /// What a comparison says it makes of the judged build's own numbers, since the owner's answer to Q3
+    /// (work/bench-ab/questions.md): the zero-byte rule fails a comparison and the time budgets are
+    /// reported. Kept here as words, as <see cref="NoStoredBaselineIsRead"/> is and for the same reason.
+    /// </summary>
+    private const string WhatTheJudgedBuildsOwnNumbersAreHeldTo =
+        "this build's own runs are still held to the zero-byte rule; their times are reported against each "
+        + "scenario's budget and do not fail a comparison";
+
+    /// <summary>
+    /// The line a comparison prints above a time budget one of the judged build's runs broke, which says
+    /// that it is reported and fails nothing.
+    /// </summary>
+    private const string ReportedNotFailedOn =
+        "over its own budget, which this mode reports and does not fail on:";
+
+    /// <summary>
     /// A budget wide enough that only a test that means to break it does: a fixture build reports tens of
     /// microseconds, and its 99th percentile and maximum are twice and three times its median
     /// (<see cref="FixtureEcon"/>).
@@ -106,9 +122,7 @@ public class ComparedBuildsTests
                 // pass since T17 but pinned by nothing, so its opposite could be printed and the gate stay
                 // green (adversary round 2, finding 2).
                 .And.Contain(NoStoredBaselineIsRead)
-                .And.Contain(
-                    "this build's own runs are still held to each scenario's budget and to the zero-byte "
-                    + "rule")
+                .And.Contain(WhatTheJudgedBuildsOwnNumbersAreHeldTo)
                 // A scenario that passed carries the judged build's own four numbers too, which here are
                 // one run's because every run measured the same (FixtureEcon: twice and three times the
                 // median, no hitch, no byte).
@@ -249,7 +263,9 @@ public class ComparedBuildsTests
         Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
         Assert.That(scenario.GetProperty("withinTheTolerance").GetBoolean(), Is.True);
         Assert.That(scenario.GetProperty("withinItsOwnBudget").GetBoolean(), Is.True);
-        Assert.That(scenario.GetProperty("budgetFailures").GetArrayLength(), Is.Zero);
+        Assert.That(scenario.GetProperty("brokenBudgets").GetArrayLength(), Is.Zero);
+        Assert.That(scenario.GetProperty("allocatedNothing").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("allocationFailures").GetArrayLength(), Is.Zero);
         Assert.That(scenario.GetProperty("pairs").GetInt32(), Is.EqualTo(Pairs));
         Assert.That(scenario.GetProperty("coveragePerMille").GetInt32(), Is.EqualTo(968));
         Assert.That(scenario.GetProperty("baseMedianNanoseconds").GetInt64(), Is.EqualTo(50_000));
@@ -297,11 +313,11 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.EqualTo(EngineError));
     }
 
-    // Outcome 3: in --against mode the head build's own runs are still held to the scenario's budget, and a
-    // ratio of exactly one does not excuse a run over it. Every one of the pairs' head runs is judged, so a
-    // build that is over its budget in all six of them says so six times.
+    // The owner's answer to Q3: in --against mode a run over the scenario's own time budget is reported and
+    // does not fail the comparison, which is judged on the tolerance and the zero-byte rule alone. Every one
+    // of the pairs' head runs is still read, so a build over its budget in all six of them says so six times.
     [Test]
-    public void AHeadRunOverItsOwnMedianBudget_FailsTheScenarioWhereTheRatioPasses_AndExitsOne()
+    public void AHeadRunOverItsOwnMedianBudget_IsReportedWithoutFailingTheScenario_AndExitsZero()
     {
         var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000"]);
         using var output = new StringWriter();
@@ -318,12 +334,13 @@ public class ComparedBuildsTests
         Assert.That(error.ToString(), Is.Empty);
         Assert.That(
             output.ToString(),
-            Does.Contain("FAILED  engine:diag-load: ratio 1.000")
+            Does.Contain("ok      engine:diag-load: ratio 1.000")
+                .And.Contain(ReportedNotFailedOn)
                 .And.Contain($"head run 1 of {Pairs}: the median of 50000 ns is over its budget of 40000 ns.")
                 .And.Contain($"head run {Pairs} of {Pairs}: the median of 50000 ns is over its budget of 40000 ns.")
                 .And.Not.Contain("above the 5 % tolerance")
-                .And.Contain("1 scenario: 0 passed, 1 failed."));
-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+                .And.Contain("1 scenario: 1 passed, 0 failed."));
+        Assert.That(exitCode, Is.Zero);
     }
 
     // The exact zero-byte rule stays exact here: a head build that allocated in some of its runs fails the
@@ -358,10 +375,11 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
     }
 
-    // The two judgements are never confused: --json carries each of them and the reason the absolute one
-    // failed, so a reader can tell a slowdown against the base commit from a broken budget.
+    // The judgements are never confused: --json carries the tolerance, the zero-byte rule and the time
+    // budgets apart, so a reader can tell a slowdown against the base commit from a budget this mode only
+    // reports (the owner's answer to Q3).
     [Test]
-    public void AComparisonOverItsBudgetAskedForJson_CarriesBothJudgementsAndWhyTheBudgetBroke()
+    public void AComparisonOverItsBudgetAskedForJson_CarriesTheBrokenBudget_AndStillPasses()
     {
         var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000"]);
         using var output = new StringWriter();
@@ -377,27 +395,31 @@ public class ComparedBuildsTests
 
         using var report = JsonDocument.Parse(output.ToString());
         var root = report.RootElement;
-        Assert.That(root.GetProperty("passed").GetInt32(), Is.Zero);
-        Assert.That(root.GetProperty("failed").GetInt32(), Is.EqualTo(1));
+        Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(1));
+        Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
 
         var scenario = root.GetProperty("scenarios")[0];
-        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.False);
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
         Assert.That(scenario.GetProperty("withinTheTolerance").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("allocatedNothing").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("allocationFailures").GetArrayLength(), Is.Zero);
         Assert.That(scenario.GetProperty("withinItsOwnBudget").GetBoolean(), Is.False);
-        Assert.That(scenario.GetProperty("budgetFailures").GetArrayLength(), Is.EqualTo(Pairs));
+        Assert.That(scenario.GetProperty("brokenBudgets").GetArrayLength(), Is.EqualTo(Pairs));
         Assert.That(
-            scenario.GetProperty("budgetFailures")[0].GetString(),
+            scenario.GetProperty("brokenBudgets")[0].GetString(),
             Is.EqualTo($"head run 1 of {Pairs}: the median of 50000 ns is over its budget of 40000 ns."));
-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(exitCode, Is.Zero);
     }
 
     // The four numbers the plain verb prints beside a median, for the build being judged, at the worst any
-    // of its runs reached: every run is held to the scenario's budget and the zero-byte rule and any one
-    // over them fails the scenario (work/bench-ab/progress.md, T7 and T16), so for the three a budget reads
-    // the worst is the number the verdict turns on; hitches no budget reads, and the worst is reported to be
-    // seen (JudgedRuns.WorstOf). The head's three script lines put each of the four in a different run - the
-    // hitches in runs 2 and 5, the bytes and the longest times in runs 3 and 6 - so a report of one run's
-    // numbers, the median pair's among them, cannot pass this.
+    // of its runs reached. One of the four is a verdict here: every run is read against the zero-byte rule
+    // and any one that allocated fails the scenario, while the three times are reported against the
+    // scenario's budget and fail nothing (the owner's answer to Q3) and hitches are read by no budget at all
+    // (work/bench-ab/progress.md, T16 and T20; JudgedRuns.WorstOf). All four are reported because a build
+    // whose worst run was slow or stuttered is worth seeing whether or not it failed. The head's three
+    // script lines put each of the four in a different run - the hitches in runs 2 and 5, the bytes and the
+    // longest times in runs 3 and 6 - so a report of one run's numbers, the median pair's among them, cannot
+    // pass this.
     [Test]
     public void TheJudgedBuildsOwnNumbers_AreReportedAtTheWorstOfItsRuns_InTextAndInJson()
     {
@@ -495,10 +517,10 @@ public class ComparedBuildsTests
     }
 
     // The mod's own budget, not the engine's and not one of the verb's: 150,000 ns is over the 100,000 ns
-    // median and the 200,000 ns 99th percentile the mod declared, and a ratio of exactly one does not excuse
-    // it (goal.md, *Done when*, item 3).
+    // median and the 200,000 ns 99th percentile the mod declared, and a comparison reports both without
+    // failing on them, as it does for the engine's scenarios (the owner's answer to Q3).
     [Test]
-    public void TheModsScenarioOverTheBudgetTheModDeclared_FailsWhereTheRatioPasses_AndExitsOne()
+    public void TheModsScenarioOverTheBudgetTheModDeclared_IsReportedWithoutFailing_AndExitsZero()
     {
         using var mod = new WorkshopBenchmark();
         var suite = Scripts([$"ok {Workshop}=150000"], [$"ok {Workshop}=150000"]);
@@ -510,7 +532,8 @@ public class ComparedBuildsTests
         Assert.That(error.ToString(), Is.Empty);
         Assert.That(
             output.ToString(),
-            Does.Contain($"FAILED  {Workshop}: ratio 1.000")
+            Does.Contain($"ok      {Workshop}: ratio 1.000")
+                .And.Contain(ReportedNotFailedOn)
                 .And.Contain(
                     $"head run 1 of {Pairs}: the median of 150000 ns is over its budget of 100000 ns.")
                 .And.Contain(
@@ -519,8 +542,8 @@ public class ComparedBuildsTests
                 .And.Contain(
                     $"head run {Pairs} of {Pairs}: the median of 150000 ns is over its budget of 100000 ns.")
                 .And.Not.Contain("above the 5 % tolerance")
-                .And.Contain("1 scenario: 0 passed, 1 failed."));
-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+                .And.Contain("1 scenario: 1 passed, 0 failed."));
+        Assert.That(exitCode, Is.Zero);
     }
 
     // The zero-byte rule is as exact for a mod's scenario as for the engine's.
@@ -565,8 +588,8 @@ public class ComparedBuildsTests
             Does.Contain("ok      engine:diag-load: ratio 1.000")
                 .And.Contain($"ok      engine:tick: not compared, {Pairs} runs of this build measured")
                 .And.Contain(
-                    $"only this build measured it, so there is nothing of {Sha} to compare with; its own "
-                    + "budget and the zero-byte rule still hold.")
+                    $"only this build measured it, so there is nothing of {Sha} to compare with; the "
+                    + "zero-byte rule still holds, and its own budget is reported.")
                 .And.Contain($"2 scenarios: 2 passed, 0 failed, 1 of them not compared."));
         Assert.That(exitCode, Is.Zero);
     }
@@ -593,11 +616,11 @@ public class ComparedBuildsTests
         Assert.That(exitCode, Is.Zero);
     }
 
-    // A scenario added since the base commit has no ratio, and that is no excuse: its own budget and the
-    // zero-byte rule are applied to every run of it, so a new scenario cannot escape them in --against mode
-    // (goal.md, *Done when*, item 3).
+    // A scenario added since the base commit has no ratio to read, so the zero-byte rule is the whole of
+    // what judges it, and its own time budget is reported beside it as a compared scenario's is (the owner's
+    // answer to Q3). Every run of it is still read, so a budget all six broke says so six times.
     [Test]
-    public void AScenarioOnlyThisBuildHasOverItsOwnBudget_FailsTheRunSayingWhichRun()
+    public void AScenarioOnlyThisBuildHasOverItsOwnBudget_IsReportedWithoutFailingTheRun()
     {
         var suite = Scripts(["ok engine:diag-load=50000"], ["ok engine:diag-load=50000 engine:tick=1000"]);
         using var output = new StringWriter();
@@ -613,11 +636,38 @@ public class ComparedBuildsTests
         Assert.That(error.ToString(), Is.Empty);
         Assert.That(
             output.ToString(),
-            Does.Contain($"FAILED  engine:tick: not compared, {Pairs} runs of this build measured")
+            Does.Contain($"ok      engine:tick: not compared, {Pairs} runs of this build measured")
+                .And.Contain(ReportedNotFailedOn)
                 .And.Contain($"head run 1 of {Pairs}: the median of 1000 ns is over its budget of 500 ns.")
                 .And.Contain($"head run {Pairs} of {Pairs}: the median of 1000 ns is over its budget of 500 ns.")
                 .And.Contain("ok      engine:diag-load: ratio 1.000")
-                .And.Contain($"2 scenarios: 1 passed, 1 failed, 1 of them not compared."));
+                .And.Contain($"2 scenarios: 2 passed, 0 failed, 1 of them not compared."));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The other half of that reading: the zero-byte rule does fail a scenario only this build has, so a new
+    // scenario cannot escape the one rule a comparison judges on. A fixture reports every scenario of a
+    // script line alike, so the compared scenario allocated with it and failed too; what only this test can
+    // show is the uncompared one's own verdict and the run it names.
+    [Test]
+    public void AScenarioOnlyThisBuildHasWhoseRunsAllocated_FailsOnTheZeroByteRule_AndExitsOne()
+    {
+        var suite = Scripts(
+            ["ok engine:diag-load=50000"], ["allocating engine:diag-load=50000 engine:tick=1000"]);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Comparison(suite).Run(output, error, json: false);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"FAILED  engine:tick: not compared, {Pairs} runs of this build measured")
+                .And.Contain(
+                    $"head run 1 of {Pairs}: the measured ticks allocated 24 bytes on the tick's thread, "
+                    + "where the budget is zero.")
+                .And.Not.Contain(ReportedNotFailedOn)
+                .And.Contain($"2 scenarios: 0 passed, 2 failed, 1 of them not compared."));
         Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
     }
 
@@ -635,7 +685,8 @@ public class ComparedBuildsTests
                 suite,
                 ScenarioWithBudget("engine:diag-load", NothingHereReaches),
                 // 500 ns, against the 1,000 ns the script measures: the uncompared scenario of this build
-                // breaks its own budget, so the object carries the reason as the compared ones do.
+                // breaks its own budget, so the object carries it as the compared ones do - reported, and
+                // not a reason the scenario failed (the owner's answer to Q3).
                 ScenarioWithBudget("engine:tick", NothingHereReaches with { Median = TimeSpan.FromTicks(5) }))
             .Run(output, error, json: true);
 
@@ -649,18 +700,19 @@ public class ComparedBuildsTests
             Assert.That(notCompared[0].GetProperty("measuredBy").GetString(), Is.EqualTo("Base"));
             Assert.That(notCompared[0].GetProperty("runs").GetInt32(), Is.EqualTo(Pairs));
             Assert.That(notCompared[0].GetProperty("passes").GetBoolean(), Is.True);
-            Assert.That(notCompared[0].GetProperty("budgetFailures").GetArrayLength(), Is.Zero);
+            Assert.That(notCompared[0].GetProperty("brokenBudgets").GetArrayLength(), Is.Zero);
             Assert.That(notCompared[1].GetProperty("scenario").GetString(), Is.EqualTo("engine:tick"));
             Assert.That(notCompared[1].GetProperty("measuredBy").GetString(), Is.EqualTo("Head"));
-            Assert.That(notCompared[1].GetProperty("passes").GetBoolean(), Is.False);
-            Assert.That(notCompared[1].GetProperty("budgetFailures").GetArrayLength(), Is.EqualTo(Pairs));
+            Assert.That(notCompared[1].GetProperty("passes").GetBoolean(), Is.True);
+            Assert.That(notCompared[1].GetProperty("allocationFailures").GetArrayLength(), Is.Zero);
+            Assert.That(notCompared[1].GetProperty("brokenBudgets").GetArrayLength(), Is.EqualTo(Pairs));
             Assert.That(
-                notCompared[1].GetProperty("budgetFailures")[0].GetString(),
+                notCompared[1].GetProperty("brokenBudgets")[0].GetString(),
                 Is.EqualTo($"head run 1 of {Pairs}: the median of 1000 ns is over its budget of 500 ns."));
-            Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(2));
-            Assert.That(root.GetProperty("failed").GetInt32(), Is.EqualTo(1));
+            Assert.That(root.GetProperty("passed").GetInt32(), Is.EqualTo(3));
+            Assert.That(root.GetProperty("failed").GetInt32(), Is.Zero);
         });
-        Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+        Assert.That(exitCode, Is.Zero);
     }
 
     // Two suites with nothing in common: nothing of this build was judged, so the run may not answer "no

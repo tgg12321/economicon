@@ -6,12 +6,14 @@ using Economicon.Core;
 namespace Economicon.Cli;
 
 /// <summary>
-/// What the pairs of one scenario say about the build being judged, which is two judgements and not one: the
-/// median of the pairs' ratios new/old against the base build's, with the interval around it, how often that
-/// interval covers the true median and whether it clears the tolerance; and every one of the judged build's
-/// own runs against the scenario's own budget and the zero-byte rule, which <c>--against</c> changes nothing
-/// about (goal.md, *Done when*, item 3). A scenario passes only when both say so, and each is reported on its
-/// own so that a slowdown against the base commit is never read as a broken absolute budget.
+/// What the pairs of one scenario say about the build being judged: the median of the pairs' ratios new/old
+/// against the base build's, with the interval around it, how often that interval covers the true median and
+/// whether it clears the tolerance; and every one of the judged build's own runs against the zero-byte rule
+/// and against the scenario's own time budgets. The scenario passes when the tolerance and the zero-byte
+/// rule say so, which is the whole of what a comparison is judged on (the owner's answer to Q3,
+/// work/bench-ab/questions.md); a time over the scenario's own budget is reported and fails nothing here,
+/// where the plain verb fails on it. Each is reported on its own, so a slowdown against the base commit is
+/// never read as a broken absolute budget nor the other way round.
 /// A ratio here is a number for a reader to read; the judgement itself was made on whole nanoseconds
 /// (<see cref="MeasuredPair"/>). The two medians are the ones the median pair measured, so a reader can see
 /// what the ratio is a ratio of. Beside the two medians, the worst each of the judged build's four other
@@ -21,7 +23,8 @@ namespace Economicon.Cli;
 internal sealed record ScenarioComparison(
     string Scenario,
     bool WithinTheTolerance,
-    IReadOnlyList<string> BudgetFailures,
+    IReadOnlyList<string> BrokenBudgets,
+    IReadOnlyList<string> AllocationFailures,
     int Pairs,
     int CoveragePerMille,
     long BaseMedianNanoseconds,
@@ -35,13 +38,17 @@ internal sealed record ScenarioComparison(
     long WorstAllocatedBytes)
 {
     /// <summary>
-    /// Whether every one of the judged build's runs was within the scenario's own budget and allocated
-    /// nothing.
+    /// Whether every one of the judged build's runs was within the scenario's own time budgets. Reported,
+    /// and not part of the verdict: a comparison answers whether this build got slower than the base commit,
+    /// and the absolute budgets are the plain verb's gate (the owner's answer to Q3).
     /// </summary>
-    public bool WithinItsOwnBudget => BudgetFailures.Count == 0;
+    public bool WithinItsOwnBudget => BrokenBudgets.Count == 0;
 
-    /// <summary>Whether the scenario passed, which takes both judgements.</summary>
-    public bool Passes => WithinTheTolerance && WithinItsOwnBudget;
+    /// <summary>Whether every one of the judged build's runs allocated nothing, which is exact.</summary>
+    public bool AllocatedNothing => AllocationFailures.Count == 0;
+
+    /// <summary>Whether the scenario passed: the tolerance and the zero-byte rule, and nothing else.</summary>
+    public bool Passes => WithinTheTolerance && AllocatedNothing;
 
     /// <summary>
     /// What the pairs of one scenario say about the new code, judged against
@@ -73,10 +80,13 @@ internal sealed record ScenarioComparison(
         }
 
         var worst = JudgedRuns.WorstOf(pairs.HeadRuns);
+        var (brokenBudgets, allocationFailures) =
+            JudgedRuns.WhatTheirOwnNumbersSay(scenario, pairs.HeadRuns);
         return new ScenarioComparison(
             pairs.Scenario,
             judged.Passes,
-            JudgedRuns.WhatTheirOwnBudgetSays(scenario, pairs.HeadRuns),
+            brokenBudgets,
+            allocationFailures,
             judged.Pairs,
             judged.CoveragePerMille,
             judged.MedianRatio.BaseNanoseconds,
@@ -107,9 +117,9 @@ internal sealed record ScenarioComparison(
             + $"; this build at worst: 99th percentile {WorstPercentile99Nanoseconds} ns, "
             + $"maximum {WorstMaximumNanoseconds} ns, hitches {WorstHitches}, bytes {WorstAllocatedBytes}");
 
-        // The two judgements are reported apart: one line for a slowdown against the base commit, one for
-        // each budget of this build's own that a run of it broke. A reader of a failed scenario can then see
-        // which of the two it was, and a build that broke both says both.
+        // The readings are reported apart, the two the scenario failed on first: one line for a slowdown
+        // against the base commit, one for each run of this build that allocated, and then, under a line
+        // saying that they fail nothing here, each time budget of its own that a run of it broke.
         if (!WithinTheTolerance)
         {
             output.WriteLine(
@@ -118,9 +128,18 @@ internal sealed record ScenarioComparison(
                 + $"{baseCommit}.");
         }
 
-        foreach (var brokenBudget in BudgetFailures)
+        foreach (var allocated in AllocationFailures)
         {
-            output.WriteLine(ScenarioReport.ReasonIndent + brokenBudget);
+            output.WriteLine(ScenarioReport.ReasonIndent + allocated);
+        }
+
+        if (BrokenBudgets.Count != 0)
+        {
+            output.WriteLine(ScenarioReport.ReasonIndent + JudgedRuns.BudgetsAreReported);
+            foreach (var brokenBudget in BrokenBudgets)
+            {
+                output.WriteLine(ScenarioReport.ReasonIndent + brokenBudget);
+            }
         }
     }
 

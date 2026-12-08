@@ -29,7 +29,8 @@ namespace Economicon.Cli;
 /// </param>
 /// <param name="Scenarios">
 /// The suite as this build declares it, which is where each scenario's own budget and the zero-byte rule
-/// come from: those still hold in this mode, and only the parent knows them (goal.md, *Done when*, item 3).
+/// come from: the zero-byte rule still fails a scenario in this mode and the budgets are reported (the
+/// owner's answer to Q3, work/bench-ab/questions.md), and only the parent knows either.
 /// </param>
 /// <param name="Pairs">How many pairs to run (<see cref="PairedRuns.DefaultPairs"/>).</param>
 /// <param name="Seed">The seed each pair's order is drawn from, which the report prints.</param>

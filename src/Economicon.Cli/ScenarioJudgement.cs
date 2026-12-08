@@ -52,12 +52,18 @@ public sealed record ScenarioJudgement(
         ArgumentNullException.ThrowIfNull(measurement);
 
         var name = scenario.Name;
+        // Which scenario it was is said once here, where the name is: the lines themselves do not carry it,
+        // because an A/B comparison says whose run it was instead (ScenarioComparison). The plain verb fails
+        // on both halves, which is what it is for.
         var failures = new List<string>();
-        foreach (var brokenBudget in WhatItsOwnBudgetSays(scenario, measurement))
+        foreach (var brokenBudget in WhatItsTimeBudgetsSay(scenario, measurement))
         {
-            // Which scenario it was is said once here, where the name is: the lines themselves do not carry
-            // it, because an A/B comparison says whose run it was instead (ScenarioComparison).
             failures.Add($"{name}: {brokenBudget}");
+        }
+
+        if (WhatTheZeroByteRuleSays(measurement) is { } allocated)
+        {
+            failures.Add($"{name}: {allocated}");
         }
 
         var againstTheBaseline = new List<string>();
@@ -86,30 +92,33 @@ public sealed record ScenarioJudgement(
     }
 
     /// <summary>
-    /// What the scenario's own budget and the zero-byte rule make of one pass: a line for each of them it
-    /// broke, and nothing at all when it broke none. This is the whole of what
-    /// <c>--against</c> holds the judged build's runs to, where no stored baseline takes part
-    /// (work/bench-ab/questions.md, A2). The lines do not name the scenario: whoever reports them says which
+    /// What the scenario's own time budgets make of one pass: a line for each of the median, the 99th
+    /// percentile and the maximum the pass is over, and nothing at all where it is over none. Apart from
+    /// <see cref="WhatTheZeroByteRuleSays"/> because an A/B comparison reads the two differently - it fails
+    /// on the zero-byte rule and reports these (the owner's answer to Q3, work/bench-ab/questions.md) -
+    /// where this verb fails on both. The lines do not name the scenario: whoever reports them says which
     /// pass they are about.
     /// </summary>
-    internal static List<string> WhatItsOwnBudgetSays(
+    internal static List<string> WhatItsTimeBudgetsSay(
         BenchmarkScenario scenario, ScenarioMeasurement measurement)
     {
         var broken = new List<string>();
         AddIfOverBudget(broken, Median, measurement.MedianNanoseconds, scenario.Budget.Median);
         AddIfOverBudget(broken, Percentile99, measurement.Percentile99Nanoseconds, scenario.Budget.Percentile99);
         AddIfOverBudget(broken, "maximum", measurement.MaximumNanoseconds, scenario.Budget.Maximum);
-
-        // Exact: zero bytes on the tick's thread, no tolerance (goal.md, *Decisions already made*).
-        if (measurement.AllocatedBytes != 0)
-        {
-            broken.Add(
-                $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
-                + "where the budget is zero.");
-        }
-
         return broken;
     }
+
+    /// <summary>
+    /// What the zero-byte rule makes of one pass: the line saying how much the measured ticks allocated, and
+    /// nothing where they allocated nothing. Exact: zero bytes on the tick's thread, no tolerance (goal.md,
+    /// *Decisions already made*).
+    /// </summary>
+    internal static string? WhatTheZeroByteRuleSays(ScenarioMeasurement measurement) =>
+        measurement.AllocatedBytes == 0
+            ? null
+            : $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
+                + "where the budget is zero.";
 
     private static void AddIfOverBudget(
         List<string> failures, string time, long nanoseconds, TimeSpan budget)

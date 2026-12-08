@@ -30,7 +30,8 @@ public class BenchCommandTests
     /// </summary>
     private const string AgainstLine =
         "--against <commit> builds that commit and judges this build against it over pairs of runs; this "
-        + "build's own runs are still held to each scenario's budget and to the zero-byte rule.";
+        + "build's own runs are still held to the zero-byte rule, and their times are reported against each "
+        + "scenario's budget without failing the run.";
 
     /// <summary>
     /// The line that says what the stored baseline is worth without <c>--against</c>: information, and not a

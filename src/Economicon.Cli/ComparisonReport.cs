@@ -131,11 +131,13 @@ internal sealed record ComparisonReport(
         output.WriteLine($"judged by {Test}; tolerance {TolerancePercent} %");
 
         // Said plainly, because without --against the same verb does judge this machine's stored baseline and
-        // a reader of one report should not have to guess which rules the other ran under. The second
-        // judgement is said as plainly: a scenario's line below is "ok" only when both of them are.
+        // does fail on each scenario's budget, and a reader of one report should not have to guess which rules
+        // the other ran under. A scenario's line below is "ok" when the tolerance and the zero-byte rule say
+        // so (the owner's answer to Q3, work/bench-ab/questions.md).
         output.WriteLine("no stored baseline is read in this mode: the base build is what this one is judged against");
         output.WriteLine(
-            "this build's own runs are still held to each scenario's budget and to the zero-byte rule");
+            "this build's own runs are still held to the zero-byte rule; their times are reported against "
+            + "each scenario's budget and do not fail a comparison");
         output.WriteLine();
 
         foreach (var scenario in Scenarios)
