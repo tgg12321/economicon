@@ -121,6 +121,7 @@ public class Fixed64FingerprintTests
         // refusals as results.
         yield return Function("Sqrt", 0xB33C_8CBC_253A_630F, (value, _, _) => Bits(DMath.Sqrt(Raw(value))));
         yield return Function("Exp", 0x2F45_963E_9F9C_3952, (value, _, _) => Bits(DMath.Exp(Raw(value))));
+        yield return Function("Log", 0xB456_E5F3_7105_A95F, (value, _, _) => Bits(DMath.Log(Raw(value))));
     }
 
     [TestCaseSource(nameof(Operations))]
@@ -259,6 +260,12 @@ public class Fixed64FingerprintTests
             Assert.That(
                 OutcomeKindsReached((value, _, _) => Bits(DMath.Exp(Raw(value)))),
                 Is.EqualTo(new ulong[] { 0, 1 }));
+
+            // Log answers above zero and refuses zero and below, so its row folds both, as Sqrt's does.
+            // Nothing it answers can overflow, which is why no overflow is among its kinds.
+            Assert.That(
+                OutcomeKindsReached((value, _, _) => Bits(DMath.Log(Raw(value)))),
+                Is.EqualTo(new ulong[] { 0, 3 }));
         });
     }
 

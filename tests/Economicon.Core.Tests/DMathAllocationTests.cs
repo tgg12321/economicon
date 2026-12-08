@@ -26,11 +26,21 @@ public class DMathAllocationTests
 
     private Fixed64 _exponential;
 
+    private Fixed64 _logarithm;
+
     // The step that walks the whole range Exp answers over the measured runs, from its lowest argument to
     // within 47 million steps of its highest.
     private const long AStepAcrossExpsRange = 1_886_000L;
 
     private const long SmallestExponent = -98_242_467_570L;
+
+    // The step that walks what Log accepts over the measured runs: the whole range divided by the run
+    // count, each value then shifted down by a shift the run number picks. Walked linearly the values would
+    // all share the top few magnitudes; this way all 63 leading-bit positions and all 64 table entries are
+    // reached, which is every shift the mantissa can take and every entry it can land on.
+    private const long AStepAcrossLogsRange = 91_321_419_388_853L;
+
+    private const int TheMagnitudesLogAccepts = 62;
 
     // A rate clamped and compared for every entity in a tick cannot afford a byte: these functions pick one
     // of their arguments, and both a long and a Fixed64 travel by value, so nothing here touches the heap.
@@ -132,6 +142,25 @@ public class DMathAllocationTests
 
     private void RunExp(int number) =>
         _exponential = DMath.Exp(Fixed64.FromRaw(SmallestExponent + (number * AStepAcrossExpsRange)));
+
+    // A price or a rate turned into a logarithm in a tick, as often as the exponential above. Its three
+    // tables are what could have allocated, and they are static readonly fields for the reason Exp's two
+    // are: a span over a collection literal of anything wider than a byte hands out a fresh array per call.
+    [Test]
+    public void Log_AfterWarmUp_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, RunLog);
+
+        Assert.That(allocated, Is.Zero);
+
+        // The last run's value is 1,073,741,823.9999987, a few thousand steps below 2³⁰, and its
+        // logarithm's nearest step is this count.
+        Assert.That(_logarithm, Is.EqualTo(Fixed64.FromRaw(89_311_334_155L)));
+    }
+
+    private void RunLog(int number) =>
+        _logarithm = DMath.Log(Fixed64.FromRaw(
+            (((1 + (number * AStepAcrossLogsRange)) >> (number % TheMagnitudesLogAccepts)) | 1)));
 
     private void RunEveryLongFunction(int number)
     {

@@ -64,7 +64,28 @@ public class DMathAccuracyTests
         -22 * RawOne,
     ];
 
+    // Both ends of what Log accepts and the corners in between: the smallest value and the next two, the
+    // values either side of one where the answer is smallest, a half, the largest even power of two and the
+    // top of the range. Zero is not among them - Log refuses it, which DMathLogTests holds it to.
+    private static readonly long[] LogarithmEdges =
+    [
+        1,
+        2,
+        3,
+        RawOne - 1,
+        RawOne,
+        RawOne + 1,
+        1L << 31,
+        1L << 62,
+        (1L << 62) - 1,
+        long.MaxValue - 1,
+        long.MaxValue,
+        1L << 33,
+    ];
+
     private static readonly long[] ExponentInputs = GenerateExponents();
+
+    private static readonly long[] LogarithmInputs = GenerateLogarithms();
 
     // Generated once for the fixture: the functions whose range is the whole of Fixed64 are all measured
     // over this one set. Sqrt is one of them. Exp is not: its range is about ±21.5, so narrowing this set to
@@ -103,6 +124,70 @@ public class DMathAccuracyTests
             Int128.Abs(worst),
             Is.LessThanOrEqualTo((Int128)1),
             FormattableString.Invariant($"worst error {worst} units of the last place, at raw {raw}"));
+    }
+
+    /// <summary>
+    /// What <see cref="DMath.Log"/> is worth over the whole range it accepts. goal.md asks for a stated
+    /// error bound, and the doc comment states one unit of the last place, which is what the method can
+    /// promise: the value it rounds sits within 2⁻⁶⁴ of the true logarithm, which cannot decide a logarithm
+    /// nearer than that to midway between two values. Over this set no such input appears and the answer is
+    /// the nearest value every time, so that - not the bound - is what this holds it to
+    /// (work/m1-fixed-math/progress.md, T13).
+    /// </summary>
+    [Test]
+    public void Log_OverTheWholeAcceptedRange_IsTheNearestValueToTheTrueLogarithm()
+    {
+        var (worst, raw) = WorstError(LogarithmInputs, DMath.Log, AccuracyReference.Log);
+
+        Assert.That(
+            worst,
+            Is.EqualTo((Int128)0),
+            FormattableString.Invariant($"worst error {worst} units of the last place, at raw {raw}"));
+    }
+
+    // The same check the other two sets get, for the same reason: a set that had quietly collapsed would
+    // leave the measurement passing and saying nothing about the function.
+    [Test]
+    public void GeneratedLogarithms_AreTheSpreadLogIsMeasuredOver()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                LogarithmEdges.Where(edge => !LogarithmInputs.Contains(edge)),
+                Is.Empty,
+                "edges never generated");
+            Assert.That(LogarithmInputs.Where(raw => raw <= 0), Is.Empty, "outside what Log accepts");
+
+            // Measured over this set: 15,672 inputs sit within 2⁻¹⁷ of one, where the answer is smallest and
+            // the whole logarithms of two taken out and added back cancel to nothing, and 29,833 are in the
+            // last steps above zero, where it is most negative. 50,084 answers come out negative and 48,903
+            // positive, with 1,013 exactly zero. The floors below are far under those and far over an
+            // accident, as the two sets above are held.
+            Assert.That(
+                LogarithmInputs.Count(raw => raw >= RawOne - 0x8000 && raw <= RawOne + 0x8000),
+                Is.GreaterThan(10_000),
+                "around one");
+            Assert.That(
+                LogarithmInputs.Count(raw => raw < 0x1_FFFF), Is.GreaterThan(10_000), "near the bottom");
+
+            // A bit per power of two some input falls on, bit 0 for a single step and bit 62 for the top of
+            // the range: 63 of them is the whole spread of what Log accepts.
+            Assert.That(
+                MagnitudeExponentsReached(LogarithmInputs),
+                Is.EqualTo((1UL << 63) - 1),
+                "a bit per power of two");
+
+            // And the answers span the range they are rounded into, in both signs: a set that only reached
+            // values above one would never see a negative logarithm at all.
+            Assert.That(
+                LogarithmInputs.Count(raw => DMath.Log(Fixed64.FromRaw(raw)).Raw < 0),
+                Is.GreaterThan(10_000),
+                "a negative answer");
+            Assert.That(
+                LogarithmInputs.Count(raw => DMath.Log(Fixed64.FromRaw(raw)).Raw > 0),
+                Is.GreaterThan(10_000),
+                "a positive answer");
+        });
     }
 
     // The same check the set above gets, for the same reason: a set that had quietly collapsed would leave
@@ -168,8 +253,51 @@ public class DMathAccuracyTests
 
             // A bit per power of two some input falls on, bit 0 for a single step and bit 62 for the top of
             // the range. Sqrt accepts no negative value, so 63 of the 64 are what a full spread means here.
-            Assert.That(MagnitudeExponentsReached(), Is.EqualTo((1UL << 63) - 1), "a bit per power of two");
+            Assert.That(
+                MagnitudeExponentsReached(Inputs), Is.EqualTo((1UL << 63) - 1), "a bit per power of two");
         });
+    }
+
+    /// <summary>
+    /// Log's own input set: an edge, a value either side of one, a value in the last steps above zero, a
+    /// value just under the top, or any magnitude the range holds. Drawn from the same mixing rounds as the
+    /// two sets above, from counter words past the ones they use, so none of the three moves when another
+    /// changes. Spread over magnitudes rather than uniformly: drawn uniformly, every input would sit above
+    /// 2²¹ and the answer would never come out small, which is the half of the range the whole numbers of
+    /// logarithms of two have to cancel in (work/m1-fixed-math/progress.md, T13).
+    /// </summary>
+    private static long[] GenerateLogarithms()
+    {
+        var inputs = new long[InputCount];
+        for (var index = 0; index < inputs.Length; index++)
+        {
+            var counter = (InputCount * 4UL) + ((ulong)index * 2);
+            var shape = Mixed(counter);
+            var payload = Mixed(counter + 1);
+            inputs[index] = (shape & 7) switch
+            {
+                0 => LogarithmEdges[(shape >> 9) % (ulong)LogarithmEdges.Length],
+                // Within 2⁻¹⁷ of one, where the answer is nearest to zero.
+                1 => (RawOne - 0x8000) + (long)(payload % 0x10001),
+                // The last steps above zero, where the answer is most negative.
+                2 => 1 + (long)(payload % 0x1_FFFF),
+                3 => long.MaxValue - (long)(payload % 0x100000),
+                _ => MagnitudeLogAccepts(shape, payload),
+            };
+        }
+
+        return inputs;
+    }
+
+    /// <summary>
+    /// A value of any magnitude Log accepts: the payload shifted down by a shift the shape picks, so each
+    /// power of two gets about as many values as every other, and never zero, which Log refuses.
+    /// </summary>
+    private static long MagnitudeLogAccepts(ulong shape, ulong payload)
+    {
+        var shift = (int)((shape >> 3) % 63);
+
+        return (long)(((payload & long.MaxValue) >> shift) | 1);
     }
 
     /// <summary>
@@ -227,6 +355,21 @@ public class DMathAccuracyTests
     }
 
     /// <summary>
+    /// A bit per power of two that some input in <paramref name="inputs"/> falls on, bit 0 for a single step
+    /// and bit 62 for the top of the range. The sets it is used on hold no negative value.
+    /// </summary>
+    private static ulong MagnitudeExponentsReached(long[] inputs)
+    {
+        var reached = 0UL;
+        foreach (var raw in inputs)
+        {
+            reached |= raw == 0 ? 0 : 1UL << (63 - BitOperations.LeadingZeroCount((ulong)raw));
+        }
+
+        return reached;
+    }
+
+    /// <summary>
     /// The largest error <paramref name="function"/> makes against <paramref name="reference"/> over the
     /// input set, and the raw value it was made on. Signed, so a function that leans one way can be read as
     /// leaning rather than only as wrong.
@@ -247,17 +390,6 @@ public class DMathAccuracyTests
         }
 
         return (worst, worstRaw);
-    }
-
-    private static ulong MagnitudeExponentsReached()
-    {
-        var reached = 0UL;
-        foreach (var raw in Inputs)
-        {
-            reached |= raw == 0 ? 0 : 1UL << (63 - BitOperations.LeadingZeroCount((ulong)raw));
-        }
-
-        return reached;
     }
 
     /// <summary>
