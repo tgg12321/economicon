@@ -107,3 +107,5 @@ static Economicon.Core.Fixed64.operator <=(Economicon.Core.Fixed64 left, Economi
 static Economicon.Core.Fixed64.operator ==(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
 static Economicon.Core.Fixed64.operator >(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
 static Economicon.Core.Fixed64.operator >=(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> bool
+static Economicon.Core.Fixed64.explicit operator Economicon.Core.Fixed64(long value) -> Economicon.Core.Fixed64
+static Economicon.Core.Fixed64.implicit operator Economicon.Core.Fixed64(int value) -> Economicon.Core.Fixed64
