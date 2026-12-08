@@ -50,6 +50,14 @@ public sealed class BenchmarkScenario
 
     public TickBudget Budget { get; }
 
+    /// <summary>
+    /// What the latest pass of the scenario produced, as text for the report: the sum a measured loop left
+    /// behind, say, which says the ticks really ran and nothing in them was elided. <c>econ bench</c> reads it
+    /// once, after the pass, so nothing it does is measured. None when the scenario says nothing beyond its
+    /// times, which is the default. A <see cref="Fixed64"/> goes in it as its own decimal text.
+    /// </summary>
+    public Func<string>? Produced { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

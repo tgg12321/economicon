@@ -106,7 +106,13 @@ public sealed class EngineSuite : IDisposable
     public BenchmarkScenario[] Scenarios() =>
     [
         new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad),
-        new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath),
+        new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath)
+        {
+            // The sum of the pass's products, as the decimal text a Fixed64 prints in: the report then says
+            // which ticks really ran, and carries a Fixed64 in the form econ's JSON uses everywhere
+            // (work/m1-fixed-math/goal.md, *Done when*, "Visible").
+            Produced = () => FixedMathAccumulated.ToString(),
+        },
         new($"{Name}:dmath", DMathWarmUpTicks, DMathMeasuredTicks, DMathBudget, StartDMath),
     ];
 

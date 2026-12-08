@@ -27,6 +27,12 @@ public class BenchJsonReportTests
     private const string UsageLine =
         "Usage: econ bench <suite> [--json] [--record] [--baselines <file>] [--against <commit>].";
 
+    // What a scenario below says its pass produced: a Fixed64 with a digit in every decimal place, so the
+    // text the report carries is the whole of the form Fixed64.ToString() gives.
+    private static readonly Fixed64 TheProducedValue = Fixed64.FromRaw(-0x0FED_CBA9_8765_4321);
+
+    private const string TheProducedValueAsText = "-267242409.5288888889";
+
     [Test]
     public void BenchJson_ASuiteWithinItsBudgetsAndBaselines_PrintsOneObjectHoldingTheTextReportsNumbers_AndExitsZero()
     {
@@ -204,6 +210,47 @@ public class BenchJsonReportTests
         Assert.That(run.Error, Does.StartWith($"Cannot read '{path}' as baselines: line 1 is not a baseline"));
     }
 
+    // A Fixed64 reaches a reader of econ's JSON through a scenario's own line, and it reaches it as the
+    // decimal text Fixed64.ToString() gives: the form the engine prints a fixed-point number in everywhere
+    // (work/m1-fixed-math/goal.md, *Done when*, "Visible").
+    [Test]
+    public void BenchJson_AScenarioThatSaysWhatItsPassProduced_CarriesThatTextAndSoDoesTheTextReport()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], OneScenarioThatProducesAFixed64);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], OneScenarioThatProducesAFixed64);
+
+        using var report = JsonDocument.Parse(asJson.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+
+        Assert.That(asJson.ExitCode, Is.Zero);
+        Assert.That(scenario.GetProperty("produced").GetString(), Is.EqualTo(TheProducedValueAsText));
+        Assert.That(asText.Output, Does.Contain($"produced {TheProducedValueAsText}"));
+    }
+
+    // A scenario that says nothing beyond its times carries no value, as a scenario with no baseline carries
+    // none: the field is there and empty, so a reader always finds it, and the text report says nothing.
+    [Test]
+    public void BenchJson_AScenarioThatSaysNothingAboutItsPass_CarriesNoProducedValue()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], OneFiftyMicrosecondScenario);
+
+        using var report = JsonDocument.Parse(asJson.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+
+        Assert.That(asJson.ExitCode, Is.Zero);
+        Assert.That(scenario.GetProperty("produced").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(asText.Output, Does.Not.Contain("produced"));
+    }
+
     private static long MicrosecondsOfTick(long tick) => tick switch
     {
         TestBench.LastTick => 10_000,
@@ -213,6 +260,11 @@ public class BenchJsonReportTests
 
     private static BenchmarkScenario[] OneFiftyMicrosecondScenario(FakeClock clock) =>
         [TestBench.FiftyMicrosecondTicks(clock, "test:one")];
+
+    // The scenario reports the Fixed64 its pass made, as the engine's fixed-math scenario reports the sum of
+    // its products (EngineSuite).
+    private static BenchmarkScenario[] OneScenarioThatProducesAFixed64(FakeClock clock) =>
+        [TestBench.FiftyMicrosecondTicks(clock, "test:one", () => TheProducedValue.ToString())];
 
     // Handed in the other way round, so the report's order is the pass's and not the name's.
     private static BenchmarkScenario[] TwoScenarios(FakeClock clock) =>

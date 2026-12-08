@@ -36,6 +36,10 @@ public class EngineSuiteTests
 
     // Recorded from a run of the passes below; see the comments there.
     private const long SumOfAPassOfFixedMath = 824_874_976_176_532;
+
+    // That sum as a person reads it, the decimal text Fixed64.ToString() gives: what the report carries for
+    // the scenario (goal.md, *Done when*, "Visible").
+    private const string SumOfAPassOfFixedMathAsText = "192056.1716371523";
     private const long SumOfAPassOfDMath = 4_733_891_927_061_620_362;
 
     [Test]
@@ -183,7 +187,36 @@ public class EngineSuiteTests
         // is integer arithmetic throughout). A pass that skipped a tick, ran one twice or had part of a tick's
         // loop elided reaches another number.
         Assert.That(engine.FixedMathAccumulated.Raw, Is.EqualTo(SumOfAPassOfFixedMath));
+
+        // And the report says so, in the decimal text the engine prints a Fixed64 in: a reader of the report
+        // sees which pass ran without reading the suite.
+        Assert.That(output.ToString(), Does.Contain($"produced {SumOfAPassOfFixedMathAsText}"));
         Assert.That(exitCode, Is.Zero);
+    }
+
+    // The scenario's own line, without running a pass: the suite reports the sum as text, and before any
+    // tick that sum is zero. The pass above is what proves the number itself.
+    [Test]
+    public void Scenarios_FixedMathBeforeAPass_ProducesTheSumSoFarAsDecimalText()
+    {
+        using var engine = new EngineSuite();
+
+        var produced = engine.Scenarios()[1].Produced?.Invoke();
+
+        Assert.That(produced, Is.EqualTo("0.0000000000"));
+    }
+
+    // Nothing but fixed-math says what its pass produced: diag-load counts its ticks through its profiler and
+    // dmath's sum is raw bits rather than a value anyone reads (progress.md, T16).
+    [Test]
+    public void Scenarios_TheOtherTwo_ProduceNothing()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[0].Produced?.Invoke(), Is.Null);
+        Assert.That(scenarios[2].Produced?.Invoke(), Is.Null);
     }
 
     // The verb handed this scenario alone, as the test above is: the sum checked below is of its own 106
