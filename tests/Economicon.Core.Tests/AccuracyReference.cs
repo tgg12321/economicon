@@ -34,8 +34,8 @@ internal static partial class AccuracyReference
     public static BigInteger One => BigInteger.One << FractionBits;
 
     /// <summary>
-    /// The square root, which is exact: the integer square root of the value shifted up by twice the
-    /// reference's fraction bits is the root to the step below, with nothing approximated on the way.
+    /// The square root, which is exact to the step below the true one: an integer square root over exact
+    /// integers, with no series and nothing approximated on the way.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is negative.</exception>
     public static BigInteger Sqrt(Fixed64 value)
@@ -47,7 +47,8 @@ internal static partial class AccuracyReference
                 "The reference Sqrt is defined for zero and above; a negative value has no real root.");
         }
 
-        // √(raw·2⁻³²)·2¹²⁸ = √(raw·2²·¹²⁸⁻³²), so one integer square root gives the whole result.
+        // The root of raw·2⁻³² at 2⁻¹²⁸ steps is the root of raw shifted up by 2·128-32 bits, so one integer
+        // square root gives the whole result.
         return IntegerSquareRoot((BigInteger)value.Raw << ((2 * FractionBits) - Fixed64FractionBits));
     }
 

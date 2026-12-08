@@ -282,3 +282,36 @@ than a type of its own, so a second class would split one idea over two places.
 pair of that kind rather than a reason to add one.
 **To change it later:** Renaming any of the four changes the declared public API, which the owner reviews, and
 every call site. Nothing stored or saved carries these names.
+
+## A20 (T10, 2026-12-08): The very precise accuracy checks run with the slower set, not on every save
+**Question:** goal.md asks each of `Sqrt`, `Exp`, `Log` and `Pow` to be checked over at least 100,000 inputs
+against a reference more precise than `Fixed64`. A fast test has to finish inside a second. Which tier do the
+four accuracy tests use?
+**Options:** Measured on the owner's PC, Release, 100,000 inputs through the reference, median of seven
+passes after a warm-up pass (`tmp/t10/timing/`, throwaway under A2): `Sqrt` 198 ms, `Log` 1,125 ms,
+`Exp` 1,637 ms, `Pow` 3,128 ms, and the comparison itself 28 ms. (a) All four `[Category("Slow")]`, as T5's
+fingerprint rows are: three of the four are already past a second on their own, before `DMath`'s own time, and
+the four together are about 6 seconds - seconds of gate time, which the workflow doc says are not worth a
+decision, but six seconds on every save would be. The fast tier keeps the reference's own 49 cases, which run
+in 32 ms. (b) `Sqrt` fast and the other three slow: `Sqrt` would fit, and the fast suite is 4.2 seconds today,
+so it is a 6% tax on every red-green step for one function's coverage that the full gate runs anyway.
+(c) Fewer inputs so they all fit: that is weakening the check goal.md asks for.
+**Chosen:** (a). The full gate and CI run all four; the developer loop runs the reference's own tests.
+**To change it later:** One attribute per test. Making the reference faster is the other direction: the
+exponential sums 176 terms at the top of its range, and the argument reduction MPFR uses (section 4.4) would
+cut that, at the cost of needing its own error argument.
+
+## A21 (T10, 2026-12-08): When the comparison cannot tell which value is nearer, it stops instead of guessing
+**Question:** The reference carries 2 steps of 2⁻¹²⁸ of uncertainty. A true result that sits within that of
+the midway point between two `Fixed64` values leaves no way to say which of them a correctly rounded function
+should give. What does the comparison do there?
+**Options:** (a) Throw, naming the midway point, so the accuracy test fails loudly and the reference's
+precision is raised rather than a wrong expectation being asserted. For a square root it can never happen - a
+true square root is never nearer than about 2⁻⁸²·⁵ to a midway point (the record in progress.md) - and for the
+other three it is possible and cannot be ruled out. (b) Pick one side: the test then passes or fails on a
+coin flip, and a failure would be read as the function's fault. (c) Treat it as a tie and apply the
+even-neighbour rule: that rule is about an *exact* half, which the reference cannot establish; this is an
+uncertain half, and the two are not the same thing.
+**Chosen:** (a), with its own tests at the midway point and a step either side of the uncertainty.
+**To change it later:** Raising the reference's fraction bits narrows the band it refuses in; the refusal
+itself is three lines and one test.

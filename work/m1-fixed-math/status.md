@@ -1,3 +1,3 @@
-**Now:** Money adds, subtracts and takes a rate, exact to a billion billion; 9 of 20 done
+**Now:** Built the very precise comparison the math checks measure against; 10 of 20 done
 **Health:** on-track
-**Updated:** 2026-12-08T11:31:01Z
+**Updated:** 2026-12-08T12:14:00Z

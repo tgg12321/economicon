@@ -1517,3 +1517,174 @@ One of its checks is worth keeping in writing: `Assert.That(() => DMath.Add(left
 binds the lambda to NUnit's `ActualValueDelegate<long>` rather than to the void `TestDelegate`, so the
 `Is.EqualTo` branch really compares the returned `long` and not a delegate object. The 900-case sweep is
 therefore as strong as it reads.
+
+## 2026-12-08 - T10: the reference the accuracy tests are measured against
+
+`DMath.Sqrt`, `Exp`, `Log` and `Pow` land in T11 to T14, and each needs something more precise than
+`Fixed64` to be checked against. That reference now exists in the test project, where `BigInteger` and
+`System.Math` are allowed and the ban stays on the engine's own types (A4): `AccuracyReference`, a partial
+static class over three files - the four functions (`AccuracyReference.cs`), the series they are summed from
+(`AccuracyReference.Series.cs`) and the comparison a result is held to (`AccuracyReference.LastPlace.cs`).
+
+- Every function returns a `BigInteger` count of 2⁻¹²⁸ steps: 96 bits past `Fixed64`'s own last place of
+  2⁻³².
+- `Sqrt` is exact - one integer square root of the value shifted up by 2·128-32 bits, no series at all.
+- `Exp`, `Log` and `Pow` are summed at 256 fraction bits and rounded to 128, so their own roundings stay far
+  below the step the result carries.
+- `ErrorInUlps(result, reference)` reports how far a `Fixed64` sits from the value nearest the reference, in
+  units of the last place, as an `Int128` - the distance between two `Fixed64` values can be wider than a
+  `long` holds. It refuses rather than guessing when the reference sits within its own uncertainty of the
+  midway point between two values, and when the reference is outside the range a `Fixed64` holds.
+
+### Decision: what the accuracy tests check the four functions against (T10, 2026-12-08)
+**Options:** Four, of which one is ruled out by arithmetic before any measurement. (a) `double`: binary64
+carries a 53-bit significand and a `Fixed64` counts 64 bits of value, so two `Fixed64` values 2³² steps apart
+already collide in a `double` - it cannot hold a large value exactly, let alone decide its last bit. goal.md
+rules it out too, and this is why. (b) **Binary fixed point on `BigInteger` with 96 extra fraction bits**:
+every function returns a count of 2⁻¹²⁸ steps, summed at 256 fraction bits and rounded once at the end. The
+error is then bounded by counting truncations, each at most one step of the working scale, which is how MPFR
+bounds its own functions (section 2.1, Rules 1 to 9, and section 5.3, where a series summed exactly over
+integers has its truncation bounded by the first neglected term). Measured cost below. (c) Exact rational
+arithmetic (a numerator and denominator per value): exact for a square root's own decision, but `Exp`, `Log`
+and `Pow` are irrational, so a rational implementation still truncates a series - it only moves where the
+truncation happens, while every term multiplies the denominator by the term's own order and the numbers grow
+without bound as the series runs. It would need the same error argument as (b) and more work per term.
+(d) A correctly-rounded arbitrary-precision library in the MPFR style, with Ziv's strategy: it would answer
+the last bit without an uncertainty band at all, and it is a new package, which design section 11 and
+goal.md *Decisions already made* rule out without the owner.
+**Sources:** *The MPFR Library: Algorithms and Proofs* (the MPFR team, https://www.mpfr.org/algorithms.pdf,
+read this session): section 1 and 2.1 for ulp calculus and error in ulps of the working precision; section 2.8
+for the exponential's error, `error(v) ≤ (c_v + c*_u·2^(exp(u)+1)·k_u)·ulp(v)` - an error in the argument comes
+out multiplied by about the size of the result, which is what sizes the working scale here; section 4.4 for
+exp as a Taylor series after argument reduction; section 4.5 for log by the arithmetic-geometric mean;
+section 5.3 for the log 2 constant as an exactly summed series. `BigInteger` "Represents an arbitrarily large
+signed integer", immutable, "whose value in theory has no upper or lower bounds"
+(https://learn.microsoft.com/en-us/dotnet/api/system.numerics.biginteger, read this session). The published
+digits the reference is held to: https://oeis.org/A002193 (√2), https://oeis.org/A001113 (e),
+https://oeis.org/A002162 (the natural logarithm of 2), all read this session and quoted in the tests with
+their links.
+**Chosen:** (b). It needs no package, it is 150 lines of shifts, multiplications and divisions of exact
+integers, and its error is bounded by counting them.
+
+### Decision: how many bits the reference carries, and what its error bound is (T10, 2026-12-08)
+**Options:** goal.md asks for 32 bits past `Fixed64`'s last place, so 64 fraction bits would meet it.
+(a) 128 fraction bits, summed at 256. (b) 96 fraction bits, summed at 192: enough for `Sqrt`, `Exp` and
+`Log`, and not for `Pow`. `Pow` takes the exponent times the logarithm, so the logarithm's error comes out
+multiplied by the exponent - up to 2³¹ - and then by the size of the result - up to 2³² (MPFR, section 2.8).
+That is 63 bits of the margin gone before the result is rounded: at a 192-bit working scale `Pow`'s error
+would be about 2⁻¹²², above the 2⁻¹²⁸ step a 128-bit result carries, and the reference would be claiming
+precision it does not have. (c) Three scales, one per function: nothing to gain for the cost of three error
+arguments.
+**Sources:** The term counts at the 256-bit working scale, computed exactly with Python's `Fraction`: the
+exponential's series runs 176 terms at an argument of 24, 58 at 1 and 20 at a thousandth; the inverse
+hyperbolic tangent behind the logarithm runs 81 terms at a third, 4 at a billionth. Each term costs at most
+two truncations of one step of 2⁻²⁵⁶, so the series' own error is under 2⁻²⁴⁷ even at the top of the range,
+and the one rounding to 128 bits costs half a step. The published digits above measure what the argument
+claims: the reference's e, √2 and logarithm of 2 each sit within 2 steps of 2⁻¹²⁸ of 99 to 105 published
+decimal digits, which pins about 128 bits.
+**Chosen:** (a), with `Uncertainty = 2` steps of 2⁻¹²⁸ stated on the type and used by the comparison. Two
+rather than one because `Sqrt` is a floor, whose error is up to a whole step, and because a published-digit
+comparison rounds the decimal expansion once itself. For a square root the band can never matter: the exact
+product `v - m²` for a midway value `m` is a non-zero multiple of 2⁻⁶⁶, and `√v + m < 2¹⁶·⁵`, so a true square
+root is never nearer than about 2⁻⁸²·⁵ to the midway point between two `Fixed64` values - 2⁴⁵ times the
+reference's whole uncertainty. For `Exp`, `Log` and `Pow` no such bound exists, which is why the comparison
+refuses instead of guessing there.
+
+**Evidence.**
+
+- **What 100,000 inputs cost, and the tier that follows.** `tmp/t10/timing/`, a throwaway console that
+  compiles the three reference files against the built Release `Economicon.Core.dll` and times each function
+  over 100,000 inputs - a magnitude drawn log-uniformly over the whole accepted range, from the same
+  SplitMix64 counter T5's input set uses - as the median of seven passes after a warm-up pass, on the owner's
+  PC under the agent job:
+
+  | function | 100,000 inputs (median) | each | fastest to slowest pass |
+  |---|---|---|---|
+  | `Sqrt` | 198.3 ms | 2.0 µs | 196.7 to 198.7 ms |
+  | `Log` | 1,125.1 ms | 11.3 µs | 1,121.5 to 1,136.0 ms |
+  | `Exp` | 1,637.4 ms | 16.4 µs | 1,623.5 to 1,716.8 ms |
+  | `Pow` | 3,127.6 ms | 31.3 µs | 3,121.0 to 3,161.7 ms |
+  | `ErrorInUlps` | 27.6 ms | 0.3 µs | 27.0 to 33.3 ms |
+
+  So the 100,000-input accuracy tests of T11 to T14 are slow tier (A20): three of the four are past a fast
+  test's second on the reference alone, and the four together are about 6 seconds of the full gate. The
+  reference's own 49 cases stay fast - 32 ms for all of them.
+- **The reference held to values known exactly.** `AccuracyReferenceTests`, 49 cases in the fast tier.
+  Exactly, with no tolerance at all: the root of five perfect squares, zero and one and four and 2¼ and
+  46340² (the largest square a `Fixed64` holds); `Exp` of zero is one; `Log` of one is zero; `Log` of a half
+  is the logarithm of two negated, which holds because both are a whole number of logarithms of two and
+  nothing else; `Pow` with an exponent of zero is one.
+- **The reference held to published digits.** Within 2 steps of 2⁻¹²⁸ of the decimal expansions read this
+  session: √2 to 60 digits (`Sqrt_OfTwo_IsThePublishedDigits`), e to 105 digits
+  (`Exp_OfOne_IsThePublishedDigitsOfE`), and the natural logarithm of 2 to 99 digits
+  (`Log_OfTwo_IsThePublishedDigits`). The logarithm of two is not a constant copied into the source: it is
+  summed as twice the inverse hyperbolic tangent of a third, so that test measures the series, not a
+  transcription.
+- **The reference reached another way.** Identities that run the series over different arguments and have to
+  meet: a root squared again is the value it was taken of, at both ends of the range
+  (`Sqrt_SquaredAgain_IsTheValueItWasTakenOf`); e to a sum is the product of e to each part
+  (`Exp_OfASum_IsTheProductOfTheExponentialOfEachPart`); e to a value times e to its negation is one, which is
+  the only check on the reciprocal branch (`Exp_TimesTheExponentialOfTheSameValueNegated_IsOne`); the
+  logarithm of a product is the sum of the logarithms, over 3·5 and 7·9 so the mantissa's series carries the
+  result (`Log_OfAProduct_IsTheSumOfTheLogarithmOfEachFactor`); a whole power is the repeated product, 2¹⁰ and
+  3⁵ (`Pow_WithAWholeExponent_IsTheRepeatedProduct`); and a half power is the square root, which the reference
+  reaches exactly and by a different route (`Pow_WithAnExponentOfAHalf_IsTheSquareRoot`).
+- **The boundaries, each with its own test.** `Sqrt` of a negative value, `Log` and `Pow` of zero and of a
+  negative value, `Exp` of an argument past 24 away from zero in both signs and at `int.MaxValue`, and `Pow`
+  whose exponent times the logarithm is past that (2¹⁰⁰⁰). Each throws an `ArgumentOutOfRangeException` whose
+  message names the reference function, so a later task that reaches past the range reads why rather than a
+  wrong number.
+- **Every test was watched failing.** Twelve mutations of the reference, one at a time, against its own 49
+  cases (`tmp/t10/probe.py` and `probe2.py`, throwaway under A2):
+
+  | mutation | cases red |
+  |---|---|
+  | the root comes back a step high | 4 |
+  | the root is refined once and no more | 12 |
+  | the exponential series loses a bit of scale a term | 7 |
+  | a negative argument is not turned into a reciprocal | 4 |
+  | the logarithm forgets the scale its mantissa came from | 10 |
+  | the logarithm uses its argument instead of the series | 4 |
+  | the power takes its exponent a whole number too high | 7 |
+  | the nearest value is always the one below | 2 |
+  | nothing is held back near the midway point | 3 |
+  | the range a Fixed64 holds is not checked | 1 |
+
+  Two more could not be run and say something either way. "The root is never refined" and "the power ignores
+  its exponent" do not compile at all - CS0162 for unreachable code and IDE0060 for a parameter that stops
+  being read - so the analyzers caught them before any test could; both were rewritten into the forms above,
+  which do compile and are red. "The exponential stops a term early", dropping terms worth one step of
+  2⁻²⁵⁶, leaves all 49 green, and that is the working scale doing its job rather than a gap: a change 128 bits
+  below the step the result carries cannot show in the result, which is the whole reason for summing there.
+  The one-step-high root is worth reading twice: it is caught by the five perfect squares, which assert
+  exactly, and not by the published digits, whose 2-step band has to allow a floor's own step. Exactness and
+  the digits each carry what the other cannot.
+- **What was looked at, beyond the tests.** A throwaway console printed the reference's own numbers in decimal
+  to 42 places beside the published digits (`tmp/t10/look/`, A2). Read by eye: its √2, e and logarithm of 2
+  each follow the published expansion for 38 to 39 decimal places and then part from it, which is where
+  2⁻¹²⁸ (about 2.9e-39) says they must. The same run printed the numbers T12 and T13 will need: the logarithm
+  of the largest `Fixed64` is 21.487562597358304591825775547954923, the logarithm of the smallest step is
+  -22.180709777918249901351427886661650, e²¹ is 1,318,815,734.48 and fits a `Fixed64` while e²² is
+  3,584,912,846.13 and does not. It also printed the measure itself, over the nearest `Fixed64` to √2 (raw
+  6,074,001,000) and the two steps either side: -2, -1, 0, 1, 2 units of the last place, as it reads.
+  `econ info --json` still reports `Economicon.Core` at tier L; nothing under `src/` changed in this task, so
+  the engine's own behaviour and the benchmark scenarios are untouched.
+
+**Assumptions recorded:** A20 - the four 100,000-input accuracy tests of T11 to T14 run in the slow tier, with
+the measured cost behind it. A21 - the comparison refuses rather than guessing when the reference sits within
+its own uncertainty of the midway point between two `Fixed64` values.
+
+**Follow-ups noticed (not tasks)**
+- `AccuracyReference.Exp` accepts arguments to 24 away from zero, which is past where a result fits a
+  `Fixed64` (21.4875... at the top, -22.1807... at the bottom). That is on purpose: T12 has to find those two
+  boundaries and test the step either side of each, which means asking the reference for results just past
+  the range. If T12 ends up wanting the exact boundary from the reference rather than from a walk, a member
+  that returns it is additive.
+- The reference has no `Pow` for a negative base. goal.md leaves what `Pow` accepts to T14; if T14 accepts a
+  negative base with a whole exponent, the reference needs the sign put back on top of the magnitude's
+  power - about six lines and a test, not a rewrite.
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.2s` (Release; build 7.1s,
+  tests 63.1s, guard scan 1.0s), against T9's `GREEN in 73.3s` - the reference's 49 cases are 32 ms and the
+  machine is shared, so the difference is noise either way. The fast Debug gate is `GREEN in 13.1s` (build
+  7.9s, tests 4.2s, guard scan 0.9s). Nothing under `src/` changed, so no public API, fingerprint row or
+  benchmark number moves in this task.
