@@ -4,14 +4,6 @@ namespace Economicon.Core;
 
 public static partial class DMath
 {
-    // 2^32 steps to the whole number, so the fraction a value carries is its low 32 bits and half a step is
-    // the highest of them.
-    private const int FractionBits = 32;
-
-    private const long FractionMask = (1L << FractionBits) - 1;
-
-    private const long HalfAWholeNumber = 1L << (FractionBits - 1);
-
     /// <summary>The whole number at or below <paramref name="value"/>.</summary>
     // None of the four can overflow: Q32.32 leaves 32 bits for the whole number, so every result lies
     // between -2³¹ and 2³¹, both of which a long holds with 32 bits to spare. Ceiling and Round of

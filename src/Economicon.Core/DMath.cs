@@ -12,6 +12,15 @@ namespace Economicon.Core;
 /// </summary>
 public static partial class DMath
 {
+    // 2^32 steps to the whole number: Q32.32's one scale, which the conversions out to a long read as the
+    // fraction a value carries (its low 32 bits, half a whole number being the highest of them) and the money
+    // helpers read as the steps a rate measures in.
+    private const int FractionBits = 32;
+
+    private const long FractionMask = (1L << FractionBits) - 1;
+
+    private const long HalfAWholeNumber = 1L << (FractionBits - 1);
+
     /// <summary>The distance of <paramref name="value"/> from zero.</summary>
     /// <exception cref="OverflowException">
     /// <paramref name="value"/> is <see cref="long.MinValue"/>, whose distance from zero is outside the range

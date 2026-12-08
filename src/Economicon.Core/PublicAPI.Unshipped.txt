@@ -129,3 +129,7 @@ static Economicon.Core.DMath.Ceiling(Economicon.Core.Fixed64 value) -> long
 static Economicon.Core.DMath.Floor(Economicon.Core.Fixed64 value) -> long
 static Economicon.Core.DMath.Round(Economicon.Core.Fixed64 value) -> long
 static Economicon.Core.DMath.Truncate(Economicon.Core.Fixed64 value) -> long
+static Economicon.Core.DMath.Add(long left, long right) -> long
+static Economicon.Core.DMath.Multiply(long left, long right) -> long
+static Economicon.Core.DMath.Scale(long amount, Economicon.Core.Fixed64 rate) -> long
+static Economicon.Core.DMath.Subtract(long left, long right) -> long
