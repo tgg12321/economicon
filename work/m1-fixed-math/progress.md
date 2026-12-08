@@ -3682,8 +3682,16 @@ may use here, so the way to get another macOS job is another push.
 | [48152626349](https://github.com/tgg12321/economicon/actions/runs/48152626349) | `4cd1f5a`, docs | success | success | cancelled in the queue | success |
 | [48154999336](https://github.com/tgg12321/economicon/actions/runs/48154999336) | `4b1ab1a`, docs | success | success | success | success |
 | [48155169269](https://github.com/tgg12321/economicon/actions/runs/48155169269) | `a92db75`, docs | success | success | cancelled in the queue | success |
+| [48158259231](https://github.com/tgg12321/economicon/actions/runs/48158259231) | `706e4d3`, docs | success | success | cancelled in the queue | success |
 
-Two runs over the same tests give all four jobs green, one of them on every line of code the goal added.
+Two runs over the same tests give all four jobs green, one of them - 48148388971 - over every line of code the
+goal added; the three cancellations are all the same thing and none of them ran a step. The last one is the
+clearest: the job was created at 20:50:03Z and cancelled at 21:05:03Z, fifteen minutes later to the second,
+with an empty step list. That is GitHub cancelling a job its hosted macOS pool never picked up, and it happened
+on three of the four pushes in the half hour after `f7a0bef` while passing on the fourth. The engine's own
+macOS evidence is unaffected: the tests cannot differ between `f7a0bef` and the four commits after it, which
+only add text to this file, questions.md, status.md and the one `passes` flag in plan.json. The pull request
+`finish-goal` opens will run the whole matrix again on a branch whose code has not moved.
 
 ### 4. What was looked at, beyond the tests
 
