@@ -95,6 +95,14 @@ public class Fixed64FingerprintTests
         yield return Function("Max of Fixed64", 0x3388_5187_48C6_AE4C, (left, right, _) => Bits(DMath.Max(Raw(left), Raw(right))));
         yield return Function("Clamp of long", 0x9373_F32F_9836_63E1, (value, minimum, maximum) => Bits(DMath.Clamp(value, minimum, maximum)));
         yield return Function("Clamp of Fixed64", 0x9373_F32F_9836_63E1, (value, minimum, maximum) => Bits(DMath.Clamp(Raw(value), Raw(minimum), Raw(maximum))));
+
+        // The four ways out to a long. These have one row each, not two: they take a Fixed64 and give a long,
+        // so there is no second overload to disagree with. Their answers are whole numbers rather than raw
+        // step counts, which is why their constants look nothing like the rows above.
+        yield return Function("Floor", 0x56ED_57A2_5FA7_1735, (value, _, _) => Bits(DMath.Floor(Raw(value))));
+        yield return Function("Ceiling", 0xC1B1_1327_BF53_24E7, (value, _, _) => Bits(DMath.Ceiling(Raw(value))));
+        yield return Function("Round", 0x072F_F4AF_6F0C_7C20, (value, _, _) => Bits(DMath.Round(Raw(value))));
+        yield return Function("Truncate", 0x71CF_B97D_FFDC_8E68, (value, _, _) => Bits(DMath.Truncate(Raw(value))));
     }
 
     [TestCaseSource(nameof(Operations))]
@@ -214,6 +222,30 @@ public class Fixed64FingerprintTests
         });
     }
 
+    // None of the four can fail, so the outcome kinds the two tests above check say nothing about them. What
+    // their rows need instead is that the inputs reach the cases where the four disagree: a fraction at all, a
+    // fraction exactly midway, and a value whose rounding up leaves the whole numbers a Fixed64 holds.
+    [Test]
+    public void GeneratedInputs_ForTheConversionsOutToLong_ReachAFractionAMidwayValueAndTheTop()
+    {
+        Assert.Multiple(() =>
+        {
+            // Measured over this set: 918,056 inputs carry a fraction, 31,254 of them exactly half a whole
+            // number, and 30,919 round up past int.MaxValue. The floors are far under those and far over an
+            // accident, as the spread checks above are.
+            Assert.That(
+                CountOfLeftsWhere(raw => (raw & (RawOne - 1)) != 0), Is.GreaterThan(100_000), "a fraction");
+            Assert.That(
+                CountOfLeftsWhere(raw => (raw & (RawOne - 1)) == RawOne / 2),
+                Is.GreaterThan(1_000),
+                "exactly midway");
+            Assert.That(
+                CountOfLeftsWhere(raw => DMath.Ceiling(Raw(raw)) > int.MaxValue),
+                Is.GreaterThan(1_000),
+                "rounded up past the highest whole number a Fixed64 holds");
+        });
+    }
+
     private static TestCaseData Operation(string name, ulong expected, Func<long, long, ulong> run) =>
         new TestCaseData(name, expected, run).SetArgDisplayNames(name);
 
@@ -235,6 +267,8 @@ public class Fixed64FingerprintTests
 
     private static int CountOfMagnitudesWhere(Func<ulong, bool> holds) =>
         Pairs.Count(pair => holds(Magnitude(pair.Left)) || holds(Magnitude(pair.Right)));
+
+    private static int CountOfLeftsWhere(Func<long, bool> holds) => Pairs.Count(pair => holds(pair.Left));
 
     private static int CountOfTriplesWhere(Func<long, long, long, bool> holds) =>
         Pairs.Where((pair, index) => holds(pair.Left, pair.Right, Bounds[index])).Count();

@@ -16,6 +16,8 @@ public class DMathAllocationTests
     private (long Abs, int Sign, long Min, long Max, long Clamp) _longResults;
     private (Fixed64 Abs, int Sign, Fixed64 Min, Fixed64 Max, Fixed64 Clamp) _fixedResults;
 
+    private (long Floor, long Ceiling, long Round, long Truncate) _toLongResults;
+
     // A rate clamped and compared for every entity in a tick cannot afford a byte: these functions pick one
     // of their arguments, and both a long and a Fixed64 travel by value, so nothing here touches the heap.
     [Test]
@@ -45,6 +47,20 @@ public class DMathAllocationTests
                 Clamp: Fixed64.Zero)));
     }
 
+    // A price turned into a count of whole units runs as often as the picks above do, so it is held to the
+    // same zero: all four are shifts and comparisons over a value that travels in a register.
+    [Test]
+    public void TheConversionsOutToLong_AfterWarmUp_AllocateNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, RunEveryConversionOutToLong);
+
+        Assert.That(allocated, Is.Zero);
+
+        // Every measured run holds a small negative fraction, so the four answers are the three such a value
+        // can give and not one number four times: Floor goes down, Ceiling up, and Round and Truncate to zero.
+        Assert.That(_toLongResults, Is.EqualTo((Floor: -1L, Ceiling: 0L, Round: 0L, Truncate: 0L)));
+    }
+
     private void RunEveryLongFunction(int number)
     {
         var negative = -(long)number;
@@ -69,5 +85,18 @@ public class DMathAllocationTests
             DMath.Min(negative, positive),
             DMath.Max(negative, positive),
             DMath.Clamp(negative, Fixed64.Zero, positive));
+    }
+
+    private void RunEveryConversionOutToLong(int number)
+    {
+        // A fraction well under half a whole number, so Floor and Ceiling disagree and Round takes the floor's
+        // neighbour rather than the floor.
+        var fraction = Fixed64.FromRaw(-(long)number);
+
+        _toLongResults = (
+            DMath.Floor(fraction),
+            DMath.Ceiling(fraction),
+            DMath.Round(fraction),
+            DMath.Truncate(fraction));
     }
 }
