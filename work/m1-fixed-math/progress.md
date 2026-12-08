@@ -544,9 +544,9 @@ through the call a caller makes.
 **Evidence**
 - `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 69.9s` (Release; build 9.0s, tests 60.3s, guard
   scan 0.6s), and `GREEN in 69.3s` on the reviewer's own run. The fast Debug gate: `GREEN in 13.1s`. T3's
-  full gate was 74.3s, so this task costs nothing measurable. The same 1,456 `Fixed64` cases pass in both builds, which is what proves the overflow and the
-  division by zero throw in a Debug and in a Release build - the checks are explicit (A5), so there is no
-  build-dependent path to differ.
+  full gate was 74.3s, so this task costs nothing measurable. The same 1,456 `Fixed64` cases pass in both
+  builds, which is what proves the overflow and the division by zero throw in a Debug and in a Release
+  build - the checks are explicit (A5), so there is no build-dependent path to differ.
 - The reference is `Int128`, which holds the 96-bit numerator exactly, so it gives the exact answer and not an
   approximation. `Fixed64Reference.QuotientRoundedHalfToEven` is written as floor-then-test-the-remainder, the
   same textbook shape as T3's product helper and deliberately not the shape the operator uses, so the two
@@ -621,9 +621,9 @@ a divisor in `[2⁻¹, 1)`, "over one" a divisor in `[2, 512)`.
 | the chosen shape, no inlining attribute (the JIT decides) | 11.623 | 11.067 |
 | the chosen shape, forced out of line | 10.690 | 10.580 |
 
-The three rows above are the ones the second decision record shows cannot be read as call-site costs: in this
-harness every way is inlined into the loop, so the attribute has almost nothing left to do and the spread
-between them is noise. The call-site numbers are in that record's own table.
+The last two rows are the ones the second decision record shows cannot be read as call-site costs: in this
+harness every way is inlined into the loop whatever its attribute says, so the attribute has almost nothing
+left to do and the spread between those two is noise. The call-site numbers are in that record's own table.
 
 **Decisions and assumptions.** The two decision records above. No new entry in questions.md: the exception
 types were settled by goal.md (`DivideByZeroException` "where it fits") and the failure mechanism by A5, the
@@ -643,3 +643,18 @@ member name is the operator itself, and the file split follows A9. Nothing here 
   rather than repeat the comment a seventh time.
 - `Fixed64Reference` now holds two expectation helpers and two pair sources. If T5's fingerprint wants a third
   spread it goes in beside them rather than in a new file.
+
+**Reviewer.** CHANGES REQUIRED on the first pass, one required finding and one nit, both taken. The required
+one was this entry's own inlining decision: the reviewer could not reproduce it, and was right not to. The
+record now opens by saying it replaces a wrong one, and the two faults are named there - the harness that
+compares ways to reach 128 bits inlines every way into its loop, so it cannot answer what an attribute on the
+operator does for a caller, and the row quoted for the attribute had its second number spliced in from a
+different variant of the full table. Re-measured A/B/A/B at a plain call site through the shipped assembly,
+the attribute is 11% faster, so the divide now carries it like every other operator. The nit was a test
+comment that said truncation would give zero for all seven of its cases when it gives zero for four. On the
+second pass: PASS, with two further nits, both taken - a note under the full table said "the three rows
+above" where two of them are inlining variants and the third is a shape variant, and one rewrapped evidence
+line had run to 155 characters. The reviewer re-ran the full gate twice (`GREEN in 69.3s`, then
+`GREEN in 71.2s` at the fix), re-verified the operator against an exact rational reference over 1,500,625
+pairs with 0 mismatches, confirmed the range-check ordering makes no difference on those pairs plus 2,807,007
+inputs built to sit at the limits, and reproduced three of the nine mutation counts.

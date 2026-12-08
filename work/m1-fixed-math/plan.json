@@ -66,7 +66,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 2. Divide needs the same 128-bit intermediate as multiply (the numerator is shifted left by 32 before the division), so reuse T1's choice and say in progress.md if divide needed a different one and why. `MinValue` divided by the smallest step and by -1 are the edges that wrap in a naive implementation."
     },
