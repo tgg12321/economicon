@@ -19,20 +19,19 @@ public sealed class DMathLoad
     public const int CallsPerFunctionPerTick = 25_000;
 
     // The arguments below are built so that no call can leave its function's accepted range, since a tick
-    // that throws measures nothing (work/m1-fixed-math/plan.json, T15). Sqrt and Log take the whole range
-    // they accept; Exp and Pow take a part of theirs, named here.
+    // that throws measures nothing (work/m1-fixed-math/progress.md, T15). Sqrt and Log take the whole range
+    // they accept; Exp and Pow take a part of theirs, sized here.
 
-    // The exponent of the smallest Fixed64 above zero, so a raw count shifted right by this much is the
-    // exponent Exp is handed: 37 bits of a shifted state leave [-16, 16), inside the 21.487 above which
-    // Exp's result leaves the range (DMath.Exp).
-    private const int ExponentBits = 37;
+    // The signed bits of a state Exp's argument keeps: 37 of them leave [-16, 16), inside the 21.487 above
+    // which the exponential has no answer a Fixed64 holds (DMath.Exp).
+    private const int BitsOfTheExponentialsArgument = 37;
 
     // Pow's base is one half plus up to two, so [0.5, 2.5) - the shape a ratio of prices has - and its
     // exponent is [0, 4), the shape an elasticity has. The largest result either end reaches is 2.5 to the
     // fourth, about 39, so no pair can overflow; the base is above zero, so none asks for one over zero.
     private const long HalfOfOne = 1L << 31;
-    private const int BaseBits = 33;
-    private const int ExponentOfThePowerBits = 34;
+    private const int BitsOfThePowersBase = 33;
+    private const int BitsOfThePowersExponent = 34;
 
     /// <summary>
     /// The raw bits of every result the ticks so far returned, summed as they came and wrapping where the
@@ -68,13 +67,15 @@ public sealed class DMathLoad
             state = LoadGenerator.Next(state);
             var logarithm = DMath.Log(Fixed64.FromRaw((long)(state >> 1) | 1));
 
+            // Signed, so the exponential is asked for small values as well as large ones.
             state = LoadGenerator.Next(state);
-            var exponential = DMath.Exp(Fixed64.FromRaw((long)state >> (64 - ExponentBits)));
+            var exponential = DMath.Exp(Fixed64.FromRaw((long)state >> (64 - BitsOfTheExponentialsArgument)));
 
             state = LoadGenerator.Next(state);
-            var @base = Fixed64.FromRaw(HalfOfOne + (long)(state >> (64 - BaseBits)));
+            var ratio = Fixed64.FromRaw(HalfOfOne + (long)(state >> (64 - BitsOfThePowersBase)));
             state = LoadGenerator.Next(state);
-            var power = DMath.Pow(@base, Fixed64.FromRaw((long)(state >> (64 - ExponentOfThePowerBits))));
+            var elasticity = Fixed64.FromRaw((long)(state >> (64 - BitsOfThePowersExponent)));
+            var power = DMath.Pow(ratio, elasticity);
 
             accumulated = unchecked(accumulated + root.Raw + logarithm.Raw + exponential.Raw + power.Raw);
         }

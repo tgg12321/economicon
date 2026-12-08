@@ -444,3 +444,22 @@ gives.
 them over the million generated pairs - the only row of the check that folds all four outcomes.
 **To change it later:** Two guards and eight test cases, plus `Pow`'s row of the same-bits check, whose
 constant folds a refusal today where it would fold an answer.
+
+## A29 (T15, 2026-12-08): The speed limit for the math functions stays where it was set, at one frame
+**Question:** goal.md sets the `dmath` scenario a provisional median of 6.9 ms for its 100,000 calls, set
+without a measurement, and asks an agent to tighten it from the measurement. Eight Release runs on the
+owner's PC measure 4.252 to 4.435 ms - 1.56x under it. Does the budget tighten, and by how much?
+**Options:** (a) Leave the median at 6.9 ms and hold the 99th percentile to the same frame and the slowest
+tick to two frames, which is the most any frame may cost during play (docs/design, section 9). (b) Tighten
+the median to 5.5 ms, 1.24x the worst median measured: a regression of a quarter would then fail, and so
+would a quiet-machine median on a busier day - T6's loaded runs took its 99th percentile to 1.9x its quiet
+one. (c) Tighten the median to 1.9x the worst measured, which is what T6 did for `fixed-math`: 8.3 ms, past
+the provisional, so not a tightening at all.
+**Chosen:** (a). `fixed-math` came in 5x under its budget and had room to be held to 1.9x; this scenario
+comes in 1.56x under, on the machine the owner also games on, so the frame he set is the number the
+measurement supports. The 99th percentile and the slowest tick, which the goal left open, are set from the
+measurement: 6.9 ms clears the worst 99th measured by 37%, and 13.8 ms clears the worst slowest tick by
+2.5x.
+**To change it later:** one budget in `EngineSuite` and the row of `EngineSuiteTests` that asserts it. A
+tighter median would want the first baseline (T19) recorded on a quiet machine first, so there is a number
+to tighten against.

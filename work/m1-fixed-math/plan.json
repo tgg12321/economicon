@@ -236,7 +236,7 @@
         "T13",
         "T14"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7. goal.md calls this budget provisional and set without a measurement (about 69 ns a call), and asks agents to tighten it from the spike: say what each of the four functions costs, so a later goal can budget them separately. The inputs the scenario feeds must stay inside each function's accepted range, or the tick throws instead of measuring."
     },

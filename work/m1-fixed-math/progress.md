@@ -2769,3 +2769,150 @@ no mechanism offered in place of the wrong one. The reviewer also caught a floor
 sweep runs an integer model of the function rather than the engine, which the record now says. The fifth
 pass returned PASS; its one nit, an error exponent written 2⁻⁵⁹·⁶ where the arithmetic gives 2⁻⁵⁹·³, is
 fixed.
+
+## 2026-12-08 - T15: `engine:dmath`, 100,000 `DMath` calls a tick, measured on the owner's PC
+
+**What changed.** Two new files and three touched, all in `src/Economicon.Cli` and its test project; nothing
+in `src/Economicon.Core` and no owner file.
+
+- `src/Economicon.Cli/DMathLoad.cs` (82 lines): the scenario's tick. `CallsPerFunctionPerTick` is 25,000
+  calls each of `Sqrt`, `Exp`, `Log` and `Pow`, 100,000 in all; `Accumulated` is the sum of the raw bits
+  every result returned, read after a pass so no part of the loop can be dropped. It reaches `DMath` only
+  through Economicon.Core's public API, as a mod does.
+- `src/Economicon.Cli/LoadGenerator.cs` (17 lines): the linear congruential generator both engine loads draw
+  arguments from, holding the two MMIX constants `FixedMathLoad` had privately and a `Next`. `FixedMathLoad`
+  now names them from here and still steps the generator inline, because that loop's shape is the one T6
+  measured.
+- `src/Economicon.Cli/EngineSuite.cs`: declares `engine:dmath` beside `engine:fixed-math`, 5 warm-up and 101
+  measured ticks for fixed-math's reasons, with the budget below, and exposes `DMathAccumulated`.
+- `tests/Economicon.Cli.Tests/DMathLoadTests.cs` (72 lines, fast tier): the sum of the first tick and of the
+  first two, each an exact constant; that the sum starts at zero; and that the tick allocates 0 bytes after
+  warm-up.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: a third row of scenario assertions (name, size, budget,
+  and that a tick really is 25,000 calls of each) and a third slow test that runs a pass of this scenario
+  alone through `econ bench engine` and checks its reported line, its 0 bytes and the exact sum of the 106
+  ticks a pass runs. The whole-suite test gained the new scenario's name in the list it asserts and a
+  baseline record for it, which the pass it runs now needs.
+
+### Decision: how the scenario's arguments are generated, and that they cannot leave the four ranges (T15, 2026-12-08)
+
+A tick that throws measures nothing, so every argument has to be inside its function's accepted range by
+construction, not by luck. One generator step per argument, each argument taken from the step's **high**
+bits: this generator's low bits have periods of 2, 4, 8 and so on, so an argument built from them would
+cycle through a handful of values over a tick. Five steps a group of four calls, measured at 0.098 ms a tick
+against the tick's 4.315 ms - 2% - so the generator is not what the scenario measures (T6's shape had to be
+chosen far more carefully, its products costing a thousandth of these calls).
+
+| function | argument | why it cannot leave the range | measured over one tick |
+|---|---|---|---|
+| `Sqrt` | the state shifted down one bit | the top bit is then clear, so it is never negative, which is the only thing `Sqrt` refuses | [0.000006, 2147289343.95], the whole positive range |
+| `Log` | the same, with the low bit set | above zero always, which is all `Log` accepts, and no logarithm of a `Fixed64` can leave the range | [10927.9, 2147315340.15] |
+| `Exp` | the state shifted down to 37 signed bits | ±16 against the 21.487562597 above which the result leaves the range | [-15.999117, 15.996705] |
+| `Pow` | base one half plus 33 bits, exponent 34 bits | base in [0.5, 2.5) is above zero, so no logarithm is refused and nothing asks for one over zero; exponent in [0, 4) makes 2.5⁴, about 39, the largest result either end reaches | base [0.500064, 2.499980], exponent [0.000213, 3.999883], results [0.065849, 38.657818] |
+
+The shapes are the ones an economy asks for: a ratio of prices raised to an elasticity, a root and a
+logarithm of any value a price can hold.
+
+**Options:** (a) the whole accepted range for every function, which `Exp` and `Pow` cannot have - above
+21.49 `Exp` has no answer at all, and a base of 2 at an exponent of 100 has none either, so a tick would
+throw rather than measure; (b) the shapes above (chosen); (c) log-uniform arguments, which T12 and T13
+measured for `Exp` and `Log` and found 4% cheaper than uniform ones - a distribution that leans small and so
+reports a kinder number.
+
+**Sources:** the ranges each function states in its own doc comment (`DMath.Exp`, `DMath.Log`,
+`DMath.Pow`, `DMath.Sqrt`); the measured ranges above, from a throwaway probe under git-ignored `tmp/t15/`
+that walks a tick's arguments and reports the least and greatest of each, and `Pow`'s least and greatest
+result; T12's and T13's own uniform-against-log-uniform numbers in this file.
+
+**Chosen:** (b). Where a function accepts everything, it gets everything; where it does not, it gets the
+widest shape its own callers will have, and the measurement is of uniform arguments, which is the dearer of
+the two distributions measured. The probe also re-sums a tick the long way round and reaches
+-3,658,404,585,180,065,870, the same number the tests record, and the four functions' own shares of that sum
+add up to it exactly, so the constants the tests pin are not a reading of whatever the loop happened to do.
+
+### Decision: the budget stays at the goal's provisional frame (T15, 2026-12-08)
+
+goal.md *Performance* sets a provisional median of 6.9 ms - the whole frame at 144 fps, about 69 ns a call -
+set under the owner's delegation without a measurement, and lets an agent tighten it from a measurement,
+never loosen it. Eight Release runs of `econ bench engine` on the owner's PC measured medians of 4.252 to
+4.435 ms, 99th percentiles to 5.034 ms and a slowest tick of 5.489 ms: **42.5 to 44.4 ns a call**, and the
+median is **1.56x** under the provisional.
+
+T6 could tighten `fixed-math` to 1.9x its slowest median because that scenario came in 5x under its budget.
+1.9x here would be 8.3 ms, past the provisional, which is not a tightening. The room left is 56%, and the
+same machine runs the owner's game beside an agent: T6's own loaded runs took its 99th percentile to 1.9x
+its quiet one.
+
+**Chosen:** median **6.9 ms**, where the owner set it; 99th percentile **6.9 ms**, the same frame, which the
+measurement clears by 37%; slowest tick **13.8 ms**, two frames - the most any frame may cost during play
+(docs/design, section 9) - which the loaded runs clear by 2.5x. Rejected: tightening the median to 5.5 ms
+(1.24x the worst median measured, which a busier machine would cross), and leaving the slowest tick at 6.9 ms
+(1.26x the worst measured, tight enough to fail on a scheduling spike for no regression).
+
+**What each function costs**, so a later goal can budget them separately (the scenario's own arguments,
+medians of 25 passes of 25,000 after 5 warm-up passes, Release, `TieredCompilation` false, owner's PC, the
+same probe under `tmp/t15/`):
+
+| function | 25,000 calls | a call | share of the tick |
+|---|---|---|---|
+| `Sqrt` | 1.437 ms | 57.5 ns | 34% |
+| `Pow` | 1.426 ms | 57.0 ns | 34% |
+| `Log` | 0.731 ms | 29.2 ns | 17% |
+| `Exp` | 0.623 ms | 24.9 ns | 15% |
+| the generator alone | 0.098 ms | 3.9 ns a group of four | 2% |
+| all four, as the tick runs them | 4.315 ms | 43.2 ns a call | |
+
+Each row above carries its own generator steps, and together they carry the five a group of four does, so
+they sum to the tick: 4.217 ms against the tick's 4.315, 2.3% apart. `Sqrt` is the dearest of the four here
+and T11 measured it at 39.7 ns: its loop is one iteration per pair of bits in the argument, and this
+scenario hands it the whole positive range where T11's own arguments leaned small. `Pow` at 57.0 ns against
+T14's 58.6 ns, `Log` at 29.2 against 27.5 and `Exp` at 24.9 against 20.6 are all within their own spread.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 82.7s` (Release; build 6.1s, tests 75.0s,
+  guard scan 1.6s). T6's was `GREEN in 68.6s` with tests at 60.6s, so this task's two new Debug passes of
+  106 ticks cost about 14 s of the full gate. The fast Debug gate is `GREEN in 14.6s` against T6's 6.0s on a
+  quieter machine; the four new fast tests cost 0.29 s of it.
+- **The measured numbers.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine` on the
+  owner's PC (AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors inside the agent job):
+
+  | run | median | 99th percentile | maximum | hitches | bytes |
+  |---|---|---|---|---|---|
+  | 1 | 4,336,500 ns | 4,614,200 ns | 5,256,500 ns | 0 | 0 |
+  | 2 | 4,252,400 ns | 4,322,800 ns | 4,323,900 ns | 0 | 0 |
+  | 3 | 4,268,700 ns | 4,367,200 ns | 4,544,800 ns | 0 | 0 |
+  | 4 | 4,364,100 ns | 4,429,400 ns | 4,457,500 ns | 0 | 0 |
+  | 5 to 8, four passes at once | 4,313,500 to 4,435,000 ns | to 5,034,200 ns | to 5,489,200 ns | 0 | 0 |
+
+  Four at once is how the machine looks with other work on it: the median moved 2% and the slowest tick 24%.
+  Every run exits 1 on the baseline this machine has none of, printing the numbers first, which is what A7
+  says happens until T19 records them. The same through `--json`: `"medianNanoseconds": 4252200`,
+  `"percentile99Nanoseconds": 4341200`, `"maximumNanoseconds": 4378900`, `"allocatedBytes": 0`, and
+  `"failures"` naming the missing baseline and nothing about the budget.
+- **Zero bytes.** `DMathLoadTests.RunTick_AfterWarmUp_AllocatesNothing`, and `engine:dmath ... bytes 0` in
+  every run above.
+- **The tests were watched failing.** Five mutations, one at a time: one call fewer of each function a tick
+  (4 of 11 tests red); the slowest tick loosened from two frames to 20 ms (1 red); a string allocated once a
+  group inside the measured loop (the allocation test red at 1,200,000 bytes against `Is.Zero`); `Exp`
+  handed 40 signed bits instead of 37, so arguments reach ±128 (5 red, the pass reporting
+  `Scenario 'engine:dmath' threw OverflowException: 'DMath Exp overflowed: ...'. Nothing was measured for
+  it.` - the range table above is what that mutation breaks). Two mutations never reach a test because the
+  build refuses them first: dropping one function's result from the accumulate (the analyzers find the
+  result unused) and seeding the generator without the tick number (they find the parameter unused).
+
+**What was looked at, beyond the tests.** `econ bench engine` and `econ bench engine --json` were both run
+in Release on the owner's PC and their output read, which is the table above: `engine:dmath` is listed beside
+the other two scenarios with its five numbers, its missing baseline named as the one failure, and 0 bytes.
+The probe's own report of what a tick hands each function, and of its sum the long way round, is the range
+table and the cross-check in the first decision above.
+
+**Follow-ups noticed (not tasks)**
+- The full gate grew 14 s on two Debug passes of 106 ticks each (the whole suite's test, and this
+  scenario's own). If the slow tier grows uncomfortable, the measured tick counts are the dial, as T6 said;
+  nothing about the ticks themselves would change.
+- `Sqrt` costs 57.5 ns on arguments spread over the whole positive range and 39.7 ns on T11's smaller ones,
+  a 45% spread on the distribution alone. A later goal budgeting the four separately wants to state the
+  argument's size beside the number, not just the function.
+- `diag-load` and `fixed-math` still report a missing baseline on this machine, as T6 noted; T19 records all
+  three.

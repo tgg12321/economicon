@@ -30,7 +30,7 @@ public class EngineSuiteTests
     private const int FixedMathWarmUpTicks = 5;
     private const int FixedMathMeasuredTicks = 101;
 
-    // dmath's definition and the budget T15 measured (goal.md, *Performance*; progress.md, T15).
+    // dmath's definition and the budget T15 settled (goal.md, *Performance*; progress.md, T15).
     private const int DMathWarmUpTicks = 5;
     private const int DMathMeasuredTicks = 101;
 
@@ -79,7 +79,7 @@ public class EngineSuiteTests
     }
 
     [Test]
-    public void Scenarios_TheEnginesSuite_HoldDMathAtATwentyFiveThousandCallsOfEachAndItsMeasuredBudget()
+    public void Scenarios_TheEnginesSuite_HoldDMathAtTwentyFiveThousandCallsOfEachAndTheFramesBudget()
     {
         using var engine = new EngineSuite();
 
