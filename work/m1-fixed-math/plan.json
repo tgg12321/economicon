@@ -218,7 +218,7 @@
         "T12",
         "T13"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2, 4 and 5; goal.md *Risks*: '`Pow` combines two approximations and its error grows with the result', and *Agents decide*: 'what `Pow` accepts (negative bases, integer exponents)'. If it is built on `Exp` and `Log`, the record must say how their two bounds combine into the one it states."
     },

@@ -2424,11 +2424,13 @@ Four things shaped it:
 - **Bases below one pay seven powers of ten more of it.** Above one the error is the logarithm's *relative*
   error multiplied by the exponent, so it only becomes a whole step once the exponent can push the result
   near the top of the range - and for a base within about 36 steps of one it cannot, because the exponent
-  saturates at 2³¹ first and the result stays under 3% of the range. Measured over the bases a step at a
-  time (`tmp/t14/abovestairs.py`, A2), each at the largest exponent it answers: **exact to 36 steps over
-  one** (a result of 2.8e17), a few steps from 40 (-3 at 2.08e18, -2 at 3.44e18, 0 at 5.66e18), and
-  **8 steps** at the band edge the accuracy set's mirror pairs use (a result of 5.66e18, which is 2⁻⁵⁹·⁶ of
-  it) or 12 to 14 pushed further, to 8.45e18. Below one the same base 64 steps out is off by
+  saturates at 2³¹ first and the result stays under 3% of the range. Measured over the bases either side of
+  that, each at the largest exponent it answers, sampled at 1, 2, 4, 8, 16, 24, 32, 33, 36, 40, 41, 42, 43
+  and then 48 to 1,000 (`tmp/t14/abovestairs.py`, A2): **exact at every step up to 36** (a result of
+  2.8e17), and the reviewer's own contiguous run puts the first step of error at 38; then a few steps from
+  40 (-3 at 2.08e18, -2 at 3.44e18, 0 at 5.66e18), and **8 steps** at the band edge the accuracy set's
+  mirror pairs use (a result of 5.66e18, which is 2⁻⁵⁹·³ of it) or 12 to 14 pushed further, to 8.45e18. Below one the
+  same base 64 steps out is off by
   **142,444,144**: there the value lands in the mantissa's top table entry with one whole logarithm of two
   taken out, and both of those carry *absolute* roundings that do not cancel. Two corrections the reviewer
   made to this bullet are worth keeping beside it: the first draft said the mirrors above one came out
@@ -2748,3 +2750,22 @@ zero, and zero to a negative power stops the run.
   message named the largest exponent it takes. The exponent is no longer the thing a `Pow` caller passes, so
   the message names the result's range instead; `Exp`'s callers lose that detail from the message and keep it
   in the doc comment.
+
+**Review.** The `reviewer` agent took five passes, and four of them found something. The one that mattered
+most it found by not believing the comment beside a test: the allocation test's odd runs were meant to
+measure the branch that answers from the two sizes alone, and the pair they used never reached it - the
+asserted answer proved it - so that branch had no zero-byte coverage and the record claimed a measurement
+nobody had taken. It is now split in two, with both answers asserted, and mutating the branch to allocate
+turns the test red. The second was the bound itself, which I found while waiting on the review and brought
+back to it: `1 + result·|exponent|/2⁶⁵` passed the fixture's 100,000 pairs and is **breached by two pairs in
+a million**, because the exponential's own unit is a full step at a large result and the formula charged the
+logarithm less than T13 measured; the bound is now `1 + result·|exponent|/2⁶⁴`, both pairs are in the edge
+table, and putting the old form back turns the test red at exactly them. The third and fourth were claims
+in this record that the measurements did not support - that the mirror pairs above one came out exact when
+the measurement had always said 8 steps, and then that the logarithm's table entry was what ended the
+exactness when the entry does not move until a 64th above one - both now replaced by what was measured, with
+no mechanism offered in place of the wrong one. The reviewer also caught a floor I had dropped from 500 to
+250 when a count moved, which is the habit the tests rule warns against, and that the three-million-pair
+sweep runs an integer model of the function rather than the engine, which the record now says. The fifth
+pass returned PASS; its one nit, an error exponent written 2⁻⁵⁹·⁶ where the arithmetic gives 2⁻⁵⁹·³, is
+fixed.
