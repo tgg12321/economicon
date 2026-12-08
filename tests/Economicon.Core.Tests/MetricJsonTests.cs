@@ -56,7 +56,9 @@ public class MetricJsonTests
         Assert.That(JsonOf(second), Is.EqualTo(JsonOf(first)));
     }
 
-    // Ordinal, by character code: capitals come before small letters, on every machine.
+    // Ordinal, by character code, on every machine: 'a.b:widgets' comes first because '.' is the lower byte,
+    // while a language's rules put it after 'a:widgets' (measured under ICU, work/m1-rng-ids/progress.md, T4).
+    // So the series order would move if the output ever sorted by a culture.
     [Test]
     public void Write_SeveralSeries_WritesThemInOrdinalOrderOfTheirNames()
     {
@@ -64,12 +66,12 @@ public class MetricJsonTests
         var meter = sampler.CreateMeter("testmod");
         meter.CreateCounter<long>("b:widgets");
         meter.CreateCounter<long>("a:widgets");
-        meter.CreateCounter<long>("B:widgets");
+        meter.CreateCounter<long>("a.b:widgets");
 
         using var document = JsonDocument.Parse(JsonOf(sampler));
         var metrics = document.RootElement;
 
-        Assert.That(NameOf(metrics, series: 0), Is.EqualTo("B:widgets"));
+        Assert.That(NameOf(metrics, series: 0), Is.EqualTo("a.b:widgets"));
         Assert.That(NameOf(metrics, series: 1), Is.EqualTo("a:widgets"));
         Assert.That(NameOf(metrics, series: 2), Is.EqualTo("b:widgets"));
     }
@@ -92,21 +94,29 @@ public class MetricJsonTests
             """{"ticks":[1,2],"series":[{"name":"testmod:stock","values":[-9223372036854775808,9223372036854775807]}]}"""));
     }
 
+    // A name JSON would have to escape cannot reach the report at all: the ID rule the engine has for every
+    // name a pack brings (NamespacedId) allows none of those characters, so the metric is refused where it is
+    // made (MetricSamplerTests) and every name the rule does allow is in the bytes as itself, no escape
+    // anywhere. Both halves are what a reader of the report, and a diff of two reports, stand on.
+    // The method's name is the one it had when the writer's escaping was reachable; renaming a test is
+    // something check.ps1 puts in front of the owner (work/m1-rng-ids/questions.md, A7).
     [Test]
     public void Write_NameWithCharactersJsonMustEscape_EscapesThem()
     {
-        const string name = "testmod:say \"hi\" \\ tab\there\nnext\u0001 é";
+        const string wouldNeedEscaping = "testmod:say \"hi\" \\ tab\there\nnext\u0001 é";
+
+        // Every character the rule allows, on both sides of the colon.
+        const string everyLegalCharacter = "abcdefghijklmnopqrstuvwxyz0123456789_-.:a-b.c_d0";
         using var sampler = new MetricSampler(capacity: 4);
-        sampler.CreateMeter("testmod").CreateCounter<long>(name);
+        var meter = sampler.CreateMeter("testmod");
 
-        var json = JsonOf(sampler);
+        Assert.That(() => meter.CreateCounter<long>(wouldNeedEscaping), Throws.ArgumentException);
+        meter.CreateCounter<long>(everyLegalCharacter);
 
-        // Which escape is used is the writer's choice; the parser reads the name back whichever it is.
-        using var document = JsonDocument.Parse(json);
-        Assert.That(NameOf(document.RootElement, series: 0), Is.EqualTo(name));
-        Assert.That(
-            Encoding.UTF8.GetString(json),
-            Does.Not.Contain("\"hi\"").And.Not.Contain("\t").And.Not.Contain("\n").And.Not.Contain("\u0001"));
+        var json = Encoding.UTF8.GetString(JsonOf(sampler));
+
+        Assert.That(json, Does.Contain($"\"name\":\"{everyLegalCharacter}\""));
+        Assert.That(json, Does.Not.Contain("\\"));
     }
 
     [Test]

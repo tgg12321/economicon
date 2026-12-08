@@ -177,18 +177,37 @@ public class MetricSamplerTests
         Assert.That(SamplesOf(sampler, series: 1)[^1], Is.EqualTo((1_099L, 1_099L)));
     }
 
-    [TestCase("widgets")]
-    [TestCase(":widgets")]
-    [TestCase("testmod:")]
-    [TestCase("testmod:widgets:made")]
-    public void CreateCounter_NameNotPackName_ThrowsNamingTheMetric(string name)
+    // Every reason a name can fail the one rule the engine has for an ID (NamespacedId), the metric's message
+    // naming it: a series left out of the report because of its name is a metric nobody can see.
+    [TestCase("widgets", "it has no colon")]
+    [TestCase(":widgets", "its pack, before the colon, is empty")]
+    [TestCase("testmod:", "its name, after the colon, is empty")]
+    [TestCase("testmod:widgets:made", "it has more than one colon")]
+    [TestCase("testmod:Widgets", "'W' at 8 is not allowed")]
+    [TestCase("testmod:widgets made", "' ' at 15 is not allowed")]
+    public void CreateCounter_NameNotPackName_ThrowsNamingTheMetric(string name, string reason)
     {
         using var sampler = new MetricSampler(capacity: 4);
         var meter = sampler.CreateMeter("testmod");
 
         Assert.That(
             () => meter.CreateCounter<long>(name),
-            Throws.ArgumentException.With.Message.StartsWith($"Metric '{name}' (meter 'testmod') must be named 'pack:name'."));
+            Throws.ArgumentException.With.Message.StartsWith(
+                $"Metric '{name}' (meter 'testmod') must be named 'pack:name': {reason}"));
+        Assert.That(sampler.SeriesCount, Is.Zero);
+    }
+
+    [Test]
+    public void CreateCounter_NameOverTheIdLengthLimit_ThrowsNamingTheLimit()
+    {
+        using var sampler = new MetricSampler(capacity: 4);
+        var meter = sampler.CreateMeter("testmod");
+        var name = "testmod:" + new string('w', NamespacedId.MaxLength);
+
+        Assert.That(
+            () => meter.CreateCounter<long>(name),
+            Throws.ArgumentException.With.Message.StartsWith(
+                $"Metric '{name}' (meter 'testmod') must be named 'pack:name': it is 136 characters, over the limit of 128"));
         Assert.That(sampler.SeriesCount, Is.Zero);
     }
 

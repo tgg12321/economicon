@@ -126,9 +126,12 @@ public sealed class MetricSampler : IDisposable
     private MetricSeries CreateSeries(Instrument instrument)
     {
         var metric = $"Metric '{instrument.Name}' (meter '{instrument.Meter.Name}')";
-        if (!PackName.IsPackName(instrument.Name))
+        // The one rule the engine has for a name a pack brings (NamespacedId): a series is named as every
+        // other part of a pack is, and the reason says what is wrong with the name the caller chose.
+        var reason = NamespacedId.ReasonItIsNotAnId(instrument.Name);
+        if (reason is not null)
         {
-            throw new ArgumentException($"{metric} must be named 'pack:name'.", nameof(instrument));
+            throw new ArgumentException($"{metric} must be named 'pack:name': {reason}.", nameof(instrument));
         }
 
         if (HasSeries(instrument.Name))

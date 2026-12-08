@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics.CodeAnalysis;
-
 namespace Economicon.Core;
 
 /// <summary>
@@ -36,7 +34,13 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
     public NamespacedId(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var colon = ColonOfAnId(text);
+        var reason = ReasonItIsNotAnId(text);
+        if (reason is not null)
+        {
+            throw new ArgumentException($"Namespaced ID '{text}' must be 'pack:name': {reason}.", nameof(text));
+        }
+
+        var colon = text.IndexOf(':');
         _text = text;
         _pack = text[..colon];
         _name = text[(colon + 1)..];
@@ -112,41 +116,44 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
         }
     }
 
-    /// <summary>Where the one colon of a legal ID sits, having checked that the text is one.</summary>
-    private static int ColonOfAnId(string text)
+    /// <summary>
+    /// Why <paramref name="text"/> is not an ID, as a phrase to put after a subject of the caller's own
+    /// (<c>Benchmark scenario 'x' must be named 'pack:name': it has no colon</c>), or null when it is one.
+    /// Every name the engine or a mod gives a part follows this one rule, and each says what is wrong with
+    /// the name its own caller chose rather than only that it is wrong.
+    /// </summary>
+    internal static string? ReasonItIsNotAnId(string text)
     {
         if (text.Length > MaxLength)
         {
-            ThrowNotAnId(text, FormattableString.Invariant(
-                $"it is {text.Length} characters, over the limit of {MaxLength}"));
+            return FormattableString.Invariant($"it is {text.Length} characters, over the limit of {MaxLength}");
         }
 
         var colon = text.IndexOf(':');
         if (colon < 0)
         {
-            ThrowNotAnId(text, "it has no colon");
+            return "it has no colon";
         }
 
         if (text.IndexOf(':', colon + 1) >= 0)
         {
-            ThrowNotAnId(text, "it has more than one colon");
+            return "it has more than one colon";
         }
 
         if (colon == 0)
         {
-            ThrowNotAnId(text, "its pack, before the colon, is empty");
+            return "its pack, before the colon, is empty";
         }
 
         if (colon == text.Length - 1)
         {
-            ThrowNotAnId(text, "its name, after the colon, is empty");
+            return "its name, after the colon, is empty";
         }
 
-        ThrowOnAForbiddenCharacter(text, colon);
-        return colon;
+        return ReasonACharacterIsForbidden(text, colon);
     }
 
-    private static void ThrowOnAForbiddenCharacter(string text, int colon)
+    private static string? ReasonACharacterIsForbidden(string text, int colon)
     {
         for (var i = 0; i < text.Length; i++)
         {
@@ -156,12 +163,10 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
                 continue;
             }
 
-            ThrowNotAnId(text, FormattableString.Invariant(
-                $"'{c}' at {i} is not allowed; only lowercase ASCII letters, digits, '_', '-' and '.' are"));
+            return FormattableString.Invariant(
+                $"'{c}' at {i} is not allowed; only lowercase ASCII letters, digits, '_', '-' and '.' are");
         }
-    }
 
-    [DoesNotReturn]
-    private static void ThrowNotAnId(string text, string reason) =>
-        throw new ArgumentException($"Namespaced ID '{text}' must be 'pack:name': {reason}.", nameof(text));
+        return null;
+    }
 }

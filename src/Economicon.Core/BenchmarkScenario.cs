@@ -26,9 +26,13 @@ public sealed class BenchmarkScenario
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(start);
-        if (!PackName.IsPackName(name))
+        // The one rule the engine has for a name a pack brings (NamespacedId), so a scenario's name is an ID
+        // like any other and a mod reads the same reason the engine would.
+        var reason = NamespacedId.ReasonItIsNotAnId(name);
+        if (reason is not null)
         {
-            throw new ArgumentException($"Benchmark scenario '{name}' must be named 'pack:name'.", nameof(name));
+            throw new ArgumentException(
+                $"Benchmark scenario '{name}' must be named 'pack:name': {reason}.", nameof(name));
         }
 
         // The median of no tick is no number.
