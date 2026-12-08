@@ -20,6 +20,10 @@ public class TestModTests
     private const int Ticks = 10;
     private const int ZonesOfTheBuiltInWorkload = 10_000;
 
+    // What each of the ten ticks earns on its own batch, recorded from a run and the same on every machine:
+    // the price and the money are integer arithmetic throughout (WidgetPricingTests).
+    private static readonly long[] EarnedByEachTick = [12, 35, 65, 100, 140, 184, 232, 283, 338, 395];
+
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
     // Core, the two libraries Core's public API speaks in (logging, metrics) and the runtime. A runtime library
@@ -83,6 +87,24 @@ public class TestModTests
         Assert.That(
             widgets.GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
             Is.EqualTo(Enumerable.Range(1, Ticks)));
+    }
+
+    [Test]
+    public void Diag_WithTestModTakingPart_WritesWhatItsBatchesEarnedWithTheEnginesExactNumbers()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiagWithTestMod(runs);
+
+        using var metrics = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "metrics.json")));
+        var earnings = metrics.RootElement.GetProperty("series").EnumerateArray()
+            .Single(series => series.GetProperty("name").ValueEquals("testmod:earnings"));
+
+        // Tick n sells its n + 1 widgets at the price that batch earns: a Fixed64 price from DMath.Sqrt and
+        // the money helpers, reached through Economicon.Core's public API alone (WidgetPricingTests).
+        Assert.That(
+            earnings.GetProperty("values").EnumerateArray().Select(value => value.GetInt64()),
+            Is.EqualTo(EarnedByEachTick));
     }
 
     [Test]
