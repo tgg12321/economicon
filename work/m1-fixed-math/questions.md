@@ -332,7 +332,7 @@ range.
 **To change it later:** The type is caught by name in the fingerprint test's outcome folding, so changing it
 would move the `Sqrt` row's constant as well as the four tests.
 
-## A23 (T11, 2026-12-08): The approximated functions each get their own file, and share one accuracy fixture
+## A23 (T11, 2026-12-08): Each of the four functions gets its own file, under one set of accuracy checks
 **Question:** `DMath` is a partial class split by subject - the exact picks, the four ways out to a `long`,
 the money helpers. Where do `Sqrt`, `Exp`, `Log` and `Pow` go, and where do their 100,000-input measurements?
 **Options:** (a) One file a function (`DMath.Sqrt.cs`, and `DMath.Exp.cs` and the rest to come), as

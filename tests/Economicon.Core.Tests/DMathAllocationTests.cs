@@ -96,9 +96,10 @@ public class DMathAllocationTests
 
         Assert.That(allocated, Is.Zero);
 
-        // Every run takes the root of a whole number, which is irrational here, so the rounding at the end
-        // runs on every one of them and not only the loop: the root of 100,999 is 317.8033983455971, whose
-        // nearest step is this count.
+        // Every run takes the root of a whole number, and all but the 318 perfect squares among them are
+        // irrational, so the rounding at the end runs on almost every one and not only the loop. The last
+        // run's is one of those: the root of 100,999 is 317.80339834558094..., whose nearest step is this
+        // count, 317.80339834559708...
         Assert.That(_root, Is.EqualTo(Fixed64.FromRaw(1_364_955_202_452L)));
     }
 

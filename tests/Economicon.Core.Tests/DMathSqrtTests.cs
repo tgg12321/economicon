@@ -63,9 +63,11 @@ public class DMathSqrtTests
             DMath.Sqrt(Fixed64.FromRaw(4_295_894_165L)),
             Is.EqualTo(Fixed64.FromRaw(4_295_430_706L)));
 
-    // Both ends of what Sqrt accepts. The largest value a Fixed64 holds is just under 2³¹, whose root is just
-    // under 2¹⁵·⁵, so the result is nowhere near the top of the range: Sqrt is the one function here that can
-    // never overflow, and the two highest values differing in the result is what shows the last bits are real.
+    // The top of what Sqrt accepts. The largest value a Fixed64 holds is just under 2³¹, whose root is just
+    // under 2¹⁵·⁵, so the result sits nowhere near the top of the range: Sqrt is the one function here that
+    // can never overflow, and nothing has to be checked for it. The two highest values collapse onto one
+    // root, and must: a step of the value is 2⁻³², while a step of a root this size is worth about 2³² of
+    // them, so the last step of the range cannot move the root at all.
     [TestCase(long.MaxValue, 199_032_864_766_430L)]
     [TestCase(long.MaxValue - 1, 199_032_864_766_430L)]
     [TestCase((1L << 62) - 1, 140_737_488_355_328L)]

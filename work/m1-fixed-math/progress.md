@@ -1874,7 +1874,8 @@ optimising; T15 measures that scenario, and if the budget bites, (e)'s number an
   1.414213562373095048, √3 as 1.732050807680934667 against 1.732050807568877293 - each agreeing to about the
   10th decimal place, which is where 2⁻³² (2.3e-10) says they must part - while 100, 2,147,395,600 and 2³⁰
   come out at exactly 10, 46,340 and 32,768. The largest value a `Fixed64` holds roots to
-  46,340.950011841487139, and the two highest values differ in the result, so the last bits are real. The
+  46,340.950011841487139, and the two highest values come out on the same root, which is what the scales say
+  must happen: a step of the value is 2⁻³², and a step of a root that size is worth about 2³² of them. The
   same run squared each root back: the difference from the value it came from is always well inside one step
   of the root, which is what a correctly placed floor means. `econ info --json` still reports
   `Economicon.Core` at tier L, and the function compiles inside it, so the ban on `System.Math` and floating
@@ -1884,10 +1885,10 @@ optimising; T15 measures that scenario, and if the budget bites, (e)'s number an
   **3.970 ms, 39.7 ns a call** (3.943 to 3.993 ms). That is 0.99 ms of the `dmath` scenario's 6.9 ms budget
   for its 25,000 `Sqrt` calls, leaving 5.9 ms for the 75,000 calls of `Exp`, `Log` and `Pow` that T12 to T14
   add - about 79 ns each. T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.6s` (Release; build 7.0s,
-  tests 63.5s, guard scan 1.0s), against T10's `GREEN in 68.1s` - the 100,000-input measurement is 0.3 s of
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 72.3s` (Release; build 5.3s,
+  tests 65.9s, guard scan 1.1s), against T10's `GREEN in 68.1s` - the 100,000-input measurement is 0.3 s of
   that and the new `Sqrt` fingerprint row about 0.9 s, which is most of the difference. The fast Debug gate is
-  `GREEN in 12.8s` (build 7.6s, tests 4.2s, guard scan 1.0s), against T10's `GREEN in 13.1s`: the new fast
+  `GREEN in 15.1s` (build 9.8s, tests 4.3s, guard scan 1.0s), against T10's `GREEN in 13.1s`: the new fast
   tests are 21 cases of integer arithmetic and the 100,000-input measurement is slow tier, so the developer
   loop is where it was.
 
@@ -1903,3 +1904,40 @@ file beside `DMath`'s, and the accuracy measurements share one fixture.
   every test that compares a `Fixed64`; nothing to do here.
 - `Sqrt` is the one function whose result can never leave the range, so it is also the one that could take a
   `Fixed64` and return one without a check in a hot loop. Nothing needs that today.
+
+**Reviewer.** CHANGES REQUIRED on the first pass: one required finding and five nits, five of the six taken.
+
+- **Required, taken.** The justification written on the two-highest-values case was false, and contradicted
+  the test's own data: it said "the two highest values differing in the result is what shows the last bits
+  are real", while the test asserts the same root for `MaxValue` and `MaxValue - 1` and the throwaway console
+  prints one value for both. The reviewer re-ran the console to confirm it. The two collapse onto one root
+  and have to: a step of the value is 2⁻³², and a step of a root that size is worth about 2³² of them, so the
+  last step of the range cannot move the root at all. Both the test comment and the progress bullet now say
+  that, and what the case really shows - that the result sits nowhere near the top of the range.
+- **Taken.** The A23 heading, which the owner reads, used the word "fixture". The same file's A20 avoids test
+  jargon; A23 now says "under one set of accuracy checks".
+- **Taken.** The allocation test's comment quoted 317.8033983455971 as the root of 100,999, which is the
+  rounded result and not the root (317.80339834558094...), and said every run's root is irrational when 318
+  of the 101,000 runs are perfect squares. Both corrected; the last run's is irrational, which is all the
+  assertion needs.
+- **Taken.** The comment on the borrow mask paired the branchy variant's delegate-harness number (91.6 ns)
+  with the shipped form's direct-call-site number (40.1 ns). Both now come from the same harness, 91.6
+  against 39.2.
+- **Taken.** The public doc comment said "the goal's even-neighbour rule", which means nothing to a modder
+  reading it in an editor. It now names the rule itself.
+- **Left as it is.** The SplitMix64 mixer is now a second verbatim copy in the test project, beside the
+  fingerprint test's. The reviewer called it defensible - both input streams are meant to be pinned by the
+  test that uses them rather than by a shared helper - and six lines. If T12 to T14 want a third copy, that
+  is when it moves.
+
+The reviewer's own evidence is worth keeping. It reproduced in exact integers: all of `DMathSqrtTests`'
+expectations; the accuracy generator and its spread (12 edges present, 38,239 near zero, 31,215 near one, all
+63 magnitude bits, worst error 0 units of the last place); the fingerprint row `0xB33C8CBC253A630F` **and**
+the mutated `0xE2B095447A319BB5` quoted for the one-step change; the allocation test's asserted raw; and every
+decimal quoted above. It re-derived the three arguments the implementation leans on - that no tie is possible,
+that `remainder > root` is right at both boundaries and that strict `>` is required, and that the 64-bit
+remainder is in range (inside the loop the shifted remainder is below 2⁴⁹·⁵ and the trial below 2⁴⁸·⁵, both
+far under 2⁶³, so the borrow shift is sound) - and confirmed the alignment shift is in 0 to 62, loses no bits,
+and gives an iteration count of exactly `ceil((bitlen + 32)/2)`. On the options comparison it found the only
+harness asymmetry favouring the *chosen* option and no option rejected by a wrong comparison. Its own full
+gate was `GREEN in 74.8s`.

@@ -14,8 +14,8 @@ public static partial class DMath
     /// <summary>
     /// The square root of <paramref name="value"/>, correctly rounded: the result is the nearest
     /// <see cref="Fixed64"/> to the true root, and exact where the true root is one. No root can fall exactly
-    /// midway between two of them, so the goal's even-neighbour rule is never reached here: that would need
-    /// the radicand to be a quarter past a square, and it counts whole steps.
+    /// midway between two of them, so the ties-to-even rule the rest of the type rounds by is never reached
+    /// here: a tie would need the radicand to be a quarter past a square, and it counts whole steps.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="value"/> is negative, which has no real square root.
@@ -53,7 +53,8 @@ public static partial class DMath
 
             // Written as a borrow rather than as an if: over values drawn across the whole range the
             // comparison goes either way about half the time and is mispredicted on about every other pair,
-            // which cost 91.6 ns a call against 40.1 ns for this form (work/m1-fixed-math/progress.md, T11).
+            // which cost 91.6 ns a call against 39.2 ns for this form, measured the same way
+            // (work/m1-fixed-math/progress.md, T11).
             var difference = remainder - trial;
             var borrow = (ulong)((long)difference >> 63);
             remainder = difference + (borrow & trial);
