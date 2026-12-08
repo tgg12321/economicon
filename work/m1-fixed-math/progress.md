@@ -3753,3 +3753,104 @@ New in this task:
 Carried from earlier tasks, in the order they were found: the `--record` the missing-baseline message never
 names (T19); nothing warning that a baseline was recorded inside the agent job (T19); and the earlier entries'
 own follow-up lists above.
+
+## Adversary round 1 (finish, 2026-12-08)
+
+**Verdict: SHIP.** No blocking finding. The review ran in its own detached worktree at `b6fa85e`, wrote its
+own probes and its own high-precision reference, and reported that it could not break a *Done when* item, the
+arithmetic, the bounds, the budgets, the mod's reach, the agent-visible JSON or a guardrail. Its own gate run
+in that worktree: `[ok] build 13.6s  [ok] tests (all) 83.9s  [ok] guard scan 2.1s  GREEN in 99.6s`, and the
+fast tier `GREEN in 17.5s`. The finishing session's own run on `b6fa85e` is `GREEN in 89.7s`
+(build 2.4s, tests 85.1s, guard scan 2.2s).
+
+**What it proved held** (its own numbers, from its own references, not ours):
+
+- Multiply, divide and `DMath.Scale` against an independent `Int128` reference over about 2.4 million
+  generated pairs plus a 36-value boundary matrix (both ends, one step inside each, ±1, ±2³¹, ±2⁶², the
+  2⁶⁴+1 factorisation): no mismatch, including every throw and no-throw decision.
+- `DMath.Sqrt` against a `BigInteger` integer square root over 120,000 inputs including both ends:
+  correctly rounded every time.
+- `Exp` and `Log` held to a *stricter* reading of their stated bound - within 1 unit of the last place of the
+  true value rather than of the nearest `Fixed64` - over about 74,000 inputs, with 2,000-step dense sweeps at
+  both ends of `Exp`'s range, against a 128-bit-fraction `BigInteger` reference of its own: no violation.
+- `Pow` within its stated bound over about 60,000 adversarial pairs (bases within 2,048 steps of one against
+  ±2⁶³ exponents, and general bases): no violation.
+- `Exp`'s two range ends reproduced exactly from an independent Python `decimal` computation: raw
+  92,288,378,626 is the last argument that fits and 92,288,378,627 throws; raw -98,242,467,571 is
+  0.49999999989 of a step and returns 0 where -98,242,467,570 is 0.50000000001 and returns 1. Those are the
+  two literals T12 fixed in the tests.
+- `ToString()` injective over 607,008 sampled values (1,001-step neighbourhoods around eight anchors, both
+  ends, 600,000 mixed values): no collision; equal to the exact half-to-even ten-place decimal of raw/2³²
+  over 50,000 values; unchanged under `de-DE`.
+- Economy scale: `Multiply(10^10, 10^8)` exactly 10¹⁸, ten `Add`s of 10¹⁷ reaching 10¹⁸,
+  `Scale(999999999999999999, 1.0625) = 1062499999999999999` (an exact half to the even neighbour), and
+  `Add(long.MaxValue, 1)`, `Multiply(4e9, 4e9)`, `Scale(long.MaxValue, 2)`, `Scale(long.MinValue, -1)` each
+  throwing and naming the helper.
+- Thread-count independence: the same 200,000-input `Sqrt`/`Log`/`Exp`/`Pow` fold gives `8491144244926520575`
+  on one thread and on eight.
+- Beyond the sizes we built for: `engine:fixed-math` at 1M/4M/16M products is 1.582/6.710/26.157 ms median
+  (linear, maximum over median at most 1.34x) and `engine:dmath` at 100k/400k/1.6M calls is
+  3.958/16.644/70.223 ms (linear, at most 1.81x); `econ bench engine --json` reports `allocatedBytes 0` for
+  all three scenarios.
+- Sixteen deliberate mutations, each killed by a named test: the tie-to-even in multiply, `Scale` and
+  `Round`; `Sqrt`'s final rounding; `Exp`'s underflow shift; `Pow`'s 70-bit early-out; `DMath.Add`'s overflow
+  check; one `Exp` table entry by one step; `Exp`'s eighth series term; multiply's range check loosened by
+  one; divide's asymmetric range check made symmetric; the `long`-to-`Fixed64` range check; `ToString`'s last
+  decimal place; `Exp`'s final rounding turned half-up; and `Log`'s answer by one step, which turned ten
+  `Log` tests **and** the fingerprint row red - the *Done when* item "the fingerprint turns red on a one-step
+  change", reproduced by someone else.
+- Guardrails: the only owner-controlled file in the diff is the granted
+  `src/Economicon.Core/PublicAPI.Unshipped.txt`; nothing under `scripts/`, `quality/`, `.claude/`,
+  `.github/`; no goal.md edit; no `.verified.*` change; no `[Ignore]`, `[Explicit]`,
+  `#pragma warning disable` or `SuppressMessage` added; no baseline line replaced; and the two load fixtures
+  kept their full-size assertions in a `[Category("Slow")]` test when A37 shrank the fast ones.
+
+**Its ten notes, and what was done with each.** None blocks (workflow doc, *Review once per goal*). None is a
+*Done when* item unmet, so none became a task; none reaches the bar for the owner, so none was parked.
+
+1. *`engine:dmath` kept the owner's provisional 6.9 ms where goal.md said agents tighten it from the spike;
+   a loaded run measured 4.75 to 5.77 ms, less headroom than `fixed-math` has.* Agreed and already recorded as
+   **A29**, with its reasoning: the four functions' cost moves with the arguments they are given (`Sqrt` alone
+   spans 45% on the distribution, T15), and a budget tightened onto one generated set would fail the first
+   time a later goal changed it. The owner may tighten it; nothing may loosen it. Follow-up, not a task.
+2. *`engine:dmath` is the one new scenario with no `Produced`, so its accumulated sum appears in no report.*
+   True, and a fair agent-visibility point. The fold is asserted by two tests of the scenario's own tick and
+   by the fingerprint rows for all four functions, so nothing is unseen; the report line is the convenience
+   A31 made optional. Follow-up.
+3. *`econ bench testmod` prints `Unknown suite 'testmod'` while `benchmarks/baselines.jsonl` carries
+   `testmod:pricing` and `testmod:workshop`.* Pre-existing: until the mod loader (M6) there is no route from
+   the verb to a mod's assembly, which is why T18's proof runs the suite in process through a throwaway host
+   (A2, A33). The review says so itself. Follow-up.
+4. *`DMathAccuracyTests.AllowedUlps` floors the amplified term, so a pair amplified by 0.509 of a step is
+   allowed 1 where `Pow`'s doc allows 1.509 - the test is stricter than the stated bound.* Agreed, and left
+   as it is: a test stricter than the documented bound cannot pass a wrong answer, and loosening it is the one
+   direction that would weaken a check. The pair it found (base raw 1358418958551528416, exponent raw
+   4699457522) passes. Follow-up for the owner if a later goal wants the bound and the test to read alike.
+5. *The floating-point ban is a 190-line hand-rolled reader in the test project rather than a compiler ban.*
+   Exactly what T17's decision record says, with both alternatives priced and both needing the owner
+   (`quality/BannedSymbols.Sim.txt`, or a Roslyn package). Named in the summary for the owner; the test is to
+   be deleted when `m1-determinism-analyzers` lands, not left beside the analyzer.
+6. *The new `engine:diag-load` baseline is for the 16-processor machine key, leaving the pre-existing
+   32-processor entry unreachable from an agent run.* Recorded as **A35** and **A36**; nothing was replaced.
+7. *`b6fa85e` was unpushed and had no CI run.* Pushed in this session; the pull request runs the whole matrix
+   on a code tree that has not moved since `f7a0bef`, whose run was green on all four jobs.
+8. *summary.md did not exist yet, so the `git grep` the *Done when* item asks for could not be checked.*
+   Written in this session, with the grep and its one hit in it.
+9. *`Fixed64.GetHashCode()` forwards to `long.GetHashCode()`, which .NET does not promise to keep stable
+   across runtime versions.* True and worth knowing: nothing in the goal depends on it, and no simulation
+   ordering may ever depend on a hash code (`.claude/rules/determinism.md`). Follow-up.
+10. *Its scratch probe folder was left outside the repo.* Removed in this session after listing it and
+    confirming it held only its own probe sources and build output.
+
+**Disagreements:** none. Every note is either already recorded as an assumption, a follow-up listed in the
+summary, or something this session did.
+
+### Follow-ups from the review (not tasks)
+
+- `engine:dmath` could carry a `Produced` line like `engine:fixed-math` does (note 2).
+- `DMathAccuracyTests.AllowedUlps` could round its allowance the way `Pow`'s doc states it rather than
+  flooring it (note 4).
+- `Fixed64.GetHashCode()` could fold the raw bits itself, so a `Dictionary<Fixed64, …>` cannot change layout
+  with a runtime version (note 9).
+- The owner-level ban on `double`, `float` and `decimal` in simulation assemblies, which replaces T17's test,
+  belongs to `m1-determinism-analyzers` (note 5).
