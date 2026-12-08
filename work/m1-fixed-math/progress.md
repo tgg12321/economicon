@@ -265,3 +265,110 @@ deliberately, because a `long` folds its two halves together and some pairs of d
 - `Fixed64Reference.Raws` is the spread every exact operation is checked over, and T3 to T5 will want the same
   values. If the rounded operations need more (products whose discarded bits are exactly 2⁻³³), they go in
   beside them rather than in a second list.
+
+## T3 done: `Fixed64` multiply, rounded half to even, overflow throwing (2026-12-08)
+
+`Fixed64` multiplies. One new source file, `Fixed64.Multiply.cs` (59 lines, A9's layout): the operator and the
+private `WidenedProduct` that reaches 128 bits. One new test file, `Fixed64MultiplyTests.cs`, 266 cases, plus
+an allocation test and a reference helper beside T2's.
+
+**How it works.** T1's chosen way, unchanged in shape: the unsigned 64x64 product of the two bit patterns with
+the signed correction written by hand (`high - ((a >> 63) & b) - ((b >> 63) & a)`), then half a step added to
+the low half with its carry into the high half, then the range check `high != (int)high`, then the one tie that
+rounding half up leaves wrong - a product exactly midway whose upper step is odd - stepped down. The shifted
+product fits a `long` exactly when `high` fits an `int`, which is why that one comparison is the whole check.
+
+**What changed from T1's prototype.** Nothing in the arithmetic. One thing in how it is compiled, found by
+measuring the shipped type rather than trusting the prototype's number: see the decision below.
+
+### Decision: the hot operators are marked for inlining (T3, 2026-12-08)
+
+**Options**
+
+| A million multiply-and-adds a tick, Release, owner's PC | median ms |
+|---|---|
+| neither operator marked (what T3 first shipped) | 4.998 |
+| `operator +` marked `AggressiveInlining` | 3.479 |
+| `operator *` marked | 2.156 |
+| **both marked (chosen)** | **1.419** |
+| T1's prototype, the same arithmetic written straight into the loop | 1.650 |
+| plain `long` `acc += (x * y) >> 32`, wraps silently | 0.778 |
+
+Medians of 25 passes of 1,000,000, 5 warm-up passes, Release, `TieredCompilation` false, same loop shape and
+same LCG as T1, on the owner's PC. The plain-`long` row reproduces T1's 0.770 ms, so the machine is in the same
+state and the rows are comparable with T1's table.
+
+1. **Leave the operators as they are.** Both are a few instructions behind a call the JIT declines to inline at
+   its default budget, and the call costs more than the arithmetic does: 4.998 ms, 3.0x T1's prototype, which
+   had the same arithmetic written straight into the loop and so was inlined by construction. It still meets
+   the 6.9 ms budget, with 28% margin.
+2. **Mark the hot operators `[MethodImpl(MethodImplOptions.AggressiveInlining)]`** (chosen): multiply here, and
+   add, subtract and negate, which T2 shipped. 1.419 ms, 79% under budget and 14% faster than the prototype,
+   because the JIT now also folds the accumulate into the loop. The throw stays in its own `[DoesNotReturn]`
+   method, so only the hot path is inlined and the message building is not.
+
+**How the shapes of the carry and the rounding were checked, not assumed.** Two ways of carrying the added
+half were timed as plain `long` methods: the explicit `if (rounded < low) high++` and adding the half to the
+`UInt128` product itself so its own add carries. They are the same speed (2.342 and 2.336 ms inlined, 2.571 and
+2.559 ms behind a delegate), so the explicit one is kept: adding the half before the signed correction is only
+correct because the correction is a multiple of 2⁶⁴, which is a step a reader should not have to re-derive.
+The cost of a call was isolated the same way: the same arithmetic as a `long`-to-`long` method costs 2.342 ms
+inlined against 2.571 behind a delegate.
+
+**Sources:** the measurements above, taken in this session with the engine's own `Fixed64` compiled into a
+throwaway probe under git-ignored `tmp/t3/` (A2); and T1's decision record in this file for the arithmetic.
+
+**Chosen:** (2). It is one attribute per operator, changes no behaviour (both gates green before and after),
+and it is what T6 will record a baseline against - a baseline taken at 4.998 ms would have been 3.5x worse
+than the type can do, and only the owner may re-record one (A6).
+
+**Evidence**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 74.3s` (Release; build 9.7s, tests 64.0s, guard
+  scan 0.6s). The fast Debug gate: `GREEN in 13.5s`. T2's full gate was 70.8s, so this task costs 3.5s.
+- The reference is `Int128`, which holds the product of two `long`s exactly (at most 2¹²⁶), so it gives the
+  exact answer and not an approximation. `Fixed64Reference.ProductRoundedHalfToEven` is written as
+  floor-then-test-the-remainder, deliberately not the shape the operator uses, so the two agreeing says
+  something. `Multiply_TwoValues_IsTheirProductRoundedHalfToEvenOrThrowsNamingMultiply` runs it over all 225
+  pairs of T2's spread.
+- The halves are hand-picked, not left to the sweep: half a step times an odd number is a product whose
+  discarded bits are exactly 2⁻³³, and `Multiply_AnExactHalfStep_IsTheEvenNeighbour` takes eight of them -
+  four positive and four negative results, each pair of neighbours tried with the even one above and below -
+  with the expected step written out rather than computed. `Multiply_AFractionNotMidway_IsTheNearestStep`
+  takes one step either side of such a product in both signs, where the nearest step wins outright.
+- The ends: `Multiply_TwoValuesNearTheEnds_ThrowsNamingMultiply` over seven pairs of `MaxValue`, `MinValue`
+  and one step inside each, asserting the whole message; `Multiply_AValueAtAnEndByOne_IsThatValue`;
+  `Multiply_AProductOneStepPastAnEnd_ThrowsNamingMultiply` and
+  `Multiply_TheLargestProductsThatFit_AreExact`, which are two times 2⁶² steps and two times one step less,
+  so the check is proven exact at the boundary rather than a step either side of it.
+- `Multiply_AProductHalfAStepPastTheLowestValue_RoundsToTheLowestValue` is the corner T1's record warned
+  about: a product exactly half a step below the lowest value, whose even neighbour is that value, so rounding
+  reaches it and there is nothing to throw about. 2⁶⁴ + 1 factors into 274177 and 67280421310721, which is how
+  the product is put there.
+- **The tests were watched failing.** Five mutations of the operator, one at a time, against all 1,198
+  `Fixed64` cases: the added half set to zero (truncate) gave 87 failures; the tie fixup fired on the wrong
+  condition, 5 failures, and only the hand-picked halves caught it - the 225-pair sweep stayed green, which is
+  why the task asked for deliberate halves; the range check made unreachable, 62 failures; the range check
+  moved before the rounding carry, exactly 1 failure, the half-step-past-the-lowest-value corner; one of the
+  two sign corrections dropped, 77 failures. The allocation test was shown red by boxing the product inside
+  the measured loop: 2,400,000 bytes against `Is.Zero`.
+- Zero bytes: `Fixed64AllocationTests.Multiply_AfterWarmUp_AllocatesNothing`, 100,000 measured runs after
+  1,000 warm-ups, with the last product asserted afterwards (steps times a whole number is exact, so it is the
+  square of the run's number) so the loop cannot be elided.
+- One member added to `src/Economicon.Core/PublicAPI.Unshipped.txt`, the one owner file this goal grants.
+- No floating point inside: `git grep -nE "\b(float|double|decimal)\b|System\.Math|\bMath\." --
+  src/Economicon.Core/Fixed64*.cs` finds nothing. T17 makes that a test.
+
+**What was looked at, beyond the tests.** The probe printed the shipped operator's own Release answers: half a
+step times three is raw 6442450944 (3.0 exactly), half a step times one step is raw 0 and times three steps is
+raw 2 (both ties, both landing on the even neighbour, one down and one up), `MaxValue` and `MinValue` times one
+are themselves, and `MaxValue` times two and `MinValue` squared both print
+`Fixed64 multiply overflowed: the exact result is outside the range a Fixed64 holds.` - the message a player or
+a modder sees, in a Release build, from the engine's own assembly. `econ` still has nothing that prints a
+number: T6 puts this loop behind `econ bench` and T16 adds the printed form.
+
+**Follow-ups noticed (not tasks)**
+- T4's divide and every `DMath` function on the per-tick path want the same attribute, for the same measured
+  reason. T6 should report the `fixed-math` scenario's number against the 1.419 ms above.
+- `[MethodImpl(MethodImplOptions.AggressiveInlining)]` is now on five operators and will be on more. If it
+  spreads to every member, a note in the determinism or performance rules would be worth more than the comment
+  repeated on each one; not worth a rule for five.

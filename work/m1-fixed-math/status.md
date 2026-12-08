@@ -1,3 +1,3 @@
-**Now:** The new numbers add, subtract and compare exactly; 2 of 20 steps done
+**Now:** The new numbers multiply to the nearest value and never wrap; 3 of 20 steps done
 **Health:** on-track
-**Updated:** 2026-12-08T07:15:00Z
+**Updated:** 2026-12-08T09:40:00Z
