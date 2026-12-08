@@ -112,7 +112,8 @@ internal sealed record ComparisonReport(
 
         throw new ArgumentException(
             $"The builds measured '{scenario}', which this build's suite does not declare, so nothing says "
-            + "what its budget is and it cannot be judged.",
+            + "what its budget is and it would be the one scenario of this report with no budget line "
+            + "under it.",
             nameof(scenario));
     }
 

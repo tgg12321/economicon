@@ -4771,7 +4771,8 @@ changed); `build 7.5s`, `tests (fast) 3.0s`, `guard scan 1.3s`, **GREEN in 11.8s
 **21 passed, 0 failed** in 12 s (20 before, plus the one this task adds).
 `pwsh -NoProfile -File scripts/check.ps1 -Full`: `build 6.9s`, `tests (all) 57.4s`, `guard scan 1.4s`,
 **GREEN in 65.7s**; and `build 5.8s`, `tests (all) 57.6s`, `guard scan 1.4s`, **GREEN in 64.8s** after the
-reviewer's three. The reviewer's own `-Full` run at `bac9377` was GREEN in 67.8s.
+reviewer's three; and `build 4.2s`, `tests (all) 59.6s`, `guard scan 1.4s`, **GREEN in 65.2s** after its nit.
+The reviewer's own `-Full` runs were GREEN in 67.8s at `bac9377`, 73.5s at `f85b238` and 60.9s at `787044a`.
 
 ### The reviewer
 
@@ -4814,6 +4815,16 @@ The two nits, both in this entry and both taken:
   for this machine is missing" is a second failure of that run and the exit code alone does not isolate the
   budget gate. The printed budget line does, and `ScenarioJudgementTests.Of_ATimeOverTheScenariosBudget_...`
   pins it exactly; the paragraph now says both.
+
+PASS at `787044a`, with one nit from the same family, taken: the **throw's own message** was the last
+sentence carrying the removed rule - "so nothing says what its budget is **and it cannot be judged**" - three
+lines under the comment that now gives the real reason and in the string a reader actually sees. It now ends
+"and it would be the one scenario of this report with no budget line under it."
+`AScenarioTheSuiteDoesNotDeclare_SaysItsBudgetIsUnknownAndExitsThree` asserts the scenario name and the word
+"budget", so it stays green. The reviewer's own point about why that reason had to be rewritten rather than
+kept: a ratio-and-bytes verdict for an undeclared scenario is now technically available, so "it cannot be
+judged" is no longer true - the loud failure is there because these names come from another program's JSON and
+a silent gap in the report is the worse outcome.
 
 It confirmed the rest against the files: the plain verb's `Failures`, `Passes` and `OnlyTheBaselineIsMissing`
 are identical lists to before (the split appends median, p99, maximum, bytes in the old order with the old
