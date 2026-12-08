@@ -114,3 +114,14 @@ static Economicon.Core.Fixed64.operator -(Economicon.Core.Fixed64 value) -> Econ
 static Economicon.Core.Fixed64.operator +(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
 static Economicon.Core.Fixed64.operator *(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
 static Economicon.Core.Fixed64.operator /(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+Economicon.Core.DMath
+static Economicon.Core.DMath.Abs(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Abs(long value) -> long
+static Economicon.Core.DMath.Clamp(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 minimum, Economicon.Core.Fixed64 maximum) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Clamp(long value, long minimum, long maximum) -> long
+static Economicon.Core.DMath.Max(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Max(long left, long right) -> long
+static Economicon.Core.DMath.Min(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right) -> Economicon.Core.Fixed64
+static Economicon.Core.DMath.Min(long left, long right) -> long
+static Economicon.Core.DMath.Sign(Economicon.Core.Fixed64 value) -> int
+static Economicon.Core.DMath.Sign(long value) -> int
