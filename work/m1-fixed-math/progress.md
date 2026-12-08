@@ -2364,11 +2364,9 @@ input among the 1,100,000 measured is such a case, and the doc comment states bo
   call, so the spread the inputs are drawn over does not move the cost. That is 0.69 ms of the `dmath`
   scenario's 6.9 ms budget for its 25,000 `Log` calls; with `Sqrt`'s 0.99 ms and `Exp`'s 0.51 ms, 4.7 ms is
   left for `Pow`'s 25,000 calls, about 188 ns each. T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.4s` (Release; build 3.7s, tests 66.5s,
-guard scan 1.2s), against T12's
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.4s` (Release; build 3.7s, tests 66.5s, guard scan 1.2s), against T12's
   `GREEN in 71.2s` - the new 100,000-input measurement is about 1.2 s of that and the new `Log` fingerprint
-row about 0.5 s. The fast Debug gate is `GREEN in 15.5s` (build 9.9s, tests 4.4s, guard scan 1.1s) against T12's
-  `GREEN in 15.1s`.
+  row about 0.5 s. The fast Debug gate is `GREEN in 15.5s` (build 9.9s, tests 4.4s, guard scan 1.1s) against T12's `GREEN in 15.1s`.
 
 **Assumptions recorded:** A26 - the logarithm keeps about 32 bits more precision than its own answers need,
 because powers will multiply it up.
@@ -2423,11 +2421,16 @@ Four things shaped it:
   whole bit, and the first unit is the one `Exp` already states - **2⁻⁶⁵ was tried first and is too tight**,
   by two pairs in a million and a half, which is the one thing this task got wrong and had to measure its
   way out of.
-- **Only bases below one pay it.** Just above one the reduction's table entry is zero and its reciprocal is
-  exactly one, so the logarithm there carries no absolute rounding at all and the answers come out exact: a
-  base 64 steps *over* one against the largest exponent it answers is off by 0 steps, and the same base 64
-  steps *under* one is off by 142,444,144. Under one the value lands in the mantissa's top table entry with
-  one whole logarithm of two taken out, and both of those carry roundings that do not cancel. The four worst
+- **Bases below one pay far more of it.** Just above one the reduction's table entry is zero and its
+  reciprocal is exactly one, so the logarithm there carries no *absolute* rounding, and within 21 steps of
+  one the answers come out exactly right however large the exponent. Further out the table entry is no
+  longer zero and some residual error returns: a base 64, 200 or 1,000 steps *over* one against the largest
+  exponent it answers is **8 steps** off, measured, which is 2⁻⁵⁹·⁶ of a result of 5.66e18 - past the bound's
+  first unit, so bases above one need the amplified allowance too. What they do not need is much of it: the
+  same base 64 steps *under* one is off by **142,444,144**, seven powers of ten more, because there the value
+  lands in the mantissa's top table entry with one whole logarithm of two taken out, and both of those carry
+  roundings that do not cancel. (The reviewer caught this paragraph claiming the mirrors above one were
+  exact; the measurement had always said 8, and the bullet had read its own table wrongly.) The four worst
   pairs found this way are in the accuracy set by name, so the bound is measured where it is widest and not
   only where the generator happens to look.
 - **Both ends of the exponential are now decided by the arithmetic, not by a constant.** The first version
@@ -2568,15 +2571,19 @@ integrality is the sign of a negative base.
 
   First, outside the fixture: 256 directed pairs - every base within 65,536 steps either side of one against
   the largest exponent it answers, at four argument sizes - and then 1,500,000 more from two independent
-  streams, the fixture's shapes and a plain one with no edges and no clustering near one
-  (`tmp/t14/verify.py` and `tmp/t14/tighten.py`, A2). **That is where the bound was corrected.** The first
+  streams, the fixture's shapes and a plain one with no edges and no clustering near one. Those run over the
+  integer model of the function in `tmp/t14/powmodel.py` and `tmp/t14/tighten.py` (A2), not over the engine:
+  the model reproduces the shipped bits exactly, which is how it was built and what 26 hand-checked pairs
+  and both breaching pairs confirm, but the sweep's numbers are the model's and only the fixture's 100,000
+  are the engine's. **That is where the bound was corrected.** The first
   version charged 2⁻⁶⁵ for the logarithm's error instead of 2⁻⁶⁴, and the fixture's 100,000 pairs passed it -
   but **two pairs in the 1,500,000 are past it**, both an ordinary base of 15.4 to the power of 7.573, where
   the amplified term rounds away to nothing and the whole error is the exponential's own last place: 2 units
   off where 1 was allowed. Both are now in the edge table by name, so the fixture holds the function to the
   bound it states and not to a tighter one: putting 2⁻⁶⁵ back turns the test red at exactly those two pairs.
-  Over the corrected bound, **1,600,256 pairs, 0 past it**, the tightest using exactly all of its allowance
-  of 1, and 0 where the function and the reference disagree about whether there is an answer at all.
+  Over the corrected bound, **3,000,256 pairs, 0 past it** (the sweep was widened again after the review),
+  the tightest using exactly all of its allowance of 1, and 0 where the function and the reference disagree
+  about whether there is an answer at all.
 - **The spread the pairs are drawn over.** `GeneratedPowers_AreTheSpreadPowIsMeasuredOver`. Every pair in the
   set is one `Pow` answers, which is what makes 100,000 of them a measurement of the function rather than of
   its refusal: the exponent of each is capped by an *upper* bound on the logarithm's own size, taken from the
@@ -2674,9 +2681,9 @@ integrality is the sign of a negative base.
   *One is reachable but cannot be aimed at.* The check that the rounding has not carried the count past the
   top fires only at a shift of one with a mantissa of exactly 2⁶⁴-1 - one of 2⁶³ mantissas, the reviewer
   having pointed out that 2⁶⁴-2 drops a zero bit and so stops one step short - and no input can be aimed at
-it through the public surface, because the mantissa comes out of a table, a series and a reduction. It is the one line
-  of this function no test covers, and it stays because "never wraps" is a
-  promise the goal makes about every result, not about the ones a test can construct. As with T13's
+  it through the public surface, because the mantissa comes out of a table, a series and a reduction. It is
+  the one line of this function no test covers, and it stays because "never wraps" is a promise the goal
+  makes about every result, not about the ones a test can construct. As with T13's
   half-to-even branch, the way to cover it would be a test on the private rounding rather than on `Pow`.
 
   *And one is below the answer.* Flooring the product of the exponent and the logarithm instead of rounding
@@ -2706,8 +2713,8 @@ it through the public surface, because the mantissa comes out of a table, a seri
   them. That is 1.47 ms of the `dmath` scenario's 6.9 ms budget for its 25,000 `Pow` calls; with `Sqrt`'s
   0.99 ms, `Exp`'s 0.51 ms and `Log`'s 0.69 ms from T11 to T13, the four come to about 3.7 ms of 6.9 ms.
   T15 is where that is settled.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.8s` (Release; build 4.1s,
-  tests 66.5s, guard scan 1.2s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 75.9s` (Release; build 2.0s,
+  tests 72.4s, guard scan 1.4s), against T13's `GREEN in 71.4s`. About 3 s of that is this task: the
   100,000-pair accuracy measurement is 2 s, because the reference runs two `BigInteger` series a pair, and
   the new million-pair fingerprint row is about 1 s; the rest is the run-to-run spread of a 70 s gate on a
   machine the owner also games on, which is why the two figures are quoted as a pair rather than as a

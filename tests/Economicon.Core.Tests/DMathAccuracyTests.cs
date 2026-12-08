@@ -108,17 +108,17 @@ public class DMathAccuracyTests
         // The four worst inputs the bound has, found by walking the bases either side of one against the
         // largest exponent each still answers (work/m1-fixed-math/progress.md, T14): a base just under one,
         // where the reduction's absolute roundings survive and the exponent multiplies them up, and its
-        // mirror just over one, where they are not there to multiply and the answer comes out exact.
+        // mirror just over one, where the same exponent costs 8 steps instead of 142,444,144.
         (RawOne - 64, -6_052_837_854_088_789_903L),
         (RawOne - 200, -1_936_908_082_642_345_961L),
         (RawOne - 1000, -387_381_580_450_742_225L),
         (RawOne + 64, 6_052_837_944_283_103_120L),
 
         // The two pairs that need the bound's first unit and not only its amplified term, found by sweeping
-        // a million and a half pairs past this set: an ordinary base of 15.4 to the power of 7.573, where
-        // the exponential's own last place is the whole of the error and the amplified term rounds to
-        // nothing. They are what make this set hold the function to the bound it states rather than to a
-        // tighter one that two pairs in a million break.
+        // three million pairs past this set: an ordinary base of 15.4 to the power of 7.573, where the
+        // exponential's own last place is the whole of the error and the amplified term rounds to nothing.
+        // They are what make this set hold the function to the bound it states rather than to a tighter one
+        // that two pairs in a million break.
         (66_164_274_709L, 32_530_722_098L),
         (66_232_130_887L, 32_530_722_098L),
     ];
@@ -310,7 +310,7 @@ public class DMathAccuracyTests
             Assert.That(
                 results.Count(raw => raw > 1L << 62), Is.GreaterThan(1_000), "an answer in the top quarter");
             Assert.That(results.Count(raw => raw == 1), Is.GreaterThan(500), "an answer of a single step");
-            Assert.That(results.Count(raw => raw == 0), Is.GreaterThan(250), "an answer of zero");
+            Assert.That(results.Count(raw => raw == 0), Is.GreaterThan(500), "an answer of zero");
             Assert.That(results.Count(raw => raw > 0 && raw < RawOne), Is.GreaterThan(10_000), "below one");
             Assert.That(results.Count(raw => raw > RawOne), Is.GreaterThan(10_000), "above one");
         });

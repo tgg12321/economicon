@@ -408,7 +408,7 @@ computes it. The logarithm's own error is multiplied by the exponent before e is
 the way `Exp`'s and `Log`'s are. What does it state, and is the amplification worth spending more work on?
 **Options:** (a) State the bound as a formula - the exponential's own one unit of the last place, plus the
 result's own size times the exponent's over 2⁶⁴, which is at most 2⁻³³ of the result - and compute the
-allowance per pair in the accuracy test. Measured: no pair of 1,600,256 past it, worst 142,444,144 steps on a
+allowance per pair in the accuracy test. Measured: no pair of 3,000,256 past it, worst 142,444,144 steps on a
 result of 5,664,270,449,055,626,566, at 58.6 ns a call. MPFR's section 4.21 derives the same shape of bound for the
 same algorithm, and glibc's `pow` carries the same amplification in its own header figure. (b) Carry the
 logarithm's table of 64ths as two words, which is what glibc does, removing the one absolute rounding the
