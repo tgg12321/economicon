@@ -33,12 +33,13 @@ public sealed class EngineSuite : IDisposable
     private const int RingCapacity = 4_096;
 
     // fixed-math's definition: a million overflow-checked Fixed64 multiply-and-adds a tick
-    // (work/m1-fixed-math/goal.md, *Performance*). 101 measured ticks are the fewest whose 99th percentile is
-    // not simply the slowest of them, by the nearest rank the measurement takes percentiles at
-    // (ScenarioMeasurement.AtPercent), and a tick is milliseconds rather than microseconds, so a longer run
-    // would buy a steadier median with seconds of every pass. Five warm-up ticks: the engine compiles a
-    // method once and for all on its first call (TieredCompilation is off), so there is no tier to climb out
-    // of, only caches to fill.
+    // (work/m1-fixed-math/goal.md, *Performance*). An odd count of measured ticks puts the median on the
+    // middle tick rather than the lower of two, and 101 is the first odd count whose 99th percentile is not
+    // the slowest tick, by the nearest rank the measurement takes percentiles at
+    // (ScenarioMeasurement.AtPercent). A tick is milliseconds rather than microseconds, so a longer run would
+    // buy a steadier median with seconds of every pass. Five warm-up ticks: the engine compiles a method once
+    // and for all on its first call (TieredCompilation is off), so there is no tier to climb out of, only
+    // caches to fill.
     private const int FixedMathWarmUpTicks = 5;
     private const int FixedMathMeasuredTicks = 101;
 

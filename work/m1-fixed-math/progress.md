@@ -182,7 +182,24 @@ sign correction, the branchless half-add carry, and the two range tests as predi
 engine code exists yet for `econ` to show, so there was nothing to query through the CLI; T6 puts this loop
 behind `econ bench` where the owner can run it.
 
+**Reviewer.** PASS on the first pass, with four nits, all taken: the measured-tick count's reason was off by
+one (100 ticks already keep the 99th percentile off the slowest; 101 is the first *odd* count that does, and
+an odd count is what puts the median on the middle tick, which is the better reason - the constant stands);
+the tick's comment overstated its operands ("up to 2⁸ in either sign" for a left in [-128, 128), and "needs
+more than 64 bits on every iteration" where a small left fits in 64); the new slow test's comment claimed
+running the scenario beside `diag-load` would buy nothing, when the `diag-load` test hands the whole suite and
+so runs it anyway - the comment now says what the test is really for, and the second run costs about a second
+of the full gate; and this session's `status.md` time was earlier than T5's, which is the next note below.
+The reviewer also recomputed all three sum constants from an independent model of the loop written in Python
+and got the same three numbers, confirmed every one of the 106 million iterations stays inside a `long` so the
+pass cannot throw, re-ran the full gate (`GREEN in 73.0s`) and reproduced the scenario's numbers
+(median 1.328 ms, 0 bytes).
+
 **Follow-ups noticed (not tasks)**
+- T5's `status.md` carried `2026-12-08T09:58:00Z`, which was ahead of the clock: its commit is 09:23:53Z and
+  this task's rewrite is the time below. The owner's board will show this update's time as close to T5's
+  rather than clearly after it. Nothing to fix here; worth a glance if a later session's time looks to go
+  backwards again.
 - The low half of the widening multiply is stored to the stack and reloaded in every variant
   (dotnet/runtime#11782, open). It cannot be avoided from C#; if a future runtime fixes it, every `Fixed64`
   multiply gets faster for free and the baseline would improve, not regress.
@@ -898,9 +915,10 @@ loosen. Recorded as a follow-up instead:
   ticks a pass runs. The existing `diag-load` test is unchanged except for recording the new scenario's
   baseline, which the pass it runs now needs.
 
-101 measured ticks are the fewest whose 99th percentile is not simply the slowest of them, by the nearest
-rank `econ bench` takes percentiles at. Five warm-up ticks: `TieredCompilation` is off engine-wide, so a
-method is compiled once and for all on its first call and there is no tier to climb out of.
+An odd count of measured ticks puts the median on the middle tick rather than the lower of two, and 101 is
+the first odd count whose 99th percentile is not the slowest tick, by the nearest rank `econ bench` takes
+percentiles at. Five warm-up ticks: `TieredCompilation` is off engine-wide, so a method is compiled once and
+for all on its first call and there is no tier to climb out of.
 
 ### Decision: how the scenario's operand pairs are generated (T6, 2026-12-08)
 

@@ -122,8 +122,8 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
-    // The verb handed this scenario alone: 106 ticks of a million products each are seconds of a Debug build,
-    // and running them beside diag-load's 10,100 again would buy nothing the test above does not already say.
+    // The verb handed this scenario alone, so the sum checked below is of its own 106 ticks and says nothing
+    // about whichever scenarios ran beside it; the whole suite's pass is the test above.
     [Test]
     [Category("Slow")]
     public void Bench_TheEnginesSuite_RunsEveryTickOfFixedMath_AndReportsItWithNoByteAllocated()

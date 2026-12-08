@@ -46,11 +46,12 @@ public sealed class FixedMathLoad
         var accumulated = Accumulated;
         for (var product = 0; product < ProductsPerTick; product++)
         {
-            // The top 40 bits of this step, signed, times the top 32 of the step before, unsigned: a left of
-            // up to 2⁸ in either sign and a right in [0, 1), the shape a price times a rate has. The true
-            // product needs more than 64 bits on every iteration, so the 128-bit intermediate is never
-            // skipped, and the discarded 32 bits are unbiased, so the rounding carry is mispredicted about
-            // half the time, as it would be in real use (work/m1-fixed-math/progress.md, T1).
+            // The top 40 bits of this step, signed, times the top 32 of the step before, unsigned: a left in
+            // [-128, 128) and a right in [0, 1), the shape a price times a rate has. The true product is
+            // wider than 64 bits on all but a handful of iterations, so the tick pays for the 128-bit
+            // intermediate the multiply always takes, and the discarded 32 bits are unbiased, so the
+            // rounding carry is mispredicted about half the time, as it would be in real use
+            // (work/m1-fixed-math/progress.md, T1).
             //
             // Two slices of one step would not do: the right would be the left's own high bits, which makes
             // every product of a negative left a large one and drifts the sum by about -2⁵⁵ a tick, past the

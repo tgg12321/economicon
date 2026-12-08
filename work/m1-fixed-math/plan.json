@@ -97,7 +97,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7. The scenario's first baseline is recorded once, at the end (T19), so nothing is ever re-recorded (A6); until then `econ bench engine` reports a missing baseline for this scenario and exits 1 while printing its numbers (A7). The gate does not run the verb, but `tests/Economicon.Quality.Tests/PassBaselinesTests.cs` and `BenchPassTests.cs` run a real `econ` pass, so check them. A provisional budget may be tightened by an agent and never loosened (goal.md *Performance*); one that cannot be met is parked with the measurements while other tasks go on."
     },
