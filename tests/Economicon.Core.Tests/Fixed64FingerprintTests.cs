@@ -74,6 +74,11 @@ public class Fixed64FingerprintTests
         yield return Operation("less or equal", 0xAFDD_5FD1_D37E_D07D, (left, right) => Flag(Raw(left) <= Raw(right)));
         yield return Operation("greater", 0xAA93_968E_4079_630D, (left, right) => Flag(Raw(left) > Raw(right)));
         yield return Operation("greater or equal", 0x9E62_49ED_7ED8_573D, (left, right) => Flag(Raw(left) >= Raw(right)));
+
+        // The two ways a value leaves for a person to read. Their constants can be nothing like the rows
+        // above: one folds text a character at a time and the other the bits of a double.
+        yield return Operation("text", 0xC018_2A7B_F173_EBC8, (left, _) => Bits(Raw(left).ToString()));
+        yield return Operation("to double", 0x5C16_553B_4DE7_41D2, (left, _) => Bits(BitConverter.DoubleToInt64Bits((double)Raw(left))));
     }
 
     // One row per function, as the operations have (work/m1-fixed-math/questions.md, A3). The exact
@@ -368,6 +373,20 @@ public class Fixed64FingerprintTests
     private static ulong Bits(Fixed64 value) => (ulong)value.Raw;
 
     private static ulong Bits(long raw) => (ulong)raw;
+
+    // A text folded into one word, character by character, with the step the fingerprint itself folds with.
+    // The decimal text is what a person and econ's JSON read, so every machine has to agree on it character
+    // for character (work/m1-fixed-math/progress.md, T16).
+    private static ulong Bits(string text)
+    {
+        var folded = OffsetBasis;
+        foreach (var character in text)
+        {
+            folded = Fold(folded, character);
+        }
+
+        return folded;
+    }
 
     private static ulong Flag(bool value) => value ? 1UL : 0UL;
 
