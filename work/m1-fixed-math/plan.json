@@ -157,7 +157,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4 and goal.md *Risks*, 'The reference for accuracy tests'. The reference lives in the test project, which is not a simulation assembly, so `BigInteger`, `System.Math` and `double` are all allowed there; the ban is on `Fixed64`, `DMath` and the money helpers (A4). Published digits cited in the record must come from a source opened in the session, never from memory (workflow doc, *Decide with evidence*). The cost measured here decides whether the 100,000-input tests of T11 to T14 are fast or slow tier."
     },

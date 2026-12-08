@@ -1618,8 +1618,8 @@ refuses instead of guessing there.
 
   So the 100,000-input accuracy tests of T11 to T14 are slow tier (A20): three of the four are past a fast
   test's second on the reference alone, and the four together are about 6 seconds of the full gate. The
-  reference's own 49 cases stay fast - 32 ms for all of them.
-- **The reference held to values known exactly.** `AccuracyReferenceTests`, 49 cases in the fast tier.
+  reference's own 51 cases stay fast - 33 ms for all of them.
+- **The reference held to values known exactly.** `AccuracyReferenceTests`, 51 cases in the fast tier.
   Exactly, with no tolerance at all: the root of five perfect squares, zero and one and four and 2¼ and
   46340² (the largest square a `Fixed64` holds); `Exp` of zero is one; `Log` of one is zero; `Log` of a half
   is the logarithm of two negated, which holds because both are a whole number of logarithms of two and
@@ -1693,8 +1693,8 @@ its own uncertainty of the midway point between two `Fixed64` values.
 - The reference has no `Pow` for a negative base. goal.md leaves what `Pow` accepts to T14; if T14 accepts a
   negative base with a whole exponent, the reference needs the sign put back on top of the magnitude's
   power - about six lines and a test, not a rewrite.
-- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 71.2s` (Release; build 7.1s,
-  tests 63.1s, guard scan 1.0s), against T9's `GREEN in 73.3s` - the reference's 49 cases are 32 ms and the
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 68.1s` (Release; build 3.8s,
+  tests 63.3s, guard scan 1.0s), against T9's `GREEN in 73.3s` - the reference's 51 cases are 33 ms and the
   machine is shared, so the difference is noise either way. The fast Debug gate is `GREEN in 13.1s` (build
   7.9s, tests 4.2s, guard scan 0.9s). Nothing under `src/` changed, so no public API, fingerprint row or
   benchmark number moves in this task.
@@ -1738,3 +1738,10 @@ in the test is low by less than 10⁻⁵⁹, far under the half step it rounds b
 within 2%, and it ran two mutations of its own: a root a step high turns 4 cases red, and a truncating
 `Rounded` turns 1 red, caught by `Log_OfAHalf_IsTheLogarithmOfTwoNegated`. Its own full gate was
 `GREEN in 74.1s`.
+
+PASS on the second pass, with one nit taken: three forward-looking mentions of the reference's case count
+still said 49 after the new `Pow` case made it 51, and the gate line quoted the run before the fixes. Both are
+current now. The reviewer re-derived every number that changed - option (b)'s `Pow` error at 2⁻¹¹⁸·⁴ against
+its own half step of 2⁻⁹⁷, option (a)'s 2⁻²¹³ and 2⁻¹⁷⁹, the decimal places each scale pins (28.9 and 38.5),
+and the widest identity case at about 2,200 steps - and confirmed that the new `Pow` case is the only test
+that drives the power into the exponential's reciprocal branch: remove that branch and 2⁻¹ comes out as 2.
