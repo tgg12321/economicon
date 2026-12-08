@@ -2150,3 +2150,230 @@ measured over a set drawn from its own range rather than over `Sqrt`'s narrowed 
 - Monotonicity is measured over the million arguments below the top of the range, not proved. A function
   within one unit of the last place may in principle step backwards somewhere; nothing in M1 depends on it,
   and a proof would need the error's sign, not only its size.
+
+## 2026-12-08 - T13: `DMath.Log` for `Fixed64`, with its error bound measured and stated
+
+`DMath.Log(Fixed64)` is in `src/Economicon.Core/DMath.Log.cs`: 64-bit integer arithmetic with one widening
+product a step, two 64-entry tables and a ten-term series, **the nearest `Fixed64` on every one of the
+1,100,000 inputs measured**, with a stated bound of **one unit of the last place (2⁻³²)** and **27.5 ns a
+call** on the owner's PC. Three things shaped it:
+
+- **Nothing here can overflow.** The logarithms a `Fixed64` can have run from -22.180709777918 (the smallest
+  value, 2⁻³²) to 21.487562597358 (the largest), and both sit well inside the range, so `Log` is the one
+  approximated function in this goal with no result to refuse. The only input it refuses is one with no real
+  logarithm: zero and below, which throws an `ArgumentOutOfRangeException` naming the function, as `Sqrt`
+  does (A22). That makes `Log` the first function here whose fingerprint row folds answers and refusals and
+  no overflow at all.
+- **The logarithm of the largest value *is* the largest argument `Exp` answers.** `Log(MaxValue)` comes out
+  92,288,378,626, which is `Exp`'s `LargestExponent` to the step - it must be, since above that argument the
+  exponential's result passes the value this is the logarithm of. The two functions were written from
+  different series and neither reads the other's constant, so the test that asserts it
+  (`Log_OfTheLargestValue_IsTheLargestArgumentExpAnswers`) holds both at once. `Log(2)` and `Log(a half)`
+  land on ±2,977,044,472, the argument `Exp` takes back to exactly two, for the same reason.
+- **The error that matters is absolute, not relative.** A logarithm is at most 22, so its last place is
+  never the mantissa's last bit the way `Exp`'s is at the top of its range - which is why `Log` reaches the
+  nearest value everywhere and `Exp` cannot. What `Log` has instead is cancellation: just either side of
+  one, the whole logarithms of two taken out and added back cancel to nothing and the answer is a single
+  step. `Log(one step above one)` is 1 and `Log(one step below one)` is -1, both exact, and the input set is
+  spread over magnitudes so that 15,672 of its 100,000 inputs land in that region.
+
+### Decision: how `DMath.Log` is computed, and the error it states (T13, 2026-12-08)
+**Options:** Four, written out and measured against each other in `tmp/t13/spike/` (throwaway under A2). All
+four share the same first step - the value split into a mantissa in [1, 2) and a power of two, so that
+ln v = ln m + (e - 32)·ln 2 - and differ in how they turn the mantissa into a logarithm. Each was measured
+against a `BigInteger` reference over 100,000 inputs spread over the whole domain, plus the 200,001 values
+either side of one where the answer is smallest, and timed as the median of nine passes through a delegate;
+the ordering was confirmed at a direct call site. **All four reach the nearest value on every input**, so
+the choice is cost, and the second measurement below is what separates their bounds.
+
+| method | worst error | worst near one | a call |
+|---|---|---|---|
+| (a) 64-entry tables of 1/a and ln a, ten-term series | 0 ulp | 0 ulp | **27.5 ns** |
+| (a2) the same over 128-entry tables, nine-term series | 0 ulp | 0 ulp | 26.0 ns |
+| (b) fdlibm's shape: reduce to [√2/2, √2), s = f/(2+f), thirteen-term series | 0 ulp | 0 ulp | 46.6 ns |
+| (c) the binary logarithm by 62 squarings, times ln 2 | 0 ulp | 0 ulp | 186.4 ns |
+| (d) shift-add: multiply up by (1 + 2⁻ⁱ) from a 63-entry table of their logarithms | 0 ulp | 0 ulp | 135.9 ns |
+
+Because every method rounds to the nearest value, the number that decides between them is how far the value
+each rounds sits from the true logarithm *before* that rounding - the internal error, which is what the
+stated bound rests on and what T14's `Pow` will multiply by its exponent. Measured over the same 100,000
+inputs, in steps of the reference's own 2⁻¹²⁸:
+
+| variant | internal error |
+|---|---|
+| (a) with eight terms | 2⁻⁵⁷·² |
+| (a) with nine terms | 2⁻⁶³·³ |
+| **(a) with ten terms** | **2⁻⁶⁴·⁹** |
+| (a) with twelve terms | 2⁻⁶⁴·⁹ - unchanged, so the table is the floor and not the series |
+| (a2) 128 entries, nine terms | 2⁻⁶⁴·⁹ |
+| (b) fdlibm's shape, thirteen terms | 2⁻⁶⁰·⁸ |
+
+**Sources:** fdlibm's `__ieee754_log` (https://www.netlib.org/fdlibm/e_log.c, read this session) is (b). It
+states the reduction as "find k and f such that x = 2^k * (1+f), where sqrt(2)/2 < 1+f < sqrt(2) ." and the
+substitution as "Let s = f/(2+f) ; based on log(1+f) = log(1+s) - log(1-s)", with `s = f/(2.0+f);` in the
+code - a division this implementation does not have to make, which is most of the 19 ns between (a) and (b).
+It uses no table at all: "We use a special Reme algorithm on [0,0.1716] to generate a polynomial of degree 14
+to approximate R", whose "maximum error of this polynomial approximation is bounded by 2**-58.45", and claims
+overall that "according to an error analysis, the error is always less than 1 ulp (unit in the last place)".
+As in T12, the Remez fit is the one thing not copied: 2⁻⁵⁸·⁴⁵ is short of what the table here reaches, and a
+fit tight enough would have to be generated and then trusted, where a Taylor series' error is a term that can
+be bounded by reading it. Its special cases are the two-sided shape this one has on one side only: "log(x) is
+NaN with signal if x < 0 (including -INF) ;" and "log(+INF) is +INF; log(0) is -INF with signal;" - a
+`Fixed64` has no infinity, so both become the one refusal. (a) is the shape glibc's double-precision
+logarithm takes, read in its table file `e_log_data.c`
+(https://raw.githubusercontent.com/bminor/glibc/master/sysdeps/ieee754/dbl-64/e_log_data.c, read this
+session; `log.c` itself is behind bot protection on sourceware and absent from the mirror's tree, so the
+algorithm comment quoted here is the one in the table file). It states the identity as "x = 2^k z",
+"log(x) = k ln2 + log(c) + log(z/c)", "log(z/c) = poly(z/c - 1)", holds per entry "tab[i].invc = 1/c" and
+"tab[i].logc = (double)log(c)" - the two tables here, a rounded reciprocal and a logarithm - and picks each
+`c` "near the center of the subinterval", choosing among candidates so that, among other conditions,
+"2) ensures that z/c - 1 can be computed as (z - chi - clo)*invc with close to" "a single rounding error when
+there is no fast fma for z*invc - 1". Its table has 128 entries in the branch the build selects and its
+polynomial is degree 6 with a stated "relative error: 0x1.926199e8p-56"; (a2) above is that size measured
+here. MPFR's *The MPFR Library: Algorithms and Proofs* (https://www.mpfr.org/algorithms.pdf, fetched this
+session; the fetch returns the PDF but its text is compressed, so sections 4.5 and 2.9 were read from a local
+text extraction of that same file) gives a fifth family this implementation does not use: section 4.5 defines
+`mpfr_log` by "log x ≈ π / (2 AG(1, 4/s)) - m log 2" from the arithmetic-geometric mean, "with s = x · 2^m >
+2^(p/2)", and warns that "the subtraction may be a cancellation: a maximum of log(p log 2 / |x-1|) bits can
+be lost" - the cancellation near one that the measurements above take 200,001 inputs to cover. Its section
+2.9, the generic error of the logarithm, is the rule the bound below is argued by: "Assume x and u are
+positive values, with |u - x| ≤ k_u ulp(u)... error(v) = |v - log x| ≤ |v - log u| + |log u - log x|", so an
+error in the argument reaches the result divided by the argument, not multiplied by the result as it is for
+the exponential.
+**Chosen:** (a), with 64-entry tables and ten terms. It is within 1.5 ns of the fastest measured and its
+tables are half the size; (b) costs 19 ns more for a worse internal error; (c) and (d) cost five to seven
+times as much, which is the same answer T12 got for the same two families. Ten terms is where the series
+stops being the largest term of the error: the eleventh term is under 2⁻⁶⁹·⁵, below the table's own
+rounding at 2⁻⁶⁵, and twelve terms were measured to move the internal error not at all, while nine would put
+the series back on top of the table at 2⁻⁶³·³. The bound is not merely measured but adds up: the logarithm
+table's rounding is half a step of 2⁻⁶⁴, the reciprocal's rounding and the leftover's truncation together are
+under 2⁻⁶⁸, the series' own roundings are damped by the leftover's own size to under 2⁻⁶⁸·⁹, the series'
+truncation is 2⁻⁶⁹·⁵ and the constant's share is 2⁻⁹² - 2⁻⁶⁴·⁸ in all, which the measurement puts at
+2⁻⁶⁴·⁹. **So the answer is the nearest `Fixed64` unless the true logarithm lies within 2⁻⁶⁴ of exactly
+midway between two of them, where it may be the other neighbour: one unit of the last place at worst.** No
+input among the 1,100,000 measured is such a case, and the doc comment states both halves of that.
+
+**Evidence.**
+
+- **The nearest value over the whole range.** `DMathAccuracyTests`
+  (`Log_OverTheWholeAcceptedRange_IsTheNearestValueToTheTrueLogarithm`), slow tier per A20: 100,000
+  generated inputs with the 12 edges among them, each measured against T10's reference with
+  `AccuracyReference.ErrorInUlps`. **All 100,000 are exactly the nearest value.** The test holds the function
+  to that rather than to the stated one unit, which is strictly stronger and cannot flake: the input set is
+  fixed, so an input that is a near-tie either is in the set or never will be. goal.md asks `Log` for a
+  stated bound and the bound stays one unit, because the margin above cannot decide a logarithm nearer than
+  2⁻⁶⁴ to a midway point and no proof says none of the 2⁶³ values in the domain is one.
+- **The spread the inputs are drawn over.** `GeneratedLogarithms_AreTheSpreadLogIsMeasuredOver`. `Log`'s
+  domain is the whole of `Fixed64` above zero, so `Sqrt`'s set is almost the right one - but it holds zero,
+  which `Log` refuses, so the set would have measured the refusal and come in under the 100,000 inputs
+  goal.md asks for. `Log` draws its own, shaped as `Exp`'s is (A25) from counter words past both existing
+  streams, so neither of the other two sets moves a bit. Measured over it: every edge generated, no input
+  at or below zero, 15,672 within 2⁻¹⁷ of one (where the answer is smallest and the reduction cancels),
+  29,833 in the last steps above zero (where it is most negative), all 63 powers of two the domain reaches,
+  50,084 answers negative, 48,903 positive and 1,013 exactly zero. The inputs are spread over magnitudes and
+  not uniformly: drawn uniformly, every one would sit above 2²¹ of the range and the answer would never come
+  out small at all, which is the half of the domain the whole logarithms of two have to cancel in.
+- **The cases a reader can check by hand.** `DMathLogTests`, 21 cases in the fast tier: one, which is
+  exactly zero; seven values whose logarithm was taken in Python over exact integers (two, three, ten, a
+  hundred, a thousand, a half, 2³⁰); a step either side of one, where the answer is a single step either
+  side of zero; both ends of the range and a step inside each; the two cross-checks against `Exp` above;
+  four refusals, including zero and the lowest value; and the 64 arguments where the table is the whole
+  answer, each held to the reference at no units off. That last one is what holds the table itself: an entry
+  mistyped or generated at the wrong scale shows up nowhere else, which the probe below confirms twice over.
+- **The fingerprint.** `Fixed64FingerprintTests` gains the `Log` row, `0xB456_E5F3_7105_A95F`, over the same
+  million generated inputs as every other row, and the outcome-kinds test now asserts the row folds an
+  answer and a refusal and only those two - no overflow, because nothing `Log` answers can leave the range.
+  goal.md asks progress.md to show the fingerprint turning red on a one-step change: adding one step to
+  every result turns exactly one of the 41 rows red, `Log`, folding to `0x1598D811BC1FEE0A`, and leaves the
+  other 40 green.
+- **Zero bytes.** `DMathAllocationTests.Log_AfterWarmUp_AllocatesNothing`: 1,000 warm-up and 100,000
+  measured runs whose values walk the whole domain, each shifted down by a shift the run number picks, so
+  all 63 leading-bit positions and all 64 table entries are reached - every shift the mantissa can take and
+  every entry it can land on. 0 bytes. The three tables are private `static readonly` fields for the reason
+  T12 found with an allocation test: the compiler lays a span of constants out in the assembly only for
+  single-byte types and hands out a fresh array per call for anything wider.
+- **Every test was watched failing.** Sixteen mutations of the function, one at a time, against T13's tests
+  (`tmp/t13/probe.py`, `probe2.py`, A2; the count is of the 75 tests in the four fixtures the probe runs):
+
+  | mutation | tests red |
+  |---|---|
+  | the mantissa is shifted one bit too far | 22 |
+  | the whole number of logarithms of two is one too many | 20 |
+  | every result is one step higher | 20 |
+  | the last step floors instead of rounding | 14 |
+  | the logarithm table is read one entry too low | 12 |
+  | the leftover is taken at the wrong scale | 8 |
+  | the table entry and the series are multiplied instead of added | 8 |
+  | the series' terms stop alternating in sign | 7 |
+  | the guard lets zero through | 3 |
+  | the reciprocal table is read one entry too high | 2 |
+  | the series drops its last term | 0 |
+  | the series drops its last two terms | 0 |
+  | the series' Horner step floors instead of rounding | 0 |
+  | the leftover's own product floors instead of rounding | 0 |
+  | a tie rounds up instead of to the even neighbour | 0 |
+  | the logarithm of two is one step out | 0 |
+
+  **The probe did not change the shipped code this time, and the reason is the point of the table.** Five of
+  the six survivors are the same fact said five ways: the function carries about 32 bits more precision than
+  any *answer* needs, so the parts of the error budget below the table's own rounding cannot be observed in a
+  result at all. That precision is not slack. It is what the stated bound is made of, and it is what T14's
+  `Pow` consumes: `Pow(x, y)` is the exponential of y times the logarithm of x, so an error in the logarithm
+  comes out multiplied by the exponent, and an exponent of 2³¹ is reachable whenever the logarithm is small -
+  which is exactly where the inputs crowd. At 2⁻⁶⁴·⁹ that product is 2⁻³³·⁹ and `Pow` has room; with eight
+  terms, which no test here would notice, it would be 2⁻²⁶·² and `Pow` could not be built on it. The round
+  trip measured below shows the same thing from the other side. The two remaining survivors are by design:
+  the logarithm of two is held 33 bits finer than a result can show, so its last step is not meant to be
+  observable (T12's probe found the same, for the same constant); and a tie exactly midway between two
+  values cannot be reached by any input tried - a true logarithm is irrational except at one, where the
+  answer is exactly zero and no rounding happens - so the half-to-even branch the owner's rounding rule asks
+  for (goal.md, *Decisions already made*) is there for the rule and not for an input. Unlike `Sqrt`, where
+  the exact arithmetic forbids a tie outright, nothing here proves one impossible, which is why the branch
+  stays.
+- **What was looked at, beyond the tests.** A throwaway console printed `DMath.Log` beside the reference in
+  decimal to 30 places over 13 values (`tmp/t13/look/`, A2). Read by eye: the logarithm of two comes out
+  0.693147180601954460 against a true 0.693147180559945309, of ten 2.302585093071684241 against
+  2.302585092994045684, of a millionth -13.815735799493268132 against -13.815735799479523563, and of the
+  largest value 21.487562597263604402 against 21.487562597358304591 - each agreeing to about the 10th
+  significant figure past the point, which is where 2⁻³² (2.3e-10) says they must part - while one is exactly
+  zero and a step either side of one is a step either side of zero. The same run walked 3,000,000 values, a
+  million around one and a million at each end of the range, and found **no value whose answer steps
+  backwards** as the value steps forward. It also took the round trip a game would: the exponential of the
+  logarithm is exactly the value again for one, two, a thousand and a half, three steps out for ten, and
+  443,281,272 steps out for 2³⁰ - which is 2⁻³³ of it, and is not a fault in either function but the
+  composition itself: half a step of the logarithm is e^x times that in the exponential, 5·10⁸ steps at a
+  result of 4.6·10¹⁸. That is the measurement behind the `Pow` follow-up below. `econ info --json` still
+  reports `Economicon.Core` at tier L, and the function compiles inside it, so the ban on `System.Math` and
+  floating point holds by construction and not by review.
+- **What the function itself costs.** The same console timed the shipped method over the accuracy fixture's
+  own 100,000 values on the owner's PC under the agent job, Release, median of nine passes after a warm-up
+  pass: **2.747 ms, 27.5 ns a call**; over 100,000 values drawn log-uniformly it is 2.740 ms, 27.4 ns a
+  call, so the spread the inputs are drawn over does not move the cost. That is 0.69 ms of the `dmath`
+  scenario's 6.9 ms budget for its 25,000 `Log` calls; with `Sqrt`'s 0.99 ms and `Exp`'s 0.51 ms, 4.7 ms is
+  left for `Pow`'s 25,000 calls, about 188 ns each. T15 is where that is settled.
+- **The gates.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 73.2s` (Release; build 6.3s, tests 65.7s, guard scan 1.1s), against T12's
+  `GREEN in 71.2s` - the new 100,000-input measurement is about 1.2 s of that and the new `Log` fingerprint
+  row about 0.5 s. The fast Debug gate is `GREEN in 15.5s` (build 9.9s, tests 4.4s, guard scan 1.1s) against T12's `GREEN in 15.1s`.
+
+**Assumptions recorded:** A26 - the logarithm keeps about 32 bits more precision than its own answers need,
+because powers will multiply it up.
+
+**Follow-ups noticed (not tasks)**
+
+- `Pow` (T14) must take the logarithm at its internal 2⁻⁹⁶ scale, not the rounded `Fixed64` the public
+  function returns. The round trip above measures why: half a step of the logarithm becomes e^x times that
+  in the exponential, which is 4·10⁸ steps at the top of the range, and `Pow` multiplies by the exponent
+  before that. The seam is already there - the two table reads, `LogarithmOfOnePlus` and the power of two
+  are the three terms of the 2⁻⁹⁶ sum, and T12 left the matching seam inside `Exp`.
+- The three DMath tables now come to about 1.5 kB (`Exp` 424 bytes, `Log` 1,104). Nothing measured says that
+  is a problem - both functions are at or under 28 ns a call with the tables cold in the timing loop's first
+  pass and warm after - but if a later function wants its own table, the total is worth a look against the
+  data cache rather than adding one more by habit.
+- `Log` and `Exp` now share the logarithm of two, the mantissa's scale, the 64ths each divides by and the
+  rounded product, which moved from `DMath.Exp.cs` into `DMath.cs` where the goal's other shared scales
+  already live. `Exp`'s own fingerprint row and its 21 hand-checked cases are unchanged by the move, which
+  is what says the move changed nothing.
+- A tie exactly midway between two values is unreachable by any input tried but not proved impossible, so
+  the half-to-even branch in `StepsOfTheLogarithm` is the one line of this function no test covers. If a
+  later goal ever needs every branch covered, the way to cover it is a test on the private rounding rather
+  than on `Log`, which is why it was not written here.

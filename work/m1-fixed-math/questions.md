@@ -378,3 +378,24 @@ being comparable anyway.
 of two the range reaches, and answers that reach both a single step and the top quarter of the range.
 **To change it later:** One generator and one spread check in the accuracy fixture; the first set and `Sqrt`'s
 measurement are untouched either way.
+
+## A26 (T13, 2026-12-08): The logarithm keeps far more precision than its own answers need, for powers' sake
+**Question:** `DMath.Log` sums its answer at a scale 64 bits finer than a `Fixed64` and only then rounds.
+Measured, the value it rounds sits within 2⁻⁶⁴·⁹ of the true logarithm, where half a step of the answer is
+2⁻³³ - about 32 bits of margin. Four of the parts that buy that margin (the last two of the ten series
+terms, and the rounding rather than flooring of the two internal products) change no answer at all over the
+1,100,000 inputs the tests measure, so a shorter series would pass every test here. How much precision
+should the function carry?
+**Options:** (a) Ten terms and rounded internal products, keeping the margin at 2⁻⁶⁴·⁹, costing 27.5 ns a
+call. (b) Eight terms and flooring, which no test here distinguishes, at about 24 ns a call: 3.5 ns and two
+table entries cheaper, with the margin at 2⁻⁵⁷·². (c) Twelve terms and a wider table: measured to move the
+margin not at all, because the table of logarithms is the floor at 2⁻⁶⁵, so this is pure cost.
+**Chosen:** (a). `Pow` (T14) is the exponential of the exponent times the logarithm, so an error in the
+logarithm reaches the result multiplied by the exponent, and an exponent of 2³¹ is reachable whenever the
+logarithm is small - which is where the inputs crowd. At 2⁻⁶⁴·⁹ that product is 2⁻³³·⁹ and `Pow` has room to
+be built; at (b)'s 2⁻⁵⁷·² it is 2⁻²⁶·², which no rounding could recover. The margin is also what the stated
+bound is made of: the answer is the nearest value unless the true logarithm lies within 2⁻⁶⁴ of midway
+between two, and (b) would widen that band by 128 times.
+**To change it later:** Two entries off the end of one table in `DMath.Log.cs` and two shifts, plus the
+measurements and the bound in the doc comment and the record. `Pow` would have to be re-measured against the
+looser logarithm, and if it could not meet its own bound the terms would have to come back.
