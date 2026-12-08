@@ -37,7 +37,7 @@ A throwaway prototype under git-ignored `tmp/t1/` (A2) timed 1,000,000 Q32.32 mu
 25 measured passes after 5 warm-up passes, Release, `TieredCompilation` false as the engine sets it, on the
 owner's PC (Ryzen 9 9950X3D, Windows 11 26200, x64, .NET 10.0.15). Every way was first checked against a
 `BigInteger` reference on 80,018 input pairs, including exact halves either side of zero and the `MaxValue`
-and `MinValue` edges, so no timing below is of a wrong answer. Zero bytes allocated in the measured passes.
+and `MinValue` edges, so no timing below is of a wrong answer. Every loop allocates zero bytes.
 
 The loop generates both operands from one LCG step so it measures arithmetic and not memory: `x` spans 40
 bits signed and `y` 32 bits positive, which makes the true product exceed 64 bits every iteration (so the
@@ -59,7 +59,10 @@ be in real use.
 | plain `long`: `acc += x * y`, wraps | 0.761 ms | - | - |
 | plain `long`: `acc += (x * y) >> 32`, wraps | 0.770 ms | 0.835 ms | - |
 
-Medians of 25 passes; the spread was under 2% on every row (full table in the measurements below).
+Medians of 25 passes. Median to fastest pass is under 1% on every row; fastest to slowest reaches 6.7% on
+the noisiest row, because the owner games on this PC while agents work. Repeating the whole run moves the
+chosen way between 1.650 and 1.701 ms, which leaves the verdict below unchanged (75% margin at the slowest).
+Full table in the measurements below.
 
 1. **`UInt128` multiply with the signed correction written by hand.** `(UInt128)(ulong)a * (ulong)b` for the
    unsigned product, then `high - ((a >> 63) & b) - ((b >> 63) & a)`, which is the correction
@@ -188,3 +191,7 @@ behind `econ bench` where the owner can run it.
   CI job is what proves the results are identical. If ARM64 ever needs its own number, that is a goal of its
   own with a machine to measure on.
 - T4 should not write divide in `Int128` arithmetic: the same shape cost 4.4x here.
+- The rejected "test the discarded bits" shape also checks the range one corner too strictly: it tests the
+  truncated floor, so a true result of exactly `MinValue` reached by rounding up from one step below would
+  throw. The chosen half-add shape has no such corner, because it checks the range after the half is added.
+  Noted so T3 does not copy the rejected shape; there is nothing to fix in the discarded prototype.

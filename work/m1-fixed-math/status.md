@@ -1,3 +1,3 @@
-**Now:** Measured the new numbers first: they run 4 times faster than the speed they must hold
+**Now:** The new numbers run 4 times faster than they have to; building them is next
 **Health:** on-track
-**Updated:** 2026-12-08T07:55:00Z
+**Updated:** 2026-12-08T08:12:00Z

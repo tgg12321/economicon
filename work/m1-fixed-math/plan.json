@@ -22,7 +22,7 @@
         "The record says whether the chosen way meets the provisional budget (median <= 6.9 ms for 1,000,000 multiply-and-add, goal.md *Performance*) and by what margin in percent. If no way that avoids a banned symbol meets it, the numbers are parked as a question for the owner and the record says so."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 7; goal.md *Risks*, 'Speed of a checked 128-bit multiply' and '`System.Math` is banned in tier L'; *Approach*, 'Measure first'. The prototype is throwaway code under git-ignored `tmp/t1/` and is not committed (A2). The ban is a build error in every project that sets `<EconomiconSimTier>`, and `Economicon.Core` sets `L`; a prototype outside that tier can still time `Math.BigMul` for the comparison, which is what makes the question answerable with numbers if it ever has to be asked. Overflow is thrown explicitly rather than by `checked`, so one implementation serves Debug and Release (A5). No owner file is touched."
     },
