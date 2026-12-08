@@ -8,7 +8,8 @@ namespace TestMod;
 /// What the stand-in mod does with the engine's exact numbers: it prices a batch of widgets as a
 /// <see cref="Fixed64"/> and turns that into money in minor units, reaching <see cref="Fixed64"/>,
 /// <see cref="DMath"/> and the money helpers through Economicon.Core's public API alone. A mod's own tick
-/// (<see cref="Workshop"/>) and a mod's own benchmark scenario both price through here.
+/// (<see cref="Workshop"/>) and a mod's own benchmark scenario (<see cref="PricingBenchmark"/>) both price
+/// through here.
 /// </summary>
 /// <remarks>
 /// Test data for a stand-in mod, not a price or a curve anyone approved: no number here is one a game or a

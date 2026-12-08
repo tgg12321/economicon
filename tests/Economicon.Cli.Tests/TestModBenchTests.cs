@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -33,6 +34,9 @@ public class TestModBenchTests
     // (TestModTests), and the measurement reads it after. So all three times of the pass are 3,000 ns.
     private const long TickNanoseconds = 3_000;
 
+    // What one tick of the pricing scenario earns (WidgetPricingTests).
+    private const long EarnedByTheFirstTick = 1_597_982_234;
+
     private static readonly ScenarioBaseline OthersBaseline = new(50_000, 50_000, 50_000);
 
     // The size of the mod's pass, and the budget it hands in with it.
@@ -43,6 +47,29 @@ public class TestModBenchTests
         Median: TimeSpan.FromMicroseconds(100),
         Percentile99: TimeSpan.FromMicroseconds(200),
         Maximum: TimeSpan.FromMilliseconds(1));
+
+    // The mod's second scenario, the one that prices widgets with Fixed64, DMath and the money helpers, at
+    // the size and budget it hands in with it (PricingBenchmark).
+    private const string Pricing = "testmod:pricing";
+
+    private const int PricingWarmUpTicks = 5;
+    private const int PricingMeasuredTicks = 101;
+
+    private static readonly TickBudget PricingBudget = new(
+        Median: TimeSpan.FromMilliseconds(2),
+        Percentile99: TimeSpan.FromMilliseconds(3),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
+
+    // The pricing tick reads no clock of its own, so the measurement's own two readings are all a tick costs
+    // on the fake clock, which is a microsecond later at each.
+    private const long PricingTickNanoseconds = 1_000;
+
+    // What a whole pass of the pricing scenario earns, warm-up and measured: 106 ticks of ten thousand priced
+    // batches, recorded from a run and the same on every machine (WidgetPricingTests).
+    private const string EarnedByAPass = "171001579522";
+
+    // The first two ticks of a pass, in the same minor units.
+    private const string EarnedByTwoTicks = "3196239381";
 
     [Test]
     public void Scenario_TheModsOwn_IsTestmodWorkshopAtItsOwnSizeWithItsOwnBudget()
@@ -184,6 +211,87 @@ public class TestModBenchTests
                     $"{Workshop}: the median of {TickNanoseconds} ns is +100.0 % against its baseline of "
                     + $"{halfTheMedian} ns, more than the 10 % tolerance.")
                 .And.Contain("2 scenarios: 2 passed, 0 failed."));
+        Assert.That(run.ExitCode, Is.Zero);
+    }
+
+    [Test]
+    public void Scenario_TheModsPricing_IsTestmodPricingAtItsOwnSizeWithItsOwnBudget()
+    {
+        var mod = new PricingBenchmark();
+
+        var scenario = mod.Scenario();
+
+        Assert.That(scenario.Name, Is.EqualTo(Pricing));
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(PricingWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(PricingMeasuredTicks));
+
+        // A second budget the mod hands in, different from the workshop's: the verb holds none of its own.
+        Assert.That(scenario.Budget, Is.EqualTo(PricingBudget));
+        Assert.That(mod.Earned, Is.Zero);
+    }
+
+    [Test]
+    public void Scenario_AfterTwoOfItsTicksRan_SaysWhatTheyEarned()
+    {
+        var mod = new PricingBenchmark();
+        var scenario = mod.Scenario();
+
+        var tick = scenario.Start(new FakeClock(default));
+        tick(0);
+        tick(1);
+
+        // What the pass produced, the way the report reads it: the money its batches earned, in minor units.
+        Assert.That(scenario.Produced?.Invoke(), Is.EqualTo(EarnedByTwoTicks));
+        Assert.That(mod.Earned, Is.EqualTo(long.Parse(EarnedByTwoTicks, CultureInfo.InvariantCulture)));
+    }
+
+    [Test]
+    public void Scenario_StartedASecondTime_EarnsThatPassesMoneyAlone()
+    {
+        var mod = new PricingBenchmark();
+        var scenario = mod.Scenario();
+
+        scenario.Start(new FakeClock(default))(0);
+        scenario.Start(new FakeClock(default))(0);
+
+        // A pass of its own for every start: the money read after a pass is that pass's and not both passes'.
+        Assert.That(mod.Earned, Is.EqualTo(EarnedByTheFirstTick));
+    }
+
+    // Slow: a pass of this scenario is 106 ticks of ten thousand priced batches, which a Debug build takes
+    // the best part of a second over. The full gate runs it in Release (.claude/rules/tests.md).
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheModsSuite_ReportsBothItsScenariosWithTheirOwnNumbers_AndExitsZero()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(
+            TestBench.Machine, Workshop, new ScenarioBaseline(TickNanoseconds, TickNanoseconds, TickNanoseconds));
+        baselines.Record(
+            TestBench.Machine,
+            Pricing,
+            new ScenarioBaseline(PricingTickNanoseconds, PricingTickNanoseconds, PricingTickNanoseconds));
+        var pricing = new PricingBenchmark();
+        using var workshop = new WorkshopBenchmark();
+
+        var run = TestBench.Run(
+            ["bench", "testmod", "--baselines", path], _ => [pricing.Scenario(), workshop.Scenario()]);
+
+        Assert.That(run.Error, Is.Empty);
+        Assert.That(
+            run.Output,
+            Does.Contain(
+                    $"ok      {Pricing}: median {PricingTickNanoseconds} ns, 99th percentile "
+                    + $"{PricingTickNanoseconds} ns, maximum {PricingTickNanoseconds} ns, hitches 0, bytes 0")
+                .And.Contain($"        produced {EarnedByAPass}")
+                .And.Contain($"ok      {Workshop}: median {TickNanoseconds} ns,")
+                .And.Contain("2 scenarios: 2 passed, 0 failed."));
+
+        // Every tick of the pass priced its own batches: the money says so, and nothing in the loop was
+        // elided while it is read here.
+        Assert.That(pricing.Earned, Is.EqualTo(long.Parse(EarnedByAPass, CultureInfo.InvariantCulture)));
         Assert.That(run.ExitCode, Is.Zero);
     }
 }
