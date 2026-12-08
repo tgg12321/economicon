@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics.CodeAnalysis;
+
+namespace Economicon.Core;
+
+public static partial class DMath
+{
+    // The two ends of what Exp answers. Above the first the true result is past Fixed64.MaxValue; below the
+    // second it is under half a step and zero is the nearest value. Both were found by walking the reference
+    // one step at a time rather than from the approximate 21.4 and -22.2 the goal quoted, and the tests
+    // restate them as literals so neither end can move unnoticed (work/m1-fixed-math/progress.md, T12).
+    private const long LargestExponent = 92_288_378_626L;
+
+    private const long SmallestExponent = -98_242_467_570L;
+
+    // log2(e) in the same 2⁻³² steps a Fixed64 counts in. It is accurate to its own last step, so the whole
+    // number of logarithms of two it picks can be one out either way; the remainder's two comparisons are
+    // what make the reduction's range exact.
+    private const long BinaryLogarithmOfE = 6_196_328_019L;
+
+    // The natural logarithm of two at 2⁻⁹⁶, as the two halves of a 128-bit value: an Int128 cannot be a
+    // const, and a static field would be state, while two constants compile to the same pair of immediates.
+    // 96 bits leaves the reduction's own error at 2⁻⁹¹ even after 34 logarithms are taken out, which is 2⁻²⁸
+    // of the last place the answer is rounded to.
+    private const ulong LogarithmOfTwoHigh = 0x0000_0000_B172_17F7UL;
+
+    private const ulong LogarithmOfTwoLow = 0xD1CF_79AB_C9E3_B398UL;
+
+    private const int RemainderFractionBits = 96;
+
+    // The series argument's scale. The series answers e^x - 1, which for an argument under 2⁻⁶ is itself
+    // under 2⁻⁵·⁹, so five bits of the word are spare and 68 fraction bits fit where 63 would be the limit
+    // for the mantissa itself.
+    private const int SeriesFractionBits = 68;
+
+    // The mantissa's scale: a value in [1, 2) needs one bit above the point, so 63 are left below it.
+    private const int MantissaFractionBits = 63;
+
+    private const ulong MantissaOne = 1UL << MantissaFractionBits;
+
+    // How finely the table divides the remainder.
+    private const int SixtyFourthBits = 6;
+
+    /// <summary>
+    /// e to the power of <paramref name="value"/>, within one unit of the last place (2⁻³²) of the true
+    /// result and exact at zero. Measured over the whole range it takes: no result is further than that from
+    /// the nearest <see cref="Fixed64"/>, and over 92 in 100 are that nearest value
+    /// (work/m1-fixed-math/progress.md, T12).
+    /// </summary>
+    /// <remarks>
+    /// The small end does not throw: below -22.873856958 the true result is under half a step, so zero is
+    /// the value a <see cref="Fixed64"/> holds nearest to it and the function returns it. The large end has
+    /// no such answer, so it throws.
+    /// </remarks>
+    /// <exception cref="OverflowException">
+    /// <paramref name="value"/> is above 21.487562597, whose result is outside the range a
+    /// <see cref="Fixed64"/> holds.
+    /// </exception>
+    public static Fixed64 Exp(Fixed64 value)
+    {
+        if (value.Raw > LargestExponent)
+        {
+            ThrowExpOverflowed();
+        }
+
+        if (value.Raw < SmallestExponent)
+        {
+            return Fixed64.Zero;
+        }
+
+        var (powerOfTwo, remainder) = ReducedByLogarithmsOfTwo(value.Raw);
+
+        // The remainder splits once more: a whole number of 64ths, whose exponential is a table entry, and
+        // what is left over, under 2⁻⁶, for the series. e^(a+b) is e^a times e^b, so the two multiply.
+        var sixtyFourths = (int)(remainder >> (RemainderFractionBits - SixtyFourthBits));
+        var leftOver = (ulong)(
+            (remainder - ((Int128)sixtyFourths << (RemainderFractionBits - SixtyFourthBits)))
+            >> (RemainderFractionBits - SeriesFractionBits));
+
+        var factor = ExponentialsOfSixtyFourths[sixtyFourths];
+        var mantissa = factor + RoundedProduct(factor, ExponentialLessOne(leftOver), SeriesFractionBits);
+
+        return Fixed64.FromRaw(StepsOfTheMantissa(mantissa, powerOfTwo));
+    }
+
+    /// <summary>
+    /// <paramref name="raw"/>'s 2⁻³² steps as a whole number of logarithms of two and a remainder in
+    /// [0, ln 2), the remainder counted in 2⁻⁹⁶ steps. Taking out whole logarithms of two leaves the
+    /// result's scale a power of two, which is a shift rather than a multiplication, and a remainder small
+    /// enough for one table and one short series.
+    /// </summary>
+    private static (int PowerOfTwo, Int128 Remainder) ReducedByLogarithmsOfTwo(long raw)
+    {
+        var logarithmOfTwo = (Int128)new UInt128(LogarithmOfTwoHigh, LogarithmOfTwoLow);
+
+        // The product of two 2⁻³² counts carries 64 fraction bits, and an arithmetic shift of a signed value
+        // floors, so this is the whole number of logarithms of two at or below the value.
+        var powerOfTwo = (int)(((Int128)raw * BinaryLogarithmOfE) >> 64);
+        var remainder = ((Int128)raw << (RemainderFractionBits - FractionBits))
+            - (powerOfTwo * logarithmOfTwo);
+
+        // log2(e) is rounded, so the count above can be one out either way. One step of the count is one
+        // logarithm of two, which is far more than the rounding can be wrong by, so one correction is
+        // always enough.
+        if (remainder < 0)
+        {
+            powerOfTwo--;
+            remainder += logarithmOfTwo;
+        }
+        else if (remainder >= logarithmOfTwo)
+        {
+            powerOfTwo++;
+            remainder -= logarithmOfTwo;
+        }
+
+        return (powerOfTwo, remainder);
+    }
+
+    /// <summary>
+    /// e to the power of <paramref name="leftOver"/>, less one, in the same 2⁻⁶⁸ steps: the Taylor series of
+    /// the exponential in Horner's form (MPFR, section 4.4). The argument is under 2⁻⁶, so the first term
+    /// the nine do not carry is under 2⁻⁸² and nothing it drops reaches the mantissa's last bit.
+    /// </summary>
+    private static ulong ExponentialLessOne(ulong leftOver)
+    {
+        var reciprocals = FactorialReciprocals;
+        var sum = reciprocals[^1];
+        for (var term = reciprocals.Length - 2; term >= 0; term--)
+        {
+            sum = reciprocals[term] + RoundedProduct(leftOver, sum, SeriesFractionBits);
+        }
+
+        return RoundedProduct(leftOver, sum, MantissaFractionBits);
+    }
+
+    /// <summary>
+    /// The product of a count of 2⁻⁶⁸ steps and a count of 2⁻⁶³ steps, rounded back to one of those two
+    /// scales. The product carries both sets of fraction bits, so shifting away one scale's worth leaves the
+    /// other: hence the shift is named for the scale being dropped, not the one being kept. Half a step
+    /// added before the shift rounds where the shift alone would floor.
+    /// </summary>
+    private static ulong RoundedProduct(ulong left, ulong right, int shift) =>
+        (ulong)((((UInt128)left * right) + (UInt128.One << (shift - 1))) >> shift);
+
+    /// <summary>
+    /// The 2⁻³² steps of 2 to the power of <paramref name="powerOfTwo"/> times the value
+    /// <paramref name="mantissa"/> counts in 2⁻⁶³ steps, rounded to the nearest step with one exactly midway
+    /// going to the even neighbour (goal.md, Decisions already made).
+    /// </summary>
+    private static long StepsOfTheMantissa(ulong mantissa, int powerOfTwo)
+    {
+        // A mantissa in [1, 2) at 2⁻⁶³ against a result at 2⁻³² times 2^powerOfTwo: the scales are 31 less
+        // the power apart. The guards at the top of Exp leave the power between -33 and 30, so the shift is
+        // between 1 and 64.
+        var shift = 31 - powerOfTwo;
+        if (shift == 64)
+        {
+            // The one shift a ulong cannot take, its count being read modulo 64. Here the mantissa's own one
+            // is exactly half a step of the result, so the answer is one step unless the mantissa is exactly
+            // that one - the tie, which goes to the even neighbour, zero.
+            return mantissa > MantissaOne ? 1 : 0;
+        }
+
+        var steps = mantissa >> shift;
+        var dropped = mantissa & ((1UL << shift) - 1);
+        var half = 1UL << (shift - 1);
+
+        if (dropped > half || (dropped == half && (steps & 1) != 0))
+        {
+            steps++;
+        }
+
+        return (long)steps;
+    }
+
+    /// <summary>
+    /// e to the power of each whole number of 64ths the remainder can carry, at 2⁻⁶³. The last is 44/64,
+    /// the highest below the logarithm of two, and its exponential is just under two, so every entry needs
+    /// its one bit above the point. Each is the true value rounded half to even over exact integers, and
+    /// <c>DMathExpTests</c> holds all 45 to the reference at the arguments where the table is the whole
+    /// answer.
+    /// </summary>
+    private static ReadOnlySpan<ulong> ExponentialsOfSixtyFourths =>
+    [
+        0x8000000000000000, 0x8204055AAEF1C8BD, 0x84102B00893F64C7,
+        0x862491B414F45E15, 0x88415ABBE9A76BEB, 0x8A66A7E4C4E6B22B,
+        0x8C949B83A7066B45, 0x8ECB5877F873C9E9, 0x910B022DB7AE67CE,
+        0x9353BC9FB00B215B, 0x95A5AC59B963CA81, 0x9800F67B00D7B806,
+        0x9A65C0B85AC1A96A, 0x9CD4315E9E0832FC, 0x9F4C6F5508EE5D52,
+        0xA1CEA21FAF8AC772, 0xA45AF1E1F40C333B, 0xA6F1876108F3009E,
+        0xA9928C067D67BB65, 0xAC3E29E2D3D7813B, 0xAEF48BB022FFA9DB,
+        0xB1B5DCD4C192C269, 0xB4824965FCA1967F, 0xB759FE2AD8F3ADA5,
+        0xBA3D289EDF7B5312, 0xBD2BF6F4F511EF1A, 0xC026981A3DAA2E5D,
+        0xC32D3BB90B262A0B, 0xC640123BD8007EE1, 0xC95F4CD04DF7FDBA,
+        0xCC8B1D6A58EE609C, 0xCFC3B6C7462B3283, 0xD3094C70F034DE4C,
+        0xD65C12C0F772A299, 0xD9BC3EE407CAF517, 0xDD2A06DD2B72AF4B,
+        0xE0A5A1892B223222, 0xE42F46A1FBE683DD, 0xE7C72EC23AC545BF,
+        0xEB6D9368B66B3BF2, 0xEF22AEFC071E02E5, 0xF2E6BCCE352A7191,
+        0xF6B9F9206E0A0FC4, 0xFA9CA126C87AF32C, 0xFE8EF30C17C644E9,
+    ];
+
+    /// <summary>
+    /// One over each of the first nine factorials, at 2⁻⁶³: the coefficients of the series above, in order,
+    /// so the first is one over one factorial.
+    /// </summary>
+    private static ReadOnlySpan<ulong> FactorialReciprocals =>
+    [
+        0x8000000000000000, 0x4000000000000000, 0x1555555555555555,
+        0x0555555555555555, 0x0111111111111111, 0x002D82D82D82D82E,
+        0x0006806806806807, 0x0000D00D00D00D01, 0x0000171DE3A556C7,
+    ];
+
+    [DoesNotReturn]
+    private static void ThrowExpOverflowed() =>
+        throw new OverflowException(
+            "DMath Exp overflowed: e to that power is outside the range a Fixed64 holds, which the "
+            + "exponents above 21.487562597 all are.");
+}
