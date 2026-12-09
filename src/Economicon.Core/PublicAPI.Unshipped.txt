@@ -233,3 +233,5 @@ static Economicon.Core.ScenarioStoreHash.operator !=(Economicon.Core.ScenarioSto
 static Economicon.Core.ScenarioStoreHash.operator ==(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
 ~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool
 ~override Economicon.Core.ScenarioStoreHash.ToString() -> string
+Economicon.Core.EntityIdAllocator.CopyFreeSlots(System.Span<int> destination) -> int
+Economicon.Core.EntityIdAllocator.ReuseCounters.get -> System.ReadOnlySpan<uint>
