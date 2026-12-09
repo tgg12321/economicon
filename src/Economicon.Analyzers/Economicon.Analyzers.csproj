@@ -20,6 +20,10 @@
     <!-- Holds this project to the rules for analyzer authors (RS1036 and the rest), so a rule cannot depend
          on a type the compiler does not hand an analyzer. -->
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- The shared settings send this project's output elsewhere, which stops the SDK from excluding a bin or
+         obj folder left here by an earlier build: without this, the generated assembly info in it would be
+         compiled a second time (CS0579). -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <!-- The compiler surface the rules are written against. Private and without runtime assets: the compiler

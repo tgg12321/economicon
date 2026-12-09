@@ -18,6 +18,27 @@ internal static class FixtureProject
     private const string ProjectName = "Fixture";
 
     /// <summary>
+    /// The determinism rules and the log generator, as the assembly the gate's own build left in this
+    /// checkout. Named here for the same reason Economicon.Core.dll is: a fixture build never builds into
+    /// src/, and dozens of them run at once, in a process each. quality/Economicon.props gives a project that
+    /// names this file the rules without building them (EconomiconAnalyzersAssembly).
+    /// </summary>
+    private static string RulesAssembly
+    {
+        get
+        {
+            var assembly = Path.Combine(Worktree.Root, "artifacts", "Economicon.Analyzers.dll");
+
+            return File.Exists(assembly)
+                ? assembly
+                : throw new InvalidOperationException(
+                    $"The determinism rules are not built: nothing is at {assembly}. Build the solution "
+                    + "first; the gate does, and a fixture build is given the built file rather than the "
+                    + "project.");
+        }
+    }
+
+    /// <summary>
     /// Writes the project and returns its path. <paramref name="simTier"/> null means no tier;
     /// <paramref name="executable"/> makes it a program, which is what gets a runtimeconfig.json.
     /// </summary>
@@ -26,6 +47,7 @@ internal static class FixtureProject
     {
         folder.Write($"{ProjectName}.cs", source);
         var tier = simTier is null ? "" : $"<EconomiconSimTier>{simTier}</EconomiconSimTier>";
+        var rules = $"<EconomiconAnalyzersAssembly>{RulesAssembly}</EconomiconAnalyzersAssembly>";
         var outputType = executable ? "<OutputType>Exe</OutputType>" : "";
 
         // The tier stamp needs Economicon.Core. It is referenced as the built file beside these tests, so a
@@ -44,6 +66,7 @@ internal static class FixtureProject
               <PropertyGroup>
                 {outputType}
                 {tier}
+                {rules}
               </PropertyGroup>
               <ItemGroup>
                 {reference}
