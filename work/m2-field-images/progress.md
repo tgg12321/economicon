@@ -1029,8 +1029,21 @@ it stands in for; now it matches. No assertion changed, no budget moved, no base
 now carries the measured 16.4 s and why the old figure went stale. Commit `6acc312`; all seven
 `BaseBuildCacheTests` green here in 4 m 25 s.
 
+**The same constant again, in a second file.** The first push fixed Windows and two of the three tests, and
+`PassBaselinesTests.APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures` was
+still "stopped after 00:00:30" on Linux and macOS (run 48386390588): that file has its own `RunTimeout`, with
+the same 30 seconds and word for word the same stale doc comment. It runs `bench engine --json` in a built
+econ too. Same fix, same reason, commit after this entry. CI's `compare-trails` job failed with it and for no
+reason of its own - it wants four hash trails and got two, because the two red check jobs never uploaded
+theirs. The two that did arrive, `trail-windows-x64.txt` and `trail-linux-x64-aot.txt`, were the same 410,717
+bytes and the same sha256 `2B960EDE...6D0C`, so the trail agrees across Windows x64 and Linux AOT with this
+change in.
+
 Not touched, because they measure scripted fixture passes of about 0.1 s and not the real suite:
-`ComparedBuildsTests.PassTimeout`, `BenchComparisonTests.PassTimeout`, `BenchPassTests.PassTimeout`.
+`ComparedBuildsTests.PassTimeout`, `BenchComparisonTests.PassTimeout`, `BenchPassTests.PassTimeout`. Also not
+touched: `EconProcessTests.RunTimeout` and `CompareTrailsTests.RunTimeout`, which run `hash-trail` and not
+`bench`, and `FixtureGame.RunTimeout`, which runs a fixture's own suite. `EngineSuiteTests` runs
+`bench engine` in-process with no subprocess timeout at all.
 
 ### Decision: how the shape is passed at registration, and where it is checked (T7, 2026-12-09)
 
