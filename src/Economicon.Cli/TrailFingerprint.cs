@@ -19,6 +19,20 @@ internal static class TrailFingerprint
     public static ulong Folded(ulong fingerprint, ulong word) => unchecked((fingerprint ^ word) * Prime);
 
     /// <summary>
+    /// The fold of <paramref name="fingerprint"/> and every byte of <paramref name="bytes"/> in turn: the
+    /// summary's number over a section covers the bytes that section wrote and nothing else.
+    /// </summary>
+    public static ulong FoldedOver(ulong fingerprint, ReadOnlySpan<byte> bytes)
+    {
+        foreach (var value in bytes)
+        {
+            fingerprint = Folded(fingerprint, value);
+        }
+
+        return fingerprint;
+    }
+
+    /// <summary>
     /// A text folded character by character with the same step: what the row wrote is what is folded, so a
     /// result that changed shape moves the fold exactly as a result that changed value does.
     /// </summary>

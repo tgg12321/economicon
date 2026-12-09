@@ -49,7 +49,7 @@ public static class Program
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
             case ["hash-trail", .. var options]:
-                return HashTrailCommand.Run(options, output, error);
+                return HashTrailCommand.Run(options, output, error, default);
             default:
                 error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, hash-trail, info");
                 return ExitCode.UsageError;
@@ -67,6 +67,17 @@ public static class Program
         args is ["bench", .. var options]
             ? BenchCommand.Run(options, output, error, time, host, scenarios)
             : Run(args, output, error, time);
+
+    /// <summary>
+    /// Runs one command line with hash trail sections a mod declared, which <c>hash-trail</c> writes after
+    /// the engine's own. Until the mod loader exists (M6), this is where a mod's section is handed in, as a
+    /// mod's scenario is handed to <c>bench</c>. Any other command runs as above.
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, params ReadOnlySpan<HashTrailSection> sections) =>
+        args is ["hash-trail", .. var options]
+            ? HashTrailCommand.Run(options, output, error, sections)
+            : Run(args, output, error, TimeProvider.System);
 
     private static int Diag(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<DiagWorkload> mods)
