@@ -247,3 +247,40 @@ unhashed. When: (a) at the close of the tick, after the last system; (b) an engi
 **Chosen:** (a) and (a). An entry carries the number of the tick that just ran.
 **To change it later:** One condition in `World.Advance` and the interval test; recorded trails of runs
 with an interval above 1 would hold other ticks. No hash changes.
+
+## A21 (T8, 2026-12-09): A world's overall fingerprint is made from its data's fingerprints, in name order
+**Question:** How are the store hashes of the latest hash tick combined into the final state hash?
+**Options:** (progress.md, T8, the first decision record) (a) xxHash3, seed 0, over the hashes as eight
+little-endian bytes each, in the trail's order: one call over a run the trail already holds, 0 bytes, and
+any xxHash3 tool reaches the same number from the trail's entries. (b) A sum or exclusive-or: the same
+number when two stores hold each other's values, which a test here shows (a) tells apart. (c) The store
+IDs hashed in with the hashes, as a Git tree hashes names with child hashes: a renamed store changes the
+number, but the IDs have to be encoded on every call or kept as bytes. (d) One hash stream over every
+store's bytes, as 0 A.D. hashes its whole state: hashes unwritten stores again, which the goal rules out.
+**Chosen:** (a), given by `World.FinalStateHash()`. Which stores a world has is the module list's job to
+say, not this number's: two worlds with different store IDs and the same store hashes give the same
+number, and their trails name the stores.
+**To change it later:** One method in `HashTrail` and its tests; every recorded final state hash changes,
+no store hash and no trail entry does.
+
+## A22 (T8, 2026-12-09): Reports list each piece of world data with its fingerprint, in name order
+**Question:** What are the names and shape of the report fields for a world's hashes?
+**Options:** (progress.md, T8, the second decision record) (a) `finalStateHash`, a string, and
+`storeHashes`, an array of `{"store": "<pack:name>", "hash": "0x..."}` in the trail's order, as `systems`
+is an array in run order. (b) `storeHashes` as an object keyed by store ID: a lookup without a search,
+but RFC 8259 calls an object's members unordered, and the order is what the final hash is combined in.
+(c) Both under one `stateHashes` object: one more level for a reader and nothing gained.
+**Chosen:** (a). Both fields are `null` for a scenario that runs no world; a world with no stores gives
+the hash of no bytes and an empty array. The text report gives one line: the final state hash and how
+many stores. A scenario hands them over through `BenchmarkScenario.StateHashes`, filled by
+`WorldStateHashes.Of(world)`, the same for the engine's scenarios and a mod's.
+**To change it later:** `ScenarioReport`, `StoreHashReport` and three tests; readers of the JSON change.
+
+## A23 (T8, 2026-12-09): A world gives no overall fingerprint until it has fingerprinted its data once
+**Question:** What does `World.FinalStateHash()` give before the world has closed a hash tick?
+**Options:** (a) Fail with `InvalidOperationException` saying the world has closed no hash tick. (b) Hash
+the stores there and then: a hash taken between ticks that no trail entry backs, and a second place that
+hashes. (c) Return 0: a number that looks like a hash and compares equal between any two new worlds.
+**Chosen:** (a). Tick 0 is always a hash tick, so one `Advance` is enough. Between hash ticks the number
+stays the latest hash tick's.
+**To change it later:** One condition and one test.

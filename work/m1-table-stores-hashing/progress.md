@@ -1351,3 +1351,250 @@ is.
 - `HashTrail` does not say how many stores a hash tick has; T8 (the last tick's hashes and the final
   state hash) is the first caller that needs it.
 - The trail is not part of any store's bytes and is not saved; M2 writes it into reports.
+
+## T8: the final state hash, and a world's hashes in `econ bench --json` (2026-12-09)
+
+**What changed.** `origin/main` was already merged at orientation (nothing new on it).
+
+- `World.FinalStateHash()` (new, public): the hashes the world's stores had when its latest hash tick
+  closed, combined in the trail's order into one number. Between hash ticks it stays the latest hash
+  tick's. Before the first hash tick it throws `InvalidOperationException`: `The world has closed no hash
+  tick yet, so it has no state hash: advance it first.`
+- **How they are combined:** xxHash3, 64 bits, seed 0 (`StateHash.Of`, which now has a caller in `src/`),
+  over the store hashes of that tick as eight little-endian bytes each, in the trail's order (ordinal
+  store ID). The trail keeps a hash tick's hashes as one run of its ring, so they are hashed where they
+  lie: no copy, 0 bytes. As they are in memory is little-endian wherever a store exists (a table refuses
+  to be made on a big-endian machine, T3), and a world with no stores hashes no bytes
+  (`0x2D06800538D394C2`, xxHash3's published value for the empty input).
+- `HashTrail.StoreCount` (new, public): how many stores each hash tick has an entry for, so the last that
+  many entries are the latest hash tick's (T7's follow-up).
+- `ScenarioStateHashes` and `ScenarioStoreHash` (new, public, `Economicon.Core`): the final state hash and
+  each store's (ID, hash), in the order they are combined. `BenchmarkScenario.StateHashes` (new): a
+  `Func<ScenarioStateHashes>?` a scenario that runs a world sets, read once after the pass like `Systems`.
+- `WorldStateHashes.Of(world)` (new, public, `Economicon.Sim`): fills it from the world's final state hash
+  and the trail's latest entries. The one path for the engine's scenarios and a mod's, as
+  `WorldSystemTimes.Of` is for system times.
+- **The report fields.** Every scenario object of `econ bench --json` gains, after `systems`:
+  `"finalStateHash": "0x2D06800538D394C2"` (a string, `0x` and 16 uppercase hex digits) and
+  `"storeHashes": [{"store": "test:ledger", "hash": "0x19E1C383FCA7372A"}, ...]` (an array in the trail's
+  order). Both are `null` for a scenario that runs no world. The text report prints one bounded line under
+  the systems line: `final state hash 0x..., stores <count>`.
+- `EngineSuite`: `diag-load` and `schedule-load`, the two scenarios that run a world, set `StateHashes`.
+  Neither world has a store, so both report the hash of no bytes and an empty array; a world with stores
+  is covered by the report tests below and by TestMod in T9.
+
+**Evidence.**
+- Fast check: `GREEN in 15.8s`.
+- `WorldFinalStateHashTests` (10 cases, `Economicon.Sim.Tests`, fast). Red first against stubs with no
+  behaviour: 9 failed (`Expected: 9605694341226718516 But was: 0`, `Expected:
+  <System.InvalidOperationException> But was: null`, `Expected: not equal to 0 But was: 0`, `Expected: 2
+  But was: 0`). The expected number is worked out in the test: the package's `XxHash3.HashToUInt64` over
+  the hashes the trail's public read gives, each written with `BinaryPrimitives.WriteUInt64LittleEndian`.
+  - `FinalStateHash_AfterSomeTicks_IsXxHash3OfTheLatestHashTicksStoreHashesInTheTrailsOrder` (three cases:
+    a trail that is not full, and one that keeps 2 hash ticks after 4 and after 5 ticks, so the newest
+    tick is in the ring's last place and in its first).
+  - `FinalStateHash_OfTwoWorldsWithTheSameTrail_IsTheSame`, `FinalStateHash_WhenOneStoresHashDiffers_Differs`.
+  - `FinalStateHash_WhenTwoStoresHoldEachOthersValues_Differs`: the two store hashes swapped give another
+    number, which a sum or an exclusive-or would not.
+  - `FinalStateHash_AfterATickThatIsNoHashTick_IsStillTheLatestHashTicks` (interval 4, ticks 4 and 5).
+  - `FinalStateHash_OfAWorldThatHasClosedNoHashTick_FailsSayingSo`,
+    `FinalStateHash_OfAWorldWithNoStores_IsTheHashOfNoBytes`,
+    `StoreCount_OfAWorldsTrail_IsHowManyStoresEachHashTickHasAnEntryFor`.
+- `WorldAllocationTests.FinalStateHash_AfterWarmUp_AllocatesNothing`: 0 bytes over 10,000 calls, every
+  call made and answered. Seen red against a mutation (the hashes copied to an array before they are
+  hashed): `Expected: 0 But was: 400000`; restored.
+- `WorldStateHashesTests` (3 cases) and, in `Economicon.Cli.Tests`, `BenchStateHashesTests` (3 cases) and
+  three new `EngineSuiteTests`. Red first against stubs (the fields declared, nothing filling them): 3 and
+  6 failed (`Expected: 1707168672598163056 But was: 0`; `Expected: "[{"store":"test:ledger","hash":
+  "0x19E1C383FCA7372A"},{"store"..." But was: "null"`; `Expected: String containing "        final state
+  hash 0x71EAC338324B7228, stores 2`).
+  - `Of_AWorldThatHasRun_GivesItsFinalStateHashAndEveryStoresLatestHashInIdOrder` (the vault registered
+    first, a trail of 2 hash ticks after 3 ticks), `Of_AWorldWithNoStores_...`,
+    `Of_AWorldThatHasClosedNoHashTick_FailsSayingSo`.
+  - `BenchJson_AScenarioThatRunsAWorld_CarriesItsFinalStateHashAndEveryStoresLastHashByItsId`: a world of
+    two stores declared through the public API, as a mod's scenario is; `storeHashes` compared as raw
+    text, with each hash that of a table built in the test and the final one the package's hash of the two.
+  - `Bench_AScenarioThatRunsAWorld_SaysItsFinalStateHashAndHowManyStoresItHad` (the text line) and
+    `BenchJson_AScenarioThatRunsNoWorld_CarriesNoStateHashes_AndTheTextReportSaysNothingOfThem`.
+  - `Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun` (`diag-load` and `schedule-load`),
+    `Scenarios_ThatRunAWorld_HaveNoStateHashesToGiveBeforeAPass`, `Scenarios_ThatRunNoWorld_GiveNoStateHashes`.
+  - `ScenarioStateHashesTests` (2 cases, `Economicon.Core.Tests`).
+- The slow tests of the fixtures the task touched were run: `dotnet test tests/Economicon.Cli.Tests
+  --filter "FullyQualifiedName~EngineSuiteTests|FullyQualifiedName~Bench"` gave `Passed: 109`.
+  `Bench_TheEnginesSuite_RunsEveryTickOfScheduleLoad_AndReportsEverySystemWithNoByteAllocated` gained one
+  assertion (the new text line); nothing it asserted was removed.
+
+**Speed: `engine:schedule-load` against its stored baseline** (owner's PC, Ryzen 9 9950X3D, Release,
+processors 16-31, other lanes and the owner's own use running). Budget: median 22,000 ns, 99th percentile
+35,000 ns, maximum 1,000,000 ns. Baseline: 11,500 / 13,700 / 59,700 ns. The command, twice:
+`dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine --json` (after `dotnet build
+src/Economicon.Cli -c Release`): exit 0, `"passed": 7, "failed": 0` both times. The scenario's object of
+the first run, whole but for its 200 `systems`:
+
+```json
+{"scenario":"engine:schedule-load","passes":true,"medianNanoseconds":12600,"percentile99Nanoseconds":14900,
+ "maximumNanoseconds":20100,"hitches":0,"allocatedBytes":0,
+ "baseline":{"medianNanoseconds":11500,"percentile99Nanoseconds":13700,"maximumNanoseconds":59700},
+ "failures":[],
+ "againstTheBaseline":["engine:schedule-load: the median of 12600 ns is +9.6 % against its baseline of 11500 ns.",
+                       "engine:schedule-load: the 99th percentile of 14900 ns is +8.8 % against its baseline of 13700 ns."],
+ "recorded":null,"produced":null,"counts":null,"finalStateHash":"0x2D06800538D394C2","storeHashes":[]}
+```
+
+| Run | Report | Median (ns) | 99th percentile (ns) | Maximum (ns) | Hitches | Bytes | Verdict | Suite |
+|-----|--------|-------------|----------------------|--------------|---------|-------|---------|-------|
+| 1 | JSON | 12,600 | 14,900 | 20,100 | 0 | 0 | passes | 7 passed |
+| 2 | JSON | 12,200 | 14,200 | 29,200 | 0 | 0 | passes | 7 passed |
+| 3 | text | 13,400 | 19,700 | 527,900 | 0 | 0 | ok | 5 passed, 2 failed |
+| 4 | text | 15,800 | 21,200 | 580,300 | 0 | 0 | ok | 1 passed, 6 failed |
+| 5 | text | 15,900 | 21,700 | 590,100 | 0 | 0 | ok | 6 passed, 1 failed |
+
+`schedule-load` is within its budget at 0 bytes in all five. Runs 3 to 5 were taken minutes later, when
+the PC had become busy: scenarios this goal's last two tasks did not touch failed their own budgets in
+them (run 4: `fixed-math` median 2,134,600 ns against 1,355,100, `dmath` 6,487,000 against 4,235,800,
+`rng-draws` ten hitches; `diag-load` a 33 ms tick in run 3), and `hash-load` in run 4 (median 3,024,100
+ns, maximum 9,773,000 ns, against 1,900,800 and 2,351,300 in run 1). By the epic's rule those are misses
+under load, to be measured again on a quieter PC before they count; the full check at finish does that.
+The task added nothing to a tick: the final state hash is worked out when it is asked for, and the report
+asks once, after the pass.
+### Decision: how the store hashes are combined into the final state hash (T8, 2026-12-09)
+**Question.** goal.md fixes what goes in ("the store hashes of the last tick combined in the trail's
+order"). How are they combined, at 0 bytes, into a number that is the same on every machine?
+
+**Options.**
+- (a) **xxHash3, seed 0, over the hashes as eight little-endian bytes each, in the trail's order.** The
+  hash the stores already use, so one algorithm and one seed in the engine; the xxHash README says it
+  "produces identical hashes on all platforms, including little- and big-endian systems", and its
+  specification that "a given variant shall produce exactly the same output, irrespective of the cpu / os
+  used". The trail's layout (T7) keeps a hash tick's hashes as one run, so it is one call over memory
+  that is already there. The length of the input is part of an xxHash3 hash, so a world with one more
+  store gives another number. Order matters, which Boost's documentation states for the ordered kind of
+  combining ("when using `boost::hash_combine` the order of the calls matters") and which is what a fixed
+  trail order is for.
+- (b) **A sum or an exclusive-or of the hashes**, the order-independent kind (Boost's
+  `hash_unordered_range`, "such that the order of elements does not affect the final result"): nothing to
+  order, but two stores holding each other's values give the same number, and a store's ID is not in its
+  hash (T5), so that is a real case here. `FinalStateHash_WhenTwoStoresHoldEachOthersValues_Differs`
+  builds it.
+- (c) **The store IDs hashed in with the hashes**, as a Git tree does ("each of which is the SHA-1 hash of
+  a blob or subtree with its associated mode, type, and filename") and as 0 A.D. feeds its component type
+  and entity IDs into the stream (`serializer.NumberI32_Unbounded("component type id", cit->first);`): a
+  world whose stores are named differently gives another number. The IDs' bytes would have to be encoded
+  on every call or kept beside the trail, and goal.md asks for the store hashes combined, not the IDs.
+  Which stores a world has is fixed by its module list, which the design puts in the content fingerprint.
+- (d) **One hash stream over every store's bytes**, which is what 0 A.D.'s `ComputeStateHash` does (one
+  `CHashSerializer` fed every component's state): every store is hashed again whether written or not, and
+  goal.md's *Rejected* rules a whole-world hash out.
+
+**Sources** (fetched in this session through the fetch agent; the quotes are the lines it gave as
+verbatim): 0 A.D. `ComponentManagerSerialization.cpp`,
+https://raw.githubusercontent.com/0ad/0ad/master/source/simulation2/system/ComponentManagerSerialization.cpp;
+Boost.ContainerHash 1.86, https://www.boost.org/doc/libs/1_86_0/libs/container_hash/doc/html/hash.html
+(the page was cut at about two thirds; the quotes are from the part read); Pro Git, "Git Objects",
+https://git-scm.com/book/en/v2/Git-Internals-Git-Objects; xxHash `README.md`,
+https://raw.githubusercontent.com/Cyan4973/xxHash/dev/README.md; xxHash `doc/xxhash_spec.md`,
+https://raw.githubusercontent.com/Cyan4973/xxHash/dev/doc/xxhash_spec.md. Experiment: the allocation test
+(0 bytes over 10,000 calls; 400,000 with a copy first) and the throwaway look below, where the package
+reaches the engine's number from the listed store hashes.
+
+**Chosen:** (a). It is computed when asked for, not at every hash tick: nothing in this goal reads it per
+tick, and a tick that stored it would pay for it in every world. A caller that wants it per tick calls it
+after `Advance`; it allocates nothing.
+
+### Decision: the report fields for a world's hashes (T8, 2026-12-09)
+**Question.** What are the names and shape of the fields `econ bench --json` carries for a scenario that
+runs a world, and how does a scenario hand the numbers over?
+
+**Options (shape).**
+- (a) `finalStateHash`, a string, and `storeHashes`, an array of `{"store", "hash"}` objects in the
+  trail's order. The same shape `systems` has (an array of objects, each naming its system, in run
+  order). RFC 8259: "An array is an ordered sequence of zero or more values."
+- (b) `storeHashes` as an object keyed by store ID, the shape `counts` has: a lookup by ID with no search.
+  RFC 8259: "An object is an unordered collection of zero or more name/value pairs", and "JSON parsing
+  libraries have been observed to differ as to whether or not they make the ordering of object members
+  visible". The order is the order the final state hash is combined in, so a reader that wants to check
+  the final hash from the store hashes needs it; `counts` has no such order to lose.
+- (c) One `stateHashes` object holding both: goal.md asks for "report fields of their own", and a reader
+  gains nothing from the extra level.
+
+**Options (hand-over).**
+- (a) A new `BenchmarkScenario.StateHashes` returning a small Core type, filled by `WorldStateHashes.Of`
+  in `Economicon.Sim`: the pattern `Systems` and `WorldSystemTimes.Of` set, one line per world scenario,
+  the engine's or a mod's. `Economicon.Core` cannot name `World` (the reference runs the other way).
+- (b) The hashes as text in `Produced`, or as numbers in `Counts`: `Produced` is one text and belongs to
+  the scenario; `Counts` holds `long`, and a hash is 64 unsigned bits written as hex everywhere else.
+
+**Sources** (fetched in this session through the fetch agent): RFC 8259,
+https://www.rfc-editor.org/rfc/rfc8259.txt (sections 1 and 4). In the repo: `ScenarioReport`,
+`SystemReport`, `WorldSystemTimes` and T4's record on `counts`.
+
+**Chosen:** shape (a), hand-over (a). Hashes are written as `0x` and 16 uppercase hex digits by one
+function (`StoreHashReport.Text`), culture-invariant. A scenario that runs no world carries `null` in
+both fields, as it does in `produced`, `counts` and `systems`.
+**Speed: this build against the commit before the task** (same PC, by then busier still: single ticks
+of 20 to 47 ms in every scenario of both builds). `dotnet run -c Release --no-build --project
+src/Economicon.Cli -- bench engine --against 91625ba` (12 pairs a scenario, each pair's order drawn at
+random, so load falls on both builds): `7 scenarios: 7 passed, 0 failed.`
+`engine:schedule-load: ratio 0.993, interval 0.955 to 1.084 at 961 per mille, base median 14100 ns, head
+median 14000 ns, 12 pairs ... bytes 0`. `engine:diag-load: ratio 1.009`. `engine:hash-load: ratio 0.989`.
+The other four: 1.006, 1.018, 0.989, 1.070 (`rng-draws`, interval 0.998 to 1.326, which the task does
+not touch). In that run six of `schedule-load`'s twelve head runs had one tick over its 1 ms maximum
+(the worst 5,748,600 ns), as every scenario of both builds had ticks over its own; the mode reports
+those and does not fail on them. They are misses under load by the epic's rule, set against the five
+runs above and to be measured again in the full check at finish. `git diff main -- benchmarks/` is the
+one line T4 added (`hash-load`'s first baseline); no existing baseline entry changed and nothing was
+recorded.
+
+**Looked at, not only tests.**
+- `econ bench engine --json` (runs 1 and 2 above): the two world scenarios carry
+  `"finalStateHash":"0x2D06800538D394C2","storeHashes":[]`, the five others `null` in both fields. The
+  text report (runs 3 to 5) prints under each of the two: `final state hash 0x2D06800538D394C2, stores 0`.
+- A throwaway console under git-ignored `tmp/t8/Look/`, public API only, a bank of a vault and a ledger:
+  ```
+  before any tick: The world has closed no hash tick yet, so it has no state hash: advance it first.
+  4 ticks: tick 4, 2 stores
+    final state hash 0x1D15C3B9FA539C4C (handed to a report: 0x1D15C3B9FA539C4C; the package over the store hashes below: 0x1D15C3B9FA539C4C)
+    a:ledger  0xDCBAA260344B566F
+    a:vault  0x426B0599DF483E63
+  the same world built again, 4 ticks: tick 4, 2 stores
+    final state hash 0x1D15C3B9FA539C4C (...)
+  one other value at tick 2, 4 ticks: tick 4, 2 stores
+    final state hash 0xB5E88EEF7F835CC1 (handed to a report: 0xB5E88EEF7F835CC1; the package over the store hashes below: 0xB5E88EEF7F835CC1)
+    a:ledger  0x1E4FC2913EFEAB33
+    a:vault  0x426B0599DF483E63
+  interval 3, keeps 2 hash ticks, after tick 5 (latest hash tick 3): tick 6, 2 stores
+    final state hash 0x1D15C3B9FA539C4C (...)
+    a:ledger  0xDCBAA260344B566F
+    a:vault  0x426B0599DF483E63
+  the same after tick 6 (a hash tick): tick 7, 2 stores
+    final state hash 0x5A8432334A33E7B1 (...)
+    a:ledger  0xC806EDAA75857AC9
+    a:vault  0x426B0599DF483E63
+  a world with no stores, 1 tick: tick 1, 0 stores
+    final state hash 0x2D06800538D394C2 (...)
+  ```
+  The ledger's hashes at ticks 3 and 6 are the ones T7's look printed for those ticks. `(...)` stands
+  for the same two numbers repeated: in every line the three agreed.
+
+**Notes for review.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: 4 added lines (`World.FinalStateHash()`,
+  `HashTrail.StoreCount`, `WorldStateHashes` and its `Of`), the members items 6 and this task ask for.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: 20 added lines (`BenchmarkScenario.StateHashes`,
+  `ScenarioStateHashes`, and `ScenarioStoreHash` with what a record struct declares): how any scenario,
+  the engine's or a mod's, hands a world's hashes to the report.
+- `econ bench --json`: every scenario object gains `finalStateHash` and `storeHashes` after `systems`.
+  No golden file holds the report, and `EconJsonContext` needed no new line.
+- `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfScheduleLoad_...` gained one assertion.
+- No settings, golden or baseline file changed.
+
+**Follow-ups noticed.**
+- No engine scenario's world has a store, so `econ bench engine` shows a world's store hashes only as an
+  empty list; TestMod's store (T9) is the first a real suite can show. T9 decides whether TestMod's
+  scenarios run a world and report it.
+- The final state hash is not kept per hash tick. M2's replay comparison may want one number per tick;
+  the trail's layout would take one more `ulong` per hash tick.
+- Three scenarios in `EngineSuite` write a hash as `0x` and 16 hex digits with their own copy of the
+  format; `StoreHashReport.Text` could serve them.
+- `econ bench --against` carries no state hashes, as it carries neither `produced` nor `counts`.
+- CI: the runs of this branch's last pushes were queued or cancelled by the hosted queue at orientation;
+  none had failed.
