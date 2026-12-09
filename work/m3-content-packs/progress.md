@@ -486,6 +486,22 @@ T8 will print. Seen:
   outside the pack in the list - the junction's target held `hidden.json`, and the pack never reached it.
 - A 64 MB + 1 file: `file-too-large`, message `a file of a pack cannot hold more than 67108864 bytes`.
 
+### CI on the goal branch is green at this task's head
+
+Run **48298284744** (`test: run the pack file size limit in the slow tier`): all four jobs green - the full
+check on Windows, Linux and macOS, and NativeAOT. That is what proves the three tests above on the machines
+that can create what they need: the Linux job holds the two names that differ only in case and the file named
+with a backslash, the macOS job folds both away, and each of the three made a real link.
+
+The two runs before it earned their failures, and both were the OS-only branches doing their job:
+
+- **48296447547** (`feat: refuse a pack path, a link or a file a pack may not hold`): `check (ubuntu-latest)`
+  failed on the case-clash expectation being the wrong way round - the bug reading my own diff had already
+  found, fixed in the next commit. Windows and macOS passed, because neither can create the pair.
+- **48297052283** (`fix: name the ordinally first path when two differ only in case`): Linux green, and
+  `check (macos-latest)` failed because the over-the-limit size test took 1.1 s on that runner, past the fast
+  tier's one second. Fixed by moving both size tests to the slow tier (see *Evidence*).
+
 ### Notes for review this task added
 
 - `src/Economicon.Content/PublicAPI.Unshipped.txt` : the folder pack's declared public surface
