@@ -145,8 +145,12 @@ internal sealed class RuleExpressionChecker
                 + WholeNumberHint(binary, left, right));
         }
 
-        return binary.Operator <= RuleBinaryOperator.Divide ? left : RuleValueType.Bool;
+        return IsArithmetic(binary.Operator) ? left : RuleValueType.Bool;
     }
+
+    private static bool IsArithmetic(RuleBinaryOperator @operator) =>
+        @operator is RuleBinaryOperator.Add or RuleBinaryOperator.Subtract
+            or RuleBinaryOperator.Multiply or RuleBinaryOperator.Divide;
 
     // + - * / and the four orderings take numbers, 'and' and 'or' take bools, == and != take anything.
     private static bool Takes(RuleBinaryOperator @operator, RuleValueType operand) => @operator switch

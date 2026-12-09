@@ -128,3 +128,28 @@ written either way. After a value the `-` is a subtraction (`a -5` is `a - 5`), 
 `- 9223372036854775808` would be out of range, an error that depends on a space.
 **Chosen:** (a): spaces between tokens mean nothing anywhere else in the syntax.
 **To change it later:** one condition in the parser and three test rows; no rule's value changes.
+
+## A9 (T4, 2026-12-09): A rule with several separate mistakes gets an error for each one, in one go
+**Question:** The parser reports the first syntax fault only. Does the type checker stop at its first fault
+too, in a rule and in a modifier or effect with several parts?
+**Options:** (a) Report every fault that stands on its own, in the order written, and nothing that follows
+from another: a part with a fault has no type, so what holds it is not checked. The epic's rule for
+validation is "every fault of a stage is reported ... no error is a follow-on of another", and a modder fixes
+a rule in one pass. (b) The first fault only, as the parser does: after a syntax fault the rest of the text
+cannot be trusted, but after a type fault the other parts of the tree can, so stopping only hides them.
+**Chosen:** (a). `(1 + 1.5) * sqrt(true and 1)` gives two errors (the `+` and the `and`); a modifier with a
+kind its target does not accept, a faulty value and a faulty gate gives three.
+**To change it later:** the checks would return their first error only; the tests that count errors change.
+
+## A10 (T4, 2026-12-09): A value allows nothing until its module says so: read, change, add to, multiply
+**Question:** What does each permission in the value catalogue allow, and what is refused when it is built?
+**Options:** (a) Four separate permissions, all off by default: readable (rules may read it), writable
+(effects may set it, and add to it when it is a number), accepts add and accepts multiply (a modifier of that
+kind may target it). A modifier needs only its own permission, not readable or writable. A catalogue refuses
+a name no rule could write, a name given twice, and a true-or-false value that accepts add or multiply.
+(b) Writable implying readable, or accepting a modifier implying readable: fewer combinations, but a module
+could not expose a value that rules may push on without letting them read it.
+**Chosen:** (a): goal.md lists the four separately, and off by default means a module's mistake is a refused
+rule and never an unintended write.
+**To change it later:** the checks in `RuleChecker` and `RuleValueCatalogue` and their tests;
+`m3-rules-world` may change the catalogue when it fills it from modules.

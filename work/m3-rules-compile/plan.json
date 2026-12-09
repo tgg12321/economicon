@@ -78,7 +78,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3; goal.md *Approach* step 4 and *Scope*, 'Parsing and type checking of modifier and effect entries'. Until T8 there is no def file to read an entry from, so the checker is handed a modifier's or an effect's parts the way T1's syntax separates them (A3); T8 reads them out of a def. The catalogue has no real filler until `m3-rules-world`: keep it minimal and let that child change it (goal.md *Risks*). The function table is a closed list by the epic's decision, not a registry: growing it is the owner's (goal.md *Owner decides*). References to a field of the carrying def are T8's; here an unknown name is an error."
     },

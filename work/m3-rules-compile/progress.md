@@ -894,3 +894,139 @@ that recurses over the tree must be tested on it, or not recurse.
 
 **Follow-ups noticed (not tasks):** `tmp/t3/` is left in place, git-ignored; a rule's error has no one-line
 text form of its own yet (`pack file:line:column: message`), which T8 will want when it reports them.
+
+## T4: the type checker (2026-12-09)
+
+The checker is in `src/Economicon.Content/Rules/`. `RuleChecker` is the public entry point, with four calls:
+`TryCheckFormula(tree, expected, catalogue, out rule, out errors)`, `TryCheckCondition`, `TryCheckModifier`
+and `TryCheckEffect`. `RuleExpressionChecker` is the walk that types one expression; `RuleFunctions` is the
+closed table of the 18 `DMath` overloads.
+
+**What it settles:**
+- **Types:** `RuleValueType` is `Fixed64`, `Whole` (a `long`; the analyzers refuse an enum member called
+  `Long`, CA1720) and `Bool`. Messages say `Fixed64`, `long` and `bool`. A literal's form gives its type (T1);
+  nothing converts.
+- **Operators:** `+ - * /` and unary `-` take two numbers of one type and give it; the four orderings take two
+  numbers of one type and give `bool`; `==` and `!=` take two values of one type, any of the three; `and`,
+  `or`, `not` take and give `bool`. A side of a type the operator never takes is `OperatorNotForType` (it
+  names the side); two sides it takes but of different types are `MixedOperands`, and when one side is a whole
+  literal beside a `Fixed64` the message says what to write (`write 2.0 to make 2 a Fixed64`).
+- **Functions:** exactly `abs`, `sign`, `min`, `max`, `clamp` for `long` and `Fixed64` (`sign` gives `long`
+  for both), `floor`, `ceiling`, `round`, `truncate` from `Fixed64` to `long`, `sqrt`, `exp`, `log`, `pow` on
+  `Fixed64`. Any other name before `(` is `UnknownFunction` and the message lists the thirteen. A wrong count
+  points at the name; a wrong type points at the first argument that no overload fitting the arguments
+  before it can take, and names what the function takes (`'min' takes (long, long) or (Fixed64, Fixed64)`).
+- **The value catalogue** (the form T4 has to record, and why it is that small): `RuleValueCatalogue` is a
+  sealed class built once from a list of `RuleValue` and never changed; `TryFind(name, out value)` is its only
+  member. A `RuleValue` is a name, a `RuleValueType` and four permissions that all default to off: `Readable`
+  (a rule may read it), `Writable` (an effect may set it, and add to it when it is a number), `AcceptsAdd`
+  and `AcceptsMultiply` (a modifier of that kind may target it). That is the list in goal.md item 3 and
+  nothing more: no ids, no slots, no owner module. T5 adds what the compiler needs to find a value's column
+  and `m3-rules-world` what its binder needs. The constructor refuses a name no rule could write (the parser
+  decides: a rule that is nothing but the name must parse to a reference to it, and it may not start with
+  `self.`), a name given twice, and a `bool` that accepts add or multiply. It is a concrete class and not an
+  interface because there is one implementation (code-quality rule); the "test double" is a catalogue the
+  tests fill by hand (`tests/Economicon.Content.Tests/SampleValues.cs`), the way a module will.
+- **References:** an unknown name is `UnknownName`; a registered value that is not `Readable` is
+  `NotReadable`. `self.<field>` is an unknown name until T8 resolves it against the def type.
+- **A modifier or effect is handed over as its four parts** (A3): `RuleModifierSyntax` and `RuleEffectSyntax`
+  hold the target's name and its position, the kind (an enum: `Add`/`Multiply`, `Set`/`Add`) and its position,
+  the parsed value and the optional parsed `When`. Checked as a whole: the target must be registered
+  (`UnknownName` at the target); a modifier's kind must be one the target accepts (`KindNotAccepted` at the
+  kind); an effect's target must be `Writable` (`NotWritable` at the target) and `add` needs a number
+  (`KindNotAccepted`); the value's type must be the target's (`WrongResultType` at the value); `When` must be
+  a `bool` (`ConditionNotBool`). The result is a `CheckedModifier` or `CheckedEffect` holding the registered
+  target, the kind and the checked value and gate, which is what T5 compiles.
+- **Every fault, none twice** (questions.md A9): a check returns all the faults in what it was given, in the
+  order they are written. A node with a fault has no type, so whatever holds it is not checked and nothing
+  follows from it: `(1 + 1.5) * sqrt(true and 1)` reports the `+` and the `and`, not the `*` or the `sqrt`. An
+  unknown target stops only the checks that need the target.
+- **What T5 gets:** `CheckedRule` holds the tree, the result type and `TypeOf(node)` for every node, so the
+  compiler picks the `long` or the `Fixed64` operation without typing anything again.
+
+### Decision: how the checker walks a tree (T4, 2026-12-09)
+
+**Options:**
+- **A. Recursion, one call per node.** The shortest code. T3's note applies: the tallest tree is a chain,
+  `1+1+...` with 512 operands, 511 nodes tall.
+- **B. Recursion, with the left side of a chain walked in a loop.** The stack then grows only with nesting,
+  which the parser limits to 32, but each level of nesting can still hold five operators on right-hand sides
+  (`or`, `and`, a comparison, `+`, `*`), and an ill-typed rule is walked all the way down too.
+- **C. No recursion: the walk keeps its own stack of nodes to visit**, each node with operands visited twice
+  (once to queue its operands, again when they have types), and a node's type read from the table the result
+  needs anyway.
+
+**Sources:** an experiment, since the question is this code's stack use (`tmp/t4/stack/`, the real checker in
+a thread with a given stack; Windows rounds a thread's stack up to a multiple of 64 KB):
+
+| Walk | Build | Tallest chain (512 operands) | Deepest nesting (32 levels, 3 operators each) |
+|---|---|---|---|
+| A | Debug | overflows at 128 KB, fits in 256 KB | fits in 64 KB |
+| B | Debug | fits in 64 KB | overflows at 64 KB, fits in 128 KB |
+| B | Release | fits in 64 KB | fits in 64 KB |
+| C | Debug | fits in 64 KB | fits in 64 KB |
+
+**Chosen:** C. A leaves less than half of the smallest stack a thread gets (256 KB) to whatever calls the
+checker, B needs more than 64 KB for three operators a level and the worst case is five, and both make the
+answer depend on the build and the machine. C has no stack question at all, and it is no longer than B. Two
+tests hold it on a 128 KB thread: `TryCheckFormula_TheTallestTreeTheParserAllows_...` (A crashes the test
+host there) and `TryCheckCondition_TheDeepestRuleTheParserAllows_...` (five operators a level, ill-typed).
+**For T5:** the compiler walks the same trees; the same pattern applies.
+
+### Decision: what a checked rule is (T4, 2026-12-09)
+
+**Options:** (a) a second, typed tree (a class per node kind again, each with its type), the classic bound
+tree; (b) the syntax tree as it is, plus a table from node to type inside the result; (c) only the result
+type, the compiler typing every node again as it emits.
+**Sources:** no outside source decides this; the evidence is what the repo needs. The syntax nodes are
+immutable and public (T3), so types cannot be written into them. (a) repeats seven classes for one extra
+field. (c) puts the typing rules in two places, and T5's compiler must choose a `long` or a `Fixed64`
+operation for every node. The walk of the decision above already needs a table to read operand types from.
+**Chosen:** (b): `CheckedRule.TypeOf(node)`. The table is keyed by the node object (the nodes do not
+override equality), it is only looked up, never enumerated, and it is not changed after the check.
+
+**Evidence:** fast check `GREEN in 25.9s` (build 18.0 s on a busy PC, fast tests 6.6 s, guard scan 1.3 s). 353 tests in
+`tests/Economicon.Content.Tests`, 165 of them new:
+- `RuleCheckerTests`: literal and reference types; `...AnOperatorOnTheTypesItTakes_GivesItsResultType` (27
+  rows, every operator on every type it takes); `...EachFunctionOverload_IsAcceptedWithItsResultType` (the
+  18 overloads); `TypeOf_EveryNodeOfAnAcceptedRule_IsItsOwnType`; a value named like a function; the two
+  128 KB tests.
+- `RuleCheckerErrorTests`: one test per kind, each with pack, file, line, column and the names or types in
+  the message: `...OperandsOfDifferentTypes...`, `...AnOperatorOnATypeItDoesNotTake...`,
+  `...APrefixOperatorOnATypeItDoesNotTake...`, `...TheWrongNumberOfArguments...`,
+  `...AFunctionGivenATypeItDoesNotTake...`, `...AFunctionOutsideTheList...`, `...ANameNobodyRegistered...`,
+  `...AValueRulesMayNotRead...`, `TryCheckCondition_ARuleThatIsNotABool...`,
+  `...ATypeItsTargetDoesNotExpect...`; two faults reported in order; a fault reported once and nothing that
+  follows from it; `ARuleOutsideTheEpicsSet_IsNeverAccepted` (`%` and a string stop at the parser, `scale`
+  and a `long` where a `Fixed64` is needed stop at the checker).
+- `RuleCheckerEntryTests`: modifiers and effects accepted with and without a gate; a kind the target does
+  not accept; an unknown target; a value of the wrong type; a gate that is not a `bool`; an effect on a value
+  that is not writable (`NotWritable`); `add` on a `bool`; a fault in each part reported once, in order.
+- `RuleValueCatalogueTests`: found, not found, and the three refusals.
+- Red first: 139 of the 165 failed against a stub that accepted nothing. The 26 that passed were the
+  catalogue's (its code is the data types) and the five "never accepted" rows; the catalogue's refusals were
+  then shown to fail by taking each check out (4 tests red: the `self.` name, the name given twice, the two
+  `bool` rows).
+
+**Looked at:** the real parser and checker from a throwaway console program (`tmp/t4/show/`), since `econ`
+has no rules verb until T9: T1's formula and both conditions accepted with their types, one rule of every
+error kind, and modifiers and effects with faults in several parts, e.g.
+`MixedOperands at base defs/sample.json:12:32: '*' has a Fixed64 on its left and a long on its right; both
+sides must be the same type; write 2.0 to make 2 a Fixed64`,
+`WrongArgumentType at base defs/sample.json:12:25: argument 1 of 'sqrt' is a long; 'sqrt' takes (Fixed64)`
+and `KindNotAccepted at base defs/sample.json:31:20: 'sample.stock' does not accept 'multiply' modifiers`.
+
+**Notes for review:** `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares the checker's public types
+(`RuleChecker`, `CheckedRule`, `CheckedModifier`, `CheckedEffect`, `RuleModifierSyntax`, `RuleEffectSyntax`,
+the two kind enums, `RuleTypeError` and its kind, `RuleValue`, `RuleValueCatalogue`, `RuleValueType`), which
+goal.md lists for this file.
+
+**For T8:** the kind of a modifier or effect reaches the checker as an enum, so a kind word in a def file
+that is not `add`, `multiply` or `set` is T8's error, at the kind's position. `self.<field>` needs a second
+place to look names up in; today it is `UnknownName`. A type error has the same three parts as a syntax
+error (kind, position, message) and the same missing one-line text form.
+
+**Follow-ups noticed (not tasks):** the checker is not run over the parser's fuzz texts (its walk is a
+closed switch over the seven node kinds and cannot throw on a tree the parser made, but no test says so);
+`RuleBinary.Symbol` became internal so the checker's messages print operators as the tree does; `tmp/t4/` is
+left in place, git-ignored.
