@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
+
 namespace Economicon.Sim.Tests;
 
 /// <summary>What the tests of a world's hash trail read off it: its entries, and where two trails first differ.</summary>
@@ -29,6 +31,24 @@ internal static class Trail
         }
 
         return trail.Length == other.Length ? -1 : int.Min(trail.Length, other.Length);
+    }
+
+    /// <summary>
+    /// One number for a whole trail: the hash of every entry's tick and hash in the trail's order, each
+    /// written little-endian, so the number is the same on every machine for the same trail.
+    /// </summary>
+    internal static ulong Fold(HashTrailEntry[] entries)
+    {
+        const int EntryBytes = 2 * sizeof(ulong);
+        var bytes = new byte[entries.Length * EntryBytes];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = bytes.AsSpan(i * EntryBytes, EntryBytes);
+            BinaryPrimitives.WriteInt64LittleEndian(entry, entries[i].Tick);
+            BinaryPrimitives.WriteUInt64LittleEndian(entry[sizeof(long)..], entries[i].Hash);
+        }
+
+        return StateHash.Of(bytes);
     }
 
     internal static void AdvanceTicks(World world, int ticks)
