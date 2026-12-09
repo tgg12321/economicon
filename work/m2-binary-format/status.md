@@ -1,3 +1,3 @@
-**Now:** Text, IDs, raw data and lists now save and load safely; random-damage testing comes next
+**Now:** Random and damaged files are refused cleanly by every read; 4 of 9 steps done
 **Health:** on-track
-**Updated:** 2026-12-09T09:42:14Z
+**Updated:** 2026-12-09T10:01:35Z

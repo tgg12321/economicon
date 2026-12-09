@@ -145,3 +145,14 @@ own yet. Nothing in the repo passes them today.
 bytes copies them. (b) A new array every time, even for a caller that only hashes or forwards them.
 **Chosen:** (a). The compiler stops a view from outliving the input it points into.
 **To change it later:** A public API change to two methods and their callers; no bytes change.
+
+## A15 (T4, 2026-12-09): Each kind of read faces 100,000 damaged inputs per full check, 500 per quick one
+**Question:** What inputs do the fuzz tests use, how many, and what may one input cost in time and memory?
+**Options:** Inputs: (a) random bytes alone, none of which got past the length of a text, block, list or ID
+in 20,000 tries; (b) one random input to three made from what the writer gives, with a length set to an edge
+value, a bit flipped, the end cut off, bytes added or bytes lost: about a third get past the first length.
+Time: (a) a limit on the whole run, which names no input; (b) each input read on its own thread and given
+10 s. Memory: 4 KB plus 4 bytes for each byte of input; the most measured was 3.1 KB. Numbers: progress.md, T4.
+**Chosen:** (b) and (b), for each of 17 kinds of read and a record of all of them. A failure prints the
+input and the seed that makes it again. No defect was found in over 8 million inputs.
+**To change it later:** Constants in one test file; nothing else depends on them.

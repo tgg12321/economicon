@@ -564,3 +564,133 @@ ID), A13 (the default limits), A14 (a block is read as a view).
 - After a refusal the reader's position is not defined (past the prefix for a length over the limit); no
   caller reads on after one.
 - `ByteReader` still has no public `Position`; nothing needed it.
+
+## T4: fuzz every read kind with random bytes and damaged encodings (2026-12-09)
+
+`origin/main` was already merged (`git merge-base --is-ancestor origin/main HEAD`). CI's runs of T3's three
+pushes are green.
+
+**What changed** (tests only; nothing under `src/`).
+- `tests/Economicon.Core.Tests/ByteFormatFuzzTests.cs`: two tests over 18 reads each.
+  `Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory` runs 500 cases a read at every check
+  (9,000 in all); `Read_OfManyRandomAndDamagedBytes_...` (`[Category("Slow")]`) runs 100,000 a read
+  (1,800,000 in all). A case passes when the read gives a value or refuses with `ByteFormatException`, ends
+  within 10 s, and allocates at most 4,096 B plus 4 B for each byte of its input.
+- `FuzzedRead.cs`: the reads. Each of the 11 fixed-size kinds, text, `NamespacedId`, block, raw bytes (16,
+  the length its caller knows), a count with one-byte elements, a count read as a loader reads a list (the
+  widest limit, a `long[]` made for the count before any element is read), and a record of all 17 one after
+  another, ended by `ExpectEnd`.
+- `FuzzInputs.cs`, `WrittenSample.cs`: the inputs (record below). A written sample carries where its lengths
+  and counts stand, so exactly those four bytes can be set.
+
+### Decision: the fuzz inputs, the case counts, and the time and allocation bounds (T4, 2026-12-09)
+**Options, inputs:**
+- **Random byte arrays alone.** Measured, 20,000 arrays of 0 to 96 random bytes a read: none got past the
+  length of a text, a block, a count or an ID (0 read whole, 20,000 refused at the length: three of a
+  length's four bytes must be zero), and a record got no further than its first length (19,767) or, for the
+  empty input, its first byte (233). They do reach the fixed-size kinds (a bool: 156 read, 19,844 refused).
+  goal.md's risk, confirmed: "Random bytes rarely get past the first length check".
+- **What the writer gave, damaged**, three inputs in four, the fourth a random array. A valid encoding of
+  generated values gets at most one of its lengths or counts set to an edge (half the time) and then at most
+  one piece of damage (four times in five): a bit flipped, the end cut off, 1 to 4 bytes added, 1 to 4 bytes
+  lost. The prefix is set first, so the damage cannot move the place it is written to. Edges: the true value
+  less one and plus one; the bytes that follow it less one, exactly, and plus one; the eight-byte elements
+  that follow it, and one more; 0, 1, 0x7F, 0x80, 0xFF, 0x100, 0xFFFF, 0x10000, `int.MaxValue - 1`,
+  `int.MaxValue`, 0x80000000, `uint.MaxValue - 1`, `uint.MaxValue`; and each default limit and the ID's
+  longest length, with one more of each. Measured over 20,000 mixed cases a read (Release, before the list
+  read joined):
+
+  | Read | read whole | refused after its length | refused at a length |
+  |------|-----------:|-------------------------:|--------------------:|
+  | Text | 2,773 | 1,889 (bytes not UTF-8) | 15,338 |
+  | NamespacedId | 2,755 | 2,283 (the ID rule) | 14,962 |
+  | Block | 5,159 | 0 | 14,841 |
+  | Count | 5,179 | 0 | 14,821 |
+  | Record | 2,685 | 3,203 | 14,112 |
+
+  So about a third of the damaged inputs get past the first length check (4,662 of some 15,000 for a text),
+  against none of the random ones. Over 100,000 cases a read the share read whole was 13.6% (record), 13.8%
+  (ID), 15.0% (text), 22.9% to 27.1% (the counts, block, bool), 52.9% (entity ID), 65.9% to 69.8% (the rest).
+  Each test fails unless more than one case in twenty is read whole, so a generator that stopped getting
+  inputs through would not pass unnoticed: at 500 cases the lowest share expects 68 and needs 26.
+- **A coverage-guided fuzzer in its own process.** A new package and a second harness; goal.md names CsCheck
+  as the fuzz tool and a package is the owner's. Not pursued, no source opened.
+
+**Options, the time limit:**
+- **Time each case and fail a slow one.** A read that never returns never reaches the comparison.
+- **A limit on the whole test** (the gate's `--blame-hang-timeout`, an NUnit timeout). It ends the run but
+  names neither the case nor its input.
+- **Each case on another thread, awaited for 10 s** (`Task.Run`, `Task.WaitAny`). A read that does not end
+  fails its own case, with its bytes and seed. A case costs about 10 µs this way (100,000 record cases in
+  1 to 2 s), so 10 s is a hang and not a slow machine. A read that hung stays blocked on its thread until
+  the test process ends.
+
+**Options, the allocation bound:** measured per case with `Allocation.Measure(1, 1, ...)` on the thread that
+reads, one warm-up read so a first refusal's one-off work is not charged to its input; the sample runs on one
+thread (`threads: 1`) in a `[NonParallelizable]` fixture, as `Allocation.Measure` asks. Measured maximum over
+20,000 cases a read, Release: 936 to 1,032 B for a refusal of most kinds, 1,888 B for a refused ID (its
+message quotes the text), 3,112 B for a record of 284 bytes. The bound is 4,096 B + 4 B a byte of input: a
+text is two bytes a character, an ID holds its text, its pack and its name, a list of eight-byte elements is
+no larger than the bytes they were read from.
+
+**What CsCheck's documentation says** (the `README.md` and `lib/net10.0/CsCheck.xml` inside the 5.0.2 package
+in the NuGet cache, opened this session; the README is the project's own, https://github.com/AnthonyLloyd/CsCheck):
+- Sizing: "The default sample size is 100 iterations. Set iter: to change this or time: to run for a number
+  of seconds." "threads - The number of threads to run the sample on (default number logical CPUs)."
+- Reproducing: a failing sample throws with `Set seed: "0000018ab..." or -e CsCheck_Seed=0000018ab... to
+  reproduce (12 shrinks, 3,456 skipped, 4,000 total).`; "seed - paste into `seed:` (or set environment
+  variable `CsCheck_Seed`) to replay this exact failure"; "seed - The seed to use for the first iteration";
+  "Sample will aggressively shrink any failure down to the simplest example"; "print - A function to convert
+  the state to a string for error reporting".
+- Experiment: with `CsCheck_Seed=5TqBsy-6oMB1` set, the `Int16` test under the first mutation below failed
+  again at once, then shrank on to another one-byte input. The variable seeds every sample in the run, so a
+  replay is filtered to one test.
+- Why 100 cases are too few here (T2's follow-up): a rule on one value of one byte is drawn in 100 random
+  bytes about one run in three (1 - (255/256)^100 = 32%). The planted hang on the bool byte 0x37 was found
+  at 500 cases; at 100,000 it cannot be missed.
+
+**Chosen:** one random array to three damaged encodings; 500 cases a read fast, 100,000 slow; 10 s a case;
+4,096 B + 4 B a byte. A failure prints the seed, the shrunk input as hex (`5 bytes: 339B00D685`) and what
+went wrong, which is enough to make a fixed-input test of it.
+
+**Evidence.**
+- Fast check: `GREEN in 13.0s` (build, fast tests, guard scan ok). The 18 fast fuzz tests take 1 to 30 ms
+  each; all 36 pass in Debug and in Release (about 9 s for the slow 18 together).
+- **No defect found.** Over the runs of this task (more than 8 million cases, the statistics runs included)
+  no case threw anything but the format exception, overran its time or its memory. So no fixed-input test
+  was added.
+- **Seen red, by mutation, each reverted** (`git checkout -- src/Economicon.Core/ByteReader.cs`):
+  - `Take` skipping its bound check for two-byte values: `Int16`, `UInt16` and `Record` fail with `Set seed:
+    "5TqBsy-6oMB1" ... (5 shrinks, 364 skipped, 500 total). 1 bytes: 63 ----> System.ArgumentOutOfRangeException`.
+  - A buffer sized by the claimed length before the limit check: `Text`, `Block`, `NamespacedId`, `Record`
+    fail with `5 bytes: 339B00D685 ----> Reading Block from 5 bytes allocated 2098352 B, over its bound of
+    4116 B.`
+  - `ReadBool` never returning for the byte 0x37: `24 bytes: 37DBBE... ----> Reading Bool from 24 bytes did
+    not end within 10 s.` The test took 10 s and failed; the run did not hang.
+  - `ReadCount` multiplying the count by the element size, wrapping: `8 bytes: 000000606AB36500 ---->
+    Reading CountOfInt64s from 8 bytes allocated 12884903144 B, over its bound of 4128 B.` Only the list read
+    catches this one: under the default limit of 65,536 a count times eight cannot wrap, and with one-byte
+    elements there is nothing to multiply.
+  - Inputs that are all random: `Text`, `Block`, `Count`, `NamespacedId` (and the rest with a length) fail
+    with `Expected: greater than 25 But was: 0`.
+- **A first version that reported badly.** The bounds were NUnit assertions inside the sample; a failure was
+  recorded again for each smaller input CsCheck tried ("Multiple failures or warnings in test: 1) ... 7)").
+  A case now throws once, and the report is the seed, the input and one reason.
+- **Golden files on three systems.** https://github.com/tgg12321/economicon/actions/runs/48273805972 (commit
+  `4d52c39`, both golden files as committed): `check (windows-latest)`, `check (ubuntu-latest)` and
+  `check (macos-latest)` are green, each with `[ok  ] tests (all)` (a failed, skipped or missing test makes
+  that step red), and `native-aot` is green. The run before it, 48273397385 (`01c8324`), is green too.
+- **Looked at:** the failure reports above as a developer would get them, and the share of inputs read whole
+  for each read. There is no `econ` verb for this goal to show (goal.md, *Visibility*).
+
+**Notes for review.** None added: the gate lists the same four as after T3.
+
+**Decisions logged as assumptions:** A15 (the fuzz inputs, counts and bounds).
+
+**Follow-ups noticed.**
+- T7: a generated reader joins as one more `FuzzedRead` (its copy and its written samples); nothing else in
+  the tests changes.
+- `ByteFormat.VariableSizeKinds.received.txt` from a T3 mutation run is still in the working folder (ignored
+  by git); `Golden.Verify` does not remove it on a pass (T2's follow-up).
+- The fuzzed reads pass the default limits (and the widest, for the list). A limit is the caller's own
+  number, not input, so it is not fuzzed; T3's fixed tests cover the limits' edges.
