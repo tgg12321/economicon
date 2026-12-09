@@ -918,3 +918,105 @@ none.
 - The profiler zone a system opens is closed before the boundary reading that ends its span, so a system's
   time is always a little larger than its zone's duration. Both numbers are honest and the difference is the
   world's own per-system work; if an agent ever compares the two directly it should know why they differ.
+
+## T6 the public path a later child adds a new kind of part, a per-system declaration and an engine step through (2026-12-09)
+
+**Red, then green, in two cycles.**
+
+1. `WorldPartTests`, seven tests over a throwaway kind of part declared only in the test project
+   (`TallyPart`, `TallyModule`): all seven red on their assertions, because `ModuleBuilder.AddPart` took the
+   part and `WorldBuilder` never built it (`Expected: "test:tally" But was: "a:two"` for the step's place in
+   its phase; `part.SystemsAtBuild` empty for the rest). Green with `WorldBuilder.BuildEveryPart`, run after
+   every module's `Register` and before `Schedule.Of`, and `SystemRegistration.IsEngineStep`, which is what
+   lets a step take `ApplyStructuralChanges` where a module's system still may not.
+2. Two more tests for what the first cycle's code already carried, each seen red by breaking the code it
+   covers (phase and module replaced by `SystemPhase.Publish` and `default` in `SeenBy`; the parts built in
+   reverse): `Build_WithAPartAModuleAdded_TellsItEachSystemsPhaseAndModule` and
+   `Build_WithTwoParts_BuildsThemInTheOrderTheyWereAddedAndShowsTheSecondTheFirstsStep`. Both failed, both
+   pass with the code restored.
+
+**What changed:** `src/Economicon.Sim/IWorldPart.cs`, `WorldPartBuilder.cs`, `RegisteredSystem.cs` and
+`PartRegistration.cs` are new; `ModuleBuilder` gained `AddPart`, `SystemRegistration` gained `IsEngineStep`,
+`Schedule` lets a step take the engine's phase, and `WorldBuilder` builds every part between the modules and
+the schedule. `tests/Economicon.Sim.Tests/TallyPart.cs`, `TallyModule.cs` and `WorldPartTests.cs` are new.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 16.5s` (build 10.4s, tests (fast) 4.7s,
+guard scan 1.4s). The nine tests of `WorldPartTests`:
+`Build_WithAPartAModuleAdded_BuildsItOnceEveryModuleHasRegistered` (the part sees the system of a module that
+registered after the one that added it), `..._BuildsItBeforeTheSchedule`, `..._TellsItEachSystemsPhaseAndModule`,
+`Build_WithTwoParts_BuildsThemInTheOrderTheyWereAddedAndShowsTheSecondTheFirstsStep`,
+`Advance_WithThePartsSystems_LetsEachReachWhatThePartBuilt`,
+`Build_WithAPartsStep_SchedulesItWhereItsConstraintsPutItInThePhase`,
+`Advance_WithAPartsStep_RunsItEveryTick`, `Build_WithAPartsStepInTheEnginesPhase_SchedulesItThere` and
+`Build_WithAPartThatReportsALoadError_FailsNamingTheModuleThatAddedIt`.
+
+**What I looked at, not only tests:** a throwaway console under git-ignored `tmp/t6/look/` builds a world from
+a module that brings a part of the kind `m1-table-stores-hashing` will bring - a per-system declaration of
+which systems it covers, state its systems write into, and a step in `Publish` after the module's own publish
+system. Its output:
+
+```
+the schedule, after the part added its step:
+  0: Update market:clear
+  1: Publish market:publish
+  2: Publish market:hash-trail
+the part saw 2 systems when it was built: market:clear (Update, from market:core), market:publish (Publish, from market:core)
+after 2 ticks the part's own state: hashes 2, prices stored 2
+a part's load error: Part 'market:hashing' of module 'market:core' failed while it built: no module registered the system 'market:absent'
+```
+
+`econ` has no verb that builds a world yet (T7 puts `econ diag` on one), which is why this was a throwaway
+rather than a CLI run.
+
+### What T6 built of T1's part-path decision, and what changed
+The three public types and the one method on `ModuleBuilder` are what T1's record settled, unchanged in name
+or shape: `IWorldPart` (`Id`, `Build(WorldPartBuilder)`), `WorldPartBuilder`
+(`ReadOnlySpan<RegisteredSystem> Systems`, `AddStep(SystemDeclaration)`), `RegisteredSystem` (`Id`, `Phase`,
+`Module`) and `ModuleBuilder.AddPart(IWorldPart)`. What building it added to the record:
+
+- **Only a step may take the engine's phase.** `SystemRegistration` carries `IsEngineStep`, set by
+  `WorldPartBuilder.AddStep`, and `Schedule`'s check on `ApplyStructuralChanges` skips a step. Everything else
+  about a step is a system's: the same duplicate-ID check, the same sort, the same constraints, the same
+  per-system timing and zone, the same place in `World`'s run order. `m1-entities` applies its command buffers
+  as such a step.
+- **A step's module is the module that added the part.** `WorldPartBuilder` is constructed with it, so a
+  duplicate ID or a bad constraint on a step names the pack that brought the part, not the engine.
+- **`Systems` is a copy, not a span over the live list.** A part may add steps while it reads the systems, and
+  a span over a growing `List<T>` is not safe to hold, so each part gets its own `RegisteredSystem[]`. One
+  array per part at world build; nothing per tick.
+- **A load error from a part is wrapped like a module's**, with the part's ID and its module's:
+  `Part '<part>' of module '<module>' failed while it built: <cause>`, the cause as `InnerException`, and no
+  `World` returned.
+
+Where the four things the parallel lanes need stand now that the path exists (the T1 table, confirmed against
+what was built):
+
+| What a later child needs | How it gets it | Edits `World`, `WorldBuilder`, `ModuleBuilder` or `SystemContext`? |
+|---|---|---|
+| (a) per-system declarations (reads and writes, components) | The part's own typed method at `Register`, keyed by system ID, checked in `Build` against `WorldPartBuilder.Systems`, which carries each system's ID, phase and module. `TallyPart.Declare` and the `tmp/t6/look` part both do it, and the load error for a declaration naming nothing is tested. | **No** |
+| (b) engine steps at fixed points of the tick | `WorldPartBuilder.AddStep`. Proved in its phase at its constraints' place, running every tick, and in `ApplyStructuralChanges`. | **No** |
+| (c) services on `SystemContext` | The system captures the part object at `Register` - the module creates both and hands one to the other. `Advance_WithThePartsSystems_LetsEachReachWhatThePartBuilt` is that path: the array the part took in `Build` is what its systems write into on every tick. | **No** for anything a system can capture at registration, which is all four lanes need. `m1-jobs`' scheduler may still add a member, with a reason in that child's progress.md. |
+| (d) world-level settings handed to `WorldBuilder` | The host constructs the module with the numbers and the module constructs the part with them. `TallyPart`'s step phase and constraints arrive that way. | **No** for a setting one part uses. **Yes, with a reason**, for something genuinely shared between worlds - `m1-jobs`' worker pool is the expected one. |
+
+This child added no store, component or job part itself: the only parts that exist are the test project's
+`TallyPart` and the throwaway one under `tmp/t6/`.
+
+**Notes for review:** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed - it declares the twelve members
+T6 adds (`IWorldPart` and its two members, `ModuleBuilder.AddPart`, `RegisteredSystem` and its three
+properties, and `WorldPartBuilder` with `Systems` and `AddStep`), which the analyzer requires of every public
+symbol.
+
+### What T6 left for the tasks after it
+- `m1-entities` applies its command buffers as a step in `ApplyStructuralChanges`; nothing else may take that
+  phase, and `Build_WithAPartsStepInTheEnginesPhase_SchedulesItThere` is the test that path builds on.
+- `WorldPartBuilder.Systems` is the only way a part learns what the world has. A part that wants to know the
+  *run order* cannot: the sort happens after every part is built. A part that needs the order has to read it
+  off `World` after the build, or the engine step it added has to work it out as it runs.
+
+**Follow-ups:**
+- Two parts may share an ID; nothing checks it, because a part's ID is only ever used in a load error's text.
+  If a later child keys anything by part ID, it should add the duplicate check (two modules and two systems
+  both have one).
+- A part that itself throws a `WorldLoadException` has its message wrapped in a second one, so the text reads
+  `Part '...' failed while it built: <the part's own load error>`. Honest, slightly doubled; nothing in the
+  repo does it.

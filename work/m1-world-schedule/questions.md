@@ -85,3 +85,18 @@ change what a game maker has already written.
 **Chosen:** (a). The packet is still filling out, and a world with one part in it is little more work than
 making a packet by hand.
 **To change it later:** One word on one line, and whatever a game maker had written keeps working.
+
+## A8 (T6, 2026-12-09): Each extra piece a pack brings is built once, in a fixed order, seeing the ones before it
+**Question:** A pack can bring the world things that are not steps of a tick: a store of numbers, a pool of
+workers, whatever a later pack needs. When are those built, and what can each of them see?
+**Options:** (a) Each is built once, after every pack has said what it brings and before the order of the
+tick's steps is worked out, in the order the packs brought them, which the packs' own order already fixes. A
+piece can see every step every pack declared, and the steps added by the pieces built before it, so it can
+check what its pack told it and refuse to load with a message naming the pack. It cannot see a piece brought
+after it. (b) Build them in rounds until nothing new appears, so a piece can react to one brought later. The
+same packs would then build in a different number of rounds depending on what they bring, and a pack author
+would have to know which round his piece lands in.
+**Chosen:** (a). It gives one order on every machine, every piece sees the whole tick's steps, and a pack
+that needs two pieces to know about each other brings them both and connects them itself.
+**To change it later:** The loop that builds them would run more than once, and a piece would have to cope
+with being built while another is still arriving; nothing a pack has written would change.
