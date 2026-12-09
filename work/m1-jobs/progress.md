@@ -429,3 +429,166 @@ a closure or a box that does not escape on the stack, and such a test would be g
   nothing (ratio 0.49 to 0.60); a system that small should not split its work. Nothing in the repo does yet.
 
 Assumptions logged: questions.md A5 to A10.
+
+## T2: the public scheduler (2026-12-09)
+
+**What changed.** `Economicon.Core.Jobs` has `JobScheduler` (a thread count handed in, every worker made in
+the constructor, `Run(job, count, chunkSize)`, `Dispose`), `ChunkJob` (the work, an object made once and
+reused) and `Chunk` (index, start, end, thread number, handed over by `in`). Files:
+`src/Economicon.Core/Jobs/`, tests in `tests/Economicon.Core.Tests/Jobs/`.
+
+**Evidence.** Fast check `GREEN in 15.4s`; 56 tests under `Economicon.Core.Tests.Jobs`, 55 in the fast tier
+(the whole set runs in about 130 ms on free cores) and one in the slow tier: the 1,000-call test, which took
+1.5 s in one fast check while the other lanes held the processors at 100 %, over the fast tier's second. It
+makes 8 threads meet 1,000 times, so its time follows how long a thread waits for a processor; it is run with
+`dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~Run_AThousandMoreCalls"` and by
+`check.ps1 -Full`. CI on the two earlier pushes of this task green on the three OS jobs and NativeAOT.
+
+| Acceptance | Tests |
+|------------|-------|
+| thread count below 1, dispose, call after dispose | `JobSchedulerLifetimeTests`; `JobSchedulerThreadTests.Dispose_StopsEveryWorker`, `Dispose_BeforeAnyCall_Returns` |
+| 1,000 later calls create no thread | `JobSchedulerThreadTests.Run_AThousandMoreCalls_AreRunByTheSameThreads`, `Run_WithWorkForEveryThread_RunsChunksOnThatManyThreadsEachWithItsOwnNumber` (1, 2, 8, 32) |
+| boundaries depend only on count and chunk size; the last chunk is the remainder | `JobSchedulerChunkTests` (1, 2, 8, 32 threads, against boundaries written by hand) |
+| chunk-stream draws | `JobSchedulerChunkStreamTests` (1, 2, 8, 32) |
+| a chunk's exception, the lowest-numbered one; works on the next call; nested call refused | `JobSchedulerFailureTests` |
+| 0 bytes on the caller and on every worker, 1 and 8 threads | `JobSchedulerAllocationTests` |
+
+Red first: the lifetime tests ("Expected ObjectDisposedException, but no exception thrown"), the boundaries
+(`"0-4 4-8 8-12"` expected, `"0-0 0-0 0-0"` found), the thread tests against a plain loop ("Only 1 of the
+scheduler's 8 threads ran a chunk"), a throwing chunk on a worker (the test host crashed: "Unhandled
+exception. System.InvalidOperationException: Chunk 5 failed."), a nested call on the calling thread (the run
+hung and was stopped). Three tests passed the first time they ran and were then seen red on throwaway changes
+to `JobScheduler.cs`, each reverted with `git checkout`:
+
+| Throwaway change | Test | Result |
+|------------------|------|--------|
+| chunks numbered backwards | chunk streams, 4 thread counts | 4 of 4 red (and 13 boundary cases) |
+| after the first call, the caller's chunks run on a thread made for that call | 1,000 calls | **passed** as first written; red after tightening: expected 0 chunks on unknown threads, was 3936 |
+| one object a chunk allocated on workers only | allocation, 8 threads | red: expected 0, was 1,033,632 B on the workers (the caller's own count read 0) |
+| the same on the calling thread only | allocation, 1 and 8 threads | red: 1,200,000 B and 145,104 B on the caller |
+
+**What I looked at.** `econ` has no verb that reaches the scheduler until T4 (`jobs-load`, `info`), so the
+look was a throwaway console program against the built `Economicon.Core` (`tmp/t2/probe/`, git-ignored, built
+with `dotnet build tmp/t2/probe/Probe.csproj -c Release -o tmp/t2/out`):
+
+- `Probe.dll stress 30`: 171,733 calls over 30 s on schedulers of 1, 2, 3, 8, 16 and 32 threads, random counts
+  (0 to 5,000) and chunk sizes (1 to 300), with pauses long enough for workers to block: every element covered
+  exactly once and the chunk count right, every call.
+- `Probe.dll time`: T1's `jobs-load` shape on the real scheduler (1,000,000 elements, chunks of 1,024, the
+  draw body, 300 ticks after 50 warm-up, 3 passes). Processors allowed 16-31 (0xFFFF0000), BelowNormal; the
+  other M1 lanes running.
+
+  | pass | 1 thread median / p99 / max us | 8 threads median / p99 / max us | 8-to-1 | caller bytes |
+  |-----:|-------------------------------:|--------------------------------:|-------:|-------------:|
+  | 0 | 3599.1 / 6345.7 / 6381.9 | 819.2 / 912.5 / 1068.0 | 0.228 | 0 |
+  | 1 | 3360.7 / 6636.6 / 12512.1 | 728.5 / 862.8 / 872.4 | 0.217 | 0 |
+  | 2 | 3673.4 / 6287.1 / 6332.3 | 722.1 / 921.3 / 1680.0 | 0.197 | 0 |
+
+  The spike gave 0.20 to 0.25; the real scheduler is where the spike was. The order-sensitive fold of the
+  partials was the same bits with 1 and 8 threads in every pass (1988200782011423).
+
+### Decision: how the no-new-thread test counts threads (T2, 2026-12-09)
+**Options:**
+1. *The process's OS thread count before and after the 1,000 calls* (`Process.Threads`, "the operating
+   system threads currently running in the associated process"). It counts every thread in the process.
+   Measured, 30 repeats of 1,000 calls on a pool of 8: alone in the process the count moved 0 times; with one
+   other thread making and disposing schedulers beside it, which is what the other fixtures of
+   `Economicon.Core.Tests` do (fixtures run in parallel), it moved in 25 of 30 (from −5 to +4). It would fail
+   with nothing wrong and could pass with a thread made and another ended.
+2. *The identities of the threads that run chunks.* The job writes down which `Thread` ran a chunk under each
+   thread number and counts chunks run by any other thread under that number; a number past the thread count
+   has no slot and fails the call. Same 30 repeats: 0 of 30 in both hosts. What it cannot see is a thread that
+   runs no chunk, and as first written that included a thread made for a call that the workers beat to every
+   chunk (the throwaway change above passed). So every call makes all the threads meet: the first chunk each
+   thread number runs waits until a chunk is running under every number (`Rendezvous`: a counter and
+   `Thread.Yield`, bounded by 30 s that only a broken scheduler reaches). A thread made for a call then has to
+   take a chunk: 3,936 chunks on unknown threads in 1,000 calls.
+3. *The runtime's own thread-created events* (an `EventListener` on the runtime's event source), kept to the
+   threads that later ran a chunk. It would also see workers made lazily in the first call. Not built: it
+   needs an event session, a wait for events that arrive on another thread, and a sentinel to know they have
+   all arrived, about 60 lines of harness for one case, and it has the same blind spot (a thread that runs no
+   chunk).
+**Sources:** `Probe.dll threads quiet|busy` (numbers above); the throwaway change;
+https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.threads (read 2026-12-09).
+**Chosen:** option 2 with the meeting on every call. The test costs 19 to 102 ms on free cores and 1.5 s
+under the other lanes' load, so it is in the slow tier. What it does not prove:
+that the workers exist before the first call (the constructor is where they are made, and the first call's
+threads are the baseline), and that no thread is made that never runs a chunk. A scheduler has no use for
+such a thread, so the gap is stated and not closed.
+
+### Decision: how a chunk is claimed (T2, 2026-12-09)
+**Options:**
+1. *The spike's*: a counter holding the call's generation and the next chunk; a thread reads the counter,
+   then the call's fields, then swaps. Reading the code for T2 showed a hole: once a call's chunks are all
+   claimed the counter stays at that value until the next call publishes, and the next call writes its fields
+   first. A thread that read the spent counter and then the next call's larger chunk count would win the swap
+   and run a chunk of a call not yet published, with fields half written. The spike never hit it in its runs
+   (the window is a few instructions wide); it is still wrong.
+2. *Count down*: one `int` of chunks nobody has taken, published last; a thread swaps it down by one and only
+   then reads the call's fields. A thread holding a chunk keeps the call open until that chunk ends, so what
+   it reads is that call's, and a spent counter is 0 whatever call it belonged to. No generation is needed:
+   a thread that wins the swap has a chunk of whichever call is running at that moment.
+**Sources:** the code itself (`tmp/t1/spike/Pool.cs`, `RunChunks`), and `Probe.dll stress 30` on option 2
+(171,733 calls, no chunk run twice or missed); the timing table above (no cost against the spike).
+**Chosen:** option 2. Chunks are still taken in index order with one compare-and-swap each.
+
+### Decision: what a failing chunk does to the call (T2, 2026-12-09)
+**Options:**
+1. *Every chunk still runs; the caller gets the exception of the lowest-numbered chunk that threw, itself
+   (not wrapped), with the chunk's stack trace.* Which exception that is depends only on the job, so it is the
+   same with any thread count. rayon does the like for its two-way split: "No matter what happens, both
+   closures will always be executed", and the first closure's panic is the one that propagates.
+2. *Stop taking chunks at the first failure and throw that one.* Cheaper on a failing call. Which chunk is
+   first in time depends on the threads, so a test or a log would name a different chunk from run to run.
+   .NET's `Parallel` loops stop this way: "an unhandled exception causes the loop to terminate as soon as all
+   currently running iterations finish".
+3. *Wrap all failures in one aggregate exception.* The caller's `catch` no longer sees the type that was
+   thrown (the reduction's overflow must surface as `DMath`'s does, T3).
+**Sources:** https://docs.rs/rayon/latest/rayon/fn.join.html,
+https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/how-to-handle-exceptions-in-parallel-loops,
+https://learn.microsoft.com/en-us/dotnet/api/system.runtime.exceptionservices.exceptiondispatchinfo.throw
+("augmenting rather than replacing the original stack trace") (read 2026-12-09).
+**Chosen:** option 1. A chunk that throws in a tick is a bug and the tick is lost either way; what matters is
+that the report is the same on every machine. The lowest failing chunk's test holds its exception back until
+a higher chunk has thrown, so "first in time" would fail it. The catch is of `Exception`, on purpose: the
+exception is carried to the caller and thrown there, never swallowed.
+
+### Decision: how a call from inside a chunk is recognised (T2, 2026-12-09)
+**Options:**
+1. *A per-thread flag* ("this thread is inside a chunk"): a `[ThreadStatic]` or `ThreadLocal<T>`, both banned
+   (goal.md, *Decisions already made*).
+2. *What the scheduler already holds*: the calling thread of a call holds the call gate
+   (`Lock.IsHeldByCurrentThread`, "true if the current thread holds the lock"), and a worker is one of the
+   threads in the scheduler's own array. No state is added. Needed because `System.Threading.Lock` lets a
+   thread "enter a lock multiple times", so without the check a nested call on the calling thread would
+   overwrite the running call (it hung the red run).
+**Sources:** https://learn.microsoft.com/en-us/dotnet/api/system.threading.lock,
+https://learn.microsoft.com/en-us/dotnet/api/system.threading.lock.isheldbycurrentthread (read 2026-12-09).
+**Chosen:** option 2: `InvalidOperationException`, "A parallel call was made from inside a chunk of the same
+scheduler...". The search of the worker array is a reference compare per worker per call, inside the
+0 bytes the allocation test measures. T3 changes how callers share the pool and must keep the refusal for
+both kinds of thread; `Run_FromInsideAChunk_FailsAndSaysSo` covers both.
+
+**Where the per-thread allocation reading lives** (T1 left it to T2): in the test project
+(`tests/Economicon.Core.Tests/Jobs/ThreadAllocations.cs`), called by the test's own job at the start and end
+of its chunks. Nothing was added to the scheduler or to `Economicon.Testing`; if a second test project needs
+it (TestMod's or a game's), it moves to `Economicon.Testing` then. The measured calls make every thread meet
+in the first and the last of them, with a pause before the last long enough for workers to block, so each
+worker's reading spans chunks, the scheduler's code between calls, and a sleep and wake.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `Chunk`, `ChunkJob` and
+`JobScheduler` (granted by goal.md).
+
+**For T3.** Callers take turns today: one `Lock` around a call, so a second caller waits for the first and
+nothing promises it a turn. The call's state is the scheduler's own fields. How callers share the workers is
+T3's decision record. **For T4:** the scheduler has no `ThreadCount` property; add it when the bench report
+needs it. **For T5:** with several callers, each is thread number 0 inside its own call.
+
+**Follow-ups (not this goal's).**
+- A call with fewer chunks than threads wakes every sleeping worker; waking only as many as there are chunks
+  would save their wake-ups. Not measured, nothing in the repo makes such calls yet.
+- A chunk of scheduler A that calls scheduler B whose chunk calls A again is not recognised as nested and
+  would wait forever. Nothing reaches it: a host hands out one pool.
+- `Dispose` called from inside a chunk waits forever. Nothing reaches it.
+
+Assumptions logged: questions.md A11 to A13.

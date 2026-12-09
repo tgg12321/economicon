@@ -99,3 +99,32 @@ test (20 of 20 runs with one unrelated allocating thread). Both caught a closure
 workers to the byte, where the caller's own count read 0 (progress.md, T1).
 **Chosen:** (a), beside the existing helper for the calling thread.
 **To change it later:** The scheduler's allocation tests only.
+
+## A11 (T2, 2026-12-09): When a piece of parallel work fails, the caller always gets the same error
+**Question:** What does the caller get when chunks throw, and do the other chunks still run?
+**Options:** (a) Every chunk still runs and the caller gets the exception of the lowest-numbered chunk that
+threw, unwrapped: the same report with any number of threads. (b) Stop at the first failure in time: cheaper
+on a failing call, but which chunk is named differs from run to run. (c) One aggregate exception holding all
+of them: the caller no longer catches the type that was thrown. Sources in progress.md, T2.
+**Chosen:** (a).
+**To change it later:** The scheduler's chunk loop and `JobSchedulerFailureTests`; callers that catch a
+specific exception type would be unaffected by (b) and changed by (c).
+
+## A12 (T2, 2026-12-09): Parallel work cannot start more parallel work on the same pool; it is refused
+**Question:** How is a parallel call made from inside a chunk recognised without per-thread state?
+**Options:** (a) From what the scheduler already holds: the calling thread holds the call's lock and a worker
+is one of the scheduler's own threads; the call throws with a message that says so. (b) A per-thread flag:
+banned (`[ThreadStatic]`, `ThreadLocal<T>`).
+**Chosen:** (a). Two different schedulers calling into each other are not recognised (a follow-up; a host
+hands out one pool).
+**To change it later:** One private method of the scheduler; T3 keeps it when it changes how callers share.
+
+## A13 (T2, 2026-12-09): The "no new threads" check watches which threads do the work, not the process
+**Question:** How does the test of 1,000 later calls count threads without counting the runtime's own?
+**Options:** (a) The identities of the threads that run chunks, with every thread made to take part in every
+call: 0 false alarms in 30 repeats, and a thread made per call is caught (3,936 chunks on unknown threads).
+It does not see a thread that never runs a chunk, nor prove the workers exist before the first call. (b) The
+process's thread count: moved in 25 of 30 repeats with another fixture running beside it. (c) The runtime's
+thread-created events: about 60 lines of harness and the same blind spot. Numbers in progress.md, T2.
+**Chosen:** (a).
+**To change it later:** One test and its helper (`Rendezvous`).

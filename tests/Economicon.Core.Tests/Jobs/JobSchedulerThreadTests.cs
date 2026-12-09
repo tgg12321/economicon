@@ -39,6 +39,7 @@ public class JobSchedulerThreadTests
     // slip by with no chunk to its name: it runs one under a number that is already another thread's, or
     // under one past the thread count.
     [Test]
+    [Category("Slow")] // 1,000 meetings of 8 threads: 20 to 100 ms on free cores, 1.5 s when other work holds them.
     public void Run_AThousandMoreCalls_AreRunByTheSameThreads()
     {
         const int ThreadCount = 8;
