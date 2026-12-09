@@ -152,6 +152,23 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Merge `origin/main` (it now holds `m1-world-schedule`): both benchmark scenarios side by side, the suite file inside the line limit",
+      "acceptance": [
+        "`origin/main` is merged into the branch. The five conflicts (`benchmarks/baselines.jsonl`, `src/Economicon.Cli/EngineSuite.cs`, `src/Economicon.Core/PublicAPI.Unshipped.txt`, `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`, `tests/Economicon.Cli.Tests/TestModTests.cs`) keep both sides: nothing main added is dropped and nothing this goal added is dropped (progress.md, *Finish, 2026-12-09: main moved* has what a first attempt found).",
+        "`econ bench engine` lists both `schedule-load` and `serialize-load`, each with its own budget and tick counts unchanged. Every test of `EngineSuiteTests` from either side is still there and passes; a test that found its scenario by position finds it where it now sits, with no assertion removed or loosened.",
+        "`benchmarks/baselines.jsonl` holds both stored baselines exactly as each side recorded them (`git diff origin/main -- benchmarks/baselines.jsonl` shows one added line, `engine:serialize-load`); nothing is re-recorded.",
+        "`src/Economicon.Cli/EngineSuite.cs` is inside the gate's 400-line limit (it is 420 lines when both sides are kept), split by responsibility; the limit and `scripts/` are not touched.",
+        "`TestModTests`' list of what a mod references is main's (with `Economicon.Sim`) and names `System.Collections` once; `WidgetSaleTests` still pass now that TestMod is also a module of the world.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green; `econ bench engine --json` in Release exits 0 with `serialize-load` inside its budget at 0 bytes; `pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file changed there; CI on the pushed head is green in every job `ci.yml` then has."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

@@ -1599,3 +1599,44 @@ who reorders two members of equal size changes saved bytes with only their own g
 (A16; migrations are `m2-saves`').
 
 **Follow-ups added by the round:** notes 2, 3 and 7.
+
+## Finish, 2026-12-09: CI green on the head, then main moved (T10 added)
+
+**CI.** Run https://github.com/tgg12321/economicon/actions/runs/48340700493 on `61c7da4` (round 1's commit
+plus a merge of `origin/main` at `cb2ec8b`, six lines in `ci.yml` that cancel a branch's superseded runs) is
+green in all four jobs: Windows, Linux, macOS and NativeAOT. 48340522360 (`1a5b3e7`) is green in all four
+too. The fast check was green on the merge (`GREEN in 22.3s`) and the full check on its parent's code
+(`GREEN in 133.7s`). Two older runs are not green and neither is this goal's code:
+- 48331965814 (`38a6260`): `check (windows-latest)` failed in
+  `ScratchFolderTests.Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`, the Windows timing
+  flake `m1-fixed-math`, `m1-rng-ids`, `build-modes` and `bench-ab` each recorded; this goal does not touch
+  the test, and the same job is green on the three later commits. Its other three jobs are green.
+- 48331087338 (`d4291d5`): the macOS job was cancelled by the hosted queue after more than an hour; the
+  commit is superseded, so it was not re-run.
+The macOS queue held the head's job for about 65 minutes.
+
+**Main moved while CI ran.** `m1-world-schedule` reached `main` (`db22fe4`, 37 commits, 92 files). It and
+this goal both add a scenario to the `engine` suite, so the branch no longer merges: five conflicts
+(`benchmarks/baselines.jsonl`, `src/Economicon.Cli/EngineSuite.cs`, `src/Economicon.Core/PublicAPI.Unshipped.txt`,
+`tests/Economicon.Cli.Tests/EngineSuiteTests.cs`, `tests/Economicon.Cli.Tests/TestModTests.cs`). A pull
+request the owner cannot merge is not finished work, so the merge was tried in this session:
+- Every conflict is "both sides added here"; keeping both resolves the text. In `EngineSuite.cs` the
+  scenario list's hunk needs a closing `},` between the two entries; main renamed the constant `World` to
+  `WorldId` (there is a type `World` now), so this side's `private const long World = 1;` goes; main's
+  `WhatAModReferences` already names `System.Collections`, so this side's line is a duplicate.
+- With both kept (schedule-load, then serialize-load) the build is green and `check.ps1 -Full` is **red**:
+  `Scenarios_SerializeLoadBeforeAPass_HasEntityIdsTickCountsAndNoRecordReadBack`,
+  `Scenarios_TheEnginesSuite_HoldSerializeLoadAtAThousandRecordsATickAndItsMeasuredBudget` and
+  `BenchJson_TheEnginesSuite_RunsEveryTickOfSerializeLoad_AndReportsItsNumbersAndItsBaseline` find the
+  scenario by its position and now read `schedule-load` (main's tests of schedule-load would fail the same
+  way in the other order); the three `PublicApiGateTests` cases fail only because the fast check they run
+  inside is red for those reasons; and the guard scan refuses `src/Economicon.Cli/EngineSuite.cs : 420 lines
+  (limit 400); split it by responsibility` (371 lines on main, 310 here).
+That is building, not a merge to wave through: tests to re-point and a file to split, on code the adversary
+has not seen together. finish-goal does not build in a review session, so the merge was backed out
+(`git merge --abort`, nothing committed, the branch is at `61c7da4`) and **T10** was added with those
+findings as its acceptance. The goal was planned with nine tasks; this is the tenth and the only one added.
+
+**For the next finish session.** Round 1 found nothing, so round 2 has no findings to re-check; give it
+T10's merge to look at instead (the two scenarios side by side, the split of `EngineSuite.cs`, the baselines
+file), which round 1 could not see.
