@@ -1,6 +1,7 @@
 # Questions for the owner
 
-Nothing is waiting on the owner. Every choice this goal faces is his to review afterwards, not to answer now:
+Q1 is waiting on the owner: it is about a process file and about a time limit, the two kinds the orchestrating
+session may not answer for him (goal.md, *Agents decide / owner decides*). It blocks no task. Every choice this goal faces is his to review afterwards, not to answer now:
 goal.md's *Agents decide* covers the command, the trail's form, the inputs, the section names and the
 fingerprint, the workflow layout, the nightly job's runner, schedule and pre-merge trigger, and the deliberate
 lines and slowdown on the throwaway branches.
@@ -188,8 +189,106 @@ change only the owner makes once they are shipped - and would leave a mod unable
   passed.
 
 **Chosen:** the three named cultures goal.md asks for, as cases of their own, plus the made-up culture as the
-case with teeth (`WhileTheCultureIs.WhereNumbersReadDifferently`). Both are fast-tier and run on all three
-OSes.
+case with teeth (`WhileTheCultureIs.WhereNumbersReadDifferently`). All four moved to the slow tier in T4,
+where `check.ps1 -Full` and every CI job still run them on all three OSes: each folds the reduced input set
+under its own culture, which is the fast tier's whole 1 s budget on a loaded runner.
 
 **To change it later:** if the engine ever ships with globalization on, the three named cases become real on
 their own and the made-up one can go. Nothing else depends on it.
+
+## A9 (T4, 2026-12-09): Each system writes its list in the check it already runs, not in a job of its own
+
+**Question:** Do the four producing steps sit in the existing `check` matrix and `native-aot` jobs, or in four
+jobs of their own? And how do the bytes get from the producing job to the comparing job unchanged?
+
+**Options:**
+- *Jobs of their own.* Four more checkouts, four more SDK installs and four more Release builds, one of them
+  on the macOS queue GitHub's own annotation calls out ("jobs targeting macOS arm64 runners may experience
+  longer queue times"). It buys a trail even when the gate is red, which is a run that is red anyway.
+- *In the existing jobs.* The checkout, the SDK and the Release build are already there; the trail is two
+  steps after them. The gate judges the branch first, then the trail comes from the branch's own code, which
+  is what goal.md's *Decisions already made* asks for. A red gate means no trail, and the comparing job then
+  reports the file that never arrived rather than comparing three.
+- *Carrying the bytes.* `actions/upload-artifact` zips what it uploads ("Whether to zip the artifact files
+  before upload", default true) and `actions/download-artifact` extracts it again ("If true, the downloaded
+  artifact will not be automatically extracted/decompressed", `skip-decompress`, default false). Neither
+  README promises a byte-for-byte round trip in words, so the job prints the file's SHA-256 before the upload
+  and the comparing job prints it again after the download: the log itself shows whether a byte moved.
+  `download-artifact` v8 also fails the step on a hash mismatch by default (`digest-mismatch`, default
+  `error`).
+
+**Chosen:** the existing jobs, with `actions/upload-artifact@v7` and `actions/download-artifact@v8` - the
+current major lines, confirmed to exist as tags in this session. v7 and v8 run on Node 24, so no new Node 20
+action is added to the two the repo already carries (an M0 follow-up, out of this goal's scope). The upload
+sets `if-no-files-found: error`, because the default only warns and a warning would let the comparing job see
+three files and nobody ask why. Artifact and file names are `trail-windows-x64`, `trail-linux-x64`,
+`trail-macos-arm64` and `trail-linux-x64-aot`, each the platform and the build it came from.
+
+**To change it later:** the producing steps are three steps in one job and two in another; moving them into
+jobs of their own would need a checkout, an SDK install and a build each, and nothing else would change -
+the comparing job takes whatever arrived.
+
+## A10 (T4, 2026-12-09): The comparison is a small program of its own, so its own failures can be tested
+
+**Question:** Should the comparing job's verdict be written inline in the workflow, or in a file the repo's
+tests can run?
+
+**Options:**
+- *Inline in the workflow.* Nothing new in the repo, but the only way to see it go red is to push a branch
+  that makes it go red. goal.md asks for two checks showing it red when a file is missing and when a file is
+  empty, and inline those could only ever be CI anecdotes.
+- *A script under `.github/`, run by the job and by the test suite.* `.github/` is open to agents
+  (`quality/protected-paths.txt`), `pwsh` is on all three runners and is the language the repo's own gate is
+  written in, and `tests/Economicon.Quality.Tests` already runs programs as processes.
+
+**Chosen:** `.github/compare-trails.ps1`, taking the download folder, how many files must arrive and the
+reference file's name, and `CompareTrailsTests` runs it seven ways: four files agreeing, one that never
+arrived, one that arrived empty, one whose result moved, one whose lines end with a carriage return, one that
+stops early, and the reference missing. `CiWorkflowTests` fails the build if any workflow ever lets a step or
+a job fail without failing the run. The job itself is `needs: [check, native-aot]` with `if: ${{ !cancelled() }}`,
+so a producing job that failed leaves the comparison red naming the missing file instead of skipped.
+
+**To change it later:** the script is 100 lines and the job calls it in one line. Folding it back into the
+workflow would lose the seven tests and nothing else.
+
+## Q1 (T4, 2026-12-09): Should the quick check's one-second rule apply while the whole check runs?
+
+**Decision:** Should the quick check stop failing a test for taking too long when it runs inside the whole check?
+
+**Why it matters:** The whole check runs the quick check inside itself three times over, on a machine already
+running everything else. Any test can look slow there, so a push goes red for no fault of its own.
+
+**Choices:**
+- **Let the inner quick check skip the time rule** (recommended): one setting the whole check passes down.
+  Timing is still judged where it is reliable, and a push stops going red at random.
+- **Give the inner quick check a looser limit**: say five seconds instead of one. Still catches a test that is
+  really slow, but hides a test that has quietly become four times slower.
+- **Leave it as it is**: every red push has to be re-run by hand, and the next test that drifts near the limit
+  makes it worse.
+
+**Recommendation:** The rule exists to keep the quick check quick for the person running it, and that is not
+what the inner run is. It is measuring itself under a load it created.
+
+**Question:** `PublicApiGateTests` runs `scripts/check.ps1` (fast tier) six times inside the full gate, in a
+copy of the repo. The inner run enforces `$FastTestLimitSeconds = 1.0` (`scripts/check.ps1`, line 23) while
+the outer full suite saturates the runner, so an arbitrary fast test exceeds it. Should the inner run have the
+time limit off?
+
+**Context:** Three consecutive runs on this branch went red this way, each on a different test, and `main`
+failed the same way at run 48250357654:
+- Ubuntu, run 48261998616: `Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne("en-US")` at 1.1 s; it
+  takes 48 ms on the owner's PC.
+- Windows, the same run: `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile` at 1.7 s - a test this goal never
+  touched.
+The failing test differs per platform and per run, which is the signature of contention and not of a slow
+test. `scripts/` is the owner's, so neither the limit nor the way the gate is called can be changed here.
+
+**Options:**
+- *A switch on `check.ps1` that turns the fast-test limit off, which `RepoCopy.CheckAsync` passes.* The limit
+  then applies where it means something - a developer or the Stop hook running the fast tier - and not to a
+  gate measuring itself. Smallest change, and nothing else loses a check.
+- *Raise `$FastTestLimitSeconds`.* It would hide a test that genuinely became several times slower, which is
+  what the limit is for. Loosening a budget is the owner's in any case.
+- *Leave it.* Every red push needs a re-run by hand, and each fast test added brings the next one closer.
+
+**Answer:** _(owner)_

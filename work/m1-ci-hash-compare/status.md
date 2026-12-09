@@ -1,3 +1,3 @@
-**Now:** The list covers every number operation and proves the same bytes everywhere; 3 of 9 steps done
+**Now:** Every system now writes the list and the check compares all four; waiting on a clean run
 **Health:** on-track
-**Updated:** 2026-12-09T08:34:00Z
+**Updated:** 2026-12-09T08:55:00Z

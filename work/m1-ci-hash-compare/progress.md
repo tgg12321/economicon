@@ -389,3 +389,143 @@ named ones because goal.md asks for them, the made-up one because it has teeth.
 - `WhileTheCultureIs.WhereNumbersReadDifferently` would give the `NamespacedId` and `Fixed64` display tests
   the same teeth the trail's culture test now has (A6 settled for a source scan instead). Worth a look in a
   later goal; nothing here needs it.
+
+## 2026-12-09 - T4: the trail is produced in all four CI jobs and the four files are compared byte for byte
+
+Design section 12's cross-platform hash comparison, the first job in this repo that puts two machines' bytes
+side by side. The fast check is green (`GREEN in 10.8s`: build 5.8s, fast tests 4.1s, guard scan 0.9s). The
+task's slow tests are green (`CompareTrailsTests` 7 of 7).
+
+### Decision: where the producing steps sit, how the bytes travel, and how a mismatch is reported (T4, 2026-12-09)
+
+**Options and what the documentation says**, all of it opened in this session.
+
+*How `upload-artifact` and `download-artifact` carry one file's bytes, and what the zipping does.*
+`actions/upload-artifact`'s README (https://github.com/actions/upload-artifact, main) describes the `archive`
+input as "Whether to zip the artifact files before upload", default `true`, with `compression-level` "The
+level of compression for Zlib to be applied to the artifact archive" at `6`, "the same as GNU Gzip".
+`actions/download-artifact`'s README (https://github.com/actions/download-artifact, main) has the counterpart
+`skip-decompress`: "If true, the downloaded artifact will not be automatically extracted/decompressed",
+default `false`. So the default round trip is zip then unzip. Neither README states in words that a single
+file comes back byte for byte: what they do document is that **permissions** are lost ("File permissions are
+not maintained during zipped artifact upload. All directories will have `755` and all files will have `644`"),
+and neither mentions line endings at all. Because the promise is not written down, the trail does not rest on
+it: each producing step prints the file's SHA-256 before the upload, and the comparing job prints every
+downloaded file's SHA-256 again, so the log shows whether a byte moved in transit. `download-artifact` v8 adds
+a second guard by default - `digest-mismatch`, default `error`, "What to do if the action detects a mismatch
+between the downloaded hash and the expected hash from the server" - which fails the step rather than warning.
+
+Also read, and used: v4 and later are immutable and uniquely named ("uploading to the same artifact via
+multiple jobs is _not_ supported with `v4`", "Artifact names must be unique"), so one artifact per producing
+job is the only shape available; `if-no-files-found` defaults to `warn` ("Output a warning but do not fail the
+action"), which this goal cannot afford, so every upload sets `error`; and with `pattern` plus
+`merge-multiple: true` the downloads land flat in one folder ("the downloaded artifacts will be in the same
+directory specified by path"), which is what lets the comparing job glob instead of naming four files.
+
+*How a `push` trigger's `branches` and `paths` filters behave on a branch's first push.* From GitHub's
+workflow-syntax reference
+(https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax): with neither filter set,
+"the workflow will run for events affecting either branches or tags", which is what `on: push` with no
+filters already does here - so the comparing job inherits the `check` job's trigger by sitting in the same
+workflow, and no filter was added. The `paths` behaviour was read for T8's sake and matters there, not here:
+"**Pushes to new branches:** A two-dot diff against the parent of the ancestor of the deepest commit pushed",
+and "If a push contains more than 1,000 commits, the workflow will **always** run". The same page is the
+source for the comparing job's condition: "If a job fails or is skipped, all jobs that need it are skipped
+unless the jobs use a conditional expression", and "If you would like a job to run even if a job it is
+dependent on did not succeed, use the `always()` conditional expression". A plain `needs` would therefore make
+a producing job's failure *skip* the comparison, and a skipped comparison is exactly the vacuous green
+goal.md's *Risks and unknowns* warns about.
+
+*Whether the producing steps sit in the existing jobs or in jobs of their own.* Four new jobs would each need
+their own checkout, SDK install and Release build, one of them behind the macOS queue GitHub annotates on
+every run of this repo ("Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer
+queue times"). The existing `check` matrix and `native-aot` job already have all three, and goal.md's
+*Decisions already made* requires the producing step to run from the branch's own checkout **after** main's
+gate has judged it.
+
+**Chosen.**
+- The producing steps go in the existing jobs: two steps after the gate in each `check` leg (a Release build
+  of `src/Economicon.Cli`, then the verb), and two after the NativeAOT checks in `native-aot` (the published
+  native `econ`, then the upload). The build is a step of its own so the job log times the writing against
+  the 60 s budget without an incremental build inside the number.
+- `actions/upload-artifact@v7` and `actions/download-artifact@v8`, the current major lines - both confirmed to
+  exist as tags in this session (`git ls-remote --tags`: upload v1 to v7, download v1 to v8). They run on Node
+  24, so this goal adds no further Node 20 action to the two the repo already carries; moving those off Node
+  20 is an M0 follow-up and out of scope.
+- Four artifacts named for the platform and the build: `trail-windows-x64`, `trail-linux-x64`,
+  `trail-macos-arm64`, `trail-linux-x64-aot`, each holding one file of the same name. Distinct file names are
+  what make `merge-multiple: true` safe and the comparing job's glob possible.
+- The comparing job is `needs: [check, native-aot]` with `if: ${{ !cancelled() }}`, downloads
+  `pattern: trail-*` into one folder, and runs `.github/compare-trails.ps1`. No step of it is allowed to fail,
+  and `CiWorkflowTests` fails the build if any workflow file ever says otherwise.
+- A mismatch is reported as the file's name, the line number, the byte offset, and both lines in full:
+
+  ```
+  The hash trails do not agree:
+    trail-windows-x64.txt differs from trail-linux-x64.txt at line 2, byte 108.
+      trail-linux-x64.txt has : engine:dmath sqrt 8000000000000000 refused -
+      trail-windows-x64.txt has : engine:dmath sqrt 8000000000000000 ok 0000000000000000
+  ```
+
+  Run in this session against four hand-written trails with one value moved; it exited 1 and named the file,
+  the line and the operation, which is the pinpointing rule read out of a CI log with nothing else opened.
+
+### Where the comparison lives, and why it is a script and not inline YAML
+
+`.github/compare-trails.ps1` (`.github/` is open to agents). Inline YAML could only be seen going red by
+pushing a branch that makes it go red; a script is run by the job in one line **and** by the test suite seven
+ways. It takes the download folder, how many files must arrive and the reference file's name; it holds no list
+of sections and no list of files, which is outcome 5's property one lane early.
+
+### Evidence per acceptance criterion
+
+| Criterion | Evidence |
+|---|---|
+| The CI-layout decision record, with the documentation opened this session | the record above |
+| The four producing steps and their uploads | `.github/workflows/ci.yml`: the `check` matrix gained a `trail` label per leg and two steps plus an upload; `native-aot` gained two steps |
+| Needs all four, red unless exactly four non-empty files arrive, red unless byte-identical, Linux x64 the reference, the mismatch named | `CompareTrailsTests` (7 tests, all green) and the run above |
+| Red when a file is missing, red when a file is empty | `CompareTrails_WhenOneFileNeverArrived_ExitsRed_AndSaysHowManyArrivedAndWhichTheyWere` and `CompareTrails_WhenAFileArrivedEmpty_ExitsRed_AndNamesThatFile`, both as tests rather than one CI anecdote |
+| No `continue-on-error` | `CiWorkflowTests.Workflows_LetNoStepOrJobFailWithoutFailingTheRun`, seen red with one such line added to `ci.yml` and green with it removed |
+| Runs on every push and pull request as `check` does | the same workflow, whose trigger is `on: push` / `pull_request` with no filters |
+
+### The branch's CI was red before this task, and not from the trail
+
+Three runs went red while T3 was being recorded, each inside
+`PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+which runs `scripts/check.ps1` (fast tier) six times in a copy of the repo while the outer full suite
+saturates the runner. The inner fast gate then fails a test for exceeding `$FastTestLimitSeconds = 1.0`:
+
+- Ubuntu, run 48261998616: `Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne("en-US")` at 1.1 s,
+  against 48 ms measured on the owner's PC.
+- Windows, the same run: `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile` at 1.7 s - a test this goal has
+  never touched.
+- `main` failed the same way at run 48250357654.
+
+A different test each time is contention, not a slow test, and the cause sits in `scripts/check.ps1`, which is
+the owner's. It is parked as **Q1** and blocks no task. What this goal could do about its own share, it did:
+`EngineTrailTests` now writes the reduced trail **once** for the whole fixture instead of once per test, so
+the fast tier's trail tests went from 17-63 ms to 0-26 ms, and the four tests that must fold the set a second
+time (the three named cultures, the culture whose numbers read differently, and two runs in one process)
+moved to the slow tier, where `check.ps1 -Full` and every CI job still run them on all three OSes. A8 is
+amended to say so.
+
+### Notes for review, with their reasons
+
+- `.github/workflows/ci.yml`: the `check` matrix gained a `trail` label per leg (the platform and build each
+  file is named for), two steps and an upload per leg; `native-aot` gained two steps and an upload; and the
+  `compare-trails` job was added. This is the task (goal.md, *Scope*, In), and `.github/` is open to agents.
+- `.github/compare-trails.ps1`: new - the comparing job's verdict, in a file so its own failures can be
+  tested (A10).
+- `tests/Economicon.Cli.Tests/EngineTrailTests.cs`: four tests moved to the slow tier and the trail cached,
+  for the contention above. Nothing was deleted, skipped or loosened; every one still runs in
+  `check.ps1 -Full` and in every CI job.
+
+### Follow-ups noticed (not tasks)
+
+- `compare-trails.ps1` reports the first differing line of each file against the reference, which is what
+  goal.md asks for. It does not say whether two non-reference files differ from each other in the same place,
+  which would tell a reader "all three OSes agree and only the native build moved" at a glance. One extra line
+  of output; worth it only if a real mismatch ever makes it tedious.
+- The comparing job names the expected count (4) and the reference file. Both are goal.md's own rules, so they
+  are policy in the workflow rather than knowledge in the script; a fifth platform would be one number and one
+  matrix leg.
