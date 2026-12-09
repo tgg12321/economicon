@@ -1,0 +1,33 @@
+<!-- The publishing properties are declared local so this project can answer them. MSBuild hands a global
+     property such as `dotnet publish -p:PublishAot=true` down to every project in the graph, and NuGet's
+     restore walk passes it on whatever a reference asks to undefine (NuGet.targets, the MSBuild task in
+     _GenerateRestoreGraphProjectEntry takes Properties and no RemoveProperties), so asking for a native
+     build of a game asks for one of this assembly too and the publish fails with NETSDK1207. A compiler
+     extension is loaded by the build tool and never published, so none of these apply to it. -->
+<Project Sdk="Microsoft.NET.Sdk"
+         TreatAsLocalProperty="PublishAot;PublishTrimmed;PublishSingleFile;PublishReadyToRun">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Analyzers</RootNamespace>
+    <PublishAot>false</PublishAot>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <!-- A compiler extension must target netstandard2.0: the compiler that loads it is itself built against
+         that surface, and RS1041 makes any other target framework a build error here. The shared settings
+         target net10.0 for everything that ships in a game; this assembly runs inside the compiler and never
+         ships. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- Holds this project to the rules for analyzer authors (RS1036 and the rest), so a rule cannot depend
+         on a type the compiler does not hand an analyzer. -->
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The compiler surface the rules are written against. Private and without runtime assets: the compiler
+         that loads this assembly brings its own copy, and a project that gets these rules must not get Roslyn
+         in its output folder. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" ExcludeAssets="runtime" />
+    <!-- The rule table RS2008 asks for: every rule this assembly reports, with its category and severity. -->
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>

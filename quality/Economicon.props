@@ -50,6 +50,15 @@
     <EconomiconQualityDir>$(MSBuildThisFileDirectory)</EconomiconQualityDir>
   </PropertyGroup>
 
+  <!-- The one assembly the setting above has nothing to say about: a compiler extension targets
+       netstandard2.0 (RS1041), where ahead-of-time analysis cannot run, so the SDK warns twice in every build
+       of the engine and of every game. It runs inside the build tool and never ships in a game. Setting it
+       per target framework in these shared settings does not work: $(TargetFramework) here is still net10.0,
+       because a project overrides it later. Owner's answer to Q2, 2026-12-09. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Economicon.Analyzers'">
+    <IsAotCompatible></IsAotCompatible>
+  </PropertyGroup>
+
   <ItemGroup>
     <GlobalAnalyzerConfigFiles Include="$(EconomiconQualityDir)Economicon.globalconfig" />
     <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
