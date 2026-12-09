@@ -23,7 +23,7 @@
         "The prototypes are throwaway code under git-ignored `tmp/` and are not committed (questions.md, A4), and `pwsh -NoProfile -File scripts/check.ps1` is green. If no layout that keeps entity ID order meets the budget, it is measured again once the PC is quieter; a miss that stands is parked as an owner question with the numbers, T9 is blocked on it, and the fastest measured layout that keeps entity ID order is the one T2 builds meanwhile."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

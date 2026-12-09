@@ -62,3 +62,18 @@ step stays allowed. T4's decision record says where the world applies the buffer
 **Chosen:** (a).
 **To change it later:** Refusing part steps in that phase later is one check in `Schedule.cs` and a rewrite
 of the part test that uses it; where the buffers are applied would not move.
+
+## A6 (T1, 2026-12-09): Each kind of thing is kept in ID order in memory, re-sorted once per step
+**Question:** Which storage layout keeps every archetype table in ascending `EntityId` order when new
+entities land on low reused slots, inside `entity-load`'s 1 ms median?
+**Options:** (a) Every column kept sorted, with one batched in-place merge per table at
+`ApplyStructuralChanges` and a `slot -> (table, row)` array: 249 to 612 µs a tick in the spike, 0 bytes,
+lookup 5.5 to 9.1 ns. (b) Rows that never move plus a sorted index: 448 to 1,510 µs, because iteration and a
+fixed byte form for the hash both go through the index. (c) The same as (a) without the array: as fast per
+tick, but a lookup is 78 to 105 ns. Numbers, commands and sources: progress.md, T1.
+**Chosen:** (a). Its cost grows with the size of a table that changed, not with how many entities changed:
+at 1,000,000 entities a tick with any spawn or removal is 3 to 4 ms in the spike (hashing included), against
+0.4 to 0.6 ms at this goal's 100,000.
+**To change it later:** The layout is internal to the tables. The component, query and command buffer calls,
+the visit order and the hashed bytes do not depend on it, so another layout (for example blocks with slack
+for very large tables) replaces the table internals and their tests, not game or mod code.

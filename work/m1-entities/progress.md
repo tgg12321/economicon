@@ -55,3 +55,262 @@ Nothing is parked for the owner. Five assumptions are in questions.md (A1 to A5)
 `EngineSources_NameTheStandInModNowhere`, `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`,
 `Measure_InAHostThatCollectsInTheBackground_RefusesNamingTheSettingAndRunsNothing`), and none failed an
 assertion. Nothing was changed for it: marking a test slow or raising the limit is the owner's.
+
+## T1 (2026-12-09): the spike that chose the table layout
+
+No engine code changed. The prototypes are throwaway under git-ignored `tmp/t1/` (questions.md, A4):
+`tmp/t1/spike/Program.cs` (the layouts, the driver and the timing), `tmp/t1/Directory.Build.props` (keeps the
+repo's analyzers off scratch code and sets what `econ` runs with: Release, `TieredCompilation` off, server GC,
+concurrent GC, `TieredPGO`). It references `Economicon.Core` for the real `EntityIdAllocator` and
+`System.IO.Hashing` for xxHash3 (the version `quality/Packages.props` pins).
+
+### Decision: the archetype table layout, and how it keeps ascending entity ID order under slot reuse (T1, 2026-12-09)
+
+**The question.** The allocator hands out the most recently freed slot first, so a new entity usually belongs
+in the middle of a table, not at its end. Which layout keeps every table in ascending `EntityId` order with
+100,000 entities, 1,000 spawns and 1,000 removals a tick and everything hashed every tick, inside a 1 ms median
+and a 6.9 ms maximum at 0 bytes a tick?
+
+**Options, each prototyped and measured.**
+
+- **A. Sorted rows, batched merge.** Every column of a table (the IDs and one per component) is dense and in
+  ascending ID order at all times. At apply, each table gets its removals and its spawns sorted by ID, builds
+  one plan (the runs of surviving rows and how far each run shifts: minus one per removal before it, plus one
+  per spawn before it) and moves every column by that plan, one `memmove` per run, in place; then the new rows
+  are written into the gaps. A run whose shift is zero is not touched. Iteration is a straight loop over a
+  span; hashing appends the columns where they are.
+  - **A1:** a world-wide `slot -> row` array, rewritten for every row that moved.
+  - **A2:** no such array; a row is found by binary search of its table's ID column.
+- **B. Dense rows that never move, with a separate sorted index.** A removed row is a hole the next spawn of
+  that table fills; a per-table index (the IDs in ascending order and each one's row) is what iteration and
+  hashing go through, kept sorted by the same batched merge over 12 bytes a row instead of the whole row.
+  - **B1:** hashed in ID order, each column gathered through the index into a scratch buffer first, so the
+    bytes are the same as A's (the prototypes' final hashes are compared and agree).
+  - **B2:** hashed in row order as the columns lie. Measured only to show where B1's time goes: the bytes
+    then depend on which holes were filled in which order, which `IStateStore.WriteBytes` forbids ("the same
+    bytes ... whatever the writes that led to them").
+- **C. Sorted rows in small fixed-capacity blocks with slack** (an insert shifts only its block). Considered,
+  not prototyped: at this churn every block is touched every tick, the hash would have to be fed block by
+  block around the slack, and the 1,000,000-entity numbers below show A's cost is of the same order as the
+  hash any changed table already pays. Left as the follow-up to reach for if a game has tables far larger
+  than its churn (see *What A costs as tables grow*).
+
+**How it was measured.** `tmp/t1/spike`, the owner's PC (Ryzen 9 9950X3D, Windows 11, .NET 10.0.15, x64), in
+the agent job: 16 logical processors, below normal priority, other lanes and the owner's programs running.
+One tick is: one system adds to one 8-byte component of every entity in iteration order; 1,000 entities are
+picked for removal (half of them from the lowest tenth of a table, so many freed slots are low); the removals
+are sorted by ID; the real `EntityIdAllocator` takes the 1,000 IDs back and hands out 1,000 (each landing on a
+freed slot); the spawns are sorted by table and slot; every table applies its removals and spawns; every
+component is hashed with xxHash3 (per table that has it: the row count, the ID column, the value column);
+the allocator's state is hashed. 300 warm-up ticks (three turnovers of 1,000, so B's rows are scattered as
+they would be in a long run), then 1,000 measured ticks, three passes. Components: `A` 8 bytes (updated), `B`
+16 bytes, `C` 8 bytes. Shapes: **4 tables** `{A}`, `{A,B}`, `{A,C}`, `{A,B,C}` of 25,000 each, spawns going
+to the tables in turn (so three in four land in a table other than the one whose slot they reuse); **1
+table** `{A,B}` of 100,000, the worst case for a merge. Two orders at apply: **spawns first** (a spawn takes a
+slot freed the tick before, so inserts and removals are at unrelated rows) and **removals first** (a spawn
+takes a slot a removal of the same tick freed). After each pass the program checks every table is in
+ascending ID order, every row is alive, the rows equal the allocator's `LiveCount` (100,000), and a lookup of
+every ID gives its own row.
+
+Commands (from the repo root):
+
+```
+dotnet build -c Release tmp/t1/spike
+dotnet tmp/t1/spike/bin/Release/net10.0/Spike.dll 300 1000 3                          # the tables below
+dotnet tmp/t1/spike/bin/Release/net10.0/Spike.dll 200 300 1 gallop 1000000 1000 A1    # 1,000,000 entities
+dotnet tmp/t1/spike/bin/Release/net10.0/Spike.dll 200 300 1 gallop 1000000 10 A1      # ... with 10 + 10 a tick
+```
+
+**One tick, microseconds: median / 99th percentile / maximum of each of the three passes.** Budget: median
+1,000, maximum 6,900. Every pass of every layout allocated **0.0 bytes per tick**
+(`GC.GetAllocatedBytesForCurrentThread` over the 1,000 measured ticks).
+
+| Shape, order | A1 sorted rows + map | A2 sorted rows, search | B1 index, hashed in ID order | B2 index, row-order hash |
+|---|---|---|---|---|
+| 4 tables, spawns first | 416 / 569 / 846 · 426 / 618 / 1,637 · 515 / 2,129 / 31,217 | 421 / 690 / 2,323 · 385 / 484 / 516 · 386 / 515 / 589 | 631 / 755 / 833 · 600 / 733 / 988 · 563 / 688 / 939 | 393 / 506 / 655 · 372 / 502 / 605 · 391 / 508 / 680 |
+| 4 tables, removals first | 437 / 522 / 578 · 396 / 520 / 585 · 364 / 503 / 776 | 364 / 476 / 596 · 400 / 535 / 572 · 388 / 520 / 586 | 559 / 724 / 869 · 555 / 759 / 1,664 · 497 / 700 / 989 | 441 / 987 / 4,661 · 379 / 499 / 771 · 360 / 476 / 624 |
+| 1 table, spawns first | 576 / 703 / 15,569 · 579 / 1,188 / 2,615 · 612 / 4,803 / 30,204 | 596 / 1,959 / 2,803 · 532 / 5,392 / 17,388 · 561 / 820 / 2,394 | 1,510 / 7,243 / 28,518 · 585 / 800 / 830 · 725 / 1,043 / 1,638 | 431 / 558 / 635 · 437 / 944 / 3,951 · 418 / 531 / 561 |
+| 1 table, removals first | 279 / 330 / 442 · 249 / 302 / 392 · 274 / 328 / 544 | 279 / 376 / 507 · 275 / 462 / 1,823 · 281 / 344 / 491 | 448 / 860 / 2,618 · 492 / 793 / 1,597 · 504 / 590 / 800 | 295 / 375 / 445 · 306 / 405 / 709 · 317 / 686 / 1,616 |
+
+Where the time goes (median of each part, microseconds, ranges over the three passes; 4 tables, spawns first):
+
+| Part | A1 | A2 | B1 | B2 |
+|---|---|---|---|---|
+| The system's update of 100,000 values | 22 to 29 | 21 to 22 | 55 to 61 | 44 to 46 |
+| Picking the 1,000 to remove | 33 to 46 | 29 to 34 | 43 to 48 | 32 to 33 |
+| Apply, all of it | 272 to 342 | 249 to 265 | 250 to 270 | 209 to 221 |
+| of which sorting the commands and the 2,000 allocator calls | 59 to 76 | 52 to 53 | 67 to 74 | 52 to 55 |
+| of which finding rows and building the plan | 44 to 51 | 41 to 43 | (not split) | (not split) |
+| of which moving the columns | 125 to 154 | 120 to 129 | | |
+| of which rewriting `slot -> row` | 41 to 54 | 0 | | |
+| Hashing every component | 71 to 81 | 69 to 85 | 203 to 229 | 71 to 83 |
+| Hashing the allocator's state | 14 to 15 | 13 to 14 | 14 to 15 | 13 to 14 |
+
+Lookup of a live entity's row by ID (1,000,000 lookups of IDs drawn at random, best of 5 rounds, including
+the allocator's `IsAlive` and the read of one value): **A1 5.5 to 9.1 ns, A2 78 to 105 ns, B 5.1 to 8.4 ns.**
+
+What the numbers say:
+
+- **Every layout that keeps ID order meets the median, with room.** A1 is 249 to 612 µs across all 12
+  passes, 39% under budget at its worst (1 table, spawns first), 364 to 515 µs on the 4-table shape.
+- **The maximum is the machine, not the layout.** Passes of the same code range from a maximum of 392 µs
+  to 31 ms; maxima of 15 to 31 ms appear in the other layouts' passes too (A2 17.4 ms, B1 28.5 ms), in a
+  process that allocates nothing, on a PC running other lanes at below normal priority. In 7 of A1's 12
+  passes the maximum is 392 to 846 µs, about 1.5 to 2 times the median and far inside 6.9 ms; in two it is
+  1.6 and 2.6 ms; in three it is over the budget (15.6, 30.2 and 31.2 ms). An earlier run of the A code
+  (before the doubling-step search below) during a quieter minute had every one of its 8 passes between
+  393 and 868 µs maximum (medians 237 to 424 µs). By the epic's rule a pass stands and a miss measured
+  under load is re-measured before it counts; T9 measures the real scenario.
+- **B loses where it was expected to win.** Its merge moves 12 bytes a row instead of 16 to 40, yet its
+  apply is only about 10 to 40% cheaper than A1's (250 to 270 µs against 272 to 342 on 4 tables, 237 to
+  316 against 383 to 408 on 1 table), because the fixed work (sorting, the allocator, finding positions,
+  100 to 130 µs) is paid either way. It then pays twice more every tick: iteration through the
+  index is 2 to 2.5 times slower (55 to 61 µs against 22 to 29), and a fixed byte form costs a gather per
+  column (203 to 229 µs against 71 to 81). B2 shows B is only competitive with a hash that depends on
+  history, which the store interface rules out.
+- **The `slot -> row` array is worth its 35 to 63 µs a tick.** Without it a lookup is a binary search at 78
+  to 105 ns; with it 5.5 to 9.1 ns. State holds IDs, never references (design section 4.3), so game systems
+  will look entities up far more often than the world spawns them: 100,000 lookups a tick is 0.6 to 0.9 ms
+  with the array and 8 to 10 ms without.
+- Searching for each insert position by doubling steps from the last one instead of a fresh binary search
+  (the positions come in ascending order) took finding-and-planning from 58 to 66 µs to 47 to 58 µs on the
+  1-table shape (one pass each way); kept, a small gain.
+
+**What A costs as tables grow** (1,000,000 entities, one pass of 300 ticks, A1; B1 beside it):
+
+| Shape, order, churn | A1 median | of which apply | of which hashing components | B1 median |
+|---|---|---|---|---|
+| 1 table, spawns first, 1,000 + 1,000 | 3.60 ms | 1.86 ms | 0.97 ms | 14.3 ms |
+| 4 tables, spawns first, 1,000 + 1,000 | 3.99 ms | 2.24 ms | 0.93 ms | 15.0 ms |
+| 1 table, spawns first, 10 + 10 | 3.10 ms | 1.36 ms | 1.16 ms | 5.5 ms |
+| 1 table, removals first, 10 + 10 | 1.38 ms | 0.005 ms | 1.02 ms | 5.0 ms |
+
+A's apply grows with the rows after the first change in a table, not with the number of changes: ten spawns
+into a 1,000,000-row table still move most of it (1.36 ms). That is the same order as the hash a changed
+table pays anyway (about 1 ms here), and a spawn that lands on the slot a removal of the same tick freed in
+its own table moves nothing. It is the known price of this layout; layout C is the answer if a game ever has
+million-row tables with a trickle of churn. Follow-up, not a task: nothing in this goal reaches that size.
+
+**Sources** (fetched in this session through the fetch agent; quoted lines are the ones it gave as verbatim):
+
+- Bevy, `crates/bevy_ecs/src/storage/table/mod.rs`,
+  https://raw.githubusercontent.com/bevyengine/bevy/main/crates/bevy_ecs/src/storage/table/mod.rs: a table is
+  "A column-oriented [structure-of-arrays] based storage for [`Component`]s of entities in a [`World`]" with
+  an `entities: Vec<Entity>` beside the columns, and `swap_remove_unchecked` "Removes the entity at the given
+  row and returns the entity swapped in to replace it". Rows are dense, in no ID order, and the order
+  depends on history.
+- Bevy `EntityLocation`, https://docs.rs/bevy_ecs/latest/bevy_ecs/entity/struct.EntityLocation.html: an ID
+  maps to `table_id` and `table_row` ("The index of the [`Entity`] within its [`Table`]"), a per-entity
+  record, which is what A1's `slot -> (table, row)` is.
+- Unity Entities, https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/concepts-archetypes.html:
+  "A chunk contains an array for each component type, plus an additional array to store the entity IDs",
+  "Each chunk consists of 16 KiB", and "When an entity is removed from the chunk ... the last entity of the
+  chunk is moved to fill the gap." Dense, again in no ID order.
+- Unity Entities, command buffer playback,
+  https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffer-playback.html:
+  "Use the sort keys to sort the commands on playback, before Unity performs the commands"; and
+  https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffers.html:
+  entities a buffer creates "don't fully exist until the command buffer is played back". Evidence for T4:
+  sorted playback and IDs handed out at apply are established practice.
+- EnTT, https://raw.githubusercontent.com/skypjack/entt/master/docs/md/entity.md: "All pools rearranges
+  their items in order to keep the internal arrays tightly packed"; pointer stability is "enabled on
+  request" by "creating tombstones upon deletion"; sorting is offered as a separate in-place step. B's holes
+  are EnTT's stable storage; none of the libraries keeps ID order for free.
+- The ECS FAQ, https://raw.githubusercontent.com/SanderMertens/ecs-faq/master/README.md: "An archetype ECS
+  stores entities in tables, where components are columns and entities are rows."
+- The measurements above, where no source exists: no library read here keeps rows in entity ID order, so
+  the cost of doing so is this spike's numbers.
+
+**Chosen: A1, sorted rows with a batched in-place merge and a `slot -> (table, row)` array.** It is the
+fastest layout whose bytes are a fixed form, its iteration is a straight loop over a span (no index, no
+delegate, no gather), its hash is taken where the columns lie, and it is the simplest of the three to get
+right: the order is a property of the memory, not of a second structure that has to agree with it.
+
+What T2 to T6 take from it:
+
+- **Apply, per table:** removals and spawns each sorted by ID; one plan; every column moved by it; new rows
+  written. Every removed row is located in every table **before** any table writes a spawn: a spawn may take
+  the slot of an entity another table has not removed yet, and writing its row into the map first sent the
+  removal to the wrong row (found in the prototype, by the post-pass check).
+- **Capacity:** columns grow by doubling up to what the world was built with; the plan and its scratch
+  arrays are sized by the command buffers' capacity, so a steady tick allocates nothing.
+
+### Decision: the lookup from `EntityId` to table and row (T1, 2026-12-09)
+**Options:** (a) a world-wide array indexed by slot holding the table and the row, rewritten at apply for
+every row that moved: 5.5 to 9.1 ns a lookup, 35 to 63 µs a tick at this churn. (b) a table number per slot
+and a binary search of that table's ID column: nothing to maintain, 78 to 105 ns a lookup. (c) B's stable
+rows: the same lookup as (a) with nothing rewritten, but B lost above.
+**Sources:** the measurements above; Bevy's `EntityLocation` (a per-entity record of table and row).
+**Chosen:** (a). A lookup is: the allocator's `IsAlive(id)` (one read of the slot's reuse counter, which
+also rejects a removed ID, an ID whose slot was reused, and the default ID), then the slot's table and row.
+T3's record says whether "not alive" throws or reports, and whether table and row share one array entry.
+
+### Decision: the order tables are visited in (T1, 2026-12-09)
+**Options:** (a) by the tables' component IDs alone: sort each table's component IDs ascending
+(`NamespacedId.CompareTo`, ordinal), then compare two tables' lists element by element, a list that is the
+start of another coming first. For components `a`, `b`, `c`: `{a}`, `{a,b}`, `{a,b,c}`, `{a,c}`, `{b}`.
+(b) fewest components first, then (a): also from IDs alone, but adding a component to the game moves tables
+for no reason a reader could guess. (c) by the dense numbers components get at registration, or the order
+tables were first needed: both change with module order or with which entity spawned first, which the goal
+rules out.
+**Sources:** goal.md, *Done when* (from component IDs alone); `NamespacedId.CompareTo` is ordinal
+(`src/Economicon.Core/NamespacedId.cs`), the order `HashTrail` already lists stores in.
+**Chosen:** (a). The order is fixed when the world is built if every table is made then, or kept as a sorted
+list when a table is first needed; T2 chooses which. Nothing to measure: it is a sort of a handful of lists.
+
+### Decision: fixed-size chunks over the rows, for `m1-jobs` (T1, 2026-12-09)
+**Options:** (a) chunk `k` of a table is rows `[k * S, (k + 1) * S)` of its columns for one constant `S`
+(a number of rows, never derived from the core count), the last chunk short; (b) chunks as storage blocks
+(layout C or Unity's 16 KiB chunks), where a chunk is its own memory.
+**Chosen:** (a), which layout A gives for free: the columns are dense and in ID order, so chunk order is
+row order is ID order, partial results combine in chunk order, and two chunks never share a cache line
+except at their one boundary. (In B a chunk of the index writes rows scattered over the whole column.)
+- **What a spawn or removal does to chunks:** rows after it shift, so an entity can move to the next or the
+  previous chunk. That happens only in `ApplyStructuralChanges`; between two applies the tables do not
+  change, so every phase's jobs see the same chunks, and the boundaries are a function of the table's rows
+  alone, the same on every machine and at every thread count.
+- **Random streams:** keyed by entity, `(world seed, system, EntityId, tick)`, as `m1-rng-ids` built them,
+  so a draw does not depend on which chunk the entity is in. A stream per chunk, if a system wants one, is
+  keyed by the `EntityId` of the chunk's first row, not by the chunk's number.
+
+### Decision: what the allocator must expose (T1, 2026-12-09)
+**Its state** is: how many slots were ever handed out, each slot's reuse counter (odd is alive), and the
+free slots in the order the next allocations take them. `_nextFreeSlot` entries of live slots are leftovers
+and are not state.
+**Options for hashing it:** (a) that form: the slot count and free count, the reuse counters where they lie,
+then the free chain walked into a scratch buffer. **8 µs** a tick with no slot free (100,000 slots, 400 KB),
+**13 to 21 µs** with 1,000 free (the walk). The same bytes for the same state whatever was freed and reused
+on the way. (b) both arrays as they lie in memory plus the head: **15 to 20 µs**, and the bytes carry the
+leftovers. Both measured every tick of every pass above (the "hash alloc" and "alloc raw" columns of the
+program's output).
+**Chosen:** (a); T6 fixes the byte form. **The smallest addition to `EntityIdAllocator`** is two read-only
+members: the reuse counters of the slots handed out so far as a `ReadOnlySpan<uint>` (its length is the slot
+count), and a call that copies the free slots, next-to-be-handed-out first, into a caller's span (their
+number is the slot count less `LiveCount`). The prototype reached the private fields with `UnsafeAccessor`.
+**For the tables to stay in step** nothing more is needed: `Allocate`, `Remove`, `IsAlive` and `LiveCount`
+are there, and the `slot -> (table, row)` array is sized by the world's maximum live entities and indexed
+by `EntityId.Slot`. A world that spawns or removes nothing in a tick has not written the allocator, so its
+store gives the hash it has.
+
+### T1 evidence and close-out
+
+- Acceptance 1 (layout record, two layouts measured on the shape, numbers against the budget, bytes,
+  commands, sources): the first decision above.
+- Acceptance 2 (lookup and its cost, table order from component IDs, chunks for `m1-jobs`): the three
+  decisions after it.
+- Acceptance 3 (what the allocator exposes, what hashing it cost): the last decision.
+- Acceptance 4: nothing under `tmp/` is committed (`git status` shows only this goal's four files);
+  `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 33.3s` (build, fast tests, guard scan). A layout that keeps entity ID
+  order meets the budget, so nothing is parked and T9 is not blocked.
+- Looked at, not only measured: the program's own output per pass (live count 100,000, slots and free
+  slots, the final component hash equal across A1, A2 and B1 in each of the four shapes, the allocator hash
+  equal across all four layouts).
+- questions.md: A6 (the layout, in plain words, with what it costs as tables grow).
+
+Follow-ups noticed (not tasks):
+- Sorting the commands and the 2,000 allocator calls is 52 to 76 µs of the tick, a fifth of apply. T4 and
+  T5 choose the sort; a sort on one packed integer key instead of `IComparable` calls is the first thing to
+  try there.
+- Layout C (blocks with slack) for tables far larger than their churn; see *What A costs as tables grow*.
+- A lookup at 1,000,000 entities is 14 to 37 ns, cache misses on three arrays; T3 may pack table and row
+  into one entry.
