@@ -52,14 +52,13 @@ public class GateSolutionTests
     }
 
     [Test]
-    public void CheckArguments_WithASolutionNamed_RunTheGateOnTheCopysOwnFileOfThatName()
+    public void CheckArguments_WithASolutionNamed_RunTheGateOnThatFileFromTheFolderTheGateRunsIn()
     {
         var arguments = GateSolution.CheckArguments("/copy", MacGateFilter);
 
         Assert.That(arguments, Is.EqualTo(
         [
-            "-NoProfile", "-File", Path.Combine("/copy", "scripts/check.ps1"),
-            "-Solution", Path.Combine("/copy", MacGateFilter),
+            "-NoProfile", "-File", Path.Combine("/copy", "scripts/check.ps1"), "-Solution", MacGateFilter,
         ]));
     }
 

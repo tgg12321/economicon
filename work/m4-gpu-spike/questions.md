@@ -341,3 +341,22 @@ real 99th percentile. (c) Heavy work as full-target copies: needs a second textu
 0.64 ms of submit time on Direct3D 12, at 0 bytes per frame.
 **To change it later:** `FrameTiming` and the loop in `SmokeRun` are the program's own; a summary or a frame
 count option is a few lines there. `m4-render-core` builds the real frame report.
+
+## A12 (T8, 2026-12-09): On the Mac build server, checks that start the whole check leave out the same tests
+**Question:** The owner's answer to Q3 holds the test projects that need a GPU device out of the macOS gate
+through a `-Solution` filter passed from `ci.yml`. Three tests of the gate itself (`PublicApiGateTests`) copy
+the repo and run the gate on the copy, with the gate's default solution, so the GPU tests ran again inside
+them and macOS stayed red. How do those inner gates leave the same projects out?
+**Options:** (a) `ci.yml` names the filter once, in the variable `ECONOMICON_GATE_SOLUTION`, and passes it to
+the gate; a gate a test starts on a copy (`RepoCopy.CheckAsync`) passes the copy's own file of that name. With
+the variable unset (Windows, Linux, every PC) nothing changes. (b) The inner gates always leave the GPU tests
+out: one rule everywhere, but wider than the answer (Windows and Linux would lose them there too). (c) Hold
+`Economicon.Quality.Tests` out of macOS as well: wider still, the tests of the gate and of the repo's rules, which have nothing to do with
+drawing. (d) A change to `scripts/check.ps1` so the gate reads the solution from the environment itself: a
+process file, the owner's, and not needed.
+**Chosen:** (a). The filter (`.github/macos-gate.slnf`) is a solution filter over `Economicon.slnx`, and a fast
+test holds it to every project of the solution but the three GPU test projects, so a project added later
+cannot fall out of macOS's gate unseen. Shown on this PC with a GPU driver name that does not exist: the gate
+and the three tests are red without the filter and green with it (progress.md, T8).
+**To change it later:** Delete the filter file, the `include` entry and the `env` line in `ci.yml`,
+`GateSolution` and its tests. `m4-sample-ci` is where the answer ends the hold-out at the latest.
