@@ -1974,3 +1974,126 @@ test - which is A11.
 - `RngDrawsLoad` fixes its own seed (1) because nothing hands it a world yet. When `m1-world-schedule` brings
   the `World` that owns a seed, the scenario should take its seed from one; the sums pinned in the tests would
   then move with it.
+
+## 2026-12-09 - T15: `engine:entity-ids`, a thousand allocations and removals a tick at 100,000 live IDs
+
+`EngineSuite` now declares a fifth scenario, `engine:entity-ids`: a world of 100,000 live entity IDs in which
+one tick removes 1,000 of them and allocates 1,000 fresh ones in their places, folding the new IDs into a sum
+read after the pass. The loop is `EntityIdsLoad` (`src/Economicon.Cli/EntityIdsLoad.cs`), which reaches the
+IDs and the allocator through `Economicon.Core`'s public API alone, as `RngDrawsLoad` does.
+
+### Decision: what shape a tick of `entity-ids` churns (T15, 2026-12-09)
+
+**Options:**
+
+- **(a) Phased - every removal first, then every allocation - at places a stride apart.** 1,000 places
+  scattered through the live set by a stride coprime with it (7,919 against 100,000 = 2^5 * 5^5), so a tick
+  touches 1,000 different places and 100 ticks replace every ID the world holds exactly once. The removals
+  leave 1,000 slots on the free list at once. Measured below at a median of 7.4 us.
+- **(b) Interleaved - a removal and an allocation in turn.** T10's first prototype shape. It is 0.5 us
+  faster there, and it never leaves more than one slot free, so most-recently-freed-first and
+  least-recently-freed-first hand back the same slot and the scenario cannot see the reuse order it is
+  meant to be measuring at all (progress.md, T10, on why two shapes were measured).
+- **(c) Phased at consecutive places.** The 1,000 places a tick churns side by side rather than scattered.
+  One cache line holds eight IDs, so a consecutive run reads 125 lines where the scattered one reads 1,000:
+  it would measure the allocator against memory traffic no real world has, since entities die here and
+  there rather than in a block.
+
+**Sources:** the measurements below, run in this session on the owner's PC; T10's record for the layout, the
+reuse order and the two tick shapes it measured; goal.md's *Performance* table, which defines the scenario as
+"1,000 allocations and 1,000 removals in an allocator holding 100,000 live IDs".
+
+**Chosen: (a).** It is the shape a tick applying a command buffer has - `m1-entities`' own shape - it is the
+slower of the two orders T10 measured, and it is the only one in which the reuse order the goal chose is
+visible, so a later change of that order would show here rather than measure the same code path under another
+name. The allocator is made at exactly 100,000 maximum live IDs, so a pass never takes a slot that was never
+used after the start: what the scenario measures is the steady state, the free list and the reuse counters,
+which is what a running world pays.
+
+### The budget
+
+| | median | 99th percentile | slowest tick | bytes |
+|-|--------|-----------------|--------------|-------|
+| five Release runs through `econ bench` | 7.5 / 7.4 / 7.4 / 7.5 / 7.4 us | to 12.7 us | to 119.3 us | 0 |
+| the budget now declared | 14 us | 32 us | 300 us | 0 |
+| goal.md's provisional | 100 us | - | - | 0 |
+
+The median and the 99th percentile follow the convention the `fixed-math` and `rng-draws` scenarios set: the
+median at 1.9x the slowest median measured (1.87x here), the 99th percentile at 2.5x the worst measured. The
+median is **7x under** the provisional 100 us, and a provisional budget may be tightened and never loosened
+(goal.md, *Performance*).
+
+The maximum is the one goal.md's row did not name, and it is deliberately not the 6.9 ms frame the two
+millisecond scenarios use, nor the provisional median: a tick here is 7.4 us, so its worst tick out of 10,001
+is the operating system taking the core away and not the work - the loop allocates nothing, branches on
+nothing unbounded and did 7.4 us on the other 10,000 ticks. The maximum is also what counts a hitch
+(`ScenarioMeasurement`'s own words: "the ticks longer than the scenario's maximum budget"), so a maximum the
+owner's own game trips reports hitches that are nothing of the sort - and it did: the 100 us placeholder the
+scenario was first wired with reported `hitches 1` on one of the five runs. It is set at 2.5x the worst tick
+measured, the same multiplier the 99th percentile gets, and the three runs after it was set reported worst
+ticks of 24.5, 24.5 and 58.5 us with no hitch.
+
+7.4 us a tick is 1,000 allocations and 1,000 removals, so **3.7 ns a call** including the removal's liveness
+check - against T10's 5.2-5.4 us for the same shape in a throwaway prototype that did not keep a live array
+or fold the IDs, and T13's 7.2 us estimate for a loop that did.
+
+### Evidence
+
+- `dotnet run -c Release --project src/Economicon.Cli -- bench engine` (the owner's PC, AMD Ryzen 9 9950X3D,
+  Windows 11, 16 of 32 logical processors under the agent job's affinity mask 0xFFFF0000). Five runs at the
+  placeholder budget, then three at the declared one:
+  `FAILED  engine:entity-ids: median 7400 ns, 99th percentile 10700 ns, maximum 24500 ns, hitches 0, bytes 0`.
+  The one failure on every run is the missing baseline for this machine - "the baseline for this machine is
+  missing, so nothing says whether it got slower" - which T17 records, as it does rng-draws'; the scenario is
+  inside its budget and at zero bytes on all eight runs.
+- `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`: the row reads
+  `"scenario": "engine:entity-ids", "medianNanoseconds": 7400, "percentile99Nanoseconds": 8600,
+  "maximumNanoseconds": 44000, "hitches": 0, "allocatedBytes": 0, "baseline": null,
+  "produced": "0x3E04D91D9703ECE4"`. That is what was looked at for this task: the scenario is visible from
+  the CLI with its times, its zero bytes and the fold of its pass, with no window and no test run.
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 8.3s. `-Full`: GREEN in 78.3s (79.6s at T14), so the
+  new tests cost nothing measurable.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~EntityIdsLoadTests"`: 8 passed.
+- The scenario's own tick allocates nothing at its own size: the suite's pass test asserts `bytes 0` on a
+  pass of 10,101 ticks measured by the bench host
+  (`Bench_TheEnginesSuite_RunsEveryTickOfEntityIds_AndReportsItWithNoByteAllocated`), and
+  `RunTick_AfterWarmUp_AllocatesNothing` measures the loop directly with `Economicon.Testing.Allocation`.
+  The pass's 100,000 IDs are made in the scenario's start, which is setup and not a tick.
+
+**Two implementations agree on what a pass folds.** `tmp/t15/reference.py` models the allocator from T10's
+record of the layout and the reuse order - slot in the low 32 bits, counter in the high 32, bumped on every
+allocation and every removal, freed slots coming back through a link in the slot itself - and the tick from
+goal.md's shape, not from `EntityIdsLoad.cs`. It lands on `0x00000BB802F88174` after one tick,
+`0x0000177005F28988` after two and `0x3E04D91D9703ECE4` after a pass of 10,101: the three constants
+`EntityIdsLoadTests` and `EngineSuiteTests` pin, and the third is the number the CLI prints as
+`produced 0x3E04D91D9703ECE4`. The first tick's sum reads the layout out loud - its high half is 0xBB8, 3,000,
+which is 1,000 IDs each on their slot's third use, because the start's allocation made counter 1 and the
+tick's removal and allocation made 2 and 3.
+
+The reference also reports what the pass costs the counters: the highest any slot reached over 10,101 ticks is
+**205**, against the 2^31 - 1 the layout allows (T10), so nothing in a pass comes near the limit T12 proves
+the throw for.
+
+### Why the tick takes no tick number
+
+`RunTick()` has no parameter, unlike the suite's four other loads, which seed their work from the tick so a
+skipped tick shows in the sum. Here the allocator's own state does that: a reuse counter climbs with every
+churn of its slot and the churn cursor walks on, so the IDs of tick 7 are not the IDs of any other tick, and a
+pass that skipped a tick, ran one twice or stopped early reaches another sum. The start wraps the loop once
+(`_ => load.RunTick()`), which is a closure made per pass and not per tick - the measured `bytes 0` is the
+proof. Taking a parameter only to ignore it is what the analyzer rejects (IDE0060) and what a reader would
+have to be told to ignore.
+
+### Follow-ups noticed
+
+- The scenario churns at the allocator's exact ceiling (100,000 maximum live IDs), so it never measures the
+  array doubling in `GrowSlots` or the path that takes a slot never used before. Both are setup costs a world
+  pays once while it fills, not a tick cost; a scenario for a world that keeps growing would be a different
+  shape and belongs with `m1-entities`' own numbers.
+- `EntityIdsLoad.Live` hands the world's IDs out as a read-only span so the tests can see what the tick did
+  to them. When `m1-entities` brings a store, the scenario should churn that store's rows rather than a bare
+  array, and the sums pinned in the tests would move with it.
+- The removal path pays a liveness check per call (`EntityIdAllocator.Remove` calls `IsAlive` and throws if
+  it fails). That is 1,000 of the tick's 2,000 calls carrying a branch a command buffer applying known-live
+  IDs would not need. Worth remembering if `m1-entities` ever wants a remove that trusts its caller: the
+  3.7 ns a call measured here is with the check.
