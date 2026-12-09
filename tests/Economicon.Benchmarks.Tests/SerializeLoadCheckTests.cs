@@ -34,8 +34,8 @@ public class SerializeLoadCheckTests
         Assert.That(output.ToString(), Is.EqualTo(SerializeLoadCheck.SampleBytes()));
         Assert.That(
             error.ToString(),
-            Is.EqualTo("serialize-load: 1100000 records read back as written; 0 B allocated on the tick's thread "
-                + "over the last 1000 ticks\n"));
+            Is.EqualTo("serialize-load: 110000 records read back as written; 0 B allocated on the tick's thread "
+                + "over the last 100 ticks\n"));
         Assert.That(exitCode, Is.Zero);
     }
 

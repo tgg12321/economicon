@@ -15,9 +15,11 @@ namespace Economicon.Benchmarks;
 /// </summary>
 public static class SerializeLoadCheck
 {
-    // Enough ticks that a byte allocated once in a while shows, in a run of a few milliseconds.
-    private const int WarmUpTicks = 100;
-    private const int MeasuredTicks = 1_000;
+    // Every tick runs the same code, so a hundred of them show a byte any tick allocates, and the whole run
+    // stays inside the fast tests' second in a Debug build on a hosted runner, where 1,100 ticks took up to
+    // 2.2 s (CI run 48317408154).
+    private const int WarmUpTicks = 10;
+    private const int MeasuredTicks = 100;
 
     // Exit codes, design section 9.
     private const int Ok = 0;
