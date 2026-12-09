@@ -4,7 +4,7 @@ using CsCheck;
 
 namespace Economicon.Core.Tests;
 
-/// <summary>Generated values of the byte format's variable-size kinds, shared by its property tests.</summary>
+/// <summary>Generated values of the byte format's kinds and of a marked struct, shared by its property tests.</summary>
 internal static class ByteFormatGens
 {
     /// <summary>The most bytes a generated text or block has.</summary>
@@ -31,6 +31,49 @@ internal static class ByteFormatGens
 
     public static readonly Gen<NamespacedId> AnyId =
         Gen.Select(IdPart, IdPart, static (pack, name) => new NamespacedId($"{pack}:{name}"));
+
+    public static readonly Gen<EntityId> AnyEntity = WithEdges(
+        Gen.Select(Gen.Int[0, int.MaxValue], Gen.UInt, static (slot, reuse) => EntityId.Parse($"{slot}#{reuse}")),
+        default,
+        EntityId.Parse("2147483647#4294967295"));
+
+    /// <summary>Any value of the marked struct the tests declare, each member with its kind's edges.</summary>
+    public static readonly Gen<Order> AnyOrder =
+        from lane in WithEdges(Gen.Byte, byte.MinValue, byte.MaxValue)
+        from shift in WithEdges<sbyte>(Gen.SByte, 0, sbyte.MinValue, sbyte.MaxValue, -1)
+        from floor in WithEdges<short>(Gen.Short, 0, short.MinValue, short.MaxValue, -1)
+        from bench in WithEdges(Gen.UShort, ushort.MinValue, ushort.MaxValue)
+        from batch in WithEdges(Gen.Int, 0, int.MinValue, int.MaxValue, -1)
+        from serial in WithEdges(Gen.UInt, uint.MinValue, uint.MaxValue)
+        from quantity in WithEdges(Gen.Long, 0, long.MinValue, long.MaxValue, -1)
+        from stamp in WithEdges(Gen.ULong, ulong.MinValue, ulong.MaxValue)
+        from rush in Gen.Bool
+        from price in WithEdges(
+            Gen.Long.Select(Fixed64.FromRaw), Fixed64.Zero, Fixed64.MinValue, Fixed64.MaxValue, Fixed64.Epsilon)
+        from buyer in AnyEntity
+        from holder in AnyEntity
+        from weight in WithEdges(Gen.Long, 0, long.MinValue, long.MaxValue, -1)
+        select new Order
+        {
+            Lane = lane,
+            Shift = shift,
+            Floor = floor,
+            Bench = bench,
+            Batch = batch,
+            Serial = serial,
+            Quantity = quantity,
+            Stamp = stamp,
+            Rush = rush,
+            Price = price,
+            Buyer = buyer,
+            Crate = new Crate(holder, weight),
+        };
+
+    /// <summary>
+    /// Left to chance a generator may never draw the values where a width or a sign goes wrong, so they are
+    /// drawn as often as everything else together.
+    /// </summary>
+    public static Gen<T> WithEdges<T>(Gen<T> any, params T[] edges) => Gen.OneOf<T>(Gen.OneOf(edges), any);
 
     /// <summary>The bytes the writer gives for each generated value.</summary>
     public static Gen<byte[]> Written<T>(Gen<T> values, Action<ByteWriter, T> write) =>

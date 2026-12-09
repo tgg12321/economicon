@@ -50,6 +50,26 @@ public class ByteFormatAllocationTests
         });
     }
 
+    // Orders are structs the build writes the writer and reader of, so the generated code is on the same
+    // every-tick path as the calls it is made of and may cost no more than they do.
+    [Test]
+    public void WriteAndRead_OfAMarkedStruct_AfterWarmUpAllocateNothing()
+    {
+        var writer = new ByteWriter(limit: 256);
+        var runsReadBackAsWritten = 0;
+
+        var allocated = Allocation.Measure(
+            WarmUpRuns,
+            MeasuredRuns,
+            run => runsReadBackAsWritten += ReadsBackAMarkedStruct(writer, run) ? 1 : 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+            Assert.That(runsReadBackAsWritten, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        });
+    }
+
     // The limit is the most a caller will accept, not what it expects: a writer that took its limit's worth
     // of memory up front would make every generous limit a 64 MB allocation.
     [Test]
@@ -137,6 +157,28 @@ public class ByteFormatAllocationTests
                     _refusals++;
                 }
             });
+    }
+
+    private static bool ReadsBackAMarkedStruct(ByteWriter writer, int run)
+    {
+        var order = new Order
+        {
+            Lane = (byte)(run & 0x7F),
+            Batch = run,
+            Quantity = -run,
+            Rush = (run & 1) == 1,
+            Price = Fixed64.FromRaw(run),
+            Buyer = AnEntity,
+            Crate = new Crate(AnEntity, run),
+        };
+
+        writer.Clear();
+        Order.Write(writer, order);
+
+        var reader = new ByteReader(writer.Written);
+        var read = Order.Read(ref reader);
+        reader.ExpectEnd();
+        return read == order;
     }
 
     private static bool ReadsBackABlockRawBytesAndACount(ByteWriter writer, byte[] payload)

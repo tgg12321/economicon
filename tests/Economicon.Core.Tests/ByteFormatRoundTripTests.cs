@@ -2,6 +2,7 @@
 
 using CsCheck;
 using NUnit.Framework;
+using static Economicon.Core.Tests.ByteFormatGens;
 
 namespace Economicon.Core.Tests;
 
@@ -96,12 +97,18 @@ public class ByteFormatRoundTripTests
     [Test]
     public void EntityId_AnyValue_ReadsBackAsWritten() =>
         AssertReadsBackAsWritten(
-            WithEdges(
-                Gen.Select(Gen.Int[0, int.MaxValue], Gen.UInt, static (slot, reuse) => EntityId.Parse($"{slot}#{reuse}")),
-                default,
-                EntityId.Parse("2147483647#4294967295")),
+            AnyEntity,
             static (writer, value) => writer.WriteEntityId(value),
             static (ref reader) => reader.ReadEntityId("value"));
+
+    // A struct the build wrote the writer and reader of: every kind with a fixed size and a marked struct
+    // inside it, each member at its edges as often as anywhere else.
+    [Test]
+    public void MarkedStruct_AnyValue_ReadsBackAsWritten() =>
+        AssertReadsBackAsWritten(
+            AnyOrder,
+            static (writer, value) => Order.Write(writer, value),
+            static (ref reader) => Order.Read(ref reader));
 
     [Test]
     public void Text_AnyText_ReadsBackAsWritten() =>
@@ -206,10 +213,6 @@ public class ByteFormatRoundTripTests
 
         Assert.That(writer.Written.ToArray(), Is.EqualTo(new byte[] { 0x04, 0x03, 0x02, 0x01 }));
     }
-
-    // Left to chance a generator may never draw the values where a width or a sign goes wrong, so they are
-    // drawn as often as everything else together.
-    private static Gen<T> WithEdges<T>(Gen<T> any, params T[] edges) => Gen.OneOf<T>(Gen.OneOf(edges), any);
 
     private static void AssertReadsBackAsWritten<T>(Gen<T> values, Action<ByteWriter, T> write, Read<T> read)
         where T : IEquatable<T> =>

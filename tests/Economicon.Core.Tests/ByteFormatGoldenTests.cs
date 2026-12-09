@@ -106,6 +106,41 @@ public class ByteFormatGoldenTests
             }),
     ];
 
+    // An Order whose bytes count up from 01 (its one bool aside, which can only be 00 or 01), so the golden
+    // line shows each member where the declaration puts it, low byte first.
+    private static readonly Order CountingUp = new()
+    {
+        Lane = 0x01,
+        Shift = 0x02,
+        Floor = 0x0403,
+        Bench = 0x0605,
+        Batch = 0x0A09_0807,
+        Serial = 0x0E0D_0C0B,
+        Quantity = 0x1615_1413_1211_100F,
+        Stamp = 0x1E1D_1C1B_1A19_1817,
+        Rush = true,
+        Price = Fixed64.FromRaw(0x2726_2524_2322_2120),
+        Buyer = EntityId.Parse("724183336#791555372"),
+        Crate = new Crate(EntityId.Parse("858927408#926299444"), 0x3F3E_3D3C_3B3A_3938),
+    };
+
+    // Structs the build wrote the writer and reader of (the engine's own generator): their bytes are the
+    // members' bytes in the order the struct declares them, a marked struct inside another in its place.
+    private static readonly GoldenValue[] MarkedStructValues =
+    [
+        new("Order", "default", static writer => Order.Write(writer, default), CopyOrder),
+        new(
+            "Order",
+            "bytes counting up from 01, Rush true (0x2b2a2928#0x2f2e2d2c buys; the crate is 0x33323130#0x37363534's)",
+            static writer => Order.Write(writer, CountingUp),
+            CopyOrder),
+        new(
+            "Crate",
+            "16909060#84281096 (0x01020304#0x05060708) holding 0x0102",
+            static writer => Crate.Write(writer, new Crate(EntityId.Parse("16909060#84281096"), 0x0102)),
+            static (ref reader, _, writer) => Crate.Write(writer, Crate.Read(ref reader))),
+    ];
+
     private static GoldenValue[] EveryValue => [.. FixedSizeValues, .. VariableSizeValues];
 
     [Test]
@@ -115,6 +150,10 @@ public class ByteFormatGoldenTests
     [Test]
     public void VariableSizeKinds_WrittenOneValueALine_AreTheBytesOfTheGoldenFile() =>
         Golden.Verify(OneValueALine(VariableSizeValues), "ByteFormat.VariableSizeKinds");
+
+    [Test]
+    public void MarkedStructs_WrittenOneValueALine_AreTheBytesOfTheGoldenFile() =>
+        Golden.Verify(OneValueALine(MarkedStructValues), "ByteFormat.MarkedStructs");
 
     // Every golden value is one the reader takes, and taking it loses nothing: read and written again, the
     // sample is the same bytes, with none left over.
@@ -140,6 +179,9 @@ public class ByteFormatGoldenTests
 
         Assert.That(CutsNotRefusedWhereTheyFall(sample), Is.Empty);
     }
+
+    private static void CopyOrder(ref ByteReader reader, string name, ByteWriter writer) =>
+        Order.Write(writer, Order.Read(ref reader));
 
     private static GoldenValue Value(FixedSizeKind kind, string label, Action<ByteWriter> write) =>
         new(kind.Name, label, write, kind.Copy);
