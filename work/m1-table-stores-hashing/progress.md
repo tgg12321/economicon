@@ -1825,3 +1825,31 @@ above is what a mod author would get from the mutated engine, and the passing te
 **Follow-ups.** None new.
 
 **Next.** Every task passes; `finish-goal` runs again (round 2 re-checks only this finding).
+
+## Adversary round 2 (finish, 2026-12-09)
+
+Reviewed at `9b40de7`. Before it ran: all ten tasks passing. `check.ps1 -Full` here, started at `30e78f1`
+(the head but for the status line): `GREEN in 206.8s` (build 17.0s, tests (all) 183.0s, guard scan 6.7s),
+with the same four notes. The adversary's own runs in its worktree at `9b40de7`: `-Full` `GREEN in 179.0s`,
+the fast gate `GREEN in 50.8s`.
+
+**Verdict: SHIP.** Round 1's one finding is resolved.
+
+1. **[untested] `SystemStoreAccess.Grant`: resolved.** The adversary applied the swap again in its own
+   worktree (writes granted before reads): `dotnet test tests/Economicon.Sim.Tests` gave `Failed: 1, Passed:
+   215, Total: 216`, the one failure being `Advance_WhenASystemDeclaredAStoreBothToReadAndToWrite_MayWriteIt`
+   with `StoreAccessException : System 'a:posting' writes store 'a:ledger', which it declared only to read.`,
+   thrown on the live path (`TableStore.Write<T>` inside `World.Advance`, the check on by `WorldHost`'s
+   default). Reverted: 216 passed. `git diff ca599e6..9b40de7 --stat` is four files: the test file (+21,
+   nothing removed, no existing test touched) and this goal's `plan.json`, `progress.md` and `status.md`.
+   Nothing under `src/`, no process file, budget, baseline, golden or declared public API file.
+
+**Notes (none blocks, none needs a change).** `status.md` meets the owner-layer rules. The summary was not
+written yet when it reviewed (this session writes it). It spot-checked two of round 1's follow-up
+dispositions (`storeHashes` with no paging; cross-module declarations) against the code and found them right.
+
+**Risks it named.** CI on the head was not confirmed by it (this session waits for it before the summary).
+`hash-load`'s first baseline was recorded on a busy PC; re-recording it in a quiet window is the owner's and
+goes under the summary's *Before you merge*. It did not re-run `../tradegame-game`'s gate; T9's record stands.
+
+**Disagreements.** None.
