@@ -1179,6 +1179,14 @@ without reading code.
   the test now covers it too), and `src/Economicon.Core/PublicAPI.Unshipped.txt` and the three
   `goldens/*.verified.png` files are T2 to T5's own work.
 
+### CI is green again, on all five jobs
+
+Run **48389981248** on `goal/m2-field-images` (commit `15d2cf3`): `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all succeeded. That is the
+full check on the three runners with the grid shape in, and `compare-trails` green means all four hash trails
+arrived and were the same bytes - Windows x64, Linux x64, macOS ARM64 and Linux NativeAOT. The branch had been
+red on every push since T6; it is the two stale pass timeouts that were failing, and nothing else.
+
 ### Follow-ups noticed (not tasks)
 
 - **Two of main's fast-tier tests sit on the one-second line on a busy PC.**
