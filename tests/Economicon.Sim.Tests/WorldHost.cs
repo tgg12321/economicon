@@ -19,9 +19,10 @@ internal sealed class WorldHost : IDisposable
     private readonly MemoryStream _written = new();
     private readonly int _timedTicks;
 
-    internal WorldHost(ulong seed = 20_261_209, int timedTicks = 8)
+    internal WorldHost(ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0)
     {
         Seed = new WorldSeed(seed);
+        Time = new FakeTime { Step = clockStep };
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Profiler = new Profiler(Time, capacity: 64);
         _timedTicks = timedTicks;
@@ -29,7 +30,7 @@ internal sealed class WorldHost : IDisposable
 
     internal WorldSeed Seed { get; }
 
-    internal FakeTime Time { get; } = new();
+    internal FakeTime Time { get; }
 
     internal JsonLinesLog Log { get; }
 
