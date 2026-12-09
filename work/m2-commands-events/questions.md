@@ -1,0 +1,56 @@
+# Questions for the owner
+
+## A1 (plan, 2026-12-09): Proof that needs your PC or the build server is recorded output, not a test
+**Question:** Several *Done when* items cannot be proven by a test in the suite: the spike's timings, the
+`command-load` numbers and its committed baseline on the owner's PC, the gate in `../tradegame-game`, the
+`git grep` outputs, and CI green on the goal branch. What counts as proof?
+**Options:** (a) Run the command and record its output, the machine and the CI run link in progress.md (T1,
+T7, T8, T10), as `m1-table-stores-hashing` did (its A1). (b) Tests that reach into the sibling repo, call
+GitHub or assert a real time: they fail on CI runners and for anyone without that checkout, and the epic says
+CI never judges a time on a shared runner.
+**Chosen:** (a). The owner can repeat each step from goal.md, *How the owner will check it*.
+**To change it later:** Nothing to redo.
+
+## A2 (plan, 2026-12-09): The early speed trial is throwaway code; only its numbers are kept
+**Question:** goal.md's *Approach* step 1 times a prototype queue before the real one exists. Is the prototype
+committed?
+**Options:** (a) Keep it under git-ignored `tmp/` and commit only the decision record and the numbers
+(`m1-table-stores-hashing`, A2, did the same with its byte-form prototypes). (b) Commit it under `src/` or a
+benchmark project: code nothing uses once T2 builds the real queue, which the code-quality rule forbids, and a
+scenario whose baseline would have to be re-recorded when the real one replaces it.
+**Chosen:** (a). T1 changes nothing under `src/`; `engine:command-load` and its one baseline come in T10.
+**To change it later:** Nothing to redo; the prototype can be rewritten from the record.
+
+## A3 (plan, 2026-12-09): A refused order shows first as a log line and a count; its message comes two steps later
+**Question:** Item 1's ordering proof needs commands that change a store, and item 2's rejection needs a
+rejection event, which is a sim event of item 3. *Approach* orders the work queue, actions, events. Where do
+the overlapping pieces go?
+**Options:** (a) T2 registers the least of an action and a command type that lets a command write a store;
+T3 makes a rejection visible through the log line and the metric series item 2 already asks for; T6 adds the
+rejection event once T5 has built sim events. Nothing is built twice. (b) Events before actions: item 3 says
+an action's events order as the engine's command step, so events would then wait on actions for that clause,
+and the order departs from *Approach*. (c) A stand-in rejection record in T3 that T6 replaces: throwaway code.
+**Chosen:** (a). Every clause of items 1 to 3 still has a criterion; only the task that proves it moves.
+**To change it later:** Nothing to redo; plan order only.
+
+## A4 (plan, 2026-12-09): The big speed test is recorded once, after orders reach their final form
+**Question:** Item 8 waits only on `m1-acceptance`. Should T10 also wait for T8 (payloads) and T9 (entities)?
+**Options:** (a) T10 depends on T9, which depends on T8. `command-load`'s first baseline is then recorded on
+the payload path that ships. `m1-acceptance`'s `core-load` uses `m1-entities` and `m1-jobs`, so it cannot reach
+`main` before `m1-entities` does, and the wait on T9 costs nothing; the wait on T8 is real only if
+`m2-binary-format` lands after `m1-acceptance`, and the epic already says this child does not merge before
+`m2-binary-format`. (b) T10 depends on T7 alone: if it ran before T8, T8 would change the decoding of every
+measured command under a committed baseline, and re-recording a baseline is the owner's.
+**Chosen:** (a).
+**To change it later:** Append a task that measures earlier without recording a baseline; nothing to redo.
+
+## A5 (plan, 2026-12-09): The closing checks are spread over the steps, with no step of their own
+**Question:** Item 9 (the full check here and in the sibling game repo, CI, the analyzers with no suppression)
+has no task. Where is it proven?
+**Options:** (a) T7 proves the sibling-repo gate and the no-suppression clause for everything that does not
+wait, T10 proves them again after the waiting work, and `finish-goal` confirms the full check and CI once at
+the end (the skill forbids a task that only re-runs gates). (b) A gate-only task: a fresh session that builds
+nothing.
+**Chosen:** (a). If the waiting children land in an order that leaves T10 blocked for long, T7's proof covers
+items 1 to 5 as they stand.
+**To change it later:** Nothing to redo.
