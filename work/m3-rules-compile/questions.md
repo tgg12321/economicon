@@ -153,3 +153,36 @@ could not expose a value that rules may push on without letting them read it.
 rule and never an unintended write.
 **To change it later:** the checks in `RuleChecker` and `RuleValueCatalogue` and their tests;
 `m3-rules-world` may change the catalogue when it fills it from modules.
+
+## A11 (T5, 2026-12-09): A rule reads a value by its place in the list of values the game registered
+**Question:** Through what does a compiled rule read the values it names, and how does it say which one?
+**Options:** (a) `IRuleValues.Column(value, firstRow, count)`: a column of 64-bit values for a run of rows,
+`value` being the value's place in `RuleValueCatalogue.Values` (the order the catalogue was built in). One
+binder serves every rule with an array indexed by that number. (b) The `RuleValue` object as the key: a
+table lookup on every step of every batch, keyed by object. (c) One row at a time: T2 measured 15 to 17 ns
+more a formula-and-condition pair, against a 30 ns budget. (d) The caller hands in each rule's columns up
+front: a copy or a `Memory` per value per call.
+**Chosen:** (a). The number means nothing outside the run that built the catalogue; everything printed
+carries the value's name.
+**To change it later:** the interface, `RuleBatch.In`, the catalogue's `Values`, and whatever
+`m3-rules-world` has bound to it; the compiler, the steps and the rule syntax do not depend on it.
+
+## A12 (T5, 2026-12-09): Adding, comparing and the like are one operation for both kinds of number
+**Question:** Does the compiled form have a `Fixed64` and a `long` version of every operation?
+**Options:** (a) One operation where the arithmetic on a `Fixed64`'s raw steps is the arithmetic on a `long`
+(`+`, `-`, unary `-`, `abs`, `sign`, `min`, `max`, `clamp`, the comparisons), two only for `*` and `/`: 33
+operations, and one non-throwing form each for T6 to add to Core. (b) Two of everything, as T2's prototype
+named them: 41 operations and twice the additions to Core, for the same bits.
+**Chosen:** (a). Every operator and function is tested on both types against `Fixed64`'s own operators and
+`DMath`'s own overloads, and the 10,000 generated rules compare both against a reference that calls those.
+The printed form says `Add`, not `AddFixed`; a rule's type is on its first line.
+**To change it later:** the operation list, the compiler's table and the printed names; no result changes.
+
+## A13 (T5, 2026-12-09): The 10,000 generated test rules live in the command-line tool's project
+**Question:** Where does the generator of the fingerprint's rules live, so the tests and the NativeAOT
+check (T7) run the same set?
+**Options:** (a) `RuleSamples` in `src/Economicon.Cli`, public, beside the benchmark loads: `econ` is the
+binary the NativeAOT job publishes. (b) In a test project: the published binary cannot reach it. (c) In
+`Economicon.Content`: test data in the engine's public API. (d) In `Economicon.Testing`: it carries NUnit.
+**Chosen:** (a). The reference evaluator stays in the tests.
+**To change it later:** three files move; the fingerprint constant does not change.

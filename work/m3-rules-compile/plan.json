@@ -96,7 +96,7 @@
         "T2",
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4, 6 and 8; goal.md *Approach* step 5: 'the fingerprint test lands with the first evaluated operator and grows with each'. The evaluate call returns its result in the shape T2 chose for reporting a failure, so T6 fills failures in without changing callers; until T6 an operation that fails still throws Core's exception. Write the expression generator where T7's NativeAOT host can reach it as well as the tests (a seed and a sequence written out, never `System.Random`), so T7 moves nothing; the reference evaluator stays test-only. A literal with a fraction cannot be converted until `m3-defs-binding`'s exact decimal parser is on `main`: compiling one fails with a clear message and a test until T8 (A3), and these tests use integer literals and values built in C#. Tier L: no LINQ, no boxing, no virtual call or delegate per step in the loop (`.claude/rules/performance.md`); no `System.Reflection.Emit` or `System.Linq.Expressions`. Applying modifiers and effects is `m3-rules-world`'s."
     },

@@ -1030,3 +1030,171 @@ error (kind, position, message) and the same missing one-line text form.
 closed switch over the seven node kinds and cannot throw on a tree the parser made, but no test says so);
 `RuleBinary.Symbol` became internal so the checker's messages print operators as the tree does; `tmp/t4/` is
 left in place, git-ignored.
+
+## T5: the compiler, the evaluator and the printer (2026-12-09)
+
+In `src/Economicon.Content/Rules/`: `RuleCompiler.Compile` takes a `CheckedRule`, `CheckedModifier` or
+`CheckedEffect` and gives a `CompiledRule`, `CompiledModifier` or `CompiledEffect`; `CompiledRule.Evaluate`
+runs a rule over a run of rows; `RulePrinter.ToText` and `ToJson` print any of the three. `RuleEmitter` is
+the walk that writes the steps, `RuleBatch` runs them over one batch, `RuleUnaryOperations` and
+`RuleBinaryOperations` hold one small struct an operation. The generated set is `RuleSamples` in
+`src/Economicon.Cli/`.
+
+**The flat form is T2's form C** (*Decision: the flat compiled form and its evaluator*): steps that name
+their slots, each run over a batch of 256 rows, slots numbered constants, then values, then results, a
+bracket (`OnlyWhereTrue`/`OnlyWhereFalse` ... `EndOnly`) round a right side of `and`/`or` that can fail and
+none round one that cannot, no jump. **What changed from the prototype:**
+
+- **One operation for both number types where the arithmetic is the same.** A `Fixed64` is its raw steps, and
+  `+`, `-`, unary `-`, `abs`, `sign`, `min`, `max`, `clamp` and the six comparisons are the same integer
+  operation on those as on a `long` (`Fixed64.Arithmetic.cs`, `Fixed64.cs`, `DMath.cs` read in this session:
+  `Fixed64`'s `+` is the checked add of the raws, `DMath.Sign(Fixed64)` is `Sign(value.Raw)`, the orderings
+  compare `Raw`). So there are 33 operations and not 41, and T6 needs one non-throwing add, subtract and abs
+  and not two. Only `*` and `/` are typed (`MultiplyLong`/`MultiplyFixed`, `DivideLong`/`DivideFixed`). The
+  per-operator tests run every one of them on both types against `Fixed64`'s own operators and `DMath`'s own
+  overloads, so the claim is tested and not assumed (questions.md A12).
+- **Results are numbered as a stack.** An operation frees the results it takes and writes the lowest free
+  slot, so a rule needs as many result columns as are alive at once: T2's formula takes 2 (512 elements of
+  scratch) where the prototype took 7.
+- **`Return` copies the result out** instead of the last step writing into the caller's buffer: one copy of
+  256 values a batch, and no special slot in the evaluator.
+- **Until T6, an operation that can fail is not applied to a row that is not reached.** Core's forms throw,
+  so inside a bracket the loop skips the rows the guard column leaves out and writes 0 there (a step carries
+  `CanFail`, and only those steps look at the guard). A row that is reached and fails throws Core's exception
+  out of `Evaluate`, as plan.json says for this task. T6 replaces the skip with a mark in `failures`; the
+  call's shape (`results` and `failures`, one element a row) does not change. `failures` is cleared today.
+- **Constants' columns are filled once per `Evaluate` call**, for the rows of the first batch.
+- **`long` division is C#'s `/`** (A5), which throws for a zero divisor and for the lowest value by -1.
+- **A rule with a number with a fraction cannot be compiled** (A3): `Compile` throws `NotSupportedException`
+  naming the literal and its place, with a test; T8 converts it. The tests and the samples use whole-number
+  and `bool` literals and `Fixed64` values built in C#.
+
+### Decision: the value-access interface (T5, 2026-12-09)
+
+**Options:**
+- **A. `IRuleValues.Column(int value, int firstRow, int count)`, a column of 64-bit values, `value` being the
+  value's place in the catalogue** (`RuleValueCatalogue.Values`, new and public). One binder serves every
+  rule of a catalogue with an array indexed by that number; nothing is looked up by name or by object while
+  evaluating. `Evaluate` is generic over the implementation and takes it by `ref`, so a struct binder is
+  called directly (and NativeAOT specialises it the same way).
+- **B. `Column(RuleValue value, ...)`**: the binder would look the object up in a table on every step of every
+  batch, and a table keyed by object needs hash codes, which tier L logic stays away from.
+- **C. A value read one row at a time, `long Read(int value, int row)`**: T2 measured 15 to 17 ns a pair more
+  for values behind an interface call one row at a time, and the batch form needs columns anyway.
+- **D. The caller hands in the columns of the rule's own values up front**: spans cannot be held in an array,
+  so this means copying each column or a `Memory` per value per call.
+
+**Sources:** T2's measurements (above, *What the numbers say*: "A value source behind an interface call");
+the experiment below, in which the columns are read through A.
+**Chosen:** A. It is one method. What a row is stays the caller's: `Evaluate` passes `firstRow` and `count`
+through. A column of the wrong length is refused with the value's name. `m3-rules-world` binds it and may
+change it (questions.md A11).
+
+### Decision: one loop per operation, written once (T5, 2026-12-09)
+
+**Options:** (a) a hand-written loop method for each of the 29 computing operations, as the prototype had
+for the 12 it needed: about 250 lines of the same loop, and the unreached-row check repeated in each;
+(b) two generic loops (one operand, two operands) over a small struct per operation with one
+`static abstract long Apply(...)`, so the runtime compiles a loop of its own for each operation with the
+operation inlined, and the row handling exists once; (c) a delegate or a virtual call per row: ruled out by
+`.claude/rules/performance.md`.
+**Sources:** the experiment below. No outside source was opened: the question is what this code costs.
+**Chosen:** (b). The dispatch is a `switch` once a batch, split by the number of operands so no method is
+over the complexity limit (15). `clamp` is the only three-operand operation and has its own loop.
+
+**Experiment (throwaway, `tmp/t5/time/`, Release, tiered compilation off, not in the agent job, PC 56 to 58 %
+busy, 2026-12-09 about 17:15Z):** T2's `rules-load` shape on T2's 100,000-row table, the two rules compiled
+from text by the real parser, checker and compiler (the formula's three literals as constant columns until
+T8), 256 rows a call, 5 warm-up and 101 measured ticks, 5 passes; "direct C#" is the two rules written by hand.
+
+| | median ms a tick (5 passes) | ns a pair | bytes |
+|---|---|---|---|
+| compiled rules | 2.438, 2.726, 2.776, 2.860, 2.759 | 24.4 to 28.6 | 0 |
+| direct C# | 2.417, 2.633, 2.676, 2.704, 2.774 | 24.2 to 27.7 | 0 |
+| compiled, condition with a guarded `m / n` | 4.042, 3.971, 4.117, 4.098, 4.090 | 39.7 to 41.2 | 0 |
+
+- **The fold is `21FE8D3646E90A14` for both, which is the fold T2 recorded for the 100,000-row table**: the
+  real compiler and evaluator compute what the spike's three forms and the hand-written code computed.
+- The compiled rules cost what the hand-written ones cost on the same busy PC (within 6 %), as in T2. The
+  hand-written code itself is 2.4 to 2.8 ms here against 1.0 on T2's quiet run, so these medians are the PC's
+  load and say nothing about the 3 ms budget; T7 measures that, in the agent job, after T6.
+- The guarded-divide condition is not the budgeted scenario; T2 saw a similar step up (17.9 against 10.3 ns).
+
+### Decision: where the generated rules live (T5, 2026-12-09)
+
+**Options:** (a) `RuleSamples` in `src/Economicon.Cli`, public like `FixedMathLoad`: `econ` is the binary the
+NativeAOT job publishes, it already references `Economicon.Content`, and `Economicon.Cli.Tests` already tests
+its loads; (b) in the test project: T7's NativeAOT host could not reach it; (c) in `Economicon.Content`:
+test data in the engine's public API; (d) in `Economicon.Testing`: it references NUnit, which a published
+`econ` must not.
+**Chosen:** (a), with the comparison test and the test-only reference evaluator in
+`tests/Economicon.Cli.Tests` (questions.md A13).
+
+**The set:** `RuleSamples.Create(number)` for 0 to 9,999, over ten values (`f0`..`f3` `Fixed64`, `w0`..`w3`
+`long`, `b0`, `b1` `bool`).
+- Samples 0 to 49 apply each operator and function, and five guarded forms, to the references directly, over
+  64 rows in which two operands meet in every pair of eight edge values (`long`: lowest, lowest + 1, -1, 0, 1,
+  2, highest - 1, highest; `Fixed64` raw: the same with 1.0 for 2). So `highest - 1 + 1` (fits) and
+  `highest + 1` (one step past), every zero divisor and the lowest value divided by -1 are all there.
+- Samples 50 to 9,999 are rules written from the grammar, at most four operations deep, with 8 rows each:
+  a quarter `Fixed64`, a quarter `long`, half `bool` (half of whose forms are `and`/`or`). One value in eight
+  is an edge.
+- The draws are written out: `LoadGenerator`'s 64-bit step (Knuth's MMIX constants) seeded with the sample's
+  number, two steps before the first draw, bits 33 and up taken. No `System.Random`.
+- Over the 10,000: every computing operation is used at least 725 times (`Greater`) and at most 2,613
+  (`Add`); 730 rules have a bracket (877 brackets in all) and 93 a bracket inside a bracket; the longest text is 192 characters and the longest
+  rule 23 steps. 59,124 rows evaluate and 23,676 reach an operation that fails.
+- **Fingerprint `0x7D5462AE5529C7D9`**: every row in order, `RuleSamples.Fold(fingerprint, failure, result)`
+  (FNV-1a's step over two words), a failed row folded as `(1, 0)` until T6 has a failure code to fold. The
+  constant was read off the compiled rules' results; the same test holds each of them equal to the reference.
+
+**Evidence:** fast check `GREEN in 90.6s` (build 66.3 s on a busy PC, fast tests 16.5 s, guard scan 7.7 s).
+435 tests in `tests/Economicon.Content.Tests` (82 new), 4 new in `tests/Economicon.Cli.Tests`:
+- `CompiledRuleTests`: `Evaluate_AnOperatorOrAFunction_GivesTheBitsOfTheSameComputationWrittenDirectly` (47
+  rows: every operator on every type it takes, all 18 function overloads, and T2's two shapes, each against
+  the same expression in C# over six rows); one literal, one reference; `...ASideThatStoppingEarlyNeverReaches_
+  DoesNotFailTheRow` (3 rows) and `...AGuardInsideASideThatIsNotReached...`; `...AFailureTheRuleReachesBefore
+  ItsGuard_IsNotGuarded` (throws `DivideByZeroException` until T6); more rows than a batch; one row at a time
+  equals the whole run; a run that starts past row 0; whatever the scratch and failures held before; four
+  buffers too short; a value access that hands back the wrong number of rows; the fractional literal's
+  refusal; the tallest tree and the deepest nesting on a 128 KB thread.
+- `CompiledRuleAllocationTests.Evaluate_AFormulaAndAConditionAfterWarmUp_AllocateNothing` (600 rows, a
+  bracket on the path, `Allocation.Measure`, fast tier).
+- `RulePrinterTests`: the text and the JSON of `w == 0 or 10 / w > 3` in full, each step with pack, file,
+  line and column; a rule that is one value; no bracket round a side that cannot fail; a modifier with a gate
+  and an effect without one, compiled and printed both ways.
+- `RuleSamplesTests`: `Evaluate_TheFirstSamples_GiveTheBitsThePlainReadingGives` (400 samples, fast tier) and
+  `Evaluate_EverySample_...FoldsToTheRecordedFingerprint` (all 10,000, slow tier, 0.4 to 0.6 s here), each row
+  evaluated in one run and one row at a time; the same number twice; a number outside the set.
+- Red first: every operator row failed against an evaluator that only returned (results 0); the printer
+  tests failed while a step printed without its place; the comparison failed on constants of 0. Mutations:
+  an array allocated in `Evaluate` reads 192 bytes; `Fixed64` multiply changed by one bit fails sample 2
+  `f0 * f1` in the fast tier; guard columns miscounted crash the deepest-rule test at `RuleBatch.Guard`.
+  The two small-stack tests passed when written: the walk was built without recursion from the start.
+
+**Looked at** (throwaway `tmp/t5/show/`, since `econ` has no rules verb until T9): the printed form of T2's
+formula and condition, e.g. `1: MultiplyFixed r0 <- v0, r0 at base defs/sample.json:12:28` and
+`4: Clamp r0 <- r0, v5, v6 at base defs/sample.json:12:20`; the JSON of `m / n > 3 or closed`; eleven samples'
+texts; the operation counts above.
+
+**Notes for review:**
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares `CompiledRule`, `CompiledModifier`,
+  `CompiledEffect`, `IRuleValues`, `RuleCompiler`, `RulePrinter` and `RuleValueCatalogue.Values`, which goal.md
+  lists for this file.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj`: references `Economicon.Testing` and sets
+  `ConcurrentGarbageCollection` to false, as the Core, Sim and Cli test projects do, because
+  `Allocation.Measure` refuses a host that collects in the background.
+
+**For T6:** the non-throwing forms the loops need are one each of add, subtract and abs on `long` (they
+serve `Fixed64` too), `long` multiply and divide, `Fixed64` multiply and divide, `clamp`'s bounds check, and
+`sqrt`, `exp`, `log`, `pow`; negate is subtract from 0. The skip of unreached rows in `RuleBatch.Each` and
+`Clamp` goes when a failure is marked instead. `Evaluate_AFailureTheRuleReachesBeforeItsGuard_IsNotGuarded`
+and the fold of a failed row are rewritten there, and the fingerprint constant changes with them.
+**For T7:** `RuleSamples`, `RuleSample`, `RuleSampleValues` and `RuleSamples.Fold` are in the CLI project
+already; the host only has to compile, evaluate and fold. **For T8:** the refusal is in
+`RuleEmitter.OperandOf`; the samples hold no `Fixed64` literal, and adding them changes the fingerprint.
+
+**Follow-ups noticed (not tasks):** a caller whose rows are scattered has to gather them into columns first
+(`m3-rules-world`); a condition with a guarded division costs about half as much again as one without (4.0
+against 2.7 ms on this busy PC), which is not the budgeted scenario; `RuleFunctions` now relies on every
+overload of a name being one operation; `tmp/t5/` is left in place, git-ignored.
