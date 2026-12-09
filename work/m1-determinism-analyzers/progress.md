@@ -1700,3 +1700,30 @@ knowing that the fast gate alone does not protect the named-type list.
   mechanism's accepted boundary.
 
 **Nothing disagreed with.** Round 2 left no blocking finding and no owner question.
+
+## 2026-12-09: CI at the branch's final state — the Windows job's test host, status "needs owner"
+
+**What happened.** `pwsh -NoProfile -File scripts/check.ps1 -Full` is green on this PC (`GREEN in 167.9s`,
+build 16.8s, tests (all) 149.4s, guard scan 1.7s, exit 0, the 23 notes T1 to T7 explained) and the adversary's
+own `-Full` in its own worktree at `2b4bd0f` was green too. On CI, `check (ubuntu-latest)`,
+`check (macos-latest)` and `native-aot` are green at the branch head; `check (windows-latest)` fails.
+
+**Always the same cause, and never a test.** Every Windows failure on this branch is
+`test host: vstest.console process failed to connect to testhost process after 90 seconds ... The process
+with id N was still running when this message was reported`, after 314 to 374 s of `tests (all)`. No
+assertion, no `error ECON`, no `error CS` appears in any of them. Across the six runs since T9 landed the
+Windows job failed four times and passed twice on the same code
+(`48292271550` fail, `48293408024` fail, `48293599485` pass, `48294823447` pass, `48295144706` fail,
+`48297856428` fail — the last two differ from the pass before them by `status.md` text alone), so it is the
+runner, not the branch: the full suite's fixture-build slow tests each spawn `dotnet build`, and on a two-core
+hosted Windows runner that starves the next test host inside vstest's 90 s connect limit. The follow-up was
+already recorded at T8.
+
+**Why it is the owner's.** This is round 2, which may add no tasks (finish-goal step 4), and `gh run rerun` is
+outside the `gh` set an agent may run, so neither the fix nor a re-run is mine to do in this session. The
+goal's last *Done when* item asks for all four CI jobs green, so the goal goes to the owner as **needs
+owner** on that item alone. Two ways out, for the owner to pick: re-run the Windows job (it passes about one
+run in three), or a follow-up goal that takes the flake out — `VSTEST_CONNECTION_TIMEOUT` raised for the CI
+step, the fixture-build tests gathered into one test project, or the suite's test hosts serialised. CI is a
+file agents may change with a reason, so that follow-up needs no grant; it needs a goal.
+
