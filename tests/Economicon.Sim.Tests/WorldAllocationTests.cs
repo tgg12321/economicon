@@ -44,12 +44,15 @@ public class WorldAllocationTests
     /// <summary>
     /// Stores are registered, and checked for a shared ID, when the world is built; a tick only writes into
     /// the columns the world already owns. A byte here would mean a tick still paid for registration, or that
-    /// reaching a registered store's column allocates.
+    /// reaching a registered store's column allocates. With the access check on and with it off: granting a
+    /// system its declared stores, asking the check at each access and marking the declared writes are all
+    /// part of the tick.
     /// </summary>
-    [Test]
-    public void Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing(bool checksStoreAccess)
     {
-        using var host = new WorldHost(timedTicks: 64);
+        using var host = new WorldHost(timedTicks: 64, checksStoreAccess: checksStoreAccess);
         var bank = new LedgerModule("a:bank", "a:ledger", LedgerRows);
         var world = host.Build([bank, new LedgerModule("a:mint", "a:coins", LedgerRows)]);
 

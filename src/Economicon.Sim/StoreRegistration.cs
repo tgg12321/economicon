@@ -8,9 +8,9 @@ namespace Economicon.Sim;
 /// One store as the world being built holds it: the store itself and the module that registered it, which is
 /// the module a load error about the store names.
 /// </summary>
-internal readonly struct StoreRegistration(IStateStore store, NamespacedId module)
+internal readonly struct StoreRegistration(TableStore store, NamespacedId module)
 {
-    internal IStateStore Store { get; } = store;
+    internal TableStore Store { get; } = store;
 
     internal NamespacedId Module { get; } = module;
 }

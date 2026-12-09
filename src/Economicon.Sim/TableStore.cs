@@ -47,6 +47,10 @@ public sealed class TableStore : IStateStore
     private bool _writtenSinceItsLastHash = true;
     private ulong _lastHash;
 
+    // The check of the world that owns the table, when that world checks store access. None for a table
+    // outside a world and in a world that does not check, where an access costs this one comparison.
+    private SystemStoreAccess? _check;
+
     /// <summary>
     /// A table of <paramref name="rowCount"/> rows with one column per type in
     /// <paramref name="columnTypes"/>, numbered from 0 in that order, every value zero.
@@ -97,8 +101,15 @@ public sealed class TableStore : IStateStore
     /// <summary>The values of a column to read, over the table's own memory: nothing is copied.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
     /// <exception cref="ArgumentException">The column holds another type than <typeparamref name="T"/>.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The table is in a world that checks store access, and the system now running did not declare it.
+    /// </exception>
     public ReadOnlySpan<T> Read<T>(int column)
-        where T : unmanaged => Column<T>(column);
+        where T : unmanaged
+    {
+        _check?.Reading(Id, Declared);
+        return Column<T>(column);
+    }
 
     /// <summary>
     /// The values of a column to write, over the table's own memory: nothing is copied. Handing them out
@@ -107,9 +118,14 @@ public sealed class TableStore : IStateStore
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
     /// <exception cref="ArgumentException">The column holds another type than <typeparamref name="T"/>.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The table is in a world that checks store access, and no system is running or the one that is did
+    /// not declare the table to write.
+    /// </exception>
     public Span<T> Write<T>(int column)
         where T : unmanaged
     {
+        _check?.Writing(Id, Declared);
         var values = Column<T>(column);
         _writtenSinceItsLastHash = true;
         return values;
@@ -118,9 +134,13 @@ public sealed class TableStore : IStateStore
     /// <summary>How many times the table was really hashed: a request it answered with the hash it had does not count.</summary>
     public long HashCount { get; private set; }
 
+    /// <summary>What the system now running declared it does with the table; none between two runs.</summary>
+    internal DeclaredAccess Declared { get; set; }
+
     public void WriteBytes(IBufferWriter<byte> writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
+        _check?.Reading(Id, Declared);
 
         writer.Write(_header);
         for (var column = 0; column < _columns.Length; column++)
@@ -135,6 +155,7 @@ public sealed class TableStore : IStateStore
     /// </summary>
     public ulong Hash()
     {
+        _check?.Reading(Id, Declared);
         if (_writtenSinceItsLastHash)
         {
             _lastHash = HashOfTheForm();
@@ -144,6 +165,15 @@ public sealed class TableStore : IStateStore
 
         return _lastHash;
     }
+
+    /// <summary>From here on the table asks <paramref name="check"/> before it is read or written.</summary>
+    internal void CheckedBy(SystemStoreAccess check) => _check = check;
+
+    /// <summary>
+    /// Marks the table written, as handing a column out to write does: the world does it for every store a
+    /// system declared to write, once that system has run (design section 6).
+    /// </summary>
+    internal void MarkWritten() => _writtenSinceItsLastHash = true;
 
     private ulong HashOfTheForm()
     {

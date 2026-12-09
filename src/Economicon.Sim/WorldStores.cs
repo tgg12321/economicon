@@ -12,16 +12,19 @@ namespace Economicon.Sim;
 internal sealed class WorldStores
 {
     private readonly NamespacedId[] _ids;
-    private readonly IStateStore[] _stores;
+    private readonly TableStore[] _stores;
 
-    private WorldStores(NamespacedId[] ids, IStateStore[] stores)
+    private WorldStores(NamespacedId[] ids, TableStore[] stores)
     {
         _ids = ids;
         _stores = stores;
     }
 
+    /// <summary>Every store of the world, in ordinal ID order.</summary>
+    internal ReadOnlySpan<TableStore> All => _stores;
+
     /// <summary>The store registered under <paramref name="id"/>, or null when there is none.</summary>
-    internal IStateStore? Find(NamespacedId id)
+    internal TableStore? Find(NamespacedId id)
     {
         var at = Array.BinarySearch(_ids, id);
         return at < 0 ? null : _stores[at];
@@ -41,7 +44,7 @@ internal sealed class WorldStores
 
         // Sorted, so two stores sharing an ID land next to each other.
         Array.Sort(ids, byId);
-        var stores = new IStateStore[byId.Length];
+        var stores = new TableStore[byId.Length];
         for (var i = 0; i < byId.Length; i++)
         {
             if (i > 0 && ids[i] == ids[i - 1])

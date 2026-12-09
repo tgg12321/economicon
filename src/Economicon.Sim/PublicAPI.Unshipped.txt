@@ -115,3 +115,12 @@ Economicon.Sim.WorldSystemTimes
 static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!
 Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
 Economicon.Sim.World.GetStore(Economicon.Core.NamespacedId id) -> Economicon.Sim.IStateStore!
+Economicon.Sim.StoreAccessException
+Economicon.Sim.SystemDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Reads.init -> void
+Economicon.Sim.SystemDeclaration.Writes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Writes.init -> void
+Economicon.Sim.World.ChecksStoreAccess.get -> bool
+Economicon.Sim.WorldBuilder.ChecksStoreAccess.get -> bool
+Economicon.Sim.WorldBuilder.ChecksStoreAccess.init -> void
+Economicon.Sim.StoreAccessException.StoreAccessException(string! message, System.Exception? innerException = null) -> void

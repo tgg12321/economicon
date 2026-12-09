@@ -43,6 +43,9 @@ internal sealed class LedgerModule : IModule
 
         // Named after the module, so two ledger modules in one world never share a system ID.
         var posting = new NamespacedId(Id + "-posting");
-        builder.AddSystem(new SystemDeclaration(posting, SystemPhase.Update, new LedgerSystem(ledger)));
+        builder.AddSystem(new SystemDeclaration(posting, SystemPhase.Update, new LedgerSystem(ledger))
+        {
+            Writes = [_store],
+        });
     }
 }

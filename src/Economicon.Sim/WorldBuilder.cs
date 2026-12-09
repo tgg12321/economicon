@@ -56,10 +56,20 @@ public sealed class WorldBuilder
     public required int TimedTickCapacity { get; init; }
 
     /// <summary>
+    /// Whether the world fails a system that reads or writes a store it did not declare
+    /// (<see cref="SystemDeclaration.Reads"/>, <see cref="SystemDeclaration.Writes"/>), and any write to a
+    /// store made while no system is running. On unless the host says otherwise, so every test and every
+    /// development run checks; a host turns it off for the runs players get and the runs a budget is
+    /// measured on, where a store access then costs one comparison for it.
+    /// </summary>
+    public bool ChecksStoreAccess { get; init; } = true;
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
-    /// Two modules, two systems or two stores share an ID, a module depends on one that was not handed in, the
+    /// Two modules, two systems or two stores share an ID, a system declares a store no module registered, a
+    /// module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
     /// module threw while it registered, or the world cannot keep <see cref="TimedTickCapacity"/> ticks of
@@ -99,7 +109,11 @@ public sealed class WorldBuilder
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
-        return new World(schedule, worldStores, this);
+
+        // Last, so a store is checked only once it is a world's: a module fills its stores while it
+        // registers, before any system could have declared anything.
+        var access = SystemStoreAccess.Of(schedule, worldStores, ChecksStoreAccess);
+        return new World(schedule, worldStores, access, this);
     }
 
     // Every part after every module, so a part sees every system of the world it is building for, and in the

@@ -12,6 +12,7 @@ public sealed class World
 {
     private readonly Schedule _schedule;
     private readonly WorldStores _stores;
+    private readonly SystemStoreAccess _access;
     private readonly TimeProvider _time;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
@@ -19,10 +20,11 @@ public sealed class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
-    internal World(Schedule schedule, WorldStores stores, WorldBuilder built)
+    internal World(Schedule schedule, WorldStores stores, SystemStoreAccess access, WorldBuilder built)
     {
         _schedule = schedule;
         _stores = stores;
+        _access = access;
         _time = built.Time;
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
@@ -83,6 +85,12 @@ public sealed class World
     public IStateStore GetStore(NamespacedId id) =>
         _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
 
+    /// <summary>
+    /// Whether the world fails a system that touches a store it did not declare: what its host built it
+    /// with (<see cref="WorldBuilder.ChecksStoreAccess"/>).
+    /// </summary>
+    public bool ChecksStoreAccess => _access.Checks;
+
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }
 
@@ -132,9 +140,19 @@ public sealed class World
             Log.Tick = tick;
             Log.System = name;
             var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
-            using (Profiler.OpenZone(name))
+            _access.Grant(order);
+            try
             {
-                _schedule.SystemAt(order).Run(in context);
+                using (Profiler.OpenZone(name))
+                {
+                    _schedule.SystemAt(order).Run(in context);
+                }
+            }
+            finally
+            {
+                // Also when the system threw: a host that looks at the stores of a world whose tick failed
+                // is nobody's system, and may read them.
+                _access.Revoke(order);
             }
 
             var closed = _time.GetTimestamp();
