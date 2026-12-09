@@ -355,3 +355,30 @@ bound another lane needs on results that are a cast away from results already wr
 cover is better held by a test in `Economicon.Core`, which stays a follow-up.
 
 **To change it later:** three lines in `RandomRows`, and the trail's bytes move.
+
+## A14 (T6, 2026-12-09): The deliberate difference rides on a branch taken from the main line, not from this one
+
+**Question:** Where do the two deliberate lines live, and what does the throwaway branch they ride on branch
+from, so that the gate every system runs stays green on it?
+
+**Options:**
+- *A branch taken from the goal branch, the lines declared beside the engine's own sections.* The smallest
+  diff, and it fails twice over. The gate the three system jobs run is the main line's, and it reads any
+  change to a goal's statement file on a branch not named for that goal as an owner's file changed: a branch
+  taken from here carries this goal's own folder, so the gate is red before a single line of the trail is
+  written. And a difference declared beside the engine's sections is a sixth section, which the test that
+  pins the list of sections catches.
+- *A branch taken from the main line carrying this goal's code, the lines declared where the tool writes the
+  trail.* Two commits: the goal's code (the engine, the tool, the tests and the check wiring, without the
+  goal's folder), then the difference itself, which is one new file and one changed line. The gate reads no
+  owner's file as changed, and the engine's own list of parts is untouched, so every test that pins it,
+  counts its lines or compares two runs' bytes stays green - which is what the goal asks the deliberate
+  difference to leave alone.
+
+**Chosen:** the branch taken from the main line. Measured: the gate was red on the first attempt for the
+goal's statement file alone, with nothing of the difference in it; on the branch taken from the main line it
+is green, and the trail it writes carries the two lines. Declaring the difference where the tool writes the
+trail also says the true thing about it - it is not one of the engine's results.
+
+**To change it later:** nothing in the engine. The branch is thrown away; a later goal wanting the same proof
+repeats the two commits.
