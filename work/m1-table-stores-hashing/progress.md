@@ -1791,3 +1791,37 @@ gate; T9's record stands for that half of item 8.
 
 **Next.** One round is recorded, so this session ends without a summary. T10 is done by `work-task`, then
 `finish-goal` runs again (round 2 re-checks only the finding above).
+
+## T10: a store named in both lists is the system's to write (2026-12-09)
+
+Adversary round 1's one finding. Added the adversary's probe to `tests/Economicon.Sim.Tests/WorldStoreAccessTests.cs`
+as `Advance_WhenASystemDeclaredAStoreBothToReadAndToWrite_MayWriteIt`: a world with the access check on
+(`WorldHost`'s default), one system naming `a:ledger` in both `reads:` and `writes:`, one `Advance`, and the
+system's increment is read back as 1. Commit `2098888`. No change under `src/`: the code was right.
+
+**Red on the mutation, green without it.** With the two loops in `SystemStoreAccess.Grant` swapped (writes
+granted first, reads after, so the read grant overwrites the write grant), `dotnet test tests/Economicon.Sim.Tests`:
+
+```
+  Failed Advance_WhenASystemDeclaredAStoreBothToReadAndToWrite_MayWriteIt [23 ms]
+  Error Message:
+   Economicon.Sim.StoreAccessException : System 'a:posting' writes store 'a:ledger', which it declared only to read.
+Failed!  - Failed:     1, Passed:   215, Skipped:     0, Total:   216, Duration: 113 ms - Economicon.Sim.Tests.dll (net10.0)
+```
+
+The swap was reverted with `git checkout -- src/Economicon.Sim/SystemStoreAccess.cs` and never committed
+(`git status` then showed only the test file changed). On the real code:
+`Passed!  - Failed:     0, Passed:   216, Skipped:     0, Total:   216`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 10.6s` (build 2.7s, tests (fast) 6.3s,
+guard scan 1.6s), the same four notes as before (the package line and settings file, and the two declared
+public API files; reasons under T1 to T8). This task adds no note.
+
+**Looked at.** Nothing new to see through `econ`: the task adds a test and no behaviour. The exception text
+above is what a mod author would get from the mutated engine, and the passing test is the look at the real one.
+
+**Decisions.** None; the test is the adversary's probe with the file's own constants.
+
+**Follow-ups.** None new.
+
+**Next.** Every task passes; `finish-goal` runs again (round 2 re-checks only this finding).

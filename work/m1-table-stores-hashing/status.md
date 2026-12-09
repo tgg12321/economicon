@@ -1,3 +1,3 @@
-**Now:** Fixing 1 gap the final review found: a rule that had no test
+**Now:** The rule the final review found unchecked is now checked; the review runs again next
 **Health:** on-track
-**Updated:** 2026-12-09T17:41:40Z
+**Updated:** 2026-12-09T17:44:15Z
