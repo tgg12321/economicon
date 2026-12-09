@@ -86,3 +86,11 @@ jobs:
       - name: Run the diag-load benchmark as a native binary
         run: |
           "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --allocation-only
+      # The first program that draws (work/m4-gpu-spike): the SDL bindings and the render projects must
+      # publish with NativeAOT too, with no trim or AOT warning. It is published and listed, not run: this
+      # runner has no GPU driver yet (work/m4-gpu-spike/questions.md, Q3), so the binary could only report
+      # SDL's error. Once the runner can render, the binary is run here.
+      - name: Publish the render smoke program with NativeAOT
+        run: |
+          dotnet publish src/Economicon.RenderSmoke -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/render-smoke-aot"
+          ls -l "$RUNNER_TEMP/render-smoke-aot"
