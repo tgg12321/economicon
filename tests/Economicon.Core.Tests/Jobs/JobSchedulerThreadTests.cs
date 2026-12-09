@@ -35,8 +35,9 @@ public class JobSchedulerThreadTests
     // The pool is fixed: the threads that ran the first call are the threads that run every later one. The
     // test counts the threads that run chunks, which are the only ones a scheduler has a use for, and not the
     // threads of the process, which the runtime starts and stops as it likes (work/m1-jobs/progress.md, T2).
-    // A thread made after the first call would run a chunk under a number that is already another thread's,
-    // or under one past the thread count.
+    // Every call waits until a chunk has run under each thread number, so a thread made for a call cannot
+    // slip by with no chunk to its name: it runs one under a number that is already another thread's, or
+    // under one past the thread count.
     [Test]
     public void Run_AThousandMoreCalls_AreRunByTheSameThreads()
     {
@@ -45,10 +46,10 @@ public class JobSchedulerThreadTests
         var job = new ThreadRecordingJob(ThreadCount);
         scheduler.Run(job, count: ThreadCount * ChunkSize * 4, ChunkSize);
         var firstCallThreads = job.Threads.ToArray();
-        job.StopMeeting();
 
         for (var call = 0; call < LaterCalls; call++)
         {
+            job.MeetAgain();
             scheduler.Run(job, count: ThreadCount * ChunkSize * 4, ChunkSize);
         }
 
@@ -91,7 +92,6 @@ public class JobSchedulerThreadTests
     private sealed class ThreadRecordingJob(int threadCount) : ChunkJob
     {
         private readonly Rendezvous _rendezvous = new(threadCount);
-        private bool _meeting = true;
         private int _strangers;
         private int _chunksRun;
 
@@ -101,8 +101,8 @@ public class JobSchedulerThreadTests
 
         public int ChunksRun => _chunksRun;
 
-        /// <summary>From here on which thread takes which chunk is left to the scheduler.</summary>
-        public void StopMeeting() => _meeting = false;
+        /// <summary>Makes every thread take part in the next call too.</summary>
+        public void MeetAgain() => _rendezvous.Reset();
 
         public override void RunChunk(in Chunk chunk)
         {
@@ -117,10 +117,7 @@ public class JobSchedulerThreadTests
             }
 
             Interlocked.Increment(ref _chunksRun);
-            if (_meeting)
-            {
-                _rendezvous.Arrive(chunk.ThreadNumber);
-            }
+            _rendezvous.Arrive(chunk.ThreadNumber);
         }
     }
 }
