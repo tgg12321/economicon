@@ -1,3 +1,3 @@
-**Now:** Tried on the build servers: Windows and Mac draw, Linux needs a driver; your answers are needed
+**Now:** The build games ship as draws the same picture; Linux needs a driver, so your answers are needed
 **Health:** slowed
-**Updated:** 2026-12-09T12:15:30Z
+**Updated:** 2026-12-09T12:36:00Z

@@ -92,6 +92,10 @@ the new empty folder `tmp/t1/ppy-sdl3-cs-2026.1002.1/` (A3) and read as a zip, n
 - **Managed library:** `lib/net8.0/SDL3-CS.dll` (363,008 bytes) and its `.xml`; an Android flavour under
   `lib/net8.0-android34.0/` (`SDL3-CS.dll`, and `SDL3-CS.aar`, SDL's own Android glue) that a `net10.0` desktop
   build does not select. It targets net8.0, so its AOT and trim behaviour is unproven here (T5).
+- **AOT and trimming (added by T5):** proven. A program that uses the package publishes with NativeAOT for
+  `win-x64` (this PC) and `linux-x64` (CI) with 0 warnings, trim and AOT warnings being errors, and none comes
+  from inside `SDL3-CS.dll` even with per-assembly warning folding off. The native binary draws the same pixels
+  as the regular build. The record is under T5 below.
 - **Native libraries under `runtimes/`**, one per platform, SDL3 only: `win-x64`, `win-arm64`, `win-x86`
   (`native/SDL3.dll`); `osx-x64`, `osx-arm64` (`native/libSDL3.dylib`); `linux-x64`, `linux-x86`,
   `linux-arm64`, `linux-arm` (`native/libSDL3.so`); `ios` (`native/SDL3.xcframework`); `android-arm`,
@@ -547,3 +551,129 @@ the gate's failure lines), and the reports the tests wrote to their output.
   again at finish, re-run the job once and record both results.
 - T5: the program references no NUnit and no `Economicon.Testing`, so the publish has only the engine's
   projects and the SDL bindings to judge. T7 adds the frame-timing fields to `SmokeReport`.
+
+## 2026-12-09: T5, the render smoke program published with NativeAOT
+
+The render smoke program publishes with NativeAOT with 0 warnings, for `win-x64` on this PC and for
+`linux-x64` in CI's `native-aot` job. **On this PC the native binary's report is byte-for-byte the regular
+build's, through Direct3D 12 and through Vulkan**: the same backend, device, pixel checks, bytes per frame and
+the same SHA-256 of every pixel read back. To make "the same pixels" something a report can show, each pixel
+check now carries `sha256`, the checksum of the bytes it read. No warning comes from inside `ppy.SDL3-CS`.
+
+### Decision: how the native binary's pixels are compared with the regular build's (T5, 2026-12-09)
+**Options:** (a) Each pixel check in the report carries the SHA-256 of the bytes read back, from the runtime's
+own `SHA256.HashData(ReadOnlySpan<byte>, Span<byte>)` into a stack buffer, written as lowercase hex. Two
+reports are compared as text; a checksum can be reproduced by any other tool (`sha256sum`). (b) A hand-written
+FNV-1a 64 (the repo has one inside `NamespacedId`, private and over characters): no dependency on the system's
+crypto library, but arithmetic of our own to test, and a 64-bit sum another tool cannot reproduce. (c) A
+`--pixels <file>` option that dumps the bytes for `cmp`: 14.7 MB per check at 2560×1440, a new option and
+files to clean up, and nothing in the report an artifact reader can see.
+**Sources (opened in this session):**
+https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.sha256.hashdata?view=net-10.0 (the
+span overload returns the bytes written, 32, and exists since .NET 5),
+https://learn.microsoft.com/en-us/dotnet/api/system.convert.tohexstringlower?view=net-10.0 (since .NET 9),
+https://learn.microsoft.com/en-us/dotnet/standard/security/cross-platform-cryptography ("All hash algorithm
+... classes ... defer to the OS libraries"; SHA-2-256 is listed for Windows, Linux and macOS; the page does not
+say which Linux library, so whether a Linux runner needs OpenSSL for it is not read from a source: the
+`native-aot` job restores packages over HTTPS with the same runtime, and T8's run of the binary there shows
+it). Experiment on this PC, Release, 2560×1440, three checks of 14.7 MB each: the whole program takes 0.6 s
+(Direct3D 12) and 0.4 s (Vulkan) with the checksums, against 0.8 s and 0.4 s recorded by T4 without them;
+`allocatedBytesPerFrame` stays 0 (the checksum is taken outside the measured loop).
+**Chosen:** (a). One call, nothing of ours to get wrong, and it publishes with NativeAOT with no warning. The
+checksum is of the bytes read, right or wrong, so it also tells two wrong pictures apart.
+
+### The publish on this PC (`win-x64`)
+```
+$env:Path = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;" + $env:Path
+dotnet publish src/Economicon.RenderSmoke -c Release -r win-x64 -p:PublishAot=true -o tmp/t5/aot "-clp:Summary"
+  ...
+  Economicon.RenderSmoke -> ...\src\Economicon.RenderSmoke\bin\Release\net10.0\win-x64\Economicon.RenderSmoke.dll
+  Generating native code
+  Economicon.RenderSmoke -> ...\tmp\t5\aot\
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+```
+- Trim and AOT warnings are errors because every warning is (`TreatWarningsAsErrors` in
+  `quality/Economicon.props`); nothing was added to the project and nothing suppressed. The output:
+  `Economicon.RenderSmoke.exe` 2,242,560 bytes and `SDL3.dll` 3,121,664 bytes (the package's native library,
+  copied beside it), plus `.pdb` and `.xml` files.
+- **Warnings from inside `ppy.SDL3-CS`: none.** `SDL3-CS.dll` carries no `IsTrimmable` or `IsAotCompatible`
+  mark (searched in the file), so the compiler analyses all of it and would fold what it found into one warning
+  per assembly. The same publish with `-p:TrimmerSingleWarn=false` (each warning on its own line) also ends
+  `0 Warning(s)`, `0 Error(s)`. That covers what the spike calls through the bindings (device, texture,
+  transfer buffer, command buffer, render and copy pass, fence, hints, version); the compiler leaves out what a
+  program never reaches, so T10 repeats the publish once the quad adds shaders, a pipeline and a sampler.
+
+### The same pixels, native and regular build (this PC, Release, 2560×1440, RTX 3090)
+Commands: `src/Economicon.RenderSmoke/bin/Release/net10.0/Economicon.RenderSmoke.exe` (after
+`dotnet build src/Economicon.RenderSmoke -c Release`) and `tmp/t5/aot/Economicon.RenderSmoke.exe`, each with
+`--report tmp/t5/<name>.json`, and again with `--gpu-driver vulkan`. All four exit 0.
+
+| Run | Backend, device | Pixel checks | Bytes per frame | Time |
+|-----|-----------------|--------------|-----------------|------|
+| regular, Direct3D 12 | `direct3d12`, NVIDIA GeForce RTX 3090 | 3 of 3, 0 wrong of 3,686,400 each | 0 | 614 ms |
+| native, Direct3D 12 | `direct3d12`, NVIDIA GeForce RTX 3090 | 3 of 3, 0 wrong | 0 | 517 ms |
+| regular, Vulkan | `vulkan`, NVIDIA GeForce RTX 3090 | 3 of 3, 0 wrong | 0 | 414 ms |
+| native, Vulkan | `vulkan`, NVIDIA GeForce RTX 3090 | 3 of 3, 0 wrong | 0 | 351 ms |
+
+The checksums, the same in all four reports:
+- clear to 32, 64, 128, 255: `9437243a01183508efd8d6de64170c01489ff56d0f1c92027a926d1fa2333ab8`
+- clear to 200, 100, 50, 25: `b5845963fc7702be6414f3fec74535bc75618da1acce9d07b46ca232f07e2be6`
+- last frame of the loop (32, 64, 19, 255): `4b1bc4064c03acded3be4b74e1871b8312679cfe25c658e6a0d6da50adf9476c`
+
+`Get-FileHash` of the regular and the native report is equal for Direct3D 12, and equal for Vulkan: the two
+builds write the same report to the byte. The times are single runs on a PC in use and judge nothing.
+
+### CI (`linux-x64`)
+Run https://github.com/tgg12321/economicon/actions/runs/48300822795 (commit d7fd365), job `native-aot`: green,
+the new step included. The step publishes the way the job's others do,
+`dotnet publish src/Economicon.RenderSmoke -c Release -r linux-x64 -p:PublishAot=true -o "$RUNNER_TEMP/render-smoke-aot"`,
+then lists the folder. Its log ends "Generating native code", "Economicon.RenderSmoke ->
+/home/runner/work/_temp/render-smoke-aot/" with no warning line (a warning would have failed the step), and
+the listing shows `Economicon.RenderSmoke` 2,377,944 bytes and `libSDL3.so` 4,433,864 bytes beside it.
+**The binary is not run there**: T4 found the Linux runner cannot render ("No supported SDL_GPU backend
+found!"), so the run waits for question 3 (T8).
+
+The `check` jobs of that run and of run 48300507975 (commit 34f7092, the checksum): Linux and macOS red as
+before, waiting on question 3. Windows green in 48300507975. In 48300822795, whose only change is the CI step
+in another job, Windows is red for a test that is not this goal's and not a GPU test:
+`Record_AScenarioAtItsFifthRunBesideAnotherStillBeingRecorded_WritesItsBaselineAlone` (`BenchRecordTests`)
+"took 1.0s; fast tests must take <= 1s", inside one of the gate's nested fast runs. Here it takes 43 to 63 ms
+(4 runs of `dotnet test tests/Economicon.Cli.Tests --filter
+"FullyQualifiedName~Record_AScenarioAtItsFifthRunBesideAnotherStillBeingRecorded"`), so it does not reproduce
+and is left alone.
+
+### Evidence
+- Red first: `OfOneColour_WithEveryPixelThatColour_PassesHavingCountedThePixels` (`Sha256 = ` empty against
+  `580cef8d…23479`), `OfOneColour_WithOneByteDifferent_CarriesTheSha256OfThoseBytes` and
+  `On_ASmallTarget_ReportsWithEachCheckTheSha256OfThePixelsItReadBack` ("Expected string length 64 but was 0"),
+  3 failed of 21 against a stub that returned an empty checksum.
+- `dotnet test tests/Economicon.RenderSmoke.Tests`: `Passed: 22`. The expected checksums in `SmokeReportTests`
+  come from `sha256sum` over the same twelve bytes, not from the code under test; `SmokeRunTests` hashes a
+  buffer it fills itself and requires the three checks' checksums to differ.
+- Fast check: `GREEN in 43.9s` ([ok ] build 32.8s; [ok ] tests (fast) 8.0s; [ok ] guard scan 3.1s).
+
+**Looked at:** the four reports the two builds wrote on this PC (above), the publish output folder, and the
+`native-aot` job's steps in CI.
+
+**Notes for review, one reason each:**
+- `.github/workflows/ci.yml`: the step that publishes the render smoke program with NativeAOT for `linux-x64`.
+- `SmokeReportTests`: two existing tests now build or compare a `PixelCheck` with its new `Sha256` field; what
+  they assert of the count and the result is unchanged.
+
+**Follow-ups noticed:**
+- T8: once the Linux runner renders, run `"$RUNNER_TEMP/render-smoke-aot/Economicon.RenderSmoke"` in the
+  `native-aot` job and compare its report's pixel checks with the regular build's there (the checksums make
+  that a text comparison).
+- The checksums also compare systems: a build server's report can be held against this PC's (same size, same
+  three clears). Seen already in runs 48300507975 and
+  48300822795: the Windows runner (`direct3d12`, "Microsoft Basic Render Driver") and the macOS runner
+  (`metal`, "Apple Paravirtual device") print the same three checksums as this PC's Direct3D 12 and Vulkan
+  runs. Four backend and device pairs, one picture.
+- **For the owner's list:** a second test that fails now and then on the Windows runner only, for time:
+  `Record_AScenarioAtItsFifthRunBesideAnotherStillBeingRecorded_WritesItsBaselineAlone` (run 48300822795),
+  beside `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (T4). Neither is this goal's; the
+  goal's last item needs a green Windows job, so a re-run at finish may be needed.
+- T10 repeats the publish and the comparison with the quad in the program.

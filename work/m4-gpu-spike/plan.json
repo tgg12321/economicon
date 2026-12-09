@@ -92,7 +92,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7 (the quad's half is T10); goal.md's risks 'AOT and trimming of `ppy.SDL3-CS`' (its library targets net8.0) and 'NativeAOT on Windows'. The publish command on Windows needs the Visual Studio installer folder on `PATH` (`work/build-modes/questions.md`, Q1's answer; `scripts/agent-job.ps1` on main sets it for new runs; MSVC 14.44 is installed). The existing job's shape is `.github/workflows/ci.yml:29-74`: `dotnet publish <project> -c Release -r linux-x64 -p:PublishAot=true -o <folder>`, no pipe after a command whose exit code must fail the step. If the Linux runner cannot render yet, the step publishes and does not run; T8 or T10 adds the run once it can. If a warning from inside the package cannot be removed without a suppression, do not suppress: that is evidence for the keep-or-switch record and a question for the owner (weakening a check), parked with the warning's text. Open file: `.github/workflows/ci.yml`, reason in progress.md."
     },
