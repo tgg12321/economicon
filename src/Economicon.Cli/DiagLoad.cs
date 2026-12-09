@@ -99,8 +99,8 @@ public sealed partial class DiagLoad
         }
     }
 
-    // Both ways a line is written (Economicon.Core, JsonLinesLogger): the package's generated method, which
-    // is free for a message without values, and the typed call for one with values.
+    // Both ways a line is written (Economicon.Core, JsonLinesLogger): a log method the build writes, and the
+    // typed call written by hand.
     private void WriteLogLine(int system, int step)
     {
         if (step / StepsPerLogLine % 2 == 0)
@@ -113,6 +113,6 @@ public sealed partial class DiagLoad
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Step reached")]
-    private static partial void LogStepReached(ILogger logger);
+    [LogMessage(LogLevel.Information, "Step reached")]
+    private static partial void LogStepReached(JsonLinesLogger logger);
 }
