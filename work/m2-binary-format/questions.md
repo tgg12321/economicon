@@ -68,7 +68,7 @@ check a struct with a path that works the member out (truncation only).
 **To change it later:** The exception's base type is a public API change with no effect on bytes. Dropping
 the name argument touches every read call.
 
-## A7 (T2, 2026-12-09): Golden files are plain text you can read, one value and its bytes a line
+## A7 (T2, 2026-12-09): Reference files are plain text you can read, one value and its bytes a line
 **Question:** What form do the committed golden files take, and how does a test find them?
 **Options:** (a) Text, one line a value with its bytes in hex, in `<name>.verified.txt` beside the test's
 source file; kept to the same bytes on every system by `.gitattributes`' `* text=auto eol=lf` and compared

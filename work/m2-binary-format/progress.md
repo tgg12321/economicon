@@ -1559,3 +1559,43 @@ item.
 **Follow-ups noticed.**
 - None new. The scratch worktrees and the emitted files under `tmp/` were removed; `tmp/t1-spike`,
   `tmp/t5-spike` and `tmp/quality-tests` are earlier sessions' and were left.
+
+## Adversary round 1 (finish, 2026-12-09)
+
+**Verdict: SHIP.** No findings. Its own `check.ps1 -Full` in a fresh detached worktree at `568c608`:
+`GREEN in 222.8s`, with the same 12 notes for review as this session's run (`GREEN in 133.7s`), each with a
+reason above. All nine tasks pass; no task was added.
+
+**Probes that held:** `econ bench engine --json` three times (`serialize-load` median 14.5 to 15.4 µs, 0
+bytes, exit 0; a fourth run straight after the full check was over its maximum together with `diag-load` and
+`entity-ids`, the machine); the scenario's record at 10,000, 100,000 and 1,000,000 a tick (25 to 28 ns a
+record, 0 bytes); prefixes and counts at `int.MaxValue` (the format exception, nothing wrapped); the writer
+after a refusal; a text prefix cutting a character in half; a second marked struct and a hand-written text
+member in TestMod through the public API alone; generator shapes the suite does not cover (no members, a
+marked struct nested in a marked struct, members named after keywords); line endings of the seven golden
+files; eight planted mutations, each caught by the fast check; the guardrails.
+
+**Notes, and what was done with each.**
+1. `serialize-load`'s maximum (300 µs) is about 20 times its median, so a 10 times hitch would pass. Recorded
+   choice (A26, T8's budget record: at this size the worst tick is the operating system). No change.
+2. A generated reader cannot be handed a length limit, so a variable-length member in a marked struct needs
+   a per-member attribute or a change to `Read(ref ByteReader)` (A18). Agreed; out of this goal's scope
+   (goal.md, *Out*). Follow-up for the child that first needs one.
+3. `ByteWriter` cannot reserve a prefix and fill it in later; `m2-saves`' headers and `m2-snapshots`' chunk
+   lengths will want it. Agreed; follow-up for those children (additive).
+4. `ByteReader` has no public `Position`. Already a follow-up (T2, T3).
+5. A7's heading said "Golden files", test jargon in the owner layer. Fixed in this session: "Reference files".
+6. `Golden.Verify` leaves a `.received.txt` behind after a failure. Already a follow-up (T2).
+7. A marked struct with no members gets a `Write` with unused parameters and a `Read` that reads nothing; no
+   test or diagnostic. Nothing in the repo reaches it. Follow-up.
+8. Not this goal's (T8's follow-up): `econ bench engine` exits 1 in the native build because `fixed-math` and
+   `dmath` are over budget there. Goes to the owner in the summary.
+9. summary.md did not exist yet; it carries the `git grep` and the native run from T9 and T8.
+10. status.md matches the owner layer.
+
+**Risks it named.** CI on the head still queued (macOS hosted queue): this session waits for it before the
+summary. The fuzz run reaches what its generators make, nothing coverage-guided (T4's record, A15). A modder
+who reorders two members of equal size changes saved bytes with only their own golden file to warn them
+(A16; migrations are `m2-saves`').
+
+**Follow-ups added by the round:** notes 2, 3 and 7.
