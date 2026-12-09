@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; first the file that describes a test world. Three steps wait on other work
+**Now:** Test worlds can be described in a file and run; 1 of 10 steps done
 **Health:** slowed
-**Updated:** 2026-12-09T16:52:23Z
+**Updated:** 2026-12-09T17:19:19Z

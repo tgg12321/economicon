@@ -23,7 +23,7 @@
         "A file that cannot be read, is not well-formed, has an unknown format version, lacks a required field, has an unknown field, or has a value of the wrong type or out of range is refused with exit code 2 and a message naming the file and the field or position, with one test per reason."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

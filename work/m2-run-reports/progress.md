@@ -48,3 +48,183 @@ declared API files `open`): `World` exposes each system's ID and phase but not i
 `PublicAPI.Unshipped.txt`. T10 changes `.github/` for the NativeAOT `econ run` check.
 
 **Follow-ups found while planning** (not tasks, per *Keep the goal the size it was approved at*): none yet.
+
+## 2026-12-09: T1 - the module catalog, the one entry point and the scenario file
+
+`econ run <scenario>` exists: it reads a scenario file, builds its world from the modules a catalog has for
+the ones the file names, and runs its ticks. Everything that is not a scenario is refused before anything is
+built, with exit code 2 and a message naming the file and the field or position.
+
+**What changed**
+
+- `src/Economicon.Cli/ModuleCatalog.cs` (public), `CatalogedModule.cs`: the modules a run may name, each as
+  its ID, its version and the code that makes one. `ModuleCatalog.OfTheEngine` holds `diag:load` and
+  `engine:schedule-load` and nothing else.
+- `src/Economicon.Cli/Program.cs`: one entry point,
+  `Run(args, output, error, time, ModuleCatalog catalog)`, which every verb that runs a scenario goes through.
+  The older overloads call it with the engine's catalog, so the binary and `econ diag`'s in-process overload
+  are unchanged. `run` joined the dispatch; the unknown-verb line now lists it.
+- `src/Economicon.Cli/ScenarioFile.cs` with `ScenarioJson`, `ScenarioModuleJson`, `ScenarioSettingsJson`,
+  `ScenarioAssertionJson` (the file's shape, read through `EconJsonContext`) and `ScenarioModule`,
+  `ScenarioSettings`, `ScenarioAssertion` (the scenario itself).
+- `src/Economicon.Cli/RunCommand.cs`: the verb. The world is built with the least of each instrument it can
+  hold, because nothing reads them yet; T2 gives the run its folder, `log.jsonl` and `report.json`.
+- `src/Economicon.Sim/ModuleVersion.cs`: `TryParse`, the one text spelling of a version read back.
+- `src/Economicon.Core/NamespacedId.cs`: `ReasonItIsNotAnId` is public, so a reader of external data can say
+  which part of an ID is wrong rather than only that it is wrong.
+- `scenarios/diag-load.json`, published beside the binary; `docs/formats/scenario-file.md`.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.4s` (build 10.8s, fast tests 8.8s, guard scan 0.7s).
+- `tests/Economicon.Cli.Tests/RunCommandTests.cs`, 36 cases: one per refusal reason
+  (`Run_WithAnEmptyFile_ExitsTwo`, `Run_WithTextThatIsNotJson_ExitsTwo`,
+  `Run_WithJsonThatIsNotAnObject_ExitsTwo`, `Run_WithNoFormatVersion_ExitsTwo`,
+  `Run_WithAFormatVersionThisEngineDoesNotRead_ExitsTwo`, `Run_WithARequiredFieldMissing_ExitsTwo`,
+  `Run_WithAFieldTheFormatDoesNotHave_ExitsTwo`, `Run_WithAFieldOfTheWrongType_ExitsTwo`,
+  `Run_WithATickCountUnderOne_ExitsTwo`, `Run_WithASeedOutsideTheRangeItHolds_ExitsTwo`,
+  `Run_WithNoModules_ExitsTwo`, `Run_WithAScenarioNameThatIsNotNamespaced_ExitsTwo`,
+  `Run_WithAModuleIdThatIsNotNamespaced_ExitsTwo`, `Run_WithAModuleVersionThatIsNotThreeNumbers_ExitsTwo`,
+  `Run_WithASettingOutOfRange_ExitsTwo`, the three assertion-shape cases), the two catalog refusals
+  (`Run_WithAModuleTheCatalogDoesNotHave_ExitsTwo_NamingThatModuleAndItsVersion`,
+  `Run_WithAModuleAtAVersionTheCatalogDoesNotHave_ExitsTwo_NamingBothVersions`),
+  `Run_WithOneModuleRefused_RunsNoTickOfTheOtherModule` (nothing ticks before a file is accepted whole),
+  `Run_WithAModsModuleInTheCatalog_RunsTheScenarioThatNamesIt`,
+  `Run_WithAModsModuleThroughTheBinarysCatalog_ExitsTwo_NamingTheModuleAndItsVersion`,
+  `Run_TwiceWithOneCatalog_BuildsTheModuleAgainForEachRun`, `Run_WithTheScenarioTheEngineShips_RunsIt`.
+- `tests/Economicon.Sim.Tests/ModuleVersionTests.cs`: 22 cases over `TryParse`, including the round trip.
+- `git grep -i testmod -- src`: no output. No engine file names TestMod; the mod reaches the path only through
+  a catalog a test hands in (`ModuleCatalog` with `new TestMod.WorkshopModule()`).
+- Looked at by hand, not only through the tests (`dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll`):
+  - `run scenarios/diag-load.json` -> `Ran 'engine:diag-load': 10 ticks of 10 systems, seed 1.`, exit 0.
+  - a file naming `testmod:mod` 2.1.0 -> `Scenario 'test:by-hand' of '...' names module 'testmod:mod' 2.1.0,
+    which this program does not have. It has: diag:load 1.0.0, engine:schedule-load 1.0.0.`, exit 2.
+  - the same file at `diag:load` 1.1.0 -> `... names module 'diag:load' 1.1.0, and this program has 1.0.0. A
+    scenario runs on the exact version it names.`, exit 2.
+  - a format-2 file carrying a field this format does not have -> `'formatVersion' is 2, and this engine reads
+    format 1.`, exit 2 (the version is refused as a version, not as a strange field).
+  - `"ticks": true` -> `line 6, position 15 ($.ticks): The JSON value could not be converted ...`, exit 2.
+  - `frobnicate` -> `Unknown command 'frobnicate'. Commands: bench, diag, info, run`, exit 2.
+
+### Decision: what form does the module catalog take? (T1, 2026-12-09)
+
+**Options:** (a) A list of module *instances*, as `econ diag`'s in-process overload already takes
+(`Program.Run(..., params ReadOnlySpan<IModule> mods)`): the shortest thing that works, and one instance can
+register into many worlds, since every module in the repo builds its parts inside `Register`
+(`src/Economicon.Cli/DiagModule.cs:48`, `testmods/TestMod/WorkshopModule.cs:49` both do
+`new ...(builder.Profiler, builder.Metrics, builder.Log)`). (b) A list of *factories*, `Func<IModule>`, one
+module made per world. (c) Reflection over the loaded assemblies for `IModule` implementations, as a plugin
+host often does.
+**Sources:** design section 4.1 ("One simulated world ... owning everything its ticks touch, so many worlds
+run in one process sharing nothing mutable", mirrored in `src/Economicon.Sim/World.cs:7`); design section 4.5
+and goal.md, *Performance*, row 2 (a sweep of 32 worlds on one pool, T9); `.claude/rules/determinism.md`
+("No static mutable state ... All state belongs to a `World`; many worlds run in one process"); design
+principle 8 and the NativeAOT job, which rule out (c) - reflection over assemblies is exactly what NativeAOT
+trims away, and `IModule`'s own documentation already says nothing is found by reflection
+(`src/Economicon.Sim/IModule.cs:8`).
+**Chosen:** (b), factories. A sweep (T9) runs many worlds on one pool in one process; with (a), a module that
+kept anything in its own object - which nothing in the repo does today, but a mod may - would silently share
+it between those worlds, and that is a determinism bug no test here would catch. A factory makes the
+per-world boundary explicit at the one place a module enters a run, costs one lambda per catalog entry, and
+leaves `econ diag`'s instance overload untouched. The catalog calls each factory once when it is built, to
+read the module's own ID and version, so a catalog entry can never disagree with the module it makes; a
+version written beside the factory by hand could. (c) is out under principle 8.
+
+### Decision: which project hosts the scenario runner and the catalog? (T1, 2026-12-09)
+
+**Options:** (a) `Economicon.Cli`, beside `BenchCommand` and `DiagRun`. (b) `Economicon.Sim`, with the world.
+(c) `Economicon.Testing`, which already holds what tests measure with.
+**Sources:** design section 3's project diagram and section 5 ("Core and Sim read no wall clock ... background
+threads come from the host"); `quality/BannedSymbols.Sim.txt`, which bans `Console` and the clock in
+`<EconomiconSimTier>` assemblies; `src/Economicon.Cli/Program.cs:27`, where the host already hands in
+`TimeProvider`; goal.md, *Agents decide* (default: `Economicon.Cli`), and *Owner decides* (a project the
+diagram does not have needs the owner).
+**Chosen:** (a) `Economicon.Cli`. A run reads a file, writes files and reads a clock, all of which a
+simulation assembly may not do; the Cli is the host that already hands the world its clock, log and
+instruments. (b) would need the ban lifted for file and console work, which is a departure from the design and
+the owner's to decide. (c) is for what tests measure with, and a run is not a test. `Economicon.Sim` keeps
+only what belongs to a module list: `ModuleVersion.TryParse`, beside the `ToString` it reverses.
+
+### Decision: the scenario file's format and field names (T1, 2026-12-09)
+
+**Options:** (a) JSON through a source-generated `System.Text.Json` context, unknown fields refused.
+(b) JSON read by hand with `Utf8JsonReader`, every field pulled out field by field (what
+`src/Economicon.Cli/BaselineEntry.cs:40` does for baselines). (c) TOML or YAML, which a human writes more
+comfortably; both need a package.
+**Sources:** https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/missing-members
+(".NET 8 ... you can specify that all payload properties must exist in the POCO";
+`[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`, and a `JsonException` when a field does
+not map); https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/required-properties
+(the `required` modifier and `[JsonRequired]` both map to `JsonPropertyInfo.IsRequired`);
+https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/source-generation ("By
+default, both source generation modes ... are used if you don't specify one"; reflection-based serialization
+"can break Native AOT apps");
+https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonexception (`LineNumber` is "the zero-based
+number of lines read before the exception", `BytePositionInLine` the bytes within that line); and an
+experiment I ran this session (`tmp/t1-json-spike`, not committed) over fifteen inputs through a
+source-generated context with `Disallow` and `required` set, which showed: a field the shape does not have ->
+`The JSON property 'frobnicate' could not be mapped to any .NET member`, `Path` `$.frobnicate`; a nested one
+-> `$.modules[0].extra`; a missing required property -> `was missing required properties including: 'name',
+'seed'` naming the .NET type; a wrong type -> `Path` `$.ticks`, line and position; `-7` into a `ulong` and
+`99999999999` into an `int` -> refused with the field's path; a trailing comma, a comment and a byte order
+mark -> refused; and a *duplicate* field -> **accepted**, the last value winning.
+**Chosen:** (a), JSON through `EconJsonContext` with `JsonUnmappedMemberHandling.Disallow` on every shape, no
+package and no reflection. (c) needs a package the goal does not name, which is the owner's. (b) would give
+the clearest messages but is a parser per format, and the goal says a scenario file, `report.json`, replays,
+saves and bundles will all be read this way. Two things the experiment settled:
+- **Required fields are checked by this code, not by `required` properties.** Every field of the shape is
+  nullable, and the reader names what is missing itself (`'ticks' is missing.`), because System.Text.Json's
+  own message names the .NET type and lists several fields at once - neither of which the author of a file
+  can act on.
+- **The format version is read first, from a `JsonDocument`, before the fields are deserialized.** Otherwise a
+  file written for format 2 would be refused for the *field* that format 2 adds rather than for its version.
+  Checked by hand above; the file is parsed twice, which happens once per run and has no budget.
+- Field names are camelCase, as `EconJsonContext` already writes every other shape. The format is
+  `formatVersion`, `name` (the scenario's own `pack:name` ID), `modules` (`id`, `version`), `seed`, `ticks`,
+  `settings` (`checkpointInterval`, `hitchBudgetMicroseconds`, `hitchLimit`, `pageSize`), `assertions`
+  (`hash` or `select` with `expected`, and `tick`). The hitch budget is whole microseconds, not `13.9`,
+  because a tier-L number is never a `double` and `13900` has one spelling in every culture.
+- A byte order mark is skipped before parsing: the experiment showed `0xEF` refused as a value, and an editor
+  on Windows writes one by default into a file that is written by hand.
+- A duplicate field is accepted, with the last value winning, as System.Text.Json has it. Noted as a
+  follow-up below rather than a task: no reason in the goal reaches it.
+
+### Decision: where shipped scenario files live, and how the formats carry a version (T1, 2026-12-09)
+
+**Options for the folder:** (a) `scenarios/` at the repository root, published beside the binary.
+(b) `content/scenarios/`, waiting for the content folders M3 brings. (c) Beside the baselines in
+`benchmarks/`.
+**Sources:** the repository's own layout rule (CLAUDE.md, *Layout*: `src/`, `tests/`, `quality/`, `scripts/`,
+`work/`, `docs/`), where `benchmarks/baselines.jsonl` is the precedent for data a verb reads;
+goal.md, *Done when*, item 8 and T10 (the NativeAOT CI job runs `econ run` on a shipped scenario file).
+**Chosen:** (a) `scenarios/`, with an MSBuild `Content` item in `Economicon.Cli.csproj` copying it to
+`scenarios/` beside the binary, so a published `econ` - the NativeAOT job's, the owner's - can be handed one
+without anyone locating the repository. A mod ships its own scenarios in its own folder, which is what T7
+does with TestMod. (b) invents a content folder M3 has not designed yet; (c) is for baselines a verb writes.
+
+**How both formats carry a version:** a whole number in a field of its own, `formatVersion`, first in the file
+and read before anything else (above). `report.json` carries the same field (T2), so one rule covers both and
+a reader of either can refuse a format it does not know before it trusts a single field. The alternative -
+a version in the file name, as `v2.json` - hides the version from anything that reads the bytes and was
+rejected.
+
+**Notes for review (reasons)**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `ModuleVersion.TryParse`, which the scenario reader
+  needs to read a module list's versions and which belongs beside the `ToString` it reverses.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `NamespacedId.ReasonItIsNotAnId`, already written as
+  a reason phrase for a caller to compose, now public because external data (a scenario file today, a replay,
+  a save and a pack's defs later) names IDs as text and a refusal has to say which part is wrong.
+- `tests/Economicon.Cli.Tests/DiagCommandTests.cs`: the unknown-verb test's expected line now lists `run`,
+  because this task adds that verb to the one list the message is built from.
+
+**Follow-ups noticed** (not tasks)
+
+- A duplicate field in a scenario file is accepted, the last value winning, which is System.Text.Json's
+  behaviour; refusing it would mean reading the object with `Utf8JsonReader` first. Nothing in the goal reaches
+  it.
+- `econ run` has no `--json` yet and prints one human line: T4 owns the bounded `--json` summary, T2 the run
+  folder and the report, so the verb's own output is written once, there.
+- A scenario cannot ask for more than one live entity ID (`RunCommand.MaximumLiveEntityIds`); no module in the
+  repo spawns. T8 (entity selectors, waiting on `m1-entities`) is where a scenario would need it as a setting.
+- An assertion's `tick` is carried but not yet checked against the run's tick count; T3 owns that refusal.
