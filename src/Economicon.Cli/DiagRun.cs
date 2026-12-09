@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Cli;
@@ -17,17 +18,20 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
     private const int Ticks = 10;
     private const long World = 1;
 
-    // Every zone of the built-in load, and room for as many again from mods that take part. Past that the
-    // profiler keeps the latest zones and the trace loses the run's first ones.
-    private const int ZoneCapacity = 2 * Ticks * DiagLoad.ZonesPerTick;
+    // What each thread may record: every zone of the built-in load and of the parallel load, should one
+    // thread run all its chunks, and room for as many again as the built-in load's from mods that take part.
+    // Past that a thread keeps its latest zones and the trace loses its first ones.
+    private const int ZoneCapacity = Ticks * ((2 * DiagLoad.ZonesPerTick) + ParallelDiagLoad.ZonesPerTick);
 
     private const int RandomIdDigits = 6;
 
     /// <summary>
-    /// Runs the workload, with <paramref name="mods"/> taking part in every tick, and writes its log, metrics
-    /// and trace to a new folder in <paramref name="runsFolder"/>.
+    /// Runs the workload, with <paramref name="mods"/> taking part in every tick and its parallel part on a
+    /// job scheduler of <paramref name="jobThreads"/> threads, and writes its log, metrics and trace to a new
+    /// folder in <paramref name="runsFolder"/>.
     /// </summary>
-    public static DiagRun Write(string runsFolder, TimeProvider time, ReadOnlySpan<DiagWorkload> mods)
+    public static DiagRun Write(
+        string runsFolder, TimeProvider time, int jobThreads, ReadOnlySpan<DiagWorkload> mods)
     {
         var id = NewId(time);
         var folder = Directory.CreateDirectory(Path.Combine(runsFolder, id)).FullName;
@@ -37,7 +41,9 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
             Path.Combine(folder, "metrics.json"),
             Path.Combine(folder, "trace.json"));
 
-        var profiler = new Profiler(time, ZoneCapacity);
+        using var scheduler = new JobScheduler(jobThreads);
+        var profiler = new Profiler(time, ZoneCapacity, jobThreads);
+        var parallelLoad = new ParallelDiagLoad(profiler, scheduler, jobThreads);
         using var metrics = new MetricSampler(capacity: Ticks);
         using (var logFile = CreateFile(run.Log))
         {
@@ -57,6 +63,8 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
                     log.System = "";
                     runTick(tick);
                 }
+
+                parallelLoad.RunTick();
             }
 
             log.Flush();

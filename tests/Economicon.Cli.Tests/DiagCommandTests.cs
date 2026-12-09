@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -15,6 +16,11 @@ public class DiagCommandTests
     private const int Ticks = 10;
     private const int LinesPerTick = 100;
     private const int ZonesPerTick = 1_000;
+
+    // Beside it, the run's parallel part: a loop of 64 chunks a tick on the run's job scheduler, each chunk
+    // one zone on whichever thread ran it.
+    private const int ChunksPerTick = 64;
+    private const string ChunkZone = "diag.parallel";
 
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
@@ -90,16 +96,56 @@ public class DiagCommandTests
 
         using var trace = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "trace.json")));
         var events = trace.RootElement.GetProperty("traceEvents").EnumerateArray().ToArray();
+        var ofTheBuiltInLoad = events.Where(zone => !zone.GetProperty("name").ValueEquals(ChunkZone)).ToArray();
         Assert.Multiple(() =>
         {
-            Assert.That(events, Has.Length.EqualTo(Ticks * ZonesPerTick));
+            Assert.That(events, Has.Length.EqualTo(Ticks * (ZonesPerTick + ChunksPerTick)));
             Assert.That(events.Select(zone => zone.GetProperty("ph").GetString()), Is.All.EqualTo("X"));
-            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
-            Assert.That(events[^1].GetProperty("name").GetString(), Is.EqualTo("system9"));
+            Assert.That(ofTheBuiltInLoad, Has.Length.EqualTo(Ticks * ZonesPerTick));
+            Assert.That(ofTheBuiltInLoad[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
+            Assert.That(ofTheBuiltInLoad[^1].GetProperty("name").GetString(), Is.EqualTo("system9"));
+            Assert.That(ofTheBuiltInLoad.Select(zone => zone.GetProperty("tid").GetInt32()), Is.All.EqualTo(1));
 
             // The fake clock is read when a zone opens and when it closes, a microsecond apart.
             Assert.That(events[1].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
             Assert.That(events[1].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+        });
+    }
+
+    // Every thread of the run's scheduler runs a chunk in the first tick, so each has zones in the trace
+    // however busy the machine is, on a track of its own: the calling thread's is 1, the workers' follow.
+    // With more threads than a tick has chunks, as many threads as there are chunks are sure to.
+    [TestCase(1)]
+    [TestCase(4)]
+    [TestCase(70)]
+    public void Diag_OnAGivenNumberOfThreads_WritesAZoneForEveryChunk_EachThreadsUnderATidOfItsOwn(int threads)
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiag(runs, out _, "--threads", threads.ToString(CultureInfo.InvariantCulture));
+
+        var tids = TidsOfTheChunkZones(runs);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tids, Has.Length.EqualTo(Ticks * ChunksPerTick));
+            Assert.That(tids, Is.All.InRange(1, threads));
+            Assert.That(tids.Distinct().Count(), Is.InRange(int.Min(threads, ChunksPerTick), threads));
+        });
+    }
+
+    [Test]
+    public void Diag_ToldNoThreadCount_RunsItsChunksOnTheDefaultNumberOfThreads()
+    {
+        using var runs = RunsFolder.Create();
+
+        RunDiag(runs, out _);
+
+        var tids = TidsOfTheChunkZones(runs);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tids, Is.All.InRange(1, JobThreads.Default));
+            Assert.That(
+                tids.Distinct().Count(), Is.InRange(int.Min(JobThreads.Default, ChunksPerTick), JobThreads.Default));
         });
     }
 
@@ -253,6 +299,10 @@ public class DiagCommandTests
     [TestCase("--jsno")]
     [TestCase("--json", "extra")]
     [TestCase("--runs")]
+    [TestCase("--threads")]
+    [TestCase("--threads", "0")]
+    [TestCase("--threads", "-1")]
+    [TestCase("--threads", "many")]
     public void Diag_WithAnArgumentItDoesNotKnow_ExitsTwo_NamesIt_AndRunsNothing(params string[] unknown)
     {
         using var runs = RunsFolder.Create();
@@ -266,7 +316,7 @@ public class DiagCommandTests
             Assert.That(exitCode, Is.EqualTo(UsageError));
             Assert.That(
                 error.ToString(),
-                Does.StartWith("Usage: econ diag [--json] [--runs <folder>]. Got: econ diag ").And.Contain(unknown[^1]));
+                Does.StartWith("Usage: econ diag [--json] [--runs <folder>] [--threads <count>]. Got: econ diag ").And.Contain(unknown[^1]));
             Assert.That(output.ToString(), Is.Empty);
             Assert.That(runs.Runs(), Is.Empty);
         });
@@ -283,11 +333,22 @@ public class DiagCommandTests
         Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, info" + error.NewLine));
     }
 
-    private static int RunDiag(RunsFolder runs, out string output)
+    private static int[] TidsOfTheChunkZones(RunsFolder runs)
+    {
+        using var trace = JsonDocument.Parse(File.ReadAllText(Path.Combine(runs.Runs().Single(), "trace.json")));
+        return
+        [
+            .. trace.RootElement.GetProperty("traceEvents").EnumerateArray()
+                .Where(zone => zone.GetProperty("name").ValueEquals(ChunkZone))
+                .Select(zone => zone.GetProperty("tid").GetInt32()),
+        ];
+    }
+
+    private static int RunDiag(RunsFolder runs, out string output, params string[] options)
     {
         using var written = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(["diag", "--runs", runs.Path], written, error, new FakeClock(Now));
+        var exitCode = Program.Run(["diag", "--runs", runs.Path, .. options], written, error, new FakeClock(Now));
         output = written.ToString();
         Assert.That(error.ToString(), Is.Empty);
         return exitCode;

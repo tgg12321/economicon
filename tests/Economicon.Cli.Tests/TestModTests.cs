@@ -18,7 +18,8 @@ namespace Economicon.Cli.Tests;
 public class TestModTests
 {
     private const int Ticks = 10;
-    private const int ZonesOfTheBuiltInWorkload = 10_000;
+    // Ten ticks of a thousand zones, and of the 64 chunk zones of the run's parallel part.
+    private const int ZonesOfTheBuiltInWorkload = 10_640;
 
     // What each of the ten ticks earns on its own batch, recorded from a run and the same on every machine:
     // the price and the money are integer arithmetic throughout (WidgetPricingTests).
