@@ -19,8 +19,26 @@ public class ContentCommandTests
 
     private const string Thing = "defs/thing.json";
 
+    // The fields a manifest of these tests is built from, each written as a modder would write it, and the
+    // broken ones a pack set is seeded with.
+    private const string Id = """  "id": "odd" """;
+    private const string Version = """  "version": "1.0.0" """;
+    private const string Range = """  "gameVersions": "(,)" """;
+    private const string Nope = """  "nope": 1 """;
+    private const string NotText = """  "version": 3 """;
+    private const string TooShort = """  "version": "1.2" """;
+    private const string NotARange = """  "gameVersions": "nope" """;
+
+    // Every kind of fault reading a pack set can find in a pack whose own structure is sound. The faults of
+    // a pack that holds a link, two paths differing only in case or an archive past a limit need a link, a
+    // case-sensitive file system or gigabytes of bytes to seed; they are proven at the loading API
+    // (FolderPackTests, ZipPackTests) and reach this output through the one reporting path (questions.md, A31).
     private static readonly string[] EveryReadingFault =
-        ["pack-not-found", "manifest-missing", "unclosed-object", "malformed-pack-id", "duplicate-pack-id"];
+    [
+        "pack-not-found", "manifest-missing", "unclosed-object", "malformed-pack-id", "duplicate-pack-id",
+        "unknown-field", "wrong-field-type", "missing-field", "malformed-version", "malformed-game-versions",
+        "reserved-pack-id", "archive-corrupt",
+    ];
 
     private static readonly string[] EveryOrderingFault =
     [
@@ -96,6 +114,13 @@ public class ContentCommandTests
 
     [TestCase("manifest-missing")]
     [TestCase("unclosed-object")]
+    [TestCase("unknown-field")]
+    [TestCase("wrong-field-type")]
+    [TestCase("missing-field")]
+    [TestCase("malformed-version")]
+    [TestCase("malformed-game-versions")]
+    [TestCase("reserved-pack-id")]
+    [TestCase("archive-corrupt")]
     [TestCase("malformed-pack-id")]
     [TestCase("duplicate-pack-id")]
     [TestCase("pack-not-found")]
@@ -158,6 +183,13 @@ public class ContentCommandTests
             folder.Pack("bad-id", PackFolder.Manifest("Not An Id")),
             folder.Pack("twin-one", PackFolder.Manifest("twin")),
             folder.Pack("twin-other", PackFolder.Manifest("twin")),
+            folder.Pack("odd-field", ManifestOf(Id, Version, Range, Nope)),
+            folder.Pack("odd-type", ManifestOf(Id, NotText)),
+            folder.Pack("short", ManifestOf(Id)),
+            folder.Pack("odd-version", ManifestOf(Id, TooShort)),
+            folder.Pack("odd-range", ManifestOf(Id, Version, NotARange)),
+            folder.Pack("theEngine", PackFolder.Manifest("engine")),
+            folder.NotAnArchive("pretend"),
         ];
 
         var run = Run(["content", "validate", .. sources, "--json"]);
@@ -414,6 +446,15 @@ public class ContentCommandTests
             folder.Pack("other", PackFolder.Manifest("twin")), "--json",
         ],
         "pack-not-found" => ["content", "validate", folder.PathOf("gone"), "--json"],
+        "unknown-field" => ["content", "validate", folder.Pack("odd", ManifestOf(Id, Version, Range, Nope)), "--json"],
+        "wrong-field-type" => ["content", "validate", folder.Pack("odd", ManifestOf(Id, NotText)), "--json"],
+        "missing-field" => ["content", "validate", folder.Pack("short", ManifestOf(Id)), "--json"],
+        "malformed-version" => ["content", "validate", folder.Pack("odd", ManifestOf(Id, TooShort)), "--json"],
+        "malformed-game-versions" =>
+            ["content", "validate", folder.Pack("odd", ManifestOf(Id, Version, NotARange)), "--json"],
+        "reserved-pack-id" =>
+            ["content", "validate", folder.Pack("theEngine", PackFolder.Manifest("engine")), "--json"],
+        "archive-corrupt" => ["content", "validate", folder.NotAnArchive("pretend"), "--json"],
         "missing-dependency" =>
             ["content", "validate", folder.Pack("mod", PackFolder.Manifest("mod", dependencies: "nobody")), "--json"],
         "dependency-cycle" =>
@@ -434,6 +475,10 @@ public class ContentCommandTests
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "no pack set is seeded with that fault"),
     };
+
+    /// <summary>A manifest holding exactly the fields a test needs it to hold, one per line.</summary>
+    private static string ManifestOf(params string[] fields) =>
+        "{" + Environment.NewLine + string.Join("," + Environment.NewLine, fields) + Environment.NewLine + "}";
 
     private static JsonElement Shown(JsonElement listing, int index) =>
         listing.GetProperty("shown")[index];

@@ -74,6 +74,14 @@ internal sealed class PackFolder : IDisposable
         return full;
     }
 
+    /// <summary>A file that is not a folder and not an archive either, which loading must refuse as one.</summary>
+    public string NotAnArchive(string name)
+    {
+        var full = PathOf($"{name}.zip");
+        File.WriteAllText(full, "this is not an archive", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        return full;
+    }
+
     /// <summary>The full path of something in this folder, whether or not it is there.</summary>
     public string PathOf(string name) => System.IO.Path.Combine(Path, name);
 
