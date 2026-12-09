@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Analyzers</RootNamespace>
+    <!-- A compiler extension must target netstandard2.0: the compiler that loads it is itself built against
+         that surface, and RS1041 makes any other target framework a build error here. The shared settings
+         target net10.0 for everything that ships in a game; this assembly runs inside the compiler and never
+         ships, so it overrides that one property and nothing else. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- Holds this project to the rules for analyzer authors (RS1036 and the rest), so a rule cannot depend
+         on a type the compiler does not hand an analyzer. -->
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The compiler surface the rules are written against. Private and without runtime assets: the compiler
+         that loads this assembly brings its own copy, and a project that gets these rules must not get Roslyn
+         in its output folder. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" ExcludeAssets="runtime" />
+    <!-- The rule table RS2008 asks for: every rule this assembly reports, with its category and severity. -->
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>
