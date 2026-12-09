@@ -165,6 +165,7 @@ public sealed class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private RulesLoad? _rulesLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -214,6 +215,13 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
+    /// <summary>
+    /// The fold of every rule result the latest pass of <c>rules-load</c> evaluated; zero until it has run. A
+    /// tick's evaluations are the pass's whole work, so the fold says which ticks really ran: no evaluation
+    /// can be dropped while its result is read here.
+    /// </summary>
+    public ulong RulesLoadAccumulated => _rulesLoad?.Accumulated ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -251,6 +259,14 @@ public sealed class EngineSuite : IDisposable
             // What each of the two hundred systems took: this scenario is the world's per-system cost and
             // nothing else, so the systems are the whole of what it has to say.
             Systems = () => SystemTimesOf(_scheduleLoadWorld),
+        },
+        // rules-load's size and budget are written beside its load (RulesLoad), not above with the others'.
+        new($"{Name}:rules-load", RulesLoad.WarmUpTicks, RulesLoad.MeasuredTicks, RulesLoad.Budget, StartRulesLoad)
+        {
+            // The fold of the pass's rule results, in the 16 hex digits the other folds are written in: the
+            // report then says which ticks really ran, and carries the one number a reader can compare
+            // between two machines, or between a regular and a NativeAOT build, without running a test.
+            Produced = () => FormattableString.Invariant($"0x{RulesLoadAccumulated:X16}"),
         },
     ];
 
@@ -367,5 +383,15 @@ public sealed class EngineSuite : IDisposable
         _entityIds = load;
 
         return _ => load.RunTick();
+    }
+
+    // A pass of its own for every start, as the loads above have. The start is where the pass's table is
+    // drawn and its two rules are compiled, so a tick evaluates and does nothing else.
+    private Action<long> StartRulesLoad(TimeProvider time)
+    {
+        var load = new RulesLoad();
+        _rulesLoad = load;
+
+        return load.RunTick;
     }
 }

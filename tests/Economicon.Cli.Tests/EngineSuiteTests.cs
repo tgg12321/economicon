@@ -19,6 +19,7 @@ public class EngineSuiteTests
     private const string RngDraws = "engine:rng-draws";
     private const string EntityIds = "engine:entity-ids";
     private const string ScheduleLoad = "engine:schedule-load";
+    private const string RulesLoadName = "engine:rules-load";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -72,6 +73,18 @@ public class EngineSuiteTests
     private const ulong SumOfAPassOfEntityIds = 4_468_935_451_369_270_500;
     private const string SumOfAPassOfEntityIdsAsText = "0x3E04D91D9703ECE4";
 
+    // rules-load's definition (work/m3-rules-compile/goal.md, *Performance*). The tick counts are fixed-math's
+    // and for its reasons: a tick is milliseconds, an odd count of measured ticks puts the median on the
+    // middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int RulesLoadWarmUpTicks = 5;
+    private const int RulesLoadMeasuredTicks = 101;
+
+    // The fold of a pass of rules-load. It was not read off the scenario: the speed trial that chose the
+    // compiled form reached it with three hand-built evaluators and with the two rules written by hand in C#,
+    // before the compiler existed (work/m3-rules-compile/progress.md, T2, "100,000 rows: 21FE8D3646E90A14").
+    private const ulong FoldOfAPassOfRulesLoad = 0x21FE_8D36_46E9_0A14;
+    private const string FoldOfAPassOfRulesLoadAsText = "0x21FE8D3646E90A14";
+
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
     {
@@ -81,7 +94,7 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad }));
+            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, RulesLoadName }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -255,6 +268,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, RulesLoadName, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -473,6 +487,62 @@ public class EngineSuiteTests
 
         // And the report says so: a reader of the report sees which pass ran without reading the suite.
         Assert.That(output.ToString(), Does.Contain($"produced {SumOfAPassOfEntityIdsAsText}"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldRulesLoadAtAHundredThousandEvaluationsATickAndItsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[6].Name, Is.EqualTo(RulesLoadName));
+        Assert.That(scenarios[6].WarmUpTicks, Is.EqualTo(RulesLoadWarmUpTicks));
+        Assert.That(scenarios[6].MeasuredTicks, Is.EqualTo(RulesLoadMeasuredTicks));
+        Assert.That(RulesLoad.EvaluationsPerTick, Is.EqualTo(100_000));
+
+        Assert.That(scenarios[6].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(3),
+            Percentile99: TimeSpan.FromMilliseconds(6.9),
+            Maximum: TimeSpan.FromMilliseconds(6.9))));
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the fold checked below is of its own 106
+    // ticks. Slow: 106 ticks of 100,000 rows are seconds of a Debug build.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfRulesLoad_AndReportsItWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, RulesLoadName, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[6]]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain(
+                $"ok      {RulesLoadName}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // Every result of both rules over the pass's 106 ticks, and the same on every machine: a rule is
+        // integer arithmetic throughout. A pass that skipped a tick or dropped part of one, or a compiler
+        // or evaluator that gives one row another bit, reaches another number.
+        Assert.That(engine.RulesLoadAccumulated, Is.EqualTo(FoldOfAPassOfRulesLoad));
+
+        // And the report says so: a reader of the report sees which pass ran without reading the suite.
+        Assert.That(output.ToString(), Does.Contain($"produced {FoldOfAPassOfRulesLoadAsText}"));
         Assert.That(exitCode, Is.Zero);
     }
 }
