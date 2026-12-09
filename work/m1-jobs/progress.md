@@ -928,3 +928,4 @@ which now ends with the job threads. It was missed here because only the CLI's o
 bench tests were run with the slow tier. Its expected line gained `"jobThreads"`, read as the in-process test
 reads it (a note for review: the task changes what `econ info --json` prints). Nothing else failed in those
 runs: the `jobs-load` tests, the slow one included, passed on Windows, Linux and macOS.
+The push with the fix (`f16939c`) is green on the three OS jobs and NativeAOT.
