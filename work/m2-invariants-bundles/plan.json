@@ -25,7 +25,7 @@
         "The record names what the later [waits] tasks must not foreclose: one switch shared with M1's access check, invariants that declare the stores they read and never write, an overflow rethrown from a job chunk, and a bundle format beside the replay format."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

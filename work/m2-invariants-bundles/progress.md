@@ -58,3 +58,212 @@ No process file is needed by any task.
 **Nothing parked for the owner.** goal.md's header says no choice here clears the owner's bar, and every
 [waits] task is blocked by upstream work rather than by a question. questions.md holds one assumption (A1) from
 planning; the rest come out of T1's decision records.
+
+## T1 spike: how invariants register and run, and what one handler round the tick costs (2026-12-09)
+
+The research task of *Approach* step 1. No `src/` change: the output is the four decision records below, the
+prototype's numbers, and the list of what the [waits] tasks must not foreclose. The throwaway prototype is
+`tmp/t1/T1Probe` (git-ignored, not committed).
+
+### Decision: how a module registers an invariant, and what an invariant is (T1, 2026-12-09)
+
+**Options:**
+
+- **(a) A declaration object added through `ModuleBuilder`, checked by the world** — `ModuleBuilder.AddInvariant(InvariantDeclaration)`
+  beside today's `AddSystem(SystemDeclaration)` (`src/Economicon.Sim/ModuleBuilder.cs:56`), the declaration
+  carrying the `pack:name` ID and an `IInvariant` whose `Check(in InvariantContext)` the world calls. This is
+  the shape .NET Code Contracts gives an invariant: a method the author writes and the system calls at a
+  fixed point, not an assertion the author places. Its invariant methods are "identified by being marked with
+  the [ContractInvariantMethodAttribute] attribute" and "must contain no code except for a sequence of calls
+  to the [Invariant] method, each of which specifies an individual invariant", and "During runtime checking,
+  invariants are checked at the end of each public method"
+  (https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts). Checking is gated
+  by a build symbol rather than always on: "Invariants are conditionally defined by the CONTRACTS_FULL
+  preprocessor symbol" (same page). Unity's ECS gates its own extra checks the same way, "in the Editor and
+  when safety checks are enabled", and warns that "in runtime builds there aren't any guarantees that these
+  cases won't cause crashes or memory corruption"
+  (https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/concepts-safety.html). A declared,
+  engine-called check is also what a mod can be given: Unity's declaration style for what a job may touch is
+  an attribute on the accessor, "Always declare ComponentLookup objects as read-only unless you want to write
+  to the components you access"
+  (https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-looking-up-data.html), which is
+  the shape T5's read-only invariants need.
+- **(b) Assertions written inside the systems themselves** — the TigerBeetle style: "Assert all function
+  arguments and return values, pre/postconditions and invariants", "The assertion density of the code must
+  average a minimum of two assertions per function", and on a failure "The only correct way to handle corrupt
+  code is to crash"
+  (https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md). TigerBeetle pairs this with a
+  simulator that "can find both logical errors in the algorithms and coding bugs in the source"
+  (https://docs.tigerbeetle.com/concepts/safety/; the old `/about/vopr` page now only redirects there). Its
+  own write-up of the simulator describes whole-cluster properties being checked, "all the while checking
+  strict serializability" (https://tigerbeetle.com/blog/2023-07-06-simulation-testing-for-liveness/), not a
+  registry a module adds to. Age of Empires' lockstep is the same shape at the other end: the checks were
+  check-sums spread through the code — "As much as we check-summed the world, the objects, the pathfinding,
+  targeting and every other system" — and a mismatch halted the game, "Any simulation that ran differently was
+  tagged as 'out of sync' and the game stopped"
+  (https://www.gamedeveloper.com/programming/1500-archers-on-a-28-8-network-programming-in-age-of-empires-and-beyond).
+
+**Sources:** the five pages linked above, all opened in this session. Two of them answered less than hoped and
+the record says so: TIGER_STYLE never states whether assertions are on in release builds, and neither
+TigerBeetle page nor the liveness post gives the seed-and-commit reproduction command the search summaries
+claim, so nothing here rests on it. The Age of Empires article gives no check interval and no cost numbers.
+
+**Chosen:** (a), with the engine calling a declared invariant. (b) is what `Debug.Assert` and the design's own
+`checked` arithmetic already give inside engine code, and it cannot meet this goal's *Done when* items: an
+assertion inside a system has no `pack:name` ID to list on `World`, no module to name in a failure, no
+interval, and a mod cannot add one to another module's code. The two shapes are not rivals in the end — a
+system still asserts its own preconditions, and the registry is what makes a *world's* rules listable,
+intervalled and reportable. What the engine's registry takes from (b) is that a broken invariant stops the
+run rather than being logged and stepped over, and from Code Contracts and Unity that the checking is gated
+rather than always on (this goal's interval N, and T5's one switch with M1's access check).
+
+**The shape, in full:**
+
+- `ModuleBuilder.AddInvariant(InvariantDeclaration invariant)`, the same call engine and mod code use, next to
+  `AddSystem`. Registration carries the module's ID the way `AddSystem` does
+  (`src/Economicon.Sim/ModuleBuilder.cs:17`), so a failure names the module without a module naming itself.
+- `InvariantDeclaration`: a sealed class with a positional constructor `(NamespacedId id, IInvariant invariant)`
+  and `init` properties for anything later, mirroring `SystemDeclaration`
+  (`src/Economicon.Sim/SystemDeclaration.cs:12`). T5 adds the declared store reads as one more `init`
+  property, so no member changes when it lands.
+- `IInvariant`: `void Check(in InvariantContext context)`, mirroring `ISystem.Run(in SystemContext)`.
+- `InvariantContext`: a `readonly struct` passed `in`, holding the tick, the invariant's own ID, and a
+  `Fail(string message)` call. It is what the invariant is handed, so an invariant needs nothing from a
+  static.
+- **A passing check allocates nothing**: a passing invariant makes no call, so no message is built; the
+  context is a struct; the world's list of this check's failures is taken once at build and `Clear()`ed at the
+  start of each check. Nothing on the passing path allocates, which is what the 0-byte test in T3 proves.
+- **A failing one reports by calling `Fail`**, which the world collects. Collecting rather than throwing per
+  invariant is what lets one check list every invariant that failed, in check order, and lets one invariant
+  report more than one broken rule, as Code Contracts' invariant method holds "a sequence of calls to the
+  [Invariant] method".
+
+### Decision: where in the tick a check runs, and on which ticks for interval N (T1, 2026-12-09)
+
+**Options for the point in the tick:** (a) goal.md's default, after the tick's last system and before the
+tick's metric sample (`src/Economicon.Sim/World.cs:131`, between the system loop and `Metrics.Sample(tick)`);
+(b) after the metric sample, so the failing tick still has a sample in the report; (c) at the start of the
+next tick, which is what a system-shaped invariant in `Publish` would amount to.
+
+**Options for which ticks:** (a) goal.md's default, after each tick whose number is a multiple of N
+(`tick % N == 0`), which checks tick 0; (b) after each Nth tick counted from the first (`(tick + 1) % N == 0`),
+which checks ticks N-1, 2N-1 and never tick 0.
+
+**Sources:** the design's own tick order, `Publish` being where the tick "sends events out, samples metrics and
+takes hashes" (docs/design/2026-12-04-engine-design.md, section 4.4), and the shipped loop in
+`src/Economicon.Sim/World.cs:109-137`. Code Contracts' rule that invariants are "checked at the end of each
+public method" is the same idea at method scale: one fixed point per unit of work, not scattered
+(https://learn.microsoft.com/en-us/dotnet/framework/debug-trace-profile/code-contracts).
+
+**Chosen:** (a) and (a), goal.md's defaults.
+
+- After the last system and before the sample: an invariant then sees everything every phase of that tick
+  wrote, including `Publish`, which is what "a test's invariant reads a value a system wrote earlier in the
+  same tick" asks for; the check's own time lands in no system's measured time, so `World.GetSystemTime` stays
+  what it says; and a tick that fails has not finished, so publishing its metric sample as if it had would be
+  a lie the run report would then carry. (b) buys the failing tick's sample and (c) buys nothing: both make
+  the failing tick's state one tick old by the time anything reads it.
+- `tick % N == 0` checks tick 0, so a world that is already broken when it is built fails on its first tick
+  rather than N-1 ticks later; it is also the arithmetic a reader can check against a tick number without
+  counting from one. Over 30 ticks at N = 7 it checks ticks 0, 7, 14, 21 and 28, which is the list T3's test
+  asserts.
+- **Deterministic by construction:** the point is a fixed place in the loop, the predicate reads only the
+  world's own tick number and the interval it was built with, and the invariants run in one order fixed at
+  build (ordinal by ID). Nothing in the path reads a clock, a thread or a hash code.
+
+### Decision: the failure exception, its fields, and the engine's overflow ID (T1, 2026-12-09)
+
+**Options:** (a) one exception type carrying a list of failures, each failure a small record; (b) one exception
+per failed invariant, with the check throwing on the first failure; (c) `AggregateException` over one exception
+per failed invariant.
+
+**Sources:** goal.md's *Done when* ("`Advance` throws one public exception. It lists every invariant that
+failed in that check, in check order, each with its ID, its module, the tick and its message"), what T7 has to
+put in `report.json` ("each failed invariant with its ID, module, tick and message, plus the system for an
+overflow"), and the repo's own exception style, `WorldLoadException`
+(`src/Economicon.Sim/WorldLoadException.cs`), which carries a message and an inner cause and nothing else.
+
+**Chosen:** (a).
+
+- `InvariantFailedException : Exception`, thrown by `Advance`, with `long Tick` and
+  `IReadOnlyList<InvariantFailure> Failures` in check order. Its `Message` names the tick and every failure, so
+  a reader who only prints the exception still sees all of them.
+- `InvariantFailure`: `Invariant` (the invariant's ID, or `engine:overflow`), `Source` (the ID of the system or
+  invariant the failure came from; the same as `Invariant` for a failed check), `Module` (the module that
+  registered `Source`), `Tick`, `Message`. Two ID fields because goal.md's overflow item wants both the
+  engine's overflow ID and the ID of the part that overflowed; for an ordinary failed invariant they are equal
+  and `report.json` prints `Source` only for an overflow.
+- The engine's overflow ID is **`engine:overflow`**, goal.md's default. `engine:` is already the pack the
+  engine's own IDs use (`src/Economicon.Cli/RngDrawsLoad.cs:24`).
+- For an overflow the original `OverflowException` is the exception's `InnerException`, so the operation that
+  overflowed keeps its own stack.
+- (b) loses every failure after the first, which the two-failing-invariants test forbids. (c) would make the
+  one thing a caller catches an `AggregateException`, whose `Message` is the runtime's own text and whose
+  culture and wording this repo does not control, against the test that the text is identical under
+  `tr-TR`.
+- **Culture:** every piece of text the engine composes is built with `FormattableString.Invariant` or
+  `CultureInfo.InvariantCulture`, as the shipped load errors are (`src/Economicon.Sim/WorldBuilder.cs:86`), so
+  the message is the same under the culture-neutral, `en-US` and `tr-TR` cultures. The only text the engine
+  does not compose is the invariant's own message, which it passes through byte for byte.
+
+### Measured: what catching overflow round the tick's system loop costs (T1, 2026-12-09)
+
+goal.md's *Risks and unknowns* asks whether "An exception handler around the system loop can block inlining or
+cost time on the path that does not throw". `tmp/t1/T1Probe` answers it before the handler is built. It is a
+copy of `World.Advance`'s loop (`src/Economicon.Sim/World.cs:109`) on the `engine:schedule-load` shape - 200
+systems that do nothing, the log context, a profiler zone and a clock reading each, and the tick's metric
+sample - in four placements, measured with `engine:schedule-load`'s own tick counts (100 warm-up, 10,001
+measured) and `econ bench`'s own nearest-rank percentile rule (`src/Economicon.Cli/ScenarioMeasurement.cs:91`).
+`Economicon.Sim`'s `Schedule` and `SystemContext` are internal, so the loop is replicated rather than called;
+everything the real loop does per system is done in the same order. Eleven passes of each placement,
+interleaved, so a machine that gets busier moves every placement alike. Release, owner's PC, other lanes
+building beside it.
+
+| Placement | Median of 11 pass medians | Pass medians | 99th percentile | Worst tick | Bytes |
+|---|---|---|---|---|---|
+| no handler (today's loop) | 12.7 us | 11.9 - 14.1 us | 18.3 us (15.2 - 24.1) | 121.7 us (25.4 - 1967.2) | 0 |
+| one handler round the whole system loop | 13.1 us (+3.2 %) | 11.9 - 14.5 us | 16.8 us (14.2 - 26.4) | 101.8 us (22.4 - 3274.4) | 0 |
+| one handler round each system's `Run` | 13.0 us (+2.4 %) | 11.9 - 14.4 us | 17.6 us (15.4 - 22.6) | 92.2 us (26.2 - 1406.4) | 0 |
+| handler round the loop plus the off-path flag check | 13.1 us (+3.2 %) | 11.7 - 14.0 us | 15.1 us (14.3 - 24.2) | 54.9 us (29.0 - 2482.1) | 0 |
+
+**What it says.** No placement costs anything a measurement on this machine can see: every difference (+2.4 %
+to +3.2 %) is smaller than the spread of one placement's own passes (11.7 to 14.5 us, about +/- 10 %), and an
+earlier five-pass run of the same probe put the handler round the loop 5.8 % *below* no handler at all, which
+settles it as noise rather than a cost. All four allocate exactly 0 bytes over 10,001 ticks. The 200-region
+placement is not measurably worse than the one-region placement, so the choice is free and is made on what a
+failure can report rather than on speed. For comparison, `engine:schedule-load`'s budget is a 22 us median and
+`econ bench`'s regression tolerance is 10 % of the median (`src/Economicon.Cli/EngineSuite.cs`), so the whole
+measured band sits inside the tolerance.
+
+**Chosen placement:** one handler round the system loop, with the loop index hoisted so the `catch` names the
+system that threw, and a second handler round the invariant pass, so an overflow from an invariant is reported
+against the invariant's own ID rather than the last system's. Two regions, not 201: the measurement says the
+count is free, and two is the fewest that can name the right part. The probe also shows the handler doing its
+job and not only costing nothing: a `checked long` overflow through the loop handler reports
+`'probe:system000' overflowed on tick 0.`, and a `Fixed64` overflow carries its own message, `Fixed64 multiply
+overflowed: the exact result is outside the range a Fixed64 holds.`, which is the "naming the operation" the
+overflow item asks the report to carry.
+
+**The off path** is one comparison: `_checkInterval > 0` short-circuits before the tick arithmetic, which is
+the single flag check T3 has to cite a line for, and the fourth row above is what a world with checks off pays
+for it.
+
+### What the [waits] tasks must not foreclose (T1, 2026-12-09)
+
+- **One switch** (T5). Nothing in T2 to T4 gets a switch of its own. The interval is a world property with no
+  default beyond 0 until `m1-table-stores-hashing` lands, and T5 then sets the default from the switch M1's
+  access check uses. There is no `#if DEBUG` and no environment read anywhere in this goal's code.
+- **Invariants declare the stores they read and never write** (T5). `InvariantDeclaration` is a class with
+  `init` properties, so T5 adds `Reads` without changing a member; `InvariantContext` is the only thing an
+  invariant is handed, so the access check has one place to go through; and no part of T2 to T4 hands an
+  invariant anything writable.
+- **An overflow rethrown from a job chunk** (T5). The handler round the system loop catches whatever the
+  system's own call stack throws, so a job scheduler that rethrows a chunk's `OverflowException` to the
+  caller is caught by the system's own handler and named with the scheduling system's ID. If `m1-jobs` ships
+  it wrapped, `InvariantFailure.Source` is still the scheduling system and T5 unwraps to find the
+  `OverflowException`; nothing in the exception's shape has to change for that.
+- **A bundle format beside the replay format** (T8, T9). Nothing in this goal's exception or failure record
+  holds a stream, a file or a path, so the bundle writer reads a failure rather than being handed one.
+  `InvariantFailure`'s five fields are exactly what `report.json` and a bundle need to carry.
+- **The budget scenario** (T6). The check point is in `Advance`, so a bench scenario turns checks on by
+  building its world with an interval and nothing else.

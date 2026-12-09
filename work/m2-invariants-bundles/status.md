@@ -1,3 +1,3 @@
-**Now:** Planned in 9 steps; the first studies how other engines check rules and what checking costs
+**Now:** Settled how rules are stated and checked; checking costs no measurable speed
 **Health:** on-track
-**Updated:** 2026-12-09T17:35:49Z
+**Updated:** 2026-12-09T17:46:37Z

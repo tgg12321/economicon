@@ -17,3 +17,21 @@ main" from planning, since none of that work is on `main` today (`main` is at th
 `m1-world-schedule` the newest engine child on it).
 **To change it later:** nothing to redo in code. If a child ships a shape that makes one of those criteria
 unobservable, that criterion becomes a question for you rather than something an agent rewrites.
+
+## A2 (T1, 2026-12-09): An invariant that crashes gets its own error, kept apart from a broken rule
+**Question:** goal.md says an invariant that throws anything other than an overflow "escapes `Advance` as an
+engine error, not an invariant failure, with a message naming the invariant and its module". Naming the
+invariant means the engine has to wrap the exception, so something has to be thrown. Which type?
+**Options:** (a) wrap it in a general runtime type such as `InvalidOperationException`, which adds no public
+API but tells a caller nothing and reads as if the engine itself were misused; (b) let it escape unwrapped,
+which names neither the invariant nor its module and so does not meet the item; (c) a second public exception
+type of this goal's own, `InvariantThrewException`, carrying the invariant's ID, its module and the original
+exception as the inner one.
+**Chosen:** (c). It keeps `catch (InvariantFailedException)` meaning exactly "a rule the world was given was
+broken", which is what `econ run` has to exit 1 on, while a bug inside an invariant stays an engine error
+(exit 3) and still says which invariant and which module to go and look at. The cost is one more public type
+in `Economicon.Sim`, declared in `PublicAPI.Unshipped.txt` in T3.
+**To change it later:** the type is only thrown and never caught by engine code, so dropping it would mean
+deleting the type, changing the one throw site in the tick and the test that reads it. `m2-run-reports`'
+exit-code mapping would not change: anything that is not `InvariantFailedException` is an engine error either
+way.
