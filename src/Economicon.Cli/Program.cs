@@ -3,6 +3,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -23,10 +24,10 @@ public static class Program
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where
     /// the real one is handed in. Until the mod loader exists (M6), it is also where a mod's code is handed in:
-    /// <paramref name="mods"/> take part in the run of <c>diag</c>.
+    /// <paramref name="mods"/> are modules of the world <c>diag</c> runs, in any order.
     /// </summary>
     public static int Run(
-        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<DiagWorkload> mods)
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<IModule> mods)
     {
         switch (args)
         {
@@ -59,7 +60,7 @@ public static class Program
     /// <summary>
     /// Runs one command line with the given clock, a way to read the host a baseline is looked up under, and
     /// benchmark scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's
-    /// scenario is handed in, as a mod's workload is handed to <c>diag</c>. Any other command runs as above.
+    /// scenario is handed in, as a mod's module is handed to <c>diag</c>. Any other command runs as above.
     /// </summary>
     public static int Run(
         string[] args, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
@@ -80,7 +81,7 @@ public static class Program
             : Run(args, output, error, TimeProvider.System);
 
     private static int Diag(
-        string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<DiagWorkload> mods)
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<IModule> mods)
     {
         var json = false;
         var runsFolder = DefaultRunsFolder;

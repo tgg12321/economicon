@@ -30,7 +30,7 @@ public class EconProcessTests
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
         const string Assemblies = """
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}]}
             """;
         // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
         // between Windows, Linux, macOS and the native build.
