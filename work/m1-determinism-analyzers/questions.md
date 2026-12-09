@@ -78,7 +78,7 @@ method name and flags enum both contain the literal `GeneratedCode`. How should 
   Exact-line matching means any rewording or reformatting of that line fails the gate again, and T6 needs
   more entries.
 - (c) **Leave both as they are**: the six rules cannot be written, and T1 to T7 stay blocked.
-**Answer:** _(owner)_
+**Answer:** Owner, 2026-12-09: the guards were loosened for every goal instead. Generated-code wording, settings lines and the like are now allowed with a one-line reason in progress.md; the gate lists them as notes for review, not failures. Write the call as the analyzer rules require, and the generator's header as it must be; no exception or guard change is needed.
 
 ## Q2 (T1, 2026-12-08): Should every build stop printing two warnings about the new checks project?
 **Decision:** Let the shared build settings skip one setting for the checks project, to clear two warnings?
@@ -126,4 +126,4 @@ set it for that project?
   (`<IsAotCompatible Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">true</IsAotCompatible>`).
   Measured not to work from `Directory.Build.props`: `$(TargetFramework)` there is still the shared settings'
   own `net10.0`, because a project overrides it later, so the condition is true for the analyzer project too.
-**Answer:** _(owner)_
+**Answer:** Owner, 2026-12-09: yes, option (a), without an exceptions entry: quality/ files are now open to agents (reason in progress.md, listed as a note for review). Add the three lines for the analyzer project only.
