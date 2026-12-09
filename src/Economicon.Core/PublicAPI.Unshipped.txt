@@ -169,3 +169,4 @@ Economicon.Core.RandomSource.RandomSource() -> void
 static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long chunk, long tick) -> Economicon.Core.RandomSource
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
 Economicon.Core.RandomSource.NextLong(long minimum, long maximum) -> long
+Economicon.Core.RandomSource.NextFraction() -> Economicon.Core.Fixed64

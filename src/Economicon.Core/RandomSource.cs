@@ -92,6 +92,21 @@ public struct RandomSource
         }
     }
 
+    /// <summary>
+    /// The stream's next fraction: at least zero and below one, one of the 2³² steps of 2⁻³² that fit under
+    /// one, each step as likely as every other.
+    /// </summary>
+    public Fixed64 NextFraction() =>
+        // A Fixed64 counts steps of 2^-32, so the fraction is a word's worth of steps - and exactly 32 bits of
+        // word fill the span [0, 1) with no value left over and nothing to reject. The top half of the word is
+        // the half to take: Vigna's shootout turns a word into a real the same way, by shifting the unwanted
+        // bits off the bottom, because a generator's lowest bits are the ones that carry weak linear
+        // complexity, and "certainly has no impact at all if you generate floating-point numbers using the
+        // upper bits" (https://prng.di.unimi.it/, Floating-Point Generators). squares64 is not of that family,
+        // but taking the top half costs nothing and the fingerprint freezes the choice either way
+        // (work/m1-rng-ids/progress.md, T7). The shifted word is below 2^32, so the cast cannot lose a bit.
+        Fixed64.FromRaw((long)(NextBits() >> 32));
+
     // Lemire's nearly divisionless bounded draw (arXiv:1805.10941, algorithm 5): the word times the width is
     // a 128-bit product whose high half is already a number in the span, each value of it standing for a
     // block of 2^64 words. The first (2^64 mod width) words of every block hand their value one preimage more

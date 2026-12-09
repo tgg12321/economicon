@@ -17,6 +17,7 @@ public class RandomSourceAllocationTests
 
     private ulong _sum;
     private long _rangeSum;
+    private long _fractionSteps;
 
     // The shape the whole goal's budget is written for: a million entities a tick, each with a source derived
     // for it alone. A source is a value and a draw is arithmetic, so neither may put a byte on the heap - one
@@ -56,6 +57,21 @@ public class RandomSourceAllocationTests
 
         Assert.That(allocated, Is.Zero);
         Assert.That(_rangeSum, Is.Not.Zero);
+    }
+
+    // The fraction draw is a shift and a struct of one long: a Fixed64 that was boxed on its way out would
+    // allocate once per entity per tick, which is the hitch this test exists to catch.
+    [Test]
+    public void NextFraction_AfterWarmUpAllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
+        {
+            var source = RandomSource.ForEntity(_seed, _system, entity: run, tick: 1_000);
+            _fractionSteps += source.NextFraction().Raw;
+        });
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(_fractionSteps, Is.Not.Zero);
     }
 
     private void DrawTwiceForAnEntity(int run)
