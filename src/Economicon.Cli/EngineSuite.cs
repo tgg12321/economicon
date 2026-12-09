@@ -121,6 +121,29 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
+    // serialize-load's definition: a thousand command-sized records written and read back a tick
+    // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has
+    // that scenario's tick counts and for its reasons.
+    private const int SerializeLoadWarmUpTicks = 100;
+    private const int SerializeLoadMeasuredTicks = 10_001;
+
+    // The goal's provisional budget was a median of 100 us (work/m2-binary-format/goal.md, *Performance*).
+    // Five Release runs on the owner's PC measured a median of 14.5 us, 99th percentiles to 16.7 us and
+    // worst ticks to 67.5 us; five more with every core the run may use kept busy measured medians to
+    // 30.7 us and 99th percentiles to 55.6 us (progress.md, T8). 1.9x the quiet median, the multiplier the
+    // scenarios above were tightened by, is a budget the busy machine breaks, and the owner games on this
+    // PC, so the median is half the provisional instead: 1.6x the slowest median of any run. The 99th
+    // percentile is what the goal allowed the median: no tick in a hundred may cost more than that. The
+    // maximum, which the provisional did not name, is entity-ids' and for its reason: at this size the worst
+    // tick is the operating system taking the core away and not the work, so the two microsecond scenarios
+    // count a hitch at the same line. 2.5x the worst tick of the quiet runs would be 170 us, and a run beside
+    // other work on the PC, otherwise inside the budget, had a worst tick of 166.8 us. A provisional budget
+    // may be tightened and never loosened.
+    private static readonly TickBudget SerializeLoadBudget = new(
+        Median: TimeSpan.FromMicroseconds(50),
+        Percentile99: TimeSpan.FromMicroseconds(100),
+        Maximum: TimeSpan.FromMicroseconds(300));
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
@@ -129,6 +152,7 @@ public sealed class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private SerializeLoad? _serializeLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
@@ -171,6 +195,13 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
+    /// <summary>
+    /// How many records the latest pass of <c>serialize-load</c> read back as they were written; none until
+    /// it has run. A tick throws on the first record that is not, so the count says which ticks really ran
+    /// and that every read of every one of them was checked.
+    /// </summary>
+    public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -196,6 +227,14 @@ public sealed class EngineSuite : IDisposable
             // The sum of the IDs the pass allocated, in the same 16 hex digits: the report then says which
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
+        },
+        new(
+            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
+            StartSerializeLoad)
+        {
+            // The records the pass read back as they were written, a thousand a tick: the report then says
+            // which ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
         },
     ];
 
@@ -257,5 +296,15 @@ public sealed class EngineSuite : IDisposable
         _entityIds = load;
 
         return _ => load.RunTick();
+    }
+
+    // A pass of its own for every start, as the five above have: the records and the buffer a pass writes
+    // into are made in its own start, and the count read after a pass is that pass's alone.
+    private Action<long> StartSerializeLoad(TimeProvider time)
+    {
+        var load = new SerializeLoad();
+        _serializeLoad = load;
+
+        return load.RunTick;
     }
 }
