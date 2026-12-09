@@ -14,6 +14,9 @@ public class PackSetTests
 {
     private const string Thing = "defs/thing.json";
 
+    /// <summary>A file large enough to be weighed against a limit, and far too small for the ratio to be judged.</summary>
+    private static readonly string Filler = new('x', 400);
+
     private static readonly string[] BaseThenTheMod = ["base", "alpha.mod"];
 
     private static readonly string[] EveryPacksFiles = ["base", "base", "mod", "mod"];
@@ -293,6 +296,80 @@ public class PackSetTests
         Assert.That(
             reversed.Packs.Select(each => each.Manifest.Id),
             Is.EqualTo(asGiven.Packs.Select(each => each.Manifest.Id)));
+    }
+
+    // The pack a game loads from is the pack reading opened: an archive is opened once and read once, so
+    // the bytes its manifest unpacked to are its own and count towards its limit like every other file it
+    // gives up. Catches the archive being opened a second time for the load, where the bytes read to order
+    // the packs would go uncounted.
+    [Test]
+    public void Open_AZipPack_CountsItsManifestsBytesTowardsTheArchivesUnpackedLimit()
+    {
+        using var folder = TestFolder.Create();
+        var archive = ZipPackAt(folder, "mod", Manifest("mod"), (Thing, Filler));
+        var limits = new ContentLimits { MaxUnpackedBytes = Filler.Length };
+
+        using var packs = PackSet.Open([archive], limits: limits);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Ok, Is.True, Faults(packs));
+            Assert.That(
+                packs.Lookup.Find(Thing).File!.Value.Read().Error?.Kind,
+                Is.EqualTo(ContentErrorKind.ArchiveTooLarge));
+        });
+    }
+
+    // Every pack read stays open until the set is disposed, and a set with a fault is never handed over:
+    // whatever reading opened is closed before the faults go back, or an archive would stay locked for the
+    // rest of the run with nothing left holding it.
+    [Test]
+    public void Open_AZipPackInASetThatCannotBeRead_ClosesTheArchiveItOpened()
+    {
+        using var folder = TestFolder.Create();
+        var archive = ZipPackAt(folder, "mod", Manifest("mod"));
+        var broken = FolderPackAt(folder, "broken", """{ "id": "broken", """);
+
+        using var packs = PackSet.Open([archive, broken]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Ok, Is.False);
+            Assert.That(() => File.Delete(archive), Throws.Nothing);
+        });
+    }
+
+    [Test]
+    public void Open_AZipPackInASetThatCannotBeOrdered_ClosesTheArchiveItOpened()
+    {
+        using var folder = TestFolder.Create();
+        var archive = ZipPackAt(folder, "mod", Manifest("mod", dependencies: "nobody"));
+
+        using var packs = PackSet.Open([archive]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Ok, Is.False);
+            Assert.That(() => File.Delete(archive), Throws.Nothing);
+        });
+    }
+
+    // A refused player order leaves no pack set behind to dispose, so the call itself has to close what it
+    // opened before it throws.
+    [Test]
+    public void Open_APlayerOrderThatIsRefused_ClosesTheArchiveItOpened()
+    {
+        using var folder = TestFolder.Create();
+        var archive = ZipPackAt(folder, "mod", Manifest("mod"));
+        var sources = ImmutableArray.Create(archive);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                () => PackSet.Open(sources, playerOrder: ["nobody"]),
+                Throws.ArgumentException.With.Message.Contains("nobody"));
+            Assert.That(() => File.Delete(archive), Throws.Nothing);
+        });
     }
 
     [Test]

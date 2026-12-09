@@ -77,14 +77,33 @@ public sealed class PackSet : IDisposable
         ImmutableArray<string> playerOrder = default,
         ContentLimits? limits = null)
     {
-        var (manifests, sourceOfId, faults) = Read(sources.IsDefault ? [] : sources, limits);
+        var (read, faults) = Read(sources.IsDefault ? [] : sources, limits);
         if (faults.Count > 0)
         {
+            Close(read);
             return Faulted(ContentError.ByPlace(faults));
         }
 
-        var order = PackOrder.Of(Named(manifests), game, playerOrder);
-        return order.Ok ? Loaded(order, sourceOfId, limits) : Faulted(order.Errors);
+        PackOrder order;
+        try
+        {
+            order = PackOrder.Of(Named(Manifests(read)), game, playerOrder);
+        }
+        catch (ArgumentException)
+        {
+            // A refused player order hands back no pack set to dispose, so the packs reading opened are
+            // closed here before the caller's mistake goes back to it.
+            Close(read);
+            throw;
+        }
+
+        if (!order.Ok)
+        {
+            Close(read);
+            return Faulted(order.Errors);
+        }
+
+        return Loaded(order, read);
     }
 
     /// <summary>Closes every pack it holds open. An archive holds its file until then.</summary>
@@ -97,53 +116,71 @@ public sealed class PackSet : IDisposable
     }
 
     /// <summary>
-    /// Reading, stage (a)'s first step: every pack's manifest, and the faults of the packs whose could not
-    /// be read. A pack is opened under the name it was found on disk under, because a pack with a broken
-    /// manifest has no ID a fault could name, and closed again once its manifest has been read: the pack a
-    /// game loads from is opened under the ID it declares.
+    /// Reading, stage (a)'s first step: every pack opened and its manifest read, and the faults of the packs
+    /// that could not be. A pack is opened under the name it was found on disk under, because a pack with a
+    /// broken manifest has no ID a fault could name, and it stays open: the pack a game loads from is the
+    /// pack read here, named by the ID it declares once ordering is done, so a pack is opened once.
     /// </summary>
     private static (
-        ImmutableArray<PackManifest>.Builder Manifests,
-        Dictionary<string, string> SourceOfId,
+        ImmutableArray<ReadPack>.Builder Read,
         ImmutableArray<ContentError>.Builder Faults) Read(
         ImmutableArray<string> sources, ContentLimits? limits)
     {
-        var manifests = ImmutableArray.CreateBuilder<PackManifest>(sources.Length);
-        var sourceOfId = new Dictionary<string, string>(sources.Length, StringComparer.Ordinal);
+        var read = ImmutableArray.CreateBuilder<ReadPack>(sources.Length);
         var faults = ImmutableArray.CreateBuilder<ContentError>();
         foreach (var source in sources)
         {
             ArgumentNullException.ThrowIfNull(source, nameof(sources));
 
-            var (manifest, fault) = ManifestOf(source, limits);
-            if (fault is not null)
+            var (pack, openFault) = OpenAs(NameOnDisk(source), source, limits);
+            if (openFault is not null)
             {
-                faults.Add(fault);
+                faults.Add(openFault);
                 continue;
             }
 
-            manifests.Add(manifest!);
+            var (manifest, manifestFault) = PackManifest.ReadFrom(pack!);
+            if (manifestFault is not null)
+            {
+                // Nothing loads from a pack that does not say what it is, and a set with a fault is never
+                // handed over: this one is closed where it was opened.
+                pack!.Dispose();
+                faults.Add(manifestFault);
+                continue;
+            }
 
-            // Two packs claiming one ID is its own fault, reported below; the last source wins here and
-            // neither is ever opened, because a set with that fault is not loaded.
-            sourceOfId[manifest!.Id] = source;
+            read.Add(new ReadPack(manifest!, pack!));
         }
 
-        if (PackManifest.DuplicateIdFault(manifests.ToImmutable()) is { } duplicate)
+        // Two packs claiming one ID is its own fault, reported here; neither is ever loaded, because a set
+        // with that fault has no load order.
+        if (PackManifest.DuplicateIdFault(Manifests(read)) is { } duplicate)
         {
             faults.Add(duplicate);
         }
 
-        return (manifests, sourceOfId, faults);
+        return (read, faults);
+    }
+
+    /// <summary>The manifests as they were read, each named by the folder or archive it was found in.</summary>
+    private static ImmutableArray<PackManifest> Manifests(ImmutableArray<ReadPack>.Builder read)
+    {
+        var manifests = ImmutableArray.CreateBuilder<PackManifest>(read.Count);
+        foreach (var each in read)
+        {
+            manifests.Add(each.Manifest);
+        }
+
+        return manifests.MoveToImmutable();
     }
 
     /// <summary>
     /// The manifests as ordering sees them: each named by the ID it declares, now that reading has found
     /// every ID and agreed that no two packs claim one.
     /// </summary>
-    private static ImmutableArray<PackManifest> Named(ImmutableArray<PackManifest>.Builder manifests)
+    private static ImmutableArray<PackManifest> Named(ImmutableArray<PackManifest> manifests)
     {
-        var named = ImmutableArray.CreateBuilder<PackManifest>(manifests.Count);
+        var named = ImmutableArray.CreateBuilder<PackManifest>(manifests.Length);
         foreach (var manifest in manifests)
         {
             named.Add(manifest.UnderTheIdItDeclares());
@@ -152,46 +189,39 @@ public sealed class PackSet : IDisposable
         return named.MoveToImmutable();
     }
 
-    private static PackManifestResult ManifestOf(string source, ContentLimits? limits)
-    {
-        var (pack, fault) = OpenAs(NameOnDisk(source), source, limits);
-        if (fault is not null)
-        {
-            return new PackManifestResult(null, fault);
-        }
-
-        using (pack)
-        {
-            return PackManifest.ReadFrom(pack!);
-        }
-    }
-
     /// <summary>
-    /// Ordering done, the packs read again under the IDs they declare, in load order, so that every file,
-    /// every value and every later fault names the pack a modder knows it by.
+    /// Ordering done, the packs reading opened put in load order and named by the IDs they declare, so that
+    /// every file, every value and every later fault names the pack a modder knows it by.
     /// </summary>
-    private static PackSet Loaded(PackOrder order, Dictionary<string, string> sourceOfId, ContentLimits? limits)
+    private static PackSet Loaded(PackOrder order, ImmutableArray<ReadPack>.Builder read)
     {
+        // Looked up by ID and never enumerated, so no result depends on the order a hash table hands its
+        // keys back in. Reading refused a set claiming one ID twice, so every pack read has an entry here.
+        var packOfId = new Dictionary<string, ContentPack>(read.Count, StringComparer.Ordinal);
+        foreach (var each in read)
+        {
+            packOfId[each.Manifest.Id] = each.Pack;
+        }
+
         var open = ImmutableArray.CreateBuilder<ContentPack>(order.Packs.Length);
         foreach (var ordered in order.Packs)
         {
-            var id = ordered.Manifest.Id;
-            var (pack, fault) = OpenAs(id, sourceOfId[id], limits);
-            if (fault is not null)
-            {
-                foreach (var already in open)
-                {
-                    already.Dispose();
-                }
-
-                return Faulted([fault]);
-            }
-
-            open.Add(pack!);
+            var pack = packOfId[ordered.Manifest.Id];
+            pack.NameByTheIdItDeclares(ordered.Manifest.Id);
+            open.Add(pack);
         }
 
-        var packs = open.DrainToImmutable();
+        var packs = open.MoveToImmutable();
         return new PackSet(packs, order.Packs, ContentLookup.Of(packs), []);
+    }
+
+    /// <summary>Closes the packs reading opened, for a set a fault stops from being handed over.</summary>
+    private static void Close(ImmutableArray<ReadPack>.Builder read)
+    {
+        foreach (var each in read)
+        {
+            each.Pack.Dispose();
+        }
     }
 
     /// <summary>
@@ -231,4 +261,7 @@ public sealed class PackSet : IDisposable
 
     private static PackSet Faulted(ImmutableArray<ContentError> faults) =>
         new([], [], ContentLookup.Of([]), faults);
+
+    /// <summary>A pack reading opened, with the manifest it declared itself in.</summary>
+    private readonly record struct ReadPack(PackManifest Manifest, ContentPack Pack);
 }

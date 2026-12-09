@@ -24,7 +24,7 @@ public abstract class ContentPack : IDisposable
     }
 
     /// <summary>The ID of this pack, named in every value and every fault that comes from it.</summary>
-    public string Pack { get; }
+    public string Pack { get; private set; }
 
     /// <summary>
     /// Every file the pack holds, relative to the pack root with forward slashes, in ordinal order.
@@ -103,6 +103,14 @@ public abstract class ContentPack : IDisposable
         // machine whichever of the two was handed over first.
         return clash with { Also = new ContentLocation(pack, path, 0, 0) };
     }
+
+    /// <summary>
+    /// Names the pack by the ID its manifest declares, once that manifest has been read. A pack is opened
+    /// under the folder or archive name it was found under, because a pack whose manifest cannot be read has
+    /// no ID a fault could name; naming the pack already open afterwards is what lets a set be read once and
+    /// still have every file, every value and every later fault name the pack a modder knows it by.
+    /// </summary>
+    internal void NameByTheIdItDeclares(string id) => Pack = id;
 
     /// <summary>
     /// Copies a file's bytes out of <paramref name="source"/> a chunk at a time, stopping with a fault as
