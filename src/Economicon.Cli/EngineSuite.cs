@@ -121,6 +121,40 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
+    // field-image's definition: one 2,048 x 2,048 picture of a grid of whole numbers a tick
+    // (work/m2-field-images/goal.md, *Performance*). Its tick is tens of milliseconds, so the tick counts
+    // are the millisecond scenarios' and for their reasons: an odd count of measured ticks puts the median
+    // on the middle tick, 101 is the first odd count whose 99th percentile is not the slowest tick, and five
+    // warm-up ticks fill caches where there is no compilation tier to climb out of. The warm-up also buys
+    // the buffers: the first picture makes the rasterizer's pixels and the encoder's rows (12 MiB at this
+    // size), so the measured ticks draw into buffers that already exist.
+    private const int FieldImageWarmUpTicks = 5;
+    private const int FieldImageMeasuredTicks = 101;
+
+    // The goal's provisional budget was a second for the median, the 99th percentile and the slowest tick,
+    // set without a measurement. The spike measured the whole render-and-encode at a median of 57.5 ms, a
+    // 99th percentile of 60.4 ms and a slowest run of 66.7 ms over 100 runs on the owner's PC, with a worst
+    // run of 105.5 ms seen under load (work/m2-field-images/progress.md, T1), so the budget is tightened to
+    // half the provisional figure: about 8.7x the measured median and 4.7x the worst run seen on a busy
+    // machine. It is not tightened further because the owner games on this PC while agents work, and a
+    // budget that only holds on an idle PC is wrong. All three are the same number: a picture is a tool path
+    // between ticks of a world and never part of one, so its slowest run is not a hitch in a frame and has
+    // no reason to be held to a looser figure than its median. A provisional budget may be tightened and
+    // never loosened (goal.md, *Performance*).
+    private static readonly TickBudget FieldImageBudget = new(
+        Median: TimeSpan.FromMilliseconds(500),
+        Percentile99: TimeSpan.FromMilliseconds(500),
+        Maximum: TimeSpan.FromMilliseconds(500));
+
+    // The bytes a measured tick of field-image may allocate, the one relaxation of the bench's zero-byte
+    // rule in the suite. .NET 10 has no deflater that can be reused for a second image and no streamless
+    // encoder, so every picture allocates the compressor's object graph: measured at 280 B an image, which
+    // does not move with the compression level, the settings or the size of the picture. The owner allowed
+    // 512 B a picture (his answer to Q1, work/m2-field-images/questions.md), which leaves room above the
+    // measured figure without leaving room for a regression: anything that allocated per pixel, per row or
+    // on the large object heap is thousands of times past it and still fails the scenario.
+    private const int FieldImageBytesAllowedPerTick = 512;
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
@@ -129,6 +163,7 @@ public sealed class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private FieldImageLoad? _fieldImage;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
@@ -171,6 +206,13 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
+    /// <summary>
+    /// The bytes every tick of the latest pass of <c>field-image</c> wrote, one picture a tick; zero until it
+    /// has run. A tick's whole work ends in those bytes, so the count says which ticks really ran: a pass
+    /// that skipped a tick or ran one twice reaches another number.
+    /// </summary>
+    public long FieldImageBytesWritten => _fieldImage?.BytesWritten ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -197,9 +239,23 @@ public sealed class EngineSuite : IDisposable
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
         },
+        new($"{Name}:field-image", FieldImageWarmUpTicks, FieldImageMeasuredTicks, FieldImageBudget,
+            StartFieldImage)
+        {
+            BytesAllowedPerTick = FieldImageBytesAllowedPerTick,
+
+            // The bytes the pass wrote, which is one picture a tick: the report then says which ticks really
+            // ran, and a reader sees how large the picture this scenario makes is (goal.md, *Agents decide*,
+            // on whether a scenario reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{FieldImageBytesWritten} bytes"),
+        },
     ];
 
-    public void Dispose() => _diagLoadMetrics?.Dispose();
+    public void Dispose()
+    {
+        _diagLoadMetrics?.Dispose();
+        _fieldImage?.Dispose();
+    }
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -255,6 +311,20 @@ public sealed class EngineSuite : IDisposable
     {
         var load = new EntityIdsLoad();
         _entityIds = load;
+
+        return _ => load.RunTick();
+    }
+
+    // A pass of its own for every start, as the five above have: the grid, the buffers and the file are made
+    // here, so a tick draws and writes and nothing else. The pass before it is disposed, because each holds
+    // a file open; the last pass goes on dispose. The tick takes no tick number - every tick draws the same
+    // grid, which is the scenario's work - so the start wraps it once here rather than a tick paying for
+    // anything.
+    private Action<long> StartFieldImage(TimeProvider time)
+    {
+        var load = new FieldImageLoad();
+        _fieldImage?.Dispose();
+        _fieldImage = load;
 
         return _ => load.RunTick();
     }

@@ -18,6 +18,7 @@ public class EngineSuiteTests
     private const string DMath = "engine:dmath";
     private const string RngDraws = "engine:rng-draws";
     private const string EntityIds = "engine:entity-ids";
+    private const string FieldImage = "engine:field-image";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -74,7 +75,7 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds }));
+            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, FieldImage }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -182,6 +183,13 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, FieldImage, new ScenarioBaseline(0, 0, 0));
+
+        // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
+        // size written down here: a picture's compressed length is not promised between .NET versions or
+        // platforms, and this test runs on three (goal.md, *Done when*, "Same pixels on every machine").
+        using var onePicture = new FieldImageLoad();
+        onePicture.RunTick();
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -201,6 +209,19 @@ public class EngineSuiteTests
 
         // The thousand zones of every tick, warm-up and measured: the pass ran the load and nothing else.
         Assert.That(engine.DiagLoadTicksRun, Is.EqualTo(WarmUpTicks + MeasuredTicks));
+
+        // field-image is the one scenario of the suite that allocates, so its line says bytes of its own and
+        // the run still passes: the exit code below is what proves the pass kept inside its allowance.
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"ok      {FieldImage}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, "));
+
+        // One whole picture for each of its ticks, warm-up and measured, which no pass that skipped a tick or
+        // ran one twice could reach.
+        Assert.That(
+            engine.FieldImageBytesWritten,
+            Is.EqualTo((FieldImageWarmUpTicks + FieldImageMeasuredTicks) * onePicture.BytesWritten));
+        Assert.That(output.ToString(), Does.Contain($"produced {engine.FieldImageBytesWritten} bytes"));
         Assert.That(exitCode, Is.Zero);
     }
 
@@ -401,5 +422,47 @@ public class EngineSuiteTests
         // And the report says so: a reader of the report sees which pass ran without reading the suite.
         Assert.That(output.ToString(), Does.Contain($"produced {SumOfAPassOfEntityIdsAsText}"));
         Assert.That(exitCode, Is.Zero);
+    }
+
+    // field-image's definition: one 2,048 x 2,048 picture of a grid of whole numbers a tick
+    // (work/m2-field-images/goal.md, *Performance*). Its tick is tens of milliseconds, so the tick counts
+    // are the millisecond scenarios': an odd measured count puts the median on the middle tick and 101 is
+    // the first odd count whose 99th percentile is not the slowest tick.
+    private const int FieldImageWarmUpTicks = 5;
+    private const int FieldImageMeasuredTicks = 101;
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldFieldImageAtATwoThousandCellSquareAndItsMeasuredBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[5].Name, Is.EqualTo(FieldImage));
+        Assert.That(scenarios[5].WarmUpTicks, Is.EqualTo(FieldImageWarmUpTicks));
+        Assert.That(scenarios[5].MeasuredTicks, Is.EqualTo(FieldImageMeasuredTicks));
+        Assert.That(FieldImageLoad.SideCells, Is.EqualTo(2_048));
+
+        // Tightened from the goal's provisional second to half of it, which the spike's slowest run came in
+        // 4.7x under on a loaded machine. A budget may be tightened and never loosened (goal.md,
+        // *Performance*; progress.md, T1).
+        Assert.That(scenarios[5].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(500),
+            Percentile99: TimeSpan.FromMilliseconds(500),
+            Maximum: TimeSpan.FromMilliseconds(500))));
+    }
+
+    // The one scenario of the suite the zero-byte rule is relaxed for, and the only one: .NET 10 has no
+    // deflater that can be reused for a second image, so a picture cannot be made without allocating the
+    // compressor's object graph (the owner's answer to Q1, work/m2-field-images/questions.md).
+    [Test]
+    public void Scenarios_TheEnginesSuite_AllowFieldImageAloneAnyByteAtAll()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[5].BytesAllowedPerTick, Is.EqualTo(512));
+        Assert.That(scenarios.Take(5).Select(scenario => scenario.BytesAllowedPerTick), Is.All.Zero);
     }
 }

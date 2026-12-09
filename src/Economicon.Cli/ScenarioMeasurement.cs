@@ -21,13 +21,16 @@ public sealed record ScenarioMeasurement(
     public static ScenarioMeasurement Of(BenchmarkScenario scenario, TimeProvider time)
     {
         var pass = PassOf(scenario, time);
-        if (pass.AllocatedBytes == 0)
+
+        // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
+        // the scenario allows is proof that its ticks kept to it, and a scenario that allows nothing is this
+        // same test at zero.
+        if (pass.AllocatedBytes <= (long)scenario.BytesAllowedPerTick * scenario.MeasuredTicks)
         {
             return pass;
         }
 
-        // A thread's byte counter only ever rises, so nothing can make a reading of zero too low and zero is
-        // proof that the ticks allocated nothing. Above zero it is not proof of the opposite: the runtime
+        // Over the allowance it is not proof of the opposite: the runtime
         // charges the thread that happens to be casting when a table it shares between threads grows (3,120
         // to 98,352 bytes, one rung per size of it), and a background collection leaves up to 8 KB of a
         // dropped allocation buffer on the count. Both are races that catch a pass now and then, while ticks
