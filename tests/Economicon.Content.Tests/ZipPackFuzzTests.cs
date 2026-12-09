@@ -131,8 +131,9 @@ public class ZipPackFuzzTests
     }
 
     // One more open and read of the archive already on disk, timed and otherwise thrown away: what the first
-    // read of a slow case is read against. Every file is read, as the checks on a pack do, so the second
-    // timing covers the same work as the first.
+    // read of a slow case is read against. Every file is read, as the checks on a pack do, but what they then
+    // assert about it is left out, so the second timing is the reader's work alone and a shade under the
+    // first - which can only make a slow case pass, never fail.
     private static TimeSpan ReadAgainForTheTime(TestFolder holder)
     {
         var started = Stopwatch.GetTimestamp();
