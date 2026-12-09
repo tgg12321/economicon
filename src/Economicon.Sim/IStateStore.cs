@@ -20,6 +20,15 @@ public interface IStateStore
     /// </summary>
     public void WriteBytes(IBufferWriter<byte> writer);
 
-    /// <summary>The 64-bit hash of exactly the bytes <see cref="WriteBytes"/> writes (design section 6).</summary>
+    /// <summary>
+    /// The 64-bit hash of exactly the bytes <see cref="WriteBytes"/> writes (design section 6). A store that
+    /// was not written since its last hash is not hashed again: it gives the hash it has.
+    /// </summary>
     public ulong Hash();
+
+    /// <summary>
+    /// How many times the store was really hashed. It stays still while <see cref="Hash"/> is answered with
+    /// the hash the store already has, which is how a test or a report sees that unchanged state costs nothing.
+    /// </summary>
+    public long HashCount { get; }
 }

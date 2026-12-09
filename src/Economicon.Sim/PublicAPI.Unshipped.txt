@@ -1,11 +1,13 @@
 #nullable enable
 Economicon.Sim.IStateStore
 Economicon.Sim.IStateStore.Hash() -> ulong
+Economicon.Sim.IStateStore.HashCount.get -> long
 Economicon.Sim.IStateStore.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.IStateStore.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
 Economicon.Sim.StateHash
 Economicon.Sim.TableStore
 Economicon.Sim.TableStore.Hash() -> ulong
+Economicon.Sim.TableStore.HashCount.get -> long
 Economicon.Sim.TableStore.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.TableStore.Read<T>(int column) -> System.ReadOnlySpan<T>
 Economicon.Sim.TableStore.RowCount.get -> int

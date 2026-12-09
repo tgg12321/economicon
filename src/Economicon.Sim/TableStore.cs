@@ -41,6 +41,12 @@ public sealed class TableStore : IStateStore
     // shared: the world owns its state.
     private readonly XxHash3 _hasher = new();
 
+    // Set whenever a column is handed out to write, one flag per column handed out and never one per value,
+    // and from the start: a table nobody has hashed has no hash to give
+    // (work/m1-table-stores-hashing/progress.md, T1, "How a store knows it was written").
+    private bool _writtenSinceItsLastHash = true;
+    private ulong _lastHash;
+
     /// <summary>
     /// A table of <paramref name="rowCount"/> rows with one column per type in
     /// <paramref name="columnTypes"/>, numbered from 0 in that order, every value zero.
@@ -94,11 +100,23 @@ public sealed class TableStore : IStateStore
     public ReadOnlySpan<T> Read<T>(int column)
         where T : unmanaged => Column<T>(column);
 
-    /// <summary>The values of a column to write, over the table's own memory: nothing is copied.</summary>
+    /// <summary>
+    /// The values of a column to write, over the table's own memory: nothing is copied. Handing them out
+    /// marks the table written, so its next <see cref="Hash"/> hashes it again. The span is good until that
+    /// hash: a write through it afterwards is not seen, so take the column again after asking for the hash.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
     /// <exception cref="ArgumentException">The column holds another type than <typeparamref name="T"/>.</exception>
     public Span<T> Write<T>(int column)
-        where T : unmanaged => Column<T>(column);
+        where T : unmanaged
+    {
+        var values = Column<T>(column);
+        _writtenSinceItsLastHash = true;
+        return values;
+    }
+
+    /// <summary>How many times the table was really hashed: a request it answered with the hash it had does not count.</summary>
+    public long HashCount { get; private set; }
 
     public void WriteBytes(IBufferWriter<byte> writer)
     {
@@ -111,8 +129,23 @@ public sealed class TableStore : IStateStore
         }
     }
 
-    /// <summary>xxHash3 with seed 0 over the byte form, hashed where the columns are: nothing is copied.</summary>
+    /// <summary>
+    /// xxHash3 with seed 0 over the byte form, hashed where the columns are: nothing is copied. A table no
+    /// <see cref="Write{T}"/> call touched since its last hash is not hashed again: it gives the hash it has.
+    /// </summary>
     public ulong Hash()
+    {
+        if (_writtenSinceItsLastHash)
+        {
+            _lastHash = HashOfTheForm();
+            _writtenSinceItsLastHash = false;
+            HashCount++;
+        }
+
+        return _lastHash;
+    }
+
+    private ulong HashOfTheForm()
     {
         _hasher.Reset();
         _hasher.Append(_header);
