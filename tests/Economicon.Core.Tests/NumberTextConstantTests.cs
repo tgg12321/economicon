@@ -27,9 +27,9 @@ public class NumberTextConstantTests
     private const ulong Multiplier = 6364136223846793005;
     private const ulong Increment = 1442695040888963407;
 
-    // FNV-1a over 64-bit words: its own basis and prime. The fold has to be exact and the same everywhere, so
-    // it is integer multiplication and exclusive-or and nothing else - no hash code of a string or an object,
-    // whose value differs per process.
+    // FNV-1a's 64-bit offset basis and prime, the same fold Fixed64FingerprintTests uses for the same job.
+    // It has to be exact and the same everywhere, so it is integer multiplication and exclusive-or and
+    // nothing else - no hash code of a string or an object, whose value differs per process.
     private const ulong FoldBasis = 14695981039346656037;
     private const ulong FoldPrime = 1099511628211;
 

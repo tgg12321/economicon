@@ -167,3 +167,169 @@ the limit in its rejection. The parser is public, in `Economicon.Core` beside `F
 through `econ content validate`, which is T6's, so what I looked at beyond the tests is the Release run's own
 output - the 200,000-number timing above, printed by the load test - and the `BigInteger` reference sweep,
 which is the one check that does not take the parser's word for the answer.
+
+## 2026-12-09 - T2: every refusal named, the fuzz half, and the cross-machine constant
+
+The reader built in T1 is now proved from the outside: one table of the texts it refuses with the reason for
+each, a hundred thousand generated and mutated texts it must survive, and one number that pins what it reads
+so that no machine can disagree about it. No production code changed - T2 found nothing in the reader to fix,
+which is itself the result - so the task is four test files and a package reference.
+
+**What changed.**
+- `tests/Economicon.Core.Tests/NumberTextRefusalTests.cs`: the one table of refusals. Every reason the reader
+  has, one case per reason, run through both parsers, plus `EveryReasonTheParserHas_HasARefusedTextInThisTable`,
+  which fails if a reason is ever added to the reader with no text that reaches it. The range and point
+  refusals moved here out of `NumberTextFixed64Tests` and `NumberTextWholeTests`, with their texts and
+  comments, so that the completeness test can see the whole list in one place.
+- `tests/Economicon.Core.Tests/ExactlyWhatTheTextNames.cs`: what a text names, worked out a second way - the
+  grammar as a regular expression instead of as a scan, the value over `BigInteger` instead of over a doubled
+  fraction. `NumberTextFixed64Tests`' own nearest-step reference moved here, so the three sweeps that need a
+  second opinion share one.
+- `tests/Economicon.Core.Tests/NumberTextConstantTests.cs`: the fixed text set, the fold and the constant,
+  plus two slow-tier sweeps that check the whole set against `ExactlyWhatTheTextNames`.
+- `tests/Economicon.Core.Tests/NumberTextFuzzTests.cs`: the CsCheck fuzz half.
+- `tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj`: `<PackageReference Include="CsCheck" />`. No new
+  package - CsCheck is already the repo's property-test tool in `quality/Packages.props` (goal.md *Decisions
+  already made*), and this is the first test project to use it. The reference carries no version, so central
+  package management keeps setting it.
+
+**The reasons a number is refused, against A2's grammar.** The grammar is: an optional minus sign, then a
+whole part that is a single `0` or digits not starting with one, then at most one point with at least one
+digit after it; a whole-number field takes no point; at most 256 digits. Each clause of that rule has a
+refusal, and each refusal has a case in the table:
+
+| Reason | A text refused for it | Which clause of the grammar |
+|--------|-----------------------|-----------------------------|
+| `Empty` | `` | there is a number at all |
+| `SignWithoutDigits` | `-` | the sign is followed by digits |
+| `UnexpectedCharacter` | ` 1`, `1 `, `+1`, `1-2`, `1,5`, `1'000`, `NaN`, `١` | only digits, one point and a leading minus |
+| `MoreThanOnePoint` | `1.2.3` | at most one point |
+| `NoDigitBeforeThePoint` | `.5` | the whole part is there |
+| `NoDigitAfterThePoint` | `1.` | at least one digit after the point |
+| `LeadingZero` | `01` | a whole part of several digits does not start with a zero |
+| `ExponentNotAccepted` | `1e5`, and `1E5` under `tr-TR` | no power-of-ten shorthand |
+| `PointInAWholeNumber` | `1.5`, `5.0` | a whole-number field takes no point |
+| `TooManyDigits` | 257 digits | at most 256 digits |
+| `OutOfRange` | `2147483648`, `-2147483649`, `2147483647.99999999999`, `-2147483648.0000000003`, `9223372036854775808`, `-9223372036854775809` | the nearest value is one the field's type holds |
+
+That is every name in `NumberTextFault` but `None`, which is what a text that was read carries, and the
+completeness test is what keeps the table and the enum equal from here on.
+
+**The digit limit.** 256 digits, sign and point aside, chosen in T1's grammar decision record and enforced in
+`Scan`. T2 adds the tests that it is a limit and not a guess: a text of exactly 256 digits is read
+(`TryParseFixed64_AsManyDigitsAsTheLimitAllows_IsRead`: `0.` and 255 nines, whose nearest step is one
+itself), 257 is refused naming `TooManyDigits`, and
+`MaxDigits_AgainstTheHundredDigitsAContentFileMayHold_IsAtLeastThatMany` fails if the limit is ever lowered
+below the hundred digits goal.md asks for. The number itself: a tie is at most 33 places long and ten places
+already tell two steps apart, so nothing a correct file holds comes near 256, while 256 keeps the fraction's
+limb buffer at 29 `uint`s on the stack and bounds what an untrusted file can ask the reader to work through.
+The fuzz run below shows what the limit is for: with it removed, a 400-digit fraction asks for more limbs
+than the buffer has.
+
+**Evidence.**
+- Fast gate: `GREEN in 16.0s` / `18.8s` / `34.0s` over three runs, tests (fast) `10.9s` / `10.8s` / `7.4s`.
+- Full gate: `GREEN in 195.8s`, tests (all) `180.7s`.
+- The refusal table bites. Three mutations of the reader at once - the exponent letter returning
+  `UnexpectedCharacter`, the digit-limit check removed, the no-digit-after-the-point check removed - took
+  seven of the table's 44 cases red (`"1."`, `"1e5"` and the 257-digit text through both parsers, and the
+  Turkish-culture exponent case). The completeness test bites on its own: dropping the `1e5` case gave
+  `Missing (1): < ExponentNotAccepted >`.
+- The constant: `8699905869311167563`, over 100,038 texts, in `TryParse_OverTheFixedSetOfTexts_FoldsToTheConstantEveryMachineMustReach`
+  (260 ms, the slowest test in the fast tier). Seen failing first against a placeholder of zero: `Expected: 0
+  / But was: 8699905869311167563`.
+- The constant is right and not merely agreed with itself: `TryParseFixed64_OverTheFixedSetOfTexts_IsWhatBigIntegerSaysTheTextNames`
+  (214 ms) and `TryParseWhole_OverTheFixedSetOfTexts_IsWhatBigIntegerSaysTheTextNames` (73 ms) read the same
+  set the second way and agree on every one of the 100,038 texts, broken ones included.
+- The fuzz: `TryParse_OverGeneratedAndMutatedTexts_EitherReadsTheTextOrRefusesItNamingTheReason`, `Passed
+  100,000 iterations` in 1 s. Seen failing by removing the digit limit: `Set seed: "dP0MNd09JVJ1" or -e
+  CsCheck_Seed=dP0MNd09JVJ1 to reproduce (14 shrinks, 97,566 skipped, 100,000 total)` - so a failure names the
+  seed that reproduces it, and the shrinker gets to a small text.
+- Gate time. The fast tier gained exactly one test, measured at 260 ms, and 44 cases measured together at
+  44 ms; everything else T2 adds is in the slow tier. That is below this machine's run-to-run noise: the same
+  fast tier of `Economicon.Core.Tests` ran in 2.56 / 1.59 / 1.76 s with T2's tests and 1.92 / 2.94 / 2.39 s
+  with them filtered out, and the gate's build step swung from 14 s to 34 s between runs of the same tree
+  while the owner's PC was busy. The full tier gained about 1.3 s (1 s of fuzz, 214 ms and 73 ms of sweeps).
+
+**Notes for review.** T2 added none. The one note the gate lists,
+`src/Economicon.Core/PublicAPI.Unshipped.txt : changed`, is T1's and has its reason in T1's entry above. The
+refusal tests that moved out of two fixtures were written in T1 on this branch, so the guard scan - which
+compares against where the branch left `main` - sees new files, not removed tests.
+
+### Decision: what pins the reader against a machine disagreeing (T2, 2026-12-09)
+**Options:**
+- *A fold over a fixed text set, compared with a committed constant.* One number for the whole set. Every
+  operating system, processor and framework version CI runs has to reach it, and a reader that reached a value
+  through a `float`, a `double` or the current culture would not. Cheap: 97 ms of parsing in the fast tier, no
+  file and no clock, so the test runs the same everywhere and needs nothing committed but the number.
+  Reports only that something differs, not which text - but the slow-tier sweeps against `BigInteger` and the
+  fuzz half name the text when they run.
+- *A golden file of every text and what it read.* Names the text that differs at once. But it is a committed
+  file of 100,000 lines, and `.verified.*` files are the owner's to re-record (workflow doc, *Settings and
+  test changes are yours*), so every intended change in the set would need him. It also has to be read from
+  disk, which the acceptance criterion rules out ("the test needs no file or clock so it runs the same
+  everywhere").
+- *Comparing the JIT and NativeAOT builds' answers.* goal.md *Out* puts this outside the goal: the reader is
+  integer-only, as `Fixed64` is, and cross-build checks belong to `m1-acceptance` and `m3-fingerprint`.
+**Sources:** the fingerprint tests already in this repo, read in this session:
+`tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs:8-26` does exactly this for every `Fixed64` operation
+and `DMath` function - "one fixed set of a million generated inputs, the outcome of each input folded into one
+64-bit fingerprint, and that fingerprint compared with a constant. CI runs this on Windows x64, Linux x64 and
+macOS ARM64" - down to the same fold, FNV-1a's 64-bit offset basis and prime (`14695981039346656037` and
+`1099511628211`, its lines 23-26), and `RandomFingerprintTests` does it for the RNG. So this is the shape the
+repo already uses for "the same answer on every machine", with the same two constants, and not a new idea.
+The fold is integer multiplication and exclusive-or and nothing else, with no `GetHashCode` of a string or an
+object, whose value differs per process.
+**Chosen:** the fold and the constant, which is what the acceptance criterion asks for and what the repo
+already does elsewhere. The fold takes each text's own characters as well as both parsers' outcomes, so a
+generator that produced different characters somewhere - because it asked a culture, say - shows up as a
+different constant rather than as a silent change in what was read. The set is 38 named edge texts (both ends
+of both ranges and the first text outside each, `0.1`, the ties, the ties written to a hundred places, the
+digit limit either side of itself, and a text for every refusal) and 100,000 generated ones, built a character
+at a time rather than through any number's own `ToString`, with every seventh broken on purpose so the
+refusals are folded in too. The constant was not pasted back from the failure: the same set is read a second
+way by `ExactlyWhatTheTextNames` and the two agree on every text, so the fold is of the outcomes a correct
+reader has to produce.
+
+### Decision: how the fuzz half is generated and what it asserts (T2, 2026-12-09)
+**Options:**
+- *Random strings alone* (`Gen.String`). Finds a crash on a character nobody thought of, but almost never
+  reaches a well-formed number, so the refusals a modder's typo actually hits - a stray point, a leading zero,
+  a space inside the digits - go untested: a random 20-character string is refused on its first character.
+- *Well-formed numbers alone, generated from the grammar.* Covers reading, but never the refusals, which is
+  half of what an untrusted file needs.
+- *Both, with mutation between them.* Well-formed numbers; well-formed numbers with one character added,
+  replaced or cut; strings of the characters a number is nearly made of (the exponent letters, the signs, the
+  separators other writings use, a space, an apostrophe); digit strings well past the limit; and strings of
+  anything at all, weighted 4/4/3/2/1.
+**Sources:** CsCheck 5.0.2's own API, read from its documentation XML in this session
+(`Check.Sample(gen, assert, writeLine, seed, iter, time, threads, print, logger)`, `Gen.Frequency`,
+`Gen.Char[from, to]`, `Gen.String[chars]`, the `Array` extension); AFL's and libFuzzer's standard practice of
+seeding a corpus with valid inputs and mutating them rather than generating from scratch, which is the reason
+for the mutation arm. The measurement that settled the weights: with the digit limit removed, the run found
+the fault in 100,000 iterations and shrank it 14 times, having skipped 97,566 - the arms that reach long digit
+strings are what found it.
+**Chosen:** all five arms, one thread, 100,000 iterations. One thread so that the time one text took is the
+time it took and not the time it waited, and so a seed replays the run it came from. What it asserts, beyond
+not throwing and not running out of stack (which is the run completing at all): a text is read with no reason
+or refused with one, never the other way round; one text takes under a second; and the outcome agrees with
+the grammar read a second way as a regular expression - a text the pattern calls a number is read unless no
+value of the field's type is near enough to hold it, and a text the pattern refuses is never read. That last
+one is what turns the fuzz from a crash hunt into a check of the rule, and it is what caught the missing digit
+limit.
+
+**What I looked at, beyond the tests passing.** T2 adds no `econ` surface of its own - the reader is reached
+through `econ content validate`, which is T6's - so what I looked at is the runs' own output: the fuzz's
+`Passed 100,000 iterations`, the fold's `But was: 8699905869311167563` against the placeholder and its 260 ms,
+the seed line and shrink count from the deliberate failure, the seven red cases from the three mutations of
+the reader, and `Missing (1): < ExponentNotAccepted >` from the dropped case. The per-test durations came from
+`dotnet test --logger "console;verbosity=detailed"`, which is how the fast and slow tiers were decided rather
+than guessed.
+
+**Follow-ups noticed (not tasks).**
+- `ExactlyWhatTheTextNames` is the second opinion three sweeps now share. When T6 reports faults with a pack,
+  file and line, the same regular expression is the natural reference for the grammar half of those errors;
+  worth reusing rather than writing a third reading of the rule.
+- The fuzz half asserts the outcome agrees with the grammar, but not the exact value an accepted text reads
+  as - that is the fixed set's slow-tier sweeps, which are 100,038 texts rather than generated ones. A fuzz
+  arm that also checked the value over `BigInteger` would be stronger; it was left out because 100,000
+  `BigInteger` divisions over 400-digit numbers is minutes, not the 1 s the run takes now.
