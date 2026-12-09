@@ -57,7 +57,7 @@ public class ChunkDiagnosticsAllocationTests
     {
         using var scheduler = new JobScheduler(threadCount);
         using var output = new MemoryStream(new byte[1024 * 1024]);
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information);
         var job = new LoggingJob(log, threadCount, LogWarmUpRuns);
 
         var onTheCaller = Allocation.Measure(LogWarmUpRuns, LogMeasuredRuns, run =>
@@ -79,48 +79,63 @@ public class ChunkDiagnosticsAllocationTests
         });
     }
 
-    // A thread that finds the log held has to wait for it, and the wait itself must cost no bytes: the first
-    // time a thread blocks on a System.Threading.Lock it allocates (432 B, then 152 B for each further
-    // thread; work/m1-jobs/progress.md, T5), which would land on a worker at a moment nothing chooses. Here
-    // the log is held by a thread that is writing it out to a stream that does not return, so the wait is
-    // certain and not left to how the threads happen to meet.
+    // A thread that logs waits in one place: where every buffer is full, because the stream has fallen behind
+    // by all the log holds (work/m1-jobs/progress.md, T6). The wait itself must cost no bytes, and neither
+    // must the buffers changing hands before it: it would land on the tick's thread at a moment nothing
+    // chooses. Here the stream is held inside a write, so the wait is certain and not left to how the threads
+    // happen to meet.
     [Test]
-    public void Write_WhileAnotherThreadHoldsTheLog_AllocatesNothingOnTheThreadThatWaits()
+    public void Write_WhileEveryBufferIsFull_AllocatesNothingOnTheThreadThatWaits()
     {
+        const int WarmUpLines = 1_000;
+        const int MeasuredLines = 10_000;
         using var output = new HeldStream();
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information);
         var logger = log.CreateLogger("testmod.pricing", new LogContext { Tick = 42, System = "pricing" });
-        var wroteItsFirstLine = false;
+        var warmedUp = false;
         var mayWrite = false;
         var allocated = -1L;
         var waiter = new Thread(() =>
         {
-            // Once before it is measured, so the call is compiled and its first use is behind it.
-            logger.Write(LogLevel.Information, "Priced chunk {Chunk} for {Owner}", 1, "Ana");
-            Volatile.Write(ref wroteItsFirstLine, true);
+            // Before it is measured, so the call is compiled and a buffer has changed hands once.
+            WriteLines(logger, WarmUpLines);
+            Volatile.Write(ref warmedUp, true);
             while (!Volatile.Read(ref mayWrite))
             {
                 Thread.SpinWait(1);
             }
 
             var before = GC.GetAllocatedBytesForCurrentThread();
-            logger.Write(LogLevel.Information, "Priced chunk {Chunk} for {Owner}", 2, "Ana");
+            WriteLines(logger, MeasuredLines);
             allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         });
-        var holder = new Thread(log.Flush);
 
+        output.Release();
         waiter.Start();
-        SpinWait.SpinUntil(() => Volatile.Read(ref wroteItsFirstLine));
-        output.HoldTheWriteOf(holder);
+        SpinWait.SpinUntil(() => Volatile.Read(ref warmedUp));
+        log.Flush();
+        output.Hold();
         Volatile.Write(ref mayWrite, true);
-        SpinWait.SpinUntil(() => waiter.ThreadState.HasFlag(ThreadState.WaitSleepJoin));
+        SpinWait.SpinUntil(() => waiter.ThreadState.HasFlag(ThreadState.WaitSleepJoin) || !waiter.IsAlive);
+        var waited = waiter.IsAlive;
         output.Release();
         waiter.Join();
-        holder.Join();
         log.Flush();
 
-        Assert.That(allocated, Is.Zero);
-        Assert.That(output.Written.AsSpan().Count((byte)'\n'), Is.EqualTo(2));
+        Assert.Multiple(() =>
+        {
+            Assert.That(waited, Is.True, "The thread wrote every line without waiting.");
+            Assert.That(allocated, Is.Zero);
+            Assert.That(output.ToArray().AsSpan().Count((byte)'\n'), Is.EqualTo(WarmUpLines + MeasuredLines));
+        });
+    }
+
+    private static void WriteLines(JsonLinesLogger logger, int count)
+    {
+        for (var line = 0; line < count; line++)
+        {
+            logger.Write(LogLevel.Information, "Priced chunk {Chunk} for {Owner}", line, "Ana");
+        }
     }
 
     /// <summary>
@@ -187,38 +202,6 @@ public class ChunkDiagnosticsAllocationTests
         {
             _logger.Write(LogLevel.Information, "Priced chunk {Chunk} for {Owner}", chunk.Index, "Ana");
             LogMessages.MarketCleared(_logger);
-        }
-    }
-
-    /// <summary>A stream whose first write does not return until the test lets it.</summary>
-    private sealed class HeldStream : MemoryStream
-    {
-        private readonly ManualResetEventSlim _writing = new();
-        private readonly ManualResetEventSlim _released = new();
-
-        public byte[] Written => ToArray();
-
-        /// <summary>Starts <paramref name="holder"/>, which writes the log out, and returns once it is inside the write.</summary>
-        public void HoldTheWriteOf(Thread holder)
-        {
-            holder.Start();
-            _writing.Wait();
-        }
-
-        public void Release() => _released.Set();
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            _writing.Set();
-            _released.Wait();
-            base.Write(buffer, offset, count);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            _writing.Dispose();
-            _released.Dispose();
-            base.Dispose(disposing);
         }
     }
 }

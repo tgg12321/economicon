@@ -26,7 +26,7 @@ public class ChunkLogTests
     public void Write_ThroughALoggerWithAContextOfItsOwn_CarriesThatContextAndNotTheLogs()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, World, LogLevel.Information) { Tick = 1, System = "market" };
+        using var log = new JsonLinesLog(output, World, LogLevel.Information) { Tick = 1, System = "market" };
         var ofTheJob = new LogContext { Tick = 42, System = "pricing" };
         var jobLogger = log.CreateLogger("testmod.pricing", ofTheJob);
         var logger = log.CreateLogger("testmod.trade");
@@ -55,7 +55,7 @@ public class ChunkLogTests
     public void Write_FromEveryChunkOnEightThreadsWhileTheCallingThreadLogsToo_WritesWholeLinesEachWithItsOwnContext()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, World, LogLevel.Information);
+        using var log = new JsonLinesLog(output, World, LogLevel.Information);
         using var scheduler = new JobScheduler(ThreadCount);
         var job = new LoggingJob(log, ThreadCount);
 
@@ -83,7 +83,8 @@ public class ChunkLogTests
     [Test]
     public void CreateLogger_NoContext_ThrowsNamingContext()
     {
-        var log = new JsonLinesLog(new MemoryStream(), World, LogLevel.Information);
+        using var output = new MemoryStream();
+        using var log = new JsonLinesLog(output, World, LogLevel.Information);
 
         Assert.That(
             () => log.CreateLogger("testmod.pricing", null!),

@@ -47,7 +47,8 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
         using var metrics = new MetricSampler(capacity: Ticks);
         using (var logFile = CreateFile(run.Log))
         {
-            var log = new JsonLinesLog(logFile, World, LogLevel.Information);
+            // Disposed before its file is closed: every line is in the file by then, and the log's thread has ended.
+            using var log = new JsonLinesLog(logFile, World, LogLevel.Information);
 
             // The built-in load is last: its tick closes the tick's metric samples, so what a mod records in
             // a tick is in that tick's sample.
@@ -66,8 +67,6 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
 
                 parallelLoad.RunTick();
             }
-
-            log.Flush();
         }
 
         using var metricsFile = CreateFile(run.Metrics);

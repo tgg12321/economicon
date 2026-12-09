@@ -150,6 +150,7 @@ public sealed class EngineSuite : IDisposable
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
+    private JsonLinesLog? _diagLoadLog;
     private FixedMathLoad? _fixedMath;
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
@@ -233,10 +234,11 @@ public sealed class EngineSuite : IDisposable
             new MedianLimit(JobsLoadOnOneThread, HalfTheOneThreadMedian)),
     ];
 
-    // A pass's scheduler has threads of its own, which end with the suite.
+    // A pass's scheduler and its log have threads of their own, which end with the suite.
     public void Dispose()
     {
         _diagLoadMetrics?.Dispose();
+        _diagLoadLog?.Dispose();
         _jobsLoadOnOneThread?.Dispose();
         _jobsLoadOnEightThreads?.Dispose();
     }
@@ -259,17 +261,20 @@ public sealed class EngineSuite : IDisposable
     private Action<long> StartDiagLoad(TimeProvider time)
     {
         // The log's lines go to Stream.Null, as the old benchmark program's do: a tick pays for writing each
-        // line and for handing a full buffer to the stream, and not for a disk (DiagLoadBenchmark).
+        // line and for handing a full buffer over to the log's own thread, and not for a disk (DiagLoadBenchmark).
         var profiler = new Profiler(time, RingCapacity);
         var metrics = new MetricSampler(RingCapacity);
-        var load = new DiagLoad(profiler, metrics, new JsonLinesLog(Stream.Null, World, LogLevel.Information));
+        var log = new JsonLinesLog(Stream.Null, World, LogLevel.Information);
+        var load = new DiagLoad(profiler, metrics, log);
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
-        // for each run — but the runtime holds a sampler's meters until it is disposed, so a second start
-        // disposes the pass before it and the last pass goes on dispose.
+        // for each run — but the runtime holds a sampler's meters until it is disposed, and a log its thread,
+        // so a second start disposes the pass before it and the last pass goes on dispose.
         _diagLoadMetrics?.Dispose();
+        _diagLoadLog?.Dispose();
         _diagLoadProfiler = profiler;
         _diagLoadMetrics = metrics;
+        _diagLoadLog = log;
         return load.RunTick;
     }
 

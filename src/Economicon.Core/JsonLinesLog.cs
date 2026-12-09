@@ -7,21 +7,24 @@ namespace Economicon.Core;
 /// <summary>
 /// Writes log lines as JSON Lines to the host's stream: one JSON object and a line feed per line, each
 /// carrying the log's world and the tick and system of its logger's context at that moment, never a time. The
-/// stream is written when the buffer is full and on <see cref="Flush"/>.
+/// stream is written by a thread of the log's own, when a buffer is full and on <see cref="Flush"/>: a thread
+/// that logs does not wait for the stream unless the stream has fallen behind by all the log's buffers hold.
 /// </summary>
 /// <remarks>
 /// Any thread may write a line: a line is written whole while its thread holds the log, so lines from chunks on several
 /// threads never run into each other. Their order between threads is whichever thread came first; nothing
 /// reads a log back into a result, so that order is not part of one (work/m1-jobs/progress.md, T5).
 /// </remarks>
-public sealed class JsonLinesLog
+public sealed class JsonLinesLog : IDisposable
 {
-    // Held for one whole line, and for writing the buffer out. Entered through Monitor and not as a
+    // Held for one whole line, and for handing the buffer over. Entered through Monitor and not as a
     // System.Threading.Lock: a thread's first wait on a Lock allocates (432 bytes, then 152 for each further
     // thread), which would land on a worker in the middle of a tick; a wait on a monitor allocates nothing,
     // and a line costs 4 ns either way while nobody else is writing (work/m1-jobs/progress.md, T5).
     private readonly object _gate = new();
+    private readonly LogStreamWriter _writer;
     private readonly LineBuffer _lines;
+    private bool _disposed;
 
     // The context of the thread the log belongs to: what Tick and System set, and what a logger made without
     // a context of its own carries.
@@ -33,7 +36,8 @@ public sealed class JsonLinesLog
     {
         ArgumentNullException.ThrowIfNull(output);
 
-        _lines = new LineBuffer(output);
+        _writer = new LogStreamWriter(output);
+        _lines = new LineBuffer(_writer);
         _world = world;
         _minimumLevel = minimumLevel;
     }
@@ -72,17 +76,38 @@ public sealed class JsonLinesLog
         return new JsonLinesLogger(this, category, context);
     }
 
-    /// <summary>Writes the lines still in the buffer to the stream.</summary>
+    /// <summary>Returns once every line written before the call is in the stream.</summary>
     public void Flush()
     {
         Monitor.Enter(_gate);
         try
         {
-            _lines.Flush();
+            _lines.HandOver();
         }
         finally
         {
             Monitor.Exit(_gate);
+        }
+
+        // Outside the gate: other threads go on writing lines while this one waits for the stream.
+        _writer.WaitUntilWritten();
+    }
+
+    /// <summary>Writes every line to the stream and ends the thread that writes it. The stream stays the host's.</summary>
+    public void Dispose()
+    {
+        // Under the gate, so no line is half written and none starts after it: the flush takes them all.
+        Monitor.Enter(_gate);
+        _disposed = true;
+        Monitor.Exit(_gate);
+
+        try
+        {
+            Flush();
+        }
+        finally
+        {
+            _writer.Dispose();
         }
     }
 
@@ -146,6 +171,7 @@ public sealed class JsonLinesLog
 
     private void BeginLine(LogLevel level, string category, LogContext context)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         _lines.WriteRaw("{\"world\":"u8);
         _lines.WriteNumber(_world);
         _lines.WriteRaw(",\"tick\":"u8);

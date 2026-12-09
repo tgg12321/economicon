@@ -17,7 +17,7 @@ public class JsonLinesLogTests
     public void Log_GeneratedMethodOnANamedCategory_WritesOneLineCarryingContextLevelCategoryAndMessage()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         LogMessages.MarketCleared(logger);
@@ -40,7 +40,7 @@ public class JsonLinesLogTests
     public void Log_BelowTheEnabledLevel_WritesNothing()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         LogMessages.OffersConsidered(logger);
@@ -54,7 +54,7 @@ public class JsonLinesLogTests
     public void Log_CalledWithoutAskingWhetherTheLevelIsEnabled_WritesNothing(LogLevel level)
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Log(level, default, "Considered every offer", exception: null, static (state, _) => state);
@@ -68,7 +68,7 @@ public class JsonLinesLogTests
     {
         const string Awkward = "quote \" backslash \\ newline \n return \r tab \t bell \u0007 unit \u001f é ☃ 😀";
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information) { System = Awkward };
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information) { System = Awkward };
         var logger = log.CreateLogger(Awkward);
 
         LogMessages.Note(logger, Awkward);
@@ -86,7 +86,7 @@ public class JsonLinesLogTests
     public void Write_TemplateWithAnIntegerAndAString_WritesExactlyTheseBytes()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(LogLevel.Information, "Built {Count} widgets for {Owner}", 12, "Ana é ☃");
@@ -102,8 +102,8 @@ public class JsonLinesLogTests
         const string Owner = "Ana \"the smith\"";
         using var generated = new MemoryStream();
         using var typed = new MemoryStream();
-        var generatedLog = new JsonLinesLog(generated, world: 7, LogLevel.Information);
-        var typedLog = new JsonLinesLog(typed, world: 7, LogLevel.Information);
+        using var generatedLog = new JsonLinesLog(generated, world: 7, LogLevel.Information);
+        using var typedLog = new JsonLinesLog(typed, world: 7, LogLevel.Information);
         var generatedLogger = generatedLog.CreateLogger("testmod.trade");
         var typedLogger = typedLog.CreateLogger("testmod.trade");
 
@@ -125,7 +125,7 @@ public class JsonLinesLogTests
     public void Write_AtEachLevel_WritesTheLevelsName(LogLevel level, string name)
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Trace);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Trace);
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(level, "Market cleared");
@@ -140,7 +140,7 @@ public class JsonLinesLogTests
     public void Write_BelowTheEnabledLevel_WritesNothing(LogLevel level)
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(level, "Considered {Count} offers", 3);
@@ -153,7 +153,7 @@ public class JsonLinesLogTests
     public void Write_FewerValuesThanHoles_ThrowsNamingTheTemplateAndWritesNothing()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         Assert.That(
@@ -168,7 +168,7 @@ public class JsonLinesLogTests
     public void Write_MoreValuesThanHoles_ThrowsNamingTheTemplateAndWritesNothing()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         Assert.That(
@@ -190,7 +190,7 @@ public class JsonLinesLogTests
     public void Write_TemplateWithMoreThanTextAndNamedHoles_ThrowsNamingTheTemplateAndWritesNothing(string template)
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         Assert.That(
@@ -205,7 +205,7 @@ public class JsonLinesLogTests
     public void Write_TickAndSystemSetBetweenLines_EachLineCarriesThoseOfItsMoment()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 1, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 1, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(LogLevel.Information, "Market cleared");
@@ -227,8 +227,8 @@ public class JsonLinesLogTests
     {
         using var generated = new MemoryStream();
         using var typed = new MemoryStream();
-        var generatedLog = new JsonLinesLog(generated, world: 7, LogLevel.Information);
-        var typedLog = new JsonLinesLog(typed, world: 7, LogLevel.Information);
+        using var generatedLog = new JsonLinesLog(generated, world: 7, LogLevel.Information);
+        using var typedLog = new JsonLinesLog(typed, world: 7, LogLevel.Information);
         var generatedLogger = generatedLog.CreateLogger("testmod.trade");
         var typedLogger = typedLog.CreateLogger("testmod.trade");
 
@@ -246,7 +246,7 @@ public class JsonLinesLogTests
     {
         var longText = string.Concat(Enumerable.Repeat("é \"quoted\" ☃ 😀 plain text\n", 10_000));
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(LogLevel.Information, "Note: {Text}", longText);
@@ -263,7 +263,7 @@ public class JsonLinesLogTests
     {
         var padding = new string('p', offset - MessageStart.Length);
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(LogLevel.Information, "{Padding}{Number}", padding, long.MinValue);
@@ -283,7 +283,7 @@ public class JsonLinesLogTests
         const string LineEnd = "\"}\n";
         var padding = new string('p', offset - MessageStart.Length - LineEnd.Length - TickStart.Length);
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(LogLevel.Information, "{Padding}", padding);
@@ -306,7 +306,7 @@ public class JsonLinesLogTests
     public void Write_LoneSurrogate_WritesTheReplacementCharacterSoTheLineIsValidUtf8()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         logger.Write(LogLevel.Information, "Note: {Text}", "half \ud83d emoji");
@@ -320,7 +320,7 @@ public class JsonLinesLogTests
     public void Log_WithAnException_WritesItAfterTheMessage()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         LogMessages.TradeFailed(logger, new InvalidOperationException("No \"stock\""));
@@ -334,7 +334,7 @@ public class JsonLinesLogTests
     public void Log_GeneratedMethodWithoutParametersAfterWarmUp_AllocatesNothingPerCall()
     {
         using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         var allocated = Allocation.Measure(
@@ -349,7 +349,7 @@ public class JsonLinesLogTests
     public void Write_AnIntegerAndAStringAfterWarmUp_AllocatesNothingPerCall()
     {
         using var output = new MemoryStream(new byte[2 * 1024 * 1024]);
-        var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
+        using var log = new JsonLinesLog(output, world: 7, LogLevel.Information) { Tick = 42, System = "market" };
         var logger = log.CreateLogger("testmod.trade");
 
         var allocated = Allocation.Measure(
@@ -372,7 +372,7 @@ public class JsonLinesLogTests
     public void CreateLogger_NoCategory_ThrowsNamingCategory()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
 
         Assert.That(
             () => log.CreateLogger(null!),
@@ -383,7 +383,7 @@ public class JsonLinesLogTests
     public void Log_NoFormatter_ThrowsNamingFormatter()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         Assert.That(
@@ -395,7 +395,7 @@ public class JsonLinesLogTests
     public void Write_NoTemplate_ThrowsNamingTemplate()
     {
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");
 
         Assert.That(

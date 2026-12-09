@@ -34,7 +34,7 @@ public class WorkshopTests
         var profiler = new Profiler(TimeProvider.System, capacity: 64);
         using var metrics = new MetricSampler(capacity: 1);
         using var output = new LineCountingStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var workshop = new Workshop(profiler, metrics, log);
 
         var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, tick => workshop.RunTick(tick));

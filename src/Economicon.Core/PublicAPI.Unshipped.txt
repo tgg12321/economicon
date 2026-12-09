@@ -253,6 +253,7 @@ Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity, int t
 Economicon.Core.ZoneRecord.ThreadNumber.get -> int
 Economicon.Core.ZoneRecord.ThreadNumber.init -> void
 Economicon.Core.JsonLinesLog.CreateLogger(string! category, Economicon.Core.LogContext! context) -> Economicon.Core.JsonLinesLogger!
+Economicon.Core.JsonLinesLog.Dispose() -> void
 Economicon.Core.LogContext
 Economicon.Core.LogContext.LogContext() -> void
 Economicon.Core.LogContext.System.get -> string!

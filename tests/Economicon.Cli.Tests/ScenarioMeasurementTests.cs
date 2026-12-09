@@ -143,7 +143,7 @@ public class ScenarioMeasurementTests
     {
         // A mod's tick, started the way a scenario is: its profiler takes the clock the scenario was handed.
         using var metrics = new MetricSampler(capacity: 1);
-        var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var clock = new FakeClock(default);
         var scenario = new BenchmarkScenario(
             "testmod:workshop",

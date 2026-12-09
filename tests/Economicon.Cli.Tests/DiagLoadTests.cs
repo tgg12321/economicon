@@ -25,7 +25,8 @@ public class DiagLoadTests
         var profiler = new Profiler(TimeProvider.System, capacity: 2_000);
         using var metrics = new MetricSampler(capacity: 4);
         using var output = new MemoryStream();
-        var load = new DiagLoad(profiler, metrics, new JsonLinesLog(output, world: 1, LogLevel.Information));
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var load = new DiagLoad(profiler, metrics, log);
 
         load.RunTick(tick: 7);
 
@@ -40,7 +41,8 @@ public class DiagLoadTests
         var profiler = new Profiler(TimeProvider.System, capacity: 4);
         using var metrics = new MetricSampler(capacity: 4);
         using var output = new MemoryStream();
-        var load = new DiagLoad(profiler, metrics, new JsonLinesLog(output, world: 1, LogLevel.Information));
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        var load = new DiagLoad(profiler, metrics, log);
 
         load.RunTick(tick: 7);
 
@@ -60,7 +62,7 @@ public class DiagLoadTests
         var profiler = new Profiler(TimeProvider.System, capacity: 4);
         using var metrics = new MetricSampler(capacity: 4);
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var load = new DiagLoad(profiler, metrics, log);
 
         load.RunTick(tick: 7);
@@ -85,7 +87,7 @@ public class DiagLoadTests
         var profiler = new Profiler(TimeProvider.System, capacity: 64);
         using var metrics = new MetricSampler(capacity: 64);
         using var output = new LineCountingStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
         var load = new DiagLoad(profiler, metrics, log);
 
         // The tick runs on this thread alone, so this thread's count is every byte it allocated.

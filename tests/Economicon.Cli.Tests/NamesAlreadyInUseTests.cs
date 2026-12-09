@@ -47,10 +47,8 @@ public class NamesAlreadyInUseTests
     public void MetricsOfTheEnginesDiagLoad_AreNamesTheIdRuleAllows()
     {
         using var metrics = new MetricSampler(capacity: 1);
-        _ = new DiagLoad(
-            new Profiler(TimeProvider.System, capacity: 1),
-            metrics,
-            new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information));
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        _ = new DiagLoad(new Profiler(TimeProvider.System, capacity: 1), metrics, log);
 
         var names = SeriesNamesOf(metrics);
 
@@ -62,10 +60,8 @@ public class NamesAlreadyInUseTests
     public void MetricsOfTheStandInModsWorkshop_AreNamesTheIdRuleAllows()
     {
         using var metrics = new MetricSampler(capacity: 1);
-        _ = new Workshop(
-            new Profiler(TimeProvider.System, capacity: 1),
-            metrics,
-            new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information));
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        _ = new Workshop(new Profiler(TimeProvider.System, capacity: 1), metrics, log);
 
         var names = SeriesNamesOf(metrics);
 

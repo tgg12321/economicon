@@ -6,12 +6,12 @@ using System.Text.Unicode;
 
 namespace Economicon.Core;
 
-/// <summary>The UTF-8 bytes of log lines on their way to the stream: written out whenever the buffer is full.</summary>
-internal sealed class LineBuffer(Stream output)
+/// <summary>
+/// The UTF-8 bytes of log lines on their way to the stream: handed over to the stream's writer whenever the
+/// buffer is full.
+/// </summary>
+internal sealed class LineBuffer(LogStreamWriter writer)
 {
-    // T3 measured this size: a write to the stream per line or per tick costs more than the lines themselves.
-    private const int Capacity = 64 * 1024;
-
     // long.MinValue, the longest: a sign and 19 digits.
     private const int LongestNumber = 20;
 
@@ -20,7 +20,7 @@ internal sealed class LineBuffer(Stream output)
         "\"\\\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000a\u000b\u000c\u000d\u000e\u000f"
         + "\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f");
 
-    private readonly byte[] _bytes = new byte[Capacity];
+    private byte[] _bytes = new byte[LogStreamWriter.BufferBytes];
     private int _length;
 
     private Span<byte> Free => _bytes.AsSpan(_length);
@@ -29,7 +29,7 @@ internal sealed class LineBuffer(Stream output)
     {
         if (utf8.Length > Free.Length)
         {
-            Flush();
+            HandOver();
         }
 
         utf8.CopyTo(Free);
@@ -40,7 +40,7 @@ internal sealed class LineBuffer(Stream output)
     {
         if (Free.Length < LongestNumber)
         {
-            Flush();
+            HandOver();
         }
 
         _ = number.TryFormat(Free, out var written, default, CultureInfo.InvariantCulture);
@@ -65,10 +65,14 @@ internal sealed class LineBuffer(Stream output)
         }
     }
 
-    public void Flush()
+    /// <summary>Hands the lines written so far over to the stream's writer, which may not have written them yet.</summary>
+    public void HandOver()
     {
-        output.Write(_bytes, 0, _length);
-        _length = 0;
+        if (_length > 0)
+        {
+            _bytes = writer.Exchange(_bytes, _length);
+            _length = 0;
+        }
     }
 
     private void WriteClean(ReadOnlySpan<char> text)
@@ -80,7 +84,7 @@ internal sealed class LineBuffer(Stream output)
         {
             _length += written;
             text = text[read..];
-            Flush();
+            HandOver();
         }
 
         _length += written;

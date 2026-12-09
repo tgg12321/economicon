@@ -33,6 +33,7 @@ public sealed class WorkshopBenchmark : IDisposable
 
     private Profiler? _profiler;
     private MetricSampler? _metrics;
+    private JsonLinesLog? _log;
 
     /// <summary>
     /// The ticks the latest pass ran, warm-up and measured, counted by the one zone each tick opens; none
@@ -43,22 +44,28 @@ public sealed class WorkshopBenchmark : IDisposable
     /// <summary>The mod's benchmark scenario; nothing runs until <c>econ bench</c> starts it.</summary>
     public BenchmarkScenario Scenario() => new("testmod:workshop", WarmUpTicks, MeasuredTicks, Budget, Start);
 
-    public void Dispose() => _metrics?.Dispose();
+    public void Dispose()
+    {
+        _metrics?.Dispose();
+        _log?.Dispose();
+    }
 
     private Action<long> Start(TimeProvider time)
     {
         // The log's lines go to Stream.Null: a tick pays for writing each line and for handing a full buffer
-        // to the stream, and not for a disk.
+        // over to the log's own thread, and not for a disk.
         var profiler = new Profiler(time, RingCapacity);
         var metrics = new MetricSampler(capacity: 1);
-        var workshop = new Workshop(
-            profiler, metrics, new JsonLinesLog(Stream.Null, World, LogLevel.Information));
+        var log = new JsonLinesLog(Stream.Null, World, LogLevel.Information);
+        var workshop = new Workshop(profiler, metrics, log);
 
-        // A pass of its own for every start: the runtime holds a sampler's meters until it is disposed, so a
-        // second start disposes the pass before it and the last pass goes on dispose.
+        // A pass of its own for every start: the runtime holds a sampler's meters until it is disposed, and a
+        // log its thread, so a second start disposes the pass before it and the last pass goes on dispose.
         _metrics?.Dispose();
+        _log?.Dispose();
         _profiler = profiler;
         _metrics = metrics;
+        _log = log;
         return workshop.RunTick;
     }
 }
