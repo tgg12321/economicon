@@ -138,7 +138,7 @@ reset
 echo "" >> global.json
 gate GREEN "the SDK pin is a note" "global.json : changed (SDK pin)"
 reset
-echo "#nullable enable" > src/Economicon.Core/PublicAPI.Unshipped.txt
+echo "" >> src/Economicon.Core/PublicAPI.Unshipped.txt
 gate GREEN "a declared public API file is a note" "src/Economicon.Core/PublicAPI.Unshipped.txt : changed (the declared public API)"
 reset
 sed -i '/global-json-file: global.json/d' .github/workflows/ci.yml
