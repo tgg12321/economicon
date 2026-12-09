@@ -16,6 +16,7 @@ public class EngineSuiteTests
     private const string DiagLoad = "engine:diag-load";
     private const string FixedMath = "engine:fixed-math";
     private const string DMath = "engine:dmath";
+    private const string RngDraws = "engine:rng-draws";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -34,6 +35,12 @@ public class EngineSuiteTests
     private const int DMathWarmUpTicks = 5;
     private const int DMathMeasuredTicks = 101;
 
+    // rng-draws' definition. The tick counts are fixed-math's and for its reasons: an odd count of measured
+    // ticks puts the median on the middle tick, 101 is the first odd count whose 99th percentile is not the
+    // slowest tick, and five warm-up ticks fill caches where there is no compilation tier to climb out of.
+    private const int RngDrawsWarmUpTicks = 5;
+    private const int RngDrawsMeasuredTicks = 101;
+
     // Recorded from a run of the passes below; see the comments there.
     private const long SumOfAPassOfFixedMath = 824_874_976_176_532;
 
@@ -41,6 +48,10 @@ public class EngineSuiteTests
     // the scenario (goal.md, *Done when*, "Visible").
     private const string SumOfAPassOfFixedMathAsText = "192056.1716371523";
     private const long SumOfAPassOfDMath = 4_733_891_927_061_620_362;
+    private const ulong SumOfAPassOfRngDraws = 15_125_691_344_883_854_961;
+
+    // That sum as the report carries it: the 16 hex digits this goal writes a fold of random bits in.
+    private const string SumOfAPassOfRngDrawsAsText = "0xD1E940238A00AE71";
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
@@ -50,7 +61,8 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
 
         Assert.That(
-            scenarios.Select(scenario => scenario.Name), Is.EqualTo(new[] { DiagLoad, FixedMath, DMath }));
+            scenarios.Select(scenario => scenario.Name),
+            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -105,6 +117,28 @@ public class EngineSuiteTests
     }
 
     [Test]
+    public void Scenarios_TheEnginesSuite_HoldRngDrawsAtAMillionDrawsATickAndItsMeasuredBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[3].Name, Is.EqualTo(RngDraws));
+        Assert.That(scenarios[3].WarmUpTicks, Is.EqualTo(RngDrawsWarmUpTicks));
+        Assert.That(scenarios[3].MeasuredTicks, Is.EqualTo(RngDrawsMeasuredTicks));
+        Assert.That(RngDrawsLoad.EntitiesPerTick, Is.EqualTo(1_000_000));
+
+        // Tightened from the goal's provisional median of 6.9 ms to 1.9x the slowest median of four Release
+        // runs on the owner's PC, and the 99th percentile to 2.5x the worst, as fixed-math's budget is; the
+        // slowest tick keeps the whole frame. A budget may be tightened and never loosened (goal.md,
+        // *Performance*; progress.md, T14).
+        Assert.That(scenarios[3].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(4.6),
+            Percentile99: TimeSpan.FromMilliseconds(6.3),
+            Maximum: TimeSpan.FromMilliseconds(6.9))));
+    }
+
+    [Test]
     public void Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns()
     {
         using var output = new StringWriter();
@@ -134,6 +168,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DiagLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, FixedMath, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -217,6 +252,44 @@ public class EngineSuiteTests
 
         Assert.That(scenarios[0].Produced?.Invoke(), Is.Null);
         Assert.That(scenarios[2].Produced?.Invoke(), Is.Null);
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the sum checked below is of its own 106
+    // ticks.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfRngDraws_AndReportsItWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[3]]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"ok      {RngDraws}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // The sum of the 106 ticks the pass runs, recorded from a run and the same on every machine: a draw
+        // is 64-bit integer arithmetic throughout, and the two tick sums the load's own tests pin come from a
+        // reference written from the sources. A pass that skipped a tick, ran one twice or had part of a
+        // tick's loop elided reaches another number.
+        Assert.That(engine.RngDrawsAccumulated, Is.EqualTo(SumOfAPassOfRngDraws));
+
+        // And the report says so: a reader of the report sees which pass ran without reading the suite.
+        Assert.That(output.ToString(), Does.Contain($"produced {SumOfAPassOfRngDrawsAsText}"));
+        Assert.That(exitCode, Is.Zero);
     }
 
     // The verb handed this scenario alone, as the test above is: the sum checked below is of its own 106

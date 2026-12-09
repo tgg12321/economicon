@@ -75,12 +75,33 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.8));
 
+    // rng-draws' definition: a million entities, one draw from each one's own stream a tick
+    // (work/m1-rng-ids/goal.md, *Performance*). The tick counts are fixed-math's and for its reasons: a tick
+    // is milliseconds rather than microseconds, an odd count of measured ticks puts the median on the middle
+    // tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int RngDrawsWarmUpTicks = 5;
+    private const int RngDrawsMeasuredTicks = 101;
+
+    // The goal's provisional budget was a median of 6.9 ms, the whole frame at 144 fps
+    // (work/m1-rng-ids/goal.md, *Performance*). Four Release runs of the scenario on the owner's PC measured
+    // medians of 2.417 to 2.446 ms, 99th percentiles to 2.524 ms and a slowest tick of 2.593 ms
+    // (work/m1-rng-ids/progress.md, T14), so the median is tightened to 1.9x the slowest median measured and
+    // the 99th percentile to 2.5x the worst, as fixed-math's budget is, which leaves room for the owner's own
+    // game beside the run. The slowest tick keeps the frame: a million draws may not cost a whole frame,
+    // however loaded the machine. A provisional budget may be tightened and never loosened (goal.md,
+    // *Performance*).
+    private static readonly TickBudget RngDrawsBudget = new(
+        Median: TimeSpan.FromMilliseconds(4.6),
+        Percentile99: TimeSpan.FromMilliseconds(6.3),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
     private FixedMathLoad? _fixedMath;
     private DMathLoad? _dmath;
+    private RngDrawsLoad? _rngDraws;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
@@ -102,6 +123,13 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public long DMathAccumulated => _dmath?.Accumulated ?? 0;
 
+    /// <summary>
+    /// The sum of every draw the latest pass of <c>rng-draws</c> folded; zero until it has run. A tick's
+    /// million draws are the pass's whole work, so the sum says which ticks really ran: nothing in the loop
+    /// can be dropped while its sum is read here.
+    /// </summary>
+    public ulong RngDrawsAccumulated => _rngDraws?.Accumulated ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -114,6 +142,14 @@ public sealed class EngineSuite : IDisposable
             Produced = () => FixedMathAccumulated.ToString(),
         },
         new($"{Name}:dmath", DMathWarmUpTicks, DMathMeasuredTicks, DMathBudget, StartDMath),
+        new($"{Name}:rng-draws", RngDrawsWarmUpTicks, RngDrawsMeasuredTicks, RngDrawsBudget, StartRngDraws)
+        {
+            // The sum of the pass's draws, as the 16 hex digits this goal writes a fold of random bits in:
+            // the report then says which ticks really ran, and carries the one number a reader can compare
+            // between two machines without running a test (goal.md, *Agents decide*, on whether a scenario
+            // reports extra numbers).
+            Produced = () => FormattableString.Invariant($"0x{RngDrawsAccumulated:X16}"),
+        },
     ];
 
     public void Dispose() => _diagLoadMetrics?.Dispose();
@@ -150,6 +186,16 @@ public sealed class EngineSuite : IDisposable
     {
         var load = new DMathLoad();
         _dmath = load;
+
+        return load.RunTick;
+    }
+
+    // A pass of its own for every start, as the three above have. The start is where the pass's million
+    // entity IDs are made, so a tick draws and does nothing else.
+    private Action<long> StartRngDraws(TimeProvider time)
+    {
+        var load = new RngDrawsLoad();
+        _rngDraws = load;
 
         return load.RunTick;
     }
