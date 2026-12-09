@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 using NUnit.Framework;
 
@@ -121,36 +120,12 @@ public class NumberTextFixed64Tests
         Assert.That(FirstTextThatIsNotItsNearestStep(), Is.Null);
     }
 
-    // The exact value of a decimal text rounded to the nearest 2^-32 step, an exact half to the even step,
-    // worked out over whole numbers: the digits times 2^32 over ten to the places, as one division. It shares
-    // nothing with how NumberText arrives at the same step, and it says when there is no step to arrive at.
-    private static long? NearestStep(string text)
-    {
-        var negative = text[0] == '-';
-        var body = negative ? text[1..] : text;
-        var point = body.IndexOf('.', StringComparison.Ordinal);
-        var whole = point < 0 ? body : body[..point];
-        var places = point < 0 ? string.Empty : body[(point + 1)..];
-
-        var scale = BigInteger.Pow(10, places.Length);
-        var digits = (BigInteger.Parse(whole, CultureInfo.InvariantCulture) * scale)
-            + (places.Length == 0 ? BigInteger.Zero : BigInteger.Parse(places, CultureInfo.InvariantCulture));
-        var steps = BigInteger.DivRem(digits << 32, scale, out var rest);
-        if ((rest * 2) > scale || ((rest * 2) == scale && !steps.IsEven))
-        {
-            steps += BigInteger.One;
-        }
-
-        var signed = negative ? -steps : steps;
-        return signed >= long.MinValue && signed <= long.MaxValue ? (long)signed : null;
-    }
-
     private static string? FirstTextThatIsNotItsNearestStep()
     {
         foreach (var text in Generated())
         {
             var read = NumberText.TryParseFixed64(text, out var value, out var fault);
-            var nearest = NearestStep(text);
+            var nearest = ExactlyWhatTheTextNames.NearestStep(text);
             if (read != nearest.HasValue || (nearest.HasValue && value.Raw != nearest.Value))
             {
                 return FormattableString.Invariant(
