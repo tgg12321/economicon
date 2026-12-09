@@ -1,0 +1,28 @@
+{
+  "solution": {
+    "path": "../Economicon.slnx",
+    "projects": [
+      "src/Economicon.Core/Economicon.Core.csproj",
+      "src/Economicon.Cli/Economicon.Cli.csproj",
+      "src/Economicon.Testing/Economicon.Testing.csproj",
+      "src/Economicon.Analyzers/Economicon.Analyzers.csproj",
+      "src/Economicon.Sim/Economicon.Sim.csproj",
+      "src/Economicon.Platform/Economicon.Platform.csproj",
+      "src/Economicon.Render/Economicon.Render.csproj",
+      "src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj",
+      "src/Economicon.Content/Economicon.Content.csproj",
+      "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
+      "testmods/TestMod/TestMod.csproj",
+      "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
+      "tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj",
+      "tests/Economicon.Benchmarks.Tests/Economicon.Benchmarks.Tests.csproj",
+      "tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj",
+      "tests/Economicon.Cli.UnoptimisedBuild.Tests/Economicon.Cli.UnoptimisedBuild.Tests.csproj",
+      "tests/Economicon.Quality.Tests/Economicon.Quality.Tests.csproj",
+      "tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj",
+      "tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj",
+      "tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj",
+      "tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj"
+    ]
+  }
+}

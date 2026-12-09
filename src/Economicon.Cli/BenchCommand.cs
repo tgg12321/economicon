@@ -11,8 +11,6 @@ namespace Economicon.Cli;
 /// </summary>
 internal static class BenchCommand
 {
-    private static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
-
     // Said in the usage and again in the report, from here, so the two cannot drift apart: without --against
     // the stored baseline is information and a difference from it fails nothing (goal.md, *Done when*,
     // item 4). Without this line a reader would take the difference the report prints for a verdict, which is
@@ -41,7 +39,7 @@ internal static class BenchCommand
             return Usage(error, options);
         }
 
-        if (WhatWasAskedFor(suite, afterTheSuite) is not { } asked)
+        if (BenchOptions.Of(suite, afterTheSuite) is not { } asked)
         {
             return Usage(error, options);
         }
@@ -59,49 +57,6 @@ internal static class BenchCommand
         }
 
         return RunSuite(asked, output, error, time, host, scenarios);
-    }
-
-    /// <summary>
-    /// What the options after the suite asked for, or none when one of them is not an option of this verb.
-    /// </summary>
-    private static BenchOptions? WhatWasAskedFor(string suite, string[] afterTheSuite)
-    {
-        var json = false;
-        var record = false;
-        string? against = null;
-        var baselineFile = DefaultBaselineFile;
-        var theDefaultBaselineFile = true;
-        var rest = afterTheSuite.AsSpan();
-        while (rest.Length > 0)
-        {
-            switch (rest)
-            {
-                case ["--json", ..]:
-                    json = true;
-                    rest = rest[1..];
-                    break;
-                case ["--record", ..]:
-                    record = true;
-                    rest = rest[1..];
-                    break;
-                case ["--baselines", var file, ..]:
-                    baselineFile = file;
-                    theDefaultBaselineFile = false;
-                    rest = rest[2..];
-                    break;
-
-                // A word starting with '-' in the commit's place is a missing commit and not a commit-ish:
-                // git's own revisions never start with one.
-                case ["--against", var commitish, ..] when !commitish.StartsWith('-'):
-                    against = commitish;
-                    rest = rest[2..];
-                    break;
-                default:
-                    return null;
-            }
-        }
-
-        return new BenchOptions(suite, baselineFile, theDefaultBaselineFile, json, record, against);
     }
 
     private static int Usage(TextWriter error, string[] options)
@@ -278,20 +233,27 @@ internal static class BenchCommand
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            // Both read after the pass, so nothing a scenario does to say what it produced or what its
-            // systems took is measured. A scenario that ran a world hands over its systems' raw times; the
-            // numbers a report carries are taken from them here, by the rule a tick's are taken by.
-            var reported = ScenarioReport.Of(
-                judgement,
-                recorded,
-                scenario.Produced?.Invoke(),
-                SystemsOf(scenario, time));
+            var reported = WhatThePassLeft(scenario, judgement, recorded, time);
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
 
         return ReportTheSuite(options, host, scenarios, output, text);
     }
+
+    // All read after the pass, so nothing a scenario does to say what it produced, what it counted, what its
+    // systems took or what its world's state came to is measured. A scenario that ran a world hands over its
+    // systems' raw times; the numbers a report carries are taken from them here, by the rule a tick's are
+    // taken by.
+    private static ScenarioReport WhatThePassLeft(
+        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
+        ScenarioReport.Of(
+            judgement,
+            recorded,
+            scenario.Produced?.Invoke(),
+            scenario.Counts?.Invoke(),
+            SystemsOf(scenario, time),
+            scenario.StateHashes?.Invoke());
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
@@ -349,8 +311,8 @@ internal static class BenchCommand
         // tells two sixteen-processor runs apart (work/bench-ab/progress.md, T9).
         text.WriteLine($"processors this run may use: {host.AllowedProcessors}");
         text.WriteLine(options.TheDefaultBaselineFile
-            ? $"baselines: {options.BaselineFilePath} (the default, '{DefaultBaselineFile}' under the folder "
-                + "econ was run in)"
+            ? $"baselines: {options.BaselineFilePath} (the default, '{BenchOptions.DefaultBaselineFile}' under "
+                + "the folder econ was run in)"
             : $"baselines: {options.BaselineFilePath}");
         text.WriteLine(TheBaselineIsInformation);
         text.WriteLine();
@@ -388,13 +350,4 @@ internal static class BenchCommand
 
         return suites.Count == 0 ? "none" : string.Join(", ", suites);
     }
-
-    /// <summary>What one command line of <c>bench</c> asked for.</summary>
-    private readonly record struct BenchOptions(
-        string Suite,
-        string BaselineFilePath,
-        bool TheDefaultBaselineFile,
-        bool Json,
-        bool Record,
-        string? Against);
 }

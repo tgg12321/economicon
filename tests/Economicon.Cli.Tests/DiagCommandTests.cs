@@ -282,7 +282,9 @@ public class DiagCommandTests
 
         Program.Run(["frobnicate"], output, error);
 
-        Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, info, run" + error.NewLine));
+        Assert.That(
+            error.ToString(),
+            Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, hash-trail, info, run" + error.NewLine));
     }
 
     /// <summary>

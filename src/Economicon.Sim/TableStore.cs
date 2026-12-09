@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Buffers;
+using System.Buffers.Binary;
+using System.IO.Hashing;
+using System.Runtime.InteropServices;
+using Economicon.Core;
+
+namespace Economicon.Sim;
+
+/// <summary>
+/// Dense world data as struct-of-arrays: a fixed number of rows, and one plain array per column (design
+/// section 4.3). A column holds <see cref="long"/> or <see cref="Fixed64"/> values, the two types whose bytes
+/// are the same on every machine (work/m1-table-stores-hashing/progress.md, T1).
+/// </summary>
+/// <remarks>
+/// Its byte form, version 1, every number little-endian: the version (4 bytes), the column count (4), the
+/// row count (8), one type code per column, zero bytes up to a multiple of 8, then each column's values in
+/// row order as they are in memory. The store's ID is not in it.
+/// </remarks>
+public sealed class TableStore : IStateStore
+{
+    private const uint FormVersion = 1;
+    private const int ColumnCountOffset = 4;
+    private const int RowCountOffset = 8;
+    private const int TypeCodesOffset = 16;
+
+    // Every column block starts at a multiple of this, so a reader can map a block straight into an array.
+    private const int BlockAlignment = 8;
+
+    private const byte LongCode = 1;
+    private const byte Fixed64Code = 2;
+
+    private readonly Type[] _columnTypes;
+    private readonly Array[] _columns;
+
+    // The form's header. The row count and the columns never change, so neither does it.
+    private readonly byte[] _header;
+
+    // Takes the form piece by piece, so no copy of the columns is made to hash them. One per store, never
+    // shared: the world owns its state.
+    private readonly XxHash3 _hasher = new();
+
+    // Set whenever a column is handed out to write, one flag per column handed out and never one per value,
+    // and from the start: a table nobody has hashed has no hash to give
+    // (work/m1-table-stores-hashing/progress.md, T1, "How a store knows it was written").
+    private bool _writtenSinceItsLastHash = true;
+    private ulong _lastHash;
+
+    // The check of the world that owns the table, when that world checks store access. None for a table
+    // outside a world and in a world that does not check, where an access costs this one comparison.
+    private SystemStoreAccess? _check;
+
+    /// <summary>
+    /// A table of <paramref name="rowCount"/> rows with one column per type in
+    /// <paramref name="columnTypes"/>, numbered from 0 in that order, every value zero.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rowCount"/> is negative.</exception>
+    /// <exception cref="ArgumentException">
+    /// A type in <paramref name="columnTypes"/> is neither <see cref="long"/> nor <see cref="Fixed64"/>.
+    /// </exception>
+    /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
+    public TableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
+    {
+        // Here, not where the bytes are written: a table that cannot give the form's bytes is never made, and
+        // the tick pays nothing for the check.
+        if (!BitConverter.IsLittleEndian)
+        {
+            throw new PlatformNotSupportedException(
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot be made on a big-endian machine: a table's byte form is its columns as they are in memory, and that form is little-endian."));
+        }
+
+        if (rowCount < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(rowCount),
+                FormattableString.Invariant($"Table store '{id}' cannot have {rowCount} rows."));
+        }
+
+        Id = id;
+        RowCount = rowCount;
+        _columnTypes = columnTypes.ToArray();
+        _columns = new Array[_columnTypes.Length];
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            _columns[column] = NewColumn(_columnTypes[column], rowCount) ?? throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot have a column of {_columnTypes[column]} (column {column}): a column holds {typeof(long)} or {typeof(Fixed64)}."),
+                nameof(columnTypes));
+        }
+
+        _header = Header();
+    }
+
+    public NamespacedId Id { get; }
+
+    /// <summary>The number of rows, the length of every column. It never changes.</summary>
+    public int RowCount { get; }
+
+    /// <summary>The values of a column to read, over the table's own memory: nothing is copied.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
+    /// <exception cref="ArgumentException">The column holds another type than <typeparamref name="T"/>.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The table is in a world that checks store access, and the system now running did not declare it.
+    /// </exception>
+    public ReadOnlySpan<T> Read<T>(int column)
+        where T : unmanaged
+    {
+        _check?.Reading(Id, Declared);
+        return Column<T>(column);
+    }
+
+    /// <summary>
+    /// The values of a column to write, over the table's own memory: nothing is copied. Handing them out
+    /// marks the table written, so its next <see cref="Hash"/> hashes it again. The span is good until that
+    /// hash: a write through it afterwards is not seen, so take the column again after asking for the hash.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
+    /// <exception cref="ArgumentException">The column holds another type than <typeparamref name="T"/>.</exception>
+    /// <exception cref="StoreAccessException">
+    /// The table is in a world that checks store access, and no system is running or the one that is did
+    /// not declare the table to write.
+    /// </exception>
+    public Span<T> Write<T>(int column)
+        where T : unmanaged
+    {
+        _check?.Writing(Id, Declared);
+        var values = Column<T>(column);
+        _writtenSinceItsLastHash = true;
+        return values;
+    }
+
+    /// <summary>How many times the table was really hashed: a request it answered with the hash it had does not count.</summary>
+    public long HashCount { get; private set; }
+
+    /// <summary>What the system now running declared it does with the table; none between two runs.</summary>
+    internal DeclaredAccess Declared { get; set; }
+
+    public void WriteBytes(IBufferWriter<byte> writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        _check?.Reading(Id, Declared);
+
+        writer.Write(_header);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            writer.Write(Block(column));
+        }
+    }
+
+    /// <summary>
+    /// xxHash3 with seed 0 over the byte form, hashed where the columns are: nothing is copied. A table no
+    /// <see cref="Write{T}"/> call touched since its last hash is not hashed again: it gives the hash it has.
+    /// </summary>
+    public ulong Hash()
+    {
+        _check?.Reading(Id, Declared);
+        if (_writtenSinceItsLastHash)
+        {
+            _lastHash = HashOfTheForm();
+            _writtenSinceItsLastHash = false;
+            HashCount++;
+        }
+
+        return _lastHash;
+    }
+
+    /// <summary>From here on the table asks <paramref name="check"/> before it is read or written.</summary>
+    internal void CheckedBy(SystemStoreAccess check) => _check = check;
+
+    /// <summary>
+    /// Marks the table written, as handing a column out to write does: the world does it for every store a
+    /// system declared to write, once that system has run (design section 6).
+    /// </summary>
+    internal void MarkWritten() => _writtenSinceItsLastHash = true;
+
+    private ulong HashOfTheForm()
+    {
+        _hasher.Reset();
+        _hasher.Append(_header);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            _hasher.Append(Block(column));
+        }
+
+        return _hasher.GetCurrentHashAsUInt64();
+    }
+
+    // Null for a type that is not on the list. One array per column, exactly as long as the table has rows.
+    private static Array? NewColumn(Type type, int rowCount)
+    {
+        if (type == typeof(long))
+        {
+            return new long[rowCount];
+        }
+
+        if (type == typeof(Fixed64))
+        {
+            return new Fixed64[rowCount];
+        }
+
+        return null;
+    }
+
+    private byte[] Header()
+    {
+        var unpadded = TypeCodesOffset + _columns.Length;
+        var header = new byte[(unpadded + BlockAlignment - 1) / BlockAlignment * BlockAlignment];
+        BinaryPrimitives.WriteUInt32LittleEndian(header, FormVersion);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(ColumnCountOffset), (uint)_columns.Length);
+        BinaryPrimitives.WriteUInt64LittleEndian(header.AsSpan(RowCountOffset), (ulong)RowCount);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            header[TypeCodesOffset + column] = _columnTypes[column] == typeof(long) ? LongCode : Fixed64Code;
+        }
+
+        return header;
+    }
+
+    // A column's block of the form: its values' bytes as they are in memory.
+    private ReadOnlySpan<byte> Block(int column) =>
+        _columnTypes[column] == typeof(long)
+            ? MemoryMarshal.AsBytes<long>((long[])_columns[column])
+            : MemoryMarshal.AsBytes<Fixed64>((Fixed64[])_columns[column]);
+
+    private T[] Column<T>(int column)
+        where T : unmanaged
+    {
+        if (column < 0 || column >= _columns.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(column),
+                FormattableString.Invariant($"Table store '{Id}' has no column {column}: it has {_columns.Length}."));
+        }
+
+        // Compared, not left to the cast: the runtime lets a long[] pass a cast to ulong[], which would hand a
+        // column out as a type that is not on the list (work/m1-table-stores-hashing/progress.md, T2).
+        if (_columnTypes[column] != typeof(T))
+        {
+            throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"Table store '{Id}' holds {_columnTypes[column]} in column {column}, not {typeof(T)}."),
+                nameof(column));
+        }
+
+        return (T[])_columns[column];
+    }
+}

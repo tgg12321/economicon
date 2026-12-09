@@ -12,140 +12,17 @@ namespace Economicon.Cli;
 /// pass of a scenario made, so what really ran can be read after the pass and nothing a pass made outlives it.
 /// Public so the tests can run the suite, as <see cref="DiagLoad"/> is.
 /// </summary>
-public sealed class EngineSuite : IDisposable
+public sealed partial class EngineSuite : IDisposable
 {
     /// <summary>The suite's name: the pack part of every scenario name below.</summary>
     public const string Name = "engine";
-
-    // diag-load's M0 definition: 10,000 measured ticks after 100 warm-up ticks, each one a thousand profiler
-    // zones, a thousand metric values across a hundred series and a hundred log lines
-    // (work/m0-diagnostics/goal.md; work/m1-measurement/questions.md, A9 on why the warm-up stays at 100).
-    private const int DiagLoadWarmUpTicks = 100;
-    private const int DiagLoadMeasuredTicks = 10_000;
-
-    // The owner's approved M0 budget for diag-load (work/m1-measurement/goal.md, *Performance*).
-    private static readonly TickBudget DiagLoadBudget = new(
-        Median: TimeSpan.FromMicroseconds(200),
-        Percentile99: TimeSpan.FromMicroseconds(400),
-        Maximum: TimeSpan.FromMilliseconds(2));
 
     // Rings that wrap many times over in a pass, as the old benchmark program's do, so every tick costs what
     // a tick of a long run costs (benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs).
     private const int RingCapacity = 4_096;
 
-    // fixed-math's definition: a million overflow-checked Fixed64 multiply-and-adds a tick
-    // (work/m1-fixed-math/goal.md, *Performance*). An odd count of measured ticks puts the median on the
-    // middle tick rather than the lower of two, and 101 is the first odd count whose 99th percentile is not
-    // the slowest tick, by the nearest rank the measurement takes percentiles at
-    // (ScenarioMeasurement.AtPercent). A tick is milliseconds rather than microseconds, so a longer run would
-    // buy a steadier median with seconds of every pass. Five warm-up ticks: the engine compiles a method once
-    // and for all on its first call (TieredCompilation is off), so there is no tier to climb out of, only
-    // caches to fill.
-    private const int FixedMathWarmUpTicks = 5;
-    private const int FixedMathMeasuredTicks = 101;
-
-    // The goal's provisional budget was a median of 6.9 ms, the whole frame at 144 fps. Four Release runs on
-    // the owner's PC measured medians of 1.322 to 1.341 ms and 99th percentiles to 1.385 ms, and a loaded
-    // machine took a 99th percentile to 2.607 ms (work/m1-fixed-math/progress.md, T6), so the median is
-    // tightened to 1.9x the slowest median measured and the 99th percentile to 2.5x the worst, which leaves
-    // room for the owner's own game beside the run. The slowest tick keeps the frame: a million products may
-    // not cost a whole frame, however loaded the machine. A provisional budget may be tightened and never
-    // loosened (goal.md, *Performance*).
-    private static readonly TickBudget FixedMathBudget = new(
-        Median: TimeSpan.FromMilliseconds(2.5),
-        Percentile99: TimeSpan.FromMilliseconds(3.5),
-        Maximum: TimeSpan.FromMilliseconds(6.9));
-
-    // dmath's definition: 25,000 calls each of Sqrt, Exp, Log and Pow a tick (work/m1-fixed-math/goal.md,
-    // *Performance*). The tick counts are fixed-math's and for its reasons: an odd count of measured ticks
-    // puts the median on the middle tick, 101 is the first odd count whose 99th percentile is not the slowest
-    // tick, and five warm-up ticks fill caches where there is no compilation tier to climb out of.
-    private const int DMathWarmUpTicks = 5;
-    private const int DMathMeasuredTicks = 101;
-
-    // The goal's provisional budget, set without a measurement, is a median of 6.9 ms - the whole frame at
-    // 144 fps - for the 100,000 calls. Eight Release runs on the owner's PC, four of them four at a time,
-    // measured medians of 4.252 to 4.435 ms, 99th percentiles to 5.034 ms and a slowest tick of 5.489 ms
-    // (work/m1-fixed-math/progress.md, T15). That is 1.56x under the provisional median, where fixed-math's
-    // measurement was 5x under its own, so the median stays where the owner set it: the frame. The 99th
-    // percentile is held to the same frame, and the slowest tick to two of them, which is the most any frame
-    // may cost during play (docs/design, section 9). A provisional budget may be tightened and never
-    // loosened (goal.md, *Performance*).
-    private static readonly TickBudget DMathBudget = new(
-        Median: TimeSpan.FromMilliseconds(6.9),
-        Percentile99: TimeSpan.FromMilliseconds(6.9),
-        Maximum: TimeSpan.FromMilliseconds(13.8));
-
-    // rng-draws' definition: a million entities, one draw from each one's own stream a tick
-    // (work/m1-rng-ids/goal.md, *Performance*). The tick counts are fixed-math's and for its reasons: a tick
-    // is milliseconds rather than microseconds, an odd count of measured ticks puts the median on the middle
-    // tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
-    private const int RngDrawsWarmUpTicks = 5;
-    private const int RngDrawsMeasuredTicks = 101;
-
-    // The goal's provisional budget was a median of 6.9 ms, the whole frame at 144 fps
-    // (work/m1-rng-ids/goal.md, *Performance*). Five Release runs of the scenario on the owner's PC measured
-    // medians of 2.398 to 2.446 ms, 99th percentiles to 2.524 ms and a slowest tick of 2.593 ms
-    // (work/m1-rng-ids/progress.md, T14), so the median is tightened to 1.9x the slowest median measured and
-    // the 99th percentile to 2.5x the worst, as fixed-math's budget is, which leaves room for the owner's own
-    // game beside the run. The slowest tick keeps the frame: a million draws may not cost a whole frame,
-    // however loaded the machine. A provisional budget may be tightened and never loosened (goal.md,
-    // *Performance*).
-    private static readonly TickBudget RngDrawsBudget = new(
-        Median: TimeSpan.FromMilliseconds(4.6),
-        Percentile99: TimeSpan.FromMilliseconds(6.3),
-        Maximum: TimeSpan.FromMilliseconds(6.9));
-
-    // entity-ids' definition: a thousand allocations and a thousand removals a tick in an allocator holding
-    // 100,000 live IDs (work/m1-rng-ids/goal.md, *Performance*). Its tick is microseconds rather than
-    // milliseconds, so the tick counts are diag-load's order of magnitude and not fixed-math's: thousands of
-    // samples steady a median the clock can barely resolve one tick of, and 10,101 ticks of a few
-    // microseconds are a tenth of a second of a pass. An odd measured count puts the median on the middle
-    // tick rather than the lower of two.
-    private const int EntityIdsWarmUpTicks = 100;
-    private const int EntityIdsMeasuredTicks = 10_001;
-
-    // The goal's provisional budget was a median of 100 us, a tenth of the epic's entity-load median, set
-    // without a measurement (work/m1-rng-ids/goal.md, *Performance*). Five Release runs of the scenario on
-    // the owner's PC measured medians of 7.4 to 7.5 us, 99th percentiles to 12.7 us and worst ticks to
-    // 119.3 us (progress.md, T15), so the median is tightened to 1.9x the slowest median measured and the
-    // 99th percentile to 2.5x the worst, as fixed-math's and rng-draws' budgets are.
-    //
-    // The maximum is the one the provisional did not name, and it is not the frame the two millisecond
-    // scenarios use: at 7.5 us a tick this scenario's worst tick is the operating system taking the core
-    // away and not the work, and the maximum is also what counts a hitch (ScenarioMeasurement), so a
-    // maximum the owner's own game trips would report hitches that are nothing of the sort. It is set at
-    // 2.5x the worst tick measured, the same multiplier the 99th percentile gets. A provisional budget may
-    // be tightened and never loosened (goal.md, *Performance*); the median here is 7x under it.
-    private static readonly TickBudget EntityIdsBudget = new(
-        Median: TimeSpan.FromMicroseconds(14),
-        Percentile99: TimeSpan.FromMicroseconds(32),
-        Maximum: TimeSpan.FromMicroseconds(300));
-
-    // schedule-load's definition: the two hundred systems that do nothing of ScheduleLoadModule (goal.md,
-    // *Performance*). A tick is tens of microseconds rather than milliseconds, so the tick counts are
-    // diag-load's and entity-ids' order of magnitude and not fixed-math's: thousands of samples steady a
-    // median the clock can barely resolve one tick of. An odd measured count puts the median on the middle
-    // tick rather than the lower of two.
-    private const int ScheduleLoadWarmUpTicks = 100;
-    private const int ScheduleLoadMeasuredTicks = 10_001;
-
-    // The epic's provisional budget was a median of 50 us, a 99th percentile of 100 us and a slowest tick of
-    // 1 ms, set without a measurement (goal.md, *Performance*). Six Release runs on the owner's PC, with
-    // other lanes building beside them, measured medians of 11.4 to 11.7 us and 99th percentiles of 13.5 to
-    // 13.9 us (work/m1-world-schedule/progress.md, T8), so the median is tightened to 1.9x the slowest
-    // median measured and the 99th percentile to 2.5x the worst, the multipliers the other scenarios' budgets
-    // use.
-    //
-    // The slowest tick stays where the epic set it. Those runs' worst ticks were 17.5 to 87.8 us, a spread of
-    // five: at 11.5 us a tick the worst of ten thousand is the operating system taking the core away and not
-    // the work, and the maximum is also what counts a hitch (ScenarioMeasurement), so a maximum drawn from
-    // those numbers would report hitches that are nothing of the sort while the owner's own game runs beside
-    // the pass. A provisional budget may be tightened and never loosened (goal.md, *Performance*).
-    private static readonly TickBudget ScheduleLoadBudget = new(
-        Median: TimeSpan.FromMicroseconds(22),
-        Percentile99: TimeSpan.FromMicroseconds(35),
-        Maximum: TimeSpan.FromMilliseconds(1));
+    // The report's name for the one number hash-load counts.
+    private const string HashLoadUnwrittenStoreHashCountName = "unwrittenStoreHashCount";
 
     private const long WorldId = 1;
 
@@ -154,6 +31,11 @@ public sealed class EngineSuite : IDisposable
 
     // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
     private const int MaximumLiveEntityIds = 1;
+
+    // A pass measures the tick players get, and a budget is a promise about that tick: every world the suite
+    // builds leaves out the check on which stores a system touches, which a test's and a development run's
+    // world has on (work/m1-table-stores-hashing/progress.md, T6).
+    private const bool ChecksStoreAccess = false;
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
@@ -165,6 +47,7 @@ public sealed class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private HashLoad? _hashLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -178,6 +61,18 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public long ScheduleLoadTicksRun =>
         (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>diag-load</c> checks its systems' store access; nothing
+    /// until it has started. It does not: a pass measures the tick players get.
+    /// </summary>
+    public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>schedule-load</c> checks its systems' store access;
+    /// nothing until it has started. It does not, as <c>diag-load</c>'s does not.
+    /// </summary>
+    public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
 
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
@@ -214,6 +109,18 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
+    /// <summary>
+    /// The hash the latest pass of <c>hash-load</c> left after its last tick; zero until it has run. A tick's
+    /// number is in every value it writes, so the hash says which ticks really ran.
+    /// </summary>
+    public ulong HashLoadLastHash => _hashLoad?.LastHash ?? 0;
+
+    /// <summary>
+    /// How many times the ticks of the latest pass of <c>hash-load</c> hashed the store no tick writes; zero
+    /// until it has run, and zero after it too: a store nothing wrote since its last hash is not hashed again.
+    /// </summary>
+    public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -222,6 +129,7 @@ public sealed class EngineSuite : IDisposable
             // What each of the load's ten systems took, which the report turns into that system's median,
             // 99th percentile and maximum (goal.md, *Done when*, "Each system's time").
             Systems = () => SystemTimesOf(_diagLoadWorld),
+            StateHashes = () => StateHashesOf(_diagLoadWorld),
         },
         new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath)
         {
@@ -251,6 +159,18 @@ public sealed class EngineSuite : IDisposable
             // What each of the two hundred systems took: this scenario is the world's per-system cost and
             // nothing else, so the systems are the whole of what it has to say.
             Systems = () => SystemTimesOf(_scheduleLoadWorld),
+            StateHashes = () => StateHashesOf(_scheduleLoadWorld),
+        },
+        new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
+        {
+            // The last tick's hash, in the same 16 hex digits: the report then says which ticks really ran,
+            // and carries the one number a reader can compare between two machines
+            // (work/m1-table-stores-hashing/goal.md, *Done when*, item 4).
+            Produced = () => FormattableString.Invariant($"0x{HashLoadLastHash:X16}"),
+
+            // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
+            // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
+            Counts = HashLoadCounts,
         },
     ];
 
@@ -264,6 +184,18 @@ public sealed class EngineSuite : IDisposable
     // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
     private static ScenarioSystemTimes[] SystemTimesOf(World? world) =>
         world is null ? [] : WorldSystemTimes.Of(world);
+
+    // What a world scenario's latest pass left its world's state at, which every scenario that runs a world
+    // says (work/m1-table-stores-hashing/goal.md, *Done when*, item 6), through the one path they all answer
+    // by (WorldStateHashes). A report reads it after a pass; before one there is no world.
+    private static ScenarioStateHashes StateHashesOf(World? world) =>
+        WorldStateHashes.Of(
+            world ?? throw new InvalidOperationException("The scenario has not run, so its world has no hashes."));
+
+    // Out of Scenarios() so the list of scenarios stays one screen: with schedule-load and hash-load both in
+    // it, the dictionary written in place took the method past the length the build allows.
+    private Dictionary<string, long> HashLoadCounts() =>
+        new(StringComparer.Ordinal) { [HashLoadUnwrittenStoreHashCountName] = HashLoadUnwrittenStoreHashCount };
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -285,6 +217,7 @@ public sealed class EngineSuite : IDisposable
             Profiler = profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = DiagLoadMeasuredTicks,
+            ChecksStoreAccess = ChecksStoreAccess,
         }.Build();
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
@@ -316,6 +249,7 @@ public sealed class EngineSuite : IDisposable
             Profiler = profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = ScheduleLoadMeasuredTicks,
+            ChecksStoreAccess = ChecksStoreAccess,
         }.Build();
 
         // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is
@@ -367,5 +301,15 @@ public sealed class EngineSuite : IDisposable
         _entityIds = load;
 
         return _ => load.RunTick();
+    }
+
+    // A pass of its own for every start, as the five above have: the two 32 MB table stores of a pass are
+    // made in its own start, so a tick writes and hashes and does nothing else.
+    private Action<long> StartHashLoad(TimeProvider time)
+    {
+        var load = new HashLoad();
+        _hashLoad = load;
+
+        return load.RunTick;
     }
 }

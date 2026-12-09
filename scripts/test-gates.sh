@@ -170,6 +170,40 @@ sed -i 's/ErrorInUlps_ForTheValueNearestTheReference_IsZero/ErrorInUlps_ForTheNe
 gate GREEN "a renamed test is a note" "tests : test removed or renamed: ErrorInUlps_ForTheValueNearestTheReference_IsZero"
 reset
 
+echo "== gate: the fast-test time limit, judged directly and not when nested"
+# One test over the limit, and one that passes only when the gate marks the tests it runs as nested.
+cat > tests/Economicon.Core.Tests/TimeLimitProbeTests.cs <<'EOF'
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Diagnostics;
+using NUnit.Framework;
+
+namespace Economicon.Core.Tests;
+
+/// <summary>Scenario probe for the gate's fast-test time limit.</summary>
+public class TimeLimitProbeTests
+{
+    [Test]
+    public async Task Probe_OverTheTimeLimit_StillPasses()
+    {
+        var timer = Stopwatch.StartNew();
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+
+        Assert.That(timer.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(1)));
+    }
+
+    [Test]
+    public void Probe_RunByTheGate_IsToldAGateItStartsIsNested() =>
+        Assert.That(Environment.GetEnvironmentVariable("ECON_GATE_NESTED"), Is.EqualTo("1"));
+}
+EOF
+gate RED "a direct fast check fails a fast test over 1 s, and marks its tests as nested" \
+  "Probe_OverTheTimeLimit_StillPasses: took" "fast tests must take <= 1s" \
+  "!Probe_RunByTheGate_IsToldAGateItStartsIsNested" "!not judged"
+ECON_GATE_NESTED=1 gate GREEN "a nested fast check does not judge the time limit" \
+  "time limit is not judged: this gate runs nested inside another gate" "!fast tests must take"
+reset
+
 echo "== gate: hard blocks"
 echo "# x" >> .claude/hooks/guard.py
 gate RED "a hook is never the goal's to change, whatever its goal.md says" ".claude/hooks/guard.py : owner-controlled"

@@ -277,3 +277,12 @@ Per *Approach* step 0 the orchestrating session restarts the autopilot when `m1-
 `main`; the first session after that merges `origin/main`, clears T2's `blocked_by` and builds it.
 
 **Follow-ups noticed** (not tasks): none this session.
+
+## 2026-12-09: Merged `origin/main` (m1-world-schedule, m1-table-stores-hashing, m1-ci-hash-compare, m4-gpu-spike)
+
+- `Program.cs`: both verbs kept, `run` (this goal) and `hash-trail` (main); the unknown-verb line lists all
+  five, in alphabetical order: bench, diag, hash-trail, info, run.
+- `DiagCommandTests.UnknownVerb_ListsTheCommands` and the slow
+  `EconProcessTests.UnknownVerb_ExitsTwo_WithTheUsageMessageOnStandardError_AndNothingOnStandardOutput`
+  expect that five-verb line: the merge changes the message both of them pin. (The process test still read
+  `bench, diag, info` on this branch before the merge, so T1's `run` verb had left it stale.)
