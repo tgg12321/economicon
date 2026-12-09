@@ -36,6 +36,10 @@ jobs:
       # by a gate it has changed itself.
       - name: Check (full), with main's gate
         shell: pwsh
+        # Tests that spawn `dotnet build` can starve the next test host on a two-core hosted runner past
+        # vstest's default 90 s connection limit (four of six Windows runs on m1-determinism-analyzers).
+        env:
+          VSTEST_CONNECTION_TIMEOUT: 300
         run: |
           git worktree add --detach "$env:RUNNER_TEMP/gate" origin/main
           & "$env:RUNNER_TEMP/gate/scripts/check.ps1" -Full

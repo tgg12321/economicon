@@ -200,3 +200,7 @@ static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.R
 Economicon.Core.HashTrailSection
 Economicon.Core.HashTrailSection.HashTrailSection(string! name, System.Action<Economicon.Core.HashTrail!>! write) -> void
 Economicon.Core.HashTrailSection.Name.get -> string!
+Economicon.Core.LogMessageAttribute
+Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
+Economicon.Core.LogMessageAttribute.Template.get -> string!

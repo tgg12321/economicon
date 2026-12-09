@@ -17,9 +17,10 @@ public static class WidgetTrail
     /// <summary>
     /// The batch sizes the section prices: both ends of the ring <see cref="WidgetPricing"/> runs over, a
     /// size whose square root is exact and several whose root is not, so a rounding step that moved on one
-    /// machine shows in a line of its own.
+    /// machine shows in a line of its own. A span over the assembly's own constant data, not an array: a
+    /// tier L assembly may hold no static whose contents a caller could change (<c>ECON0102</c>).
     /// </summary>
-    private static readonly long[] Batches = [1, 2, 3, 7, 16, 100, 1_000, 1_024];
+    private static ReadOnlySpan<long> Batches => [1, 2, 3, 7, 16, 100, 1_000, 1_024];
 
     /// <summary>The mod's section; nothing is written until the trail is.</summary>
     public static HashTrailSection Section() => new("testmod:widgets", WriteTo);
