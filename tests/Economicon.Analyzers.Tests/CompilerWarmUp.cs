@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 
 namespace Economicon.Analyzers.Tests;
@@ -120,5 +121,14 @@ public class CompilerWarmUp
         // The generator's own first run: starting the compiler's generator driver and parsing what it wrote.
         GeneratedByLogMessages.Over(ALogMethod, tier: "L");
         GeneratorRun.Of(new ByteFormatGenerator(), AMarkedStruct, tier: "L");
+
+        // A second run over an edited file, with the compiler recording what each step did, as the caching
+        // tests ask for it. The first such run costs 150 ms on the owner's PC and took whichever caching test
+        // ran first to 1.5 s on ubuntu-latest in CI run 48321967046.
+        GeneratorRun.OutputsOfASecondRun(
+            new ByteFormatGenerator(),
+            AMarkedStruct,
+            static first => first.ReplaceSyntaxTree(
+                first.SyntaxTrees.Single(), CSharpSyntaxTree.ParseText("// Edited.\n" + AMarkedStruct)));
     }
 }
