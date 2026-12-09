@@ -43,7 +43,7 @@
         "T1"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 1, 2 (the window's share), 4 and 6 (the allocation test first). Merge `origin/main` first (goal.md *Approach* 0): when `src/Economicon.Platform/App.cs` is there, clear `blocked_by` and work the task; while it is not, leave it blocked and say so in progress.md. Use the names `m4-gpu-spike` shipped (`App`, `PlatformException`); `App` starts SDL's video subsystem and refuses a second instance, so a window hangs off the one instance and no static of ours holds it (principle 4). The allocation test needs the helper's host conditions: `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the test project and the fixture `[NonParallelizable]` (`work/m1-measurement/progress.md`, T2 and T4). Open files, each with a one-line reason in progress.md: `src/Economicon.Platform/PublicAPI.Unshipped.txt`, the new test project's lines in `Economicon.slnx` if one is added. The owner games on this PC: hidden windows are small, the visible run is brief and never takes focus. Key, mouse and gamepad state are T3's and T4's; logging is T5's."
     },
     {
@@ -60,7 +60,7 @@
         "T2"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 2, 4, 5 and 6. Merge `origin/main` first and clear `blocked_by` as T2's note says. goal.md *Rejected* rules out reading SDL's own keyboard and mouse state arrays: injected events would bypass them and a press and release inside one frame would be lost, so the state is built from the events the pump drains. The cross-thread test is the risk 'each event lands in exactly one frame': it needs the thread rule T1 recorded, and what it finds is what `m4-game-host` builds its threads on. Text entry, IME, clipboard and key-repeat as text are out (M5). Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
     },
     {
@@ -77,7 +77,7 @@
         "T3"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 3, 4, 5 and 6. Merge `origin/main` first and clear `blocked_by` as T2's note says. The risk 'Virtual gamepads': if a runner cannot add a virtual pad, record it in progress.md and park it as an owner question only if it would weaken a check (goal.md *Owner decides*), never by skipping or making a test conditional. Rumble, haptics, sensors, touch and pen are out, and so are joysticks SDL does not map as gamepads (logged and ignored, which this task's fourth item is). A pad's name is a string from SDL: read it when the device arrives, keep it, and keep the frame at 0 bytes (T1's record of which bindings allocate). Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
     },
     {
@@ -94,7 +94,7 @@
         "T4"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "blocked_by": null,
       "notes": "Outcome 6 (logging off and on) and goal.md *Visibility*. Merge `origin/main` first and clear `blocked_by` as T2's note says. The log's parameters allocate through `Microsoft.Extensions.Logging`'s own calls, so a per-frame line goes through the generated typed log method (design section 9; `src/Economicon.Core/LogMessageAttribute.cs`, `tests/Economicon.Quality.Tests/TypedLogCallTests.cs`): that is what keeps the verbose-on run at 0 bytes. Serializing the state is 'on demand, not per frame' (goal.md *Scope*), so the allocation test covers the frame without it. `m4-render-core`'s frame report and, later, the control API include this JSON; keep it a value the caller asks for, not a stream. Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
     },
     {
@@ -111,7 +111,7 @@
         "T5"
       ],
       "passes": false,
-      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 6 and 7, and goal.md *Visibility*. Merge `origin/main` first and clear `blocked_by` as T2's note says. These four pieces are shared with `m4-render-core`: whichever lane lands first builds them, so check `origin/main` before building and reuse what is there (goal.md *Dependencies*). The suite lives beside `EngineSuite` in `src/Economicon.Cli` (`EngineSuite.cs`, `BenchCommand.Run` already takes any suite's scenarios), so `Economicon.Cli` gains a reference to `Economicon.Platform`: that is the architecture-test line this task changes, and the dependency rule goal.md states does not forbid it. `econ info`'s listing goes through `EngineAssembly.Holding(typeof(...))` (`src/Economicon.Cli/EngineDescription.cs`), which loads the managed assembly and must not touch `App.SdlVersion` or anything else that calls SDL. Baselines: one lane at a time across all epics records one (the epic's rule), so wait for any other lane's baseline run. Open files with a reason in progress.md: `benchmarks/baselines.jsonl`, the architecture test's list."
     },
     {
