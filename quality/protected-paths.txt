@@ -5,18 +5,19 @@
 # in progress.md: the hook lets the write through and check.ps1 lists the change as a note for review.
 # Every other line is a process file only the owner changes: the hook asks him and check.ps1 is red on a goal
 # branch that changes it.
+# Process lines come first, so an open pattern never opens a file inside a process folder.
 (^|/)quality/(protected-paths|approved-exceptions)\.txt$	the guard's own lists
-(^|/)quality/	quality settings	open
-(^|/)\.editorconfig$	editor settings	open
-(^|/)directory\.(build|packages)\.(props|targets|rsp)$	build settings	open
-(^|/)global\.json$	SDK pin	open
 (^|/)\.claude/	Claude Code configuration (hooks, permissions, agents, skills, rules)
 (^|/)claude(\.local)?\.md$	agent guidance
 (^|/)docs/agents/	agent guidance
 (^|/)scripts/	workflow scripts
-(^|/)\.github/	CI	open
 (^|/)(license|cla\.md)$	licensing
-\.verified\.[^/]+$	golden files	open
-(^|/)publicapi\.(shipped|unshipped)\.txt$	the declared public API	open
 (^|/)work/[^/]+/goal\.md$	the owner's goal statement
 proj\.user$	per-user build settings MSBuild imports unseen
+^quality/	quality settings	open
+(^|/)\.editorconfig$	editor settings	open
+(^|/)directory\.(build|packages)\.(props|targets|rsp)$	build settings	open
+(^|/)global\.json$	SDK pin	open
+(^|/)\.github/	CI	open
+\.verified\.[^/]+$	golden files	open
+(^|/)publicapi\.(shipped|unshipped)\.txt$	the declared public API	open
