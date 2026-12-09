@@ -1,3 +1,3 @@
-**Now:** A mod now draws its own map data; all 9 steps done, checking the build servers
+**Now:** Every step is done and green on all three build servers; ready to finish the goal
 **Health:** on-track
-**Updated:** 2026-12-09T20:38:00Z
+**Updated:** 2026-12-09T20:52:00Z

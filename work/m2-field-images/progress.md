@@ -1410,3 +1410,10 @@ coldest. It agrees with T1's mapping record, and the array's picture is the same
   two of them quietly stopped covering what their names claim when a ninth scenario arrived. The newest
   tests already look scenarios up by name (`SerializeLoadOf`); doing the same for the rest would end the
   class of mistake. It belongs to the goal that owns the suite.
+
+### CI is green on all five jobs
+
+Run **48399863206** on `goal/m2-field-images` (commit `74d77e4`): `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all succeeded. That is the
+full check on Windows x64, Linux x64 and macOS ARM64 with the mod's grid store and the merge of `main` in,
+the NativeAOT job, and four hash trails that arrived as the same bytes.
