@@ -1,3 +1,3 @@
-**Now:** The stand-in mod now slots its own work into the engine's sequence; 9 of 10 steps done
+**Now:** Every step is done and every check is green, here, in the game repo and on the build server
 **Health:** on-track
-**Updated:** 2026-12-09T10:15:00Z
+**Updated:** 2026-12-09T12:55:00Z

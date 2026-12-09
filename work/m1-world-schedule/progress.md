@@ -1596,3 +1596,184 @@ test that it names the mod.
 - The NativeAOT CI job greps its `info --json` for `Economicon.Core` with tier `L` alone. It would catch a
   dropped tier stamp on `Economicon.Sim` too if it compared the whole line, which `InfoCommandTests` already
   does in-process.
+
+## T10 clean under the six analyzer rules, and the gates here, in the game repo and on CI (2026-12-09)
+
+**What changed:** no source file. `m1-determinism-analyzers` reached `main` before this session and the
+previous one merged it (`d7a2462`, `origin/main` at `b75be0f`, which also brought the empty
+`Economicon.Content` project); this task is the proof that the merge left the branch clean under the six rules
+and that every gate is green. The only files it writes are this entry, `plan.json` and `status.md`.
+
+### The merge, and the three files both lanes edited
+The merge kept both sides in all three:
+
+- `src/Economicon.Cli/DiagLoad.cs:118` declares its log method with the generator's
+  `[LogMessage(LogLevel.Information, "Step reached")]` (the analyzer lane's shape) on the `DiagLoad` that T7
+  made internal and stripped of `RunTick` (this lane's shape).
+- `testmods/TestMod/Workshop.cs:57` likewise declares `[LogMessage(LogLevel.Information, "Built {Widgets}
+  widgets")]` on the workshop that T9 turned into the system `testmod:workshop`.
+- `tests/Economicon.Cli.Tests/TestModTests.cs` has both lanes' tests: the generator's log-line checks and
+  T9's placement checks (`..._ClosesItsZoneBetweenTheTwoEngineSystemsZonesInEveryTick`).
+
+### Clean under the six rules
+`quality/Economicon.props:102` hands `Economicon.Analyzers` to every project as an analyzer, and
+`quality/Economicon.props:108` gives the determinism bans to every assembly with an `EconomiconSimTier`.
+`src/Economicon.Sim/Economicon.Sim.csproj:4` and `testmods/TestMod/TestMod.csproj:5` both set tier `L`, and
+`src/Economicon.Analyzers/DeterminismRule.cs:22` makes every rule `DiagnosticSeverity.Error`, so a violation
+in either assembly cannot be a warning.
+
+**That the rules really reach both assemblies, not only that the build is green** (the experiment, run in this
+session and reverted; `git status` clean after each):
+
+- `src/Economicon.Sim/AnalyzerProbe.cs` with `internal static double Rate;` → `dotnet build src/Economicon.Sim`
+  failed with `error ECON0100` (a `double` field in tier L state) and `error ECON0102` (a reassignable static
+  field).
+- the same file in `testmods/TestMod/` → `dotnet build testmods/TestMod` failed with the same two errors,
+  naming `TestMod.csproj`.
+
+So the two assemblies are inside the rules' reach, and the green build is a real pass and not a silent skip.
+
+**No suppression anywhere:** `grep -rn "pragma warning\|SuppressMessage\|NoWarn" src/Economicon.Sim/
+testmods/TestMod/` finds nothing, and `git diff origin/main...HEAD -- quality/ .editorconfig
+Directory.Build.props Directory.Packages.props global.json .github/` is empty, so this branch lowered no
+severity, added no `NoWarn` and added no line to `quality/approved-exceptions.txt`.
+
+### The gates
+**1. The full gate here.** `pwsh -NoProfile -File scripts/check.ps1 -Full`:
+
+```
+[ok  ] build            15.1s
+[ok  ] tests (all)     131.6s
+[ok  ] guard scan        2.7s
+GREEN in 149.5s
+```
+
+with the eleven "Notes for review" lines this goal's earlier tasks each gave a reason for (nine renamed or
+removed tests in T7 and T9, and the two declared public API files) and no failure.
+
+**2. `tradegame-game`'s gate against this worktree.** That repo on `main` at `89dfc51`, `git status
+--porcelain` empty before the run. With the environment variable `EngineRoot` set to this worktree's path
+**with its trailing slash** and the working directory in that repo, `pwsh -NoProfile -File scripts/check.ps1
+-Full`:
+
+```
+[ok  ] build             4.4s
+[ok  ] tests (all)       2.0s
+[ok  ] guard scan        0.2s
+GREEN in 6.6s
+```
+
+exit 0, and `git -C ../tradegame-game status --porcelain` printed nothing afterwards: **no file in that repo
+changed and no commit was made there.** That it was *this* worktree's engine, not the main checkout's: the
+game's `src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+`src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5
+`5FCE0D5FC1E70DA611112BE7966B9ACA`, 48,640 bytes), while the main checkout's copy is a different file
+(`953D2B473BE81033161B1BF000B85640`, 47,616 bytes). The game repo references `Economicon.Core` alone, so no
+`Economicon.Sim.dll` is beside it; that is the shape it had before this goal and nothing here changes it.
+
+**3. `econ info --json`** (run here): `{"engine":"Economicon","contractVersion":0,"assemblies":
+[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}]}` -
+`Economicon.Sim` with tier `L`, as the *Done when* item asks.
+
+### The gate's time, before and after the goal
+Measured on the owner's PC with other M1 lanes building and testing (see *Under what load*), in a throwaway
+detached worktree at each reference commit, removed afterwards. Three reference points: `d06abd0` (the commit
+this branch started from, before this goal and before the analyzer lane), `b75be0f` (`origin/main` now: this
+goal's work removed, the analyzer lane and `Economicon.Content` kept) and this branch's HEAD.
+
+| | `d06abd0` (before the goal) | `b75be0f` (`main` now) | this branch |
+|---|---|---|---|
+| full gate, total | 179.7s | 196.7s / 192.7s | 149.5s / 134.9s |
+| full gate, `tests (all)` | 167.2s | 154.0s / 164.1s | 131.6s / 126.2s |
+| fast gate, total | 15.9s | 75.1s (cold), then 21.4s, 17.3s, 8.9s | 25.8s (cold), then 14.2s, 16.7s, 12.3s |
+| fast gate, `tests (fast)` | 4.3s | 16.3s (cold), then 10.3s, 9.4s, 5.9s | 6.7s, 7.7s, 6.3s |
+
+Read it as: **this goal adds no measurable gate time.** The branch's full gate is 40 to 60 s *faster* than
+`main`'s in both paired runs, and its fast tier is in the same 6 to 8 s band as `main`'s warm runs; the spread
+between two runs of the same commit (`main`'s fast gate ran 8.9 s and 21.4 s) is larger than any difference
+between the commits, because the PC is running other lanes. The one real cost in the table is the analyzer
+lane's, not this goal's: a cold fast gate pays 50 to 60 s for building the analyzer assembly and its fixture
+projects' first restore, which `d06abd0` did not have. The developer loop is unchanged: every fast test stays
+inside the gate's 1 s limit (the fast tier is 6 to 8 s over the whole suite).
+
+### Under what load
+Everything in this entry was measured with the other M1 lanes' worktrees active on the same PC
+(`m1-jobs`, `m1-table-stores-hashing`, `m1-ci-hash-compare`, `m2-binary-format`, `m2-field-images`,
+`m3-content-packs`, `m4-gpu-spike` all checked out and building or testing at times during the session). A
+pass under load counts (goal.md, *Performance*); every gate run above passed, so nothing here needed a quiet
+window.
+
+### CI on the goal branch
+The latest run at the branch's state before this entry, `487059e`, is **green in all four jobs**:
+<https://github.com/tgg12321/economicon/actions/runs/48301880928> - `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)` and `native-aot`. The run of the merge commit itself
+(`48301874064`) failed its `check (windows-latest)` job in
+`Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (`held.txt` still locked by another process)
+- `tests/Economicon.Quality.Tests/ScratchFolderTests.cs`, the analyzer lane's fixture-folder helper on `main`,
+nothing this goal touches - and the next run of the same job on the same tree was green. The same flake hit
+this branch once before (run 48257872495, recorded under T3's follow-ups): a timing test on the hosted runner.
+The link for the run of this entry's own commit is appended below.
+
+### The follow-ups this goal found, in one list
+None of them is a *Done when* item left unmet; each is one line here and in the summary for the owner.
+
+1. **The clock's resolution** (T1, T8): per-system times are quantized to 100 ns on Windows, so a system
+   faster than one unit reads as one unit and a sum of such medians overstates the tick. A later child that
+   wants finer grain should time a batch of a system's ticks, not one.
+2. **A constraint that names one system twice** (T3): `After` and `Before` naming the same system makes a
+   two-system cycle, which is a load error naming both. Harmless; nothing in the repo writes one.
+3. **`SystemContext` has no public constructor** (T3, questions.md A7): a game unit-testing one of its own
+   systems builds a one-system world instead of a context.
+4. **The CI folder-release flake** (T3, T10): `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`
+   on `windows-latest`, in `main`'s own test suite, can make a full check red for no reason.
+5. **`WorldBuilder.Build()` called twice** (T4): the two worlds share one log, sampler and profiler while each
+   has its own entity IDs. Nothing does it; a later child that wants a builder to be a world template should
+   say what sharing a sampler means for the samples.
+6. **`MaximumLiveEntityIds` under 1** (T4): fails with `EntityIdAllocator`'s own exception, whose parameter
+   name is `maximumLiveIds` rather than the property the host set.
+7. **`Log.Tick` is set once per system, not once per tick** (T5): a world with no systems never sets it, so a
+   host line written between such a world's ticks carries the tick before.
+8. **A system's zone is shorter than its timed span** (T5): the zone closes before the boundary reading that
+   ends the span, so the difference is the world's own per-system work. Both numbers are honest.
+9. **Two parts may share an ID** (T6): nothing checks it, because a part's ID is only ever used in a load
+   error's text. A later child that keys anything by part ID should add the duplicate check.
+10. **A part that throws `WorldLoadException` itself** (T6): its message is wrapped in a second one, so the
+    text reads `Part '...' failed while it built: <the part's own load error>`.
+11. **Two names for one system in the trace** (T7): the load's step zones are `system0` to `system9` while the
+    world's zone around each is `diag:system0` to `diag:system9`.
+12. **`econ diag`'s seed and entity-ID room are 1** (T7): nothing in the diag load draws or spawns. When a
+    later child gives the verb something that does, those become options it needs.
+13. **`-+0.0 %` in the bench text report** (T8): the sign is written by hand and then again by the format.
+    Cosmetic, in code this goal did not touch.
+14. **`BenchmarkHost.OfThisProcess` reads the optimizer mark on `econ` and `Economicon.Core` only** (T9):
+    a world scenario now runs `Economicon.Sim` code too. The gate builds every assembly in one configuration,
+    so only a hand-mixed build could slip through; the third anchor is one line plus three assertions.
+15. **The NativeAOT CI job greps `info --json` for `Economicon.Core` with tier `L` alone** (T9): it would
+    catch a dropped tier stamp on `Economicon.Sim` too if it compared the whole line, which
+    `InfoCommandTests` already does in-process.
+
+### The assumptions the owner reads
+`work/m1-world-schedule/questions.md` holds nine, A1 to A9, and **no open question**: nothing in this goal
+was parked for the owner. A1 to A4 are the plan's (how proof that needs this PC is recorded, that the spike's
+code is not committed, that the analyzer clean-up is one task at the end, and that the tick comes with the
+sort); A5 and A6 are the spike's and the two with a consequence he would care about (a profiler zone per
+system beside the always-on timing, and the per-system time ring whose size whoever builds the world sets);
+A7 is `SystemContext`'s constructor; A8 is the order extra parts are built in; A9 is how a pack joins the
+diagnostics run.
+
+### T10 done (2026-12-09)
+**What changed:** this entry, `plan.json` (T10 passes) and `status.md`. No source file: the merge was already
+in, and the six rules found nothing to fix.
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1 -Full` - `GREEN in 149.5s`; `tradegame-game`'s
+`-Full` gate against this worktree - `GREEN in 6.6s`, its `git status --porcelain` empty before and after;
+CI run 48301880928 green in all four jobs; the two reverted analyzer probes above, each failing with
+`ECON0100` and `ECON0102`, as the evidence that the rules reach `Economicon.Sim` and `TestMod`.
+**What I looked at, not only tests:** `econ info --json` (the three assemblies and their tiers, quoted above);
+`econ diag --json` run here, whose `log.jsonl` carries `"system":"diag:system0"` on its first line and
+exactly the ten IDs `diag:system0` to `diag:system9` across the run, which is the world setting the log's
+system that this goal built; the game repo's `Economicon.Core.dll` hashed against both engine checkouts'.
+**Decisions:** none. The task had nothing to choose: the merge was in, the rules reported nothing, and every
+gate passed on the first run.
+**Notes for review:** none new. The eleven the check lists are T7's and T9's, each with its reason in those
+entries.
+**Follow-ups:** none new; the fifteen above are the goal's whole list.
