@@ -24,7 +24,11 @@ public class CompilerWarmUp
     // construct the first time it meets one, and a kind left out of here is paid by whichever test meets it
     // first - a call, a method handed on as a delegate and a semantic model of its own among them. The two
     // fields that hold floating point without naming it are here for the same reason: reading a framework
-    // type's fields out of metadata is paid once (T8).
+    // type's fields out of metadata is paid once (T8). The record struct is here because the compiler writes a
+    // record's Equals, GetHashCode, ToString, Deconstruct and copy constructor the first time it meets one:
+    // measured on the owner's PC, with everything else already warm, the first record declaration costs 72 ms
+    // against 1 ms for every one after it, which is what took a record test to 1.6 s on macos-latest in CI run
+    // 48287158365.
     private const string BreaksEveryRule = """
         namespace WarmUp;
 
@@ -32,6 +36,8 @@ public class CompilerWarmUp
         {
             internal float Share;
         }
+
+        internal readonly record struct Zone(string Name, long Start);
 
         internal readonly struct Rate
         {
