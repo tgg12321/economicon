@@ -307,3 +307,17 @@ run alternately, and the build step, the only one the generator runs in, timed t
 noise; a build with nothing changed takes 2.5 to 3.2 s either way, and a full recompile 14.7 to 16.1 s
 before and 15.3 to 22.6 s after, with everything else the goal added compiled too. Numbers: progress.md, T9.
 **To change it later:** Nothing to redo.
+
+## A30 (T10, 2026-12-09): The two new speed checks run one after the other, the one from main first
+**Question:** In which order do `schedule-load` and `serialize-load` sit in the `engine` suite, and how is
+`EngineSuite.cs` (420 lines with both, limit 400) split?
+**Options:** Order: (a) main's `schedule-load` first, then this goal's `serialize-load`: what is already on
+`main` keeps its place and its tests' positions, and only this goal's three tests move from position 5 to 6;
+(b) the other way round, which re-points main's tests instead. Split: (a) a second file of the same class,
+`EngineSuite.Budgets.cs`, holding every scenario's tick counts and budget with the measurement each was set
+from, as `DMath` is split across `DMath.Exp.cs`, `DMath.Log.cs` and the rest; the constants stay private;
+(b) a separate type for the budgets, which makes them at least internal and adds a name for no caller;
+(c) moving the two world scenarios' starts out, which splits one list of scenarios across two types.
+**Chosen:** (a) and (a). `EngineSuite.cs` is 271 lines and `EngineSuite.Budgets.cs` 159; no number, budget or
+tick count changed, and each scenario's baseline is the line its own side recorded.
+**To change it later:** The order is one list and three test positions; the split is two files of one class.

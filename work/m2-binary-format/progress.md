@@ -1640,3 +1640,68 @@ findings as its acceptance. The goal was planned with nine tasks; this is the te
 **For the next finish session.** Round 1 found nothing, so round 2 has no findings to re-check; give it
 T10's merge to look at instead (the two scenarios side by side, the split of `EngineSuite.cs`, the baselines
 file), which round 1 could not see.
+
+## T10, 2026-12-09: merged `origin/main` (`m1-world-schedule`), both scenarios side by side
+
+**What changed.** `origin/main` at `bdeed76` (38 commits) is merged as `f883751`. The five conflicts keep both
+sides:
+- `benchmarks/baselines.jsonl`: both stored lines, as each side recorded them. `git diff origin/main --
+  benchmarks/baselines.jsonl` is one added line, `engine:serialize-load`. Nothing re-recorded.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: this goal's entries, then main's seven.
+- `src/Economicon.Cli/EngineSuite.cs`: `schedule-load`, then `serialize-load` (A30). This side's
+  `private const long World = 1;` is gone: main renamed it `WorldId` (there is a type `World` now) and it was
+  this side's copy of the same constant. The file was 420 lines with both, over the gate's 400, so the tick
+  counts and budgets of all seven scenarios moved, text unchanged, to `EngineSuite.Budgets.cs`, a second file
+  of the same class (A30; `DMath` is split the same way). 271 and 159 lines. A line-by-line comparison shows
+  every line main's file had is in one of the two files, bar the class line that gained `partial`; the limit
+  and `scripts/` are untouched.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: 18 tests, the union of this side's 16 and main's 15 by
+  name. The suite's list of names expects seven, `ScheduleLoad` then `SerializeLoad`. This goal's three
+  tests that found `serialize-load` at position 5 find it at 6; main's stay at 5. No assertion removed or
+  loosened: the only lines of either side that are gone are the two six-name lists and the three `[5]`.
+- `tests/Economicon.Cli.Tests/TestModTests.cs`: main's file, byte for byte (`git diff origin/main` empty). Its
+  list already names `Economicon.Sim` and `System.Collections`, so this side's added line was a duplicate.
+
+No budget, tick count or baseline changed. Nothing else in the tree needed a hand: the rest merged clean.
+
+**Evidence.**
+- Fast check on the merge commit: `GREEN in 41.8s`, the same 12 notes for review as before the merge (each
+  has its reason under T2 to T9; the merge added none).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 156.3s`.
+- `EngineSuiteTests`, `TestModTests` and `WidgetSaleTests` in Release: 33 passed, 0 failed (TestMod is a
+  module of the world on main now; its sale still round-trips).
+- `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` on the owner's PC (Ryzen 9
+  9950X3D, cores 16-31): exit 0, `"passed":7,"failed":0`, every scenario 0 bytes and 0 hitches.
+
+  | Scenario | Median | 99th | Maximum | Baseline median | Budget (median / 99th / maximum) |
+  |----------|--------|------|---------|-----------------|----------------------------------|
+  | `engine:schedule-load` | 11.8 us | 13.9 us | 48.7 us | 11.5 us | 22 us / 35 us / 1 ms (main's, unchanged) |
+  | `engine:serialize-load` | 14.6 us | 16.2 us | 58.9 us | 14.6 us | 50 us / 100 us / 300 us (T8's, unchanged) |
+
+  `serialize-load` produced `10101000`: 10,101 ticks of a thousand records, every one read back.
+- `../tradegame-game` (`main` at `89dfc51`) with `EngineRoot` set to this worktree, its own
+  `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 8.3s`, exit 0; `git status --porcelain` there
+  empty before and after; its `Economicon.Core.dll` has the same SHA-256 (`C8E5C825...`) as this worktree's
+  Release build.
+
+**Looked at.** The bench report above, as JSON: seven scenarios in the order diag-load, fixed-math, dmath,
+rng-draws, entity-ids, schedule-load, serialize-load, each beside its own baseline. This task adds no state
+and no verb.
+
+**A wrinkle, no change made.** With the merge staged and not yet committed the guard scan is red on eleven
+`goal.md` files main brought: it compares against the merge base, which is still the old one until the merge
+is a commit. Build and fast tests were green on that tree; the merge was committed and the fast check, guard
+scan included, is green on it.
+
+**Decisions logged as assumptions:** A30 (the order of the two scenarios, how the file is split).
+
+**Notes for review.** None added by this task.
+
+**Follow-ups noticed.** None new.
+
+**CI on the merge.** Run https://github.com/tgg12321/economicon/actions/runs/48356224405 (`f883751`):
+`check (windows-latest)`, `check (ubuntu-latest)` and `native-aot` green. `check (macos-latest)` sat in the
+hosted queue from 17:00:55Z and was cancelled there at 17:33:34Z with no step run; nothing was pushed to the
+branch meanwhile (`git ls-remote` still showed `f883751`). Not a failure of the code, and not green either:
+the commit that holds this entry starts a new run of the same code, and T10 stays open until that one is
+read.
