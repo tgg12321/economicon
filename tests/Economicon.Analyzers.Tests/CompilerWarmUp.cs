@@ -23,7 +23,7 @@ public class CompilerWarmUp
     // It is written in the shapes the tests use - a struct with a conversion operator, a property, a local, a
     // cast, arithmetic, a switch expression, an await - because the compiler jits a binder for each kind of
     // construct the first time it meets one, and a kind left out of here is paid by whichever test meets it
-    // first.
+    // first - a call, a method handed on as a delegate and a semantic model of its own among them.
     private const string BreaksEveryRule = """
         namespace WarmUp;
 
@@ -43,8 +43,10 @@ public class CompilerWarmUp
             internal long Scale(long amount)
             {
                 var rate = (double)this;
+                System.Func<int> hash = "good".GetHashCode;
 
-                return (long)(amount * rate) + (amount switch { 0 => 1L, _ => 2L });
+                return (long)(amount * rate) + (amount switch { 0 => 1L, _ => 2L })
+                    + "good".GetHashCode() + hash();
             }
         }
         """;
@@ -57,6 +59,7 @@ public class CompilerWarmUp
     [
         new FloatingPointInTierLAnalyzer(),
         new AsyncInSimCodeAnalyzer(),
+        new HashCodeInSimLogicAnalyzer(),
     ];
 
     [OneTimeSetUp]

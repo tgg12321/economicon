@@ -9,3 +9,4 @@ Rule ID | Category | Severity | Notes
 --------|----------|----------|------
 ECON0100 | Determinism | Error | FloatingPointInTierLAnalyzer, tier L state and arithmetic are not floating-point
 ECON0103 | Determinism | Error | AsyncInSimCodeAnalyzer, simulation code is not async
+ECON0104 | Determinism | Error | HashCodeInSimLogicAnalyzer, simulation logic does not hash strings or objects
