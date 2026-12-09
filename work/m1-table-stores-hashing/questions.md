@@ -155,3 +155,16 @@ proof. (b) `TableStore.HashCount` only: one member fewer on the interface, and a
 its interface cannot see whether the skip worked.
 **Chosen:** (a). A new table starts as written, so its first hash request hashes it and counts 1.
 **To change it later:** One interface member and its implementations; no bytes or hashes change.
+
+## A14 (T5, 2026-12-09): A pack asks for a table by name and the world makes it and keeps it
+**Question:** Through which call does a module's table store reach the world, and who creates it?
+**Options:** (progress.md, T5, the decision record) (a) `ModuleBuilder.AddTableStore(id, rowCount,
+columnTypes)` makes the table for the world being built and returns it: two worlds from the same module
+objects cannot share a store, and one world-wide list catches two stores under one ID. (b)
+`AddStore(IStateStore)`, the module making the store: a module that keeps one in a field shares it between
+worlds unnoticed. (c) A part of the module's own (`AddPart`): no member added to `World`, but no other
+module's stores are visible to it, so a shared ID is not caught and the world owns nothing.
+**Chosen:** (a), with `World.GetStore(id)` giving a store back by its ID as an `IStateStore`. Two stores
+under one ID fail the world's load, naming the ID and both modules.
+**To change it later:** The callers of `AddTableStore` (the tests now; TestMod and game modules later) and
+two unshipped public members. No bytes or hashes change.

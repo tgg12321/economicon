@@ -1,3 +1,3 @@
-**Now:** Unchanged data is now skipped; the next steps wait for another part of the engine to land
-**Health:** slowed
-**Updated:** 2026-12-09T08:46:26Z
+**Now:** Packs can now add their own world data; next, each step says what data it reads and changes
+**Health:** on-track
+**Updated:** 2026-12-09T16:08:23Z

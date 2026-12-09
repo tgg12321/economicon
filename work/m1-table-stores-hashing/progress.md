@@ -772,3 +772,112 @@ their shape and may sit beside `counts` without changing it.
   report), green on all four jobs (Windows x64, Linux x64, macOS ARM64, NativeAOT):
   https://github.com/tgg12321/economicon/actions/runs/48263393947. The runs of the two commits after it
   (the budget and baseline, then these notes) were still queued when the session ended.
+
+## T5: stores in a world (2026-12-09)
+
+**What changed.** `origin/main` was already merged at orientation (commit 5650230), with
+`m1-world-schedule` on it under the names it shipped: `World`, `WorldBuilder`, `IModule`, `ModuleBuilder`
+(`AddSystem`, `AddPart`), `IWorldPart`, `WorldPartBuilder`, `WorldLoadException`.
+
+- **What `m1-world-schedule` had shipped of this:** no store, no registration call and nothing on `World`
+  for one. It shipped the part path (`ModuleBuilder.AddPart(IWorldPart)`), its T1 record expecting this
+  lane to bring stores as a part its module owns, with no member added to `World` or `ModuleBuilder`
+  unless a reason is given. The reason is in the decision record below.
+- **What this task added.** `ModuleBuilder.AddTableStore(NamespacedId id, int rowCount, params
+  ReadOnlySpan<Type> columnTypes) -> TableStore`: the builder makes the table for the world being built,
+  records it with the registering module's ID and hands it back, so the module gives it to its systems.
+  It is the one call, on the public `ModuleBuilder`, for engine and mod code. `World.GetStore(NamespacedId
+  id) -> IStateStore` gives a store by its ID and throws `ArgumentException` naming the ID when no module
+  registered one. Internally, `WorldStores` (new) holds the world's stores in ordinal ID order in two
+  arrays and finds one by binary search (no dictionary); `WorldStores.Of` runs once in
+  `WorldBuilder.Build`, after every module has registered and before the parts are built, and throws
+  `WorldLoadException` for two stores under one ID: `Two stores have the store ID 'x:same': one from
+  module 'a:mint' and one from module 'b:bank'.` (the two modules in ID order, as the system and module
+  duplicate errors do). `StoreRegistration` (new, internal) is a store and the module that registered it.
+- A column type off the list, or a negative row count, thrown by `TableStore`'s constructor inside
+  `Register`, is already wrapped by `WorldBuilder`'s load boundary: `Module 'b:bank' failed while it
+  registered: Table store 'b:ledger' cannot have a column of System.Int32 (column 0): ...`. Tested.
+- Nothing was added to `World.Advance`: a tick does no store work of its own yet (hashing and the trail
+  are T7).
+
+**Evidence.**
+- Fast check: `GREEN in 26.5s`.
+- `WorldStoreTests` (6 cases, `Economicon.Sim.Tests`, fast). Red first with the registrations not handed
+  to the world: 4 failed, three with `System.ArgumentException : The world has no store 'a:ledger'.` and
+  `Build_WithTwoStoresOfTheSameId_...` with `Expected: <Economicon.Sim.WorldLoadException> But was: null`;
+  the duplicate case stayed red on its own until `WorldStores.Of` checked for it. Then `Passed: 164` in
+  the project.
+  - `GetStore_WithTheIdAModuleRegisteredATableStoreUnder_GivesTheStoreTheModuleWasHandedBack`,
+    `GetStore_AmongTheStoresOfSeveralModules_GivesEachByItsOwnId` (three modules, IDs out of order),
+    `GetStore_WithAnIdNoModuleRegistered_ThrowsNamingTheId`.
+  - `Build_TwiceFromTheSameModules_GivesEachWorldAStoreTheOtherWorldsTicksDoNotWrite`: two worlds from
+    the same module objects; one advances a tick; its store holds the tick's values and a new hash, the
+    other world's store is a different object, all zeros, with the hash it had.
+  - `Build_WithTwoStoresOfTheSameId_FailsNamingThatIdAndBothModules`.
+  - `Build_WithATableStoreOfAColumnTypeNotOnTheList_FailsNamingTheModuleTheStoreAndTheType`.
+- `WorldAllocationTests.Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing`: two modules,
+  each with a 64-row table its system writes every tick; 0 bytes over 10,000 ticks after 100 warm-up, and
+  the store holds the last tick's value. It passed when written, so it was seen red against a mutation
+  (one array allocated in `TableStore.Write`): `Expected: 0 But was: 800000`; restored by editing the
+  line back, `git diff` of `TableStore.cs` empty.
+- **Looked at, not only tests:** a throwaway console under git-ignored `tmp/t5/Look/`, public API only:
+  ```
+  first world after 2 ticks:
+    b:ledger: rows 4, first value 2, hash 0xCD1792309E6851E0, hashed 2 time(s)
+    c:coins: rows 4, first value 2, hash 0xCD1792309E6851E0, hashed 2 time(s)
+  second world, never advanced:
+    b:ledger: rows 4, first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+    c:coins: rows 4, first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+  asking for a store nobody registered: The world has no store 'a:absent'. (Parameter 'id')
+  two stores under one ID: Two stores have the store ID 'x:same': one from module 'a:mint' and one from module 'b:bank'.
+  a column type off the list: Module 'b:bank' failed while it registered: Table store 'b:ledger' cannot have a column of System.Int32 (column 0): a column holds System.Int64 or Economicon.Core.Fixed64. (Parameter 'columnTypes')
+  ```
+  Two stores of the same layout and values under different IDs have the same hash: the ID is not in the
+  bytes (T1's record). `econ` shows a world's stores from T8 on (`econ bench --json`).
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt`: two added lines,
+`ModuleBuilder.AddTableStore` and `World.GetStore`, the members this task adds. No other settings, golden
+or baseline file changed.
+
+### Decision: how a module registers a table store, and who makes it (T5, 2026-12-09)
+**Question.** Through which call does a store reach the world, so the world owns it, two worlds share
+none, and two stores under one ID are caught whichever modules brought them?
+
+**Options.**
+- (a) **The builder makes it:** `ModuleBuilder.AddTableStore(id, rowCount, columnTypes)` returns the new
+  `TableStore`. Every `Register` call gets a fresh table, so two worlds built from the same module objects
+  cannot share one, by construction. One world-wide list, so a shared ID is found across modules. This is
+  the shape of Bevy's `init_resource`, where the app makes the value ("Inserts the Resource, initialized
+  with its default value, into the app"), and of Factorio's `storage`, which the game hands each mod and
+  persists ("Each mod has access to its own instance of this table").
+- (b) **The module makes it and hands it in:** `ModuleBuilder.AddStore(IStateStore)`, the shape of Bevy's
+  `insert_resource` ("Inserts the Resource into the app, overwriting any existing resource of the same
+  type"). It would take entity storage too, but a module that keeps a store in a field and registers it in
+  two worlds shares state between them, and nothing at the call can tell. Bevy's call also overwrites
+  silently on a second insert, which goal.md rules out: a shared ID is a load error here.
+- (c) **The part path `m1-world-schedule` shipped:** the module makes a part that owns its stores and adds
+  it with `AddPart`. No member on `World` or `ModuleBuilder`, but a part is one module's object and sees
+  no other module's part, so two modules registering one ID are not caught, the world does not own or
+  give the stores, and T7's trail has no one list of every store to walk.
+
+**Sources** (opened in this session): Bevy `App`,
+https://docs.rs/bevy_app/latest/bevy_app/struct.App.html (`insert_resource`, `init_resource`); Factorio's
+`storage`, https://lua-api.factorio.com/latest/auxiliary/storage.html. The flecs module page was fetched
+but its module section did not load in full, so it is not cited. Measurement: the allocation test above
+(0 bytes a tick); registration is world build, which has no budget.
+
+**Chosen:** (a). It is the only one that makes "two worlds share no store" true without trusting the
+module, and it gives the one list the duplicate check, `World.GetStore` and T7's trail need. That is the
+reason `ModuleBuilder` and `World` each gain a member where `m1-world-schedule`'s record hoped for none.
+The stores are kept in ordinal ID order, independent of registration order, which is the order goal.md
+gives the trail by default. `GetStore` returns `IStateStore`, not `TableStore`: the world holds every
+kind of store through the interface, and a module already has its table from `AddTableStore`.
+
+**Follow-ups noticed.**
+- `m1-entities` needs a way to register entity storage as an `IStateStore`; `WorldStores` already holds
+  stores through the interface, so that lane adds its own registration call beside `AddTableStore`.
+- A part cannot register a store (`WorldPartBuilder` has no such call); nothing in the repo needs it.
+- `World` gives a store by ID only. Counting and walking the stores in order comes with the trail and the
+  report fields (T7, T8), which are the first callers.
+- A module that keeps its `ModuleBuilder` and calls it after `Register` returned could add a system or a
+  store to a list the world no longer reads; true of `AddSystem` before this task as well.
