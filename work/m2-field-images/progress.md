@@ -717,3 +717,23 @@ pixels; it does not look at how many `IDAT` chunks a golden holds, which is the 
 already covered by `PngEncoderTests`. The received file is written with the encoder under test, which is
 right for looking at a picture by eye but means a broken encoder could write a file no viewer opens; the
 failure message gives the first differing byte either way.
+
+### CI was red before this task, on a fast test that is only fast here (T5, 2026-12-09)
+
+`gh run list` showed the branch red on run 48295221814 (T3's push) on Windows and Linux, and again on the two
+pushes of this task, each time on a different runner. The log names one cause:
+`PngEncoderTests.Write_TwoThousandAndFortyEightSquare_RoundTripsEveryPixel` "took 1.1s; fast tests must take
+<= 1s", 1.3 s and 1.5 s on the other attempts. Compressing and inflating 12.6 MB takes about 0.15 s on the
+owner's PC (T2) and four to ten times that on a shared runner, so the test was over the gate's one second
+there and nowhere here, which is why it alternated between runners. It also made
+`Economicon.Quality.Tests.PublicApiGateTests` red, because that test runs `check.ps1` itself and expects it
+to exit 0.
+
+**Fix:** the test is marked `[Category("Slow")]`, which is what the gate's own message asks for and what T1's
+record anticipated ("whether the 2,048 x 2,048 round trip has to sit in the slow tier"). It is not weakened
+or skipped: it still runs in `pwsh scripts/check.ps1 -Full` and on CI, which is where a shared runner's
+timing belongs. The comment above it now gives both timings. `pwsh scripts/check.ps1 -Full` here:
+`GREEN in 97.1s` (build 10.5s, all tests 85.8s, guard scan 0.8s).
+
+**Notes for review.** A test moved from the fast tier to the slow tier, reason above: it takes 1.1 to 1.5 s on
+CI's runners against the fast tier's one-second limit, and nothing about what it checks changed.

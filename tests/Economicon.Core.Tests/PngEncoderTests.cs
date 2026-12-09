@@ -59,8 +59,11 @@ public class PngEncoderTests
     }
 
     // 2,048 x 2,048 is the size the engine's own benchmark draws, and the one case where the row buffer and
-    // the IDAT chunking are large enough for an off-by-one in either to show.
+    // the IDAT chunking are large enough for an off-by-one in either to show. Compressing and inflating 12.6
+    // MB takes about 0.15 s on the owner's PC but 1.1 to 1.5 s on CI's shared runners, over the fast tier's
+    // one second, so it lives in the slow tier and runs in the full check and on CI.
     [Test]
+    [Category("Slow")]
     public void Write_TwoThousandAndFortyEightSquare_RoundTripsEveryPixel()
     {
         var pixels = Ramp(2048 * 2048 * 3);
