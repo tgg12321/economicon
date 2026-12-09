@@ -33,7 +33,12 @@ public class NamesAlreadyInUseTests
     {
         using var workshop = new WorkshopBenchmark();
 
-        var names = new[] { workshop.Scenario().Name, new PricingBenchmark().Scenario().Name };
+        var names = new[]
+        {
+            workshop.Scenario().Name,
+            new PricingBenchmark().Scenario().Name,
+            new SamplingBenchmark().Scenario().Name,
+        };
 
         Assert.That(names.Select(TextOfTheIdRead), Is.EqualTo(names));
     }

@@ -2097,3 +2097,139 @@ have to be told to ignore.
   it fails). That is 1,000 of the tick's 2,000 calls carrying a branch a command buffer applying known-live
   IDs would not need. Worth remembering if `m1-entities` ever wants a remove that trusts its caller: the
   3.7 ns a call measured here is with the check.
+
+## 2026-12-09 - T16: a mod names its own IDs, draws from its own streams and allocates its own entity IDs
+
+`testmods/TestMod` now reaches all three of this goal's pieces through `Economicon.Core`'s public API alone.
+`WidgetSampling` (`testmods/TestMod/WidgetSampling.cs`) holds the mod's own ID `testmod:sampling` in its own
+pack, an `EntityIdAllocator` of its own, and a tick that takes an entity ID for every widget it samples, draws
+that widget's batch size (`NextLong`) and the share of it that passes (`NextFraction`) from a `RandomSource`
+keyed by the mod's ID, and gives the IDs back. `SamplingBenchmark` declares the mod's third scenario,
+`testmod:sampling`, with its own size and its own budget.
+
+### Decision: what the mod's own piece does, and which part of it the report reads (T16, 2026-12-09)
+
+**Options:**
+
+- **(a) A tick that takes its IDs, draws two kinds from each ID's stream, and gives the IDs back.** One class
+  reaches all three pieces, and the fold a pass produces (`Passed`) is a number both draw kinds and the
+  widget's own ID reach, so a report that prints it says every part of the tick really ran. Chosen.
+- **(b) Three small pieces, one per engine type.** An ID holder, a drawing system and an allocator user,
+  each with its own test. It proves the same three calls and costs three scenarios or an arbitrary choice of
+  which one the benchmark measures, and nothing of it shows that a mod's ID, its allocator's IDs and its
+  streams fit together in one tick, which is the thing a mod really does.
+- **(c) Put the draws inside the existing `Workshop` tick.** The mod's `econ diag` run would then carry the
+  draws too, but `testmod:workshop`'s numbers and its recorded baseline are a zone, a metric value and a log
+  line (`WorkshopBenchmark`), and folding a thousand samples into that tick would change what the scenario
+  measures and make its committed baseline wrong - a re-recording, which is the owner's (goal.md, *Owner
+  decides*).
+
+**Sources:** `testmods/TestMod/PricingBenchmark.cs` and `WorkshopBenchmark.cs`, the two scenarios a mod
+already declares, for how a mod hands a scenario in and what a pass reports; `src/Economicon.Cli/RngDrawsLoad.cs`
+and `EntityIdsLoad.cs` for the loop shapes the engine's own scenarios measure; goal.md's *Done when*, "A mod
+can use it", which asks for one result of each of the three and a scenario that draws from the mod's streams.
+
+**Chosen: (a).** The widgets a pass passes is the one number that moves when any part of the tick is dropped:
+it is the sum over a thousand widgets of the batch each drew times the share each drew, keyed by the ID the
+allocator handed out, so a skipped allocation, a skipped draw of either kind or a tick run twice all reach
+another number. The CLI prints it as `produced 27802398` on every run.
+
+### What the mod's tick is
+
+- 1,000 widgets a tick, each with an entity ID of its own from an allocator made at exactly that many
+  maximum live IDs: the mod says how large its own world may get, which is what the allocator names when one
+  too many is asked for (questions.md, A9).
+- Every ID taken first, then the draws, then every ID given back, so the mod's world is empty between ticks
+  and a tick costs what the next one does. The slots come back most-recently-freed first with further reuse
+  counters (T10), so the second tick's first widget is the first tick's last slot on its second use - which
+  is what `RunTick_ASecondTick_SamplesWidgetsWhoseSlotsCameBackWithFurtherCounters` pins as `999#3`.
+- Each widget's stream is `RandomSource.ForEntity(seed, testmod:sampling, widget, tick)`: a batch of 1 to 100
+  widgets from `NextLong`, then the share that passes from `NextFraction`, turned into whole widgets by
+  `DMath.Scale`'s nearest-with-half-to-even rounding. Both counts are kept with `DMath.Add`, so an overflow
+  would throw rather than wrap.
+
+### Two implementations agree on what the mod's ticks fold
+
+`tmp/t16/reference.py` models each piece from its own source rather than from `WidgetSampling.cs`: squares64
+from Widynski's listing, T1's key fold, Lemire's algorithm 5 for the bounded draw, the top 32 bits of a word
+for the fraction, the money rule's rounding for `Scale`, and T10's layout and reuse order for the allocator.
+It lands on the five numbers the tests pin, each of them first computed by the reference and then met by the
+C# on its first run:
+
+| what | the reference | the tests |
+|------|---------------|-----------|
+| tick 0: widgets batched / passed | 49,276 / 24,811 | `RunTick_OneTick_BatchesAndPassesWhatEveryWidgetsOwnStreamDrew` |
+| ticks 0 and 1 | 100,248 / 50,031 | `RunTick_ASecondTick_DrawsThatTicksOwnNumbersAndNotTheFirstsAgain` |
+| a pass of 1,101 ticks: passed | 27,802,398 | `Bench_TheModsSuite_ReportsItsSamplingScenarioWithItsOwnNumbers_AndExitsZero`, and `produced` in every CLI run |
+| the mod's own draw for slot 0 counter 1, tick 0 | 0xF39D09B90EA327A1 | `Sampler_OnTheSameSeedEntityAndTick_DrawsOtherNumbersThanAnEngineSystem` |
+| an engine system's draw, same seed, entity and tick | 0x1E17030A32991F2F | the same test |
+
+The last two are the goal's own point about a mod: the system's ID is the only part of the key that differs,
+and the two words share no structure, so adding this mod changes no engine system's draws and the mod's
+draws are its own.
+
+### The scenario's numbers and its budget
+
+| | median | 99th percentile | slowest tick | bytes | hitches |
+|-|--------|-----------------|--------------|-------|---------|
+| thirteen Release runs through the real verb | 17.5 to 17.8 us | to 22.8 us | to 73.0 us | 0 | 0 |
+| the budget the mod declares | 34 us | 56 us | 200 us | 0 | - |
+
+The median is 1.9x the slowest median measured and the 99th percentile 2.5x the worst, the multipliers
+`fixed-math`, `rng-draws` and `entity-ids` use. The maximum is 2.7x the worst tick measured rather than a
+frame, for the reason `entity-ids`' maximum is not a frame either: at 17.7 us a tick the worst of 1,101 is the
+operating system taking the core away, and the maximum is also what counts a hitch, so a tighter one would
+report hitches that are nothing of the sort. 17.6 us for a thousand widgets is **17.6 ns a widget**, which is
+an entity ID allocated, a stream derived and two draws taken from it, the rounding, two checked adds and the
+ID given back again.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 74.0s (78.3s at T15). Fast tier: GREEN in 11.9s.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~WidgetSamplingTests"`: 10 passed.
+  `--filter "FullyQualifiedName~TestModBenchTests|FullyQualifiedName~NamesAlreadyInUseTests|FullyQualifiedName~WidgetSamplingTests"`:
+  27 passed.
+- **What was looked at, not only the tests.** `econ bench` runs the engine's suite; a mod's scenarios are
+  handed in in-process until the mod loader exists (M6), so the mod's suite was run through the real verb
+  from a throwaway under git-ignored `tmp/t16/bench/` (A2) that references only the built `econ.dll`,
+  `Economicon.Core.dll` and `TestMod.dll` with no project reference, and puts the mod's own assembly into the
+  optimizer check (`BenchmarkHost.UnoptimisedAmong(typeof(SamplingBenchmark))`, which answered `none`). The
+  baseline file is a temporary one under `tmp/t16/`, so nothing was recorded into
+  `benchmarks/baselines.jsonl`: T17 records the baselines.
+
+```
+tmp\t16\bench\bin\Release\net10.0\modbench.exe bench testmod --baselines tmp\t16\baselines.jsonl
+FAILED  testmod:sampling: median 17600 ns, 99th percentile 21000 ns, maximum 29300 ns, hitches 0, bytes 0
+        testmod:sampling: the baseline for this machine is missing, so nothing says whether it got slower.
+        produced 27802398
+```
+
+- The one failure on every run is the missing baseline for this machine, as `rng-draws`' and `entity-ids`'
+  runs report until T17 records them; the scenario is inside its budget and at **exactly 0 bytes** on all
+  thirteen runs. The `--json` row of one of them:
+
+```
+{"scenario":"testmod:sampling","passes":false,"medianNanoseconds":17700,"percentile99Nanoseconds":21700,"maximumNanoseconds":73000,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["testmod:sampling: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":null,"produced":"27802398"}
+```
+
+- Zero bytes a tick is proved twice: `WidgetSamplingTests.RunTick_AfterWarmUp_AllocatesNothing` measures the
+  mod's tick directly with `Economicon.Testing.Allocation`, and the verb's own report says `bytes 0` over a
+  pass of 1,101 ticks. The allocator's storage doubles to its bound during the warm-up, which is where a
+  growth belongs.
+- `NamesAlreadyInUseTests.ScenariosOfTheStandInMod_AreNamesTheIdRuleAllows` now reads the mod's third
+  scenario name against the ID rule too, so `testmod:sampling` is held to the same rule as the engine's own
+  names.
+- `TestModTests` is untouched and still green: the mod references `Economicon.Core` alone and sees none of its
+  internals, which is what "through the public API alone" means here.
+
+### Follow-ups noticed
+
+- The mod's tick empties its own world every tick, so it never measures an allocator holding entities across
+  ticks the way `engine:entity-ids` does. That is deliberate - the two scenarios would otherwise measure the
+  same thing - but a mod that kept its entities would be the shape `m1-entities` wants a mod scenario for.
+- `WidgetSampling` draws two kinds and not the third: nothing in the mod reaches `RandomSource.ForChunk`,
+  because a chunk is a slice of a job's work and the job scheduler arrives with `m1-jobs`. A mod's chunk
+  stream belongs in that child's own mod scenario.
+- The mod's sampling does not take part in `econ diag`, where `Workshop` reports its metrics, zones and log
+  lines. Adding the draws to that run would change `testmod:workshop`'s recorded baseline, which is the
+  owner's to re-record; a mod's draws become visible in a run of their own with M2's `inspect`.
