@@ -70,7 +70,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 3. Enumeration is a type-based rule rather than a symbol-based one, so it is its own task: the analyzer has to see the enumerated expression's type through `var`, a method return and an interface."
     },

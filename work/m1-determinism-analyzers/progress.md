@@ -765,3 +765,149 @@ worth a decision (workflow doc), so no further tuning was done.
   a bigger design than this goal's.
 - A game's own helper that takes no culture and reads the machine's language inside itself is outside both
   rules, as it is outside CA1304 and CA1305. Nothing in the engine does this; it stays review's business.
+
+## 2026-12-09: T4 — the unordered-enumeration rule for `Dictionary` and `HashSet`
+
+**What changed.** `ECON0101` (`src/Economicon.Analyzers/UnorderedEnumerationAnalyzer.cs`, with
+`UnorderedEnumeration.cs` for what one operation means and `UnorderedCollections.cs` for which collection
+families promise no order) reports simulation code that walks through a hash-keyed collection, in tier L and
+tier A alike. Nothing in `Economicon.Core` or `testmods/TestMod` had to change: neither holds a `Dictionary`
+or a `HashSet` at all, which is the design's own state model (section 4.3, entity tables "iterated in stable
+entity ID order").
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 8.7s` (build 2.0s, fast tests 5.6s, guard scan 1.1s)
+  against T3's `GREEN in 9.9s`; the rule costs the gate nothing a run-to-run difference does not cover. 162
+  fast tests in `Economicon.Analyzers.Tests`, 367 ms in total, slowest test 113 ms
+  (`Over_ADictionaryHandedToLinq_NamesTheMethodThatEnumeratesIt`), so the gate's one-second limit keeps its
+  margin on a machine three times slower than this one.
+- `ECON0101`, 79 fast tests (`UnorderedEnumerationAnalyzerTests`), each form reported in tier L and tier A and
+  none of them in a project with no tier: `foreach` over a dictionary, over its `Keys`, over its `Values`,
+  over the key view held in a variable of its own, over a set, over a concurrent dictionary's keys, over a
+  dictionary held in `var`, over one a method returned, over an `IReadOnlyDictionary` parameter, over a type
+  derived from `Dictionary`, over an immutable dictionary and over a frozen set; LINQ over a dictionary and
+  LINQ ordering a set; a set handed to `new List<long>(...)`; a set spread into an array; an enumerator taken
+  by hand; a concurrent dictionary copied by its own `ToArray`; a set returned as a sequence and a set kept in
+  a sequence-typed local. Reported nothing: a lookup by key with `ContainsKey`, `TryGetValue`, the indexer and
+  `Count`; the allowed way of producing the same result (a `foreach` over an array of stable IDs with a lookup
+  per ID); `SortedDictionary` and its `Keys`; `SortedSet`; `List` and an array; and filling and emptying a
+  dictionary with `Add`, `Remove` and `Clear`.
+- Slow tier, through the shared build settings (`UnorderedEnumerationBuildTests`): a tier L fixture that sums
+  a dictionary and hands its keys to `Select` fails with `ECON0101` naming both forms, and the same source in
+  a project with no tier builds clean (exit 0).
+- `dotnet build Economicon.slnx`: `0 Warning(s) 0 Error(s)`, with no `#pragma`, `SuppressMessage`, `NoWarn`,
+  lowered severity or new approved exception anywhere.
+- Looked at in a real build rather than only in tests (the owner's check 2, with this task's rule): a probe
+  file in `Economicon.Core` with a dictionary `foreach`, a `HashSet` assigned to an `IEnumerable<long>` local
+  and `holdings.Keys.Select(...)`, then `dotnet build src/Economicon.Core`, gives three errors —
+  `error ECON0101: A Dictionary<long, long> is enumerated, which tier L simulation code must not do: the
+  order a hash table hands its items back in is unspecified and can differ between runs and machines. Iterate
+  an array, sorted keys or stable IDs.`,
+  `error ECON0101: A HashSet<long> is handed on as IEnumerable<long> to be enumerated, ...` and
+  `error ECON0101: The Keys collection of a Dictionary<long, long> is handed to 'Select' to be enumerated,
+  ...`, each pointing at the collection rather than at the statement. The probe file was removed again.
+
+**Notes for review, with their reasons.**
+- `src/Economicon.Analyzers/UnorderedEnumerationAnalyzer.cs:58-59`
+  (`ConfigureGeneratedCodeAnalysis`): the call `RS1025` requires of every analyzer, with the flags that ask
+  for the opposite of switching analysis off — source a tool wrote is held to the rule too. Same reason as the
+  other four rules' (Q1, answered 2026-12-09); it is written in each rule's `Initialize` because `RS1025` and
+  `RS1026` look for the calls there.
+
+### Decision: what counts as enumeration of `Dictionary`/`HashSet`, and where is the boundary? (T4, 2026-12-09)
+**Which collections the rule covers.** The question is which families promise no order, and the framework's
+own words decide it (all read this session): `Dictionary<TKey,TValue>` — "The order in which the items are
+returned is undefined"; `Dictionary<TKey,TValue>.Keys` — "The order of the keys in the
+`Dictionary<TKey,TValue>.KeyCollection` is unspecified"; `HashSet<T>` — a set "whose elements are in no
+particular order", and "is not sorted"; `ImmutableDictionary<TKey,TValue>` — "an immutable, **unordered**
+collection of keys and values". `ConcurrentDictionary`, `FrozenDictionary` and `FrozenSet` say nothing at all
+about order, which is the same promise as saying it is undefined, so they are in. Against that,
+`SortedDictionary` is "sorted on the key" and `SortedSet` is "maintained in sorted order", so both are out:
+their order is a function of the keys and a comparer, which is what the rule asks for in the first place.
+`Hashtable` and the non-generic `IDictionary` are in by the same argument as `Dictionary`.
+**Why the hazard is real and not only formal** (what the rule's message claims): a string-keyed `Dictionary`
+starts with a non-randomized comparer and switches to the framework's randomized one when its buckets become
+unbalanced — in `Dictionary.cs`, "We use a non-randomized comparer for improved perf, falling back to a
+randomized comparer if the hash buckets become unbalanced", and
+`if (!typeof(TKey).IsValueType && collisionCount > HashHelpers.HashCollisionThreshold && comparer is
+NonRandomizedStringEqualityComparer)` then `Resize(entries.Length, true)` — and that randomized hash is
+seeded once per process from random bytes: `public static ulong DefaultSeed { get; } = GenerateSeed();`, which
+calls `Interop.GetRandomBytes`. So the same keys can be bucketed differently in two runs of the same build on
+the same PC, which is exactly what a lockstep tick must not depend on.
+**The generic interfaces are in, the sorted concrete types are out, and the two do not collide** because the
+rule classifies the static type an expression *has*, not every interface it implements: `IDictionary<,>`,
+`IReadOnlyDictionary<,>`, `ISet<>` and `IReadOnlySet<>` promise no order to whoever holds one, so enumerating
+through them is reported; a `SortedDictionary` enumerated as itself is not, because its own type is not in the
+list. A type derived from one of the families, and a view or enumerator nested in one
+(`Dictionary.KeyCollection`), count as the family they belong to, which is what makes `holdings.Keys` held in
+a variable of its own still a finding.
+**Which forms count as enumeration.** Four, chosen because they are the four ways the order can reach the
+program at all:
+- a `foreach` over the collection (`IForEachLoopOperation.Collection`);
+- the collection handed to a call that walks it for the caller — any argument whose parameter is a plain
+  sequence (`IEnumerable`, `IEnumerable<T>`, `ICollection`, `ICollection<T>`, `IReadOnlyCollection<T>`). This
+  is every LINQ operator, `new List<long>(set)` and `string.Join(",", dict.Values)` in one rule, with no list
+  of method names to keep up to date;
+- a spread into a collection expression (`[.. set]`);
+- the collection handed on *as* a plain sequence — returned, assigned, or stored in a variable or field of a
+  sequence type — because its reader cannot then see that it is walking a hash table, and the `foreach` there
+  is past the rule's sight. The target type comes from the semantic model's converted type, since the compiler
+  elides the conversion node for an implicit reference conversion in those positions (measured this session
+  with an operation-tree probe over fifteen forms).
+  Beside them, a call *on* the collection that hands its order out is reported too: `GetEnumerator()` asked
+  for by hand, and a member that copies the collection into a sequence of its own in whatever order it walks
+  (`ConcurrentDictionary.ToArray()`).
+**What stays allowed, and what the allowed way looks like:** a lookup by key (the indexer, `TryGetValue`,
+`ContainsKey`, `Contains`), `Count`, and adding, removing and clearing — none of them depends on the order.
+The allowed way of producing the same result is design section 4.3's own: keep the stable IDs in an array (or
+a sorted collection) and look each one up, which the tests pin as reporting nothing.
+**Where the boundary ends** (workflow doc: handle what the repo uses, fail clearly on the rest). The rule is
+deliberately strict in two places rather than reasoning about whether a particular caller's result depends on
+the order, because that reasoning is exactly what a build check cannot do:
+- an order-independent aggregate is reported too (`dict.Count()`, `set.Sum()`), and the allowed form is the
+  `Count` property or an ordered source. In tier A a `Sum()` of floating-point values genuinely depends on the
+  order, so a rule that waved aggregates through would be wrong there;
+- a set operation that takes a sequence (`set.UnionWith(other)`) is reported when `other` is unordered,
+  although the resulting set is the same whatever the order; the allowed form is to pass an array.
+Past the edge: a collection handed on as an interface of a game's own (`IHoldings`), and a helper that
+enumerates inside itself — the call site names no sequence and offers no overload that does, so neither is
+visible to any build check, and both stay review's business, as design section 5 always said. `CopyTo` into an
+array is also not an enumeration by this rule; a copy that is then sorted is the allowed route, and one left
+unsorted is only a finding where the array is read, which is not a form the rule can see.
+**Sources:** `https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.dictionary-2`,
+`.../system.collections.generic.dictionary-2.keys`, `.../system.collections.generic.hashset-1`,
+`.../system.collections.concurrent.concurrentdictionary-2`,
+`.../system.collections.generic.sorteddictionary-2`, `.../system.collections.generic.sortedset-1`,
+`.../system.collections.immutable.immutabledictionary-2`, `.../system.collections.frozen.frozendictionary-2`,
+`.../system.collections.frozen.frozenset-1`,
+`https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Collections/Generic/Dictionary.cs`
+and `.../System/Marvin.cs` (all read this session); `docs/design/2026-12-04-engine-design.md:164,247`;
+the operation-tree probe run in this session over `foreach`, `Keys`, LINQ, `OrderBy`, `new List<T>(set)`,
+a sequence-typed return, a spread, an interface parameter, a method return, a concurrent dictionary, a lookup,
+a sorted dictionary and `Keys.ToArray()`, whose output decided the four forms above and showed which positions
+carry a conversion node (the extension-method receiver) and which do not (a constructor argument, a return).
+
+### Decision: one rule over nine operation kinds, against a syntax walk (T4, 2026-12-09)
+**Options:**
+- **`RegisterOperationAction` over the nine kinds that can carry a collection into an enumeration**
+  (chosen): `Loop`, `Spread`, `Invocation`, `ObjectCreation`, `Return`, `SimpleAssignment`,
+  `VariableDeclarator`, `FieldInitializer` and `PropertyInitializer`. Each kind already carries the target
+  type beside the expression, which is the whole question this rule asks, and the semantic model is only
+  needed for the converted type of a handoff. It is the same shape T3's two call-site rules took.
+- **A `foreach`-only syntax rule**, as the design's words alone would suggest. Rejected: every other form
+  above would pass silently, and `set.Select(...)`, `[.. set]` and a sequence-typed return are not exotic —
+  they are how the same loop is written in modern C#.
+**Measured cost:** the fast gate is 8.7 s with five rules, against 9.9 s with four and 7.5 s with two; the
+difference is run-to-run noise on a machine the owner also games on. `dotnet build Economicon.slnx` stays at
+seconds. Seconds of build time are not worth a decision (workflow doc), so no further tuning was done.
+**Sources:** `https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md`
+(read in this goal's T3 session, for the recommendation to use operation actions for executable code); the
+measurements above.
+
+**Follow-ups noticed.**
+- `.claude/rules/determinism.md` names `ConcurrentDictionary` beside `Dictionary` and `HashSet`, and the
+  design's section 5 list does not. `ECON0101` covers it, with the immutable and frozen families too; the rule
+  file is the owner's to edit (goal.md *Out*), and this is one line for the follow-up list at finish.
+- The rule reports an order-independent aggregate and a set operation (above). If a later goal finds a real
+  case, the narrower boundary to add is a list of members whose result cannot depend on the order, not a
+  loosening of the forms.
