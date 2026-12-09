@@ -64,7 +64,7 @@ internal sealed class EntityTables
             }
         }
 
-        var archetype = new Archetype(sorted);
+        var archetype = new Archetype(this, sorted);
         _archetypes.Add(archetype);
         return archetype;
     }

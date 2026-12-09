@@ -22,6 +22,9 @@ public sealed class WorldBuilder
     // As small as the entity ID allocator starts, so a world with a handful of entities pays for a handful.
     private const int DefaultStartingEntityRows = 16;
 
+    // As small as the tables start: a world that spawns a handful a tick pays for a handful.
+    private const int DefaultStartingEntityCommands = 16;
+
     private readonly IReadOnlyList<IModule> _modules;
 
     /// <summary>Declares a world's modules; nothing registers until <see cref="Build"/> is called.</summary>
@@ -61,6 +64,13 @@ public sealed class WorldBuilder
     /// growing out of play.
     /// </summary>
     public int StartingEntityRows { get; init; } = DefaultStartingEntityRows;
+
+    /// <summary>
+    /// How many spawns, and as many removals, the world's command buffer starts with room for. It doubles
+    /// when the systems of one tick record more, so a host that knows its world's churn sets this to keep
+    /// the growing out of play.
+    /// </summary>
+    public int StartingEntityCommands { get; init; } = DefaultStartingEntityCommands;
 
     /// <summary>
     /// How many of the latest ticks the world keeps every system's time for, read back through

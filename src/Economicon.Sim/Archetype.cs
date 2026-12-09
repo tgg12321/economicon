@@ -9,7 +9,14 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed class Archetype
 {
-    internal Archetype(Component[] components) => Components = components;
+    internal Archetype(EntityTables tables, Component[] components)
+    {
+        Tables = tables;
+        Components = components;
+    }
+
+    /// <summary>The tables of the one world the archetype was registered for.</summary>
+    internal EntityTables Tables { get; }
 
     /// <summary>The components, in ordinal ID order whatever order the module named them in.</summary>
     internal Component[] Components { get; }

@@ -12,8 +12,11 @@ namespace Economicon.Sim;
 [StructLayout(LayoutKind.Auto)]
 public readonly struct SystemContext
 {
-    internal SystemContext(long tick, WorldSeed seed, NamespacedId system)
+    private readonly EntityCommands _commands;
+
+    internal SystemContext(long tick, WorldSeed seed, NamespacedId system, EntityCommands commands)
     {
+        _commands = commands;
         Tick = tick;
         Seed = seed;
         System = system;
@@ -31,4 +34,21 @@ public readonly struct SystemContext
 
     /// <summary>The ID of the system being run, so what it logs and draws is keyed by its own identity.</summary>
     public NamespacedId System { get; }
+
+    /// <summary>
+    /// Records the spawn of an entity of <paramref name="archetype"/> in the world's command buffer. The
+    /// system gives the entity's components their starting values through what it gets back. Nothing
+    /// changes yet: the entity gets its <see cref="EntityId"/> and its row when the world applies the tick's
+    /// structural changes (<see cref="SystemPhase.ApplyStructuralChanges"/>), so the systems of
+    /// <see cref="SystemPhase.Publish"/> and of the next tick are the first to see it.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="archetype"/> was registered for another world.</exception>
+    public NewEntity Spawn(Archetype archetype) => _commands.Spawn(archetype);
+
+    /// <summary>
+    /// Records the removal of <paramref name="entity"/> in the world's command buffer. Nothing changes yet:
+    /// the entity keeps its row and its values until the world applies the tick's structural changes
+    /// (<see cref="SystemPhase.ApplyStructuralChanges"/>).
+    /// </summary>
+    public void Remove(EntityId entity) => _commands.Remove(entity);
 }

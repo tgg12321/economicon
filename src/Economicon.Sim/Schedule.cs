@@ -25,9 +25,21 @@ internal sealed class Schedule
         _ids = ids;
         _phases = phases;
         _names = names;
+        while (StructuralChangesAt < phases.Length
+            && phases[StructuralChangesAt] < SystemPhase.ApplyStructuralChanges)
+        {
+            StructuralChangesAt++;
+        }
     }
 
     internal int Count => _systems.Length;
+
+    /// <summary>
+    /// How many systems a tick runs before the world applies its structural changes: every system of the
+    /// phases before <see cref="SystemPhase.ApplyStructuralChanges"/>. The system at this order, if there
+    /// is one, is the first to run on the changed world.
+    /// </summary>
+    internal int StructuralChangesAt { get; }
 
     internal ISystem SystemAt(int order) => _systems[order];
 

@@ -14,6 +14,7 @@ public sealed class World
     private readonly WorldStores _stores;
     private readonly SystemStoreAccess _access;
     private readonly TimeProvider _time;
+    private readonly EntityCommands _commands;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
     // Taken once: a tick writes into it and never grows it, which is what the world's 0 bytes a tick needs.
@@ -35,6 +36,7 @@ public sealed class World
         Profiler = built.Profiler;
         Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
         EntityTables = entities;
+        _commands = new EntityCommands(entities, built.StartingEntityCommands);
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }
@@ -155,17 +157,46 @@ public sealed class World
     public void Advance()
     {
         var tick = Tick;
+        var changesAt = _schedule.StructuralChangesAt;
+        RunSystems(0, changesAt, tick);
+
+        // Where the engine's own phase begins (work/m1-entities/progress.md, T4): after the last system of
+        // the phases before it and before any step a part added to it, so the steps and the Publish systems
+        // run on the world the tick's spawns and removals made.
+        _commands.Apply(Entities);
+        RunSystems(changesAt, _schedule.Count, tick);
+
+        // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
+        Log.System = "";
+
+        // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
+        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
+        // number, so the world holds no countdown a save would have to keep.
+        if (tick % HashInterval == 0)
+        {
+            HashTrail.Record(tick);
+        }
+
+        Metrics.Sample(tick);
+        _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
+        Tick = tick + 1;
+    }
+
+    // The systems a tick runs from one order up to another, one after another, each timed.
+    private void RunSystems(int from, int until, long tick)
+    {
         var slot = _nextTimedTick * _schedule.Count;
 
         // One reading before the first system and one after each: a system's time is the span between the two
-        // readings around it, so a tick reads the clock once per system instead of twice.
+        // readings around it, so a run reads the clock once per system instead of twice. The reading is
+        // taken afresh for each run, so what the world does between two runs is in no system's time.
         var boundary = _time.GetTimestamp();
-        for (var order = 0; order < _schedule.Count; order++)
+        for (var order = from; order < until; order++)
         {
             var name = _schedule.NameAt(order);
             Log.Tick = tick;
             Log.System = name;
-            var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
+            var context = new SystemContext(tick, Seed, _schedule.IdAt(order), _commands);
             _access.Grant(order);
             try
             {
@@ -185,21 +216,6 @@ public sealed class World
             _times[slot + order] = closed - boundary;
             boundary = closed;
         }
-
-        // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
-        Log.System = "";
-
-        // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
-        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
-        // number, so the world holds no countdown a save would have to keep.
-        if (tick % HashInterval == 0)
-        {
-            HashTrail.Record(tick);
-        }
-
-        Metrics.Sample(tick);
-        _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
-        Tick = tick + 1;
     }
 
     private int InRunOrder(int order)

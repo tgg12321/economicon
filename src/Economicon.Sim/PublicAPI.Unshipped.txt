@@ -176,3 +176,10 @@ Economicon.Sim.EntityRows.Ids.get -> System.ReadOnlySpan<Economicon.Core.EntityI
 Economicon.Sim.Component<T>.Read(Economicon.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
 Economicon.Sim.Component<T>.Write(Economicon.Sim.EntityRows rows) -> System.Span<T>
 Economicon.Sim.ModuleBuilder.AddQuery(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.EntityQuery!
+Economicon.Sim.NewEntity
+Economicon.Sim.NewEntity.NewEntity() -> void
+Economicon.Sim.NewEntity.Set<T>(Economicon.Sim.Component<T>! component, in T value) -> void
+Economicon.Sim.SystemContext.Remove(Economicon.Core.EntityId entity) -> void
+Economicon.Sim.SystemContext.Spawn(Economicon.Sim.Archetype! archetype) -> Economicon.Sim.NewEntity
+Economicon.Sim.WorldBuilder.StartingEntityCommands.get -> int
+Economicon.Sim.WorldBuilder.StartingEntityCommands.init -> void
