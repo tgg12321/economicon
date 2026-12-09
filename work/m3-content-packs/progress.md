@@ -1687,3 +1687,141 @@ baseline it is read against.
 - The baseline was recorded before `origin/main` brought `engine:schedule-load` into the same pass, and the
   medians since are 11 to 32 % above it. Re-recording an existing baseline is the owner's (goal.md, *Owner
   decides*), so it stands; Q1's answer is where that belongs.
+
+## T11: each pack opened once when a set loads (2026-12-09)
+
+Q1's answer (the owner's overnight delegation, 2026-12-09) chose option (b): keep the 50 ms budget
+`engine:pack-order` was missing and remove the measured waste instead. Loading opened every pack twice - once
+under its folder or archive name to read its manifest, then again under the ID the manifest declares - which
+the T10 measurements put at about a third of the tick, roughly 400 of its thousand file-system calls. It now
+opens each pack once and names the pack already open by the ID it declares.
+
+### What changed
+
+- `src/Economicon.Content/ContentPack.cs`: `Pack` keeps a private setter and `NameByTheIdItDeclares` sets it.
+  Internal, so nothing outside the assembly can rename an open pack; no public API changed, and neither
+  `PublicAPI.Unshipped.txt` did.
+- `src/Economicon.Content/PackSet.cs`: reading holds what it opened (`ReadPack`: the manifest and the pack
+  that declared it), ordering runs on those manifests as before, and `Loaded` puts the packs already open in
+  load order, naming each by the ID it declares. `ManifestOf` and the second `OpenAs` are gone, with them the
+  pack-not-found fault that a second open could raise after ordering had already succeeded. `Close` closes
+  what reading opened for a set that is never handed over.
+
+### Decision: how the pack a game loads from keeps the ID it declares with one open (T11, 2026-12-09)
+
+**Options:**
+(a) Name the open pack. A pack carries the name every fault, file and value from it is reported under; the
+pack is opened under its name on disk, and once the manifest has been read and ordering has agreed on the
+set, the same object is named by the ID the manifest declares. One object, one open, one owner of the open
+archive handle, and the two-step rule T8 rests on (a pack with a broken manifest is named by its folder, a
+pack that loaded is named by its ID) is untouched.
+(b) A second pack object sharing the first one's open archive, so the name stays immutable. Two objects own
+one handle, so either both dispose it or one of them has to be told not to - the bug this would introduce is
+worse than the mutable name it avoids, and nothing outside the assembly can set the name anyway.
+(c) Read the manifest without opening the pack at all: read `pack.json` straight off the file system or out
+of the archive, then open the pack once under its declared ID. It would keep names immutable, but it reads a
+pack's bytes through a second path that no limit, no path containment and no fuzz target covers, which is the
+one thing goal.md's *Untrusted archives* risk says not to do.
+
+**Sources:** the measurements in T10's entry above (reading the 200 manifests 10.9 ms, opening the 200 folder
+packs 22.6 ms, opening them and reading their manifests 46.6 ms, the whole call 118.1 ms on a loaded PC), and
+this task's own runs below. `System.IO.Compression`'s `ZipArchive` owns the stream it was opened on
+(`ZipPack.Dispose` closes both), which is what makes one owner per handle the plain shape.
+
+**Chosen:** (a). It keeps one open per pack, one owner per handle and every name a modder sees as it was.
+
+### Evidence
+
+Red first: `Open_AZipPack_CountsItsManifestsBytesTowardsTheArchivesUnpackedLimit` failed with
+`Expected: ArchiveTooLarge, But was: null` - with two opens the bytes read to order the packs were charged to
+a pack object that was then thrown away, so the manifest of an archive went uncounted against its unpacked
+limit. It is the fingerprint of the second open, through the public loading API alone: with one open the
+manifest's bytes are the pack's own, and a pack whose limit leaves room for its content file but not for its
+manifest as well now stops at the limit.
+
+The three new leak tests pass under the change and fail without it, which is what they are for: with `Close`
+emptied, `Open_AZipPackInASetThatCannotBeRead_ClosesTheArchiveItOpened`,
+`Open_AZipPackInASetThatCannotBeOrdered_ClosesTheArchiveItOpened` and
+`Open_APlayerOrderThatIsRefused_ClosesTheArchiveItOpened` all fail on the archive file still being locked.
+A refused player order is the one of the three with no pack set to dispose, so the call closes the packs
+itself before the `ArgumentException` goes back.
+
+Reading my own diff found the fourth of those paths, which the change had introduced: a source that is null
+is refused from inside the reading loop, which would have left the packs opened before it with nothing
+holding them. `Open_ASourceThatIsNull_IsRefusedWithNoArchiveLeftOpen` failed on the archive file still being
+locked; every source is now checked for null before a pack is opened.
+
+`pwsh -NoProfile -File scripts/check.ps1` - `[ok] build 12.9s`, `[ok] tests (fast) 8.6s`,
+`[ok] guard scan 3.9s`, `GREEN in 25.4s`. The two "Notes for review" lines it lists are T4's and T8's
+`PublicAPI.Unshipped.txt` changes, with their reasons in those entries; this task added none.
+
+Every test of `PackSetTests`, `ModPackTests` and `ContentLookupTests` is green unchanged (41 tests), which is
+what holds the names: T8's `Open_APackInAFolderNamedSomethingElse_NamesItsOrderingFaultsByTheIdItDeclares`
+and `Open_TwoPacksClaimingOneId_NamesTheFoldersTheyWereFoundIn` are the two sides of the two-step rule.
+
+### The measurement
+
+`dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine`, three new processes, on a
+quiet PC: 3 % average processor load, no other `dotnet` process alive, the owner's game and the other lanes'
+builds finished. Same machine (Ryzen 9 9950X3D, processors 16-31) and same 21 measured ticks as T10's runs,
+and the suite now holds seven scenarios, `engine:schedule-load` among them, as it did for T10's four runs
+after the merge:
+
+| Run | median | 99th percentile = maximum | hitches | bytes | fixed-math median |
+|-----|--------|---------------------------|---------|-------|-------------------|
+| 1 | 24.0 ms | 35.1 ms | 0 | 299,541,592 | 1.376 ms |
+| 2 | 26.2 ms | 44.8 ms | 0 | 299,542,488 | 1.367 ms |
+| 3 | 31.8 ms | 40.5 ms | 0 | 299,542,488 | 1.392 ms |
+
+Against T10's quiet runs on the same machine (39.2 to 45.3 ms before the merge, 44.7 to 52.6 ms after it),
+the median is 24 to 32 ms: **a 35 to 45 % cut**, more than the third the measurements predicted, and the two
+of four runs that were over the 50 ms budget are now 18 to 26 ms under it. `fixed-math` was within 2.7 % of
+its own baseline in every run, so the machine was quiet for all three. The tick also allocates 5.6 MB less
+(299.5 MB against 305.2 MB), the 200 folder listings the second open did.
+
+`econ bench engine` exits 0 in all three runs, and every scenario passes, including `engine:pack-order`
+against the baseline T10 recorded: the median reads as -20.5 % to -39.9 % and the 99th percentile as -23.6 %
+to -40.0 % against it. Q1's answer says the baseline is recorded from the new measurement; that is T10's
+acceptance item and is done there with the five `--record` runs, not here.
+
+### What I looked at
+
+The built `econ` on scratch packs under `tmp/t11` (a folder pack, the same pack zipped, and one with an
+unclosed manifest), which prints exactly what T8's entry recorded for `tmp/t8`:
+
+```
+$ econ content validate tmp/t11/mod.zip tmp/t11/base --game 1.2.0
+2 packs in load order
+  1 base 1.0.0 id-tie-break code:no needs:-
+  2 alpha.mod 2.1.0 follows-dependency base code:yes needs:base
+game versions: checked against 1.2.0
+no faults                                                                        (exit 0)
+
+$ econ content file --path defs/thing.json tmp/t11/base tmp/t11/mod.zip
+defs/thing.json: alpha.mod, over base                                            (exit 0)
+
+$ econ content validate tmp/t11/mod.zip tmp/t11/broken
+0 packs in load order
+game versions: not checked, no game version was given
+1 fault
+  reading broken/pack.json:1:1: unclosed-object: this object is never closed      (exit 1)
+
+$ econ content validate tmp/t11/base --player-order "nobody"
+the player order names 'nobody', which is not one of the packs being loaded       (exit 2)
+```
+
+The zip pack is still called `alpha.mod` though its archive is `mod.zip`, the pack whose manifest cannot be
+read is still called `broken` after its folder, and the layered lookup still answers with the overriding
+pack and what it overrides. Also the committed test packs through the same call:
+`econ content validate testmods/packs/testpack-base-game testmods/packs/testpack-mod-sorting-first
+testmods/packs/testpack-mod-sorting-last --json` exits 0 with the three packs in load order, their reasons
+(`id-tie-break`, `follows-dependency`, `id-tie-break`) and `carriesCode` on the last.
+
+### Follow-ups noticed (not tasks)
+
+- The 64 KB chunk buffer per file read (T10's first follow-up) is still there: 299.5 MB of a pack-order tick
+  is 200 manifest reads of a 200-byte file. Unchanged by this task.
+- `PackSet.Open` now holds every pack of a set open from the first manifest read to the last, where before it
+  held at most one at a time during reading. For 200 packs that is 200 handles, the same peak the load always
+  had once it reached the lookup, so no limit is involved; a set of thousands of archives would be worth a
+  limit of its own, and nothing in the engine reaches one.

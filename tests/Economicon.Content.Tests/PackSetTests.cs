@@ -372,6 +372,22 @@ public class PackSetTests
         });
     }
 
+    // The same for the other mistake a caller can make: a source that is null is refused before a pack is
+    // opened, so the refusal cannot leave a pack of the set open with nothing holding it.
+    [Test]
+    public void Open_ASourceThatIsNull_IsRefusedWithNoArchiveLeftOpen()
+    {
+        using var folder = TestFolder.Create();
+        var archive = ZipPackAt(folder, "mod", Manifest("mod"));
+        var sources = ImmutableArray.Create<string>(archive, null!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => PackSet.Open(sources), Throws.ArgumentNullException);
+            Assert.That(() => File.Delete(archive), Throws.Nothing);
+        });
+    }
+
     [Test]
     public void Dispose_APackSetOfZipPacks_LetsTheArchivesBeDeleted()
     {

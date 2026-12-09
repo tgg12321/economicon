@@ -182,6 +182,21 @@
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 11, 12 and 13; goal.md, *Approach* step 8. The budget is one number and a scenario needs three (`TickBudget`: median, 99th percentile, maximum), so the other two are set from the measurement as `m1-fixed-math` and `m1-rng-ids` set theirs, with the reasoning in `EngineSuite.cs` beside them. Declaring a baseline is a settings-and-golden change the work needs, with its one-line reason in progress.md; re-recording an existing baseline is the owner's (goal.md, *Owner decides*). The owner's PC is shared with other lanes, so say what ran beside each measurement (`scripts/agent-job.ps1` keeps agents off the game's cores). `finish-goal` confirms the full gate and CI once more at the end; this task is where the numbers and the merge are recorded."
+    },
+    {
+      "id": "T11",
+      "title": "Each pack opened once when a set loads, the measured third of the `engine:pack-order` tick",
+      "acceptance": [
+        "`PackSet.Open` opens every pack once: reading opens a pack under the name it was found on disk under, reads its manifest and keeps it open; ordering done, the pack already open is named by the ID its manifest declares. Every name a fault, a file or a value carries is the one it carried before: a pack with an unreadable manifest is still named by its folder or archive, and every later fault, file and value still names the declared ID (the tests of T8 and T9 unchanged and green).",
+        "A set that is never handed over closes what reading opened: a reading fault, an ordering fault and a refused player order each leave no archive open, with a test each that deletes the archive file.",
+        "A test proves the archive was read once rather than twice, through the public loading API alone, and `econ bench engine` on the owner's PC in Release shows the median of `engine:pack-order` under the 50 ms budget goal.md names, with the runs in progress.md."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Q1's answer (2026-12-09, the owner's overnight delegation): keep the 50 ms budget and remove the measured waste instead of loosening it. T10 re-measures and records the baseline from that measurement."
     }
   ]
 }

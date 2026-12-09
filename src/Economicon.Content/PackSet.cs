@@ -126,12 +126,17 @@ public sealed class PackSet : IDisposable
         ImmutableArray<ContentError>.Builder Faults) Read(
         ImmutableArray<string> sources, ContentLimits? limits)
     {
+        // Checked before a pack is opened: a refusal partway through the sources would leave the packs
+        // already open with nothing holding them.
+        foreach (var source in sources)
+        {
+            ArgumentNullException.ThrowIfNull(source, nameof(sources));
+        }
+
         var read = ImmutableArray.CreateBuilder<ReadPack>(sources.Length);
         var faults = ImmutableArray.CreateBuilder<ContentError>();
         foreach (var source in sources)
         {
-            ArgumentNullException.ThrowIfNull(source, nameof(sources));
-
             var (pack, openFault) = OpenAs(NameOnDisk(source), source, limits);
             if (openFault is not null)
             {
