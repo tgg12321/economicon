@@ -114,3 +114,19 @@ run - a two-sided band cannot fail by chance, and all five directions turn red o
 **Chosen:** (b). The band is stricter than goal.md asks and no test's expectation was loosened to get it.
 **To change it later:** dropping the lower bound is one constant and one line in the assertion; the measured
 statistics and the five directions stay as they are.
+
+## A9 (T10, 2026-12-09): A world states how many entities it may hold, so the limit is a real number
+**Question:** The chosen entity ID layout carries two limits (live IDs, allocations of one slot) and T12 must
+have a test that reaches each. The per-slot one is reachable in 7.7 s on this PC. The live one is not: the
+slot index is a 32-bit field, so filling it would need 17 GB of slot arrays. Where does the live limit come
+from?
+**Options:** (a) The allocator is handed its maximum live count when it is made, at most 2,147,483,647, and
+its arrays start small and double up to that bound. The limit is then an exact number the exception message
+can name and a test reaches in microseconds, and a world says out loud how large it may get. (b) Leave it
+implicit at the field's width: the message can still name 2,147,483,647, but no test can reach it, and what a
+world would really hit first is an out-of-memory failure from the array doubling, which names nothing. A limit
+no test can reach is not a check.
+**Chosen:** (a), in T11 and T12. The maximum is a constructor argument; nothing in this goal defaults it,
+because every caller here (the tests, the bench scenario, TestMod) has a size it means.
+**To change it later:** If the owner would rather the allocator grew without a stated bound, the argument
+goes and T12's live-limit test goes with it; no ID moves and the layout does not change.

@@ -1238,3 +1238,208 @@ from its limits), and the two mutations with the rows they turned red and the re
   cases; this goal's own protection against that change is T8's fingerprint, which moves on any one bit.
 - The band's lower end only fires on a statistic far below chance. A mix that is uniform in one dimension but
   correlated between neighbours sits inside the band in every direction, which is the same point as above.
+
+---
+
+## 2026-12-09 - T10: the spike that chose the entity ID layout and the allocator's reuse order
+
+No engine code changed. The prototype is throwaway under git-ignored `tmp/t10/` (questions.md, A2): `spike/`
+(six candidate allocators, the churn tick in two shapes, the lookup and is-alive loops, the footprint and
+reuse-limit measurements) with its three runs in `tmp/t10/run{1,2,3}.txt`.
+
+### Decision: the entity ID's layout and the allocator's reuse order (T10, 2026-12-09)
+
+**Options - the layout**
+
+1. **A slot index with a reuse counter, 64 bits: slot in the low 32, generation in the high 32.** The shape
+   every engine opened below uses, at a width none of them uses: bitsquid's 2014 entity system splits a 30-bit
+   ID `ENTITY_INDEX_BITS = 22` / `ENTITY_GENERATION_BITS = 8` (its reason is external: "we need to fit it in a
+   32 bit pointer in order to be able to use a Lua light userdata"); its 2011 lookup table suggests 16/16 ("if
+   you never have more than 64 K objects live at the same time"); EnTT's write-up takes "32bit identifiers for
+   entities ... split them in two parts (for the sake of simplicity 16bit each)", widened to "20bit for the
+   entity" when identifiers run short. Bevy's `Entity` is index plus generation with `EntityGeneration`
+   wrapping "a u32". Lookup from ID to row is an array indexed by the slot. Limits: live IDs bounded by the
+   slot field, reuses of one slot bounded by the generation field.
+2. **A counter that is never reused, 64 bits.** No generation, no free list, no aliasing: an ID is unique for
+   the life of the world. Nothing in the prior art does this, and the reason shows up in the measurements
+   below: an ID that grows without bound cannot index an array, so liveness and the ID-to-row lookup need a
+   map (hash lookup, and a `Dictionary` is unordered iteration, which `.claude/rules/determinism.md` bans from
+   producing state) or a flag array that grows with every ID ever made and never shrinks.
+3. **A 32-bit ID, 24 slot bits and 8 generation bits** - bitsquid's shape, widened. Half the memory of a
+   64-bit ID wherever an ID is stored. Its ceilings are the published ones: 16.7 M live IDs, and 127
+   allocations of one slot before the generation would wrap.
+
+**Options - the reuse order**
+
+1. **Most-recently-freed first (LIFO).** bitsquid 2011's array-with-holes uses "a standard free list
+   implementation that acts as a LIFO stack". EnTT's is a LIFO through an implicit list inside the entity
+   array: destroy "increase its version and swap the identifier with next", recycle "swap next with the value
+   contained at the position pointed by the identifier stored in next, then return the latter". No queue
+   memory: the link lives in the free slot itself.
+2. **Least-recently-freed first (FIFO).** bitsquid 2011 recommends changing to it - "make sure that you always
+   have a certain number of elements in the free list ... and rewrite it as a FIFO" - because LIFO reuse
+   "means you quickly run out of inner_ids for that slot". bitsquid 2014 does it with a `Deque<unsigned>
+   _free_indices`, popped at the front and pushed at the back.
+3. **FIFO with a minimum free count**, bitsquid 2014's rule: "only reuse values from that queue when it
+   contains at least _MINIMUM_FREE_INDICES = 1024_ items" (the code reads `> MINIMUM_FREE_INDICES`, which the
+   article's prose calls "at least"; the mismatch is the article's). Its guarantee: "Since we have 256
+   generations, an ID will never reappear until its index has run 256 laps through the queue", i.e. "you must
+   create and destroy at least 256 * 1024 entities until an ID can reappear".
+
+**Sources** (all opened in this session)
+
+- Niklas Frykholm, "Managing Decoupling Part 4 - The ID Lookup Table", 2011-09-23,
+  <https://bitsquid.blogspot.com/2011/09/managing-decoupling-part-4-id-lookup.html>: `INDEX_MASK 0xffff`,
+  `NEW_OBJECT_ID_ADD 0x10000`, `MAX_OBJECTS 64*1024`; the LIFO free list and the FIFO recommendation; direct
+  indexing "is just array indexing, which means it is very fast" against `std::map`, whose "lookup results in
+  tree walking which is also bad for the cache", measured by the author at "40 times faster" (his own words:
+  "quick-and-dirty-don't-take-it-too-seriously"); the packed-array variant pays "the cost of an extra array
+  lookup whenever we resolve the ID".
+- Niklas Frykholm, "Building a Data-Oriented Entity System (part 1)", 2014-08-27,
+  <https://bitsquid.blogspot.com/2014/08/building-data-oriented-entity-system.html>: the 22/8 split, "a
+  maximum of 4 million simultaneous entities" and "256 different entities created at the same index slot"; the
+  wrap it accepts - "If more than 256 entities are created at the same index slot, the generation value will
+  wrap around and our new entity will get the same ID as an old entity"; `MINIMUM_FREE_INDICES = 1024`;
+  liveness as one byte a slot, which "saves memory, but also gives us better performance, since we will fit
+  more in the cache".
+- Michele Caini (skypjack), "ECS back and forth, Part 3 - Why you don't need to store deleted entities",
+  2019-05-06, <https://skypjack.github.io/2019-05-06-ecs-baf-part-3/>: the 16/16 and 20/12 splits, the
+  implicit free list with `next` and `available`, and the flaw it fixes - a destroyed ID must keep its version
+  in place while only the entity part is swapped.
+- Bevy 0.20.1 API docs, <https://docs.rs/bevy_ecs/latest/bevy_ecs/entity/struct.Entity.html> and
+  <https://docs.rs/bevy_ecs/latest/bevy_ecs/entity/struct.EntityGeneration.html>: "No two simultaneously-live
+  entities share the same index, but dead entities' indices may collide with both live and dead entities";
+  "The generation is incremented each time an entity with a given index is despawned"; the generation "wraps a
+  u32", and "Importantly, this can wrap, meaning each generation is not necessarily unique per EntityIndex" -
+  "Eventually, generations can (and do) wrap or alias". Bevy neither throws nor errors on a wrap: the only
+  signal is the `bool` out of `after_versions_and_could_alias`, and the docs say the engine tolerates aliasing
+  rather than detecting it. Bevy also warns the representation is not a save format - `to_bits`: "Do not use
+  for serialization between runs"; "The internal bit representation is liable to change from release to
+  release".
+- Checked and found to say nothing on this: Unity Entities 1.3 "Entity concepts",
+  <https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/concepts-entities.html> (an entity "acts as
+  an ID which associates individual unique components together", with no layout, reuse order or limit stated);
+  Flecs, whose entity manual page 404s - <https://www.flecs.dev/flecs/Relationships.html> states only that
+  "Relationship pairs are two elements encoded into a single 64-bit id".
+
+**Measurements** - Release, the owner's PC (AMD Ryzen 9 9950X3D, Windows 11 Pro, .NET 10.0.15), 16 logical
+processors visible to the session (the agent job's affinity limit), workstation GC, what else the machine was
+doing not checked. The shape is `entity-ids` exactly: an allocator holding 100,000 live IDs, 1,000 removals
+and 1,000 allocations a tick, the removals scattered through the live set by a stride coprime with the live
+count, the live count back to 100,000 at the end of every tick; 20 warm-up ticks, then 61 measured, median
+reported, and the IDs folded into a guard printed after the pass. Three runs, medians in µs:
+
+| Candidate | phased tick | interleaved tick | bytes a tick | margin on the 100 µs provisional median |
+|-----------|-------------|------------------|--------------|------------------------------------------|
+| A 32\|32, LIFO | 5.4 / 5.3 / 5.2 | 4.4 / 4.4 / 4.5 | 0 | **19x under** |
+| B 32\|32, FIFO | 5.2 / 5.1 / 5.2 | 5.0 / 4.9 / 5.0 | 0 | 19x under |
+| C 32\|32, FIFO, min-free 1024 | 5.2 / 5.2 / 5.1 | 4.8 / 4.8 / 4.8 | 0 | 19x under |
+| D never reused, dictionary | 14.8 / 11.6 / 13.6 | 12.1 / 11.9 / 11.9 | 0 | 7x under |
+| E never reused, flag array | 4.9 / 5.0 / 4.9 | 4.6 / 4.6 / 4.6 | 0 | 20x under |
+| F 24\|8, LIFO | 5.4 / 5.4 / 5.3 | 4.9 / 4.9 / 4.8 | 0 | 19x under |
+
+Two shapes are listed because the first one written could not see the reuse order at all: a tick that removes
+and allocates in pairs never leaves more than one slot free, so LIFO and FIFO both hand back the slot just
+freed and A and B measured the same code path. *Phased* - 1,000 removals, then 1,000 allocations, which is
+what a tick applying a command buffer does - keeps ~1,000 slots free and is the shape in which the orders
+differ. It is the slower of the two for every candidate and is the one the numbers above are read from.
+
+What the rest of the prototype measured (medians over 61 ticks, run 1; runs 2 and 3 within 3%):
+
+| | 32\|32 slot index | never reused, dictionary |
+|---|---|---|
+| ID to row, 100,000 live IDs a tick (generation check, then the slot's row) | 36.1 µs, **0.36 ns a lookup** | 260.6 µs, 2.61 ns a lookup - **7.2x** |
+| is-alive, 100,000 live IDs a tick | 26.3 µs, 0.26 ns | 261.1 µs, 2.61 ns - **10x** |
+| what the allocator holds at 100,000 live | 800,000 B (4 B generation + 4 B free-list link a slot) | 6,308,768 B measured - **7.9x** |
+| after 10,100,000 allocations over a session | unchanged: bounded by *live* IDs | flag-array variant at 12,800,000 B and still doubling |
+
+The 24\|8 layout holds 500,000 B at 100,000 live (1 B generation + 4 B link) and is no faster: its gain is 4
+bytes wherever an ID is stored, which is m1-entities' and M2's business, not this allocator's.
+
+Reaching the per-slot reuse limit, measured so T12 knows what it is buying: 50,000,000 allocate-and-remove
+cycles of one slot ran in 0.18 s, 280 million a second, so driving one slot's 31-bit reuse budget to its end
+takes **7.7 s** on this PC (a 24-bit generation: 30 ms; an 8-bit one: nothing at all).
+
+**Chosen: a 64-bit ID, slot index in the low 32 bits and reuse counter in the high 32, freed slots reused
+most-recently-freed first through a link in the free slot itself.**
+
+- **Not the counter that is never reused** (option 2), on the measurements: 7.2x the lookup cost that
+  `m1-entities` will pay on every ID it resolves, 10x the is-alive cost, 7.9x the memory at the same live
+  count and growing with every ID the world has ever made rather than with the IDs it holds. Its flag-array
+  variant (E) is as fast as A in the churn tick, which is the honest result, and still grows without bound -
+  12.8 MB after 10.1 M allocations, a few hours of one game. Its determinism cost is separate and worse: the
+  map a dictionary gives would be the thing storage iterates, and unordered iteration that produces state is
+  banned (`.claude/rules/determinism.md`).
+- **Not the 32-bit ID** (option 3): nothing measured favours it, and both its ceilings are reachable by a
+  game this engine is for - 16.7 M live IDs, and 127 allocations of one slot, which a transient entity created
+  and destroyed every tick exhausts in two seconds. bitsquid accepted 8 generation bits for a reason external
+  to the design ("in order to be able to use a Lua light userdata") and paid for it with the wrap it
+  documents; nothing here pays that.
+- **Liveness from the generation's parity, no second array and no live bit.** The generation is bumped on
+  every allocation *and* every removal, so a live slot's generation is odd and a free one's is even. Three
+  things fall out: is-alive is one array read and one compare (0.26 ns measured), the default ID - slot 0,
+  generation 0 - is even and so can never read as alive without being reserved or special-cased, and a
+  removed ID can never read as alive again short of the full 31-bit budget. It costs one bit of the
+  generation, halving the per-slot budget to 2^31 - 1, which the limits below still make 16 million times
+  bitsquid's.
+- **Most-recently-freed first, and not the FIFO the 2011 article recommends.** The recommendation is explicit
+  and its reason is sound, but its reason is a 16-bit `inner_id` - LIFO reuse "means you quickly run out of
+  inner_ids for that slot" - and 2014's threshold protects 8 generation bits. With 31 usable bits the quantity
+  being protected is 16.7 million times larger, and the measurements say the protection is not free in either
+  direction: LIFO is never slower (equal in the phased shape, 0.5 µs better in the interleaved one, both ~19x
+  under budget) and holds less state to snapshot (a free-list head and the links already in the slot array
+  against a ring's contents plus a head, a tail and a count). Three further reasons, none of them speed:
+  LIFO keeps the live slots concentrated near 0, so a slot-indexed store in `m1-entities` iterates a denser
+  range; a minimum-free threshold is a constant this goal's own use cannot justify a value for; and - the
+  one that decided it - **a threshold makes the per-slot limit unreachable by any test**, because a slot can
+  then only be reused once a lap of the queue, while with LIFO a one-slot allocator reaches it in 7.7 s and
+  T12 can prove the throw.
+- **What a later goal can still change without moving a single ID.** If a real game ever brings one slot near
+  its budget, the fix is to retire the exhausted slot and allocate a fresh one instead of throwing. That
+  changes behaviour only for a sequence that reaches 2^31 - 1 reuses of one slot, so it moves no ID any
+  fingerprint or replay has ever seen. Switching the *order* would move every ID, which is why it is settled
+  here and frozen by T13's fingerprint row.
+
+**The limits this layout carries, and their exact values** (T11 names them, T12 reaches both):
+
+| Limit | Value | Why that value | What passing it does |
+|---|---|---|---|
+| Live IDs at once | the maximum the allocator is given when it is made, at most **2,147,483,647** | the slot index is a 32-bit field, and the arrays it indexes are indexed by `int` | `InvalidOperationException` naming the limit and its value |
+| Allocations of one slot | **2,147,483,647** | the generation is a 32-bit field bumped twice a cycle, so the highest live generation is 4,294,967,293 and the highest free one 4,294,967,294 | `InvalidOperationException` naming the limit and its value |
+
+The maximum live count is handed to the allocator rather than left implicit at 2^31 - 1, because a limit no
+test can reach is not a check: at 8 bytes a slot, filling 2^31 - 1 slots needs 17 GB, while a world that
+states its bound makes the limit an exact number the message can name and a test can reach in microseconds.
+The arrays still start small and double up to that bound, so the bound costs nothing until it is used (the
+0-bytes-a-tick test in T12 is after warm-up, so the doubling is behind it).
+
+**What the budget should become.** The provisional median is 100 µs (goal.md *Performance*, set without a
+measurement). The chosen candidate's median is 5.2 to 5.4 µs and its worst tick over three runs of 61 was
+10.8 µs. T15 sets the budget from a real `econ bench` run; this record recommends **25 µs**, which is 4.6x the
+worst tick measured here and leaves room for the harness's own per-tick cost and for the owner's game running
+beside it. It is a tightening, never a loosening, as the epic's rule requires.
+
+### Evidence
+
+- `tmp/t10/spike/bin/Release/net10.0/spike.exe`, three runs in `tmp/t10/run{1,2,3}.txt`.
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 6.6s (build 1.7s, fast tests 4.0s, guard scan 0.9s), and
+  `-Full`: GREEN in 63.2s (build 1.7s, all tests 60.5s, guard scan 0.9s) -
+  no engine file changed by this task, so the gate is where T9 left it.
+
+**Looked at, not only measured.** The prototype prints what a reader of this record would otherwise have to
+take on trust, and all of it came out as the layout claims: a removed ID reads as not alive (`0000000100000000`
+after its removal), the same slot's next ID is `0000000300000000` - the slot back, the generation two on - the
+default `0` reads as not alive in all three layouts, and two allocators given the same 75 allocate-and-remove
+calls handed out identical IDs. The guard the churn tick prints is an XOR, so it proves no tick was elided but
+says nothing about order; the two-allocator check is what shows the sequence repeats.
+
+### Follow-ups noticed
+
+- The ID-to-row and is-alive numbers above are this prototype's loops, not `m1-entities`' code. That child
+  should re-measure them on its real storage before it settles its row layout; the 7.2x gap between a slot
+  index and a hash lookup is the part that will not move.
+- `m1-entities` will want a way to ask the allocator how many IDs are live and what its highest slot is, so a
+  slot-indexed store knows how far to iterate. Nothing in this goal needs it, so nothing here adds it.
+- The 24|8 layout's one real gain - 4 bytes wherever an ID is stored - belongs to whoever stores millions of
+  IDs per component. If M2 or `m1-entities` finds that cost, a narrower *stored* form can be derived from the
+  64-bit ID without changing the allocator, since the slot and generation are plain fields of it.

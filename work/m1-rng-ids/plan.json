@@ -146,7 +146,7 @@
         "The record names the chosen layout and reuse order, why, the limits that layout carries (live IDs, reuses of one slot) and what their exact values are."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
