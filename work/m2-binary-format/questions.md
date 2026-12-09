@@ -156,3 +156,51 @@ fails if one takes over 10 s. Memory: 4 KB plus 4 bytes for each byte of input; 
 **Chosen:** (b) and (b), for each of 17 kinds of read and a record of all of them. A failure prints the
 input and the seed that makes it again. No defect was found in over 8 million inputs.
 **To change it later:** Constants in one test file; nothing else depends on them.
+
+## A16 (T5, 2026-12-09): Data is saved in the order its fields are written in the code
+**Question:** In what order does a marked struct's generated code write its members?
+**Options:** (a) Declaration order, as Borsh and MemoryPack's default do: nothing to write, the generated
+file shows the order. (b) A number on every member, as MessagePack and Protocol Buffers do: their bytes carry
+the number, which lets an old reader skip a new member; these bytes carry none (A4, A10), so numbers would
+only stop a move in the source from changing the bytes, at the cost of an attribute per member and
+diagnostics for a missing or repeated number. Sources: progress.md, T5.
+**Chosen:** (a). Moving, adding, removing or retyping a member changes the bytes of every saved value of
+that type; swapping two members of one size reads old values back swapped. The engine's structs are guarded
+by golden files, a mod guards its own the same way, and `m2-saves`' migrations handle changes after that.
+**To change it later:** Numbers can be added as an optional attribute without changing existing bytes.
+Changing the default order would change every golden file and every saved value of a marked struct.
+
+## A17 (T5, 2026-12-09): Every field of marked data is saved; none can be left out
+**Question:** Which members of a marked struct are written, and how does the generated reader set them?
+**Options:** Members: (a) every instance field, the hidden field behind an auto-property included; (b)
+public members only, with attributes to include and ignore others (MemoryPack). Setting them: (a) an object
+initializer inside the struct, which sets private members, `init` properties and a positional record's, but
+not a `readonly` field or a get-only property; (b) a generated constructor, which a struct with a primary
+constructor does not allow without matching parameters to members.
+**Chosen:** (a) and (a). The bytes hold all of a value, so equal values have equal bytes. A member the
+reader cannot set, or of a type with no fixed size, is a compile error naming the struct, the member and
+its type (ECON0120 to ECON0122).
+**To change it later:** Generator changes only; an opt-out attribute or constructor support is additive.
+
+## A18 (T5, 2026-12-09): Marked data gets its save and load code written into it, nothing to register
+**Question:** What API does the generator give a marked struct?
+**Options:** (a) Two static methods generated into the partial struct, `Write(ByteWriter, in T)` and
+`Read(ref ByteReader)`. (b) The same two as the implementation of a public interface with static abstract
+members, so generic code can handle any marked struct (how MemoryPack is built): the same speed, measured,
+but a public type nothing in this goal would call. (c) Extension methods in a generated class, which
+cannot reach private members.
+**Chosen:** (a), behind the attribute `[ByteFormat]`. The interface is one public type and a base list on
+the generated code, added when a caller needs it (the command registry of `m2-commands-events`, perhaps).
+**To change it later:** Adding the interface changes no bytes and neither signature. Renaming the
+attribute or the methods touches every marked struct and every call.
+
+## A19 (T5, 2026-12-09): Generated save code is folded into its caller, so it costs what hand-written costs
+**Question:** How are the generated bodies written, and is the faster "one check a struct" form built now?
+**Options:** (a) One call a member, methods left plain: 25 to 48 µs for 1,000 records, 34 to 53 µs in the
+build games ship as. (b) One call a member, methods asked to inline: 16 to 30 µs, and 13 to 25 µs in the
+shipped build, the same as hand-written calls. (c) One size check a struct with members at fixed offsets: 6
+to 11 µs, but it needs about two dozen new public entries in the engine and a second body to name the
+member when input is cut. Numbers: progress.md, T5.
+**Chosen:** (b). It is 3.4 to 7.5 times inside the 100 µs budget with nothing added to the public API.
+**To change it later:** (c) changes only generated bodies and adds engine entries; no bytes and no
+generated signature change.
