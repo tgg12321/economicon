@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -15,12 +17,14 @@ public sealed class ModuleBuilder
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
     private readonly List<StoreRegistration> _stores;
+    private readonly List<Component> _components;
 
     internal ModuleBuilder(
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
+        List<Component> components,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -29,6 +33,7 @@ public sealed class ModuleBuilder
         _systems = systems;
         _parts = parts;
         _stores = stores;
+        _components = components;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -76,6 +81,35 @@ public sealed class ModuleBuilder
         var store = new TableStore(id, rowCount, columnTypes);
         _stores.Add(new StoreRegistration(store, Module));
         return store;
+    }
+
+    /// <summary>
+    /// Makes an entity component for the world being built and registers it under <paramref name="id"/>: one
+    /// kind of data the world's entities carry, whose values the module's systems reach through the
+    /// component it gets back. A component is a store of the world, so its ID is one no other store of the
+    /// world has: two under one ID fail the world's load once every module has registered, naming both
+    /// modules.
+    /// </summary>
+    /// <typeparam name="T">
+    /// What one entity's value is: a whole number, a <see cref="Fixed64"/>, an <see cref="EntityId"/>, or a
+    /// struct of those in declared order with no gap between its fields.
+    /// </typeparam>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> is not a type a component holds. Thrown out of <see cref="IModule.Register"/>,
+    /// it fails the load naming the module.
+    /// </exception>
+    public Component<T> AddComponent<[DynamicallyAccessedMembers(ComponentLayout.Fields)] T>(NamespacedId id)
+        where T : unmanaged
+    {
+        var refused = ComponentLayout.WhyNotHeld(typeof(T), Unsafe.SizeOf<T>());
+        if (refused is not null)
+        {
+            throw new ArgumentException($"Component '{id}' cannot hold {typeof(T)}: {refused}.", nameof(id));
+        }
+
+        var component = new Component<T>(id, Module);
+        _components.Add(component);
+        return component;
     }
 
     /// <summary>

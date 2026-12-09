@@ -154,3 +154,7 @@ Economicon.Sim.HashTrail.StoreCount.get -> int
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.WorldStateHashes
 static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
+Economicon.Sim.Component
+Economicon.Sim.Component.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.Component<T>
+Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!

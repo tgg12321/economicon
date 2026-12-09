@@ -101,9 +101,10 @@ public sealed class WorldBuilder
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
+        var components = new List<Component>();
         foreach (var module in ordered)
         {
-            var builder = new ModuleBuilder(module.Id, systems, parts, stores, Log, Metrics, Profiler);
+            var builder = new ModuleBuilder(module.Id, systems, parts, stores, components, Log, Metrics, Profiler);
 
             // The load boundary for a mod's code: whatever a module throws, the host is told which module it
             // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
@@ -118,7 +119,7 @@ public sealed class WorldBuilder
             }
         }
 
-        var worldStores = WorldStores.Of(stores);
+        var worldStores = WorldStores.Of(stores, components);
         RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
