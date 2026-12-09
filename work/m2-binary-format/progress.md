@@ -1739,3 +1739,16 @@ the two files remove nothing):
 written; `finish-goal` checks again whether it has moved. For its second review round: the two merges are
 what round 1 could not see (the two scenarios side by side, `EngineSuite.Budgets.cs`, the baselines file,
 the five-job `ci.yml`).
+
+## Finish, second session, 2026-12-09: main moved a third time (`m4-gpu-spike`), merged
+
+`origin/main` was at `c0ad5ab` when this session started (`m4-gpu-spike`, 43 commits, 67 files: the
+Platform, Render and RenderSmoke projects, their tests, CI steps). One conflict, `.github/workflows/ci.yml`,
+"each side added here" in the `native-aot` job: this goal's step that runs the generated code natively, then
+main's five render smoke steps, both kept whole (`git diff origin/main -- .github/workflows/ci.yml` shows
+only this goal's eleven added lines; against the old head only lines main itself changed are gone). No code
+of this goal's touches a file main changed, so this is a merge and not building: no task added. Merged as
+`a5300f5`.
+
+**Evidence on `a5300f5`.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 181.7s` (build 26.5s,
+all tests 153.3s, guard scan 1.9s), the same 12 notes for review as before.
