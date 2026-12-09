@@ -237,7 +237,9 @@ public sealed class PackSet : IDisposable
     {
         if (Directory.Exists(source))
         {
-            return FolderPack.Open(pack, source, limits);
+            // The folder is known to be there from the question just asked, which is why this does not open
+            // through FolderPack.Open: the second question costs a fifth of a 200-pack load (T13).
+            return FolderPack.OpenTheFolderThatIsThere(pack, source, limits);
         }
 
         if (File.Exists(source))

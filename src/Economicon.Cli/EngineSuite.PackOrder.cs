@@ -65,18 +65,20 @@ public sealed partial class EngineSuite
             // it and its bytes are reported alone (work/m3-content-packs/progress.md, T10).
             MayAllocate = true,
 
-            // How many packs the pass put in load order: the report then says which ticks really ran, in the
-            // one number a reader of a loading scenario can check without running a test.
-            Produced = () => FormattableString.Invariant($"{PackOrderPacksOrdered} packs ordered"),
+            // How many packs the pass put in load order, and whether the pass had to write them: the report
+            // then says which ticks really ran and whether their time is the load's, in the one line a
+            // reader of a loading scenario can check without running a test (PackOrderLoad.Produced).
+            Produced = () => _packOrder?.Produced ?? "0 packs ordered",
         };
 
-    // A pass of its own for every start, as the suite's tick scenarios have: the start writes the pass's
-    // 200 packs, so a tick reads and orders and does nothing else. The packs of the pass before it go with
-    // it, as diag-load's sampler does: a pass's folder may not outlive its pass.
+    // A pass of its own for every start, as the suite's tick scenarios have: the start checks the machine's
+    // 200 packs are the ones the scenario is defined as, and writes them only if they are not, so a tick
+    // reads and orders and does nothing else. The packs stay on the disk between passes on purpose: one open
+    // of a file written seconds ago costs five times one of a file that has been there, and a player's mods
+    // have been on his disk for weeks (progress.md, T13; questions.md, Q2).
     private Action<long> StartPackOrder(TimeProvider time)
     {
         var load = new PackOrderLoad();
-        _packOrder?.Dispose();
         _packOrder = load;
 
         return _ => load.RunTick();

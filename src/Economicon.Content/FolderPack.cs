@@ -23,7 +23,6 @@ public sealed class FolderPack : ContentPack
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(root);
-        limits ??= new ContentLimits();
 
         if (!Directory.Exists(root))
         {
@@ -35,6 +34,19 @@ public sealed class FolderPack : ContentPack
             return new PackOpenResult(null, missing with { Ids = [pack] });
         }
 
+        return OpenTheFolderThatIsThere(pack, root, limits);
+    }
+
+    /// <summary>
+    /// Opens a folder a caller has already found: the same as <see cref="Open"/> without asking the file
+    /// system a second time whether the folder is there.
+    /// </summary>
+    // A set asks that question of every source it opens to tell a folder pack from an archive
+    // (PackSet.OpenAs), and asking again costs 22 µs a pack on the owner's PC - 4.4 ms of a 200-pack load,
+    // a fifth of it (work/m3-content-packs/progress.md, T13).
+    internal static PackOpenResult OpenTheFolderThatIsThere(string pack, string root, ContentLimits? limits)
+    {
+        limits ??= new ContentLimits();
         var found = new List<Entry>();
         Gather(new DirectoryInfo(root), string.Empty, found);
 
@@ -98,7 +110,12 @@ public sealed class FolderPack : ContentPack
             var path = prefix + entry.Name;
 
             // A link is never followed and never listed, so no walk can leave the pack or go round a loop.
-            if (entry.LinkTarget is not null)
+            // Asking an entry for its link target opens the file again on Windows - 5.7 ms of a 200-pack
+            // load, a quarter of it (work/m3-content-packs/progress.md, T13) - and only an entry the
+            // enumeration already marked a reparse point can have one. A reparse point that is not a link
+            // (a cloud-storage placeholder) still has no link target and is an ordinary file, which is why
+            // the target is what decides and the attribute only says whether to ask.
+            if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget is not null)
             {
                 found.Add(new Entry(path, IsLink: true));
             }

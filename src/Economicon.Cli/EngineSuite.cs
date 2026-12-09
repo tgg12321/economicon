@@ -259,9 +259,6 @@ public sealed partial class EngineSuite : IDisposable
     {
         _diagLoadMetrics?.Dispose();
         _scheduleLoadMetrics?.Dispose();
-
-        // The packs the latest pass wrote go with it: nothing a pass made outlives the suite.
-        _packOrder?.Dispose();
     }
 
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
