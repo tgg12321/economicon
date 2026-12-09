@@ -49,12 +49,15 @@ Economicon.Sim.World.Advance() -> void
 Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
 Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.GetSystemTime(int order, int timedTick) -> long
 Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.World.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.World.SystemCount.get -> int
 Economicon.Sim.World.Tick.get -> long
+Economicon.Sim.World.TimedTickCapacity.get -> int
+Economicon.Sim.World.TimedTickCount.get -> int
 Economicon.Sim.World.TimestampFrequency.get -> long
 Economicon.Sim.WorldBuilder
 Economicon.Sim.WorldBuilder.Build() -> Economicon.Sim.World!
@@ -70,6 +73,8 @@ Economicon.Sim.WorldBuilder.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.WorldBuilder.Seed.init -> void
 Economicon.Sim.WorldBuilder.Time.get -> System.TimeProvider!
 Economicon.Sim.WorldBuilder.Time.init -> void
+Economicon.Sim.WorldBuilder.TimedTickCapacity.get -> int
+Economicon.Sim.WorldBuilder.TimedTickCapacity.init -> void
 Economicon.Sim.WorldBuilder.WorldBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> void
 Economicon.Sim.WorldLoadException
 Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exception? innerException = null) -> void

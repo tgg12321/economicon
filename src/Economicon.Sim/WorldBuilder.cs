@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -48,6 +49,13 @@ public sealed class WorldBuilder
     public required int MaximumLiveEntityIds { get; init; }
 
     /// <summary>
+    /// How many of the latest ticks the world keeps every system's time for, read back through
+    /// <see cref="World.GetSystemTime"/>. The world takes the memory for all of them once, so a long run
+    /// times its systems without ever allocating.
+    /// </summary>
+    public required int TimedTickCapacity { get; init; }
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
@@ -77,6 +85,28 @@ public sealed class WorldBuilder
             }
         }
 
-        return new World(Schedule.Of(systems), this);
+        var schedule = Schedule.Of(systems);
+        RefuseATimeRingTheWorldCannotHold(schedule.Count);
+        return new World(schedule, this);
+    }
+
+    // How many systems registered is not something a host can know before the modules have run, so a capacity
+    // it chose being too large for them is a load error like the rest, not a bad argument.
+    private void RefuseATimeRingTheWorldCannotHold(int systemCount)
+    {
+        if (TimedTickCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
+        }
+
+        var times = (long)systemCount * TimedTickCapacity;
+        if (times > Array.MaxLength)
+        {
+            throw new WorldLoadException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"A world of {systemCount} systems cannot keep {TimedTickCapacity} ticks of their times: "
+                + $"that is {times} times, over the {Array.MaxLength} one array holds."));
+        }
     }
 }

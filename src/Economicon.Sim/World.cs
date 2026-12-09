@@ -13,10 +13,17 @@ public sealed class World
     private readonly Schedule _schedule;
     private readonly TimeProvider _time;
 
+    // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
+    // Taken once: a tick writes into it and never grows it, which is what the world's 0 bytes a tick needs.
+    private readonly long[] _times;
+    private int _nextTimedTick;
+
     internal World(Schedule schedule, WorldBuilder built)
     {
         _schedule = schedule;
         _time = built.Time;
+        TimedTickCapacity = built.TimedTickCapacity;
+        _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
         Log = built.Log;
         Metrics = built.Metrics;
@@ -69,6 +76,33 @@ public sealed class World
     /// </exception>
     public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
 
+    /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
+    public int TimedTickCapacity { get; }
+
+    /// <summary>
+    /// How many ticks' times the world holds right now: every tick it has run, up to
+    /// <see cref="TimedTickCapacity"/>, after which each tick overwrites the oldest one held.
+    /// </summary>
+    public int TimedTickCount => Tick < TimedTickCapacity ? (int)Tick : TimedTickCapacity;
+
+    /// <summary>
+    /// What the system a tick runs <paramref name="order"/>th took on <paramref name="timedTick"/>, counted
+    /// from the oldest tick still held, in timestamp units of the clock the host handed in
+    /// (<see cref="TimestampFrequency"/>). Every tick times every system, whatever the profiler is doing.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is not under <see cref="SystemCount"/>, or <paramref name="timedTick"/> is
+    /// not under <see cref="TimedTickCount"/>.
+    /// </exception>
+    public long GetSystemTime(int order, int timedTick)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(timedTick);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(timedTick, TimedTickCount);
+
+        var oldest = Tick < TimedTickCapacity ? 0 : _nextTimedTick;
+        return _times[(((oldest + timedTick) % TimedTickCapacity) * _schedule.Count) + InRunOrder(order)];
+    }
+
     /// <summary>
     /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
     /// all on the thread that called this. Every line a system writes carries this tick and that system's ID.
@@ -78,17 +112,30 @@ public sealed class World
     public void Advance()
     {
         var tick = Tick;
+        var slot = _nextTimedTick * _schedule.Count;
+
+        // One reading before the first system and one after each: a system's time is the span between the two
+        // readings around it, so a tick reads the clock once per system instead of twice.
+        var boundary = _time.GetTimestamp();
         for (var order = 0; order < _schedule.Count; order++)
         {
             Log.Tick = tick;
             Log.System = _schedule.NameAt(order);
             var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
-            _schedule.SystemAt(order).Run(in context);
+            using (Profiler.OpenZone(_schedule.NameAt(order)))
+            {
+                _schedule.SystemAt(order).Run(in context);
+            }
+
+            var closed = _time.GetTimestamp();
+            _times[slot + order] = closed - boundary;
+            boundary = closed;
         }
 
         // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
         Log.System = "";
         Metrics.Sample(tick);
+        _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
         Tick = tick + 1;
     }
 

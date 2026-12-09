@@ -17,12 +17,14 @@ internal sealed class WorldHost : IDisposable
     internal const int MaximumLiveEntityIds = 64;
 
     private readonly MemoryStream _written = new();
+    private readonly int _timedTicks;
 
-    internal WorldHost(ulong seed = 20_261_209)
+    internal WorldHost(ulong seed = 20_261_209, int timedTicks = 8)
     {
         Seed = new WorldSeed(seed);
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Profiler = new Profiler(Time, capacity: 64);
+        _timedTicks = timedTicks;
     }
 
     internal WorldSeed Seed { get; }
@@ -45,6 +47,7 @@ internal sealed class WorldHost : IDisposable
             Metrics = Metrics,
             Profiler = Profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = _timedTicks,
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();
