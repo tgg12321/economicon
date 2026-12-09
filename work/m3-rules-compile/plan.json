@@ -27,7 +27,7 @@
         "questions.md holds the choice as an assumption under the 2026-12-09 delegation, in the `A<n>` format, saying what it would cost to change later and that the summary must list it for the owner."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1; goal.md *Approach* step 1 and the risk 'The syntax is the part modders see'. Needs nothing in the repo and writes no code. The set is fixed by the epic (goal.md *Decisions already made*): the syntax may not add an operator, function, type or effect kind, and has no `%`, strings, lists, `long`-to-`Fixed64` conversion, variables or user functions. Prior art is evidence about trade-offs, never copied (workflow doc). This is the one choice made under the delegation rather than as an ordinary assumption, so the `A` entry's heading must be plain enough for the owner to read alone. Whether a modifier or an effect is one text or a small object with a target, a kind, a value and a condition decides what T4 and T8 are handed, so say it outright."
     },

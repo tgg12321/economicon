@@ -45,3 +45,40 @@ their errors.
 **Chosen:** (a). It follows goal.md's *Approach* step 0 ("the tests of items 2 to 7 use integer literals and
 values built in C#; converting fractional literals is task 7's") and keeps one decimal parser in the engine.
 **To change it later:** T8 removes the interim refusal and rewrites its one test; nothing else depends on it.
+
+## A4 (T1, 2026-12-09): Rules are short formulas in plain text, such as base * 1.5 + 2, typed into content files
+**Question:** What syntax do modders write formulas, conditions, modifiers and effects in? (The one choice made
+under the owner's 2026-12-09 delegation; the summary must list it for his review.)
+**Options:** (a) Each formula and condition is one expression in a JSON string
+(`"self.base * (1.0 + sample.level_bonus)"`, `"sample.stock >= self.minimum and not sample.closed"`); a modifier
+or an effect is a small JSON object: `target`, `kind` (`add`/`multiply`, or `set`/`add`), `value` (an
+expression) and an optional `when` (a condition). Text is what CEL in Kubernetes, Cataclysm: DDA's `math` and
+Factorio's formulas use for hand-written rules inside data; the object keeps each part on its own line for
+errors and lets a later pack patch only the condition or only the value. (b) A JSON operator tree as JsonLogic
+writes it (`{"and":[{">":[{"var":"a"},1]}, ...]}`): positions come free from the JSON reader, but a 16-node
+formula is 16 nested brackets by hand, and goal.md's parsing item presupposes rule text. (c) One text for
+everything, statements included (`sample.stock += -self.upkeep`, Cataclysm: DDA's effect form): needs
+assignment tokens and a place for the gating condition that the approved set does not have, and a mod could
+only replace the whole text.
+**Chosen:** (a). Within it: a whole number (`2`) is a `long` and a number with a point (`2.0`) is a `Fixed64`,
+never converted (CEL's rule; mixing is a type error that says so); `and` and `or` stop early, left to right, so
+a rule can guard a division (`sample.stock == 0 or sample.debt / sample.stock > 3`); `not` binds looser than
+comparisons; comparisons do not chain; a def's own field is `self.<field>` and any other name is a registered
+value; function names are lowercase (`sqrt`, `clamp`). The full grammar, examples and sources are in
+progress.md, *Decision: the syntax modders write rules in*.
+**To change it later:** the parser's token table and grammar (T3), the tests that hold rule texts, and every
+rule written in content. Cheap while only test packs hold rules; costly once a game's content is written in
+it. The compiled form, the evaluator and the type rules do not depend on the surface syntax.
+
+## A5 (T1, 2026-12-09): Dividing whole numbers drops the remainder (7 / 2 is 3, -7 / 2 is -3)
+**Question:** What does `/` do on `long` (rounding, sign, and the lowest value divided by -1)?
+**Options:** (a) Truncate toward zero, as C#'s `/` (Microsoft's reference: "rounded toward zero"); a zero
+divisor and the lowest value divided by -1 fail the evaluation. Sharing a whole amount out never gives out more
+than there was (`(total / parts) * parts <= total` for positive values), and a rule gets what a C# module gets.
+(b) Nearest, ties to even, as `Fixed64` rounds (owner, 2026-12-07): one rounding rule in the engine, but
+`7 / 2` is `4`, so two shares of 4 come out of 7. (c) Floor: differs from (a) only below zero and would be a
+third convention.
+**Chosen:** (a). `Fixed64` division is unchanged (nearest, ties to even); a modder who wants a rounded result
+divides `Fixed64` values and uses `round`.
+**To change it later:** one operation in the evaluator and in the non-throwing Core addition (T6), the
+fingerprint constant (T7), and any content rule that relied on the remainder being dropped.

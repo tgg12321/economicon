@@ -1,3 +1,3 @@
-**Now:** Planned in 9 steps; starting with how rules will be written in content files
+**Now:** How rules are written is chosen; a speed trial comes next, before the rules are built
 **Health:** on-track
-**Updated:** 2026-12-09T15:35:35Z
+**Updated:** 2026-12-09T15:43:49Z
