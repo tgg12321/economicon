@@ -104,3 +104,27 @@ progress.md, *T2: the speed spike*.
 **To change it later:** T5's compiler output and evaluator and the value-access interface (and whatever
 `m3-rules-world` has bound to it by then); the parser, the type checker, the rule syntax and the non-throwing
 Core forms do not depend on it. Adding a one-row path beside it later changes nothing that exists.
+
+## A7 (T3, 2026-12-09): A rule may be up to 1,024 characters long and nest up to 32 levels deep
+**Question:** What are the length and depth limits on rule text, which is untrusted input from packs?
+**Options:** (a) 1,024 characters and 32 levels (a pair of parentheses, a `-` or `not` before a value, and a
+call's arguments each count one). The longest rule in this goal is 52 characters; CEL asks implementations to
+support 12 nested levels; measured, a level costs about 3.6 KB of stack in a Debug build and 1.6 KB in
+Release, so 32 levels use under half of the smallest stack a thread gets (256 KB). (b) 64 levels, the default
+depth of .NET's JSON reader: 73 levels overflow a 256 KB stack in Debug, so 64 leaves 12 %. (c) No depth
+limit with a parser that keeps its own stack: no recursion to guard, but the technique does not reject all
+invalid text and gives poorer error positions (progress.md, *Decision: the parser's technique*).
+**Chosen:** (a). A rule over either limit is an error that names the limit, with pack, file, line and column.
+**To change it later:** two constants in `RuleParser` and the tests that reach them. Raising a limit breaks
+no pack; lowering one could.
+
+## A8 (T3, 2026-12-09): A minus sign before a number is part of the number, with or without a space
+**Question:** T1 says a `-` directly before a number token makes one negative literal. Does a space between
+them matter, and does it apply after another value?
+**Options:** (a) Wherever a value is expected, a `-` whose next token is a number is that number's sign,
+spaces or not: `-5` and `- 5` are the literal -5, and `-9223372036854775808` (the lowest whole number) can be
+written either way. After a value the `-` is a subtraction (`a -5` is `a - 5`), and `-(5)` is a negation.
+(b) Only when the two touch: `- 5` would be a negation of 5, giving the same value everywhere except that
+`- 9223372036854775808` would be out of range, an error that depends on a space.
+**Chosen:** (a): spaces between tokens mean nothing anywhere else in the syntax.
+**To change it later:** one condition in the parser and three test rows; no rule's value changes.

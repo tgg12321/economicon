@@ -61,7 +61,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2; goal.md *Approach* step 3 and the risk 'Untrusted rule text' (design section 8). First code task: merge `origin/main` first (the empty `Economicon.Content` project is there; `m1-determinism-analyzers`' rules are on `main` and apply to this tier L project). Record the fast and the full gate's wall time before any code lands, for the before-and-after the summary states (T9). The fuzz generator must not use `System.Random` in a way another machine cannot reproduce: write the seed and the sequence out in the test. Fractional literals are recognised here and converted in T8 (A3); a `long` literal out of range is a syntax error here. The position 'where in the line the rule starts' is an input, so a rule inside a def file reports at its real column once T8 hands it in."
     },

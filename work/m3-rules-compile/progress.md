@@ -762,3 +762,135 @@ Looked at: the spike's own output, every pass of every run (`tmp/t2/results-*.tx
 it builds the real one); a one-row-at-a-time evaluate path, should a consumer ever need many scattered single
 evaluations a tick (125 to 320 ns a pair through a batch of 1 today); `tmp/t2/` is left in place, git-ignored,
 and can be deleted at any time.
+
+## T3: the parser (2026-12-09)
+
+`origin/main` merged first (`335c9bf`; it brought `m1-world-schedule`). The parser is in
+`src/Economicon.Content/Rules/`: `RuleParser.TryParse(text, start, out tree, out error)` is the public entry
+point; `RuleScanner` reads one token at a time and `RuleGrammar` is the recursive descent.
+
+**The gates' wall time before any code of this goal landed** (after the merge, on the owner's PC with other
+lanes running): fast `GREEN in 24.8s` with a cold build (9.9 s before the merge with a warm one), full
+`GREEN in 140.5s` (build 16.8 s, all tests 123.1 s, guard scan 0.5 s). T9 states the after.
+
+### Decision: the parser's technique (T3, 2026-12-09)
+
+**Options:**
+
+- **A. Recursive descent, a method per grammar rule.** "Each rule becomes a function" (Crafting
+  Interpreters), and left-to-right operators are a loop inside the function, not recursion. "GCC, V8 ... and
+  many other heavyweight production language implementations use recursive descent"; it "can support
+  sophisticated error handling". The parser knows at every character which grammar rule it is in, so an error
+  says what was expected there. Its cost: a nested rule is a run of calls on the stack (one per precedence
+  level), so nesting depth must be counted and capped before the calls are made.
+- **B. Precedence climbing / Pratt for the binary levels.** One loop driven by a table of binding powers
+  ("uses both loops and recursion", matklad; "Clang's parser is hand-written recursive descent, and it uses
+  precedence climbing for efficient parsing of expressions", Bendersky). Fewer frames a level. But T1's grammar
+  is not a plain precedence table: `not` sits between `and` and the comparisons and may not be an operand of a
+  comparison (`a == not b` is a missing operand), and comparisons do not chain. Each is a special case added
+  to the table-driven loop, where in A it is simply what the grammar rule says.
+- **C. An explicit operand and operator stack (shunting-yard, Dijkstra 1961).** No recursion, so no stack
+  depth to guard. But it "does not reject all invalid expressions" (Wikipedia: `1 2 +` is accepted as
+  `1 + 2`), unary operators and "an operand or an operator is expected here" need a state machine beside it,
+  and exact first-error positions are this goal's item 2.
+
+**Sources (opened in this session):**
+- https://craftinginterpreters.com/parsing-expressions.html
+- https://matklad.github.io/2020/04/13/simple-but-powerful-pratt-parsing.html
+- https://eli.thegreenplace.net/2012/08/02/parsing-expressions-by-precedence-climbing
+- https://en.wikipedia.org/wiki/Shunting_yard_algorithm
+- https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonreaderoptions.maxdepth (default depth 64;
+  "Reading past this depth will throw")
+- https://raw.githubusercontent.com/google/cel-spec/master/doc/langdef.md (what a CEL implementation must at
+  least support: "12 repetitions of recursive rules", 24 to 32 of repeating ones)
+- The stack experiment below.
+
+**Chosen:** A. `RuleGrammar` follows T1's grammar rule for rule (the grammar is quoted in its header); the
+four left-to-right levels (`or`, `and`, sum, product) share one loop, `ParseChain`. Errors are never thrown:
+a method returns null once the first fault is recorded and every caller passes the null up, so nothing is
+read after a fault and no follow-on can be reported. The scanner is asked for the next token only when the
+grammar has accepted everything before it, so a forbidden character late in the text never hides an earlier
+fault (`1 + + %` reports the second `+`).
+
+**The limits, and why:**
+- **Length: 1,024 characters** (`RuleParser.MaxLength`), checked before anything is read. The `rules-load`
+  formula is 51 characters and T1's longest example 52; a rule cannot be wrapped over lines, so one past a
+  few hundred characters is unreadable anyway. The limit bounds the work and the tree: at most 512 operands,
+  and a tree at most about 512 tall (a chain `1+1+...`; see the note for T4 and T5).
+- **Depth: 32 levels** (`RuleParser.MaxDepth`); a pair of parentheses, a prefix `-` or `not`, and a call's
+  arguments are each a level, counted before the parser goes down. CEL asks implementations for 12; JSON
+  readers default to 64. Measured with the parser's own sources in a throwaway program (`tmp/t3/depth/`,
+  nested calls `abs(abs(...))`, the deepest path through the grammar, searching for the deepest nesting that
+  does not overflow):
+
+  | Build | Stack | Deepest that parses | Stack a level |
+  |---|---|---|---|
+  | Debug | 256 KB | 73 levels | about 3.6 KB |
+  | Debug | 1 MB | 334 levels | about 3.1 KB |
+  | Release | 256 KB | 160 levels | about 1.6 KB |
+  | Release | 1 MB | 739 levels | about 1.4 KB |
+
+  So 64 would have left 12 % of a 256 KB stack in a Debug build, and 32 leaves more than half (about 115 KB
+  used) and uses about 50 KB in Release. `TryParse_TheDeepestRuleTheLimitAllows_FitsInTheSmallestStackAThreadGets`
+  holds this in the suite. Both limits can be raised later without breaking a pack; lowering one could.
+
+**What the parser settles beyond T1's record** (questions.md A7 and A8):
+- A `-` whose next token is a number is that number's sign (spaces between allowed), only where a value is
+  expected: `-5` and `- 5` are the literal, `a -5` is a subtraction, `-(5)` is a negation of 5.
+- A node's position: a literal's or reference's first character (the `-` of a negative literal), a call's
+  function name, an operator's own symbol or word. T4's errors and T5's printed steps point there.
+- `RuleFixedLiteral` holds its text, sign included (`-1.25`), for T8's exact decimal parser; a `long`
+  literal is converted and range-checked here.
+- A name with dots is one reference whatever its parts are called (`sample.not` is a name); a single word is
+  a keyword if it is one. `self` alone, `self.a.b`, and a dot that no name follows are `MalformedName`.
+- Where a value is expected, anything else is `MissingOperand` (also `)` and `,`); where an operator or the
+  end is expected, a value or `,` is `UnexpectedToken`, a `)` with no partner is `UnbalancedParenthesis`. An
+  unclosed `(` is reported at the `(`, once the text has ended. A second comparison is its own kind,
+  `ChainedComparison`, with the fix in the message.
+- A malformed number points at the faulty character (`12abc` at `a`, `1.2.3` at the second point, `1.` and
+  `.5` at the point).
+- A tree prints (`ToString`) as the rule with every operator's grouping in parentheses, and that text parses
+  back to the same tree. The fuzz test found the one case where it did not: a negated number printed as
+  `(-5)`, which reads back as the literal; it now prints as `(-(5))`.
+- Columns count UTF-16 characters from the rule's start column. Mapping them through JSON escapes is T8's:
+  `column - start.Column` is the offset in the rule's text.
+
+**Evidence:** fast check `GREEN in 37.2s` (build 25.8 s on a busy PC, fast tests 10.1 s, guard scan 1.2 s).
+188 tests in `tests/Economicon.Content.Tests` (187 of them the parser's):
+- `RuleParserTests`: literals, references, calls, each of the 12 binary and 2 unary operators at its own
+  position, and `TryParse_AnExpression_GroupsItsOperatorsByPrecedenceAndAssociativity`, 38 rows covering every
+  level and associativity of T1's table.
+- `RuleParserErrorTests`: one test per error kind, 82 rows, each asserting pack, file, line and column
+  (`...ACharacterTheSyntaxForbids...`, `...EndsWhereAValueIsExpected...`, `...AParenthesisWithoutItsPartner...`,
+  `...IsAMissingOperand...`, `...IsAnUnexpectedToken...`, `...ASecondComparison...`, `...IsAMalformedNumber...`,
+  `...OutsideTheRangeOfLong...`, `...IsAMalformedName...`), and `TryParse_ATextWithTwoFaults_ReportsOnlyTheFirst`.
+- `RuleParserLimitTests`: exactly 1,024 characters parses and 1,025 is `TooLong` naming both numbers; 32
+  levels of each nesting kind parse and 33 are `TooDeep` at the 33rd opening; 60 groups side by side are not
+  nesting; the deepest rule on a 256 KB thread.
+- `RuleParserFuzzTests`: 125,000 texts from five SplitMix64 streams written out in the test (seeds 1 to 5),
+  25,000 each: rules written from the grammar (all must parse and print back to the same tree), mutated
+  rules, tokens in any order, characters in any order (forbidden ones, control characters, a lone surrogate,
+  sometimes far over the length limit), and nesting up to 80 deep. Each gives a tree or an error whose
+  position is inside the text; each junk family yields more than 100 of both. 19 to 204 ms a family in Debug,
+  so it stays in the fast tier.
+- Red first: 76 of 77 tests failed against a stub (`'true' did not parse: the parser is not written yet`);
+  the error and limit tests were written before the grammar; the fuzz test's first run failed on the
+  `(-5)` print above.
+
+**Looked at:** the real `RuleParser.TryParse` from a throwaway console program (`tmp/t3/show/`), since `econ`
+has no rules verb until T9: T1's three example rules and the `rules-load` formula printed with their
+grouping (`((self.base * (1.0 + sample.level_bonus)) + sqrt(self.area))`), and one fault of each kind, e.g.
+`ChainedComparison at base defs/sample.json:12:26: comparisons do not chain; join two comparisons with
+'and', or put one in parentheses` and `TooDeep at base defs/sample.json:12:52: the rule nests deeper than the
+limit of 32 levels`.
+
+**Notes for review:** `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares the parser's public types
+(`RuleParser`, `RulePosition`, `RuleSyntax` and its seven node types, the two operator enums,
+`RuleSyntaxError` and its kind), which goal.md lists for this file.
+
+**For T4 and T5:** the tallest tree is not the deepest nesting but the longest chain: 512 operands joined by
+one operator is a tree 512 nodes tall (`TryParse_ARuleOfExactlyTheLengthLimit_Parses` builds it). A walker
+that recurses over the tree must be tested on it, or not recurse.
+
+**Follow-ups noticed (not tasks):** `tmp/t3/` is left in place, git-ignored; a rule's error has no one-line
+text form of its own yet (`pack file:line:column: message`), which T8 will want when it reports them.
