@@ -394,3 +394,161 @@ member. Details:
   compile time.
 - `TableStore` has no public column count yet; T3's byte form or M2's `inspect` is the first thing that
   would need one.
+
+## T3: the fixed byte form and the hash (2026-12-09)
+
+**What changed.** `origin/main` fetched at orientation: nothing new, `m1-world-schedule` is not on it, so
+T5 to T9 still wait. `IStateStore` gains two members and `TableStore` implements them:
+
+```csharp
+void WriteBytes(IBufferWriter<byte> writer)   // the fixed byte form, version 1, exactly as T1's record defines it
+ulong Hash()                                  // xxHash3, 64 bits, seed 0, over exactly those bytes
+```
+
+- The header (version, column count, row count, one type code per column, zero bytes up to a multiple of
+  8) is built once in the constructor: the row count and the columns never change, so neither does it.
+- `WriteBytes` writes the header, then each column's block as it is in memory (`MemoryMarshal.AsBytes` over
+  the column's own array). `Hash` feeds the same header and the same blocks, in the same order, to one
+  `XxHash3` the table made at creation (one per store, never static or shared), so nothing is copied.
+- **Where the big-endian check sits:** in `TableStore`'s constructor, before anything else. On a
+  big-endian host (`BitConverter.IsLittleEndian` false) no table can be made, and the constructor throws
+  `PlatformNotSupportedException`: "Table store '<id>' cannot be made on a big-endian machine: a table's
+  byte form is its columns as they are in memory, and that form is little-endian." So no table exists that
+  could write other bytes, and the tick pays nothing for the check. It has no test: no machine the tests
+  run on is big-endian, and the repo gives tests no way into internals (no `InternalsVisibleTo`), which a
+  seam for it would need. The header's own numbers are written with `BinaryPrimitives...LittleEndian`.
+- The written mark, the hash count and the skip are T4's: here `Hash` hashes every time it is asked.
+- `StateHash.Of` stays: `engine:hash-load` still calls it until T4 moves the scenario onto a table.
+
+**Evidence.**
+- Fast check: `GREEN in 11.3s`.
+- `TableStoreByteFormTests`, 20 cases, all seen red first against a stub that compiled but wrote nothing
+  and returned the column count (`Failed: 20`; e.g. `Expected string length 144 but was 0` for the small
+  table's bytes, `Expected: 11194818074237456009 But was: 2` for its hash, `Expected: not equal to 3 But
+  was: 3` for a changed value), then `Passed: 20` (48 in the project):
+  - Fixed input, constants in the test: `WriteBytes_OfASmallTable_AreTheFormsBytesOnEveryMachine` (3 rows,
+    a `long` and a `Fixed64` column: 72 bytes written out by hand from the form's table) and
+    `Hash_OfASmallTable_IsTheSameNumberOnEveryMachine` (`0x9B5BFBB9D00BCE89`), both through a helper that
+    knows only `IStateStore`. The hash constant was computed outside the code under test: a scratch program
+    (git-ignored `tmp/t3/WriteForms`) laid the same values out with `BinaryPrimitives` and handed the bytes
+    to the package; its bytes printed equal to the hand-written constant.
+  - The header: `WriteBytes_OfATableWithNoRows_IsTheHeaderPaddedWithZerosToAMultipleOfEight` (0, 1, 8 and 9
+    columns: 16, 24, 24 and 32 bytes).
+  - Write history is not in it: `WriteBytes_OfATableThatReachedTheSameValuesByOtherWrites_AreTheSameBytes`
+    (filled with other values, written out and hashed, then given the small table's values).
+    `WriteBytes_ToAWriterThatHoldsBytesAlready_AddsTheFormAfterThem` (a snapshot writes the ID first).
+  - The hash is the package's over the written bytes: `Hash_OfATable_IsXxHash3OfExactlyTheBytesItWrites`
+    (0, 3 and 1,000 rows of three columns, hashed with `XxHash3.HashToUInt64` directly);
+    `Hash_AskedForAgain_IsTheSameNumber`; `Hash_OfTheSameTableUnderAnotherId_IsTheSameNumber`.
+  - It changes with a value, the row count and the layout: `Hash_OneValueChangedInALongColumn_IsAnotherHash`
+    (each `long` column), `Hash_OneValueChangedInAFixed64Column_IsAnotherHash`,
+    `Hash_OfTheSameValuesInMoreRows_IsAnotherHash`, `Hash_OfTheSameCellsInMoreColumnsOfFewerRows_IsAnotherHash`
+    (six zero cells either way, only the header's counts differ),
+    `Hash_OfAFixed64ColumnWhereALongColumnWas_IsAnotherHash` (only the type codes differ).
+  - `Hash_AfterWarmUp_AllocatesNothing`: exactly 0 bytes over 100 runs that write a value and hash 1,000
+    rows × 3 columns, with the last hash checked against the package's hash of the written bytes.
+- **The hash test turning red on one byte of one column.** The change: in the test's small table, row 0
+  of the `long` column `1` → `2` (one byte, offset 24 of the form: `01` → `02`). What the tests printed:
+  `Hash_OfASmallTable_IsTheSameNumberOnEveryMachine`: `Expected: 11194818074237456009 But was:
+  16338290357543126293`; `WriteBytes_OfASmallTable_AreTheFormsBytesOnEveryMachine`: `String lengths are
+  both 144. Strings differ at index 49. Expected: "0100000002000000030000000000000001020000000000000100000000000..."
+  But was: "0100000002000000030000000000000001020000000000000200000000000..."`. Six of the 20 cases went
+  red (every one holding the small table's constants); the value was put back and all are green.
+- `HashingPackageOutOfThePublicApiTests` (`Economicon.Quality.Tests`, fast):
+  `DeclaredPublicApi_OfEveryEngineProject_NamesNoTypeOfTheHashingPackage` reads every
+  `PublicAPI.*.txt` beside a project under `src/`. Seen red with a public `StateHash.Hasher()` returning
+  `XxHash3` added and declared for the purpose: `Expected: <empty> But was: < "Economicon.Sim: static
+  Economicon.Sim.StateHash.Hasher() -> System.IO.Hashing.XxHash3!" >`; the member was removed again.
+  `DeclaredPublicApi_OfTheProjectThatHashes_IsAmongTheLinesSearched` keeps the first from passing on a
+  search that finds no file.
+- CI on the pushed commit 7a4041f, green on all four jobs with the same constants (Windows x64, Linux x64,
+  macOS ARM64, NativeAOT): https://github.com/tgg12321/economicon/actions/runs/48260057802
+- Looked at it: nothing in `econ` reaches a table until T4 moves `hash-load` onto one, so a scratch
+  program outside the engine (git-ignored `tmp/t3/Look`, referencing `Economicon.Sim` as a mod would, the
+  store seen through `IStateStore` only; Release, the settings `econ` runs with; the owner's PC, other
+  lanes running):
+  - `look:market` (3 rows; stock 100, 200, 300; price one, the smallest step, the lowest value): 72 bytes
+    `0100000002000000` `0300000000000000` `0102000000000000` `6400000000000000` `C800000000000000`
+    `2C01000000000000` `0000000001000000` `0100000000000000` `0000000000000080`, hash `0xEDF95C6540E68BBF`.
+    After `stock[2] = 301`: the one byte `2C` → `2D`, hash `0x80481717014BC218`.
+  - `hash-load`'s shape, 1,000,000 rows × 4 `long` columns, `Hash()` alone over three passes: median 0.701
+    to 0.826 ms, 99th percentile 0.780 to 1.430 ms, maximum 0.783 to 1.433 ms, 0 bytes, hash
+    `0xA6BF7230617442BA`: the same number `tmp/t3/WriteForms` got for the same values from a header built
+    with `BinaryPrimitives` and the blocks copied into a buffer and hashed in one call. T1 measured 0.63 to
+    0.84 ms for 32 MB fed as four blocks.
+
+**Settings and declared files changed, with reasons.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `IStateStore.WriteBytes`, `IStateStore.Hash`,
+  `TableStore.WriteBytes` and `TableStore.Hash`: the task's new public API. `WriteBytes` names
+  `System.Buffers.IBufferWriter<byte>`, part of .NET itself; no line names a `System.IO.Hashing` type.
+
+### Decision: how a store hands over its byte form (T3, 2026-12-09)
+
+**The question.** T1 fixed the bytes. Through which call does a store give them to a snapshot, a test or
+a tool, so that M2 can reuse it as it is?
+
+**Options, each measured** (scratch program, git-ignored `tmp/t3/WriteForms`; Release, the settings `econ`
+runs with; the owner's PC, Ryzen 9 9950X3D, other lanes running; `hash-load`'s shape, 32,000,024 bytes
+written per tick, 101 ticks after 5, three passes):
+
+| Option | Median (ms) | Max (ms) | Bytes/tick |
+|--------|-------------|----------|------------|
+| **A. `WriteBytes(IBufferWriter<byte>)`, into one array-backed writer** | 1.338 - 1.367 | 1.607 - 1.681 | 0 |
+| A'. The same call, into a writer that hands out 64 KB at a time (and hashes what it is given) | 1.282 - 1.311 | 1.562 - 1.840 | 0 |
+| B. A byte count, then `WriteBytes(Span<byte> destination)` | 1.352 - 1.492 | 1.847 - 2.233 | 0 |
+| C. `WriteBytes(Stream)`, into a `MemoryStream` | 1.339 - 1.402 | 1.643 - 2.391 | 0 |
+
+All four wrote the same bytes (hash `0xA6BF7230617442BA`). What the numbers and the sources say:
+- Speed and allocation do not choose: every shape is one copy of 32 MB, about 1.3 to 1.5 ms, at 0 bytes.
+- A is .NET's "contract for synchronous buffered writing" and what its serializers write to:
+  `Utf8JsonWriter` takes an `IBufferWriter<byte>` or a `Stream`, and MemoryPack says "For performance,
+  the recommended API uses `BufferWriter`. This serializes directly into the buffer." The `Write`
+  extension "does the work of calling GetSpan/Advance as appropriate"; its source copies in one go when
+  the value fits the span it was given and otherwise loops, asking for a new span each time, so a writer
+  that hands out little at a time (A') and a form larger than any one span both work.
+- B needs a second member (the byte count), a caller that holds the whole form in one span (at most 2 GB)
+  and gives no way to write to a file or a compressor without that buffer.
+- C puts an I/O type on a tier L store's interface, with reading, seeking and async that a store never
+  uses. A snapshot that wants a stream wraps it in a writer; a writer cannot be had from B.
+- The hash does not go through `WriteBytes`: a writer is copied into, and the copy is what T1 measured as
+  too slow (A1, 3.9 to 4.4 ms). `Hash` feeds the same pieces to the hasher in place, and
+  `Hash_OfATable_IsXxHash3OfExactlyTheBytesItWrites` holds the two together.
+
+**Sources** (opened in this session):
+- https://learn.microsoft.com/en-us/dotnet/api/system.buffers.ibufferwriter-1?view=net-10.0 ("Represents
+  an output sink into which `T` data can be written"; `GetSpan`: "Returns a Span<T> to write to that is at
+  least the requested size").
+- https://learn.microsoft.com/en-us/dotnet/standard/io/buffers ("a contract for synchronous buffered
+  writing"; "Write does the work of calling GetSpan/Advance as appropriate"; "Don't assume exact buffer
+  sizes").
+- https://learn.microsoft.com/en-us/dotnet/api/system.buffers.buffersextensions.write?view=net-10.0 and
+  its source, https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Memory/src/System/Buffers/BuffersExtensions.cs
+  (the fast path `if (value.Length <= destination.Length)`, otherwise `WriteMultiSegment`, which throws
+  only when the writer returns an empty span).
+- https://learn.microsoft.com/en-us/dotnet/api/system.io.stream.write?view=net-10.0 (the span overload).
+- https://learn.microsoft.com/en-us/dotnet/api/system.text.json.utf8jsonwriter.-ctor?view=net-10.0 (the
+  two constructors: `IBufferWriter<byte>` and `Stream`).
+- https://raw.githubusercontent.com/Cysharp/MemoryPack/main/README.md (the quote above; "`Serialize`
+  method supports a return type of `byte[]` as well as it can serialize to `IBufferWriter<byte>` or
+  `Stream`").
+- https://learn.microsoft.com/en-us/dotnet/api/system.io.hashing.noncryptographichashalgorithm?view=net-10.0-pp
+  (`Append`: "appends the contents of `source` to the data already processed for the current hash
+  computation"; `Reset`: "resets the hash computation to the initial state"; `GetCurrentHash`: "without
+  modifying accumulated state").
+- https://learn.microsoft.com/en-us/dotnet/api/system.buffers.arraybufferwriter-1?view=net-10.0 (the
+  writer the tests use: "a heap-based, array-backed output sink").
+
+**Chosen: A**, `void WriteBytes(IBufferWriter<byte> writer)` and `ulong Hash()` on `IStateStore`. One
+member each, nothing to size first, and M2's snapshot writes a store's ID and then calls `WriteBytes` on
+whatever it is filling (a pooled buffer, a pipe to a file, a compressor). `Hash` is a method, not a
+property: it does work, and from T4 it counts.
+
+**Follow-ups noticed.**
+- A column of more than 268,435,455 rows (2 GB of bytes) cannot be handed to the hash or a writer as one
+  span: `Hash` and `WriteBytes` would throw `OverflowException`. Nothing in the repo reaches it (the load
+  is 1,000,000 rows); a clear refusal when the table is made is the fix when something does.
+- The big-endian refusal has no test (see above).
+- `TableStore` and `StateHash` each name the package's `XxHash3`. When entity storage (`m1-entities`)
+  hashes too, the hasher that takes pieces wants one home. T4 removes `StateHash.Of` or keeps it, once
+  `hash-load` runs on a table.
+- `WriteBytes` has no allocation test: nothing calls it per tick until M2's snapshots.

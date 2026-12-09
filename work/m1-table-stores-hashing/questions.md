@@ -97,3 +97,25 @@ for every type added later. A whole tick is the same in all three, at 0 bytes.
 a wrong column number or a wrong type throws, naming the store.
 **To change it later:** The callers of `Read` and `Write` (`hash-load`, TestMod and, later, game code)
 would be rewritten; no bytes or hashes change. Typed handles can be added on top without removing this.
+
+## A9 (T3, 2026-12-09): A store hands its data to whatever is collecting it, with no size asked first
+**Question:** Through which call does a store give its fixed byte form to a snapshot, a test or a tool?
+**Options:** Measured on `hash-load`'s shape (progress.md, T3, the decision record), all at 0 bytes and
+within noise of each other (1.3 to 1.5 ms for 32 MB): (a) `WriteBytes(IBufferWriter<byte>)`, .NET's
+contract for buffered writing and what its serializers write to; works with a writer that hands out
+little at a time and with a form of any size. (b) A byte count and a `Span<byte>` to fill: a second
+member, and the whole form in one buffer of at most 2 GB. (c) A `Stream`: an I/O type on a store.
+**Chosen:** (a), with `Hash()` beside it on the store interface. The hash is computed over the columns
+where they are, not through the writer, and a test holds the two to the same bytes.
+**To change it later:** The two interface members and their callers (the tests now; the trail, `hash-load`
+and M2's snapshots later). No bytes or hashes change.
+
+## A10 (T3, 2026-12-09): On a machine that orders bytes the other way, a table refuses to be created
+**Question:** Where does the engine fail on a big-endian host, so it never writes other bytes?
+**Options:** (a) When a table is made: no table exists that could write or hash other bytes, the failure
+comes at world build and not in a tick, and the tick pays nothing. (b) Each time the form is written or
+hashed: the same message, later, in the middle of a run.
+**Chosen:** (a). The exception names the store and the reason. It has no test: no machine the tests run
+on is big-endian (every supported target is little-endian), and a seam to fake it would need a way into
+internals the repo does not give tests.
+**To change it later:** Move one check; nothing else changes.
