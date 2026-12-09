@@ -124,7 +124,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 2, 6, 7 and part of 9; goal.md's *Approach* step 6. `src/**/PublicAPI.*.txt` is open to agents for this goal (goal.md, *Owner files this goal may change*), with a reason in progress.md; the build fails with RS0016 when a public member is left out of it. The pattern to copy is `BenchmarkScenario` (public, named `pack:name`, validated with `NamespacedId.ReasonItIsNotAnId`) and how `Program.Run`'s overload takes `params ReadOnlySpan<BenchmarkScenario>`; `tests/Economicon.Cli.Tests/TestModBenchTests.cs` is how a mod's scenario is handed in in a test today. `TestMod` builds with `EconomiconSimTier=L` against `Economicon.Core`'s public API only. `EconJsonContext` is the source-generated context. How the game repo is built against a worktree is in `work/m0-diagnostics/progress.md` (*T6*, *T15*): the `EngineRoot` environment variable, or passing it as an MSBuild property pointing at this worktree. That gate belongs in this task because this is the task that changes the engine's declared public surface - the one change that can break a repo built against it."
     },

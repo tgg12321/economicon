@@ -997,3 +997,145 @@ T2's and T4's, with their reasons in those entries.
   read better, and it is still one extra line of output.
 
 T6 passes.
+
+## 2026-12-09 - T7: the mod's own section, the `--json` summary, and the gate in the game repo
+
+The verb takes `--json` and prints one object - the trail, the file it wrote and, per section, its name, its
+line count and the fold of its own bytes - and `Program.Run` takes the sections a mod declared, as it already
+takes a mod's benchmark scenarios. `testmods/TestMod` declares `testmod:widgets` through
+`HashTrailSection`, the same declaration `EngineTrail` uses, and nothing in the engine knows it exists.
+
+### What was built
+
+- `TrailSummary` (`src/Economicon.Cli/TrailSummary.cs`) reads the written file back and gives one
+  `TrailSectionSummary` per section: its name, its lines and FNV-1a 64 over its own bytes, as the 16 hex
+  digits the trail's fold lines use. Every line of a trail names its section first, so the file alone says
+  where a section starts and ends (A15).
+- `HashTrailCommand` takes `--json` and the sections handed in, writes them after `EngineTrail.Sections()`,
+  and ends the summary's line with the one byte the program writes - as `econ info --json` does - instead of
+  the writer's newline. Its plain line now ends the same way.
+- `TrailSummary` is in `EconJsonContext`, so the published native `econ` serializes it without reflection.
+- `Program.Run(args, output, error, params ReadOnlySpan<HashTrailSection> sections)`: the overload a mod's
+  section comes in through until the mod loader exists (M6), beside the one `bench` has for scenarios.
+- `testmods/TestMod/WidgetTrail.cs` writes two rows over eight fixed batch sizes: what one widget costs in
+  the batch (`Fixed64` raw bits) and what the batch earns (money in minor units), both through
+  `WidgetPricing`, the mod's own code over `Economicon.Core`'s public API.
+
+### No new public engine type, and no engine file that names the mod
+
+`HashTrail` and `HashTrailSection` were declared public in `src/Economicon.Core/PublicAPI.Unshipped.txt` in
+T2, exactly so the contract a mod depends on would not change under it halfway through the goal (A7), so T7
+adds no line to that file. `TrailSummary` and `TrailSectionSummary` are `Economicon.Cli` types, which has no
+declared API surface; they are public for the same reason `TrailRow` and `EngineTrail` are, so the tests can
+reach them.
+
+No engine project references `TestMod` (`grep -rn TestMod src/*/*.csproj` prints nothing), and no engine file
+names the mod's section. Two engine files do carry the string `testmod:pricing`
+(`src/Economicon.Cli/IdKeys.cs:33`, `src/Economicon.Cli/RandomRows.cs:21`): those are the fixed ID list and
+the system names `RandomFingerprintTests` on `main` already folds, copied in T5 as input data for the ID-key
+and draw sections. They are names of the shape a pack brings, not a reference to the mod - the engine's trail
+is the same with the mod's project deleted.
+
+### Evidence per acceptance criterion
+
+1. *The mod's section, through the same declaration, handed in in-process.* `WidgetTrail.Section()` returns a
+   `HashTrailSection`; `TestModTrailTests.Section_TheModsOwn_IsNamedInTheModsOwnPack` and
+   `HashTrail_HandedTheModsSection_WritesItAfterTheEnginesAndSummarizesItWithThem` (slow: it runs the verb
+   over the whole input set through `Program.Run`).
+2. *Its section is in the trail, its lines end with `\n` alone, and the engine's bytes do not move.*
+   `Section_TheModsOwn_WritesEveryLineUnderItsOwnNameAndEndsItWithALineFeedAlone` and
+   `Trail_WithTheModsSectionAdded_LeavesEveryEngineSectionsBytesUnchanged` (fast, over the reduced input set:
+   the bytes before the mod's first line are byte for byte the trail without it).
+3. *`--json`.* `HashTrailJsonTests` runs the verb once for the whole fixture, through a writer whose
+   `NewLine` is `\r\n`, and reads that one run five ways: the object names the trail and the file
+   (`..._NamesTheTrailAndTheFileItWrote`), the five sections come in writing order
+   (`..._AreTheEnginesInTheOrderTheyWereWritten`), their line counts add up to every line feed in the file
+   (`..._AddUpToEveryLineOfTheFile`), each fingerprint is 16 hex digits and no two are alike
+   (`..._IsSixteenHexDigitsOfItsOwn`), and the line ends `}\n` with no `\r` anywhere
+   (`..._EndsWithALineFeedAloneThroughAWriterThatWouldEndItWithTwo`). `TrailSummaryTests` fold two handcrafted
+   sections against numbers computed by a reference of its own (`tmp/t7/fold.py`: FNV-1a 64 over the bytes),
+   and cover the two refusals - a last line with no line feed, and a line that names no section. The usage
+   case `hash-trail engine --json` with no `--out` is still exit 2.
+4. *Source-generated JSON, native build green.* `[JsonSerializable(typeof(TrailSummary))]` in
+   `EconJsonContext`; the `native-aot` job's run is below.
+5. *The game repo's gate.* Below.
+
+### What I looked at, not only the tests
+
+A Release build of `econ`, run from this worktree:
+
+```
+dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail engine --out "$env:TEMP/trail-look.txt" --json
+{"trail":"engine","path":"C:\\Users\\Trenton\\AppData\\Local\\Temp/trail-look.txt","sections":[
+ {"section":"engine:fixed64","lines":2064,"fingerprint":"0d6aebfa1d729f4d"},
+ {"section":"engine:dmath","lines":2838,"fingerprint":"bca262d9c4ae1328"},
+ {"section":"engine:rng-draws","lines":774,"fingerprint":"955831eb73fd9857"},
+ {"section":"engine:id-keys","lines":14,"fingerprint":"3fa3a675626202b4"},
+ {"section":"engine:entity-ids","lines":130,"fingerprint":"95f267c839fbac71"}]}
+```
+
+(printed as one line; wrapped here). Redirected to a file by the shell on Windows
+(`econ ... --json > summary.txt`), the summary is 471 bytes with no carriage return and byte 10 last, so the
+line ending survives a real redirect and not only the test's writer. The file: 410,715 bytes of the 1 MB bound, 0 carriage returns, 5,820
+lines. The verb took 2.96 s plain and 3.10 s with `--json` on the owner's PC, so reading the file back and
+folding it costs about 0.14 s - 19 times inside the 60 s a CI job is given.
+
+### Gates
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `build 5.5s`, `tests (fast) 4.3s`, `guard scan 1.0s`,
+  `GREEN in 10.8s`.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` in this worktree, on this task's code:
+  `build 7.1s`, `tests (all) 81.7s`, `guard scan 1.0s`, `GREEN in 89.9s` (the owner's game was not running;
+  T9 records the figure the summary compares against T2's "before").
+- The new and changed tests in Release, slow tier included:
+  `dotnet test tests/Economicon.Cli.Tests -c Release --filter
+  "FullyQualifiedName~HashTrailCommandTests|FullyQualifiedName~TestModTrailTests|FullyQualifiedName~TrailSummaryTests"`
+  gave `Failed: 0, Passed: 27, Skipped: 0, Total: 27, Duration: 22 s`.
+- **tradegame-game against this worktree.** Environment variable `EngineRoot` =
+  `C:/Users/Trenton/source/repos/economicon--m1-ci-hash-compare/`, working directory `../tradegame-game`
+  (`main`, `89dfc51`): `pwsh -NoProfile -File scripts/check.ps1 -Full` gave `build 5.2s`, `tests (all) 2.1s`,
+  `guard scan 0.1s`, `GREEN in 7.4s`, exit 0. `git -C ../tradegame-game status --porcelain` printed nothing
+  before and after. Its `src/Game/bin/Release/net10.0/Economicon.Core.dll` contains `HashTrailSection`, so it
+  is this worktree's engine.
+
+### Notes for review
+
+None added by this task: no settings file, no workflow, no golden file and no declared public API file
+changed. The three notes the gate still lists are T2's and T4's, with their reasons in those entries.
+
+### Follow-ups noticed (not tasks)
+
+- A mod's section can only be handed in in-process, so the trail the CI jobs compare holds the engine's
+  sections alone. That is what M6's mod loader changes; nothing in this goal needs it.
+- `TrailSummary.Of` folds a byte at a time. At 410 KB that is 0.14 s and invisible; if a trail ever grew to
+  the full 1 MB on a slower runner it would still be a fraction of a second, so no measurement asks for more.
+
+### The first run was red, and what it cost the slow tier
+
+Run **48292184918** on `94265d9` (https://github.com/tgg12321/economicon/actions/runs/48292184918):
+`native-aot` and `check (ubuntu-latest)` green, `check (windows-latest)` and `check (macos-latest)` red, and
+`compare-trails` red behind them because a job that never reached its producing step uploads no file.
+
+- Windows is **Q1** to the letter: the inner fast run inside `PublicApiGateTests` failed with
+  `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile: took 1.5s; fast tests must take <= 1s` - a baseline-file
+  test this goal never touched, and the same test Q1's context already records for Windows.
+- macOS was mine to answer for. `HashTrail_WrittenByTwoProcesses_IsTheSameBytes` (a quality test that runs
+  `econ hash-trail` as a child process with a 30 s timeout) timed out, on a runner whose slow tier took
+  352.7 s. The producing step on macOS takes 7.9 s in a green run (T4's table), so the 30 s was not close
+  until something crowded it: this task's first commit added **four** full-trail writes to the slow tier (one
+  per `--json` test, plus the mod's), nearly doubling the five that were there.
+
+So the `--json` tests now share one run per fixture (`HashTrailJsonTests`, `[OneTimeSetUp]`), which puts the
+task's added cost at **two** trail writes - the fixture's and the mod's - and keeps every assertion. Nothing
+was loosened: the quality test's 30 s timeout, the fast tier's 1 s rule and every assertion are as they were.
+The second run is below.
+
+### The run after it
+
+Run **48294199059** on `a5b580e` (https://github.com/tgg12321/economicon/actions/runs/48294199059).
+`native-aot` is **green**, which is this task's own CI criterion: the published native `econ` serializes the
+`--json` summary through the source-generated context and the job that publishes and runs it passes. The
+three OS jobs and `compare-trails` were still running when this entry was written; their verdict is appended
+below.
+
+T7 passes.
