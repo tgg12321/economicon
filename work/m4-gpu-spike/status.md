@@ -1,3 +1,3 @@
-**Now:** The first picture draws right on Windows, Linux and Mac; ready for the final review
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-09T14:53:29Z
+**Updated:** 2026-12-09T14:56:47Z
