@@ -1,3 +1,3 @@
-**Now:** Fingerprinting works and fits the speed budget; building the world's data tables next
+**Now:** The world's data tables work; giving each one its fingerprint comes next
 **Health:** on-track
-**Updated:** 2026-12-09T07:57:52Z
+**Updated:** 2026-12-09T08:08:21Z

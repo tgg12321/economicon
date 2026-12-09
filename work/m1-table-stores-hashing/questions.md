@@ -85,3 +85,15 @@ be hashed again. (d) Always hash and compare: the cost the skip is there to avoi
 the write span again after asking for the hash; a write through a span taken before the hash is not seen.
 Inside a world that case is T6's to prevent or catch.
 **To change it later:** The table store's write calls and T4's tests; no bytes or hashes change.
+
+## A8 (T2, 2026-12-09): A table's columns are listed by type and reached by their number
+**Question:** How does a caller declare a table's columns and get at one: by number with the element
+type named at the call, through a typed handle per column, or through one pair of calls per element type?
+**Options:** Measured (progress.md, T2, the decision record): (a) `Read<T>(column)` and
+`Write<T>(column)` with the type checked exactly, 0.50 ns per column handed out; (b) typed handles, 0.49
+ns, one more public type and still a run-time check; (c) calls per type, 0.26 ns, two more public members
+for every type added later. A whole tick is the same in all three, at 0 bytes.
+**Chosen:** (a). A table is made with `new TableStore(id, rowCount, typeof(long), typeof(Fixed64))`;
+a wrong column number or a wrong type throws, naming the store.
+**To change it later:** The callers of `Read` and `Write` (`hash-load`, TestMod and, later, game code)
+would be rewritten; no bytes or hashes change. Typed handles can be added on top without removing this.

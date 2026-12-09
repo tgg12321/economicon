@@ -263,3 +263,134 @@ the piecewise path or removes `Of` once nothing calls it (it is unshipped API).
 - `SimAssemblyStampTests` still loads the assembly by name because "the project defines no type yet"; it
   could reach it through `StateHash` now.
 - Column types beyond `long` and `Fixed64` (`int`, `EntityId`), each with its own code.
+
+## T2: the store interface and the table store (2026-12-09)
+
+**What changed.** `origin/main` merged at orientation (docs only; `m1-world-schedule` is not on it, so T5
+to T9 still wait). `Economicon.Sim` has `IStateStore` (design §4.3's name) with one member so far, `Id`;
+the byte form and the hash join it in T3. `TableStore` is a public sealed class that implements it:
+
+```csharp
+new TableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
+NamespacedId Id { get; }
+int RowCount { get; }
+ReadOnlySpan<T> Read<T>(int column) where T : unmanaged
+Span<T> Write<T>(int column) where T : unmanaged
+```
+
+One plain array per column (`long[]` or `Fixed64[]`), each exactly `rowCount` long, made in the
+constructor and never replaced, so the row count cannot change. Columns are numbered from 0 in the order
+their types were given. `Read` and `Write` hand out a span over the column's own array.
+
+**Evidence.**
+- Fast check: `GREEN in 26.1s` (the PC was busy; build 15.0 s, fast tests 9.8 s).
+- `TableStoreTests`, 20 cases, all seen red first against a stub that compiled but kept nothing
+  (`Failed: 20, Passed: 0`; e.g. `Expected: test:prices But was:` (empty) for the ID, `Expected: True But
+  was: False` for the same-memory test, `Expected: 0 But was: 62400` for the allocation test, `But was: no
+  exception thrown` for each refusal), then `Passed: 20`:
+  - `Id_OfATableReadAsAnyStore_IsTheIdItWasMadeWith` (through a helper that knows only `IStateStore`).
+  - `RowCount_OfATable_IsTheCountItWasMadeWith_AndTheLengthOfEveryColumn` (0 and 8 rows).
+  - A test per listed type: `Write_AValueInALongColumn_IsReadBackFromThatColumn`,
+    `Write_AValueInAFixed64Column_IsReadBackFromThatColumn`.
+  - No copy: `ReadAndWrite_OfOneColumn_AreTheSameMemoryEveryTime` (span equality is same address and
+    length). No overlap: `Write_ToOneColumn_LeavesTheTablesOtherColumnsAlone` (`Overlaps` is false and
+    each column keeps its own values).
+  - `Constructor_AColumnOfATypeOffTheList_ThrowsNamingTheTypeAndTheStore` (`int`, `ulong`, `double`,
+    `string`), `Constructor_ANegativeRowCount_ThrowsNamingTheStore`.
+  - `Read_`/`Write_AColumnTheTableDoesNotHave_ThrowsNamingTheColumnAndTheStore` (-1 and past the end),
+    `Read_AFixed64ColumnAsLongs_...`, `Write_ALongColumnAsFixed64_...`, `Read_ALongColumnAsUnsignedLongs_Throws`.
+  - `ReadAndWrite_AfterWarmUp_AllocateNothing`: exactly 0 bytes over 100 runs that write and read every row
+    of both columns, with the summed values checked so the calls cannot have been elided.
+- Looked at it: nothing in `econ` reaches a table yet (`hash-load` moves onto one in T4), so a scratch
+  program outside the engine (git-ignored `tmp/t2/Look`, referencing `Economicon.Sim` as a mod would) built
+  a `look:market` table, wrote and read a `long` and a `Fixed64` column (`stock: 100, 200, 300, 400`,
+  `price: 0.5000000000, 1.0000000000, ...`), and printed each refusal:
+  `Table store 'look:market' cannot have a column of System.Int32 (column 1): a column holds System.Int64
+  or Economicon.Core.Fixed64.`; `... cannot have -1 rows.`; `... has no column 2: it has 2.`;
+  `... holds Economicon.Core.Fixed64 in column 1, not System.Int64.`;
+  `... holds System.Int64 in column 0, not System.UInt64.`
+
+**Settings and declared files changed, with reasons.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `IStateStore`, `IStateStore.Id` and
+  `TableStore`'s constructor, `Id`, `RowCount`, `Read<T>` and `Write<T>`: the task's new public API.
+
+### Decision: how a table's columns are declared, read and written (T2, 2026-12-09)
+
+**The question.** T1 fixed what a table holds (columns of `long` or `Fixed64`, write calls that mark, read
+calls that do not). What does the caller write to declare a column and to get at it?
+
+**Options, each measured** (scratch program, git-ignored `tmp/t2/ColumnAccess`; Release, the settings
+`econ` runs with; the owner's PC, Ryzen 9 9950X3D, other lanes running; 100,000,000 columns handed out,
+then `hash-load`'s shape, every row of 1,000,000 rows × 4 columns written, 101 ticks after 5):
+
+| Option | Per column handed out | One tick (median / max) | Bytes |
+|--------|-----------------------|-------------------------|-------|
+| **A. Columns declared as a list of types and reached by number: `Read<T>(column)`, `Write<T>(column)`, with the column's type compared with `T` exactly** | 0.50 ns | 1.022 / 1.103 ms | 0 |
+| B. A typed handle per column (`Column<T>`), passed to `Read(handle)`, `Write(handle)` | 0.49 ns | 1.037 / 1.221 ms | 0 |
+| C. One pair of calls per element type (`ReadLongs`, `WriteLongs`, `ReadFixed64s`, ...) | 0.26 ns | 1.030 / 1.137 ms | 0 |
+
+What the numbers and the sources say:
+- The cost of handing out a column is under a nanosecond in every shape and is paid per column, never per
+  value; over a tick the three are the same within noise. Speed does not choose between them.
+- B is how Unity's Entities does it (`GetNativeArray<T>(ref ComponentTypeHandle<T>)`, with read-only
+  chosen when the handle is made). It buys a compile-time element type, but a handle is only a number with
+  a type on it: one made for another table still has to be checked at run time, so the check stays and a
+  second public type, and a way to hand handles from registration to a system, are added. Nothing in this
+  goal needs that yet; it can be layered over A later without changing a byte.
+- C keeps the list closed in the signatures, but every element type added later adds two public members,
+  and the constructor still needs a way to be told a type so it can refuse one.
+- A is Bevy's and Arrow's shape made safe: Bevy's table keeps type-erased columns and hands out a typed
+  slice with the caller naming `T` (unsafe there: "`T` must match the type of data that's stored in this
+  Column"); Arrow's record batch is "an ordered collection of arrays ... each having the same length as one
+  another but potentially different data types". Here the match is checked instead of trusted.
+- The check is a comparison of types, not a cast. The scratch program printed `a long[] 'is ulong[]':
+  True`: the runtime lets a `long[]` pass a cast to `ulong[]`, and `Span<T>(T[])` only refuses a wrong
+  array when "`T` is a reference type", so a cast alone would hand a `long` column out as a type that is
+  not on the list. `Read_ALongColumnAsUnsignedLongs_Throws` holds this.
+
+**Sources** (opened in this session):
+- https://docs.unity3d.com/Packages/com.unity.entities@1.3/api/Unity.Entities.ArchetypeChunk.html
+  ("GetNativeArray<T>(ref ComponentTypeHandle<T>)": "Provides a native array interface to components stored
+  in this chunk") and https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/iterating-data-ijobchunk-implement.html
+  ("Always set the `isReadOnly` argument of the GetComponentTypeHandle method").
+- https://docs.rs/bevy_ecs/latest/bevy_ecs/storage/struct.Table.html ("Conceptually, a `Table` can be
+  thought of as a `HashMap<ComponentId, Column>`") and https://docs.rs/bevy_ecs/latest/bevy_ecs/storage/struct.Column.html
+  ("A type-erased contiguous container for data of a homogeneous type"; `unsafe fn get_data_slice<T>`).
+- https://arrow.apache.org/docs/format/Columnar.html (the record batch quote above; "A schema consists of
+  an ordered sequence of fields, each having a name and type"; fixed-width arrays hold "a contiguous memory
+  buffer").
+- https://learn.microsoft.com/en-us/dotnet/api/system.span-1.-ctor?view=net-10.0 ("Creates a new Span<T>
+  object over the entirety of a specified array"; `ArrayTypeMismatchException`: "`T` is a reference type,
+  and `array` is not an array of type `T`").
+- https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/unmanaged-types ("Any
+  user-defined struct type that contains fields of unmanaged types only", which is why `Fixed64` meets the
+  `unmanaged` constraint on `Read<T>` and `Write<T>`).
+- https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/method-parameters (`params`
+  on `ReadOnlySpan<T>` from C# 13).
+- https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.overlaps?view=net-10.0 ("Determines
+  whether two read-only sequences overlap in memory", used by the no-overlap test).
+
+**Chosen: A.** The smallest surface that does the job: one read call and one write call whatever the
+element type, so T4 marks a store written in one place and T6's access check sits in two calls; a mod
+declares a table in one line with no new type to learn; and adding an element type later adds no public
+member. Details:
+- **Declared** by position: `new TableStore(id, rowCount, typeof(long), typeof(Fixed64))`. A type off the
+  list throws `ArgumentException` naming the type, the column and the store. Columns have no names, as the
+  byte form has none (T1); a caller names its column numbers with constants.
+- **Read and written** through `Read<T>(column)` (a `ReadOnlySpan<T>`) and `Write<T>(column)` (a
+  `Span<T>`). A column number the table does not have throws `ArgumentOutOfRangeException`; a `T` other
+  than the column's type throws `ArgumentException`; both name the store. A `Fixed64` column is not handed
+  out as `long`: a caller that wants the raw count reads `Fixed64.Raw`.
+- **Zero rows and zero columns are allowed** (the byte form writes both); a negative row count throws.
+- **The written mark is not in this task.** T1's record gives it to the write call, but nothing can observe
+  it until a store has a hash and a hash count, so it lands with its tests in T4 (T3 if the hash needs it).
+- **`typeof` is not reflection** in the sense of principle 8: the types are compared by identity and named
+  in messages; no member is looked up.
+
+**Follow-ups noticed.**
+- A store made with the default `NamespacedId` (no text) is not refused here; T5's registration is where a
+  store's ID first matters and can refuse it.
+- Typed column handles (option B) over this API, if game code later wants the element type checked at
+  compile time.
+- `TableStore` has no public column count yet; T3's byte form or M2's `inspect` is the first thing that
+  would need one.
