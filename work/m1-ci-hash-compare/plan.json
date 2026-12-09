@@ -1,0 +1,182 @@
+{
+  "goal": "m1-ci-hash-compare",
+  "outcomes": [
+    "**The trail.** One command run from the built `econ` writes a deterministic trail to a file path it is given. The command is either a new `econ` verb or an `econ bench` mode, and the decision record says which. - **Content.** The trail is made of named sections (`pack:name`). It holds the results, from fixed generated inputs with their edges, of every `Fixed64` operation and every `DMath` function that `Fixed64FingerprintTests` folds today (except \"to double\"). It also holds every `RandomSource` draw kind from `ForEntity` and `ForChunk` streams, `NamespacedId.Key` for a fixed list of IDs, and the IDs an `EntityIdAllocator` hands out over a fixed script (why these two are included: *Decisions already made*). Failure outcomes (overflow, divide by zero, refusal) are written as outcomes. No `float` or `double` value is written. - **Coverage test.** A test checks that every one of those operation, function and draw names appears in the trail. - **Pinpointing.** A change in one result changes the line or lines for that operation, and those lines name it, so the first differing line points at what moved. - **Same bytes.** Tests show the same bytes from two runs in one process, from two `econ` processes, and under the invariant, `en-US`, `de-DE` and `tr-TR` cultures. - **Bounded.** The file is at most 1 MB.",
+    "**Line endings.** Every line of the trail, of the command's `--json` summary and of `econ info --json` (the M0 follow-up) ends with `\\n` alone on every OS. The program writes those bytes itself; it does not rely on a writer's or a shell's newline. A test that runs in the Windows CI job finds no `\\r` byte in any of the three outputs. It is either a fast-tier test over a reduced input set that fits the gate's 1 s, or a slow-tier test over the full trail (`check.ps1 -Full` runs the slow tier on Windows CI).",
+    "**Produced and compared on every push.** In `.github/workflows/`, each of these runs the command and uploads the file as an artifact named for its platform and build: - the Windows x64, Linux x64 and macOS ARM64 jobs, from a Release build of the branch's own code; - the NativeAOT job, from the published native `econ`. A comparing job needs all four. It fails unless exactly four non-empty trail files arrive, and it fails unless they are byte-identical. The comparison never ignores whitespace or line endings. The reference file is the Linux x64 regular build's. On a mismatch the log names each other file that differs from the reference and that file's first differing line against it. No step of it uses `continue-on-error`. It runs on every push and pull request, as the `check` job does. Two tests, run as script checks or in the throwaway run below, show the job going red when a file is missing and when a file is empty; progress.md records how each was shown.",
+    "**Red on purpose.** progress.md links two CI runs: - a green run on the goal branch; - a run on a throwaway branch (pushed under a name of its own, never merged) whose trail gained one line that differs per OS and one that differs between the regular and the NativeAOT build. In that run the four producing steps are green, the comparing job is red, and its log names the differing files and lines. The deliberate lines go in code outside the tier L assemblies (for example `Economicon.Cli`), so no banned-API rule fires. They must leave main's `check.ps1 -Full` green on all three OS jobs of the throwaway run: they do not break the coverage, golden, line-ending or same-bytes tests. The throwaway commit's diff is in progress.md.",
+    "**Ready for the `core-load` trail.** What gets produced is chosen by one input: the section or trail name(s) handed to the command, set in one place in the workflow. The comparing job holds no list of sections or files; it compares whatever the producing jobs uploaded. progress.md shows this with the diff of the commit that adds the random-draw sections after the number sections, which changes no line of the comparing job. The decision record states the change `m1-acceptance` makes to compare the `core-load` hash trail: a new section, and that one input.",
+    "**Nightly benchmark job.** A workflow runs once a night on a schedule, and can also be started by hand. It checks out with `fetch-depth: 0`, builds the head commit in Release, and runs `econ bench engine --against <commit> --json` on one runner. - **The comparison commit.** By default `<commit>` is the newest commit of `origin/main` whose commit date is at least 24 hours old, found from history (for example `git rev-list -1 --before=<now minus 24h> origin/main`), never from the reflog (`main@{24 hours ago}` returns the current `main` in a fresh CI clone). The job log prints the commit it resolved, and the uploaded report or a file beside it names it. - **Nothing new.** On a scheduled run, when the resolved commit is the run's own head commit, the job skips the benchmark and says so in its log. - The job fails when the verb exits non-zero (a slowdown beyond `--against`'s tolerance, a byte allocated on the tick's thread, or a crash). - It uploads the report as an artifact. - It never records a baseline. progress.md links two runs, each with the commit it resolved: - one complete run on the goal branch; - one run on a throwaway branch whose only change to engine code at least doubles one `engine` scenario's median. That run turned the job red, and the report names that scenario.",
+    "**A mod can use it.** `testmods/TestMod` adds a section of its own, named in its own pack (`testmod:...`), through the same public declaration the engine's sections use. It is handed to the command in-process, the way TestMod's bench scenarios are handed to `econ bench`. If that declaration is a new public type, it is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`. A test of TestMod's code shows: - its section is in the trail; - its lines end with `\\n` alone; - adding it leaves every engine section's bytes unchanged. No engine file names the mod.",
+    "**Visibility.** The command's `--json` prints one JSON object with each section's name, line count and a 64-bit fingerprint of its bytes, and the trail file's path, ending with `\\n` alone. A test parses it. Its exit codes are the ones in `ExitCode` (0 written, 2 usage error, 3 engine error, such as an unwritable path), stated in its usage text, with a test for each.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the comparing job. The summary states the full gate's time before and after, and lists the throwaway branches under *Before you merge* for the owner to delete."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: decide the command, the trail's form and the inputs it is taken over",
+      "acceptance": [
+        "progress.md holds the decision record for the command: a new `econ` verb against an `econ bench` mode that writes what each scenario `Produced`, with what was opened in that session (this repo's `BenchCommand`, `EngineSuite` and `BenchmarkScenario.Produced`, and at least one outside engine's or library's equivalent cross-platform fingerprint dump), what each form costs a trail that must carry no measured time, and the choice with its name, its options and its usage shape. goal.md's default is a new verb.",
+        "progress.md holds the decision record for the trail's form: at least two of text per result, a fold per operation, and a fold plus a bounded sample of raw results, each judged against the 1 MB bound, the 60 s budget, the pinpointing rule (a changed result moves a line that names its operation) and the fast tier's 1 s, with the computed or measured byte size of each form at the chosen input count.",
+        "progress.md holds the decision record for the inputs: how they are generated, how many per operation, which edges are in the set, and how a reduced fast-tier set is taken from the full one, with the evidence that the full set fits 1 MB and that the reduced set still reaches every outcome the existing fingerprint tests reach (a result, an overflow, a divide by zero, a refusal).",
+        "progress.md records the section naming (`pack:name`), which 64-bit fingerprint `--json` reports per section, and the one input `m1-acceptance` changes to compare the `core-load` trail instead - stating that the change is a new section plus that one input, and nothing in the comparing job.",
+        "Each choice the record settles is in questions.md as an assumption in the work-task format (the question, the options, what was chosen and why, what changing it later would cost). Any code written to measure a size stays out of `src/` and `tests/`, under git-ignored `tmp/t1/`."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 5 and 8, and goal.md's *Approach* step 1 ('Decide first ... Write the decision record before code'). A task of its own because goal.md's *Risks and unknowns* asks for it ('Plan the decision spike, the command, the CI wiring and the nightly job as separate tasks') and because the command's form decides the shape of T2, T4, T5 and T7: getting it wrong once the CI wiring exists would cost the goal. The two CI-mechanics questions goal.md's *Approach* step 1 also lists (how artifacts carry bytes, how a `push` trigger's filters behave on a new branch) are researched in T4, and the nightly job's in T8, each as that task's first criterion, so no research is done long before it is used. What exists today to read: `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` (1,000,000 inputs per operation, slow tier, `Operations()` and `Functions()`) and `RandomFingerprintTests.cs` (`DrawKinds()`, the fixed `Ids` list, the allocator script). The defaults in goal.md's *Agents decide* stand unless the evidence says otherwise; departing from one is fine with the evidence written down. Nothing here is the owner's: *Agents decide* names the command, the trail's form, the inputs, the section names and the fingerprint."
+    },
+    {
+      "id": "T2",
+      "title": "Write the trail: the command, the `Fixed64` sections, and bytes the program ends itself",
+      "acceptance": [
+        "The command T1 chose, run from `econ` with a file path, writes a trail file there and exits 0; a test runs it through `Program.Run` and reads the file's bytes back.",
+        "The trail is made of named sections (`pack:name`) and holds the results of every `Fixed64` operation that `Fixed64FingerprintTests` folds today except 'to double', over T1's generated inputs with their edges. Failure outcomes (overflow, divide by zero) are written as outcomes, and no `float` or `double` value appears anywhere in it; a test over the whole file shows that.",
+        "Every line of the trail ends with `\\n` alone, written by the program itself and not by a writer's or a shell's newline: a test reads the file's bytes and finds no `\\r`.",
+        "The file is at most 1 MB over the full input set, and two runs in one process write the same bytes. A test shows each.",
+        "The command's exit codes are `ExitCode`'s - 0 written, 2 a usage error (a missing or unknown argument), 3 an engine error (a path that cannot be written) - with a test for each, and its usage text states them."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 1, 2 and 8; goal.md's *Approach* step 2. Build what T1 chose; if the code shows the choice was wrong, say so in progress.md with the evidence and amend the record there. The trail's bytes must be written as bytes (a `Stream`, as `Economicon.Core`'s `LineBuffer` and `JsonLinesLog` do), never through a `TextWriter` whose `NewLine` the platform sets - that is the M0 gap this goal closes (`work/m0-build-guarantees/summary.md`). Formatting is culture-invariant (design section 5): the culture tests arrive in T3, but write the code invariantly now. `Fixed64FingerprintTests` and `RandomFingerprintTests` stay exactly as they are (goal.md, *Scope*, Out). Also record in progress.md the full gate's time measured in this worktree before any of the goal's code, for the summary's 'before' (outcome 9). No owner file is touched."
+    },
+    {
+      "id": "T3",
+      "title": "Add the `DMath` sections, and prove coverage, pinpointing, cultures and `\\n` on standard output",
+      "acceptance": [
+        "The trail holds the results of every `DMath` function that `Fixed64FingerprintTests` folds today, over T1's inputs with their edges, with refusals and overflows written as outcomes.",
+        "A coverage test checks that every `Fixed64` operation name (except 'to double') and every `DMath` function name that `Fixed64FingerprintTests` folds appears in the trail, and the test fails when one is left out.",
+        "A test shows the pinpointing rule: changing one result changes the line or lines for that operation and no others, and those lines name the operation, so the first differing line points at what moved.",
+        "Two `econ` processes write the same bytes, and runs under the invariant, `en-US`, `de-DE` and `tr-TR` cultures write the same bytes. A test shows each.",
+        "`econ info --json` ends its line with `\\n` alone: a test runs it through `Program.Run` with a writer whose `NewLine` is `\\r\\n` and finds no `\\r` byte. A test that runs in the Windows CI job finds no `\\r` in the trail or in `econ info --json`; progress.md says whether it is a fast-tier test over the reduced set or a slow-tier test over the full trail."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 2; goal.md's *Approach* step 2, and its risks 'A shell can change the bytes' and 'Culture on macOS and Linux'. `tests/Economicon.Core.Tests/WhileTheCultureIs.cs` is the culture helper already here; the build runs with `InvariantGlobalization` on and the test project asks for `PredefinedCulturesOnly=false` (`work/m1-rng-ids/questions.md`, A6), so check the equivalent is set wherever these tests live. `tests/Economicon.Quality.Tests/Command.cs` is how a test runs `econ` as a process today. The `--json` summary's own line ending is T7's, with the same no-`\\r` test extended to it. `econ info --json`'s fix is the M0 follow-up named in outcome 2 and is in scope; `econ diag`'s missing error path is not (goal.md, *Scope*, Out)."
+    },
+    {
+      "id": "T4",
+      "title": "Produce the trail in all four CI jobs and compare the four files byte for byte",
+      "acceptance": [
+        "progress.md holds the decision record for the CI layout, each part with the documentation opened in that session: how `actions/upload-artifact` and `actions/download-artifact` carry a single file's bytes unchanged between jobs (and what the zipping does to them), how a `push` trigger's `branches` and `paths` filters behave on a branch's first push, whether the producing steps sit in the existing `check` and `native-aot` jobs or in jobs of their own, the artifact names, and how a mismatch is reported.",
+        "In `.github/workflows/`, the Windows x64, Linux x64 and macOS ARM64 jobs each run the command from a Release build of the branch's own code and upload the file as an artifact named for its platform and build, and the NativeAOT job does the same from the published native `econ`. progress.md gives a one-line reason for each workflow change.",
+        "A comparing job needs all four files, fails unless exactly four non-empty trail files arrive, and fails unless they are byte-identical, comparing every byte and never ignoring whitespace or line endings. The Linux x64 regular build's file is the reference; on a mismatch the log names each other file that differs from it and that file's first differing line against it. No step of the job uses `continue-on-error`, and it runs on every push and pull request as the `check` job does.",
+        "Two checks show the comparing job going red when a file is missing and when a file is empty; progress.md records how each was shown.",
+        "progress.md links a green CI run on the goal branch - the three OS jobs, the NativeAOT job and the comparing job - and records the producing step's own time on each platform against the 60 s budget, and the comparing job's duration."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 3 and 4 (its green run); goal.md's *Approach* step 3, and its risk 'The comparison could be vacuous'. `.github/workflows/` is open to agents (`quality/protected-paths.txt`), so this is the agent's change with a reason in progress.md - but `scripts/` and how CI calls `check.ps1` are not, and CI's gate stays main's: the producing step runs from the branch's own checkout after that step (goal.md, *Decisions already made*). `actions/upload-artifact` and `actions/download-artifact` are CI steps, not packages: no owner question. Keep both sides of a conflict with another lane's workflow change (goal.md, *Waiting on other lanes*). The existing `native-aot` job already publishes the native `econ` and compares `info --json` and `diag` output byte for byte with `cmp`; read it before adding to it."
+    },
+    {
+      "id": "T5",
+      "title": "Add the random-draw, ID-key and allocator sections through the one input, touching no line of the comparing job",
+      "acceptance": [
+        "The trail holds every `RandomSource` draw kind from `ForEntity` and `ForChunk` streams over T1's generated keys, with refusals written as outcomes.",
+        "It holds `NamespacedId.Key` for the fixed list of IDs as its own section, and the IDs an `EntityIdAllocator` hands out over a fixed script as another.",
+        "The coverage test is extended: every draw kind name, the ID-key section and the allocator section are found in the trail, and the test fails when one is left out.",
+        "What gets produced is chosen by one input - the section or trail name(s) handed to the command, set in one place in the workflow - and the comparing job holds no list of sections or files. progress.md shows the diff of the commit that adds these sections changing no line of the comparing job.",
+        "The file is still at most 1 MB, two processes still write the same bytes under every tested culture, and CI on the goal branch is green again with the four files byte-identical."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 5; goal.md's *Approach* step 4. The ID sections are in on purpose (goal.md, *Decisions already made*): the `core-load` state `m1-acceptance` hashes is keyed by them, and a string hash such as `NamespacedId.Key` is a known way for two platforms to drift. The fixed `Ids` list and the allocator script `RandomFingerprintTests` already uses are the starting point; reusing them is fine, changing that file is not. `RandomSource.ForEntity` has two overloads (a `long` entity and an `EntityId`) and `ForChunk` one - the draw kinds are `NextBits`, `NextLong(minimum, maximum)` and `NextFraction`. This task is the proof of outcome 5, so the whole point is that the comparing job's diff is empty: if it is not, the one input is in the wrong place, and the design is what to fix, not the diff."
+    },
+    {
+      "id": "T6",
+      "title": "Prove the comparison goes red: the throwaway branch with two deliberate lines",
+      "acceptance": [
+        "A throwaway branch, pushed under a name of its own and never merged, adds to the trail one line that differs per OS and one that differs between the regular and the NativeAOT build, from code outside the tier L assemblies (for example `Economicon.Cli`), so no banned-API rule fires.",
+        "In that branch's CI run the four producing steps are green and the comparing job is red, and its log names each differing file and that file's first differing line. progress.md links the run and says what the log named.",
+        "The deliberate lines leave main's `check.ps1 -Full` green on all three OS jobs of the throwaway run: the coverage, golden, line-ending and same-bytes tests all pass.",
+        "progress.md holds the throwaway commit's diff and the branch's name, listed for the owner to delete."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 4; goal.md's *Approach* step 5. The deliberate lines are the agent's to choose within outcome 4's rules. Making all three OS jobs green on a branch whose trail differs per OS is the hard part: a line that differs per OS must not be one that any same-bytes, coverage or golden test on a single machine can see change, so choose what differs with that in mind (one OS-named value, say, that each machine writes consistently). Agents cannot delete a branch (the guard denies the force-delete push), so the branch stays for the owner and the summary lists it. Nothing here is the owner's."
+    },
+    {
+      "id": "T7",
+      "title": "TestMod's own section, the `--json` summary, and the gate in the game repo",
+      "acceptance": [
+        "`testmods/TestMod` declares a section of its own in its own pack (`testmod:...`) through the same public declaration the engine's sections use, handed to the command in-process the way TestMod's bench scenarios are handed to `econ bench`. If that declaration is a new public type it is listed in `src/Economicon.Core/PublicAPI.Unshipped.txt` with a one-line reason in progress.md, and no engine file names the mod.",
+        "Tests of TestMod's code show its section is in the trail, its lines end with `\\n` alone, and adding it leaves every engine section's bytes unchanged.",
+        "`--json` prints one JSON object with each section's name, line count and a 64-bit fingerprint of its bytes, and the trail file's path, ending with `\\n` alone. A test parses it, and the Windows no-`\\r` test of T3 covers it too.",
+        "The `--json` summary goes through the source-generated JSON context so the published native `econ` stays free of reflection, and the NativeAOT job is green on the goal branch.",
+        "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree, and that repo's `git status --porcelain` prints nothing; the commands and result lines are in progress.md."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 2, 6, 7 and part of 9; goal.md's *Approach* step 6. `src/**/PublicAPI.*.txt` is open to agents for this goal (goal.md, *Owner files this goal may change*), with a reason in progress.md; the build fails with RS0016 when a public member is left out of it. The pattern to copy is `BenchmarkScenario` (public, named `pack:name`, validated with `NamespacedId.ReasonItIsNotAnId`) and how `Program.Run`'s overload takes `params ReadOnlySpan<BenchmarkScenario>`; `tests/Economicon.Cli.Tests/TestModBenchTests.cs` is how a mod's scenario is handed in in a test today. `TestMod` builds with `EconomiconSimTier=L` against `Economicon.Core`'s public API only. `EconJsonContext` is the source-generated context. How the game repo is built against a worktree is in `work/m0-diagnostics/progress.md` (*T6*, *T15*): the `EngineRoot` environment variable, or passing it as an MSBuild property pointing at this worktree. That gate belongs in this task because this is the task that changes the engine's declared public surface - the one change that can break a repo built against it."
+    },
+    {
+      "id": "T8",
+      "title": "The nightly benchmark workflow, and a complete run before it is on `main`",
+      "acceptance": [
+        "progress.md holds the decision record for the nightly job, each part with the GitHub documentation opened in that session: how the comparison commit is resolved from history and never from the reflog, the runner OS (goal.md's default `ubuntu-latest`), the schedule time, and how the workflow is run before it is on `main` (goal.md's default: also on a push to a branch matching `nightly-try/**`, and on a push that changes its own file), with a one-line reason for the workflow change.",
+        "A workflow in `.github/workflows/` runs once a night on a schedule and can also be started by hand; it checks out with `fetch-depth: 0`, builds the head commit in Release, and runs `econ bench engine --against <commit> --json` on one runner.",
+        "By default `<commit>` is the newest commit of `origin/main` whose commit date is at least 24 hours old, found from history; the job log prints the commit it resolved, and the uploaded report or a file beside it names that commit.",
+        "On a scheduled run whose resolved commit is the run's own head commit, the job skips the benchmark and says so in its log. The job fails when the verb exits non-zero, uploads the report as an artifact, and never records a baseline.",
+        "progress.md links one complete run on the goal branch, with the commit it resolved and the job's own duration."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcome 6; goal.md's *Approach* step 7. Independent of the trail: it needs only `econ bench engine --against`, which is on `main` already (`work/bench-ab/`), so it can be worked at any point - it sits here so the trail lands first. `--against` runs `git rev-parse` and adds a worktree for the comparison commit, which is why `fetch-depth: 0` is required (goal.md's risk '`--against` needs history'). Read `src/Economicon.Cli/BenchCommand.cs` for what `--against` does and prints, and `EngineSuite.cs` for the scenarios it runs. `schedule` fires only on the default branch and the run-by-hand button appears only there; starting a workflow from the `gh` CLI is outside the guard's allowed set, so the extra push trigger is how this is seen before merge. A benchmark must not run on every push of every branch. Never record or re-record a baseline, and never loosen `--against`'s tolerance: if a same-commit run fails, park the measurements in questions.md as a question for the owner (goal.md, *Owner decides*) - that kind is excluded from the orchestrating session's overnight delegation, because answering it would loosen a budget."
+    },
+    {
+      "id": "T9",
+      "title": "Prove the nightly job goes red: the throwaway slowdown",
+      "acceptance": [
+        "A throwaway branch pushed as `nightly-try/<name>`, never merged, whose only change to engine code at least doubles one `engine` scenario's median.",
+        "That branch's nightly run turned the job red and its report names that scenario; progress.md links the run with the commit it resolved and the job's duration.",
+        "progress.md holds the throwaway commit's diff and the branch's name, and both throwaway branches are listed for the owner to delete.",
+        "progress.md records the full gate's time in this worktree after all of the goal's code, beside the 'before' time T2 recorded, for the summary."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Outcomes 6 and part of 9; goal.md's *Approach* step 7. A doubled median is a change to engine code, so the deliberate slowdown goes in an `Economicon.Core` path one `engine` scenario runs - it will turn that scenario's own budget red too, which is fine: the outcome asks only that the job go red and that the report name the scenario. If the run instead shows a false alarm (a scenario failing without any deliberate change), park the measurements in questions.md for the owner rather than tuning the tolerance, mark this task blocked and let the autopilot go on with others. The branch stays for the owner to delete. `finish-goal` then runs the adversary, the full gate and CI once, so no task of this plan re-runs them."
+    },
+    {
+      "id": "T10",
+      "title": "Merge `origin/main` and build clean under the determinism analyzers",
+      "acceptance": [
+        "`origin/main` is merged into `goal/m1-ci-hash-compare`. The one conflict the adversary found, `src/Economicon.Core/PublicAPI.Unshipped.txt` (both sides append), keeps both sides; any other conflict with another lane's workflow change keeps both sides too (goal.md, *Waiting on other lanes*).",
+        "`testmods/TestMod/WidgetTrail.cs` no longer trips `ECON0102` ('`Batches` is a static field of `long[]`, whose elements can be changed through it, which a tier L simulation assembly must not have'), and no other file of this goal trips a rule the merge brought. The probe is the build itself: `pwsh -NoProfile -File scripts/check.ps1` is green on the merged tree, where before the fix it printed that error.",
+        "`TestModTests.TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` still passes: the fix adds no assembly reference to TestMod (the adversary's measurement: `ReadOnlySpan<long>` builds and passes the fast tier, `ImmutableArray<long>` fails this test).",
+        "The mod's section still writes the same bytes it wrote before the merge: `TestModTrailTests` is green, every engine section's bytes are unchanged, and the trail's own tests (coverage, pinpointing, `\\n`, same-bytes, cultures, the 1 MB bound) are green.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the merged branch, and progress.md records its time beside the before/after numbers T2 and T9 recorded.",
+        "CI on the merged branch head is green - the three OS jobs, the NativeAOT job and the comparing job - with the four trail files byte-identical; progress.md links the run. A leg lost to Q1's fast-tier contention is re-run rather than taken as a failure.",
+        "progress.md gives a one-line reason for the fix and records whether the merge changed any trail byte."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null,
+      "notes": "Added by adversary round 1 (progress.md, *Adversary round 1*, finding 1). goal.md's *Waiting on other lanes* requires this merge: `m1-determinism-analyzers` landed on `main` at `b75be0f` with `ECON0102` (`src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs`), and `TestMod` builds with `EconomiconSimTier=L`, so its `private static readonly long[] Batches` (`WidgetTrail.cs:22`) is an error there. Without the merge, merging this goal turns `main`'s build red, so the *Gates* outcome would not survive it. The adversary verified post-merge that `private static ReadOnlySpan<long> Batches => [1, 2, 3, 7, 16, 100, 1_000, 1_024];` builds and passes the fast tier; take that as the starting point, not as settled - the batch sizes themselves must not change, or the mod's section writes different bytes. The merge also brings other lanes' workflow and quality changes, so re-run the full gate and CI, not only the build."
+    }
+  ]
+}
