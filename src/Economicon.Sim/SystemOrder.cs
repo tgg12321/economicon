@@ -76,8 +76,8 @@ internal static class SystemOrder
         if (target < 0)
         {
             throw new WorldLoadException(
-                $"{Named(declared, ids, asking)} must run {relation} system '{wanted}', which no module " +
-                "registered.");
+                $"System {Named(declared, ids, asking)} must run {relation} system '{wanted}', which no " +
+                "module registered.");
         }
 
         // The phase order is stronger than any constraint: a system cannot run before a phase that is over,
@@ -86,9 +86,9 @@ internal static class SystemOrder
         if (phases[target] != phases[asking] && !satisfied)
         {
             throw new WorldLoadException(
-                $"{Named(declared, ids, asking)} in the {phases[asking]} phase must run {relation} " +
-                $"{Named(declared, ids, target)} in the {phases[target]} phase, which the phase order makes " +
-                "impossible.");
+                $"System {Named(declared, ids, asking)} in the {phases[asking]} phase must run {relation} " +
+                $"system {Named(declared, ids, target)} in the {phases[target]} phase, which the phase order " +
+                "makes impossible.");
         }
 
         return target;

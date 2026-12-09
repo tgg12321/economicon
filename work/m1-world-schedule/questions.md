@@ -73,3 +73,15 @@ include work no game does.
 own.
 **To change it later:** The memory is one array and one way of reading it back; the report would read the
 numbers from somewhere else instead.
+
+## A7 (T3, 2026-12-09): Only the world can make the small packet of facts a part is handed each step
+**Question:** Each part is handed the step's number and its own name when it runs. Can a game maker make one
+of those packets himself, to try one part on its own, or only get one by running a tiny world?
+**Options:** (a) Only the world makes them. One less thing in the public list, and nobody can hand a part a
+step number that disagrees with the world's. A game maker testing one of his own parts builds a world with
+that one part in it, which is three lines. (b) Anyone can make one. A part can be tried entirely on its own,
+but the packet grows over the next steps of this goal (the world's seed arrives next), so each addition would
+change what a game maker has already written.
+**Chosen:** (a). The packet is still filling out, and a world with one part in it is little more work than
+making a packet by hand.
+**To change it later:** One word on one line, and whatever a game maker had written keeps working.

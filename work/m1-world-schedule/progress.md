@@ -422,3 +422,177 @@ members, which the analyzer requires of every public symbol.
 
 **Follow-ups:** none new. `ModuleVersion` has no comparison operators, because nothing compares two versions
 until version ranges arrive (goal.md, *Out*).
+
+## T3 systems, the six phases, and the one order the constraints give (2026-12-09)
+
+**What changed:** `Economicon.Sim` has `SystemPhase` (the six, in run order), `ISystem`, `SystemContext`,
+`SystemDeclaration` and `ModuleBuilder.AddSystem`, the internal `SystemRegistration`, `Schedule` and
+`SystemOrder`, and a `World` that holds its schedule and runs it: `Tick`, `SystemCount`, `GetSystem(order)`,
+`GetPhase(order)`, `Advance()`.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 16.9s` (build 10.9s, tests (fast) 5.0s,
+guard scan 0.9s), 52 tests in `tests/Economicon.Sim.Tests`. The ones that carry T3's criteria:
+`Build_WithTheModulesInAnyOrder_SchedulesTheSystemsInTheOneOrderTheConstraintsGive` (six cases, one per order
+of the three modules) and `Build_WithEveryModulesSystemsRegisteredInReverse_SchedulesThemInThatSameOrder` (the
+same six with every module registering its systems backwards), both against the 15-system fixture in
+`tests/Economicon.Sim.Tests/ScheduleFixture.cs` whose order is written out by hand there;
+`Build_WithASystemInEachPhaseAModuleMayUse_SchedulesThePhasesInTheirFixedOrder` and
+`...SchedulesEachOneUnderItsOwnPhase`; `Advance_WithSystemsInManyPhases_RunsThemInTheOrderTheWorldSchedulesThem`,
+`Advance_Twice_RunsEverySystemOnceATick`, `Advance_WithASystem_RunsItOnTheThreadThatAdvanced`,
+`Advance_OfANewWorld_HandsItsSystemsTickZero`, `Advance_Twice_HandsItsSystemsTheSecondTicksNumber`,
+`Tick_AfterTwoAdvances_IsTwo`, `Build_WithNoSystems_SchedulesNone`, `GetSystem_PastTheLastSystem_Throws`; and
+the load errors `Build_WithAModulesSystemInTheEnginesPhase_FailsNamingTheSystemAndItsModule`,
+`Build_WithACycleOfConstraints_FailsListingTheCycleInOrder`, `Build_WithACycleOfBeforeConstraints_Fails`,
+`Build_WithASystemConstrainedAgainstItself_Fails`,
+`Build_WithTwoSystemsOfTheSameId_FailsNamingThatIdAndBothModules`,
+`Build_WithAConstraintNamingASystemNoModuleRegistered_FailsNamingBothSystemsAndTheModule`,
+`Build_WithABeforeConstraintNamingASystemNoModuleRegistered_Fails`,
+`Build_WithAnAfterConstraintThePhaseOrderContradicts_FailsNamingBothSystemsAndPhases`,
+`Build_WithABeforeConstraintThePhaseOrderContradicts_Fails`,
+`Build_WithAConstraintThePhaseOrderAlreadySatisfies_BuildsTheWorld`,
+`AddSystem_WithNoDeclaration_FailsNamingTheModule`, `SystemDeclaration_WithNoSystem_Throws`.
+
+**That each test catches the bug it is for.** The tests were written before the types existed (they failed to
+compile), so each was also run against a mutation of the finished code, one at a time, each put back
+afterwards:
+
+| Mutation of the production code | Result |
+|---|---|
+| the ready scan runs from the end of the ID-ordered array (highest ID first) | `Failed: 13, Passed: 39` - all 12 fixture cases and the run-order test |
+| `Advance` walks the schedule backwards | `Failed: 1` - `Advance_WithSystemsInManyPhases_RunsThemInTheOrderTheWorldSchedulesThem` |
+| a cross-phase constraint is never treated as contradicted | `Failed: 2` - both phase-contradiction tests |
+| the phases run in the opposite order | `Failed: 16, Passed: 36` |
+| the duplicate-ID scan starts one system late | `Failed: 1` - `Build_WithTwoSystemsOfTheSameId_...` |
+
+**What I looked at, not only tests:** a throwaway program under git-ignored `tmp/t3/look/` (not committed,
+questions.md A2) built a world from three real packs - the engine's own systems, a market pack, and a mod that
+slots `shop:haggle` between `market:clear` and `engine:wages` - and printed what a host would see. The CLI
+does not reach a `World` until T7, so this is T3's own look at it.
+
+```
+  the schedule, 8 systems:
+     0  ApplyCommands          engine:commands
+     1  PreUpdate              shop:restock
+     2  Update                 engine:prices
+     3  Update                 market:clear
+     4  Update                 shop:haggle
+     5  Update                 engine:wages
+     6  Publish                market:report
+     7  Publish                engine:hash
+  the world is now at tick 2
+  a mod's system in the engine's own phase
+    WorldLoadException: System 'shop:sneak' of module 'testmod:shop' takes the ApplyStructuralChanges phase,
+    which is the engine's own: a module's systems take one of the other five phases.
+  a cycle of three constraints
+    WorldLoadException: The systems of the Update phase form a cycle of before/after constraints: 'a:one' of
+    module 'a:pack' runs after 'a:three' of module 'a:pack' runs after 'a:two' of module 'a:pack' runs after
+    'a:one' of module 'a:pack'.
+  two packs claiming one system ID
+    WorldLoadException: Two systems have the system ID 'engine:prices': one from module 'engine:core' and one
+    from module 'testmod:shop'.
+  a mod ordering itself against a system nobody registered
+    WorldLoadException: System 'shop:haggle' of module 'testmod:shop' must run after system 'market:clear',
+    which no module registered.
+  a constraint the phase order contradicts
+    WorldLoadException: System 'engine:prices' of module 'engine:core' in the Update phase must run after
+    system 'engine:hash' of module 'engine:core' in the Publish phase, which the phase order makes impossible.
+```
+
+Reading that output changed one thing: two of the five messages began with a bare quoted ID
+(`'shop:haggle' of module ...`), which reads as a fragment in a log line. Both now open with `System '...'`
+like the other three. The tests assert on the IDs the message names, so none changed.
+
+### Decision: the sort of before/after constraints (T3, 2026-12-09, extending the T1 record above)
+**The question:** which topological sort turns the many orders a phase's before/after constraints allow into
+exactly one, whatever order the modules and their systems arrived in.
+**Options:**
+- **Kahn (1962) with the lowest ID taken first.** Wikipedia: "First, find a list of "start nodes" that have
+  no incoming edges and insert them into a set S", then in the loop "remove a node n from S" and "if m has no
+  other incoming edges then insert m into S". The sentence the choice turns on: "Depending on the order that
+  nodes n are removed from set S, a different solution is created", and "Reflecting the non-uniqueness of the
+  resulting sort, the structure S can be simply a set or a queue or a stack." Taking the lowest ID each time
+  is therefore what picks one order; the same page lists "smallest-numbered available vertex first" as one of
+  the valid orders of its example, and records the tie-break as established practice: "A variation of Kahn's
+  algorithm that breaks ties lexicographically forms a key component of the Coffman-Graham algorithm for
+  parallel scheduling and layered graph drawing". A cycle is what is left over: "if graph has edges then
+  return error (graph has at least one cycle)".
+- **Depth-first search (Tarjan 1976).** Wikipedia: "The algorithm loops through each node of the graph, in an
+  arbitrary order, initiating a depth-first search"; "Each node n gets prepended to the output list L only
+  after considering all other nodes that depend on n"; a cycle is "if n has a temporary mark then stop (graph
+  has at least one cycle)"; "Since each edge and node is visited once, the algorithm runs in linear time."
+  cp-algorithms gives the same algorithm by exit time - "the desired topological ordering are the vertices in
+  descending order of their exit times" - and is explicit that it does not detect cycles: "Here is an
+  implementation which assumes that the graph is acyclic, i.e. the desired topological ordering exists."
+  Its problem statement also shows the freedom this leaves: "if several answers are possible, output any of
+  them". Both pages give the same complexity class as Kahn, O(|V|+|E|).
+**Sources** (opened in this session): https://en.wikipedia.org/wiki/Topological_sorting and
+https://cp-algorithms.com/graph/topological-sort.html for the two algorithms; and for what engines do,
+https://docs.rs/bevy_ecs/latest/bevy_ecs/schedule/enum.ScheduleBuildError.html (Bevy's build errors are
+`HierarchySort` "Tried to topologically sort the hierarchy of system sets", `DependencySort` "Tried to
+topologically sort the dependency graph", `FlatDependencySort`, `CrossDependency`,
+`SetsHaveOrderButIntersect`, `SystemTypeSetAmbiguity`, `Uninitialized`, `Elevated` - no variant names a
+cycle, an unknown system or a tie-break),
+https://www.flecs.dev/flecs/Systems.html ("A pipeline by default orders systems by their entity id, to ensure
+deterministic order", which "generally means that systems will be ran in the order they are declared", with
+the caveat "Note that this is not guaranteed: when an application deletes entities before creating a system,
+the system can receive a recycled id"), and
+https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-update-order.html (`UpdateBefore` and
+`UpdateAfter` "Order systems relative to other systems within the same group", and "These attributes only
+apply relative to direct children of the same system group"; the page documents no tie-break and no cycle
+error).
+**Chosen:** Kahn with the lowest `NamespacedId` first, run once per phase (`src/Economicon.Sim/SystemOrder.cs`).
+- **Why not DFS.** DFS gives *a* valid order, not *the* order: the loop over the roots is "in an arbitrary
+  order" and so is each node's edge list, so the lowest-ID rule would have to be imposed in two places and
+  the result still would not be the lexicographically smallest order. It also reports a cycle as the stack it
+  stopped on rather than as a list, and the *Done when* item asks for the cycle listed in order. The
+  asymptotic class is the same, and a phase holds tens of systems, so nothing is bought by it.
+- **Why not what the engines do.** Bevy sorts topologically and leaves the result arbitrary-but-stable; flecs
+  orders by entity id, which is registration order and which its own caveat shows is not even stable across
+  runs that delete entities first; Unity documents neither a tie-break nor an error. All three fail the
+  *Done when* item that the same modules in any order give the same run order.
+- **Why it is deterministic.** The only inputs are the system IDs and the constraints. Systems are sorted
+  once by `NamespacedId`, which compares `string.CompareOrdinal` over the whole text, so the order is the same
+  on every machine and in every culture. A constraint resolves to an index by `Array.BinarySearch` over that
+  array. "The lowest ready ID" is then "the first index whose predecessors have all run", found by scanning
+  the array front to back. Nothing reads a hash code, enumerates a `Dictionary` or a `HashSet`, or depends on
+  the order the modules or their systems arrived in - the registration order survives only as the order of
+  each system's predecessor list, which is read in full and never for a choice. `Array.Sort` is unstable, but
+  nothing rests on stability: two systems with the same ID are a load error, and the message names the two
+  modules in ID order so even it does not depend on which registered first.
+- **What it allocates.** Nothing per tick: the sort runs once in `WorldBuilder.Build`, and `World.Advance`
+  walks three arrays in run order and makes one `SystemContext` struct per system. The load pass itself
+  allocates only what it sizes up front - four arrays of the system count, one predecessor list per system,
+  and the run order - and the arrays it leaves behind for the world are exactly the three a tick reads.
+- **Why per phase rather than once over everything.** The phase order is stronger than any constraint, so a
+  phase's systems can never interleave with another's; sorting per phase also means a cross-phase constraint
+  needs no edge at all. One the phase order already satisfies is simply true and is dropped; one it
+  contradicts is a load error, because a system cannot run before a phase that is over and asking for it is a
+  mistake in the declaration, not something to satisfy as far as possible.
+**To change it later:** two private methods of `SystemOrder`. The order they produce is fixed by the
+15-system fixture, not by the algorithm.
+
+### `ApplyStructuralChanges` is the engine's phase (the one-line record T3 asks for)
+Design section 4.4 has structural changes applied at the phase boundary, so the phase belongs to the engine:
+`m1-entities` applies its command buffers there as an engine step, and a module's system registered in it is
+a load error naming the system and its module (`Schedule.NoModuleTakesTheEnginesPhase`). Nothing can be
+scheduled into it until T6 adds engine steps, so the phase is empty in every world this task builds.
+
+### What T3 left for the tasks after it
+- `SystemContext` carries the tick and the running system's ID. T4 adds the world seed and the services
+  `Register` is handed, and sets the log's tick and system before each system.
+- `Schedule` holds three arrays in run order (the system, its ID, its phase). T5 adds the per-system time
+  ring and the profiler zone beside them, and T6's engine steps enter through the same arrays.
+- The six phases are an enum whose numeric order is the run order, so `SystemOrder` walks them with
+  `phase++`. `ApplyStructuralChanges` is reachable only by an engine step (T6).
+
+**Notes for review:** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed - it declares the public types T3
+adds (`ISystem`, `SystemContext`, `SystemDeclaration`, `SystemPhase` and its six members),
+`ModuleBuilder.AddSystem`, and `World`'s `Tick`, `SystemCount`, `GetSystem`, `GetPhase` and `Advance`, which
+the analyzer requires of every public symbol.
+
+**Follow-ups:**
+- A constraint listing the same system twice, or `After` and `Before` naming the same system, adds the edge
+  twice or makes a two-system cycle. Both are harmless (the order is the same; the cycle is a load error that
+  names both systems), so neither earns a task: nothing in the repo writes such a declaration.
+- `SystemContext` has no public constructor, so a game cannot build one to unit-test one of its own systems
+  in isolation; it runs a one-system world instead. Recorded as questions.md A7.
