@@ -526,3 +526,138 @@ Follow-ups noticed (not tasks):
   host can hand out or take back an ID the tables never hear of.
 - For T3: whether a lookup also has a form that reports "not alive" instead of throwing.
 - Float components for tier A simulation are refused here like any other type off the list.
+
+## T3 (2026-12-09): the query in entity ID order, and the lookup by ID
+
+A module registers a query for a set of components (`ModuleBuilder.AddQuery`) and hands it to its systems. A
+`foreach` over the query gives one `EntityRows` per archetype table that has those components and holds an
+entity: the IDs in ascending order (`EntityRows.Ids`) and, through `Component<T>.Read(rows)` and
+`Component<T>.Write(rows)`, each component's values as a span over the table's own column. New in
+`src/Economicon.Sim`: `EntityQuery` (with its `Enumerator`) and `EntityRows`, both public.
+
+### Decision: the shape of the query a system iterates with (T3, 2026-12-09)
+**The question.** How does a system visit the entities that have a set of components, in ascending
+`EntityId` order within each table, over the table's own memory, with no virtual call and no delegate per
+entity, at 0 bytes?
+**Options:**
+- (a) **Table by table, spans per column.** The outer loop is over the matching tables, the inner loop is the
+  system's own `for` over spans. What the libraries built on tables do: flecs ("Iteration is split up into
+  two loops: the outer loop which iterates tables, and the inner loop which iterates the entities in that
+  table."; "This approach provides direct access to component arrays") and Unity's chunk jobs ("The job
+  invokes your `Execute` method once for each matching chunk"; "you can iterate over the data inside each
+  chunk, entity by entity"). Measured: **20 µs** for 100,000 values.
+- (b) **A callback per entity** (`query.ForEach((id, ref age) => ...)`): the least to write, and what flecs
+  calls "the default and often fastest approach for iterating a query in C++", where the callback is a
+  template the compiler inlines. In C# it is a delegate call per entity, which the acceptance rules out.
+  Measured: **99 µs** for the same loop with a delegate per value, five times (a).
+- (c) **One entity at a time by ID** (`component.Write(id)` for each ID of a table): no new type at all.
+  Measured: **426 µs**, 21 times (a), because every value is found through the slot map again.
+- (d) **A struct callback through a generic method** (`ForEach<TAction>(ref TAction)`), which the JIT can
+  inline: as fast as (a) in principle, but an overload per number of components and a struct type per loop
+  body, for the same machine code as a `for`.
+**Sources** (fetched in this session through the fetch agent; quoted lines are the ones it gave as verbatim):
+- flecs, https://www.flecs.dev/flecs/Queries.html: the quotes above, the C loop
+  `while (ecs_query_next(&it)) {` / `Position *p = ecs_field(&it, Position, 0);` /
+  `for (int i = 0; i < it.count; i ++) {`, and "a table is locked by the C++ each and run functions, meaning
+  no entities can be moved from or to it."
+- Unity Entities 1.3, https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/iterating-data-ijobchunk.html:
+  the two quotes above.
+- Bevy, https://docs.rs/bevy_ecs/latest/bevy_ecs/system/struct.Query.html: "`Table` offers fast iteration
+  speeds, but slower insertion and removal speeds."
+- C# reference, https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/iteration-statements:
+  `foreach` works with "an instance of any type that satisfies the following conditions": "A type has the
+  public parameterless `GetEnumerator` method." and "The return type of the `GetEnumerator` method has the
+  public `Current` property and the public parameterless `MoveNext` method whose return type is `bool`." So
+  the enumerator is a struct found by pattern: no interface, no boxing.
+- The experiment (owner's PC, Release, inside the test host with other lanes running; a throwaway test,
+  deleted): 100,000 entities with an age in two tables, each age incremented, median of 300 rounds, three
+  passes: spans **20.1, 19.9, 20.0 µs**; a delegate per entity **99.1, 99.1, 99.0 µs**; a lookup by ID per
+  entity **426.0, 426.2, 426.1 µs**; the query's own work (stepping the two tables and taking a column
+  span of each) under 0.1 µs. T1's prototype loop over the same shape was 22 to 29 µs.
+**Chosen:** (a).
+- **Registered while the world is built** (`AddQuery`), like components and archetypes: every table exists
+  by the end of the build (T2), so the tables a query matches are worked out once in `EntityTables.Build`,
+  after every module has registered (a later module's archetype is matched too:
+  `Query_OverSeveralArchetypes_...` registers its queries before any component or archetype). A tick never
+  searches for tables and never allocates.
+- **Which entities:** those whose archetype has every component named, whatever else it has. A query of no
+  components visits every entity.
+- **The order:** the matching tables in table-number order, which is T1's recorded order from component IDs
+  alone; the rows of each as they lie, which is ascending `EntityId` (T2). A table with no entity is not
+  visited, so `rows.Ids` is never empty.
+- **`EntityRows` is a `ref struct`**, so a system cannot keep it in a field past its run; the rows do not
+  move while a system runs (T4 applies spawns and removals between systems), which is the guarantee flecs
+  gets by locking the table.
+- **How the loop is shaped** (acceptance 5): `foreach (var rows in query)` calls the struct enumerator's
+  `MoveNext` and `Current` (non-virtual, on a sealed class's array of matched tables); per table and
+  column, one non-virtual `component.Read(rows)` or `Write(rows)` (a world check, an array entry, a span);
+  per row, the system's own `for` over spans, with nothing of the engine in it: no call, no interface, no
+  delegate.
+- Not built, nothing here uses them: excluded or optional components, a merged global ID order (A2), a
+  check that a query names a component once (twice is harmless).
+
+### Decision: looking up an entity that is not alive (T3, 2026-12-09)
+**Options:**
+- (a) **It fails**: `Read(id)` and `Write(id)` throw an `ArgumentException` naming the entity (`slot#reuse`)
+  for a removed ID, an ID whose slot has since been reused, the default ID and an ID never handed out.
+  A system that reaches for an entity it believes alive has a bug, and the error says which entity.
+- (b) **It reports**: a second form that answers without throwing. Unity's lookup has both
+  (https://docs.unity3d.com/Packages/com.unity.entities@1.3/api/Unity.Entities.ComponentLookup-1.html:
+  `HasComponent` "Reports whether the specified Entity instance still refers to a valid entity and that it
+  has a component of type T."; `TryGetComponent` "Retrieves the component associated with the specified
+  Entity, if it exists."), because state that holds IDs will hold IDs of entities that have gone.
+- (c) **It returns a default value** for an entity that is not there: a silent wrong answer, never.
+**Chosen:** (a) now, as T2 built it; (b) is a follow-up to add beside it, not instead of it, when a system
+first holds an ID that may have gone. Nothing in this goal does: its systems and TestMod reach entities
+through a query, which only hands out live ones. Adding the reporting form later changes no existing call.
+**How "not alive" is known** (T1 left this to T3): the slot's entry in the world's location array (table
+and row in one 8-byte entry, one array) and then the ID in that row, compared whole, reuse counter and all.
+A stale entry cannot give a wrong row: the row either is past the table's end or holds another ID.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 19.6s` (build, fast tests, guard scan); 269 tests in
+  `Economicon.Sim.Tests`.
+- Acceptance 1 (a system visits through a query, IDs and values over the table's memory):
+  `Query_OfAComponentSet_VisitsTheEntitiesThatHaveItWithTheirIdsAndValues`,
+  `Advance_WithASystemThatWritesThroughAQuery_ChangesEveryEntityThatHasTheComponents` (a real system in a
+  real tick, three ticks). questions.md A8; `PublicAPI.Unshipped.txt`.
+- Acceptance 2 (order under slot reuse): `Query_AfterSpawnsOnLowReusedSlots_VisitsThemBeforeTheOlderEntitiesOnHigherSlots`,
+  `Query_AfterManyRandomBatches_VisitsEveryLiveEntityInAscendingIdOrderWithinEachTable` (300 random
+  batches, three seeds).
+- Acceptance 3 (table order): `Query_OverSeveralArchetypes_VisitsTheirTablesInTheOrderOfTheirComponentIds`
+  (five archetypes registered in one order, spawned into in another, components registered in two orders:
+  `{a}`, `{a,b}`, `{a,b,c}`, `{a,c}`, `{b}`).
+- Acceptance 4 (lookup): `Write_OfALiveEntity_IsTheValueInItsRowOfItsTable` (after 300 batches, a lookup of
+  every visited ID is the same place in memory as its row); `Read_OfARemovedEntity_ThrowsNamingTheEntity`
+  (T2), `Read_OfAnEntityWhoseSlotWasReused_ThrowsNamingItAndTheNewEntityReadsItsOwnValue`,
+  `Read_OfTheDefaultEntityId_ThrowsNamingIt` (nothing spawned, and slot 0 alive).
+- Acceptance 5 (0 bytes, loop shape): `Query_OverThreeArchetypesAfterWarmUp_AllocatesNothing`; the loop
+  shape above.
+- The boundary: `Read_OfRowsWhoseArchetypeLacksTheComponent_ThrowsNamingTheComponent`,
+  `Read_OfRowsOfAnotherWorld_ThrowsNamingTheComponent`,
+  `Build_WithAQueryOfAnotherWorldsComponent_FailsNamingTheModuleAndTheComponent`.
+- Seen failing: 14 of the new tests failed on a query that visited nothing ("Expected: 83 But was: 80",
+  "Expected is <System.String[5]>, actual is <System.String[0]>", "Expected: <System.ArgumentException>
+  But was: null"). The lookup tests passed on T2's tables, so they were seen red by comparing only the slot
+  in the row check ("Expected: <System.ArgumentException> But was: null" for the reused slot and for the
+  default ID with slot 0 alive); reversing the matched tables failed the table-order test ("Expected: "a"
+  But was: "b"") and the first test ("Expected: (2#1, 7) But was: (1#1, 80)").
+- Looked at: nothing of this task reaches the `econ` CLI yet (T9 adds the scenario), so what was looked at
+  is the query in a real tick through the test host (the aging system over three ticks) and the timing
+  run's output above (the first entity's age 900, 1,800 and 2,700 after the three passes of 900 rounds:
+  every round reached it once through each of the three loops).
+
+Notes for review, with reasons:
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the new public members of this task (`EntityQuery` and its
+  `Enumerator`, `EntityRows`, `ModuleBuilder.AddQuery`, `Component<T>.Read(EntityRows)` and
+  `Write(EntityRows)`).
+- The "another world" load error for an archetype now says "cannot name component" where it said "cannot
+  have component": the check is shared with queries. No test expectation changed.
+
+Follow-ups noticed (not tasks):
+- A lookup that reports instead of throwing (see the decision above). T5's "removing an entity that is not
+  alive fails" may want it for a system that removes what another system may already have removed.
+- `component.Read(default)` does not compile (ambiguous between an entity and rows); write
+  `default(EntityId)`.
+- T7: a query and `Read(rows)`/`Write(rows)` are where declared access to a component is checked, once per
+  table, not per row.

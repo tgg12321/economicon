@@ -93,3 +93,26 @@ would appear mid-run, and a spawn would have to search for its table. Evidence a
 name its components without a registered archetype could be added beside `AddArchetype`. Renaming or
 reshaping `Component<T>`, `Read` and `Write` would touch every system that uses them, so it is cheapest
 before games are written against them.
+
+## A8 (T3, 2026-12-09): Game code visits things one kind at a time, as plain lists of their data
+**Question:** How does a system visit the entities that have a set of components?
+**Options:** (a) A module registers a query for the set while the world is built (`AddQuery`); a `foreach`
+over it gives each matching archetype table in turn as `EntityRows` (the IDs in ascending order), and
+`component.Read(rows)` or `Write(rows)` gives that table's values as a span, which the system loops over
+itself: 20 µs for 100,000 values. (b) A callback the engine calls once per entity: less to write, 99 µs,
+and a delegate call per entity. (c) Reading each entity by ID: 426 µs. Numbers and sources: progress.md, T3.
+**Chosen:** (a). It joins A7's shape. A table with no entity is skipped, and a query of no components
+visits every entity.
+**To change it later:** A per-entity form could be added on top of this one without changing it. Renaming
+or reshaping `EntityQuery`, `EntityRows` or the span calls would touch every system that loops over
+entities, so it is cheapest before games are written against them.
+
+## A9 (T3, 2026-12-09): Asking for the data of a thing that is gone is an error that names it
+**Question:** What does reading or writing a component by `EntityId` do when the entity is not alive (it
+was removed, its slot was reused, or the ID is the default one)?
+**Options:** (a) It fails with an error naming the entity. (b) A second call that answers "not alive"
+without failing, as Unity's lookup has, for systems that keep IDs of entities that may have gone. (c) It
+gives back an empty value: a silent wrong answer.
+**Chosen:** (a), which is what T2 built. Nothing in this goal keeps an ID that may have gone (systems reach
+entities through a query, which hands out only live ones), so (b) is a follow-up, to be added beside (a).
+**To change it later:** Adding the reporting call changes no existing code.

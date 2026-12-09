@@ -1,3 +1,3 @@
-**Now:** Things can hold data and be found by ID; adding and removing in bulk works; 2 of 10 steps done
+**Now:** Things can be visited in one fixed order; next is adding and removing them during a step
 **Health:** on-track
-**Updated:** 2026-12-09T20:02:13Z
+**Updated:** 2026-12-09T20:14:43Z
