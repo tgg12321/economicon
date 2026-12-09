@@ -45,6 +45,17 @@ public class CompilerWarmUp
                 + new System.Globalization.CultureInfo("de-DE").Name
                 + System.StringComparison.CurrentCulture.ToString();
 
+            internal long Walk(System.Collections.Generic.Dictionary<string, long> holdings)
+            {
+                long total = 0;
+                foreach (var holding in holdings)
+                {
+                    total += holding.Value;
+                }
+
+                return total;
+            }
+
             internal long Scale(long amount)
             {
                 var rate = (double)this;
@@ -63,6 +74,7 @@ public class CompilerWarmUp
     private static readonly DiagnosticAnalyzer[] EveryRule =
     [
         new FloatingPointInTierLAnalyzer(),
+        new UnorderedEnumerationAnalyzer(),
         new AsyncInSimCodeAnalyzer(),
         new HashCodeInSimLogicAnalyzer(),
         new CultureDependentTextAnalyzer(),

@@ -8,6 +8,7 @@
 Rule ID | Category | Severity | Notes
 --------|----------|----------|------
 ECON0100 | Determinism | Error | FloatingPointInTierLAnalyzer, tier L state and arithmetic are not floating-point
+ECON0101 | Determinism | Error | UnorderedEnumerationAnalyzer, simulation code does not enumerate a Dictionary or a HashSet
 ECON0103 | Determinism | Error | AsyncInSimCodeAnalyzer, simulation code is not async
 ECON0104 | Determinism | Error | HashCodeInSimLogicAnalyzer, simulation logic does not hash strings or objects
 ECON0105 | Determinism | Error | CultureDependentTextAnalyzer, parsing, formatting and comparing text are culture-invariant
