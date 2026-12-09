@@ -71,17 +71,21 @@ public sealed class World
 
     /// <summary>
     /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
-    /// all on the thread that called this.
+    /// all on the thread that called this. Every line a system writes carries this tick and that system's ID.
     /// </summary>
     public void Advance()
     {
         var tick = Tick;
         for (var order = 0; order < _schedule.Count; order++)
         {
+            Log.Tick = tick;
+            Log.System = _schedule.NameAt(order);
             var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
             _schedule.SystemAt(order).Run(in context);
         }
 
+        // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
+        Log.System = "";
         Tick = tick + 1;
     }
 

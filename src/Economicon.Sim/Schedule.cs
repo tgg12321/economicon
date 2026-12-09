@@ -13,12 +13,14 @@ internal sealed class Schedule
     private readonly ISystem[] _systems;
     private readonly NamespacedId[] _ids;
     private readonly SystemPhase[] _phases;
+    private readonly string[] _names;
 
-    private Schedule(ISystem[] systems, NamespacedId[] ids, SystemPhase[] phases)
+    private Schedule(ISystem[] systems, NamespacedId[] ids, SystemPhase[] phases, string[] names)
     {
         _systems = systems;
         _ids = ids;
         _phases = phases;
+        _names = names;
     }
 
     internal int Count => _systems.Length;
@@ -28,6 +30,12 @@ internal sealed class Schedule
     internal NamespacedId IdAt(int order) => _ids[order];
 
     internal SystemPhase PhaseAt(int order) => _phases[order];
+
+    /// <summary>
+    /// The text of the ID of the system at <paramref name="order"/>, held from world build so that setting
+    /// the log's system each tick is a reference store and no tick builds a string.
+    /// </summary>
+    internal string NameAt(int order) => _names[order];
 
     /// <summary>
     /// The schedule the registered systems give, in the one order <see cref="SystemOrder"/> works out.
@@ -46,14 +54,16 @@ internal sealed class Schedule
         var systems = new ISystem[order.Length];
         var inRunOrder = new NamespacedId[order.Length];
         var phasesInRunOrder = new SystemPhase[order.Length];
+        var names = new string[order.Length];
         for (var i = 0; i < order.Length; i++)
         {
             systems[i] = declared[order[i]].Declaration.System;
             inRunOrder[i] = ids[order[i]];
             phasesInRunOrder[i] = phases[order[i]];
+            names[i] = ids[order[i]].ToString();
         }
 
-        return new Schedule(systems, inRunOrder, phasesInRunOrder);
+        return new Schedule(systems, inRunOrder, phasesInRunOrder, names);
     }
 
     // Sorted by system ID first, so "the lowest ID that is ready" is just "the first index that is ready", a
