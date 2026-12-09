@@ -768,3 +768,153 @@ required. No expectation changed; `RecordingSystem` gained the seed and the draw
 - `MaximumLiveEntityIds` under 1 fails with `EntityIdAllocator`'s own `ArgumentOutOfRangeException`, whose
   parameter name is `maximumLiveIds`, not the property the host set. The message says what was wrong; a load
   error naming the property would read better if a host ever trips over it.
+
+## T5 the tick's instruments: metrics sampled in `Publish`, every system timed, and zero bytes (2026-12-09)
+
+**What changed:** a tick now ends by closing its tick on the world's `MetricSampler`, so what any phase of
+tick T recorded is in T's sample and no host calls `Sample` itself. The tick takes one clock reading before its
+first system and one after each, and writes the span between the two readings around a system into the world's
+own ring of the latest ticks' times: `WorldBuilder.TimedTickCapacity` says how many ticks it keeps, and
+`World.TimedTickCount` and `World.GetSystemTime(order, timedTick)` read them back in run order. Each system
+also opens a profiler zone named by its ID's text (questions.md A5). Two load errors guard the ring: a
+capacity under 1, thrown before any module registers, and a capacity whose product with the system count is
+over `Array.MaxLength`, thrown once the modules have run, naming both numbers.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 20.0s` (build 12.9s, tests (fast) 5.6s,
+guard scan 1.4s), 85 tests in `tests/Economicon.Sim.Tests` (72 before). The ones that carry T5's criteria:
+
+| Criterion | Tests |
+|---|---|
+| the tick samples the metrics at the end of `Publish` | `WorldMetricSampleTests`: `Advance_WhenTheTickIsOver_HasSampledWhatEveryPhaseOfThatTickRecorded`, `Advance_Twice_GivesEachTickItsOwnSample`, `Advance_OfAWorldWithNoSystems_StillSamplesTheTick` |
+| every system timed from the host's clock, into the world's own arrays | `WorldSystemTimeTests`: `Advance_WithSystemsThatTakeKnownTime_RecordsWhatEachOfThemTook`, `Advance_Twice_KeepsTheTimesOfBothTicks`, `Advance_MoreTicksThanTheWorldKeeps_HoldsTheLatestTicksTimes`, `GetSystemTime_PastTheTicksTheWorldHolds_Throws`, `GetSystemTime_OfASystemTheScheduleDoesNotHave_Throws` |
+| a zone per system, named by its ID | `WorldSystemTimeTests.Advance_WithASystem_OpensAZoneNamedByItsIdAroundIt` |
+| the ring's load errors | `WorldSystemTimeTests`: `Build_WhenTheTimesOfEverySystemWouldNotFitAnInt_IsALoadErrorNamingBothNumbers`, `Build_WhenTheWorldWouldKeepNoTicksOfTimes_IsALoadErrorBeforeAnyModuleRegisters` |
+| two worlds interleaved give what one world alone gives | `WorldInterleavedTests.Advance_OfTwoWorldsTurnAndTurnAbout_GivesEachWhatOneWorldAdvancedAloneGives` (run order, log lines, metric samples and their ticks, and every system's time, all compared element by element) |
+| 0 bytes a tick | `WorldAllocationTests.Advance_AfterWarmUp_AllocatesNothing`: 20 systems over the five phases with chains, 100 warm-up ticks then 10,000 measured, **0 bytes**, 200,000 zones closed |
+
+**That each test catches the bug it is for.** The timing and capacity tests were written before the members
+existed (`'World' does not contain a definition for 'TimedTickCount'`, `'WorldBuilder' does not contain a
+definition for 'TimedTickCapacity'`); the sampling tests failed on their assertions first
+(`host.Metrics.SampleCount Expected: 1 But was: 0`). The two that passed as soon as they were written - the
+interleaved test and the allocation test, both invariants of code already finished - were run against
+mutations of the production code, one at a time, each put back afterwards:
+
+| Mutation of the production code | Result |
+|---|---|
+| the ring's write position is `static`, so every world shares it | `Failed: 17`, the interleaved test among them, and `EconomiconSim_HoldsNoStaticStateAWorldCouldReachOrChange` |
+| the tick samples its metrics before its systems instead of after | `Failed: 2` - both phase-sample tests |
+| a system's time is measured from the start of the tick, not from the system before it | `Failed: 2` - `Advance_WithSystemsThatTakeKnownTime_...`, `Advance_Twice_KeepsTheTimesOfBothTicks` |
+| a system opens no profiler zone | `Failed: 1` - `Advance_WithASystem_OpensAZoneNamedByItsIdAroundIt` |
+| the oldest tick held is always slot 0 | `Failed: 1` - `Advance_MoreTicksThanTheWorldKeeps_HoldsTheLatestTicksTimes` |
+| the ring's size is never checked (`times > long.MaxValue`) | `Failed: 1` - the overflow test got `OverflowException` where it wanted `WorldLoadException` |
+| the tick builds each system's ID text instead of holding it from build | `Failed: 1` - the allocation test, at **11,200,000 bytes** over 10,000 ticks |
+
+Two mutations could not be compiled, which is itself the gate doing its job: writing the raw timestamp instead
+of the span (`IDE0059`, `boundary` then unused) and deleting the ring check's call (`IDE0051`, the method then
+unused).
+
+**What I looked at, not only tests:** a throwaway program under git-ignored `tmp/t5/look/` (not committed,
+questions.md A2) built a two-system world keeping 2 ticks of times, ran 3 ticks on a clock that steps once per
+reading, and printed what a host sees. The CLI does not reach a `World` until T7, so this is T5's own look.
+
+```
+the world keeps 2 ticks of times, clock 10000000/s
+the schedule:
+  0: Update market:clear
+  1: Publish market:report
+after 3 ticks it holds 2 ticks of times:
+  held tick 0: market:clear took 83 units
+  held tick 0: market:report took 23 units
+  held tick 1: market:clear took 123 units
+  held tick 1: market:report took 33 units
+the samples the world took, one a tick:
+  tick 0: market:trades = 1
+  tick 0: market:reports = 1
+  tick 1: market:trades = 1
+  tick 1: market:reports = 1
+  tick 2: market:trades = 1
+  tick 2: market:reports = 1
+the zones of the last tick:
+  market:clear start 165 took 121
+  market:report start 288 took 31
+the log:
+  {"world":7,"tick":0,"system":"market:clear","level":"info","category":"market","message":"ran"}
+  ... (six lines, two a tick, each carrying its tick and its system)
+a world told to keep more ticks of times than fit:
+  WorldLoadException: A world of 2 systems cannot keep 2147483647 ticks of their times: that is 4294967294
+  times, over the 2147483591 one array holds.
+a world told to keep no ticks of times:
+  WorldLoadException: A world must keep at least one tick of its systems' times, not 0.
+```
+
+The two held ticks are ticks 1 and 2, the latest two of three, and their times are the work each system did on
+that tick (`clear` 40 units a tick times the tick number plus one, plus the clock's own steps). Each system's
+zone sits inside its span (121 of 123, 31 of 33): the span also carries the zone's two readings and the log
+context set for that system, which is work done for that system.
+
+Reading the output changed one thing in the production code. A capacity of 0 was refused only after every
+module had registered, so the first thing a host with a bad number saw was a module's own failure (here a
+duplicate metric from a sampler the look program reused), not the number it got wrong. The capacity-under-1
+check moved to the top of `Build`, before any module's code runs, with the test
+`Build_WhenTheWorldWouldKeepNoTicksOfTimes_IsALoadErrorBeforeAnyModuleRegisters` asserting no `Register` ran.
+The overflow check has to stay after the modules: how many systems registered is not something a host can know
+in advance.
+
+### What T5 built of T1's decision, and what changed from the prototype
+T1's record (`Decision: how per-system times are stored, and whether a system also opens a profiler zone`)
+chose one timestamp per boundary into a flat tick-major ring sized by whoever builds the world, a profiler zone
+per system, and the ID text held from world build. All four are what shipped. What differs from the prototype:
+
+- **The capacity is a `required` init property** (`WorldBuilder.TimedTickCapacity`), as T4's six are, not a
+  constructor argument: the sibling lanes add their own optional properties beside it (T4's record).
+- **The ring is refused in two places, not one.** The prototype only had the overflow case. A capacity under 1
+  is its own error, before any module runs, because the ring would be unusable and the host, not a module, got
+  it wrong.
+- **A system's span carries its zone.** The prototype measured the boundary reading before the zone was
+  opened; here the reading after a system comes after its zone has closed, so the zone's two readings are on
+  that system's time rather than unattributed. That is the honest attribution: it is work the world does for
+  that system, and it is the same work in a bench run.
+- **Nothing about a capture switch** was built: `m1-jobs` adds it. Per-system timing already never goes
+  through a zone, so when that switch arrives and a zone reads no clock, every system's time is still taken.
+
+The per-tick cost of all of this is not measured here: T8 measures it on the real `engine:schedule-load`
+scenario in Release and decides whether the provisional median budget of 50 us can be tightened. The
+prototype's numbers (10.8 us median for 200 systems quiet, 13.6 us under load) stand as the expectation.
+
+**Notes for review:** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed - it declares the members T5 adds
+(`WorldBuilder.TimedTickCapacity`, `World.TimedTickCapacity`, `World.TimedTickCount` and
+`World.GetSystemTime`), which the analyzer requires of every public symbol.
+`tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj` changed - it now references `Economicon.Testing` for
+`Allocation.Measure` (T1's follow-up) and sets `ConcurrentGarbageCollection` to false, which
+`Allocation.Measure` refuses to run without; the same two lines every other test project with an allocation
+test has.
+
+**Tests rewritten, with the reason:**
+`WorldServicesTests.Advance_OfTwoWorldsBuiltFromTheSameModule_RecordsOnlyIntoTheSamplerOfTheWorldThatRan` no
+longer calls `MetricSampler.Sample` itself, because the world now samples every tick; it reads the samples the
+two worlds took (2 ticks of 1 run, and 1 tick of 1 run) instead of one sample it took by hand. Nothing was
+loosened: a system recording on the other world's sampler still fails it, on a tick that counted two runs or
+none.
+
+### What T5 left for the tasks after it
+- `World.GetSystemTime`, `World.TimedTickCount`, `World.GetSystem` and `World.GetPhase` are the whole surface
+  T8 needs for `econ bench --json`: the systems in run order, each with its ID, its phase and its times. A
+  bench run passes its measured tick count as `TimedTickCapacity`, so the ring holds exactly the measured
+  ticks once warm-up has rolled through it.
+- Every host that builds a world must now name `TimedTickCapacity`: T7's `DiagLoad` and `econ diag` and T8's
+  bench scenario each pick their own.
+- `tests/Economicon.Sim.Tests/ScheduleLoadModule.cs` is the allocation test's small world, 20 systems over the
+  five phases with chains. T8 builds the real 200-system `engine:schedule-load` in `EngineSuite`; the shape
+  this one uses (even spread over the five phases, each system after the one before it in its phase) is the
+  obvious starting point, and T8 records what it chose.
+- `tests/Economicon.Sim.Tests/FakeTime.cs` gained a `Step`, so a test can have time pass without a system
+  moving the clock; `WorldHost` takes `timedTicks` and `clockStep`.
+
+**Follow-ups:**
+- `Log.Tick` is set once per system rather than once per tick (T4 built it that way, and goal.md asks for the
+  tick to be set before each system). A world with no systems never sets it, so a host line written between
+  the ticks of such a world carries the tick before. Nothing in the repo runs a world with no systems outside
+  one test, so this earns no task.
+- The profiler zone a system opens is closed before the boundary reading that ends its span, so a system's
+  time is always a little larger than its zone's duration. Both numbers are honest and the difference is the
+  world's own per-system work; if an agent ever compares the two directly it should know why they differ.

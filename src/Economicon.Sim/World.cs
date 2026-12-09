@@ -99,8 +99,10 @@ public sealed class World
         ArgumentOutOfRangeException.ThrowIfNegative(timedTick);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(timedTick, TimedTickCount);
 
+        var at = InRunOrder(order);
         var oldest = Tick < TimedTickCapacity ? 0 : _nextTimedTick;
-        return _times[(((oldest + timedTick) % TimedTickCapacity) * _schedule.Count) + InRunOrder(order)];
+        var slot = (oldest + timedTick) % TimedTickCapacity;
+        return _times[(slot * _schedule.Count) + at];
     }
 
     /// <summary>
@@ -119,10 +121,11 @@ public sealed class World
         var boundary = _time.GetTimestamp();
         for (var order = 0; order < _schedule.Count; order++)
         {
+            var name = _schedule.NameAt(order);
             Log.Tick = tick;
-            Log.System = _schedule.NameAt(order);
+            Log.System = name;
             var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
-            using (Profiler.OpenZone(_schedule.NameAt(order)))
+            using (Profiler.OpenZone(name))
             {
                 _schedule.SystemAt(order).Run(in context);
             }

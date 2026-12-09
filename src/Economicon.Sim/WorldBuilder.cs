@@ -62,10 +62,18 @@ public sealed class WorldBuilder
     /// Two modules or two systems share an ID, a module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
-    /// module threw while it registered. Nothing is built: the world does not exist to be half-loaded.
+    /// module threw while it registered, or the world cannot keep <see cref="TimedTickCapacity"/> ticks of
+    /// its systems' times. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     public World Build()
     {
+        // Before any module runs: what the host itself got wrong is not worth running a mod's code for.
+        if (TimedTickCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
+        }
+
         var ordered = ModuleOrder.Of(_modules);
         var systems = new List<SystemRegistration>();
         foreach (var module in ordered)
@@ -94,12 +102,6 @@ public sealed class WorldBuilder
     // it chose being too large for them is a load error like the rest, not a bad argument.
     private void RefuseATimeRingTheWorldCannotHold(int systemCount)
     {
-        if (TimedTickCapacity < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
-        }
-
         var times = (long)systemCount * TimedTickCapacity;
         if (times > Array.MaxLength)
         {

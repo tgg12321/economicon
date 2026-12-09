@@ -104,6 +104,20 @@ public class WorldSystemTimeTests
         Assert.That(thrown.Message, Does.Contain("2 systems"));
     }
 
+    [Test]
+    public void Build_WhenTheWorldWouldKeepNoTicksOfTimes_IsALoadErrorBeforeAnyModuleRegisters()
+    {
+        using var host = new WorldHost(timedTicks: 0);
+        var module = new RecordingModule("a:one", []);
+
+        var thrown = Assert.Throws<WorldLoadException>(() => host.Build([module]));
+
+        Assert.That(thrown!.Message, Does.Contain("at least one tick"));
+
+        // What the host itself got wrong is caught before a module's code gets to run.
+        Assert.That(module.RegisterCalls, Is.Zero);
+    }
+
     private static ClockWorkModule Work(WorldHost host) =>
         new(host.Time, (Fast, SystemPhase.Update, FastUnits), (Slow, SystemPhase.Update, SlowUnits));
 }

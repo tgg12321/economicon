@@ -1,3 +1,3 @@
-**Now:** Each part now gets the world's own clock, numbers and log; 4 of 10 steps done
+**Now:** Every part of a step is timed and its numbers kept, at no cost in memory; 5 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-09T08:52:00Z
+**Updated:** 2026-12-09T09:03:00Z
