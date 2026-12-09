@@ -490,45 +490,47 @@ of sections and no list of files, which is outcome 5's property one lane early.
 
 ### What CI showed
 
-**Three platforms and two build models wrote the same bytes, measured.** Run 48263987835 (the first with the
-wiring) produced three of the four trails - its Ubuntu leg lost its gate to Q1 below - and all three are
-**322,195 bytes with SHA-256 `CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD`**:
+**Every platform and both build models wrote the same bytes.** Across runs 48263987835 and 48264608513 all
+four producing steps ran, and each wrote **322,195 bytes with SHA-256
+`CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD`** - the same file the Release build in this
+worktree writes on the owner's PC:
 
-| Trail | Produced by | Step's own time | Bytes |
+| Trail | Produced by | Step's own time | Run |
 |---|---|---|---|
-| `trail-windows-x64` | the `check` leg on `windows-latest`, Release | **4.2 s** | 322,195 |
-| `trail-macos-arm64` | the `check` leg on `macos-latest` (ARM64), Release | **6.9 s** | 322,195 |
-| `trail-linux-x64-aot` | the published native `econ` in `native-aot` | **4.2 s** | 322,195 |
-| `trail-linux-x64` | the `check` leg on `ubuntu-latest`, Release | the gate failed first (Q1) | - |
+| `trail-linux-x64` | the `check` leg on `ubuntu-latest`, Release | **3.8 s** | 48264608513 |
+| `trail-windows-x64` | the `check` leg on `windows-latest`, Release | **4.2 s** | 48263987835 |
+| `trail-macos-arm64` | the `check` leg on `macos-latest` (ARM64), Release | **6.9 s** | 48263987835 |
+| `trail-linux-x64-aot` | the published native `econ` in `native-aot` | **4.2 s** | 48263987835 |
 
-The owner's own PC writes the same file: `econ hash-trail engine` from the Release build in this worktree gave
-322,195 bytes and `CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD`, run in this session.
-
-That is x64 against ARM64, Windows against macOS, and the regular runtime against NativeAOT, all to the byte -
-the evidence design section 13 asks for and that nothing in this repo had before. Against the 60 s budget the
-worst platform used 11.5% of it. The comparing job itself took **10 s**.
+That is x64 against ARM64, Windows against Linux against macOS, and the regular runtime against NativeAOT, all
+to the byte - the evidence design section 13 asks for and that nothing in this repo had before. Against the
+60 s budget the slowest platform used 11.5%. The comparing job itself took **10 s** and **8 s**.
 
 **The zip round trip changed nothing**, which is what the SHA-256 on both sides was added to show: the hash
-each producing step printed before its upload (`CCE136DF...`) is the hash the comparing job printed after
-downloading and extracting it. The documented behaviour (zip on upload, extract on download) is lossless for
-this file in practice, not only in principle.
+each producing step printed before its upload is the hash the comparing job printed after downloading and
+extracting it. The documented behaviour (zip on upload, extract on download) is lossless for this file in
+practice, not only in principle.
 
-**The missing-file path fired in a real CI run**, not only in its test. With Ubuntu's trail absent the
-comparing job ran anyway (`if: ${{ !cancelled() }}`) and went red:
+**The byte comparison itself ran and passed** in run 48264608513, with the Linux x64 file as the reference:
 
 ```
-Trails in /home/runner/work/_temp/trails :
-  trail-linux-x64-aot.txt  322195 bytes  sha256 CCE136DF...
-  trail-macos-arm64.txt  322195 bytes  sha256 CCE136DF...
-  trail-windows-x64.txt  322195 bytes  sha256 CCE136DF...
+Comparing every other trail against trail-linux-x64.txt (sha256 CCE136DF...).
+  trail-linux-x64-aot.txt is the same bytes.
+  trail-macos-arm64.txt is the same bytes.
+```
 
+**And the missing-file guard fired in both runs**, not only in its test - each run lost one producing leg to
+Q1 below, and each time the comparing job ran anyway (`if: ${{ !cancelled() }}`) and went red rather than
+calling three agreeing files a pass:
+
+```
 The hash trails do not agree:
-  Expected 4 trail files, 3 arrived: trail-linux-x64-aot.txt, trail-macos-arm64.txt, trail-windows-x64.txt
-  The reference trail trail-linux-x64.txt did not arrive, so there is nothing to compare against.
+  Expected 4 trail files, 3 arrived: trail-linux-x64-aot.txt, trail-linux-x64.txt, trail-macos-arm64.txt
 ```
 
-Three files agreeing is exactly the vacuous green goal.md's *Risks and unknowns* warns about, and the job
-refused it.
+In run 48263987835, where the absent file was the reference itself, it added "The reference trail
+trail-linux-x64.txt did not arrive, so there is nothing to compare against." Three files agreeing is exactly
+the vacuous green goal.md's *Risks and unknowns* warns about, and the job refused it twice.
 
 ### The branch's CI was red before this task, and not from the trail
 
@@ -541,7 +543,14 @@ saturates the runner. The inner fast gate then fails a test for exceeding `$Fast
   against 48 ms measured on the owner's PC.
 - Windows, the same run: `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile` at 1.7 s - a test this goal has
   never touched.
+- Windows, run 48264608513, after this task's fix: the same `ReadFrom_ALineThatIsNotJson...` at 2.0 s, while
+  Ubuntu passed that run. It is `BaselineFileTests`' first `[TestCase]`, so it pays that assembly's one-time
+  warm-up; nothing about it is this goal's, and `tests/Economicon.Cli.Tests/BaselineFileTests.cs` belongs to
+  another lane.
 - `main` failed the same way at run 48250357654.
+
+The flake moves between platforms run to run - Ubuntu red and Windows green in one, the reverse in the next -
+so a run with all four legs green is a matter of how many pushes it takes, not of anything left to fix here.
 
 A different test each time is contention, not a slow test, and the cause sits in `scripts/check.ps1`, which is
 the owner's. It is parked as **Q1** and blocks no task. What this goal could do about its own share, it did:
