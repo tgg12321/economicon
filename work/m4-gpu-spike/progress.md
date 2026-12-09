@@ -1250,3 +1250,201 @@ measured by the smoke program in T10.
   releases page with no sign-in.
 
 **What is left:** T10.
+
+## 2026-12-09: T10, the quad on every system and in the native build, its numbers, and keep or switch
+
+The render smoke program now draws the textured quad after the clear and readback, and its report carries a
+`quad` section: two pixel checks of the loop's last frame (every pixel under the quad against its texel, every
+pixel around it against the clear colour), the frame times of the quad's loop by the `fence-wait` method, and
+its bytes per frame. A wrong pixel or an allocating frame of the quad exits 1, as the clear's do. CI needed no
+new step: each system's job already runs the program and uploads its report, and the `native-aot` job already
+compares every `sha256` line of the two builds' reports, which now include the quad's.
+
+### Decision: how the program checks the quad's pixels at any size (T10, 2026-12-09)
+**Options:** (a) `PixelCheck.OfAQuad` judges every pixel whose centre is not on an edge: under the quad against
+its texel, around it against the clear colour, in whole-number arithmetic; a pixel whose centre lies exactly on
+an edge of the quad or between two texels is in neither check. At 2560×1440 (and any width divisible by 8 and
+height by 4) no centre lies on an edge and every pixel is judged: 921,600 under and 2,764,800 around. (b)
+Refuse sizes where a centre lies on an edge: every pixel always judged, but `--size 160x90`, which the existing
+tests and T4's records use, becomes a usage error and those tests' sizes would have to change. (c) Trust the
+rasterizer's top-left rule on edge pixels: the same on a conforming GPU, but one more thing a software driver
+could differ on, for rows the check does not need.
+**Sources:** T9's `TexturedQuadTests` (a 64 by 32 target chosen so no centre lies on an edge); the runs below.
+**Chosen:** (a). At 160×90 the quad's upper and lower edges run through the centres of rows 22 and 67, so
+3,520 pixels are judged under it and 10,720 around; the test states those counts.
+The quad's run is `SmokeRun.QuadOn`, apart from `SmokeRun.On`: the existing fast tests each run `On` once, and
+adding a pipeline and a second loop to each would bring them near 1 s on a build server's software GPU (T4).
+The fixture runs `QuadOn` once in its set-up and two tests read it. The texture is the 4 by 2 checkerboard
+T9's tests use, generated in code; it and the target share one format (`R8G8B8A8_UNORM`, T3's record).
+
+### `quad-spike` on this PC (Release, offscreen 2560×1440, RTX 3090)
+`src/Economicon.RenderSmoke/bin/Release/net10.0/Economicon.RenderSmoke.exe --gpu-driver <direct3d12|vulkan>
+--report runs/render-smoke/t10-quad-<driver>-<n>.json`, three runs each, every one exit 0, the quad's two
+checks `0 wrong of 921600` and `0 wrong of 2764800`, `allocatedBytesPerFrame` 0 for the clear and for the quad,
+method `fence-wait`. A quad frame is one clear, the quad, the download of the target and the copy into the
+caller's buffer. 16 measured frames after 4 warm-up frames; ms, minimum / median / maximum of the 16:
+
+| Backend, run | Quad: CPU submit time | Quad: frame time | Clear-only loop: frame time |
+|--------------|-----------------------|------------------|-----------------------------|
+| Direct3D 12, 1 | 0.022 / 0.036 / 0.092 | 1.379 / 3.200 / 5.750 | 1.391 / 3.396 / 5.393 |
+| Direct3D 12, 2 | 0.026 / 0.040 / 0.063 | 1.406 / 2.305 / 5.232 | 1.371 / 3.107 / 5.559 |
+| Direct3D 12, 3 | 0.026 / 0.036 / 0.088 | 1.403 / 2.723 / 5.502 | 1.393 / 2.999 / 5.787 |
+| Vulkan, 1 | 0.017 / 0.026 / 0.048 | 1.370 / 3.061 / 3.566 | 1.353 / 3.160 / 4.089 |
+| Vulkan, 2 | 0.016 / 0.028 / 0.036 | 1.381 / 3.205 / 4.301 | 1.401 / 3.282 / 4.014 |
+| Vulkan, 3 | 0.015 / 0.021 / 0.039 | 1.363 / 3.102 / 3.731 | 1.355 / 2.875 / 3.983 |
+
+The quad adds nothing that can be told from the clear-only loop: the frame is the 14.7 MB download and its
+copy (T7), not the drawing. **What else was running:** the PC was in use; a snapshot right after the runs
+showed a Java program (`javaw`) using 23 % of the GPU's 3D engine and the CPU at 3 %. Judged as measured: no
+budget is judged and no baseline recorded (goal.md *Performance*). 16 frames give no 99th percentile;
+`m4-render-core` measures presentation scenes in `econ bench`.
+
+### The native build with the quad (`win-x64`, this PC)
+```
+$env:Path = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;" + $env:Path
+dotnet publish src/Economicon.RenderSmoke -c Release -r win-x64 -p:PublishAot=true -p:TrimmerSingleWarn=false -o tmp/t10/aot "-clp:Summary"
+  Generating native code
+  Economicon.RenderSmoke -> ...\tmp\t10\aot\
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+```
+`-p:TrimmerSingleWarn=false` only makes each warning from inside a package print on its own line; there are
+none, so **no warning comes from inside `ppy.SDL3-CS`** with shaders, a pipeline, a sampler, a vertex buffer
+and a texture upload now reached. `Economicon.RenderSmoke.exe` 2,331,648 bytes, `SDL3.dll` 3,121,664 bytes; the
+compiled shaders are inside the binary (embedded in `Economicon.Render`).
+**The same pixels:** the regular build and `tmp/t10/aot/Economicon.RenderSmoke.exe`, each with
+`--gpu-driver direct3d12` and `--gpu-driver vulkan` and `--report tmp/t10/<jit|aot>-<driver>.json`, all four
+exit 0. The lines of the two reports that carry the backend, the device, every `wrongPixels`, every `sha256`
+and both `allocatedBytesPerFrame` are equal as text, for each backend. Every `wrongPixels` is 0, both bytes per
+frame are 0, and the checksums are the same in all four reports:
+- the three clears as in T5: `9437243a…2333ab8`, `b5845963…f07e2be6`, `4b1bc406…adf9476c`
+- the quad's last frame: `45fe6c2f61cdc529751e48961db66f9b848e68362629596049ae8cb8c1d23e18`
+
+### The quad on the three systems and in CI's native build (run 48323141738, commit 2844db9)
+https://github.com/tgg12321/economicon/actions/runs/48323141738: the three OS jobs and `native-aot`, all green.
+Shaders are not compiled there: every system builds with the committed forms (T9's record), so this run is
+also the first time each compiled form ran on a build server, and the first time Metal's form ran anywhere.
+Each system's report is the artifact `render-smoke-report-<os>` and is printed in its job's log; the program
+ran at 2560×1440 on its own main thread.
+
+| System (image) | Backend, device | Quad: under / around | Bytes per frame (clear, quad) | Quad frame, ms (min / median / max) | Gate |
+|----------------|-----------------|----------------------|-------------------------------|-------------------------------------|------|
+| Windows x64 (`windows-latest`) | `direct3d12`, Microsoft Basic Render Driver | 0 wrong of 921,600 / 0 wrong of 2,764,800 | 0, 0 | 19.2 / 20.0 / 58.6 | `GREEN in 331.5s`, `TexturedQuadTests` inside it |
+| Linux x64 (`ubuntu-26.04`) | `vulkan`, llvmpipe (LLVM 22.1.2, 256 bits) | 0 wrong / 0 wrong | 0, 0 | 4.6 / 4.9 / 5.8 | `GREEN in 217.8s`, `TexturedQuadTests` inside it |
+| macOS ARM64 (`macos-26-arm64`) | `metal`, Apple Paravirtual device | 0 wrong / 0 wrong | 0, 0 | 1.7 / 1.8 / 2.0 | `GREEN in 144.3s`, over the filter that leaves the GPU test projects out (Q3's answer); the program is what draws the quad there |
+
+- **One picture everywhere.** The quad's checksum is `45fe6c2f…c1d23e18` in all three reports, the same as on
+  this PC through Direct3D 12 and through Vulkan: five backend and device pairs, the same 3,686,400 pixels.
+  The three clears' checksums are T5's on every system too.
+- **The quad's pixel test in CI**: `TexturedQuadTests` (and `CompiledShaderTests`) run inside the gate on
+  Windows and Linux, on worker threads, and both gates are green. On macOS no test can create a device (A5), so
+  the quad is proven there by the program's two checks, every pixel.
+- **`native-aot` (`linux-x64`)**: `dotnet publish src/Economicon.RenderSmoke -c Release -r linux-x64
+  -p:PublishAot=true -o "$RUNNER_TEMP/render-smoke-aot"` ends "Generating native code" with no warning line (a
+  warning fails the step). The native binary and the regular build each ran there (`vulkan`, llvmpipe), and
+  the step "The two reports carry the same pixels" compares every `sha256` line of the two reports with `cmp`:
+  equal, five lines, the quad's among them.
+- The software GPUs' times judge nothing; they show the fence wait counts the GPU's work there too (the quad
+  frame on the Windows runner is 20 ms against 0.2 ms of submit).
+- Runs 48320206321 (T9's shaders) is green on all four jobs. 48318855741's macOS job was cancelled by the
+  hosted queue after 49 minutes of waiting; 48321203984 and 48321934608 still had their macOS job queued when
+  this was written (their other three jobs are green). The macOS queue took 26 minutes for this run.
+
+### Decision: keep SDL_gpu or switch (T10, 2026-12-09)
+**Question:** Does SDL_gpu, reached from C# through `ppy.SDL3-CS`, do what M4 needs, or did the spike find
+something it cannot do?
+**Options:** (a) Keep SDL_gpu. (b) Park a switch to FNA3D for the owner. FNA3D is cited from the design only
+("spike first, FNA3D as alternate", `docs/design/2026-12-04-engine-design.md:498`; the epic's *Owner decides*,
+`work/m4-platform-2d/goal.md:308`): nothing about it was researched, built or installed.
+**Evidence, all from this goal:**
+- *Readback.* An offscreen target cleared and downloaded with every pixel exact at 160×90 and 2560×1440,
+  through Direct3D 12 and Vulkan on this PC (T3) and on WARP, llvmpipe and Apple's paravirtual Metal device in
+  CI (T4, T8).
+- *The quad.* One HLSL pair compiled to DXIL, SPIR-V and Metal's source, a pipeline, a sampler, a texture
+  upload and a vertex buffer: every pixel right, one checksum on five backend and device pairs (T9, above).
+- *Binding gaps met: none.* Every SDL_gpu function and struct used (device, texture, transfer buffer, command
+  buffer, render and copy passes, fences, shaders, pipeline, sampler, buffers, hints, version) is in the
+  package with the header's shape (T2, T3, T6, T7, T9; nothing new was needed in T10).
+- *AOT.* The program publishes with NativeAOT for `win-x64` and `linux-x64` with 0 warnings, none from inside
+  the package, and the native binaries draw the same pixels as the regular builds (T5, above).
+- *Allocation.* 0 bytes per frame for the clear's loop and the quad's, in tests and in every report.
+- *Three systems.* Windows and Linux render with what the owner granted; macOS renders from a main thread.
+- *Frame timing.* Fences give a frame's time where the GPU finishes it, at 0 bytes per frame (T6, T7).
+**What it could not do, or costs** (none stops a renderer; each is carried to the child that meets it):
+1. No GPU timestamps and no native handles: GPU time per pass cannot be measured through SDL_gpu, only per
+   frame (T6). Per-pass times would need a change to SDL itself.
+2. On macOS a GPU device exists only on the process's main thread (Metal needs SDL's Cocoa video driver), so
+   in-process tests cannot draw there and those test projects are held out of its gate until `m4-sample-ci` at
+   the latest (A5, A12, Q3). A host that owns its main thread, as a game does, is unaffected.
+3. On Direct3D 12 `SDL_WaitForGPUFences` holds the submit lock, so a second thread waiting on fences gains
+   nothing (T6); `m4-render-core` polls a small ring of fences instead (A10's option b).
+4. The package ships a build of SDL's development branch (it reports 3.5.0), not a tagged release (T1). No
+   fault was met in it. A later package version is a one-line change the owner makes.
+5. SDL_shadercross has no release and Microsoft publishes no DXC binary for macOS: the tool is built from
+   source on Windows in 31 s and the compiled shaders are committed (T9, A13).
+6. Forcing Vulkan on this PC logs "Installed Vulkan doesn't implement the VK_EXT_headless_surface extension";
+   the device is still created and draws right (A5).
+**Chosen:** (a) **SDL_gpu is kept.** Every *Done when* item that tests it holds, on three systems and five
+backend and device pairs, with no binding gap and no AOT warning. No question is parked and no work moves to
+FNA3D.
+
+### Gates
+- **Here:** `pwsh -NoProfile -File scripts/check.ps1 -Full` (Visual Studio's installer folder on `PATH`):
+  `GREEN in 105.7s` ([ok ] build 13.6s; [ok ] tests (all) 90.5s; [ok ] guard scan 1.5s), on a PC in use.
+  **Beside the planning baseline** (*Planned*, run 2): `GREEN in 97.0s` (build 3.0 s, tests (all) 93.6 s, guard
+  scan 0.4 s). The tests take no longer with the four new test projects in; the difference is the build, which
+  was warm in the baseline run. The fast gate: `GREEN in 9.7s`.
+- **`../tradegame-game`** (`89dfc51`, on `main`), with the environment variable `EngineRoot` set to
+  `C:/Users/Trenton/source/repos/economicon--m4-gpu-spike/` (`dotnet msbuild src/Game/Game.csproj
+  -getProperty:EngineRoot` prints that path): `pwsh -NoProfile -File scripts/check.ps1 -Full` gives
+  `GREEN in 7.3s` ([ok ] build 5.1s; [ok ] tests (all) 2.0s; [ok ] guard scan 0.1s), and
+  `git -C ../tradegame-game status --porcelain` prints nothing. No file in that repo was changed.
+- **CI on the goal branch:** run 48323141738, the three OS jobs and `native-aot`, green.
+
+### Every choice under *Agents decide* has its record
+| Choice (goal.md) | Record |
+|------------------|--------|
+| The `ppy.SDL3-CS` version | T1, "which `ppy.SDL3-CS` version" |
+| SDL subsystems; window or video subsystem per OS | T2, "which SDL subsystems `App` starts"; A5 |
+| Shape and names of `App` and the render types, their public API | T2 "the shape of `App`", T3 "the spike's render types", T7 "where the three stamps are taken", T9 "how a compiled shader reaches the device" and "the quad's types" |
+| Where the spike program lives, kept or deleted | T4 "where the spike program lives"; A9 (kept, so `finish-goal` deletes nothing) |
+| Where the architecture test lives | T2, "The architecture test" |
+| Texture and target formats | T3 "the colour target's format"; the quad's texture takes the same format (this entry) |
+| The readback path | T3 "the readback path"; A8 |
+| The frame-timing method | T6 "how a frame's time is taken"; A10 |
+| How GPU tests are grouped and named | T2 "how GPU fixtures are grouped"; A7 |
+| CI step layout and report format | T4 "the CI step layout", "the report's format"; T5 (checksums); T8 (macOS's gate); this entry (the quad) |
+| How SDL_shadercross is obtained; compiled shaders committed | T9, both records; A13 |
+| Exception types | T2 "the shape of `App`, shutdown, the exception" |
+| Internal naming and file layout | in each task's type records; nothing chosen apart from them |
+
+### Evidence
+- Red first: 13 of 43 failed against stubs: `ExitCodeFor_WithAFailedPixelCheckOfTheQuad_IsOne` and
+  `..._WithBytesAllocatedPerFrameOfTheQuad_IsOne` (`Expected: 1 But was: 0`), the nine `OfAQuad_...` cases
+  (`Expected: (16, 0) But was: (0, 0)`, `Expected: (8, 0, 32, 0) But was: (222, 0, 222, 0)`), the two
+  `QuadOn_...` tests (`Expected: (4, 2) But was: (0, 0)`, `Expected: "fence-wait"`) and
+  `Run_OnASmallTarget_ExitsZero_...`. `ToJson_OfARunWithAQuad_...` passed at once (the serializer is generated
+  from the record); shown able to fail with `[JsonIgnore]` put by hand on the quad's `FrameTiming`
+  (`NullReferenceException` at `quad["frameTiming"]["method"]`), reverted, never committed.
+- `dotnet test tests/Economicon.RenderSmoke.Tests`: `Passed: 43`, slow ones included. The `OfAQuad` tests take
+  their pictures from rows of characters written by hand, not from the arithmetic under test.
+- Test changes, with reasons: `Run_OnASmallTarget_ExitsZero_...` also checks the report's quad section and
+  `Run_WithAGpuDriverSdlDoesNotHave_...` that it is null; `SmokeReportTests.ReportOf` passes the new field;
+  `SmokeRunTests`' set-up also runs the quad once. Nothing removed, renamed or loosened.
+- Notes for review, reason: `.github/workflows/ci.yml`: one step's name and one comment now say the quad is
+  drawn and compared too; no step added or removed.
+
+**Looked at:** the reports the program wrote on this PC at 2560×1440 through both backends (the quad section,
+its two checks, 16 submit and 16 frame times, bytes per frame); the same from the native binary; the three
+build servers' report artifacts, downloaded and read; the `native-aot` job's log, both reports and the
+comparison step.
+
+**Follow-ups noticed:**
+- Where the quad cannot be created the program's report holds SDL's error and no pixel checks, the clear's
+  included; a report that keeps what passed before the failure would say more. Not met on any system.
+- `m4-render-core`: a frame on the frame path should not wait for a full-size download (A8, T7).
+- For the owner's list (from T4 and T5, unchanged): two tests that are not this goal's fail now and then for
+  time on the Windows runner; the macOS queue can hold a run for 25 to 50 minutes.
+
+**What is left:** nothing; every task passes. `finish-goal` is next.

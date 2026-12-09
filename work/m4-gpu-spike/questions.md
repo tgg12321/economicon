@@ -341,6 +341,11 @@ three systems and the `native-aot` job are green.
   its main thread: `metal`, "Apple Paravirtual device", every pixel right, 0 bytes per frame. A12 says how
   the gates that tests start leave the same three projects out.
 
+**With the textured quad (T10, run https://github.com/tgg12321/economicon/actions/runs/48323141738):** all
+three systems and the `native-aot` job are green, and the quad's picture is the same on each: Windows
+(`direct3d12`, "Microsoft Basic Render Driver"), Linux (`vulkan`, llvmpipe) and macOS (`metal`, "Apple
+Paravirtual device") each draw every pixel right at 0 bytes per frame, with one checksum.
+
 **Answer:** Option 1 (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"); the owner reviews it afterwards. `mesa-vulkan-drivers` (and `libvulkan1` if needed) installed per run on the Linux runner; Windows and macOS use what the system has. A system that still cannot render is held out through a `-Solution` filter passed from `ci.yml` (no process file), until `m4-sample-ci` at the latest.
 
 ## A11 (T7, 2026-12-09): The test program's report lists both times of each frame it measured
@@ -400,3 +405,25 @@ in all but name, which is `m4-render-core`'s.
 (`TexturedQuadTests`), at 0 bytes per frame.
 **To change it later:** `TexturedQuad` is one file and the spike's own; `m4-render-core` replaces it with the
 public renderer's sprites.
+
+## A15 (T10, 2026-12-09): The test program checks every pixel of the textured square but those on its edge
+**Question:** The program draws at any size. At some sizes the quad's edge runs through the middle of a row of
+pixels, where a GPU may give either colour. What does the program's check do there?
+**Options:** (a) Judge every pixel whose centre is not on an edge, under the quad against its texel and around
+it against the clear colour; at 2560×1440 that is every pixel. (b) Refuse such sizes: every pixel always
+judged, but `--size 160x90`, which the tests and earlier records use, becomes an error. (c) Trust the
+rasterizer's rule for edge pixels: one more thing a software driver could differ on.
+**Chosen:** (a), proven by `OfAQuad_WherePixelCentresLieOnTheQuadsEdge_JudgesEveryPixelButThose` and the runs
+at both sizes (progress.md, T10).
+**To change it later:** `PixelCheck.OfAQuad`, one method of the program's own.
+
+## A16 (T10, 2026-12-09): The graphics library is kept; the test found nothing it cannot do
+**Question:** Is SDL_gpu kept, or is a switch to FNA3D put to the owner?
+**Options:** (a) Keep it: the clear, the readback and the textured quad draw every pixel right on Windows,
+Linux and macOS through Direct3D 12, Vulkan and Metal, with no gap in the bindings, no warning in the native
+build and 0 bytes per frame. (b) Park a switch: only if something could not be done, and nothing was.
+**Chosen:** (a), recorded with the evidence and six limits to carry forward in progress.md (T10): no GPU
+timestamps, a device only on the main thread on macOS, a lock held during fence waits on Direct3D 12, a
+development build of SDL in the package, no release of the shader tool, and a harmless Vulkan log line.
+**To change it later:** A switch is the owner's (the epic's *Owner decides*). `OffscreenTarget`, `TexturedQuad`
+and `App` are the only code that touches SDL; `m4-render-core` builds the public renderer over them.

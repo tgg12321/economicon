@@ -1,3 +1,3 @@
-**Now:** The first textured square draws correctly here; next is trying it on all three systems
+**Now:** The first picture draws right on Windows, Linux and Mac; ready for the final review
 **Health:** on-track
-**Updated:** 2026-12-09T14:16:52Z
+**Updated:** 2026-12-09T14:53:29Z

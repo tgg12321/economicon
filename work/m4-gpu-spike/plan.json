@@ -177,7 +177,7 @@
         "T8",
         "T9"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6, 7 and 9 (the quad's halves), 10 and 11. Not a gates-only task: it carries the quad into the program, CI and the native build, takes the `quad-spike` numbers and writes the keep-or-switch record; `finish-goal` confirms the full check and CI once more at the end. How `tradegame-game` is built against a worktree: the environment variable `EngineRoot`, or `-p:EngineRoot=<this worktree>/` (`work/m0-diagnostics/progress.md`, T6 and T15). FNA3D is cited in the record only; no code, package or prototype for it. The summary states the full gate's time before and after (goal.md *Performance*, developer loop), so both numbers must be in progress.md. If the spike program is to be deleted rather than kept (T4's record), that is done by `finish-goal`'s author after the adversary has run it, and the record says so."
     }
