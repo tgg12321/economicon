@@ -21,11 +21,18 @@ internal sealed class WorldHost : IDisposable
     private readonly bool _checksStoreAccess;
     private readonly int _hashInterval;
     private readonly int _hashTicks;
+    private readonly int _commands;
+    private readonly int _commandPayloadBytes;
+    private readonly int _commandPayloadByteLimit;
 
     internal WorldHost(
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
-        int hashInterval = 1, int hashTicks = 128)
+        int hashInterval = 1, int hashTicks = 128, int commands = 64, int commandPayloadBytes = 1024,
+        int commandPayloadByteLimit = 64)
     {
+        _commands = commands;
+        _commandPayloadBytes = commandPayloadBytes;
+        _commandPayloadByteLimit = commandPayloadByteLimit;
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
@@ -60,6 +67,9 @@ internal sealed class WorldHost : IDisposable
             ChecksStoreAccess = _checksStoreAccess,
             HashInterval = _hashInterval,
             HashTickCapacity = _hashTicks,
+            CommandCapacity = _commands,
+            CommandPayloadByteCapacity = _commandPayloadBytes,
+            CommandPayloadByteLimit = _commandPayloadByteLimit,
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();

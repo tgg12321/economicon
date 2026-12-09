@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Testing;
 using NUnit.Framework;
 
@@ -21,6 +22,12 @@ public class WorldAllocationTests
 
     // Fewer than the warm-up ticks, so every measured tick records into a full trail.
     private const int HashTicksKept = 16;
+
+    // A queue that is full whenever the host has submitted: every tick applies a tick's worth of commands
+    // and the host submits as many for the last tick the queue reaches.
+    private const int CommandsATick = 16;
+    private const int TicksQueuedAhead = 4;
+    private const int PlayerSlots = 4;
 
     /// <summary>
     /// A byte allocated here is a byte every tick of every world allocates: a collection during play, which
@@ -103,5 +110,55 @@ public class WorldAllocationTests
         // Nothing was skipped: every run asked, and was given the hash of the one tick the world ran.
         Assert.That(asked, Is.EqualTo(WarmUpRuns + MeasuredRuns));
         Assert.That(latest, Is.EqualTo(world.FinalStateHash()).And.Not.Zero);
+    }
+
+    /// <summary>
+    /// Commands are queued and applied between and inside every tick of a session, so a byte here is a byte
+    /// a tick: the queue's arrays are taken once from the capacities the world was built with. The queue is
+    /// full after every round of submissions, in commands and in payload bytes, so every free slot is reused
+    /// and the payload bytes are packed again and again; each tick's commands arrive in the reverse of the
+    /// order they apply in, so every one is sorted into place. With the access check on and with it off.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void SubmitAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing(
+        bool checksStoreAccess)
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            checksStoreAccess: checksStoreAccess,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var postings = new PostingsModule();
+        var world = host.Build([postings]);
+        var post = new NamespacedId(PostingsModule.Post);
+        var payload = new Posting(Row: 0, Amount: 1).ToBytes();
+        SubmitATicksCommands(world, post, targetTick: 0, payload);
+        SubmitATicksCommands(world, post, targetTick: 1, payload);
+        SubmitATicksCommands(world, post, targetTick: 2, payload);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, payload);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick applied its commands, each posting the digit 1 to a row that keeps
+        // its latest twelve, and the queue holds every tick but the one each run applied.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(postings.Values[0], Is.EqualTo(111_111_111_111));
+        Assert.That(world.QueuedCommandCount, Is.EqualTo(CommandsATick * (TicksQueuedAhead - 1)));
+    }
+
+    // The tick's commands, last in apply order first.
+    private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
+    {
+        for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
+        {
+            world.Submit(new Command(type, sequence % PlayerSlots, targetTick, sequence, payload));
+        }
     }
 }

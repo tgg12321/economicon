@@ -108,7 +108,8 @@ public sealed class WorldBuilder
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
     /// module threw while it registered, the world cannot keep <see cref="TimedTickCapacity"/> ticks of
     /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
-    /// <see cref="HashInterval"/> is under 1. Nothing is built: the world does not exist to be half-loaded.
+    /// <see cref="HashInterval"/> is under 1, or <see cref="CommandCapacity"/>,
+    /// <see cref="CommandPayloadByteCapacity"/> or <see cref="CommandPayloadByteLimit"/> is negative. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     public World Build()
     {
@@ -171,6 +172,30 @@ public sealed class WorldBuilder
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
+        }
+
+        RefuseACommandQueueNoWorldCanHave();
+    }
+
+    // None is a queue too: a world built to take no commands refuses every one as it would a full queue's.
+    private void RefuseACommandQueueNoWorldCanHave()
+    {
+        if (CommandCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's command queue cannot hold {CommandCapacity} commands."));
+        }
+
+        if (CommandPayloadByteCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's command queue cannot hold {CommandPayloadByteCapacity} payload bytes."));
+        }
+
+        if (CommandPayloadByteLimit < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A command's payload cannot be limited to {CommandPayloadByteLimit} bytes."));
         }
     }
 

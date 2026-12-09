@@ -10,11 +10,14 @@ internal sealed class PostingAction(TableStore ledger) : IAction<Posting>
 {
     private const int DigitBase = 10;
 
+    // A row keeps its latest twelve digits, so a run of any length never overflows it.
+    private const long DigitsKept = 1_000_000_000_000;
+
     public bool Validate(in SystemContext context, in Posting input) => input.Amount > 0;
 
     public void Apply(in SystemContext context, in Posting input)
     {
         var rows = ledger.Write<long>(PostingsModule.Column);
-        rows[input.Row] = (rows[input.Row] * DigitBase) + input.Amount;
+        rows[input.Row] = ((rows[input.Row] * DigitBase) + input.Amount) % DigitsKept;
     }
 }
