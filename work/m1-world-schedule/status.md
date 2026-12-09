@@ -1,3 +1,3 @@
-**Now:** Every step is done and every check is green, here, in the game repo and on the build server
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-09T13:08:00Z
+**Updated:** 2026-12-09T13:20:00Z
