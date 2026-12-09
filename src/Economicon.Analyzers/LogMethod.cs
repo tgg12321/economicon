@@ -218,17 +218,28 @@ internal sealed class LogMethod(
             return "it is an extension method";
         }
 
-        return method.IsGenericMethod ? "it is generic" : WhereItSitsOrWhatItTakes(method, compilation);
+        return method.IsGenericMethod ? "it is generic" : WhereItSitsOrWhatItTakes(method, node, compilation);
     }
 
-    // The rest of the declaration: the types around the method, and the parameters it takes.
-    private static string? WhereItSitsOrWhatItTakes(IMethodSymbol method, Compilation compilation)
+    // The rest of the declaration: the types around the method, and the parameters it takes. The types are
+    // read from the declaration rather than from the symbol because Header repeats that declaration verbatim:
+    // whatever the generated part cannot carry has to be refused here, and nothing else.
+    private static string? WhereItSitsOrWhatItTakes(
+        IMethodSymbol method, MethodDeclarationSyntax node, Compilation compilation)
     {
-        for (var type = method.ContainingType; type is not null; type = type.ContainingType)
+        foreach (var type in node.Ancestors().OfType<TypeDeclarationSyntax>())
         {
-            if (type.IsGenericType)
+            if (type.TypeParameterList is not null)
             {
-                return $"the generic type '{type.Name}' holds it";
+                return $"the generic type '{type.Identifier.ValueText}' holds it";
+            }
+
+            // Only the type immediately around a partial method has to be partial, so an outer one that is
+            // not compiles here and would be declared a second time by the generated part.
+            if (!type.Modifiers.Any(SyntaxKind.PartialKeyword))
+            {
+                return $"the type '{type.Identifier.ValueText}' around it is not partial, "
+                    + "so mark every type around a log method partial";
             }
         }
 

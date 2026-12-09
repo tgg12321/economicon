@@ -110,6 +110,34 @@ public class LogMessageGeneratorTests
     }
 
     [Test]
+    public void Generate_AMethodTwoPartialTypesDeep_WritesAnImplementationThatCompiles()
+    {
+        const string Deeper = """
+            using Economicon.Core;
+            using Microsoft.Extensions.Logging;
+
+            namespace Workshop;
+
+            internal partial class Floor
+            {
+                internal partial struct Bench
+                {
+                    internal static partial class Log
+                    {
+                        [LogMessage(LogLevel.Error, "The bench broke")]
+                        internal static partial void BenchBroke(JsonLinesLogger logger);
+                    }
+                }
+            }
+            """;
+
+        var run = GeneratedByLogMessages.Over(Deeper);
+
+        Assert.That(run.Reported, Is.Empty);
+        Assert.That(run.Errors, Is.Empty);
+    }
+
+    [Test]
     public void Generate_AMethodInNoNamespace_WritesAnImplementationThatCompiles()
     {
         const string Global = """

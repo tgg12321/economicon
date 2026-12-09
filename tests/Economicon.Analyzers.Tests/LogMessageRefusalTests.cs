@@ -237,6 +237,53 @@ public class LogMessageRefusalTests
         Assert.That(run.Messages, Does.Contain("generic"));
     }
 
+    // Only the type that immediately holds a partial method has to be partial, so this source compiles on its
+    // own. The generated part repeats every enclosing declaration, and a repeated non-partial one is a second
+    // declaration of that type: CS0101 at a file the author never wrote, instead of a word about the log method.
+    [TestCase(OneLevel, TestName = "Generate_AnEnclosingTypeThatIsNotPartial_SaysSo")]
+    [TestCase(TwoLevels, TestName = "Generate_AnEnclosingTypeDeeperUpThatIsNotPartial_SaysSo")]
+    public void Generate_AnEnclosingTypeThatIsNotPartial_IsRefusedByName(string source)
+    {
+        var run = GeneratedByLogMessages.Over(source);
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0111"));
+        Assert.That(run.Messages, Does.Contain("the type 'Bench' around it is not partial"));
+        Assert.That(run.Messages, Does.Contain("mark every type around a log method partial"));
+        Assert.That(run.Written, Is.Empty);
+        Assert.That(run.Errors.Where(error => error.Contains("CS0101")), Is.Empty);
+    }
+
+    private const string OneLevel = """
+        using Economicon.Core;
+        using Microsoft.Extensions.Logging;
+
+        internal struct Bench
+        {
+            internal static partial class Log
+            {
+                [LogMessage(LogLevel.Information, "Idle")]
+                internal static partial void Idle(JsonLinesLogger logger);
+            }
+        }
+        """;
+
+    private const string TwoLevels = """
+        using Economicon.Core;
+        using Microsoft.Extensions.Logging;
+
+        internal partial class Workshop
+        {
+            internal struct Bench
+            {
+                internal static partial class Log
+                {
+                    [LogMessage(LogLevel.Information, "Idle")]
+                    internal static partial void Idle(JsonLinesLogger logger);
+                }
+            }
+        }
+        """;
+
     // LogLevel.None means "write nothing", so a log method declared at it could never write a line.
     [Test]
     public void Generate_ALevelNoLineIsWrittenAt_SaysSo()
