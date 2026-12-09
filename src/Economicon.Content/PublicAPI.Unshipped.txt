@@ -297,3 +297,27 @@ static Economicon.Content.PackFile.operator ==(Economicon.Content.PackFile left,
 ~override Economicon.Content.LayeredFileResult.ToString() -> string
 ~override Economicon.Content.PackFile.Equals(object obj) -> bool
 ~override Economicon.Content.PackFile.ToString() -> string
+Economicon.Content.OrderedPack
+Economicon.Content.OrderedPack.Deconstruct(out Economicon.Content.PackManifest! Manifest, out Economicon.Content.PackOrderReason Reason, out string! Follows) -> void
+Economicon.Content.OrderedPack.Equals(Economicon.Content.OrderedPack other) -> bool
+Economicon.Content.OrderedPack.Follows.get -> string!
+Economicon.Content.OrderedPack.Follows.init -> void
+Economicon.Content.OrderedPack.Manifest.get -> Economicon.Content.PackManifest!
+Economicon.Content.OrderedPack.Manifest.init -> void
+Economicon.Content.OrderedPack.OrderedPack() -> void
+Economicon.Content.OrderedPack.OrderedPack(Economicon.Content.PackManifest! Manifest, Economicon.Content.PackOrderReason Reason, string! Follows) -> void
+Economicon.Content.OrderedPack.Reason.get -> Economicon.Content.PackOrderReason
+Economicon.Content.OrderedPack.Reason.init -> void
+Economicon.Content.PackOrder
+Economicon.Content.PackOrder.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.OrderedPack>
+Economicon.Content.PackOrderReason
+Economicon.Content.PackOrderReason.FollowsDependency = 1 -> Economicon.Content.PackOrderReason
+Economicon.Content.PackOrderReason.IdTieBreak = 2 -> Economicon.Content.PackOrderReason
+Economicon.Content.PackOrderReason.None = 0 -> Economicon.Content.PackOrderReason
+Economicon.Content.PackOrderReason.PlayerOrder = 3 -> Economicon.Content.PackOrderReason
+override Economicon.Content.OrderedPack.GetHashCode() -> int
+static Economicon.Content.OrderedPack.operator !=(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
+static Economicon.Content.OrderedPack.operator ==(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
+static Economicon.Content.PackOrder.Of(System.Collections.Immutable.ImmutableArray<Economicon.Content.PackManifest!> manifests) -> Economicon.Content.PackOrder!
+~override Economicon.Content.OrderedPack.Equals(object obj) -> bool
+~override Economicon.Content.OrderedPack.ToString() -> string
