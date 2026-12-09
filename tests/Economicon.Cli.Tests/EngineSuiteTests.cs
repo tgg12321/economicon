@@ -600,13 +600,13 @@ public class EngineSuiteTests
 
     // Nothing but hash-load counts anything beside its times.
     [Test]
-    public void Scenarios_TheOtherSeven_CountNothing()
+    public void Scenarios_TheOtherEight_CountNothing()
     {
         using var engine = new EngineSuite();
 
         var scenarios = engine.Scenarios();
 
-        BenchmarkScenario[] thatCountNothing = [.. scenarios[..6], scenarios[7]];
+        BenchmarkScenario[] thatCountNothing = [.. scenarios[..6], .. scenarios[7..]];
 
         Assert.That(thatCountNothing.Select(scenario => scenario.Counts), Is.All.Null);
     }
