@@ -92,13 +92,20 @@ public class CompilerWarmUp
         """;
 
     // One marked struct, for the byte format generator's own first run: reading a struct's fields and their
-    // types' attributes, and parsing a file with an object initializer in it.
+    // types' attributes, and parsing a file with an object initializer in it. And one it refuses, for the
+    // first build error it makes and words.
     private const string AMarkedStruct = """
         [Economicon.Core.ByteFormat]
         internal partial struct WarmUpOrder
         {
             public long Quantity;
             public Economicon.Core.EntityId Buyer;
+        }
+
+        [Economicon.Core.ByteFormat]
+        internal partial struct WarmUpLabel
+        {
+            public string Text;
         }
         """;
 

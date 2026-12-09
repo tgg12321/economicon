@@ -21,15 +21,16 @@ public sealed class ByteFormatGenerator : IIncrementalGenerator
     {
         // Driven by the attribute rather than by walking syntax: the compiler indexes attribute names, so a
         // project with no marked struct pays nothing (Roslyn, docs/features/incremental-generators.md).
-        var files = context.SyntaxProvider.ForAttributeWithMetadataName(
+        var read = context.SyntaxProvider.ForAttributeWithMetadataName(
             Attribute,
             static (node, _) => node is TypeDeclarationSyntax,
             static (found, _) => ByteFormatSource.Of(found));
 
         // One file a struct, each written on its own: a change to one marked struct leaves the files of the
-        // others as the compiler already has them.
+        // others as the compiler already has them. What reaches each output is compared by value (two
+        // strings, or a refusal of plain values), which is what lets an edit elsewhere leave it alone.
         context.RegisterSourceOutput(
-            files,
+            read.Select(static (made, _) => made.Writes),
             static (output, file) =>
             {
                 if (file is var (name, text))
@@ -37,5 +38,9 @@ public sealed class ByteFormatGenerator : IIncrementalGenerator
                     output.AddSource(name, text);
                 }
             });
+
+        context.RegisterSourceOutput(
+            read.SelectMany(static (made, _) => made.Refuses),
+            static (output, refusal) => output.ReportDiagnostic(refusal.AsDiagnostic()));
     }
 }

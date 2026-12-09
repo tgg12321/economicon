@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -40,33 +41,114 @@ internal static class ByteFormatSource
     };
 
     /// <summary>
-    /// The file to add for one marked struct, under its name, or null when the struct holds a member the
-    /// byte format has no fixed-size kind for.
+    /// What the generator makes of one marked struct: the file to add, under its name, or the refusals to
+    /// report.
     /// </summary>
-    public static (string File, string Text)? Of(GeneratorAttributeSyntaxContext found)
+    public static ((string File, string Text)? Writes, ImmutableArray<ByteFormatRefusal> Refuses) Of(
+        GeneratorAttributeSyntaxContext found)
     {
+        // The attribute goes on structs only, so anything else is already the compiler's own error (CS0592).
         if (found.TargetSymbol is not INamedTypeSymbol { TypeKind: TypeKind.Struct } type
             || found.TargetNode is not TypeDeclarationSyntax node)
         {
-            return null;
+            return (null, []);
         }
 
         var marker = found.Attributes[0].AttributeClass;
         var members = type.GetMembers().OfType<IFieldSymbol>().Where(field => !field.IsStatic).ToArray();
-        if (members.Any(member => !HasAFixedSize(member.Type, marker)))
+        var cannotWrite = WhyItCannotBeWritten(type, node) ?? WhyItsMembersHaveNoOrder(members);
+        ImmutableArray<ByteFormatRefusal> refuses = cannotWrite is null
+            ? [.. members.Select(member => RefusalOf(type, member, marker)).OfType<ByteFormatRefusal>()]
+            : [ByteFormatRefusal.OfADeclaration(type.Name, node.Identifier.GetLocation(), cannotWrite)];
+        if (refuses.Length > 0)
         {
-            return null;
+            return (null, refuses);
         }
 
         var name = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "");
 
         return (
-            $"{name}.ByteFormat.g.cs",
-            PartialTypeSource.Of(
-                type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString(),
-                [.. node.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Select(PartialTypeSource.Header).Reverse()],
-                [.. WriteOf(type, members), "", .. ReadOf(type, members)]));
+            (
+                $"{name}.ByteFormat.g.cs",
+                PartialTypeSource.Of(
+                    type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString(),
+                    [.. node.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Select(PartialTypeSource.Header).Reverse()],
+                    [.. WriteOf(type, members), "", .. ReadOf(type, members)])),
+            []);
     }
+
+    // The declaration is read from the source rather than from the symbol because PartialTypeSource.Header
+    // repeats it verbatim: whatever the generated part cannot carry has to be refused here.
+    private static string? WhyItCannotBeWritten(INamedTypeSymbol type, TypeDeclarationSyntax node)
+    {
+        if (type.IsRefLikeType)
+        {
+            return "it is a ref struct";
+        }
+
+        if (node.TypeParameterList is not null)
+        {
+            return "it is generic";
+        }
+
+        if (!node.Modifiers.Any(SyntaxKind.PartialKeyword))
+        {
+            return "it is not partial, so the build has nowhere to write its Write and Read";
+        }
+
+        foreach (var around in node.Ancestors().OfType<TypeDeclarationSyntax>())
+        {
+            if (around.TypeParameterList is not null)
+            {
+                return $"the generic type '{around.Identifier.ValueText}' holds it";
+            }
+
+            if (!around.Modifiers.Any(SyntaxKind.PartialKeyword))
+            {
+                return $"the type '{around.Identifier.ValueText}' around it is not partial, "
+                    + "so mark every type around a [ByteFormat] struct partial";
+            }
+        }
+
+        // A parameter of a primary constructor that a member uses is kept by the compiler in a field no source
+        // can name (seen as '<quantity>P' among the struct's members), so no generated code can write or set
+        // it. A record's parameters are properties, and are written.
+        return type.InstanceConstructors.Any(DeclaredOnAStruct)
+            ? "it has a primary constructor, whose parameters can hold a value that no member shows"
+            : null;
+    }
+
+    private static bool DeclaredOnAStruct(IMethodSymbol constructor) =>
+        constructor.DeclaringSyntaxReferences.Any(declared => declared.GetSyntax() is StructDeclarationSyntax);
+
+    // Declaration order is the format, and the parts of a partial struct have none between them (the
+    // compiler's CS0282), so every member that holds a value has to sit in one part.
+    private static string? WhyItsMembersHaveNoOrder(IFieldSymbol[] members) =>
+        members.Select(PartOf).Distinct().Count() > 1
+            ? "its members are declared in more than one of its parts, which have no order between them"
+            : null;
+
+    private static SyntaxNode? PartOf(IFieldSymbol member) =>
+        (member.AssociatedSymbol ?? member).DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax()
+            .FirstAncestorOrSelf<TypeDeclarationSyntax>();
+
+    // One refusal a member: a type the format has no kind for is the first thing to put right, whether or
+    // not the member could be set.
+    private static ByteFormatRefusal? RefusalOf(INamedTypeSymbol type, IFieldSymbol member, INamedTypeSymbol? marker)
+    {
+        var declared = member.AssociatedSymbol ?? member;
+        if (!HasAFixedSize(member.Type, marker))
+        {
+            return ByteFormatRefusal.OfAMemberType(type.Name, declared, member.Type);
+        }
+
+        // The generated reader sets every member in an object initializer, which reaches a private member and
+        // an init accessor from inside the struct but neither a readonly field nor a property with no setter.
+        return CanBeSet(member) ? null : ByteFormatRefusal.OfAMemberNotSet(type.Name, declared, member.Type);
+    }
+
+    private static bool CanBeSet(IFieldSymbol member) =>
+        member.AssociatedSymbol is IPropertySymbol property ? property.SetMethod is not null : !member.IsReadOnly;
 
     private static bool HasAFixedSize(ITypeSymbol type, INamedTypeSymbol? marker) =>
         KindOfType.ContainsKey(Written(type)) || IsMarked(type, marker);

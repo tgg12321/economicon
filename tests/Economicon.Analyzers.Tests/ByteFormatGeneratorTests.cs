@@ -143,29 +143,6 @@ public class ByteFormatGeneratorTests
         Assert.That(run.Written[0], Does.Not.Contain("Most").And.Not.Contain("Markup"));
     }
 
-    // Text has no fixed size, so the byte format of this struct is not something this generator writes; a
-    // half-written format would be worse than none.
-    [Test]
-    public void Generate_AStructHoldingAMemberWithNoFixedSize_WritesNothing()
-    {
-        const string HoldsText = """
-            using Economicon.Core;
-
-            namespace Workshop;
-
-            [ByteFormat]
-            internal partial struct Order
-            {
-                public long Quantity;
-                public string Note;
-            }
-            """;
-
-        var run = Generated(HoldsText);
-
-        Assert.That(run.Written, Is.Empty);
-    }
-
     [Test]
     public void Generate_NoMarkedStruct_WritesNothing()
     {

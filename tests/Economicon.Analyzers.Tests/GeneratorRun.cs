@@ -56,4 +56,29 @@ internal sealed class GeneratorRun
 
         return new GeneratorRun(grown, driver.GetRunResult());
     }
+
+    /// <summary>
+    /// What the compiler says of each output of <paramref name="generator"/> when it runs a second time, as
+    /// an editor runs it after every keystroke: first over <paramref name="source"/>, then over what
+    /// <paramref name="edit"/> makes of that compilation. <c>Cached</c> is an output the compiler kept
+    /// without asking the generator for it again.
+    /// </summary>
+    public static ImmutableArray<IncrementalStepRunReason> OutputsOfASecondRun(
+        IIncrementalGenerator generator, string source, Func<Compilation, Compilation> edit)
+    {
+        var first = StampedCompilation.EvenIfItDoesNotCompile(source, tier: null);
+        var driver = CSharpGeneratorDriver
+            .Create(
+                [generator.AsSourceGenerator()],
+                driverOptions: new GeneratorDriverOptions(
+                    IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true))
+            .RunGenerators(first)
+            .RunGenerators(edit(first));
+
+        return
+            [.. driver.GetRunResult().Results.Single().TrackedOutputSteps
+                .SelectMany(steps => steps.Value)
+                .SelectMany(step => step.Outputs)
+                .Select(output => output.Reason)];
+    }
 }
