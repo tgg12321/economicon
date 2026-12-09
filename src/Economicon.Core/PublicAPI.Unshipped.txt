@@ -243,6 +243,12 @@ Economicon.Core.ByteLimits
 const Economicon.Core.ByteLimits.DefaultBlockBytes = 4194304 -> int
 const Economicon.Core.ByteLimits.DefaultCount = 65536 -> int
 const Economicon.Core.ByteLimits.DefaultTextBytes = 4096 -> int
+Economicon.Core.HashTrail
+Economicon.Core.HashTrail.Line(params System.ReadOnlySpan<string!> pieces) -> void
+static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Economicon.Core.HashTrailSection!> sections) -> void
+Economicon.Core.HashTrailSection
+Economicon.Core.HashTrailSection.HashTrailSection(string! name, System.Action<Economicon.Core.HashTrail!>! write) -> void
+Economicon.Core.HashTrailSection.Name.get -> string!
 Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
 Economicon.Core.BenchmarkScenario.Systems.init -> void
 Economicon.Core.ScenarioSystemTimes
