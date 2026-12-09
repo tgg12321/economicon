@@ -8,7 +8,15 @@ namespace Economicon.Core.Tests.Jobs;
 
 public class JobSchedulerChunkTests
 {
-    private static readonly int[] ThreadCounts = [1, 2, 8, 32];
+    // 32 threads in the slow tier: under a second on free cores, 1 to 5 s when other work holds them
+    // (work/m1-jobs/progress.md, T5).
+    private static readonly TestCaseData[] ThreadCounts =
+    [
+        new(1),
+        new(2),
+        new(8),
+        new TestCaseData(32).SetCategory("Slow"),
+    ];
 
     // Where the chunks fall is the root of "the same result with any number of cores": a chunk is the unit
     // partial results are combined by and the key of its random stream, so a boundary that moved with the

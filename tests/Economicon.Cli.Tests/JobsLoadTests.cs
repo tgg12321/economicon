@@ -32,7 +32,7 @@ public class JobsLoadTests
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(8)]
-    [TestCase(32)]
+    [TestCase(32, Category = "Slow")] // 20 ms on free cores; 1.0 to 1.4 s when other work holds them (progress.md, T5).
     public void RunTick_OnAnyNumberOfThreads_FoldsWhatOneThreadFoldsOverTheSameChunksFirstToLast(int threadCount)
     {
         using var load = new JobsLoad(threadCount, Elements, ChunkSize);

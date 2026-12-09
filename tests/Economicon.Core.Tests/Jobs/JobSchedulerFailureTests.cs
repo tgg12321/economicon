@@ -21,8 +21,8 @@ public class JobSchedulerFailureTests
     [TestCase(2, 1)]
     [TestCase(8, 0)]
     [TestCase(8, 5)]
-    [TestCase(32, 0)]
-    [TestCase(32, 17)]
+    [TestCase(32, 0, Category = "Slow")] // In the slow tier: under a second on free cores, 1 to 5 s when other work holds them (progress.md, T5).
+    [TestCase(32, 17, Category = "Slow")]
     public void Run_SeveralChunksThrow_TheCallerGetsTheLowestNumberedChunksException(int threadCount, int firstFailingChunk)
     {
         using var scheduler = new JobScheduler(threadCount);

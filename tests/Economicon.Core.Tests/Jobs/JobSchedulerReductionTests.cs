@@ -23,7 +23,7 @@ public class JobSchedulerReductionTests
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(8)]
-    [TestCase(32)]
+    [TestCase(32, Category = "Slow")] // In the slow tier: under a second on free cores, 1 to 5 s when other work holds them (progress.md, T5).
     public void Reduce_WithACombineThatDependsOnTheOrder_GivesTheFoldOfTheChunksFirstToLast(int threadCount)
     {
         using var scheduler = new JobScheduler(threadCount);
