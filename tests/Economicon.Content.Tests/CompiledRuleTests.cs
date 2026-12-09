@@ -16,6 +16,9 @@ public class CompiledRuleTests
     private const RuleValueType Whole = RuleValueType.Whole;
     private const RuleValueType Bool = RuleValueType.Bool;
 
+    // Half the smallest stack a thread is given on the platforms the engine runs on (see RuleCheckerTests).
+    private const int SmallStackBytes = 128 * 1024;
+
     private static readonly RuleValueCatalogue Stock = new([new RuleValue("w", Whole) { Readable = true }]);
 
     private static readonly RuleValueCatalogue StockBehindAGate = new(
@@ -178,6 +181,38 @@ public class CompiledRuleTests
         Assert.That(
             () => rule.Evaluate(ref rows, 0, 4, new long[rule.ScratchLength], new long[4], new int[4]),
             Throws.InvalidOperationException.With.Message.Contains("'wa'").And.Message.Contains("3 rows"));
+    }
+
+    // A rule is untrusted text, and '1+1+...' is a tree as tall as the text is long: 512 operands in a
+    // rule of the longest length. Compiling it must not depend on the stack (see RuleCheckerTests).
+    [Test]
+    public void Compile_TheTallestTreeTheParserAllows_FitsInTheSmallestStackAThreadGetsAndAddsUp()
+    {
+        var rule = Compiled.Check(string.Join("+", Enumerable.Repeat("1", 512)), Whole, Stock);
+        var results = Array.Empty<long>();
+
+        var thread = new Thread(() => results = Compiled.Evaluate(RuleCompiler.Compile(rule), new SampleRows([0, 0]), 2), SmallStackBytes);
+        thread.Start();
+        thread.Join();
+
+        Assert.That(results, Is.EqualTo(new long[] { 512, 512 }));
+    }
+
+    [Test]
+    public void Compile_TheDeepestRuleTheParserAllows_GuardsEverySideInsideTheOnesAroundIt()
+    {
+        // 31 levels, each a division guarded by the 'and' before it and holding the next level in its own
+        // right side: a guard inside a guard, 31 deep. The row where 'w' is zero reaches none of them.
+        const int Levels = RuleParser.MaxDepth - 1;
+        var text = string.Concat(Enumerable.Repeat("w != 0 and 10 / w > 0 and (", Levels)) + "true" + new string(')', Levels);
+        var rule = Compiled.Check(text, Bool, Stock);
+        var results = Array.Empty<long>();
+
+        var thread = new Thread(() => results = Compiled.Evaluate(RuleCompiler.Compile(rule), new SampleRows([0, 5]), 2), SmallStackBytes);
+        thread.Start();
+        thread.Join();
+
+        Assert.That(results, Is.EqualTo(new long[] { 0, 1 }));
     }
 
     [Test]
