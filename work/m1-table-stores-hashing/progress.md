@@ -1709,3 +1709,85 @@ its own entry.
   undeclared writer is therefore a system of the module that owns the store.
 - CI: at the end of this task the run for `a59569d` was still queued by the hosted queue; the three before
   it were cancelled by the queue, none failed. `finish-goal` confirms the four jobs.
+
+## Adversary round 1 (finish, 2026-12-09)
+
+Reviewed at `ca599e6`. Before it ran: all nine tasks passing, `check.ps1 -Full` here `GREEN in 211.1s`
+(build 30.1s, tests (all) 179.2s, guard scan 1.8s) with the four known notes. The adversary's own run in its
+worktree: `GREEN in 291.0s`. CI run 48360432201 on `ca599e6` finished with success while the review ran.
+
+**Verdict: FIX FIRST**, one finding.
+
+1. **[untested] `src/Economicon.Sim/SystemStoreAccess.cs`, `Grant`.** A store a system names in both
+   `Reads` and `Writes` is the system's to write (the public summary of `SystemDeclaration.Writes`, A15, and
+   the comment in `Grant`), and no test holds it. Surviving mutation: with the two loops in `Grant` swapped
+   (writes granted before reads), `tests/Economicon.Sim.Tests` stayed at 215 passed and the fast gate stayed
+   green. Checked here: no test in `tests/Economicon.Sim.Tests` passes the same store to `reads:` and
+   `writes:`. The adversary's probe, which fails on the mutation and passes on the real code:
+
+   ```csharp
+   [Test]
+   public void Advance_WhenASystemDeclaredAStoreBothToReadAndToWrite_MayWriteIt()
+   {
+       using var host = new WorldHost();
+       var module = new StoresModule("a:bank", ["a:ledger"], stores =>
+       [
+           StoresModule.System(
+               "a:posting",
+               _ => stores[0].Write<long>(StoresModule.Column)[0]++,
+               reads: ["a:ledger"],
+               writes: ["a:ledger"]),
+       ]);
+       var world = host.Build([module]);
+
+       world.Advance();
+
+       Assert.That(module.Stores[0].Read<long>(StoresModule.Column)[0], Is.EqualTo(1));
+   }
+   ```
+
+   **Agreed; task T10.** Item 5's declared reads and writes are the goal's own use, and a mod that reads and
+   writes one store will name it in both lists. The code is right today, so T10 adds the test and shows it
+   red on the swap; no change under `src/` is expected.
+
+**Notes (none blocks).** One fixed here, the rest are follow-ups for the summary.
+- Recorded here (it had no entry): `src/Economicon.Cli/BenchOptions.cs` is the option parsing moved out of
+  `BenchCommand.cs`; the adversary read it as unchanged in behaviour. It is not on `main` and no task
+  commit touches it: it first appears in the merge of `origin/main` (commit 5650230, the one T5 names),
+  so it was made while that merge was resolved, where this lane's and `m1-world-schedule`'s changes to
+  `BenchCommand.cs` met. Why it was split out was not written down at the time. For the summary's Details.
+- For the summary's owner lines: inside a world the skip follows declared writes, not values (TestMod's
+  stockroom is hashed on all 7 ticks though its values change on 3), so say "data no step changes", not
+  "data that has not changed". goal.md's own summary line is the owner's file and stays as approved.
+- Follow-up: no engine or TestMod scenario's world registers a store, so a real `econ bench --json` shows
+  `"storeHashes": []`, and the trail is readable from code only until M2's `inspect` (T8's and T9's
+  follow-ups; goal.md chose no new verb).
+- Follow-up: `storeHashes` in `econ bench --json` has no limit or paging (as `systems` already has none).
+- Follow-up: a system may declare reads or writes on a store another module registered; a declared write
+  then marks that store written every tick and defeats its skip. goal.md leaves cross-module access out
+  rather than forbidding it. This corrects T9's follow-up line "a module cannot reach a store another
+  module registered": it cannot get the `TableStore` object, but its systems' declarations do resolve.
+- Follow-up: `ModuleBuilder.AddTableStore` accepts the default `NamespacedId` and an ID whose pack differs
+  from the registering module's (as `AddSystem` does; T2's follow-up).
+- Follow-up: the big-endian refusal has no test (A10 gives the reason).
+- Follow-up: `IStateStore` has no column count, and `HashCount` is an unbounded `long` (recorded earlier).
+- Scale numbers from the adversary (Release, busy PC, 0 bytes per tick throughout): `hash-load`'s shape at
+  1M rows median 1.83 ms / p99 2.19 / max 2.27; 4M 10.99 / 12.92 / 13.15; 8M 24.15 / 50.08 / 55.11. A world
+  of 64-row stores, half written each tick: 16 stores 1.6 us median, 64 stores 5.9 us, 256 stores 23.6 us.
+
+**Probes that held** (the adversary's, summarised): ring wrap at capacities 1 to 16; interval 1000; module
+order reversed gives the same final state hash; 0-column and 0-row stores; a host hashing a store between
+ticks leaves the trail unchanged; two worlds on two threads match a one-thread run; a NativeAOT publish of
+`econ` with no warning and the same `hash-load` hash (`0xDB34E59C3CEE6BE5`) and final state hash as the JIT
+build; `econ bench engine --json` three times with `hash-load` and `schedule-load` in budget at 0 bytes
+(one of the three runs missed `diag-load` and `fixed-math` on single ticks of 13.9 ms and 15.8 ms, which
+this goal does not touch: a miss under load by the epic's rule); six mutations killed by the suite; no
+process file, budget constant, existing baseline or test removed.
+
+**Risks it named.** The Linux and macOS jobs on the head were unconfirmed when it reported (since green:
+run 48360432201). `hash-load`'s first baseline was recorded on a busy PC; re-recording it in a quiet window
+is the owner's and goes under the summary's *Before you merge*. It did not re-run `../tradegame-game`'s
+gate; T9's record stands for that half of item 8.
+
+**Next.** One round is recorded, so this session ends without a summary. T10 is done by `work-task`, then
+`finish-goal` runs again (round 2 re-checks only the finding above).

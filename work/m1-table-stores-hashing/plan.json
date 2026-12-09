@@ -147,6 +147,20 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Adversary round 1: a store a system names in both its reads and its writes is its to write, with a test",
+      "acceptance": [
+        "A test in `tests/Economicon.Sim.Tests` (the adversary's probe `Advance_WhenASystemDeclaredAStoreBothToReadAndToWrite_MayWriteIt`, or a case on `WorldStoreAccessTests.Advance_WhenASystemReadsAndWritesOnlyWhatItDeclared_RunsAndAWriteLetsItReadToo`) builds a world with the access check on whose system names one store in both `reads` and `writes`, advances it, and shows the system's write to that store went through.",
+        "progress.md shows that test turning red when the two loops in `SystemStoreAccess.Grant` are swapped (writes granted before reads: a `StoreAccessException` out of `Advance`) and green again with the swap reverted; the swap is not committed.",
+        "No change under `src/` unless the test finds a real defect; `pwsh -NoProfile -File scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
