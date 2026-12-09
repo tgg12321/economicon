@@ -20,12 +20,13 @@ public sealed partial class Workshop
     private readonly Counter<long> _earnings;
     private readonly WidgetPricing _pricing = new();
 
-    public Workshop(Profiler profiler, MetricSampler metrics, JsonLinesLog log)
+    public Workshop(Profiler profiler, MetricSampler metrics, JsonLinesLog log, long widgetsAlreadyBuilt = 0)
     {
         ArgumentNullException.ThrowIfNull(profiler);
         ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(log);
 
+        Built = widgetsAlreadyBuilt;
         _profiler = profiler;
         _logger = log.CreateLogger("testmod.workshop");
         var meter = metrics.CreateMeter("testmod");
@@ -34,18 +35,33 @@ public sealed partial class Workshop
     }
 
     /// <summary>
-    /// Builds the tick's widgets - one more than the tick's number, so the series tells ticks apart - and
-    /// sells that batch at the price its size earns.
+    /// The widgets the latest tick built; none until one has run. What the mod's own rule reads
+    /// (<see cref="WorkshopModule"/>), so a rule of a mod's is checked against state the mod keeps itself.
+    /// </summary>
+    public long Batch { get; private set; }
+
+    /// <summary>
+    /// Every widget this workshop has built, the ones it was built holding included: a count the mod keeps in
+    /// the engine's exact arithmetic, which fails rather than wrapping when it leaves the range.
+    /// </summary>
+    public long Built { get; private set; }
+
+    /// <summary>
+    /// Builds the tick's widgets - one more than the tick's number, so the series tells ticks apart - adds
+    /// them to what the workshop has built and sells that batch at the price its size earns.
     /// </summary>
     /// <exception cref="OverflowException">
-    /// The batch's money, or the total with it, is outside the range a <see cref="long"/> holds. A tick's
-    /// batch is the tick's number, which keeps both far inside it for any run that ends.
+    /// The widgets built, the batch's money, or the total with it, is outside the range a <see cref="long"/>
+    /// holds. A tick's batch is the tick's number, which keeps all three far inside it for any run that ends
+    /// in a workshop that started empty.
     /// </exception>
     public void RunTick(long tick)
     {
         using (_profiler.OpenZone("testmod.build"))
         {
             var widgets = tick + 1;
+            Batch = widgets;
+            Built = DMath.Add(Built, widgets);
             _widgets.Add(widgets);
             _earnings.Add(_pricing.Sell(widgets));
             LogWidgetsBuilt(_logger, widgets);

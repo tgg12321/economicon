@@ -47,7 +47,8 @@ internal static class DiagWorld
         Profiler profiler,
         MetricSampler metrics,
         JsonLinesLog log,
-        int timedTicks = 1) =>
+        int timedTicks = 1,
+        int checkInterval = 0) =>
         new WorldBuilder(modules)
         {
             Seed = new WorldSeed(Seed),
@@ -57,5 +58,6 @@ internal static class DiagWorld
             Profiler = profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = timedTicks,
+            CheckInterval = checkInterval,
         }.Build();
 }
