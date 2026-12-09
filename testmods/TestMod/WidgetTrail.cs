@@ -28,8 +28,6 @@ public static class WidgetTrail
     // earns. A rounding rule that changed would move the money row and leave the price row where it was.
     private static void WriteTo(HashTrail trail)
     {
-        ArgumentNullException.ThrowIfNull(trail);
-
         foreach (var widgets in Batches)
         {
             trail.Line("price", Hex(widgets), "ok", Hex(WidgetPricing.PriceOf(widgets).Raw));

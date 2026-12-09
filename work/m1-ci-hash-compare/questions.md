@@ -382,3 +382,44 @@ trail also says the true thing about it - it is not one of the engine's results.
 
 **To change it later:** nothing in the engine. The branch is thrown away; a later goal wanting the same proof
 repeats the two commits.
+
+## A15 (T7, 2026-12-09): The summary's numbers are read back from the file, not kept while it is written
+
+**Question:** Where do the per-section line count and fingerprint the `--json` summary prints come from - the
+writer, as it puts the bytes on the stream, or the file once it has been written?
+
+**Options:**
+- *Kept while writing.* `HashTrail.Write` would hand back a count and a fold per section. No second pass, but
+  it adds two declared public members to `Economicon.Core` that only the tool asks for, and the numbers would
+  cover what the program meant to write rather than what reached the disk.
+- *Read back from the file.* The trail's own format carries the section on every line (a line starts with
+  `pack:name`), so the file alone says where each section starts and ends. Nothing is added to the engine's
+  public API, and the numbers cover exactly the bytes CI compares - a file truncated on its way to disk
+  cannot summarize as a whole one. It costs one pass over at most 1 MB: measured on the owner's PC, the whole
+  verb took 2.96 s without `--json` and 3.10 s with it, both far inside the 60 s a CI job is given.
+
+**Chosen:** read back from the file, folded by the same FNV-1a 64 as the trail's own fold lines (A4) and
+printed as the same 16 hex digits, so a section's number in the summary can be read against the fold lines in
+the file by eye. A line that names no section, or a file whose last line has no line feed, is refused with a
+message naming it rather than summarized.
+
+**To change it later:** one method (`TrailSummary.Of`) and no trail byte: the summary is printed and nothing
+records it, so moving the count into the writer later changes one output and no comparison.
+
+## A16 (T7, 2026-12-09): A mod's section is written after every engine section, and it writes rows of its own
+
+**Question:** Where in the trail do the sections a mod hands in go, and what does the stand-in mod's section
+write?
+
+**Options:** interleaved by name (the trail would be sorted, and adding a mod's section could move an engine
+line), or appended in the order they were handed in, after the engine's own.
+
+**Chosen:** appended after the engine's sections, which is what makes "adding it leaves every engine section's
+bytes unchanged" true by construction: the bytes before the mod's first line are the bytes of the trail
+without it, and a test asserts exactly that. The mod's section writes two rows of its own - what one widget
+costs in a batch, and what the batch earns - over a fixed list of eight batch sizes, so a rounding rule that
+moved on one machine moves the money row and leaves the price row where it was.
+
+**To change it later:** the order is one line of the verb (`[.. EngineTrail.Sections(), .. mods]`). Sorting
+the sections instead would move no engine line today, but would let a mod's name decide where its section
+lands, which is the property this avoids.
