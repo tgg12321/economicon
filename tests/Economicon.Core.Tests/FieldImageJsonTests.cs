@@ -117,6 +117,23 @@ public class FieldImageJsonTests
         Assert.That(output.Position, Is.EqualTo(output.Length));
     }
 
+    // What a picture of a store's column reports beyond a plain grid's: whoever reads the JSON is told what
+    // the picture is of before its size (work/m2-field-images/goal.md, "A grid store to a picture").
+    [Test]
+    public void Write_ADescriptionOfAStoresColumn_NamesTheStoreAndTheColumnBeforeTheSize()
+    {
+        var drawn = new FieldRasterizer().Render(width: 3, height: 2, Orientation).Description;
+
+        var json = JsonOf(drawn with { Store = new NamespacedId("test:heights"), Column = 2 });
+
+        Assert.That(
+            json,
+            Is.EqualTo(
+                "{\"store\":\"test:heights\",\"column\":2,"
+                + "\"width\":3,\"height\":2,\"elementType\":\"long\",\"minimum\":0,\"maximum\":8,"
+                + "\"mapping\":\"viridis-9\",\"stops\":" + Stops + "}"));
+    }
+
     private static string JsonOf(FieldImageDescription description)
     {
         using var output = new MemoryStream();

@@ -7,8 +7,13 @@ namespace Economicon.Core;
 
 /// <summary>
 /// Writes the description of a field image as JSON, so whatever shows the picture can show its scale beside
-/// it. Seven fields, in this order:
+/// it. Seven fields, in this order, and two more before them for a picture of a store's column:
 /// <list type="bullet">
+/// <item><description>
+/// <c>store</c>, <c>column</c>: the <c>pack:name</c> of the store the grid was a column of, and which column
+/// it was, numbered from 0. Both are left out for a picture of a plain grid of values, which came from no
+/// store.
+/// </description></item>
 /// <item><description><c>width</c>, <c>height</c>: the image's size in pixels, one pixel a grid cell.</description></item>
 /// <item><description>
 /// <c>elementType</c>: <c>"long"</c> for a grid of whole numbers, <c>"Fixed64"</c> for a grid of
@@ -61,6 +66,15 @@ public static class FieldImageJson
 
         using var writer = new Utf8JsonWriter(output);
         writer.WriteStartObject();
+
+        // What the picture is of, before what it looks like: a reader who asked for a store's column is told
+        // which one it got. The default ID is the one a plain grid carries, and names no store.
+        if (description.Store != default)
+        {
+            writer.WriteString("store", description.Store.ToString());
+            writer.WriteNumber("column", description.Column);
+        }
+
         writer.WriteNumber("width", description.Width);
         writer.WriteNumber("height", description.Height);
         writer.WriteString("elementType", elementType);

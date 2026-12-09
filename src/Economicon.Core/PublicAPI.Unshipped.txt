@@ -296,3 +296,8 @@ static Economicon.Core.ScenarioStoreHash.operator !=(Economicon.Core.ScenarioSto
 static Economicon.Core.ScenarioStoreHash.operator ==(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
 ~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool
 ~override Economicon.Core.ScenarioStoreHash.ToString() -> string
+Economicon.Core.FieldImage.FieldImage(System.ReadOnlySpan<byte> pixels, Economicon.Core.FieldImageDescription description) -> void
+Economicon.Core.FieldImageDescription.Column.get -> int
+Economicon.Core.FieldImageDescription.Column.init -> void
+Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
+Economicon.Core.FieldImageDescription.Store.init -> void

@@ -132,4 +132,17 @@ public class FieldRasterizerTests
         Assert.That(png.Height, Is.EqualTo(2));
         Assert.That(png.Pixels, Is.EqualTo(pixels));
     }
+
+    // A caller that knows where the grid came from says so by describing the picture it was just handed:
+    // the pixels stay the rasterizer's, and only the description grows (work/m2-field-images, T8).
+    [Test]
+    public void Constructor_GivenPixelsAndADescription_HoldsBoth()
+    {
+        var drawn = new FieldRasterizer().Render(width: 3, height: 2, Orientation);
+
+        var described = new FieldImage(drawn.Pixels, drawn.Description with { Column = 1 });
+
+        Assert.That(described.Pixels.ToArray(), Is.EqualTo(drawn.Pixels.ToArray()));
+        Assert.That(described.Description, Is.EqualTo(drawn.Description with { Column = 1 }));
+    }
 }

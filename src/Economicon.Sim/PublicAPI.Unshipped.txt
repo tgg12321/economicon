@@ -171,3 +171,5 @@ static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Econo
 static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
 ~override Economicon.Sim.GridShape.Equals(object obj) -> bool
 ~override Economicon.Sim.GridShape.ToString() -> string
+Economicon.Sim.GridStoreImage
+static Economicon.Sim.GridStoreImage.Of(Economicon.Core.FieldRasterizer! rasterizer, Economicon.Sim.World! world, Economicon.Core.NamespacedId store, int column) -> Economicon.Core.FieldImage

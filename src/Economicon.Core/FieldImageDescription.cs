@@ -31,4 +31,18 @@ public readonly record struct FieldImageDescription(
     long Minimum,
     long Maximum,
     string Mapping,
-    ReadOnlyMemory<FieldColour> Stops);
+    ReadOnlyMemory<FieldColour> Stops)
+{
+    /// <summary>
+    /// The store whose column the grid was, <c>pack:name</c>, for a picture drawn from a world's state. The
+    /// default ID, whose text is empty, for a picture of a plain grid of values, which came from no store:
+    /// then <see cref="Column"/> means nothing either, and neither is in the JSON.
+    /// </summary>
+    public NamespacedId Store { get; init; }
+
+    /// <summary>
+    /// Which column of <see cref="Store"/> the grid was, numbered from 0. It means something only where
+    /// <see cref="Store"/> names a store.
+    /// </summary>
+    public int Column { get; init; }
+}

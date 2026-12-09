@@ -283,19 +283,29 @@ public sealed class TableStore : IStateStore
             ? MemoryMarshal.AsBytes<long>((long[])_columns[column])
             : MemoryMarshal.AsBytes<Fixed64>((Fixed64[])_columns[column]);
 
-    private T[] Column<T>(int column)
-        where T : unmanaged
+    /// <summary>
+    /// The type the values of a column are, for whatever has to pick which kind of read to make before it
+    /// makes one (a picture of the column, say).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
+    internal Type ColumnTypeAt(int column)
     {
-        if (column < 0 || column >= _columns.Length)
+        if (column < 0 || column >= _columnTypes.Length)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(column),
                 FormattableString.Invariant($"Table store '{Id}' has no column {column}: it has {_columns.Length}."));
         }
 
+        return _columnTypes[column];
+    }
+
+    private T[] Column<T>(int column)
+        where T : unmanaged
+    {
         // Compared, not left to the cast: the runtime lets a long[] pass a cast to ulong[], which would hand a
         // column out as a type that is not on the list (work/m1-table-stores-hashing/progress.md, T2).
-        if (_columnTypes[column] != typeof(T))
+        if (ColumnTypeAt(column) != typeof(T))
         {
             throw new ArgumentException(
                 FormattableString.Invariant(
