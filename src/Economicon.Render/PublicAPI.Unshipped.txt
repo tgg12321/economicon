@@ -1,1 +1,9 @@
 #nullable enable
+const Economicon.Render.OffscreenTarget.BytesPerPixel = 4 -> int
+Economicon.Render.OffscreenTarget
+Economicon.Render.OffscreenTarget.Clear(byte red, byte green, byte blue, byte alpha) -> void
+Economicon.Render.OffscreenTarget.Dispose() -> void
+Economicon.Render.OffscreenTarget.Height.get -> int
+Economicon.Render.OffscreenTarget.OffscreenTarget(Economicon.Platform.App! app, int width, int height) -> void
+Economicon.Render.OffscreenTarget.ReadPixels(System.Span<byte> pixels) -> void
+Economicon.Render.OffscreenTarget.Width.get -> int

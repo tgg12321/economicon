@@ -41,6 +41,14 @@ public class AppTests
     }
 
     [Test]
+    public void GpuDevice_OfTheApp_IsTheNameTheDriverGivesTheDevice()
+    {
+        TestContext.Out.WriteLine($"GPU device: {_app.GpuDevice}");
+
+        Assert.That(_app.GpuDevice, Is.Not.Empty);
+    }
+
+    [Test]
     public void Create_WhileAnotherAppIsAlive_ThrowsSayingOnlyOneMayExist()
     {
         Assert.That(() => new App(), Throws.InvalidOperationException.With.Message.Contains("one App"));

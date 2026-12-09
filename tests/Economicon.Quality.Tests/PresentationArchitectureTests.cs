@@ -33,7 +33,8 @@ public class PresentationArchitectureTests
         var reached = ProjectReferences.ReachedFrom(
             Path.Combine(Worktree.Root, "tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj"));
 
-        Assert.That(reached, Is.EquivalentTo(PresentationAssemblies));
+        // Economicon.Platform is reached only through Economicon.Render; the allocation helper directly.
+        Assert.That(reached, Is.EquivalentTo([.. PresentationAssemblies, "Economicon.Testing"]));
     }
 
     [TestCaseSource(nameof(PresentationAssemblies))]

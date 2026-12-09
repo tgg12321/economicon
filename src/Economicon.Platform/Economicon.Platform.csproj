@@ -10,4 +10,8 @@
     <!-- SDL3 and its C# bindings (design sections 10 and 11). No SDL type appears in a public signature. -->
     <PackageReference Include="ppy.SDL3-CS" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Economicon.Render draws on the App's GPU device, which is an SDL type and so cannot be public. -->
+    <InternalsVisibleTo Include="Economicon.Render" />
+  </ItemGroup>
 </Project>

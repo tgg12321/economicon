@@ -22,6 +22,8 @@ public sealed unsafe class App : IDisposable
     // SDL_WasInit answers for every subsystem when asked about none.
     private const SDL_InitFlags EverySubsystem = default;
 
+    private const string UnnamedDevice = "unnamed";
+
     private SDL_GPUDevice* _device;
 
     /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
@@ -64,10 +66,22 @@ public sealed unsafe class App : IDisposable
         }
 
         GpuBackend = SDL_GetGPUDeviceDriver(_device) ?? throw ShutDownAfter("SDL did not name the GPU backend");
+
+        // SDL calls every device property optional, and this one is only ever shown to a person.
+        GpuDevice =
+            SDL_GetStringProperty(SDL_GetGPUDeviceProperties(_device), SDL_PROP_GPU_DEVICE_NAME_STRING, default_value: default)
+            ?? UnnamedDevice;
     }
 
     /// <summary>SDL's name for the GPU backend the device runs on: direct3d12, vulkan or metal.</summary>
     public string GpuBackend { get; }
+
+    /// <summary>The name the driver gives the device, for reports only: its form differs by driver.</summary>
+    public string GpuDevice { get; }
+
+    // For Economicon.Render alone (InternalsVisibleTo in the project file): drawing needs the device, and no
+    // SDL type may show in a public signature.
+    internal SDL_GPUDevice* Device => _device is not null ? _device : throw new ObjectDisposedException(nameof(App));
 
     /// <summary>Releases the GPU device and shuts SDL down.</summary>
     public void Dispose()

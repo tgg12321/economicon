@@ -3,5 +3,6 @@ Economicon.Platform.App
 Economicon.Platform.App.App(string? gpuDriver = null) -> void
 Economicon.Platform.App.Dispose() -> void
 Economicon.Platform.App.GpuBackend.get -> string!
+Economicon.Platform.App.GpuDevice.get -> string!
 Economicon.Platform.PlatformException
 Economicon.Platform.PlatformException.PlatformException(string! message) -> void

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Platform;
+using Economicon.Testing;
+using NUnit.Framework;
+
+namespace Economicon.Render.Tests;
+
+// SDL's state is process-wide and one App may exist at a time, so this fixture never runs beside another;
+// it also measures allocation (Allocation.Measure). It shares one App and one small target: creating a GPU
+// device was seen to take seconds on a loaded PC, and the fixture's set-up does not count towards a fast
+// test's 1 s.
+[NonParallelizable]
+public class OffscreenTargetTests
+{
+    // A width whose rows are not a multiple of 256 bytes, the row size Direct3D 12 wants on older hardware:
+    // SDL then realigns the rows itself, and the pixels must come back the same.
+    private const int SmallWidth = 160;
+    private const int SmallHeight = 90;
+
+    // The size the engine's frame budget is stated at.
+    private const int FullWidth = 2560;
+    private const int FullHeight = 1440;
+
+    private App _app;
+    private OffscreenTarget _target;
+    private byte[] _pixels;
+
+    [OneTimeSetUp]
+    public void CreateTheAppAndASmallTarget()
+    {
+        _app = new App();
+        _target = new OffscreenTarget(_app, SmallWidth, SmallHeight);
+        _pixels = new byte[SmallWidth * SmallHeight * OffscreenTarget.BytesPerPixel];
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheTargetAndTheApp()
+    {
+        _target.Dispose();
+        _app.Dispose();
+    }
+
+    // Two colours, each with four different channel values: a buffer left over from the other case, a
+    // zeroed one, or channels in another order cannot pass.
+    [TestCase(32, 64, 128, 255)]
+    [TestCase(200, 100, 50, 25)]
+    public void ReadPixels_AfterAClear_GivesTheClearColourInEveryPixel(byte red, byte green, byte blue, byte alpha)
+    {
+        TestContext.Out.WriteLine($"GPU backend: {_app.GpuBackend}, device: {_app.GpuDevice}");
+
+        _target.Clear(red, green, blue, alpha);
+        _target.ReadPixels(_pixels);
+
+        Assert.That(Pixels.CountOtherThan(_pixels, red, green, blue, alpha), Is.Zero);
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void ReadPixels_OfA2560By1440TargetAfterAClear_GivesTheClearColourInEveryPixel()
+    {
+        TestContext.Out.WriteLine($"GPU backend: {_app.GpuBackend}, device: {_app.GpuDevice}");
+        using var target = new OffscreenTarget(_app, FullWidth, FullHeight);
+        var pixels = new byte[FullWidth * FullHeight * OffscreenTarget.BytesPerPixel];
+
+        target.Clear(32, 64, 128, 255);
+        target.ReadPixels(pixels);
+
+        Assert.That(Pixels.CountOtherThan(pixels, 32, 64, 128, 255), Is.Zero);
+    }
+
+    [Test]
+    public void ClearAndReadPixels_FrameAfterFrame_AllocatesNothing()
+    {
+        const int WarmUpFrames = 8;
+        const int MeasuredFrames = 64;
+
+        // The frame's blue is its number, so every frame's pixels differ from the frame before.
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            frame =>
+            {
+                _target.Clear(32, 64, (byte)frame, 255);
+                _target.ReadPixels(_pixels);
+            });
+
+        Assert.That(allocated, Is.Zero);
+
+        // The last frame's pixels: proof the measured loop really cleared and read back.
+        Assert.That(Pixels.CountOtherThan(_pixels, 32, 64, WarmUpFrames + MeasuredFrames - 1, 255), Is.Zero);
+    }
+
+    [Test]
+    public void ReadPixels_IntoABufferOfAnotherSize_ThrowsNamingTheSizeItNeeds()
+    {
+        var tooSmall = new byte[_pixels.Length - 1];
+
+        Assert.That(
+            () => _target.ReadPixels(tooSmall),
+            Throws.ArgumentException.With.Message.Contains($"{_pixels.Length} bytes"));
+    }
+
+    [Test]
+    public void Clear_OfADisposedTarget_ThrowsObjectDisposed()
+    {
+        var target = new OffscreenTarget(_app, SmallWidth, SmallHeight);
+        target.Dispose();
+
+        Assert.That(() => target.Clear(32, 64, 128, 255), Throws.InstanceOf<ObjectDisposedException>());
+    }
+
+    [Test]
+    public void ReadPixels_OfADisposedTarget_ThrowsObjectDisposed()
+    {
+        var target = new OffscreenTarget(_app, SmallWidth, SmallHeight);
+        target.Dispose();
+
+        Assert.That(() => target.ReadPixels(_pixels), Throws.InstanceOf<ObjectDisposedException>());
+    }
+
+    [TestCase(0, 90)]
+    [TestCase(160, 0)]
+    public void Create_WithASizeOfZero_ThrowsArgumentOutOfRange(int width, int height)
+    {
+        Assert.That(() => new OffscreenTarget(_app, width, height), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+}
