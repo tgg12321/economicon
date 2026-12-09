@@ -124,3 +124,29 @@ Economicon.Sim.World.ChecksStoreAccess.get -> bool
 Economicon.Sim.WorldBuilder.ChecksStoreAccess.get -> bool
 Economicon.Sim.WorldBuilder.ChecksStoreAccess.init -> void
 Economicon.Sim.StoreAccessException.StoreAccessException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.HashTrail
+Economicon.Sim.HashTrail.Count.get -> int
+Economicon.Sim.HashTrail.TickCapacity.get -> int
+Economicon.Sim.HashTrail.this[int index].get -> Economicon.Sim.HashTrailEntry
+Economicon.Sim.HashTrailEntry
+Economicon.Sim.HashTrailEntry.Deconstruct(out long Tick, out Economicon.Core.NamespacedId Store, out ulong Hash) -> void
+Economicon.Sim.HashTrailEntry.Equals(Economicon.Sim.HashTrailEntry other) -> bool
+Economicon.Sim.HashTrailEntry.Hash.get -> ulong
+Economicon.Sim.HashTrailEntry.Hash.init -> void
+Economicon.Sim.HashTrailEntry.HashTrailEntry() -> void
+Economicon.Sim.HashTrailEntry.HashTrailEntry(long Tick, Economicon.Core.NamespacedId Store, ulong Hash) -> void
+Economicon.Sim.HashTrailEntry.Store.get -> Economicon.Core.NamespacedId
+Economicon.Sim.HashTrailEntry.Store.init -> void
+Economicon.Sim.HashTrailEntry.Tick.get -> long
+Economicon.Sim.HashTrailEntry.Tick.init -> void
+Economicon.Sim.World.HashInterval.get -> int
+Economicon.Sim.World.HashTrail.get -> Economicon.Sim.HashTrail!
+Economicon.Sim.WorldBuilder.HashInterval.get -> int
+Economicon.Sim.WorldBuilder.HashInterval.init -> void
+Economicon.Sim.WorldBuilder.HashTickCapacity.get -> int
+Economicon.Sim.WorldBuilder.HashTickCapacity.init -> void
+override Economicon.Sim.HashTrailEntry.GetHashCode() -> int
+static Economicon.Sim.HashTrailEntry.operator !=(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
+static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
+~override Economicon.Sim.HashTrailEntry.Equals(object obj) -> bool
+~override Economicon.Sim.HashTrailEntry.ToString() -> string

@@ -33,6 +33,8 @@ public sealed class World
         Metrics = built.Metrics;
         Profiler = built.Profiler;
         Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
+        HashInterval = built.HashInterval;
+        HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }
 
     /// <summary>The world's random root: every draw its systems take is keyed by it.</summary>
@@ -91,6 +93,15 @@ public sealed class World
     /// </summary>
     public bool ChecksStoreAccess => _access.Checks;
 
+    /// <summary>
+    /// How many ticks apart the world's hash ticks are: a tick whose number is a multiple of this is one,
+    /// tick 0 first. What its host built it with (<see cref="WorldBuilder.HashInterval"/>).
+    /// </summary>
+    public int HashInterval { get; }
+
+    /// <summary>Every store's hash at each of the world's latest hash ticks.</summary>
+    public HashTrail HashTrail { get; }
+
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }
 
@@ -123,8 +134,9 @@ public sealed class World
     /// <summary>
     /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
     /// all on the thread that called this. Every line a system writes carries this tick and that system's ID.
-    /// The tick ends by closing the tick on the world's metrics, so what any phase recorded is in that tick's
-    /// sample (design section 4.4).
+    /// The tick ends by recording every store's hash in the <see cref="HashTrail"/> when it is a hash tick,
+    /// and by closing the tick on the world's metrics, so what any phase recorded is in that tick's sample
+    /// (design section 4.4).
     /// </summary>
     public void Advance()
     {
@@ -162,6 +174,15 @@ public sealed class World
 
         // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
         Log.System = "";
+
+        // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
+        // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
+        // number, so the world holds no countdown a save would have to keep.
+        if (tick % HashInterval == 0)
+        {
+            HashTrail.Record(tick);
+        }
+
         Metrics.Sample(tick);
         _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
         Tick = tick + 1;

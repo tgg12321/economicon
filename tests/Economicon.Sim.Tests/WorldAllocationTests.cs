@@ -19,6 +19,9 @@ public class WorldAllocationTests
     // Rows a system writes each tick: enough to be a real column, few enough for the fast tier.
     private const int LedgerRows = 64;
 
+    // Fewer than the warm-up ticks, so every measured tick records into a full trail.
+    private const int HashTicksKept = 16;
+
     /// <summary>
     /// A byte allocated here is a byte every tick of every world allocates: a collection during play, which
     /// is the hitch the performance rule forbids. The tick's own work is what is on the count - the log's
@@ -46,13 +49,15 @@ public class WorldAllocationTests
     /// the columns the world already owns. A byte here would mean a tick still paid for registration, or that
     /// reaching a registered store's column allocates. With the access check on and with it off: granting a
     /// system its declared stores, asking the check at each access and marking the declared writes are all
-    /// part of the tick.
+    /// part of the tick. So are hashing every written store when the tick closes and recording the hashes in
+    /// the trail, which is full and dropping its oldest tick long before the measured ticks begin.
     /// </summary>
     [TestCase(true)]
     [TestCase(false)]
     public void Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing(bool checksStoreAccess)
     {
-        using var host = new WorldHost(timedTicks: 64, checksStoreAccess: checksStoreAccess);
+        using var host = new WorldHost(
+            timedTicks: 64, checksStoreAccess: checksStoreAccess, hashTicks: HashTicksKept);
         var bank = new LedgerModule("a:bank", "a:ledger", LedgerRows);
         var world = host.Build([bank, new LedgerModule("a:mint", "a:coins", LedgerRows)]);
 
@@ -65,5 +70,10 @@ public class WorldAllocationTests
         Assert.That(
             bank.Made[0].Read<long>(LedgerModule.TickColumn).ToArray(),
             Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
+
+        // Nor was the hashing: both stores were hashed at every tick, and the trail holds the last ticks'.
+        Assert.That(bank.Made[0].HashCount, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 2));
+        Assert.That(world.HashTrail[world.HashTrail.Count - 1].Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns - 1));
     }
 }

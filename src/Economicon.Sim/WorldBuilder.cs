@@ -15,6 +15,10 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed class WorldBuilder
 {
+    // Enough to look back over any comparison this engine makes of two short runs, at 2 KB a store
+    // (work/m1-table-stores-hashing/progress.md, T7).
+    private const int DefaultHashTickCapacity = 256;
+
     private readonly IReadOnlyList<IModule> _modules;
 
     /// <summary>Declares a world's modules; nothing registers until <see cref="Build"/> is called.</summary>
@@ -65,6 +69,18 @@ public sealed class WorldBuilder
     public bool ChecksStoreAccess { get; init; } = true;
 
     /// <summary>
+    /// How many ticks apart the world takes its stores' hashes: a tick whose number is a multiple of this is
+    /// a hash tick, tick 0 first. Every tick unless the host says otherwise.
+    /// </summary>
+    public int HashInterval { get; init; } = 1;
+
+    /// <summary>
+    /// How many of the latest hash ticks the world's <see cref="World.HashTrail"/> keeps every store's hash
+    /// for. The world takes the memory for all of them once, 8 bytes a store a hash tick.
+    /// </summary>
+    public int HashTickCapacity { get; init; } = DefaultHashTickCapacity;
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
@@ -72,17 +88,14 @@ public sealed class WorldBuilder
     /// module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
-    /// module threw while it registered, or the world cannot keep <see cref="TimedTickCapacity"/> ticks of
-    /// its systems' times. Nothing is built: the world does not exist to be half-loaded.
+    /// module threw while it registered, the world cannot keep <see cref="TimedTickCapacity"/> ticks of
+    /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
+    /// <see cref="HashInterval"/> is under 1. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     public World Build()
     {
         // Before any module runs: what the host itself got wrong is not worth running a mod's code for.
-        if (TimedTickCapacity < 1)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
-        }
+        RefuseSettingsNoWorldCanHave();
 
         var ordered = ModuleOrder.Of(_modules);
         var systems = new List<SystemRegistration>();
@@ -106,6 +119,7 @@ public sealed class WorldBuilder
         }
 
         var worldStores = WorldStores.Of(stores);
+        RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
@@ -114,6 +128,27 @@ public sealed class WorldBuilder
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, ChecksStoreAccess);
         return new World(schedule, worldStores, access, this);
+    }
+
+    private void RefuseSettingsNoWorldCanHave()
+    {
+        if (TimedTickCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
+        }
+
+        if (HashInterval < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world must take its stores' hashes every 1 or more ticks, not {HashInterval}."));
+        }
+
+        if (HashTickCapacity < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
+        }
     }
 
     // Every part after every module, so a part sees every system of the world it is building for, and in the
@@ -152,6 +187,20 @@ public sealed class WorldBuilder
         }
 
         return seen;
+    }
+
+    // As with the systems' times below: how many stores registered is the modules' doing, so a capacity too
+    // large for them is a load error.
+    private void RefuseAHashTrailTheWorldCannotHold(int storeCount)
+    {
+        var hashes = (long)storeCount * HashTickCapacity;
+        if (hashes > Array.MaxLength || HashTickCapacity > Array.MaxLength)
+        {
+            throw new WorldLoadException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"A world of {storeCount} stores cannot keep {HashTickCapacity} hash ticks of their hashes: "
+                + $"one array holds {Array.MaxLength} numbers."));
+        }
     }
 
     // How many systems registered is not something a host can know before the modules have run, so a capacity
