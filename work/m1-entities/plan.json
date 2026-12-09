@@ -131,7 +131,7 @@
         "A Release run of `econ bench engine` on the owner's PC, with the exact command and the `--json` report in progress.md, shows `engine:diag-load` exits 0 within its budget (median ≤ 200 µs, 99th percentile ≤ 400 µs, maximum ≤ 2 ms) against its stored baseline at exactly 0 bytes per tick, and `git diff` shows no existing baseline entry changed. A miss measured while other lanes run is measured again on a quieter PC before it counts; one that stands is parked as an owner question (re-recording a baseline), never met by shortening the field or making it optional."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

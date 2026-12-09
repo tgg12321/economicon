@@ -223,3 +223,19 @@ when it fails. Checks run in development and in tests; the speed runs and the bu
 off, so this costs nothing in play.
 **To change it later:** (b) could be added beside it; code written against (a) would keep working, and the
 messages and their tests would change.
+
+## A19 (T8, 2026-12-09): A log message says which thing it is about, for as long as the code says so
+**Question:** How does code say which thing a log message is about, and what does a message about nothing in
+particular say instead?
+**Options:** (a) The code marks a stretch of its work as being about one thing (`context.LogAbout(entity)`),
+and every message written in that stretch carries that thing; outside it the field is empty. The engine
+clears it before the next piece of code runs, so no message can end up about the wrong thing, and a loop over
+100,000 things that logs nothing pays nothing. (b) Every log call names the thing itself: the same cost, but
+every message a mod author writes, and every one the build writes for them, grows a field they have to fill
+in. (c) Code sets and clears the field by hand: one mistake and every later message is about the wrong thing.
+Sizes and sources: progress.md, T8.
+**Chosen:** (a), with the empty field for "about nothing in particular", which is what a message between two
+steps already says about which code wrote it.
+**To change it later:** (b) could be added beside it without changing (a). Renaming `LogAbout` or
+`ForEntity`, or changing the empty field to something else, would touch every system that logs about a thing
+and every test and tool that reads log lines.

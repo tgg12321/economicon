@@ -1322,3 +1322,129 @@ Follow-ups noticed (not tasks):
 - The commit that recorded this task (`2cc982c`) has a stray `@` as its subject line and the real summary
   on its second line, from a shell quoting slip; its content is right. Pushed already, and a force push is
   not allowed, so the message stands.
+## T8 (2026-12-09): the `entity` field on every log line, set by a per-entity scope
+
+Every line `JsonLinesLog` writes now carries an `entity` field beside `world`, `tick` and `system` (design
+section 9): the entity's `slot#reuse` inside a per-entity scope, and the empty string outside one. A system
+opens the scope through its context (`using var _ = context.LogAbout(cart)`), and the world takes the entity
+back off the log before each system and at the tick's end, so no line is about the wrong thing.
+
+### Decision: the "no entity" form of the field (T8, 2026-12-09)
+**The question.** goal.md asks that *every* line carry the field, so most lines - a line about the world, a
+load's lines, anything written between two ticks - need a form that says "no entity".
+**Options, with the bytes each adds to a line** (measured on `diag-load`'s shortest line, `Step reached`,
+which is 109 bytes without the field):
+- (a) **The empty string**, `,"entity":""`: 12 bytes. The field is a string on every line, so a reader never
+  meets two types in one column; it is what a line already does for "no system" (`Log.System = ""` between
+  ticks), so the line has one convention and not two; and no entity ID can take that text, because every ID's
+  text has a `#` in it (`EntityId.ToString`).
+- (b) **JSON `null`**, `,"entity":null`: 14 bytes. `jq 'select(.entity)'` would then pick the lines about an
+  entity with no comparison. Against it: the column holds two JSON types, and the OpenTelemetry common
+  specification's rule for representations outside OTLP - which a JSON Lines file is - says the opposite,
+  "Empty values SHOULD be represented as the empty string", even though it keeps `null` a valid attribute
+  value elsewhere and shows `{"session.id": null}` in its own non-OTLP example.
+- (c) **Leave the field off a line with no entity**: 0 bytes, but goal.md asks every line to carry it, and a
+  reader could not tell a line about no entity from a line written before the field existed.
+- (d) **The default ID's own text**, `,"entity":"0#0"`: 15 bytes, and it reads as an entity that exists. Slot
+  0 with counter 0 is the one ID no allocator hands out, so only a reader who knows that would see "none".
+**Sources:** the OpenTelemetry common specification, read in this session
+(https://opentelemetry.io/docs/specs/otel/common/, sections *AnyValue* and *AnyValue representation for
+non-OTLP protocols* > *Empty Values*): `null` is a valid attribute value and empty values "MUST be stored and
+passed on to processors / exporters", while the non-OTLP representation rule names the empty string. The
+repo as it stands: `JsonLinesLog.BeginLine` and `World.Advance`'s `Log.System = ""`, and `EntityId.ToString`.
+**Chosen:** (a). A line about an entity costs 3 bytes more than its empty form (`"3#5"` against `""`).
+`diag-load` writes 100 lines a tick, so the field costs that scenario 1,200 bytes a tick of stream, and the
+measurements below show no cost a tick can tell apart.
+
+### Decision: the shape of the per-entity log scope, and where the field goes in the line (T8, 2026-12-09)
+**The question.** goal.md says the field is set and cleared by the world and the system context through an
+explicit per-entity scope or log call, never per row of a query loop and never from a string a caller
+formatted, so `entity-load`'s 100,000 rows a tick pay nothing for it.
+**Options for the scope:**
+- (a) **A scope from the system context**: `using var _ = context.LogAbout(cart);` gives a `LoggedEntity`, a
+  `readonly ref struct` whose `Dispose` puts back the entity of the scope around it. Entering and leaving is
+  one 8-byte field write each; a ref struct cannot be stored in a field or captured, so a system cannot keep
+  one past its own run, and a loop that logs nothing never touches the field. Measured: 10,000 lines written
+  inside a scope allocate 0 bytes (`Write_WithAnEntitySetAfterWarmUp_AllocatesNothingPerCall`).
+- (b) **An entity on every log call** (`logger.Write(level, entity, template, values)`): no scope type, but
+  every call site and every declaration the log generator of `m1-determinism-analyzers` writes would gain a
+  parameter, a system logging three lines about one entity would pass it three times, and the cost is the same
+  field write, just repeated. It also splits the typed call into two shapes for mod authors to choose between.
+- (c) **The property on the log, set and cleared by hand** (`log.Entity = cart; ...; log.Entity = default`):
+  no new type at all, but an early return or a throw leaves the entity behind, and every line of that system
+  after it is then about the wrong entity.
+**Options for where the field goes:** after `system` and before `level`, so the four context fields design
+section 9 names stay together at the front of every line; or at the end of the line beside `exception`, where
+it would be the only context field away from the others and a reader scanning lines by eye would have to look
+in two places.
+**Sources:** the repo, read in this session: `Zone` (`src/Economicon.Core/Zone.cs`), the profiler's own
+`readonly ref struct` scope with a `Dispose` and no `IDisposable`, which (a) follows; `LogValue.WriteTo`, the
+pattern `EntityId.WriteTo` now joins; design section 9's field list.
+**Chosen:** (a), with the field after `system`. `JsonLinesLog.Entity` stays public and settable because the
+world, in another assembly, sets and clears it from outside the scope; the test
+`Advance_AfterASystemLeftAnEntityOnTheLog_LeavesTheNextSystemsLineWithNoEntity` pins what the world does when
+a system sets it and does not take it back.
+**The one place the field is written from:** `JsonLinesLog.BeginLine` (`src/Economicon.Core/JsonLinesLog.cs`),
+through `EntityId.WriteTo`, which writes the slot, the `#` and the reuse counter straight into the line
+buffer. No caller formats a text, and `EntityId.ToString` is not on the path.
+
+### Existing tests and recorded output this task changed, and why
+Every line gained 12 bytes, so every test that pins a whole line or counts a line's bytes changed. No
+expectation was loosened, nothing was removed, and no test was renamed, so the task adds no "Notes for
+review" line of its own.
+- `JsonLinesLogTests`: the `MessageStart` prefix constant and the four exact-line expectations
+  (`Write_TemplateWithAnIntegerAndAString_...`, `Write_TickAndSystemSetBetweenLines_...`,
+  `Log_WithAnException_...`), and the two line-byte counts (`MarketClearedLineBytes` 109 to 121,
+  `WidgetsBuiltLineBytes` 119 to 131) the two allocation tests assert the stream's length with.
+- `Economicon.Cli.Tests`: the pinned lines of `DiagCommandTests` (1), `DiagLoadTests` (3), `TestModTests` (1)
+  and `WorkshopTests` (1). No `.verified.*` file holds a log line, so no golden file changed.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 24.0s`.
+- Acceptance 2 (the field on every line): `JsonLinesLogTests.Write_WithNoEntitySet_CarriesTheEntityFieldEmpty`,
+  `..._InsideAnEntityScope_CarriesThatEntityAsItsSlotAndReuse` (`3#5`),
+  `..._AfterAnEntityScopeClosed_CarriesTheEntityFieldEmptyAgain`,
+  `..._InsideAnEntityScopeWithinAnother_CarriesTheInnerEntityAndThenTheOuterAgain`;
+  `WorldLogContextTests.Advance_WithASystemThatLogsInsideAnEntityScope_SetsTheEntityOnThatLineAlone` (the
+  line inside the scope, the line after it closed and the next system's line: `3#5`, ``, ``),
+  `..._AfterASystemLeftAnEntityOnTheLog_LeavesTheNextSystemsLineWithNoEntity`,
+  `Advance_WhenTheTickIsOver_LeavesTheLogWithNoEntity` (a line written between two ticks).
+  The generator: `TypedLogMessageTests.WidgetsBuilt_InsideAnEntityScope_CarriesThatEntityAsTheTypedCallDoes`
+  (the generated method's line and the typed call's line are the same bytes, both carrying `"entity":"3#5"`).
+- Acceptance 3 (0 bytes): `JsonLinesLogTests.Write_WithAnEntitySetAfterWarmUp_AllocatesNothingPerCall`,
+  10,000 measured lines inside a scope, 0 bytes, and the stream's length checked against 124 bytes a line.
+- Seen failing first: with the field written but never filled, 4 red
+  (`Expected string length 3 but was 0`, and the allocation test's `Expected: 1364000`); with the scope's
+  `Dispose` putting back the entity it had opened instead of the one around it, 2 red
+  (`..._AfterAnEntityScopeClosed_...`, `..._InsideAnEntityScopeWithinAnother_...`); with the world's two
+  clears taken out, 2 red (`..._AfterASystemLeftAnEntityOnTheLog_...`, `Advance_WhenTheTickIsOver_...`).
+- Acceptance 5 (`diag-load` in budget, baseline not re-recorded). Release, owner's PC (Ryzen 9 9950X3D), with
+  other lanes and the owner's games on the machine:
+  `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` and the same without `--json`
+  twice. `7 scenarios: 7 passed, 0 failed`, exit 0, every scenario at 0 bytes a tick.
+  `engine:diag-load`: median 62.2, 60.9 µs and a 99th percentile of 80.1, 66.8, 69.9 µs, maximum 135.3 and
+  176.0 µs, 0 hitches, 0 bytes - against the budget of a 200 µs median, a 400 µs 99th percentile and a 2 ms
+  maximum, and +2.5 % to +4.7 % on the median against its stored baseline of 59.4 µs, inside the 10 % the
+  comparison allows. T7 measured 58.9 to 59.8 µs on the same PC before the field, so the 12 bytes a line cost
+  about 2 to 3 µs of a 10,000-tick pass's median at 100 lines a tick. `git diff benchmarks/` is empty: no
+  baseline entry changed.
+  `engine:schedule-load` (200 systems, so 200 of the world's new per-system clears a tick): median 14.0 µs
+  twice, against 13.0 to 13.7 µs in T6 and T7 - inside the noise of a loaded PC, and `ok` against its budget.
+- Looked at: `dotnet run -c Release --project src/Economicon.Cli -- diag --runs tmp/t8/runs` and the
+  `log.jsonl` it wrote: 1,000 lines, all 1,000 carrying the field, the first reading
+  `{"world":1,"tick":0,"system":"diag:system0","entity":"","level":"info","category":"diag.load","message":"Step reached"}`.
+  No engine system logs about an entity yet, so a real run's lines all carry the empty form; the set form is
+  what the tests above read, and `entity-load` and TestMod (T9, T10) bring the first lines with an entity in
+  them.
+
+Notes for review, with reasons:
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: `JsonLinesLog.Entity` and `ForEntity`, and the `LoggedEntity`
+  scope - the `entity` log member goal.md's *Owner files this goal may change* names.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `SystemContext.LogAbout`, how a system opens the scope.
+
+Follow-ups noticed (not tasks):
+- `JsonLinesLog.Entity` is public and settable, so a host can set an entity without a scope. The world's two
+  clears are what keep that from reaching another system's lines; nothing in the repo does it outside the
+  test module written for that case.
+- A line carries the entity's `slot#reuse` and not its archetype or its components; a reader who wants those
+  looks the entity up. Nothing asks for more yet.

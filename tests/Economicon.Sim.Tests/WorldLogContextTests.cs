@@ -2,12 +2,14 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
 
 public class WorldLogContextTests
 {
+    private static readonly string[] NoEntity = [""];
     private static readonly string[] TheCartThenNothing = ["3#5", "", ""];
     private static readonly string[] TheTwoSystems = [LoggingModule.First, LoggingModule.Second];
     private static readonly string[] TwoTicksOfTwoLines = ["0", "0", "1", "1"];
@@ -67,10 +69,13 @@ public class WorldLogContextTests
     {
         using var host = new WorldHost();
         var world = host.Build([new LeakingEntityModule("z:dropping")]);
+        var logger = host.Log.CreateLogger("sim.host");
 
         world.Advance();
+        logger.Write(LogLevel.Information, "between ticks");
 
         Assert.That(host.Log.Entity, Is.EqualTo(default(EntityId)));
+        Assert.That(FieldOnEachLine(host, "entity"), Is.EqualTo(NoEntity));
     }
 
     // A system that forgot to close its scope cannot leak its entity onto the next system's lines: the world
