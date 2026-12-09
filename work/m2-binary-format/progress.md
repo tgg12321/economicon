@@ -960,3 +960,140 @@ settable), A18 (static methods, no interface yet), A19 (inlined per-member code,
 - `LogMessageGenerator`'s model is a class holding `ImmutableArray`s, so by the cookbook's rule its output
   is never cached; not this goal's to change.
 - `tmp/t5-spike/` and `tmp/t1-spike/` stay in this worktree, ignored by git; they may be deleted at any time.
+
+## T6: the generator, a marked struct gets its writer and reader (2026-12-09)
+
+`origin/main` (`dbd9eae`) merged first (`43f7a39`; it brought one CI setting, no source). Built test-first:
+the public attribute `Economicon.Core.ByteFormatAttribute` (structs only) and `ByteFormatGenerator` in
+`Economicon.Analyzers`, in the shape T5 chose (A16 to A19): into each marked `partial struct T` the build
+writes `public static void Write(ByteWriter writer, in T value)` and `public static T Read(ref ByteReader
+reader)`, both asked to inline, one file a struct, one call a member in declaration order, each read handed
+the constant `"T.Member"`. Members are every instance field (an auto-property's backing field under its
+property's name; statics and constants left out); a member is one of the eleven fixed-size kinds or another
+marked struct, which is written and read through its own pair.
+
+**What changed.**
+- `src/Economicon.Core/ByteFormatAttribute.cs`, declared in `PublicAPI.Unshipped.txt`.
+- `src/Economicon.Analyzers/ByteFormatGenerator.cs` (the pipeline) and `ByteFormatSource.cs` (one marked
+  struct read down to its file name and text).
+- `src/Economicon.Analyzers/PartialTypeSource.cs`: the header, namespace and enclosing-type wrapping the log
+  generator had, moved out so both generators share it (T5's follow-up), with `LogMessageGenerator` and
+  `LogMethod` now calling it. Its text ends lines with `\n` on every machine (A21).
+- Tests: `tests/Economicon.Analyzers.Tests/ByteFormatGeneratorTests.cs` (the generator driven by the
+  compiler), `GeneratorRun.cs` (the run helper `GeneratedByLogMessages` had, now shared by both generators),
+  `CompilerWarmUp.cs` (the new generator's first run); `tests/Economicon.Core.Tests/Order.cs`, `Crate.cs`
+  (the marked structs the engine's own build generates for), `ByteFormatMarkedStructTests.cs`, and one test
+  each added to `ByteFormatRoundTripTests`, `ByteFormatGoldenTests` and `ByteFormatAllocationTests`.
+
+**Acceptance, each against its test.**
+- *Attribute and generator, supported members:*
+  `Generate_AMarkedStructOfEveryKindAndANestedStruct_WritesAFileAStructThatCompiles` (all eleven kinds and a
+  nested positional record; a caller of `Write` and `Read` compiles against what was written),
+  `Generate_PrivateFieldsPropertiesAndAKeywordName_WritesCodeThatCompiles`,
+  `Generate_AMarkedStructInsidePartialTypesAndNoNamespace_WritesCodeThatCompiles`,
+  `Generate_WhatItWritesInATierLAssembly_BreaksNoneOfTheSixDeterminismRules`.
+- *Round trip:* `MarkedStruct_AnyValue_ReadsBackAsWritten` (CsCheck; every member drawn at its kind's edges
+  as often as anywhere else, `ByteFormatGens.AnyOrder`).
+- *Bytes equal the hand-written calls in the documented order:*
+  `Write_OfAnyValue_GivesTheBytesOfHandWrittenCallsInDeclarationOrder` (CsCheck) and the golden file
+  `tests/Economicon.Core.Tests/ByteFormat.MarkedStructs.verified.txt`
+  (`MarkedStructs_WrittenOneValueALine_AreTheBytesOfTheGoldenFile`): an `Order` whose bytes count up from 01
+  reads `01 02 ... 1e 01 20 ... 3f`, checked by hand before it was committed. `Order` mixes fields with
+  `init` and `set` properties, so the file also shows a property's bytes sit where the property is declared.
+- *A truncated input names the struct and member:*
+  `Read_OfAValueCutShortAtAnyByte_IsRefusedNamingTheStructAndMemberTheCutFallsIn` (all 63 cuts, the offset
+  and `What` of each), `Read_OfAValueCutShortInsideAMember_SaysWhereWhatAndHowManyBytes` (`At byte 31,
+  reading Order.Price (Fixed64): needs 8 bytes, 4 left.`),
+  `Read_OfAValueCutShortInsideANestedStruct_NamesTheNestedStructAndItsMember` (`At byte 55, reading
+  Crate.Weight (Int64): needs 8 bytes, 5 left.`).
+- *0 bytes after warm-up:* `WriteAndRead_OfAMarkedStruct_AfterWarmUpAllocateNothing` (1,000 warm-up and
+  100,000 measured runs, each read back and compared), green in Debug and in Release.
+- *The generated code is committed and holds nothing it must not:*
+  `Generate_AMarkedStructOfEveryKindAndANestedStruct_WritesTheCodeOfTheGoldenFiles`
+  (`tests/Economicon.Analyzers.Tests/ByteFormatGenerator.Order.verified.txt` and `.Crate.verified.txt`) and
+  `..._WritesNoFloatingPointMathRandomOrReflection`.
+
+**Red first.** The first test failed on the empty generator with `error CS0117: 'Order' does not contain a
+definition for 'Write'` (and `'Read'`). The three golden tests were red for want of their files, which were
+read by hand before being committed. The run-time tests were written after the generator, so each was seen
+red under a mutation of it, then the generator restored (`git status` clean for `src/`):
+- the writer emitting members in reverse order: 6 of 7 red (the round trip, the hand-written bytes, the
+  golden bytes at line 2, the every-byte cut test, the nested-struct cut test, and the allocation test's
+  read-back count);
+- each read named by a string built per call, without the member: 4 of 7 red (the three cut tests and the
+  allocation test).
+
+### Decision: what the generator's pipeline carries, and where the committed generated code comes from (T6, 2026-12-09)
+
+**Options, what leaves the first step:**
+- **Records of strings with an array wrapper that compares by value** (T5's prototype, the cookbook's
+  advice as T5 quoted it: "pass along models that are value equatable"). Needs an `EquatableArray` type and
+  an `IsExternalInit` declaration in the netstandard2.0 project, about 40 lines that exist only to make the
+  model compare equal; the text is then built only when the model changes.
+- **The file itself: its name and its text, a pair of strings.** A pair of strings compares by value with
+  nothing added, and holds no symbol, node or location. The text is rebuilt whenever the compiler re-runs
+  the first step (any edit), which is a few dozen short strings a marked struct.
+**Experiment (a throwaway test over the shipped generator, deleted after):** with step tracking on, two
+marked structs gave output reasons `New; New` on the first run, `Cached; Cached` after another file was
+added, `Cached; Cached` after a comment was added above the structs, and `Cached; Modified` after a member
+was added to the nested struct. So the pair caches exactly as the prototype's records did.
+**Chosen:** the pair of strings. Same caching, no supporting types. If T7's refusals need more than one
+value a struct, they are carried the same way, as plain values.
+
+**Options, the committed generated code:**
+- **Run the generator through the compiler over a source string in `Economicon.Analyzers.Tests`** and
+  compare what it wrote with the golden files. No build setting, and the same test project already drives
+  the log generator this way.
+- **Have the real build of `Economicon.Core.Tests` emit its generated files** (`EmitCompilerGeneratedFiles`)
+  and compare those. The files would be the ones that run, but a build setting would be writing into the
+  test folder on every build, and a stale file could pass.
+**Chosen:** the first. To see that the real build writes the same thing, `Economicon.Core.Tests` was built
+once with `-p:EmitCompilerGeneratedFiles=true` into a scratch folder: its `Order.ByteFormat.g.cs` is the
+golden file's text with the test project's namespace and member shapes. The scratch folder was deleted.
+
+**Sources:** T5's record above (the compiler's guidance, quoted there from pages opened in that session; no
+page was opened in this one), `LogMessageGenerator` and its tests in this repo, and the two experiments
+described here.
+
+**Looked at.** The generated file of the real build (above); the two golden files of generated code, read
+line by line; the golden bytes; the messages of the two cut refusals. There is no `econ` verb for this
+child (goal.md, *Visibility*): what it adds is seen through these errors and the committed generated code.
+
+**Evidence.** Fast check after the task: `GREEN in 17.8s` (build, fast tests, guard scan ok).
+`Economicon.Analyzers.Tests`: 275 passed; `Economicon.Core.Tests` byte format tests: 88 passed. The new
+tests also pass in Release. CI before the task: run 48301956287 green; the runs for this task's pushes
+(48310257547, 48311263121) were still in progress when this was written.
+
+**Notes for review, one reason each.**
+- `src/Economicon.Analyzers/PartialTypeSource.cs:15` and `:17`: the `// <auto-generated/>` header constant
+  and its comment, moved unchanged from `LogMessageGenerator.cs`; nothing new is switched off.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `ByteFormatAttribute` and its constructor.
+- `tests/Economicon.Analyzers.Tests/ByteFormatGenerator.Order.verified.txt`, `.Crate.verified.txt`: new, the
+  generated code of a test struct (a *Done when* item).
+- `tests/Economicon.Core.Tests/ByteFormat.MarkedStructs.verified.txt`: new, the bytes of the marked structs.
+- The other noted files (`Economicon.Testing`'s public API, the two golden files of T2 and T3) were not
+  touched by this task.
+- Not in the notes, for completeness: `tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj`
+  now references `Economicon.Testing`, for the golden helper. `GeneratedByLogMessages.Run` became
+  `GeneratorRun`; no test was removed, renamed or loosened.
+
+**Decisions logged as assumptions:** A20 (the pipeline carries the file's name and text), A21 (generated
+files use one line end everywhere), A22 (the committed generated code is of a struct in a test's source
+string).
+
+**Follow-ups noticed.**
+- T7: a marked struct with a member of no fixed-size kind gets nothing written today
+  (`Generate_AStructHoldingAMemberWithNoFixedSize_WritesNothing`), so a call to its `Write` fails with the
+  compiler's CS0117; ECON0120 replaces that silence, and that test then asserts the diagnostic. The other
+  refused shapes (not `partial`, generic, a `ref struct`, a `readonly` field, fields in two parts) fail
+  today with the compiler's own errors or are written wrongly; T7 refuses each.
+- T7: check a struct with a primary constructor that is not a record: a captured parameter is state no
+  field symbol shows, so it must be refused or shown to be written. Also a member named `Write` or `Read`
+  (the compiler's CS0102 today).
+- T7: `ByteFormatGens.AnyOrder` and `ByteFormatGoldenTests.CopyOrder` are there for the generated reader's
+  `FuzzedRead`. The caching experiment above is the shape of T7's caching test.
+- A marked struct named after a C# keyword (`@event`) is written with the bare name and does not compile;
+  the shared `PartialTypeSource.Header` has done so for log methods' types since M1. Nothing reaches it.
+- The repo's own analyzers ask a struct for `[StructLayout]` (MA0008) and refuse `in` on a struct that is
+  not `readonly` (RCS1242) in hand-written code; the generated `Write(ByteWriter, in T)` is exempt as
+  generated code. T9: TestMod's struct needs the layout attribute too.

@@ -204,3 +204,31 @@ member when input is cut. Numbers: progress.md, T5.
 **Chosen:** (b). It is 3.4 to 7.5 times inside the 100 µs budget with nothing added to the public API.
 **To change it later:** (c) changes only generated bodies and adds engine entries; no bytes and no
 generated signature change.
+
+## A20 (T6, 2026-12-09): The build step hands on finished text, so it needs no extra plumbing to stay fast
+**Question:** What does the generator's first step pass on, so that an edit elsewhere re-uses its output?
+**Options:** (a) The file's name and text, two strings, which compare by value as they are. (b) Records
+describing the struct, as T5's prototype had, which need a value-comparing array type and a compiler shim
+(about 40 lines) and build the text only when the description changes. Measured on the shipped generator:
+(a) gives `Cached` for both structs after an unrelated edit and after a comment, and `Modified` only for
+the struct whose member changed. Numbers: progress.md, T6.
+**Chosen:** (a). The same caching with nothing added; building a few dozen short strings on an edit is
+not a cost worth a model.
+**To change it later:** Two files in the generator; no generated code and no bytes change.
+
+## A21 (T6, 2026-12-09): Generated code is the same text on Windows, Linux and Mac, line ends included
+**Question:** Which line end do generated files use?
+**Options:** (a) `\n` everywhere. (b) The building machine's own, as the log generator wrote until now
+(`\r\n` on Windows), so the same source gave different generated text on different systems.
+**Chosen:** (a), in the code both generators share, so the log generator's files changed their line ends
+on Windows and nothing else. A golden file of generated code is then one file for every system.
+**To change it later:** One line; the golden files of generated code would need a per-system form.
+
+## A22 (T6, 2026-12-09): The save code shown in the repo comes from a sample, checked against a real build
+**Question:** Which struct's generated code is committed, and how is it produced?
+**Options:** (a) The generator run by the compiler over a source string in the analyzer tests, compared
+with two golden files. (b) The files the real build of the core tests writes, through a build setting that
+emits them into the test folder on every build, where a stale file could pass.
+**Chosen:** (a). The structs that are run (`Order`, `Crate` in the core tests) have the same shape, and a
+one-off build with the files emitted showed the real build writes the same code.
+**To change it later:** Move one test and its two golden files; nothing else depends on it.
