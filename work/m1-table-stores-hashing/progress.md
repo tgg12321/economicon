@@ -768,3 +768,7 @@ their shape and may sit beside `counts` without changing it.
 - The guard scan lists a changed `PublicAPI` file but not the added baseline line; the adversary may want
   to look at `benchmarks/baselines.jsonl` in the goal's diff (one added line).
 - `hash-load`'s baseline was recorded with other lanes running; a quiet-window re-record is the owner's.
+- CI on the pushed commit 0bc7dd4 (the table-store `hash-load`, the new hash constants and `counts` in the
+  report), green on all four jobs (Windows x64, Linux x64, macOS ARM64, NativeAOT):
+  https://github.com/tgg12321/economicon/actions/runs/48263393947. The runs of the two commits after it
+  (the budget and baseline, then these notes) were still queued when the session ended.
