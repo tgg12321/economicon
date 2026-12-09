@@ -128,7 +128,7 @@
       ],
       "depends": [],
       "passes": false,
-      "blocked_by": "waits on `m1-table-stores-hashing` reaching main",
+      "blocked_by": null,
       "notes": "goal.md *Approach* 6; outcome 7. Starts by merging `origin/main`; use the names `m1-table-stores-hashing` shipped, not the ones goal.md guesses (goal.md, *Decisions already made*). If its registration call cannot take a shape without changing the byte form, add the shape beside it (a separate registration option, say) and record why in progress.md. Declares the new public members in `src/Economicon.Sim/PublicAPI.Unshipped.txt`, with a reason. Clearing this `blocked_by` is the orientation step's job once that child is on `main` (goal.md, *Clearing a wait*), not an owner question."
     },
     {
@@ -145,7 +145,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on `m1-table-stores-hashing` reaching main",
+      "blocked_by": null,
       "notes": "goal.md *Approach* 7; outcome 8. Lives in `Economicon.Sim` or a project above it (the dependency rule), as T1's placement record says. Declares its new public members in that project's `PublicAPI.Unshipped.txt`, with a reason. This child adds no `econ` verb: `m2-queries-watches` and `m2-control-api` expose the call (goal.md, *Out*)."
     },
     {
@@ -162,7 +162,7 @@
         "T8"
       ],
       "passes": false,
-      "blocked_by": "waits on `m1-table-stores-hashing` reaching main",
+      "blocked_by": null,
       "notes": "goal.md *Approach* 8; outcomes 9 and 10. TestMod is the moddability proof the goal names: it uses the public API only, exactly as a C# mod would, and needs no registration beyond the store and its shape."
     }
   ]
