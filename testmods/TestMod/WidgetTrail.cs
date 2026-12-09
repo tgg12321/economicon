@@ -17,8 +17,11 @@ public static class WidgetTrail
     /// <summary>
     /// The batch sizes the section prices: both ends of the ring <see cref="WidgetPricing"/> runs over, a
     /// size whose square root is exact and several whose root is not, so a rounding step that moved on one
-    /// machine shows in a line of its own. A span over the assembly's own constant data, not an array: a
-    /// tier L assembly may hold no static whose contents a caller could change (<c>ECON0102</c>).
+    /// machine shows in a line of its own. A span property and not a static array, because a tier L
+    /// assembly may hold no static whose elements can be changed through it (<c>ECON0102</c>), and not the
+    /// immutable array the engine's own fixed tables use, because that type's assembly is a reference a mod
+    /// of this engine must not carry. The span hands out a fresh array on each read, which costs nothing
+    /// here: it is read when the trail is written, never in a tick.
     /// </summary>
     private static ReadOnlySpan<long> Batches => [1, 2, 3, 7, 16, 100, 1_000, 1_024];
 

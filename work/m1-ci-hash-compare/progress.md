@@ -1598,3 +1598,79 @@ check's operator, the nightly skip flag, a dropped `divide` row, `CurrentCulture
 place of the explicit `\n` in both the summary and `info --json`); coverage asserted as set equality over all
 16 operations minus "to double", 22 functions, 3 draw kinds x 2 streams and the exact 13-ID list; exit codes 2
 and 3 on every shape tested; the trail 40% of the 1 MB bound and 3.5 s to write (CI legs 5-12 s against 60 s).
+
+## 2026-12-09 - T10: merge `origin/main` and build clean under the determinism analyzers
+
+`origin/main` at `dbd9eae` is merged into the branch at `f710bde`. The merge brings
+`m1-determinism-analyzers` (the lane goal.md's *Waiting on other lanes* names), `Economicon.Content`, typed log
+messages and another lane's CI timeout change.
+
+**One conflict, as the adversary found it:** `src/Economicon.Core/PublicAPI.Unshipped.txt`, both sides
+appending. Resolved by keeping both sides; checked three ways with `comm` that the result is the exact union of
+the two versions - no line of ours dropped, no line of main's dropped, no line from neither.
+`.github/workflows/ci.yml` auto-merged and holds both sides: main's `VSTEST_CONNECTION_TIMEOUT: 300` and this
+goal's trail-producing steps and `compare-trails` job.
+
+**The red probe, then the fix.** On the merged tree the build was red on exactly one line, and only that line:
+
+```
+testmods\TestMod\WidgetTrail.cs(22,36): error ECON0102: 'Batches' is a static field of long[], whose
+elements can be changed through it, which a tier L simulation assembly must not have
+```
+
+The reason for the fix, in one line: `TestMod` builds at tier L, so the mod section's fixed batch table is now
+a `ReadOnlySpan<long>` property over the same eight sizes instead of a `static readonly long[]`.
+
+Why a span and not what the engine did for the same rule: `main` answered `ECON0102` in `DMath.Exp.cs` and
+`DMath.Log.cs` by wrapping its constant tables in `ImmutableArray<T>`, but that adds a
+`System.Collections.Immutable` assembly reference, and
+`TestModTests.TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` forbids a mod any engine-side
+reference but `Economicon.Core` - the adversary measured both, and only the span passes. The span property
+hands out a fresh 64-byte array on each read (main's own `DMath.Exp.cs` remark records this for 8-byte
+element types, which is why the engine's hot tables stay fields); it costs nothing here, because `Batches` is
+read when the trail is written and never in a tick, and no allocation test covers `WriteTo` - the mod's
+per-tick path is `WidgetPricing.Sell`, which does not read it. **The eight sizes themselves are unchanged**,
+which is what keeps the mod's section writing the same bytes.
+
+The merge commit carries the fix, so no commit on this branch is red: a merge commit that does not build is
+red history, and the conflict cannot be resolved without committing.
+
+**The merge changed no trail byte.** The `engine` trail from a Release build before the merge and after it:
+410,715 bytes both times, sha256 `6210feb7ec8c6c582024d113bc4824d4b1cbfe15e8d866c09b918535ad582fc6` both
+times, `cmp` byte-identical - and the same hash the adversary recorded for this PC and for the four CI trails
+of run 48279993394. That is the answer to the acceptance item: not one byte moved. It is the expected answer
+and worth stating, because main did touch `DMath.Exp.cs` and `DMath.Log.cs`: those edits only swapped the
+container of the constant tables (`ulong[]` to `ImmutableArray<ulong>`, `long[]` to `ImmutableArray<long>`)
+and changed no constant, so `Exp`, `Log` and `Pow` return what they returned.
+
+**Evidence.**
+- The fast gate: `GREEN in 28.3s` (build 18.7s, fast tests 8.3s, guard scan 1.3s).
+- The full gate on the merged branch: **`GREEN in 148.8s`** (build 10.9s, all tests 136.7s, guard scan 1.3s).
+  Beside the numbers the goal already recorded: `GREEN in 80.5s` at `f098850`, the last commit before any of
+  this goal's code (T2), and `GREEN in 184.9s` at `55fbf0e`, after all of it (T9). The merged tree comes in
+  under the `55fbf0e` number despite main's new analyzer and quality tests; the goal's own slow tier is what
+  dominates it, and the spread between runs on this machine (the owner games on it) is wider than the
+  difference. The figure to carry to the owner is still T9's: the goal adds roughly a minute and three
+  quarters to the full gate, all of it slow tier.
+- `dotnet test tests/Economicon.Cli.Tests -c Release --filter "FullyQualifiedName~TestMod"`:
+  `Failed: 0, Passed: 24`. That is `TestModTrailTests` (the mod's section bytes) and `TestModTests`
+  (including `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly`, so the fix added no reference).
+- The trail's own tests - coverage, pinpointing, the `\n` runs, same bytes in and across processes, the four
+  cultures, the 1 MB bound - are in the full gate's slow tier and green in the run above.
+
+**Looked at, not only tested.** `econ hash-trail engine --out` run from the Release build of the merged tree,
+and its bytes diffed against the pre-merge file: the command still writes the trail the goal describes, with
+the same fingerprint.
+
+**A note on the guard scan during a merge, for the next session that does one.** With the merge resolved but
+not yet committed the guard scan is red, naming fifteen `work/*/goal.md` files as "owner-controlled file
+changed". Nothing was wrong: the guard's base is `merge-base HEAD origin/main` (`scripts/check.ps1:170`), so
+until the merge is committed HEAD is still the pre-merge commit and every file main added looks like one this
+branch changed. Committing the merge moves the base to `origin/main` and the scan goes green with this goal's
+own five notes and nothing else - which is the case the guard already anticipates ("merging main is fine",
+`scripts/check.ps1:225`). The merge added no "Notes for review" line of its own.
+
+**Follow-up noticed, not a task.** The engine now answers `ECON0102` two ways - `ImmutableArray<T>` for its
+own tables, a `ReadOnlySpan<T>` property for a mod that may not take the reference. A mod author hitting this
+rule has no written guidance on which to use; a line in the moddability docs would save them the search. No
+*Done when* item needs it.
