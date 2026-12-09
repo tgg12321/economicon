@@ -252,16 +252,9 @@ internal static class BenchCommand
         var scenarios = new List<ScenarioReport>(ofTheSuite.Count);
         foreach (var scenario in ofTheSuite)
         {
-            ScenarioMeasurement measurement;
-            try
+            if (Measured(scenario, time, error) is not { } measurement)
             {
-                measurement = ScenarioMeasurement.Of(scenario, time);
-            }
-            catch (Exception threw)
-            {
-                // A scenario is a mod's code or a game's and may throw anything, so anything is caught here
-                // and nowhere deeper: this pass is the verb's own boundary (.claude/rules/code-quality.md).
-                return AnEngineError(error, WhatTheScenarioThrew(scenario, threw));
+                return ExitCode.EngineError;
             }
 
             var judgement = ScenarioJudgement.Of(
@@ -285,14 +278,43 @@ internal static class BenchCommand
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            // Read after the pass, so nothing a scenario does to say what it produced is measured.
-            var reported = ScenarioReport.Of(judgement, recorded, scenario.Produced?.Invoke());
+            // Both read after the pass, so nothing a scenario does to say what it produced or what its
+            // systems took is measured. A scenario that ran a world hands over its systems' raw times; the
+            // numbers a report carries are taken from them here, by the rule a tick's are taken by.
+            var reported = ScenarioReport.Of(
+                judgement,
+                recorded,
+                scenario.Produced?.Invoke(),
+                SystemsOf(scenario, time));
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
 
         return ReportTheSuite(options, host, scenarios, output, text);
     }
+
+    // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
+    // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
+    // (.claude/rules/code-quality.md).
+    private static ScenarioMeasurement? Measured(BenchmarkScenario scenario, TimeProvider time, TextWriter error)
+    {
+        try
+        {
+            return ScenarioMeasurement.Of(scenario, time);
+        }
+        catch (Exception threw)
+        {
+            error.WriteLine(WhatTheScenarioThrew(scenario, threw));
+            return null;
+        }
+    }
+
+    // What each system of the world a scenario ran took, or none when it ran no world or its world has no
+    // systems. The times come in the units of the clock the scenario was handed, which is this one.
+    private static List<SystemReport>? SystemsOf(BenchmarkScenario scenario, TimeProvider time) =>
+        scenario.Systems?.Invoke() is { Count: > 0 } systems
+            ? SystemReport.Of(systems, time.TimestampFrequency)
+            : null;
 
     // The last lines of a pass that got all the way through: how many of the suite's scenarios passed, and
     // with --json the one object that is then the whole of standard output.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -13,5 +14,9 @@ internal sealed record EngineDescription(string Engine, int ContractVersion, IRe
     public static EngineDescription OfThisBuild() => new(
         EngineInfo.Name,
         EngineInfo.ContractVersion,
-        [EngineAssembly.Holding(typeof(EngineInfo)), EngineAssembly.Holding(typeof(Program))]);
+        [
+            EngineAssembly.Holding(typeof(EngineInfo)),
+            EngineAssembly.Holding(typeof(World)),
+            EngineAssembly.Holding(typeof(Program)),
+        ]);
 }

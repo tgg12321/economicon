@@ -19,6 +19,7 @@ public class EngineSuiteTests
     private const string DMath = "engine:dmath";
     private const string RngDraws = "engine:rng-draws";
     private const string EntityIds = "engine:entity-ids";
+    private const string ScheduleLoad = "engine:schedule-load";
     private const string SerializeLoad = "engine:serialize-load";
 
     // Design section 9: 2 a usage error.
@@ -49,6 +50,12 @@ public class EngineSuiteTests
     // can barely resolve one tick of. An odd measured count puts the median on the middle tick.
     private const int EntityIdsWarmUpTicks = 100;
     private const int EntityIdsMeasuredTicks = 10_001;
+
+    // schedule-load's definition (goal.md, *Performance*). Its tick is tens of microseconds, so the tick
+    // counts are diag-load's and entity-ids' order of magnitude; an odd measured count puts the median on the
+    // middle tick.
+    private const int ScheduleLoadWarmUpTicks = 100;
+    private const int ScheduleLoadMeasuredTicks = 10_001;
 
     // serialize-load's definition. Its tick is microseconds, as entity-ids' is, so it has that scenario's
     // tick counts and for its reasons.
@@ -81,7 +88,10 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, SerializeLoad }));
+            Is.EqualTo(new[]
+            {
+                DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, SerializeLoad,
+            }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -158,6 +168,71 @@ public class EngineSuiteTests
     }
 
     [Test]
+    public void Scenarios_TheEnginesSuite_HoldScheduleLoadAtTwoHundredSystemsAndTheEpicsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[5].Name, Is.EqualTo(ScheduleLoad));
+        Assert.That(scenarios[5].WarmUpTicks, Is.EqualTo(ScheduleLoadWarmUpTicks));
+        Assert.That(scenarios[5].MeasuredTicks, Is.EqualTo(ScheduleLoadMeasuredTicks));
+        Assert.That(ScheduleLoadModule.Systems, Is.EqualTo(200));
+
+        // Tightened from the epic's provisional median of 50 us to 1.9x the slowest median of six Release
+        // runs on the owner's PC, and the 99th percentile to 2.5x the worst, as the other scenarios' budgets
+        // are. The slowest tick stays at the epic's 1 ms: at 11.5 us a tick the worst of ten thousand is the
+        // operating system and not the work, and the maximum is also what counts a hitch. A budget may be
+        // tightened and never loosened (goal.md, *Performance*; progress.md, T8).
+        Assert.That(scenarios[5].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMicroseconds(22),
+            Percentile99: TimeSpan.FromMicroseconds(35),
+            Maximum: TimeSpan.FromMilliseconds(1))));
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the ticks counted below are its own
+    // 10,101. Slow: 10,101 ticks of two hundred systems are well past the fast tier in a Debug build.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfScheduleLoad_AndReportsEverySystemWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[5]]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain(
+                $"ok      {ScheduleLoad}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // The world's zone around each of its systems, on every tick of the pass: the ticks really ran.
+        Assert.That(engine.ScheduleLoadTicksRun, Is.EqualTo(ScheduleLoadWarmUpTicks + ScheduleLoadMeasuredTicks));
+
+        // And the text report names its systems in one bounded line, however many of them there are: two
+        // hundred systems, three of them named, and the line ends there. On this clock every system took no
+        // time at all, so the three it names are the three lowest IDs.
+        Assert.That(
+            output.ToString(),
+            Does.Contain(
+                "        systems 200, slowest by median: engine:system000 (ApplyCommands) 0 ns, "
+                + "engine:system001 (PreUpdate) 0 ns, engine:system002 (Update) 0 ns" + Environment.NewLine));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    [Test]
     public void Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns()
     {
         using var output = new StringWriter();
@@ -189,6 +264,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, SerializeLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
@@ -416,7 +492,7 @@ public class EngineSuiteTests
     {
         using var engine = new EngineSuite();
 
-        var scenario = engine.Scenarios()[5];
+        var scenario = engine.Scenarios()[6];
 
         Assert.That(scenario.Name, Is.EqualTo(SerializeLoad));
         Assert.That(scenario.WarmUpTicks, Is.EqualTo(SerializeLoadWarmUpTicks));
@@ -429,7 +505,7 @@ public class EngineSuiteTests
     {
         using var engine = new EngineSuite();
 
-        var scenario = engine.Scenarios()[5];
+        var scenario = engine.Scenarios()[6];
 
         Assert.That(Cli.SerializeLoad.RecordsPerTick, Is.EqualTo(1_000));
 
@@ -469,7 +545,7 @@ public class EngineSuiteTests
             error,
             new StandingClock(),
             TestBench.Host,
-            [engine.Scenarios()[5]]);
+            [engine.Scenarios()[6]]);
 
         Assert.That(error.ToString(), Is.Empty);
         using var report = JsonDocument.Parse(output.ToString());
