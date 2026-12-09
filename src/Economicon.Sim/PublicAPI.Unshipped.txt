@@ -12,6 +12,7 @@ Economicon.Sim.IWorldPart
 Economicon.Sim.IWorldPart.Build(Economicon.Sim.WorldPartBuilder! builder) -> void
 Economicon.Sim.IWorldPart.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.InvariantContext
+Economicon.Sim.InvariantContext.Fail(string! message) -> void
 Economicon.Sim.InvariantContext.Invariant.get -> Economicon.Core.NamespacedId
 Economicon.Sim.InvariantContext.InvariantContext() -> void
 Economicon.Sim.InvariantContext.Tick.get -> long
@@ -19,6 +20,21 @@ Economicon.Sim.InvariantDeclaration
 Economicon.Sim.InvariantDeclaration.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.InvariantDeclaration.Invariant.get -> Economicon.Sim.IInvariant!
 Economicon.Sim.InvariantDeclaration.InvariantDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IInvariant! invariant) -> void
+Economicon.Sim.InvariantFailedException
+Economicon.Sim.InvariantFailedException.Failures.get -> System.Collections.Generic.IReadOnlyList<Economicon.Sim.InvariantFailure>!
+Economicon.Sim.InvariantFailedException.InvariantFailedException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.InvariantFailedException.Tick.get -> long
+Economicon.Sim.InvariantFailure
+Economicon.Sim.InvariantFailure.Invariant.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantFailure.InvariantFailure() -> void
+Economicon.Sim.InvariantFailure.Message.get -> string!
+Economicon.Sim.InvariantFailure.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantFailure.Tick.get -> long
+Economicon.Sim.InvariantThrewException
+Economicon.Sim.InvariantThrewException.Invariant.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantThrewException.InvariantThrewException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.InvariantThrewException.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantThrewException.Tick.get -> long
 Economicon.Sim.ModuleBuilder
 Economicon.Sim.ModuleBuilder.AddInvariant(Economicon.Sim.InvariantDeclaration! invariant) -> void
 Economicon.Sim.ModuleBuilder.AddPart(Economicon.Sim.IWorldPart! part) -> void
@@ -110,10 +126,10 @@ Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exc
 Economicon.Sim.WorldPartBuilder
 Economicon.Sim.WorldPartBuilder.AddStep(Economicon.Sim.SystemDeclaration! step) -> void
 Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Sim.RegisteredSystem>
+Economicon.Sim.WorldSystemTimes
 override Economicon.Sim.ModuleVersion.GetHashCode() -> int
 override Economicon.Sim.ModuleVersion.ToString() -> string!
 static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
-~override Economicon.Sim.ModuleVersion.Equals(object obj) -> bool
-Economicon.Sim.WorldSystemTimes
 static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!
+~override Economicon.Sim.ModuleVersion.Equals(object obj) -> bool

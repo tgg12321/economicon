@@ -12,11 +12,17 @@ internal sealed class Invariants
 {
     private readonly NamespacedId[] _ids;
     private readonly NamespacedId[] _modules;
+    private readonly IInvariant[] _checks;
 
-    private Invariants(NamespacedId[] ids, NamespacedId[] modules)
+    // Taken once at build: a check clears it and fills it only with what it finds broken, so a check that
+    // finds nothing allocates nothing.
+    private readonly List<InvariantFailure> _failures = [];
+
+    private Invariants(NamespacedId[] ids, NamespacedId[] modules, IInvariant[] checks)
     {
         _ids = ids;
         _modules = modules;
+        _checks = checks;
     }
 
     internal int Count => _ids.Length;
@@ -30,19 +36,63 @@ internal sealed class Invariants
     internal static Invariants Of(IReadOnlyList<InvariantRegistration> registered)
     {
         var ids = new NamespacedId[registered.Count];
-        var modules = new NamespacedId[registered.Count];
+        var atRegistration = new int[registered.Count];
         for (var i = 0; i < registered.Count; i++)
         {
             ids[i] = registered[i].Declaration.Id;
-            modules[i] = registered[i].Module;
+            atRegistration[i] = i;
         }
 
         // Sorted by ID, which is check order, and which also lands two invariants sharing an ID next to
         // each other.
-        Array.Sort(ids, modules);
+        Array.Sort(ids, atRegistration);
+
+        var modules = new NamespacedId[registered.Count];
+        var checks = new IInvariant[registered.Count];
+        for (var order = 0; order < ids.Length; order++)
+        {
+            var registration = registered[atRegistration[order]];
+            modules[order] = registration.Module;
+            checks[order] = registration.Declaration.Invariant;
+        }
+
         NoTwoShareAnId(ids, modules);
-        return new Invariants(ids, modules);
+        return new Invariants(ids, modules, checks);
     }
+
+    /// <summary>
+    /// Checks every invariant once, in check order, and reports every rule they found broken together.
+    /// </summary>
+    /// <exception cref="InvariantFailedException">At least one invariant reported a broken rule.</exception>
+    /// <exception cref="InvariantThrewException">An invariant threw instead of reporting.</exception>
+    internal void Check(long tick)
+    {
+        _failures.Clear();
+        for (var order = 0; order < _checks.Length; order++)
+        {
+            var context = new InvariantContext(tick, _ids[order], this, order);
+
+            // The tick's boundary with a module's own code: whatever an invariant throws, the caller is told
+            // which invariant and which module it was rather than being handed a bare exception.
+            try
+            {
+                _checks[order].Check(in context);
+            }
+            catch (Exception cause)
+            {
+                throw new InvariantThrewException(_ids[order], _modules[order], tick, cause);
+            }
+        }
+
+        if (_failures.Count > 0)
+        {
+            throw new InvariantFailedException(tick, _failures);
+        }
+    }
+
+    /// <summary>Takes what the invariant <paramref name="order"/>th in check order reported.</summary>
+    internal void Failed(int order, long tick, string message) =>
+        _failures.Add(new InvariantFailure(_ids[order], _modules[order], tick, message));
 
     private static void NoTwoShareAnId(NamespacedId[] ids, NamespacedId[] modules)
     {

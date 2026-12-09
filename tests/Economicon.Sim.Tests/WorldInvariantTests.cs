@@ -7,6 +7,9 @@ namespace Economicon.Sim.Tests;
 
 public class WorldInvariantTests
 {
+    // Long enough that a world checking at any interval this repo uses would have checked many times over.
+    private const int HundredTicks = 100;
+
     // Three invariants in two modules, with IDs that no module registers in ID order: check order is the
     // engine's, not the one the modules happened to add them in.
     private static readonly string[] InCheckOrder = ["core:money", "engine:bounds", "mod:stock"];
@@ -88,12 +91,7 @@ public class WorldInvariantTests
 
         Assert.Multiple(() =>
         {
-            Assert.DoesNotThrow(() =>
-            {
-                world.Advance();
-                world.Advance();
-                world.Advance();
-            });
+            Assert.DoesNotThrow(() => Advance(world, HundredTicks));
             Assert.That(broken.Checks, Is.EqualTo(0));
         });
     }
@@ -121,6 +119,14 @@ public class WorldInvariantTests
             inReverse);
         var other = new InvariantsModule("b:other", [InvariantsModule.Invariant("engine:bounds")]);
         return inReverse ? [other, mod] : [mod, other];
+    }
+
+    private static void Advance(World world, int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            world.Advance();
+        }
     }
 
     private static string[] CheckOrder(World world)

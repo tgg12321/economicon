@@ -135,8 +135,14 @@ public sealed class World
     /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
     /// all on the thread that called this. Every line a system writes carries this tick and that system's ID.
     /// The tick ends by closing the tick on the world's metrics, so what any phase recorded is in that tick's
-    /// sample (design section 4.4).
+    /// sample (design section 4.4). Every <see cref="CheckInterval"/>th tick is checked against the world's
+    /// invariants before that sample.
     /// </summary>
+    /// <exception cref="InvariantFailedException">
+    /// This tick broke rules its modules gave the world. The tick is not finished: the world's
+    /// <see cref="Tick"/> still names it.
+    /// </exception>
+    /// <exception cref="InvariantThrewException">An invariant threw instead of reporting a broken rule.</exception>
     public void Advance()
     {
         var tick = Tick;
@@ -163,6 +169,16 @@ public sealed class World
 
         // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
         Log.System = "";
+
+        // After the tick's last system and before its metric sample: an invariant sees everything every phase
+        // of this tick wrote, the check's own time lands in no system's measured time, and a tick that broke a
+        // rule publishes no sample, because it has not finished (T1's decision record). A world with checks
+        // off pays the one comparison that short-circuits here.
+        if (CheckInterval > 0 && tick % CheckInterval == 0)
+        {
+            _invariants.Check(tick);
+        }
+
         Metrics.Sample(tick);
         _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
         Tick = tick + 1;

@@ -1,3 +1,7 @@
 #nullable enable
 Economicon.Testing.Allocation
 static Economicon.Testing.Allocation.Measure(int warmUpRuns, int measuredRuns, System.Action<int>! run) -> long
+Economicon.Testing.WhileTheCultureIs
+Economicon.Testing.WhileTheCultureIs.Dispose() -> void
+Economicon.Testing.WhileTheCultureIs.WhileTheCultureIs(string! name) -> void
+const Economicon.Testing.WhileTheCultureIs.Invariant = "" -> string!
