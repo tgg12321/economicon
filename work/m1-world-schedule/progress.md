@@ -1056,6 +1056,11 @@ code, one at a time, each put back afterwards:
 | the tick's zone count forgets the world's zone per system | `Failed: 1` - the slow suite test, `Expected: 10100 But was: 10201` ticks run |
 | a step zone is named by building the system ID's text | `Failed: 2` - `Advance_OneTick_ClosesTheLoadsThousandZonesInsideOnePerSystem` and `Diag_WritesEveryZoneOfTheWorkloadAsAChromeTraceEvent` |
 
+Each mutation was written to the file, so the whole assembly recompiled with it and the run above is of the
+mutated code. Restoring a file by moving a copy back over it keeps the copy's older timestamp, which left the
+last restore's build stale and the check red on code that was already correct; a rebuild of the untouched
+source is green. An agent mutating code to check a test should restore by writing the file, not by moving one.
+
 ### Decision: how a mod takes part in `econ diag` now the run is a world (T7, 2026-12-09)
 **Options:**
 - **Modules replace `DiagWorkload`.** A mod hands `Program.Run` an `IModule`; the world registers it in
