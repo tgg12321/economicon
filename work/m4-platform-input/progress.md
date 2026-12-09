@@ -313,3 +313,17 @@ duplicated; T6's `input-frame` scenario and its baseline.
   shipped game sets it is the host's business and belongs to `m4-game-host` or later, not here.
 - `App.SdlVersion`, `App.GpuBackend` and `App.GpuDevice` each hold or return a managed string, which is
   correct for a report read once but is a trap if anything ever reads them per frame. Nothing does.
+
+## 2026-12-09: no task is workable after T1
+
+T1 passes. Every other task is blocked and none can be started:
+
+- T2 to T6 wait on `m4-gpu-spike` reaching `main`. Checked again at the end of this session:
+  `git ls-tree origin/main src/` still has no `src/Economicon.Platform`, so there is no `App`, no project and
+  no `ppy.SDL3-CS` line to build on. The spike's branch has all eleven tasks passing, so the wait should be
+  short; the session that picks T2 merges `origin/main` first and clears `blocked_by`.
+- T7 waits on `m3-content-packs` and `m3-defs-binding`, T8 on `m3-inheritance-patching`, T9 on
+  `m2-commands-events` and `m2-play-sessions` (questions.md, A2).
+
+No owner question is parked: these are waits on sibling goals, not decisions (goal.md *Approach* 0). The
+autopilot should be restarted on this goal once `m4-gpu-spike` is merged.
