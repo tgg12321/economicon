@@ -179,7 +179,7 @@
       "depends": [
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 11, 12 and 13; goal.md, *Approach* step 8. The budget is one number and a scenario needs three (`TickBudget`: median, 99th percentile, maximum), so the other two are set from the measurement as `m1-fixed-math` and `m1-rng-ids` set theirs, with the reasoning in `EngineSuite.cs` beside them. Declaring a baseline is a settings-and-golden change the work needs, with its one-line reason in progress.md; re-recording an existing baseline is the owner's (goal.md, *Owner decides*). The owner's PC is shared with other lanes, so say what ran beside each measurement (`scripts/agent-job.ps1` keeps agents off the game's cores). `finish-goal` confirms the full gate and CI once more at the end; this task is where the numbers and the merge are recorded."
     },

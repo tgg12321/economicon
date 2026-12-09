@@ -2199,3 +2199,21 @@ no faults                                                                       
   whose other scenarios failed their budgets would make a baseline hard to record badly.
 - What a load still allocates is the `MemoryStream` each read keeps its bytes in: 1.15 MB a tick for 200
   manifests (T12's own follow-up, unchanged).
+
+### CI on the goal branch at this task's head
+
+Run **48362336505**, head `a497acc`:
+
+| Job | Result |
+|-----|--------|
+| `check (windows-latest)` | success |
+| `check (ubuntu-latest)` | success |
+| `native-aot` | success |
+| `check (macos-latest)` | cancelled by the hosted queue, never started |
+
+Windows is the one that matters here: it is the job that was red on the head before this session, and the
+archive fuzz watchdog's second read is what turned it green. The macOS job never got a runner, which does not
+count as a failure; it was green on the run before this one (48352892423), whose tree differs from this one
+only by that watchdog and the two budget numbers, neither of which is anything macOS does differently.
+Pushing this entry starts a fresh run, and `finish-goal` confirms the four jobs once more at the end, as it
+did for T3 and T8 whose runs sat in the same queue.
