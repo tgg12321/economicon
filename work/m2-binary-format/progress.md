@@ -1752,3 +1752,49 @@ of this goal's touches a file main changed, so this is a merge and not building:
 
 **Evidence on `a5300f5`.** `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 181.7s` (build 26.5s,
 all tests 153.3s, guard scan 1.9s), the same 12 notes for review as before.
+
+## Adversary round 2 (finish, 2026-12-09)
+
+**Verdict: SHIP.** No findings. Round 1 left none to re-check, so the round looked at what round 1 could
+not see: T10 and the three merges of `origin/main`. Its own `check.ps1 -Full` in a fresh detached worktree at
+`0a27ebb`: `GREEN in 184.2s`, the same 12 notes for review, each with a reason above. No task was added.
+
+**Probes that held:** `git diff origin/main` of `ci.yml` (this goal's native step alone; main's render smoke
+steps, both hash trail steps and `compare-trails` intact), of `baselines.jsonl` (one added line, nothing
+re-recorded), of `PublicAPI.Unshipped.txt`, `TestModTests.cs` (empty) and the benchmark program (additive);
+`EngineSuite.cs` (271 lines) with `EngineSuite.Budgets.cs` (159) against main's file, line for line; no
+process file, `quality/` file or `goal.md` differs from main; `econ bench engine` in Release on a loaded
+machine (`serialize-load` 15.8 / 30.7 / 56.8 us, `schedule-load` 13.2 / 18.6 / 61.5 us, 0 bytes and 0
+hitches on both); the benchmark program's `--serialize-load` against its golden file; `serialize-load` at
+10,000 and 100,000 records a tick (0 bytes); five planted mutations, each caught (scenario order, a budget,
+the measured tick count, `ByteReader.Take`'s bound, the generator's member order); 14 unsupported member
+types each refused with ECON0120 (`nint`, `nuint`, `char`, `float`, `double`, `decimal`, `IntPtr`, `UIntPtr`,
+`DateTime`, `Guid`, `string`, `int[]`, an enum, an unmarked struct); the generator reaching projects outside
+the engine through `quality/Economicon.props`.
+
+**Notes, and what was done with each.**
+1. The three `serialize-load` tests in `EngineSuiteTests.cs` still find the scenario by position (`[6]`), and
+   one does not assert the name it got. The order itself is protected (the swapped-order mutation fails six
+   tests). Follow-up: find it by name, so the next scenario added needs no re-point.
+2. summary.md did not exist yet: written in this session, with the `git grep`, T8's native run and T9's times.
+3. The third merge's entry had the full check alone. Done in this session: the game repo's gate (below) and
+   CI on the head (the next entry).
+4. `econ bench engine` exited 1 in its run: `diag-load`, `fixed-math`, `dmath`, `rng-draws` and `entity-ids`
+   over budget with six lanes building and the owner's game running. Not this goal's scenarios, which both
+   passed. The machine; no change.
+5. status.md said "main". Fixed in this session: "the newest work that has landed".
+6. `Golden.Verify` leaves a `.received.txt` behind after a failure. Already a follow-up (T2).
+7. `bench engine --json` is about 31 KB, nearly all of it `schedule-load`'s 200 per-system entries (main's).
+8. Round 1's note 1 again (A26): `serialize-load`'s maximum is about 20 times its median. No change.
+9. Round 1's follow-ups 2, 3, 4 and 7 stay open.
+
+**Risks it named.** CI on the head unread and the game repo's gate not re-run on the head (both done in this
+session, below and in the next entry); the fuzz run is not coverage-guided (A15); a modder who reorders two
+members of equal size changes saved bytes with only their own golden file to warn them (A16).
+
+**Follow-ups added by the round:** note 1; and its probe of the 14 refused member types is worth keeping as
+a `[TestCase]` list in `ByteFormatRefusalTests`.
+
+**The game repo's gate on the head.** `../tradegame-game` (`main` at `89dfc51`) with `EngineRoot` set to
+this worktree at `0a27ebb`, its own `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 13.3s`, exit
+0; `git status --porcelain` there empty before and after.
