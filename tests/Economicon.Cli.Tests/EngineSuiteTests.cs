@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -18,6 +19,8 @@ public class EngineSuiteTests
     private const string DMath = "engine:dmath";
     private const string RngDraws = "engine:rng-draws";
     private const string EntityIds = "engine:entity-ids";
+    private const string JobsLoadOnOneThread = "engine:jobs-load-1-thread";
+    private const string JobsLoadOnEightThreads = "engine:jobs-load-8-threads";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -65,6 +68,19 @@ public class EngineSuiteTests
     private const ulong SumOfAPassOfEntityIds = 4_468_935_451_369_270_500;
     private const string SumOfAPassOfEntityIdsAsText = "0x3E04D91D9703ECE4";
 
+    // jobs-load's definition: one ordered reduction over a million elements a tick, in chunks of 1,024, on
+    // 1 thread and on 8 (work/m1-jobs/goal.md, *Performance*; questions.md, A9). The tick counts are the
+    // same for both, since the two medians are read against each other.
+    private const int JobsLoadWarmUpTicks = 10;
+    private const int JobsLoadMeasuredTicks = 101;
+    private const int JobsLoadChunkSize = 1_024;
+    private const int JobsLoadChunkCount = 977;
+
+    // What a pass of jobs-load folds, whichever thread count it ran on: computed by a fold one thread makes
+    // by hand with no scheduler, over the pass's 111 ticks, rather than read off the load (tmp/t4/fold,
+    // work/m1-jobs/progress.md, T4).
+    private const string SumOfAPassOfJobsLoadAsText = "0x030B47FBA13AE3FB";
+
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
     {
@@ -74,7 +90,10 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds }));
+            Is.EqualTo(new[]
+            {
+                DiagLoad, FixedMath, DMath, RngDraws, EntityIds, JobsLoadOnOneThread, JobsLoadOnEightThreads,
+            }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -182,6 +201,8 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, JobsLoadOnOneThread, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, JobsLoadOnEightThreads, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -361,6 +382,106 @@ public class EngineSuiteTests
             Median: TimeSpan.FromMicroseconds(14),
             Percentile99: TimeSpan.FromMicroseconds(32),
             Maximum: TimeSpan.FromMicroseconds(300))));
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldJobsLoadOnOneThreadAndOnEightLimitedToHalfTheOneThreadMedian()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+        var onOneThread = scenarios[5];
+        var onEightThreads = scenarios[6];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(onOneThread.Name, Is.EqualTo(JobsLoadOnOneThread));
+            Assert.That(onEightThreads.Name, Is.EqualTo(JobsLoadOnEightThreads));
+            Assert.That(JobsLoad.ElementsPerTick, Is.EqualTo(1_000_000));
+            Assert.That(
+                (onOneThread.WarmUpTicks, onOneThread.MeasuredTicks),
+                Is.EqualTo((JobsLoadWarmUpTicks, JobsLoadMeasuredTicks)));
+            Assert.That(
+                (onEightThreads.WarmUpTicks, onEightThreads.MeasuredTicks),
+                Is.EqualTo((JobsLoadWarmUpTicks, JobsLoadMeasuredTicks)));
+            Assert.That(
+                onOneThread.ParallelWork, Is.EqualTo(new ParallelWork(1, JobsLoadChunkSize, JobsLoadChunkCount)));
+            Assert.That(
+                onEightThreads.ParallelWork, Is.EqualTo(new ParallelWork(8, JobsLoadChunkSize, JobsLoadChunkCount)));
+
+            // The goal's budget: the median with 8 threads is at most half the median with 1 thread
+            // (work/m1-jobs/goal.md, *Performance*). The one-thread run is what it is read against and has
+            // no such limit of its own.
+            Assert.That(onEightThreads.MedianLimit, Is.EqualTo(new MedianLimit(JobsLoadOnOneThread, Percent: 50)));
+            Assert.That(onOneThread.MedianLimit, Is.Null);
+
+            // Both count the bytes of the scheduler's other threads, so the report's bytes cover every
+            // thread that ran the work; before a pass there are none.
+            Assert.That(onOneThread.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+            Assert.That(onEightThreads.AllocatedOnOtherThreads?.Invoke(), Is.Zero);
+        });
+    }
+
+    // The verb handed the two jobs-load scenarios alone, in the suite's order: the report's fields for a
+    // parallel scenario are read from the JSON (goal.md, *Done when*, "Visible"), and the two passes, on 1
+    // thread and on 8, fold the same sum.
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsJobsLoadOnOneThreadAndOnEight_AndBothFoldTheSameSum()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        var baselines = BaselineFile.ReadFrom(path);
+        baselines.Record(TestBench.Machine, JobsLoadOnOneThread, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, JobsLoadOnEightThreads, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            engine.Scenarios().AsSpan(5));
+
+        Assert.That(error.ToString(), Is.Empty);
+        using var report = JsonDocument.Parse(output.ToString());
+        var onOneThread = report.RootElement.GetProperty("scenarios")[0];
+        var onEightThreads = report.RootElement.GetProperty("scenarios")[1];
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(onOneThread.GetProperty("scenario").GetString(), Is.EqualTo(JobsLoadOnOneThread));
+            Assert.That(onEightThreads.GetProperty("scenario").GetString(), Is.EqualTo(JobsLoadOnEightThreads));
+            Assert.That(onOneThread.GetProperty("parallelWork").GetProperty("threadCount").GetInt32(), Is.EqualTo(1));
+
+            var work = onEightThreads.GetProperty("parallelWork");
+            Assert.That(work.GetProperty("threadCount").GetInt32(), Is.EqualTo(8));
+            Assert.That(work.GetProperty("chunkSize").GetInt32(), Is.EqualTo(JobsLoadChunkSize));
+            Assert.That(work.GetProperty("chunkCount").GetInt32(), Is.EqualTo(JobsLoadChunkCount));
+
+            // The clock stands still, so every time is 0 ns and the ratio of two of them is no number: the
+            // limit and what it is read against are there all the same.
+            Assert.That(onEightThreads.GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
+            Assert.That(onEightThreads.GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
+            Assert.That(onEightThreads.GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+            var limit = onEightThreads.GetProperty("medianLimit");
+            Assert.That(limit.GetProperty("ofScenario").GetString(), Is.EqualTo(JobsLoadOnOneThread));
+            Assert.That(limit.GetProperty("limit").GetDouble(), Is.EqualTo(0.5));
+            Assert.That(limit.GetProperty("ratio").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+            // No byte on the calling thread or on any of the seven workers, over the 101 measured ticks.
+            Assert.That(onOneThread.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+            Assert.That(onEightThreads.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+
+            // The sum of the 111 ticks each pass runs, the same on 1 thread and on 8 and on every machine:
+            // a pass that skipped a tick, or folded one chunk out of its place, reaches another number.
+            Assert.That(onOneThread.GetProperty("produced").GetString(), Is.EqualTo(SumOfAPassOfJobsLoadAsText));
+            Assert.That(onEightThreads.GetProperty("produced").GetString(), Is.EqualTo(SumOfAPassOfJobsLoadAsText));
+        });
     }
 
     // The verb handed this scenario alone, as the tests above are: the sum checked below is of its own

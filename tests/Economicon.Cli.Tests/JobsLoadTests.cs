@@ -57,9 +57,7 @@ public class JobsLoadTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(load.ThreadCount, Is.EqualTo(2));
-            Assert.That(load.ChunkSize, Is.EqualTo(ChunkSize));
-            Assert.That(load.ChunkCount, Is.EqualTo(ChunkCount));
+            Assert.That(load.Work, Is.EqualTo(new ParallelWork(ThreadCount: 2, ChunkSize, ChunkCount)));
             Assert.That(load.Accumulated, Is.Zero);
         });
     }
@@ -73,8 +71,10 @@ public class JobsLoadTests
         Assert.Multiple(() =>
         {
             Assert.That(JobsLoad.ElementsPerTick, Is.EqualTo(1_000_000));
-            Assert.That(load.ChunkSize, Is.EqualTo(1_024));
-            Assert.That(load.ChunkCount, Is.EqualTo(977));
+            Assert.That(load.Work, Is.EqualTo(new ParallelWork(ThreadCount: 1, ChunkSize: 1_024, ChunkCount: 977)));
+
+            // What the suite declares for the scenario before any load is made is the same shape.
+            Assert.That(JobsLoad.ScenarioWorkOn(threadCount: 1), Is.EqualTo(load.Work));
         });
     }
 

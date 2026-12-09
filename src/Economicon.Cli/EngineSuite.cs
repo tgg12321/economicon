@@ -121,6 +121,31 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
+    // jobs-load's definition: one ordered reduction over a million elements a tick, measured on 1 thread
+    // and on 8 (work/m1-jobs/goal.md, *Performance*). Both runs have the same tick counts, since the two
+    // medians are read against each other: 101 measured ticks for fixed-math's reasons (an odd count, and
+    // the first whose 99th percentile is not the slowest tick), and ten warm-up ticks, in which the
+    // scheduler's workers have each run chunks and the reduction's partials have grown to their size.
+    private const int JobsLoadWarmUpTicks = 10;
+    private const int JobsLoadMeasuredTicks = 101;
+    private const int JobsLoadThreads = 8;
+    private const string JobsLoadOnOneThread = $"{Name}:jobs-load-1-thread";
+    private const string JobsLoadOnEightThreads = $"{Name}:jobs-load-8-threads";
+
+    // The goal's budget for jobs-load, provisional and the owner's (2026-12-06): the median with 8 threads
+    // is at most half the median with 1 thread. Two medians of one pass, so it holds or fails whatever the
+    // machine's speed. A provisional budget may be tightened and never loosened (goal.md, *Performance*).
+    private const int HalfTheOneThreadMedian = 50;
+
+    // The goal gives jobs-load no time budget of its own, only the ratio above, so each run's budget is the
+    // frame: at 144 fps a million-element reduction may not cost a whole frame at the median or the 99th
+    // percentile, and its slowest tick may cost two, the most any frame may during play (docs/design,
+    // section 9), as dmath's may.
+    private static readonly TickBudget JobsLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(6.9),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.8));
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
@@ -129,6 +154,8 @@ public sealed class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private JobsLoad? _jobsLoadOnOneThread;
+    private JobsLoad? _jobsLoadOnEightThreads;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
@@ -197,9 +224,37 @@ public sealed class EngineSuite : IDisposable
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
         },
+
+        // The one-thread run first: the eight-thread run's limit is read against the median it measured in
+        // the same pass.
+        JobsLoadOn(JobsLoadOnOneThread, threadCount: 1, () => _jobsLoadOnOneThread, StartJobsLoadOnOneThread),
+        JobsLoadOn(
+            JobsLoadOnEightThreads, JobsLoadThreads, () => _jobsLoadOnEightThreads, StartJobsLoadOnEightThreads,
+            new MedianLimit(JobsLoadOnOneThread, HalfTheOneThreadMedian)),
     ];
 
-    public void Dispose() => _diagLoadMetrics?.Dispose();
+    // A pass's scheduler has threads of its own, which end with the suite.
+    public void Dispose()
+    {
+        _diagLoadMetrics?.Dispose();
+        _jobsLoadOnOneThread?.Dispose();
+        _jobsLoadOnEightThreads?.Dispose();
+    }
+
+    // One run of jobs-load. The report carries its thread count, chunk size and chunk count, the bytes of
+    // every thread that ran the work (the tick thread's from the verb, the workers' from the load itself)
+    // and the sum the pass folded, in the 16 hex digits rng-draws writes its own in: the same digits on any
+    // number of threads, so a reader of the report sees the two runs agree (goal.md, *Done when*, "Visible").
+    private static BenchmarkScenario JobsLoadOn(
+        string name, int threadCount, Func<JobsLoad?> latestPass, Func<TimeProvider, Action<long>> start,
+        MedianLimit? limit = null) =>
+        new(name, JobsLoadWarmUpTicks, JobsLoadMeasuredTicks, JobsLoadBudget, start)
+        {
+            ParallelWork = JobsLoad.ScenarioWorkOn(threadCount),
+            MedianLimit = limit,
+            AllocatedOnOtherThreads = () => latestPass()?.AllocatedOnWorkers ?? 0,
+            Produced = () => FormattableString.Invariant($"0x{latestPass()?.Accumulated ?? 0:X16}"),
+        };
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -257,5 +312,21 @@ public sealed class EngineSuite : IDisposable
         _entityIds = load;
 
         return _ => load.RunTick();
+    }
+
+    private Action<long> StartJobsLoadOnOneThread(TimeProvider time) =>
+        ANewPassOf(ref _jobsLoadOnOneThread, threadCount: 1).RunTick;
+
+    private Action<long> StartJobsLoadOnEightThreads(TimeProvider time) =>
+        ANewPassOf(ref _jobsLoadOnEightThreads, JobsLoadThreads).RunTick;
+
+    // A pass of its own for every start, as the scenarios above have: a scheduler and its workers, the
+    // reduction and the sum. The pass before it is disposed first, so its workers end and are not left
+    // asleep beside the ones being measured.
+    private static JobsLoad ANewPassOf(ref JobsLoad? latestPass, int threadCount)
+    {
+        latestPass?.Dispose();
+        latestPass = new JobsLoad(threadCount);
+        return latestPass;
     }
 }

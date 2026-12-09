@@ -55,9 +55,7 @@ public sealed class JobsLoad : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chunkSize);
 
         _elements = elements;
-        ThreadCount = threadCount;
-        ChunkSize = chunkSize;
-        ChunkCount = ((elements - 1) / chunkSize) + 1;
+        Work = WorkOn(threadCount, elements, chunkSize);
         _scheduler = new JobScheduler(threadCount);
 
         // Filled here because it is setup and not a tick.
@@ -70,11 +68,15 @@ public sealed class JobsLoad : IDisposable
         _reduction = new DrawnAmounts(amounts, threadCount);
     }
 
-    public int ThreadCount { get; }
+    /// <summary>The threads the tick's reduction runs on, its chunk size and the chunks it is cut into.</summary>
+    public ParallelWork Work { get; }
 
-    public int ChunkSize { get; }
-
-    public int ChunkCount { get; }
+    /// <summary>
+    /// What <see cref="Work"/> is for the scenario's own tick on <paramref name="threadCount"/> threads, for
+    /// whoever declares the scenario before a load is made.
+    /// </summary>
+    public static ParallelWork ScenarioWorkOn(int threadCount) =>
+        WorkOn(threadCount, ElementsPerTick, ScenarioChunkSize);
 
     /// <summary>
     /// The sum of what every tick so far folded; zero until the first tick. It is the same number with any
@@ -97,7 +99,7 @@ public sealed class JobsLoad : IDisposable
     {
         // The tick number is the streams' own, so no two ticks of a pass draw the same numbers.
         _reduction.Tick = tick;
-        var folded = _scheduler.Reduce(_reduction, _elements, ChunkSize, initial: 0L);
+        var folded = _scheduler.Reduce(_reduction, _elements, Work.ChunkSize, initial: 0L);
 
         // Summing wraps on purpose: the sum is a fold of the ticks' results rather than a quantity in a game,
         // so modulo 2^64 is the arithmetic and not an overflow (RngDrawsLoad).
@@ -105,6 +107,10 @@ public sealed class JobsLoad : IDisposable
     }
 
     public void Dispose() => _scheduler.Dispose();
+
+    // The last chunk holds the remainder, so the chunks are the elements over the chunk size, rounded up.
+    private static ParallelWork WorkOn(int threadCount, int elements, int chunkSize) =>
+        new(threadCount, chunkSize, ((elements - 1) / chunkSize) + 1);
 
     /// <summary>
     /// The reduction, made once and reused every tick (work/m1-jobs/questions.md, A7 and A15). It also counts
