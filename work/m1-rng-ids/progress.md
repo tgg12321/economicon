@@ -841,3 +841,143 @@ under one harness, so the choice stands on that table.
 - The range draw is not in a bench scenario: T14's `engine:rng-draws` measures `NextBits`, which goal.md's
   *Performance* table defines. The 2.4 ns the range adds per draw is recorded here and in `tmp/t6/measure`;
   if a later goal makes range draws a hot path, it should get its own scenario.
+
+## 2026-12-08 - T7: the `Fixed64` draw, one of the 2³² steps of `[0, 1)`
+
+`RandomSource.NextFraction()` returns a `Fixed64` at least `Fixed64.Zero` and below `Fixed64.One`, one of the
+2³² steps of 2⁻³² the span holds, each step as likely as every other. It is one line - the top half of the
+stream's next word read as a count of 2⁻³² steps - so the whole of this entry is about why that half, and
+about what holds a one-line draw to the bit.
+
+### Decision: which bits of the word become the fraction (T7, 2026-12-08)
+
+**Options.**
+
+- **The top 32 bits of one word** (`Fixed64.FromRaw((long)(NextBits() >> 32))`). A `Fixed64` counts steps of
+  2⁻³² and the span `[0, 1)` holds exactly 2³² of them, so 32 bits of word fill the span exactly: every step
+  has one bit pattern, no value is left over and there is nothing to reject. Vigna's shootout turns a word into
+  a real in the unit interval the same way, by shifting the unwanted bits off the bottom - `(x >> 11) *
+  0x1.0p-53` in C99 - and says of the generators whose lowest bits have low linear complexity that this
+  "certainly has no impact at all if you generate floating-point numbers using the upper bits", and that the
+  `+`-scrambled 64-bit generators "are tested only on their upper 53 bits". One word per draw.
+- **The low 32 bits of one word** (`& 0xFFFFFFFF`). The same arithmetic, the same cost, the same count of
+  values. It differs only in which half of the word is read, and the half it reads is the half that is weaker
+  in the generator families Vigna is describing. Nothing recommends it, and it gives up the agreement with how
+  every library the owner's engine might be read beside does the same conversion.
+- **A whole word scaled into the span** (`(UInt128)word * 2³² >> 64`, the high half of a 128-bit product).
+  Lemire's bounded draw with a width of 2³², which is exactly the top-32-bit shift computed the long way:
+  the product's high half is `word >> 32` when the width is a power of two. Identical output, a multiply and a
+  128-bit type for nothing.
+- **Two words for a wider fraction.** `Fixed64` has 32 fractional bits, so a second word has nowhere to go: a
+  fraction finer than 2⁻³² cannot be held at all. This is not an option in Q32.32; it is noted because it is
+  the obvious next thought for anyone used to doubles, where Vigna's conversion fills 53 bits.
+
+**Sources** (opened in this session): S. Vigna, *A PRNG Shootout*, <https://prng.di.unimi.it/>, sections
+"Floating-Point Generators" (the `(x >> 11) * 0x1.0p-53` conversion, that it "prefers the high bits of x
+(usually, a good idea)", that "all dyadic rationals of the form k / 2^53 will be equally likely", and the
+remark that a method producing only the 2⁵² grid is "generating half the values you could actually generate")
+and "Quality" (that generators meant for floating-point generation "are tested only on their upper 53 bits").
+Widynski's squares64, the function this engine draws with (arXiv:2004.06278, cited in T1's record), is not of
+the `+`-scrambled family whose low bits are weak - its last step already xors a shifted word into itself, and
+T1's screen found no weakness in any part of its output - so for *this* generator the two halves are equally
+good. The top half is taken anyway: it costs nothing, it is what a reader of this line will expect from every
+other engine's conversion, and the fingerprint (T8) freezes whichever half is chosen, so the choice is made
+once and never revisited.
+
+**Chosen: the top 32 bits of one word.** It fills the span exactly, takes exactly one word - so a system's
+position in its stream does not depend on what it drew, the same property T6 chose Lemire's method for - costs
+nothing over `NextBits` (2.39 ms against 2.35 ms for a million fresh streams and draws, measured below), and
+needs no `float`, `double` or `System.Math`: it is a shift and a widening cast. `m1-fixed-math` shipped
+`Fixed64.FromRaw(long)` and `Fixed64.Raw`, so **goal.md's grant for a raw-bits constructor is not used** - no
+`Fixed64` source file is touched by this task.
+
+### What the tests hold it to
+
+`RandomSourceFractionTests`, 10 cases, and one more in `RandomSourceAllocationTests`:
+
+- **The step every machine agrees on.** `NextFraction_OfAKeyNamedInTheTest_IsTheStepEveryMachineAgreesOn`,
+  four rows. Each expected step is the **top half of a word `RandomSourceTests` already pins** to the second
+  implementation of the fold and of squares64 written in another language in T5 (`0x642A74E6E61177A1` ->
+  `0x642A74E6`, and so on for the three other keys, the edges among them: seed 0 and its maximum, tick 0 and
+  `long.MaxValue`, entity -1, and a mod's system ID). So the rows are not numbers this code chose for itself,
+  and they are what makes *which half* a tested property rather than a comment: the low half, the whole word
+  and any other shift all fail them.
+- **The span.** `NextFraction_OfEveryOneOfTenThousandKeys_IsAtLeastZeroAndBelowOne`.
+- **Both ends are reachable.** `NextFraction_OfTheKeyWhoseWordStartsWithZeroes_IsTheLowestStep` and
+  `...WithOnes_IsTheHighestStep`. One key in 2³² lands on either end, so the keys are named rather than
+  searched for in the test: `tmp/t7/search` (throwaway, questions.md A2) swept the first 2³² entity numbers of
+  one key on 16 threads through the shipped `NextBits` and found entity 3,818,938,807 gives a word whose top 32
+  bits are all zero and entity 1,820,458,135 one whose top 32 bits are all one, under seed 20,261,208, system
+  `engine:growth`, tick 1,000.
+- **Every step, not a coarser grid.** `NextFraction_OverTenThousandKeys_IsTenThousandDifferentSteps`: a draw
+  that dropped the low bits of the fraction would stay in `[0, 1)` and pass everything above.
+- **One word.** `NextFraction_TakesOneWordOfTheStream`, through the public surface alone: the source's next
+  word after a fraction is the second word of a fresh source with the same key.
+- **Repeatable.** `NextFraction_FromASecondSourceWithTheSameKey_IsTheSameStep`.
+- **Zero bytes.** `RandomSourceAllocationTests.NextFraction_AfterWarmUpAllocatesNothing`, 1,000 warm-up and
+  100,000 measured runs through `Economicon.Testing.Allocation`; a boxed `Fixed64` on the way out would be an
+  allocation per entity per tick.
+- The member is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (the file goal.md grants).
+
+**Each test was shown to have teeth.** Five mutations of the one line, each built and run (and reverted):
+
+| Mutation | What the 15 fraction and allocation tests did |
+|----------|-----------------------------------------------|
+| the low half of the word (`& 0xFFFFFFFF`) | 6 failed: the four known-answer rows and both ends of the span |
+| shift by 33 (half the span, a coarser grid) | 5 failed: the four rows and the highest step |
+| shift by 48 (a 16-bit grid) | 6 failed: those five and the 10,000-distinct-steps test |
+| shift by 31 (one becomes reachable) | 7 failed: the four rows, the span, and both ends |
+| a word thrown away before the shift | 7 failed: the four rows, both ends, and the one-word test |
+
+The red step before the code was a sixth: the whole word read as a raw count, which failed 7 of the 10 (the
+span, both ends, the four rows) and left green only the three that do not depend on which bits are taken.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 16.8s` (build 12.0s, fast tests 4.1s, guard scan 0.8s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 73.2s` (build 9.5s, all tests 62.9s, guard scan
+  0.8s). T6 recorded 80.4s for the same gate; the 11 new cases take about 10 ms, so this task's cost in gate
+  time is below the noise between two runs on a machine the owner also games on.
+- `dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~RandomSourceFraction"`: 10 passed.
+- `git grep -nE "\b(float|double|decimal)\b|System\.Math|Math\.|System\.Random" -- src/Economicon.Core/RandomSource.cs src/Economicon.Core/NamespacedId.cs src/Economicon.Core/WorldSeed.cs`: no match
+  (the *Done when* item's own check, which T13 turns into a test).
+
+**Looked at, not only tested.** goal.md puts an `econ` verb for draws out of scope and nothing here holds world
+state, so the shipped draw was run through a throwaway program against the Release build of `Economicon.Core`
+(`tmp/t7/look`, `dotnet run -c Release`):
+
+```
+the fraction for the first ten entities, seed 99, tick 1000
+  engine 0.0908438801 0.3279502001 0.4079783934 0.4987139010 0.8842675344 0.2544979067 ...
+  mod    0.8340560177 0.0664766436 0.3991690201 0.8522748263 0.1981968051 0.0722826212 ...
+four fractions from one entity's stream, and the same four from a second source
+  first  0.9696139125 0.9917032185 0.7436732142 0.9111847931
+  second 0.9696139125 0.9917032185 0.7436732142 0.9111847931
+the keys the tests name for the ends of the span
+  lowest  0.0000000000 (raw 0)
+  highest 0.9999999998 (raw 4294967295)
+the span, and how evenly it fills, over 1,000,000 entities (one draw each), 10 buckets
+  below zero: 0.0000000000, at least one: 0
+  buckets: 100076 99970 100256 99488 100067 99391 99819 100467 100303 100163 (100,000 each if even)
+  chi-squared 10.79 against the 27.9 of its 99.9th percentile (9 df)
+1,000,000 fresh streams a tick, median of 11 Release runs
+  NextFraction   2.39 ms   fold 0007A1DCE4538650
+  NextBits       2.35 ms   fold E45B25CC90F76458
+```
+
+Which is what goal.md describes: a mod's system draws different fractions from an engine system's under the
+same seed, entity and tick; two sources with the same key walk the same four fractions; the two named keys
+reach the lowest step (0) and the highest (1 - 2⁻³²); over a million entities nothing fell below zero or
+reached one and the ten tenths of the span filled within 0.6% of even; and the draw costs 0.04 ms per million
+over the bits it is built on - about 0.04 ns a draw, which is the shift, below what the measurement can
+separate. The full chi-squared over 256 buckets and a million draws is T9's, as goal.md puts it.
+
+### Follow-ups noticed
+
+- `NextFraction` is not in a bench scenario: T14's `engine:rng-draws` measures `NextBits`, which goal.md's
+  *Performance* table defines. The number above (2.39 ms against 2.35 ms for the same million fresh streams)
+  is what a scenario would report; if a later goal makes fractions a hot path it should get its own scenario,
+  as T6's range draw should.
+- There is no draw for a `Fixed64` in a span other than `[0, 1)` (a rate in `[0, 0.05)`, say). A caller
+  multiplies the fraction by the span's width with `Fixed64`'s own operators, which is one line at the call
+  site and loses no step; nothing in the repo wants a helper for it yet.
