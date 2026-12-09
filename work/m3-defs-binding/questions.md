@@ -35,3 +35,60 @@ anything a real file holds and keeps a deliberately huge number from making the 
 the reader with a test each. Refusing something that is accepted today would break files already written, so
 the refusals are the half that is costly to change once packs exist, which is why they are listed here now
 while no content exists.
+
+## A3 (T3, 2026-12-09): A content file holds a list of things, each saying what kind it is
+**Question:** How is a def file laid out, and how does a def say what kind of thing it is and what it is called?
+**Options:** One thing per file, named by the file name: easy to find, but a pack of two thousand small
+things becomes two thousand files, and a modder cannot put a family of related things side by side. A file
+holding a list of things, each naming its own kind and its own name: one file can hold one thing or two
+hundred, a modder groups them however suits him, and a mistake still points at a line. A file grouped by
+kind, with the kind written once at the top: shorter to write, but a file can then only hold one kind, and
+the kind sits far from the thing it describes when a file is long.
+**Chosen:** a file holding a list of things, each naming its own kind and its own name. The two names are
+written as fields at the top of each thing, and nothing else may use those two names. It is the only layout
+that leaves the grouping of files entirely to whoever writes the pack, which is what the base game and a mod
+both need, and every error still names one line whatever the grouping.
+**To change it later:** costly once packs exist, because every file already written would have to be
+rewritten; cheap now, as no content exists. Accepting a second layout alongside this one would stay cheap at
+any time.
+
+## A4 (T3, 2026-12-09): Field names are written as they read, and have to match exactly
+**Question:** What does a field's name look like in a content file, and does its spelling have to match?
+**Options:** Names written the way most data files on the web are, a lowercase first word joined to the next
+with a capital (`maxAmount`): familiar, short, and it is what the engine already generates from its own
+names, so there is nothing per field to declare. Names written with dashes (`max-amount`): common in
+configuration files, but every field would need a line saying what it is called. Letting a name match however
+it is capitalised: forgiving of a typo, but then two spellings of one field are both right, a file written
+one way reads differently from a file written the other, and a mod cannot tell which spelling a pack meant.
+**Chosen:** the first, and the spelling must match exactly. A name that is nearly right is told it is not a
+field of that kind of thing, at its line, rather than being quietly ignored or quietly accepted - which is
+the whole point of checking a file as it loads.
+**To change it later:** accepting a second spelling is cheap at any time and would not break a file already
+written. Tightening is what would break files, so the exact match is settled now while no content exists.
+
+## A5 (T3, 2026-12-09): Seven field names are held back for features still to come
+**Question:** Which field names can no kind of thing use for a field of its own?
+**Options:** Hold back only what is needed today, and add more as features land: nothing to explain now, but
+a pack written this year could stop loading next year because a name it used was taken. Hold back every name
+the planned features will need, from the start: a modder is told once, now, and a pack that loads today keeps
+loading.
+**Chosen:** hold them all back now: the two that say what kind a thing is and what it is called, the one that
+says a thing is based on another, and the four that a pack uses to add to, replace, change or remove
+something another pack brought. Seven names in all. Using one of them before the feature that owns it exists
+is an error naming the name and the line, not a value quietly read.
+**To change it later:** releasing a name is cheap and breaks nothing. Holding back a name that packs already
+use is what would break them, which is why the list is fixed now.
+
+## A6 (T3, 2026-12-09): Four more mistakes in a content file are errors rather than guesses
+**Question:** What happens when a file writes one field twice, names one thing twice, names a kind nobody
+brought, or leaves a value empty?
+**Options:** Guess: take the last of two, take the later thing, skip the unknown kind, treat an empty value as
+nothing in particular. Quick to load and never complains, but the modder is never told, and two packs that
+disagree load differently depending on their order. Refuse each of the four, naming both lines where there
+are two.
+**Chosen:** refuse all four. A field written twice names both lines, a thing named twice names both lines, a
+kind nobody brought names the kind, and an empty value is told what kind of value belonged there. Each is a
+mistake with no sensible reading, and guessing at one is how a pack ends up behaving differently from what
+its author saw.
+**To change it later:** cheap either way, because each is a file that does not load today: nothing has been
+written against the guessing behaviour, so a later decision to guess would only accept more files.

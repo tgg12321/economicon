@@ -24,6 +24,12 @@ internal sealed class DefBinder
     // def a pack holds and is then reused for every def after it.
     private const int InitialHandOffBytes = 1024;
 
+    /// <summary>The field that names a def's type; the loader reads it to know which def type to bind.</summary>
+    public const string TypeField = "type";
+
+    /// <summary>The field that names a def's own ID; the loader reads it, and no def type declares it.</summary>
+    public const string IdField = "id";
+
     private readonly JsonSerializerOptions _options;
     private readonly ArrayBufferWriter<byte> _handOff = new(InitialHandOffBytes);
 
@@ -98,6 +104,13 @@ internal sealed class DefBinder
 
             foreach (var (name, field) in value.Fields)
             {
+                // Only on the def itself: inside a nested record these are fields like any other, so a
+                // stray one is reported rather than quietly passed over.
+                if (path.Length == 0 && IsTheLoaders(name))
+                {
+                    continue;
+                }
+
                 var property = PropertyNamed(defType, name);
                 if (property is null)
                 {
@@ -312,6 +325,12 @@ internal sealed class DefBinder
             IsClean = false;
             faults.Add(new DefFault(kind, at.Position, path, message));
         }
+
+        // The loader has read these two off the def before it knows which def type this is, so they are not
+        // the def type's to have and not unknown fields either (progress.md, T3: the def file layout).
+        private static bool IsTheLoaders(string name)
+            => string.Equals(name, TypeField, StringComparison.Ordinal)
+            || string.Equals(name, IdField, StringComparison.Ordinal);
 
         private static JsonPropertyInfo? PropertyNamed(JsonTypeInfo defType, string name)
         {

@@ -115,6 +115,42 @@ public class DefBinderTests
     }
 
     [Test]
+    public void Bind_ADefNamingItsTypeAndItsId_PassesOverThoseTwoRatherThanCallingThemUnknown()
+    {
+        var faults = new List<DefFault>();
+
+        var bound = Bind(
+            WholeDef.Replace(
+                "\"count\": 7,",
+                "\"type\": \"sample:thing\",\n    \"id\": \"sample:thing-001\",\n    \"count\": 7,",
+                StringComparison.Ordinal),
+            faults);
+
+        Assert.That(faults, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(bound!.TryGetPosition("type", out _), Is.False, "the loader reads it, not the def type");
+            Assert.That(bound.TryGetPosition("id", out _), Is.False);
+            Assert.That(((ThingDef)bound.Value).Count, Is.EqualTo(7), "the def's own fields still bind");
+        });
+    }
+
+    [Test]
+    public void Bind_ALoaderFieldNameInsideANestedRecord_IsAnUnknownFieldLikeAnyOther()
+    {
+        var faults = new List<DefFault>();
+
+        Bind(
+            WholeDef.Replace("\"weight\": 2.5", "\"type\": \"sample:thing\", \"weight\": 2.5",
+                StringComparison.Ordinal),
+            faults);
+
+        Assert.That(faults.Select(fault => (fault.Kind, fault.FieldPath)),
+            Is.EqualTo(new[] { (DefFaultKind.UnknownField, "part.type") }),
+            "only a def's own two names are the loader's; deeper down they are fields like any other");
+    }
+
+    [Test]
     public void Bind_AFieldNameInTheWrongCase_IsAnUnknownField()
     {
         var faults = new List<DefFault>();

@@ -376,3 +376,246 @@ than guessed.
   as - that is the fixed set's slow-tier sweeps, which are 100,038 texts rather than generated ones. A fuzz
   arm that also checked the value over `BigInteger` would be stronger; it was left out because 100,000
   `BigInteger` divisions over 400-digit numbers is minutes, not the 1 s the run takes now.
+
+## 2026-12-09 - T3: the binding spike, and the def file layout it settles
+
+The spike is built, not sketched: `Economicon.Content` now reads a def file into a position tree and binds one
+def of it to an immutable record through System.Text.Json's source generation, with every bound field's pack,
+file and line readable afterwards. All of it is `internal`, with `InternalsVisibleTo` for the test project,
+because the stand-in tree is replaced by `m3-content-packs`' tree in T5 and the registry's public surface is
+T4's to declare: nothing the spike settles needed publishing to be proved.
+
+**What changed.**
+- `src/Economicon.Content/DefFile.cs`, `DefValue.cs`, `DefValueKind.cs`, `DefField.cs`, `ContentPosition.cs`:
+  the stand-in position tree, read over `Utf8JsonReader` with comments and trailing commas allowed. The reader
+  exposes a token's byte offset but no line number, so one forward walk over the file's bytes turns each
+  offset into a line (`DefFile.LineOfByte`); tokens come out in the order they were written, so one walk is
+  enough. A field written twice keeps both entries, so the binder can name both lines later (T7).
+- `src/Economicon.Content/DefBinder.cs`: the binder. `BoundDef.cs`, `BoundField.cs`: the result and the
+  positions beside it. `DefFault.cs`, `DefFaultKind.cs`: what is wrong with one value and where.
+  `Fixed64JsonConverter.cs`, `NamespacedIdJsonConverter.cs`: the two converters the engine owns, so a def type
+  declares none.
+- `src/Economicon.Core/NamespacedId.cs`: `ReasonItIsNotAnId` is public now. The binder has to tell a modder
+  why a reference is not a `pack:name` without the only way in being an exception a loader would have to
+  catch for control flow; the method already returns that reason as a phrase for a caller's own subject.
+- `tests/Economicon.Content.Tests/ThingDef.cs`, `PartDef.cs`, `ThingDefs.cs`: a def type exactly as a game or
+  a mod declares one. `DefFileTests.cs`, `DefBinderTests.cs`, `DefBinderScaleTests.cs`: 24 tests.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj`: `InternalsVisibleTo`'s other half, and
+  `JsonSerializerIsReflectionEnabledByDefault` set to false, which is the run-time proof that binding reaches
+  no reflection-collected contract (see the evidence below).
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 60.3s` (build 43.5s, tests (fast) 14.7s, guard scan
+  2.1s) on a busy PC; `GREEN in 18.9s` on a quieter one earlier in the session. 24 tests in
+  `Economicon.Content.Tests`, 23 fast and one slow.
+- The four behaviours the task asks the chosen option to prove, each by a test:
+  `Bind_ADefOfEveryFieldKind_IsThatRecordWithThoseValues` (an immutable record of every supported field kind:
+  `long`, `Fixed64`, `bool`, text, a `pack:name` reference, a list and a nested record);
+  `Bind_ADef_GivesEveryBoundFieldTheLineItsValueWasWrittenOn` and
+  `Bind_ADefAssembledFromTwoFiles_GivesEachFieldTheFileItCameFrom` (positions, the second over a tree built in
+  code from two files, which is the shape a merged tree takes);
+  `Bind_ARequiredFieldOfTheWrongType_IsNotAlsoReportedMissing`;
+  `Bind_ADefWithTwoFaults_ReportsBothAndNotOnlyTheFirst`.
+- **The tests bite.** Two mutations of the binder, each run against the suite: judging a required field's
+  presence by whether its value bound rather than by whether it was written took eight tests red, among them
+  `Bind_ARequiredFieldOfTheWrongType_IsNotAlsoReportedMissing` - which is the follow-on error the rule
+  forbids; returning from the field walk at the first fault, as a deserializer that throws would, took
+  `Bind_ADefWithTwoFaults_ReportsBothAndNotOnlyTheFirst` red on its own.
+- **No reflection, proved at run time and not only by the analyzer.** `Economicon.Content` builds under
+  `IsAotCompatible` with warnings as errors and the binder raised no AOT or trim warning, which is the
+  compile-time half. The run-time half: the test project sets
+  `JsonSerializerIsReflectionEnabledByDefault` to false, so System.Text.Json throws instead of falling back to
+  a contract collected by reflection ("Code that uses reflection-based serialization will cause an
+  `InvalidOperationException` with a descriptive message to be thrown at runtime" - the source-generation
+  page). All 24 tests pass with it off, so every contract the binder touches is the compiler's.
+- **The measurement** (owner's PC, Ryzen 9 9950X3D, Release, the machine busy with other lanes), on the
+  `content-read` shape - 20,000 defs, eight fields with a four-item list and a two-field nested record inside
+  them, 200,000 numbers, 280,000 positions - in `DefBinderScaleTests`, which binds the whole pack once to warm
+  up and then measures: tree 63, 65, 65, 80, 113 ms and bind 149, 156, 164, 166, 181 ms over five runs. Cold,
+  with no warm-up pass, bind was 239 to 455 ms, which is mostly the compiler and is why the warm pass is the
+  number quoted. Tree plus bind is 212 to 294 ms against the scenario's 300 ms median budget: inside it, with
+  little room, on a busy machine and with a stand-in reader rather than the one `m3-content-packs` ships. T9
+  measures the real scenario with `econ bench` and owns the verdict; two pieces of headroom are measured and
+  waiting if it needs them (see the follow-ups).
+
+**Note for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt` changed: one line,
+`NamespacedId.ReasonItIsNotAnId`, made public so the content binder can report why a reference is not a
+`pack:name` instead of catching the constructor's exception (goal.md *Owner files this goal may change* grants
+`src/**/PublicAPI.*.txt`). The `Economicon.Content` public API is unchanged - the spike is internal - so T4
+declares the registry against a clean file.
+
+### Decision: how a def's position tree becomes an immutable typed record (T3, 2026-12-09)
+**Options:**
+- *The generated type metadata drives a binder of our own.* A `JsonSerializerContext` in metadata mode
+  publishes a `JsonTypeInfo` per def type: `Properties` gives each field's JSON name, its CLR type, whether it
+  is required and a `Set` delegate, and `CreateObject` gives a creator. A binder walks the tree, matches each
+  field, converts the value itself and sets it. Everything this goal wants falls out of it: the positions come
+  from the tree, so they are exact; the binder owns the loop, so every fault is found and none follows from
+  another; and it was the faster of the two by roughly three to one (33 ms against 99 ms, best of twelve
+  rounds on the 20,000-def shape). **It cannot build an immutable record.** For a record with a primary
+  constructor and for one with `required` init-only properties alike, the generator emits
+  `ObjectCreator = null` and, for every property, `Setter = static (obj, value) => throw new
+  InvalidOperationException("Setting init-only properties is not supported in source generation mode.")`; the
+  only creator it emits is `ObjectWithParameterizedConstructorCreator`, which `JsonTypeInfo` does not expose.
+  The documented rule agrees: `CreateObject` is "a parameterless factory", and "types with a single default
+  constructor or default constructors annotated with `JsonConstructorAttribute` will be mapped to this
+  delegate" - a record of init-only members has neither. Making the setter reachable does not work either: a
+  `private set` leaves `Set` null ("Setting to `null` will result in the property being skipped on
+  deserialization"), and an `internal set` or a `[JsonInclude]` private setter is not visible to the generator
+  at all (`SYSLIB1038`, and at run time `InvalidOperationException: JsonPropertyInfo 'Count' defined in type
+  'InternalSet' is marked required but does not specify a setter`). So this option only binds a def type whose
+  properties have public setters - a mutable def - which design section 4.1 ("defs are immutable after load")
+  rules out and which is the owner's to change, not an agent's.
+- *The generated deserializer builds the record, after a check of our own over the same metadata.* The same
+  `JsonTypeInfo` is read for the field names, types and required flags, and the tree is walked against it
+  field by field: every fault is reported with the position of the value it is about, every bound field's
+  position is collected, and the values are written on to a small hand-off buffer as they are checked. A def
+  with no faults is then handed to `JsonSerializer.Deserialize(ref Utf8JsonReader, JsonTypeInfo)`, the one
+  thing that can build an immutable record, since it reaches the generated
+  `ObjectWithParameterizedConstructorCreator`. Costs a second pass over each def's values: 99 ms against the
+  33 ms above, of which 26 ms is writing the hand-off, so the generated deserializer itself is about 70 ms.
+  Numbers are not read twice: the check has already read the decimal text exactly, and what it writes on the
+  hand-off is the raw step, which the engine's `Fixed64` converter reads as one integer.
+- *Feeding the generated deserializer and mapping its own errors back to positions* - goal.md's phrasing of
+  this option - was tried on paper and dropped before it was built. `JsonException` carries a "zero-based
+  number of lines read before the exception", which is a line in the hand-off buffer and not in any file, and
+  the deserializer stops at the first fault: unmapped members throw ("Throws an exception when an unmapped
+  property is encountered"), as do a wrong type and a missing required member. One fault per call is exactly
+  the follow-on behaviour the goal forbids, and a merged def's values come from several files, so a path in a
+  re-serialized document names no line anyway.
+- *A binder generator of our own* stays unbuilt and unparked. goal.md makes it an owner question only if no
+  way of using System.Text.Json's source generation keeps every position; the option chosen keeps every
+  position, so there is nothing to ask.
+**Sources** (all opened in this session):
+- The generated code itself, read in full for five record shapes from a throwaway project
+  (`EmitCompilerGeneratedFiles`): `ObjectCreator`, `ObjectWithParameterizedConstructorCreator`, the throwing
+  init-only `Setter`, and the `JsonParameterInfoValues` with `IsMemberInitializer = true`. This is the
+  decisive evidence; the documentation does not cover records or primary constructors.
+- A runtime probe of the same shapes over the public metadata API (`CreateObject`, `Properties`,
+  `IsRequired`, `Set`), including what each shape deserializes to.
+- https://learn.microsoft.com/en-us/dotnet/api/system.text.json.serialization.metadata.jsontypeinfo.createobject
+- https://learn.microsoft.com/en-us/dotnet/api/system.text.json.serialization.metadata.jsonpropertyinfo.set
+- https://learn.microsoft.com/en-us/dotnet/api/system.text.json.serialization.jsonunmappedmemberhandling
+- https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonexception.linenumber
+- https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/source-generation and
+  .../source-generation-modes ("You can use source generation to move the metadata collection process from
+  runtime to compile time", "This technique eliminates runtime metadata collection", and the
+  `JsonSerializerIsReflectionEnabledByDefault` switch the test project now uses)
+- https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/custom-contracts (the
+  contract API; it says nothing about `CreateObject` or parameterized constructors, which is why the generated
+  code had to be read)
+**Chosen:** the second - our check over the generated metadata, then the generated deserializer. It is the
+only option that keeps immutable defs, and it is the only one that keeps them without asking the owner for a
+departure from the design. What it costs is one extra pass per def, measured at 99 ms on a shape whose whole
+budget is 300 ms, and what it buys beyond immutability is that no fault can follow from another by
+construction: a def with a fault is never built at all, so there is no half-built record for a later stage to
+trip over. The hand-off is written only while no fault has been found, which keeps the common path (a clean
+def) one pass and makes the faulty path cost nothing it does not have to.
+
+### Decision: what a def file looks like and which names are held back (T3, 2026-12-09)
+**Options:** one def per file named by the file name; a file holding a list of defs, each naming its own type
+and ID; a file grouped by def type with the type written once. Field names in camel case matched exactly, in
+kebab case with a declaration per field, or matched however they are capitalised.
+**Sources:** no outside source settles what a content file should look like, so this is argued from the
+engine's own constraints: design section 7 (a pack is a folder of def files, a later pack overrides the same
+ID in an earlier one, inheritance through `parent`, and add/replace/patch/remove), the moddability rule (the
+base game is a pack like any mod), and what the binder measured above can actually enforce. The field-name
+choice rests on one measured fact: `JsonSerializerOptions.PropertyNamingPolicy` is applied to a
+source-generated contract when the context is resolved under those options, so the engine owns the convention
+and a def type declares nothing per field.
+**Chosen:**
+- **A def file is a list of defs.** One file holds one def or two hundred; grouping is whoever writes the
+  pack's business. Each def names its own type and ID in two fields, `type` and `id`, which the loader reads
+  before it knows which record type to bind. `DefBinder` passes over exactly those two rather than calling
+  them unknown fields (`DefBinder.TypeField`, `DefBinder.IdField`, and the test
+  `Bind_ADefNamingItsTypeAndItsId_PassesOverThoseTwoRatherThanCallingThemUnknown`), so a def type never
+  declares them and the binder still works on a merged tree, where the def no longer comes from one file.
+  Only on the def itself: reading the diff caught the first version passing over them at every depth, so a
+  stray `type` inside a nested record was quietly ignored rather than reported, which is the opposite of what
+  loading a file is for. `Bind_ALoaderFieldNameInsideANestedRecord_IsAnUnknownFieldLikeAnyOther` holds it.
+- **Field names are camel case and match exactly.** The engine's `JsonSerializerOptions` carries
+  `JsonNamingPolicy.CamelCase` and leaves `PropertyNameCaseInsensitive` at its default of false, so
+  `MaxAmount` on the record is `maxAmount` in a file, a def type declares nothing per field, and `MaxAmount`
+  in a file is an unknown field at its line rather than a quiet success. Proved by
+  `Bind_AFieldNameInTheWrongCase_IsAnUnknownField`.
+- **Seven field names are reserved**: `type` and `id` (the loader's, above), `parent` (inheritance,
+  `m3-inheritance-patching`) and `add`, `replace`, `patch`, `remove` (that child's operations). They are fixed
+  now, while no content exists, so a pack written against this goal keeps loading when those features land.
+  T4 refuses a def type that declares a field with any of these names, at registration; T7 makes a file that
+  uses one of the five not yet implemented a boundary error naming the name and the line.
+- **Four more things are errors, not guesses**: a field written twice in one def (both lines named - the
+  reader keeps both entries for it, and `Read_AFieldWrittenTwice_KeepsBothSoTheBinderCanSayWhere` holds that),
+  a def ID declared twice in one pack (both lines), a def naming a type nobody registered, and `null` where a
+  value belongs. `null` is already a wrong value type here
+  (`Bind_AFieldWrittenAsNull_IsAWrongValueType`); the other three are T7's, which is where their tests live.
+  Each has no sensible reading, and guessing at one is how a pack behaves differently from what its author saw.
+The four are in questions.md as A3 to A6, for the owner to reverse if he wants a different feel.
+
+### Decision: what the spike settles for the registry's public surface (T4's to declare) (T3, 2026-12-09)
+**Options and what settled them:**
+- **Required, optional and defaults.** A def type is an immutable record whose fields are `required` init-only
+  properties; an optional field is a nullable property with no initializer, and absent reads as null. This is
+  measured, not preferred: a property initializer does not survive the generated deserializer. `record X {
+  required long Count { get; init; } string Note { get; init; } = "none"; }` deserialized from `{"Count":7}`
+  gives `X { Count = 7, Note = }` - the initializer never runs, because the generated creator builds the
+  record through its members and an absent one arrives as `default`. A primary-constructor record keeps its
+  parameter defaults (`record Y(long Count, string Note = "none")` gives `Note = none`) but reports every
+  field as not required, so the missing-field check would never fire; adding `[property: JsonRequired]` to
+  each non-optional parameter restores both but asks the def type's author for an attribute per field, which
+  the `required` keyword gives for nothing and which the compiler cannot forget. So: `required` for a field a
+  file must write, nullable for one it may leave out. A default a modder should be able to change belongs in
+  the base pack's own def file, where a mod can patch it, rather than in C# where it cannot - which makes the
+  loss of property initializers the right behaviour rather than a workaround.
+  **T4 closes the trap**: a field that is neither `required` nor of a nullable type is refused at
+  registration, so a silently dropped initializer cannot reach a pack. `JsonPropertyInfo.IsSetNullable` is the
+  lever (the generated code sets it per property), alongside `IsRequired`.
+- **What a def type's author writes, engine or mod, and nothing more**: the record, and one
+  `[JsonSerializable(typeof(TheDef))]` on a `partial class` deriving from `JsonSerializerContext` in the same
+  assembly. No converters, no naming policy, no per-field attribute: the engine's own
+  `JsonSerializerOptions` carries the `Fixed64` and `NamespacedId` converters and the camel-case policy, and
+  the def type's context is resolved under those options, so what is declared beside `ThingDef` in
+  `tests/Economicon.Content.Tests` is the whole of it and is what T8 sets beside TestMod's line by line.
+- **Positions live beside the bound record, not in it**: `BoundDef` holds the record as `object` and a
+  `BoundField[]` of field path and position, in the order the fields were written, with a lookup by path. A
+  def type stays a plain immutable record with no engine type in it, the order is the document's and so is
+  fixed for T6's output, and a nested field reads back as `part.weight` and a list item as `steps[2]`.
+- **The exception types**: a content fault is never an exception. A faulty value is a `DefFault` value with
+  its kind, position, field path and a sentence, and `Bind` returns null for the def, so one bad file cannot
+  unwind a load of two hundred packs (`Bind_ADefWithAFault_BindsNothing`). Exceptions are for a mistake in
+  code rather than in content: registering a type ID twice, or a def type the binder cannot support, throw
+  `ArgumentException` naming what was wrong, which is what `NamespacedId` already does for a bad ID. T4
+  carries those.
+- **Text values are not interned.** `string.Intern` puts a string in a process-wide table that is never
+  freed, which hot reload (design section 7) and many worlds in one process both argue against, and no
+  measurement here shows a need: the 20,000-def shape binds in 149 ms with plain strings. Reference values
+  become dense integer IDs in `m3-defs-database`, so most of these strings are short-lived anyway. If a
+  measurement later shows the need, a pool held by the load rather than by the process is the shape to add.
+- **Which of the number reader's refusals a def file can actually reach.** `Utf8JsonReader` enforces JSON's
+  own number grammar on the token before the tree ever holds it, so `LeadingZero`, `Empty`,
+  `SignWithoutDigits`, `UnexpectedCharacter`, `MoreThanOnePoint`, `NoDigitBeforeThePoint` and
+  `NoDigitAfterThePoint` are JSON syntax errors (stage (b)'s first fault kind), not number faults: `"count":
+  01` never reaches `NumberText`. What a well-formed file can still reach is `ExponentNotAccepted` (`1e5` is
+  valid JSON), `PointInAWholeNumber` (`1.5` in a count), `TooManyDigits` (257 digits is valid JSON) and
+  `OutOfRange`. Three of those four are held by `Bind_ANumberTheReaderRefuses_NamesTheReason`; T6 and T7 carry
+  the syntax-error kind and the digit limit. This is worth knowing before T6 writes one test per fault kind:
+  the number half of stage (b) is four reasons through a file, not eleven.
+
+**What I looked at, beyond the tests passing.** T3 adds no `econ` surface - the verb is T6's - so what I looked
+at is the generated code for five record shapes, read line by line, which is what overturned the option
+goal.md listed first; the runtime probe's table of `CreateObject`, `Set` and `IsRequired` per shape; the
+deserialized values that showed a property initializer being dropped; the scale test's printed tree and bind
+times across five runs, warm and cold; and the two deliberate mutations of the binder and which tests each
+took red.
+
+**Follow-ups noticed (not tasks).**
+- Two pieces of measured headroom for T9, if `econ bench` finds the 300 ms budget short: reusing one
+  `Utf8JsonWriter` across defs rather than making one per def was tried and measured at about 10 ms of 150,
+  inside this machine's run-to-run noise, so it was reverted rather than kept for a `DefBinder` that would
+  have had to become disposable for it; and `BoundDef` copies its positions into a fresh array per def, which
+  a single array per load with a span per def would avoid. Neither is worth doing without a budget that needs
+  it.
+- `DefBinder.ReportMissing` scans the def's written fields once per required field, which is quadratic in a
+  def type's field count: 64 ordinal comparisons per def at eight fields, invisible here, worth a set if a def
+  type ever has dozens of fields.
+- `BoundDef.TryGetPosition` is a linear scan, which is right for the fourteen fields of a def and wrong if
+  something ever asks it per field in a loop over a whole pack. T6 iterates `Fields` in order instead.
