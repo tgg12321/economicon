@@ -470,3 +470,169 @@ reach an agent through `World` and the exception until T7 puts them in `report.j
 - A failed check loses the failures it had collected if a later invariant in the same check throws: the engine
   error wins. That is the right order (a bug in an invariant is worse than a broken rule), but the report
   says nothing about what had already been found.
+
+## T4 a number a tick could not hold, the mod's own rule, and the tick judged against main (2026-12-09)
+
+What design section 5 asks for, built: while the world is checking its rules, an overflow anywhere in a tick
+is one of those rules broken rather than an engine error, reported through T3's exception with the part that
+overflowed named. The stand-in mod now states a rule of its own and keeps a count in the engine's exact
+arithmetic, so a mod's broken rule and a mod's overflow both come out under the mod's own IDs. Nothing here
+reads a build symbol or an environment variable: T5's one switch still has nothing to compete with.
+
+**What changed.**
+
+- `World.Advance`'s system loop moved into `World.RunSystems` (`src/Economicon.Sim/World.cs:175`), where each
+  system's `Run` sits inside `catch (OverflowException overflowed) when (CheckInterval > 0)`
+  (`src/Economicon.Sim/World.cs:198`). The loop was extracted because `Advance` with the handler in it was
+  51 lines against MA0051's 50; the two now read as "run the tick's systems" and "close the tick".
+- `Invariants.Check` catches an `OverflowException` ahead of its general catch
+  (`src/Economicon.Sim/Invariants.cs:83`), so a number an invariant could not hold is a broken rule and
+  anything else it throws is still T3's `InvariantThrewException`.
+- `InvariantFailure` gained `Source` (the ID of the system or invariant the failure came out of, equal to
+  `Invariant` for a rule an invariant reported) and `InvariantFailure.Overflow`, the engine's overflow ID
+  `engine:overflow`.
+- `Schedule` holds each system's module (`src/Economicon.Sim/Schedule.cs:43`), taken at world build, so a
+  failing tick names the module without a lookup and without allocating.
+- `testmods/TestMod`: `WorkshopModule` registers `testmod:within-capacity` through `AddInvariant` and takes
+  two numbers a mod would tune, `Capacity` (the widgets the workshop has room for in one tick) and
+  `WidgetsAlreadyBuilt`. `Workshop` publishes `Batch` for the rule to read and keeps `Built` through
+  `DMath.Add`, so a workshop carried over full cannot add this tick's batch.
+
+### Decision: the handler's placement, against T1's record (T4, 2026-12-09)
+
+**Options:** (a) T1's chosen placement, one handler round the whole system loop with the loop index hoisted
+out of it so the `catch` can name the system; (b) one handler round each system's `Run`, which T1 measured
+beside (a); (c) (a) duplicated into a checked and an unchecked copy of the loop, to keep the handler off the
+path of a world with checks off.
+
+**Sources:** T1's own measurement in this file (eleven interleaved Release passes a placement: no handler
+12.7 us median, handler round the loop 13.1 us, handler round each `Run` 13.0 us, all four placements 0
+bytes, every difference inside one placement's own 11.7-14.5 us spread); and this task's
+`econ bench engine --against 2813ad6` below, which puts `engine:schedule-load`'s median ratio at exactly
+1.000 with the handler in.
+
+**Chosen:** (b), with the filter `when (CheckInterval > 0)` doing what (c) wanted. T1 chose (a) only because
+it is the fewest regions that can name the right part; with the handler inside the loop the `catch` has
+`order` in hand, so nothing has to be hoisted and the loop body is written once. The filter is what keeps a
+world with checks off paying nothing at all: a filter is evaluated only when an exception is already in
+flight, so the off path has no comparison, no handler and no second copy of the loop, and the overflow leaves
+`Advance` exactly as it did before this goal. (c) would have duplicated 20 lines of tick for a path the
+measurement says costs nothing.
+
+### Measured: `econ bench engine --against 2813ad6` (T4, 2026-12-09)
+
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --against 2813ad6 --json`, on the owner's
+PC (AMD Ryzen 9 9950X3D, 16 logical processors allowed, mask 0xFFFF0000), base commit `2813ad6` =
+`origin/main` built by the run itself. **Exit code 0**, 6 scenarios passed, 0 failed, every scenario within
+its own budget and at 0 bytes, 12 pairs each, 5 % tolerance:
+
+| Scenario | main's median | this build's median | ratio (interval) | 99th | worst tick | bytes |
+|---|---|---|---|---|---|---|
+| `engine:schedule-load` | 10.7 us | 10.7 us | 1.000 (0.991 - 1.000) | 13.3 us | 89.3 us | 0 |
+| `engine:diag-load` | 52.8 us | 52.8 us | 1.000 (0.996 - 1.006) | 66.3 us | 176.5 us | 0 |
+| `engine:entity-ids` | 6.7 us | 6.7 us | 1.000 (0.986 - 1.015) | 11.0 us | 100.1 us | 0 |
+| `engine:fixed-math` | 1.3873 ms | 1.3846 ms | 0.998 (0.989 - 0.999) | 1.6166 ms | 2.0846 ms | 0 |
+| `engine:dmath` | 4.1721 ms | 4.1836 ms | 1.003 (1.000 - 1.007) | 5.1503 ms | 5.5088 ms | 0 |
+| `engine:rng-draws` | 2.1483 ms | 2.0912 ms | 0.973 (0.966 - 0.984) | 3.0070 ms | 3.9946 ms | 0 |
+
+`engine:schedule-load` is the scenario this task's handler is on the path of - 200 systems a tick, nothing but
+the loop - and its median is the same nanosecond count as main's, with an upper bound of 1.000. So catching
+overflow round every system and the off-path flag check cost no world scenario its budget, which is the
+*Overflow is an invariant failure* item's **Speed** line. The run was made with other lanes building beside
+it, and it passed as measured.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 21.6s` (build 13.6s, fast tests 6.8s,
+guard scan 1.2s). `dotnet test tests/Economicon.Sim.Tests --filter "FullyQualifiedName~Overflow"`: 11 passed.
+`dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~TestMod"`: 29 passed. `git grep -i
+testmod -- src` prints nothing: no engine file names the mod. The tests this task added:
+
+- `WorldOverflowTests.Advance_WithASystemThatOverflowsOnATickNoCheckRunsOn_ReportsItAsABrokenRule`: N = 7 and
+  the system overflows on tick 3, which is no multiple of seven. The failure carries `engine:overflow`, the
+  system's ID as `Source`, its module, tick 3, the operation's own message and the `OverflowException` as the
+  inner exception.
+- `Advance_WithASystemThatOverflows_CarriesTheMessageOfTheOperationThatOverflowed`, one case per source the
+  goal names: `Fixed64` multiply ("Fixed64 multiply overflowed: the exact result is outside the range a
+  Fixed64 holds."), `DMath.Add` ("DMath Add overflowed: the exact sum is outside the range a long holds.")
+  and `checked` `long` ("Arithmetic operation resulted in an overflow.", the runtime's own words, which the
+  engine passes through rather than composing).
+- `Advance_WithAnInvariantThatOverflows_ReportsItAgainstTheInvariantAndNotTheLastSystem`: the fourth source,
+  an invariant, with a system of another module in the tick before it, so a report against the last system
+  would have failed the test.
+- `Advance_WithASystemThatOverflows_SaysTheSameInEveryRunAndCulture`: two worlds, one literal, under the
+  culture-neutral, `en-US` and `tr-TR` cultures.
+- `Advance_WithChecksOffAndASystemThatOverflows_LetsTheOverflowItselfEscape`: N = 0 and the same system
+  gives a plain `OverflowException` with the helper's own message - it still fails rather than wrapping, and
+  it escapes `Advance` as it did before this goal.
+- `Advance_WithASystemThatThrowsSomethingOtherThanAnOverflow_LetsItEscapeAsItIs`: an
+  `InvalidOperationException` from a system with checks on is still an `InvalidOperationException`, never a
+  broken rule.
+- `Advance_WithASystemThatOverflows_LeavesTheTickUnfinished`: `World.Tick` still names the failed tick.
+- `TestModRuleTests.World_OfTheMod_ListsTheModsRuleUnderItsOwnIdAndModule`,
+  `Advance_WithTheModsRuleKept_RunsEveryTickAndChecksIt`,
+  `Advance_WithTheModsRuleBrokenOnTheTickTheTestPicked_ReportsItUnderTheModsIds` (the test picks tick 4 by
+  giving the workshop room for four widgets, and reads the mod's ID, the mod's module and the mod's own
+  words out of the failure) and `Advance_WithTheModsSystemOverflowing_ReportsItNamingThatSystem` (`Source` is
+  `testmod:workshop`).
+- The two allocation tests T3 left carry this task too: `Advance_AfterWarmUp_AllocatesNothing` is the
+  checks-off path through the new `try` and `Advance_CheckingEveryRuleEveryTick_AllocatesNothing` the
+  checks-on path, both still **0 bytes** over 10,000 measured ticks, and `WorkshopTests.RunTick_AfterWarmUp_
+  AllocatesNothing` covers the mod's tick with its new count in it.
+
+Each test was seen red first: the whole overflow file as a missing member (`InvariantFailure` has no
+`Source`), and the mod's as missing `WorkshopModule.Capacity`.
+
+**Looked at, not only tested.** `tmp/t4/T4Probe` (git-ignored, throwaway, not committed) builds worlds from
+the engine's `diag:load` module and TestMod's through the public API alone and prints what comes out as JSON.
+Five worlds, abridged:
+
+```
+{"what":"the mod's rule broken at the tick the probe picked, N = 1","checkInterval":1,"ticksRun":4,
+ "invariants":[{"id":"testmod:within-capacity","module":"testmod:mod"}],
+ "failed":{"tick":4,"broken":[{"invariant":"testmod:within-capacity","source":"testmod:within-capacity",
+ "module":"testmod:mod","tick":4,"message":"the workshop built 5 widgets on tick 4, more than the 4 it has
+ room for"}],"inner":null}}
+{"what":"an overflow in the mod's own system, N = 1","ticksRun":0,
+ "failed":{"tick":0,"broken":[{"invariant":"engine:overflow","source":"testmod:workshop",
+ "module":"testmod:mod","tick":0,"message":"DMath Add overflowed: the exact sum is outside the range a long
+ holds."}],"inner":"OverflowException","message":"System 'testmod:workshop' of module 'testmod:mod'
+ overflowed on tick 0, which breaks the world's rule 'engine:overflow': DMath Add overflowed: the exact sum
+ is outside the range a long holds."}}
+{"what":"the same overflow with checks off, N = 0","checkInterval":0,"failed":null,
+ "escaped":"OverflowException: DMath Add overflowed: the exact sum is outside the range a long holds."}
+{"what":"an overflow on tick 3 while only every 7th tick is checked","checkInterval":7,"ticksRun":3,
+ "failed":{"tick":3,"broken":[{"invariant":"engine:overflow","source":"testmod:workshop",
+ "module":"testmod:mod","tick":3,...}]}}
+{"what":"the mod's rule kept over 10 ticks, N = 1","ticksRun":10,"failed":null,"escaped":null}
+```
+
+A mod's rule is listed on the world with its own ID and module, a mod's broken rule and a mod's overflow both
+name the mod, the overflow on tick 3 is reported although no check runs on tick 3, and the same overflow with
+checks off comes out as itself with nothing of this goal wrapped round it. The run stops at the failing tick
+in every failing case (`ticksRun` is the tick that failed). `econ` still has no verb that builds a world from
+named modules, so this reaches an agent through `World` and the exception until T7 puts it in `report.json`.
+
+**The game repo's gate.** `../tradegame-game` on `main` at `89dfc51`, `git status --porcelain` empty before
+the run, with the environment variable `EngineRoot` set to this worktree's path with its trailing slash:
+`pwsh -NoProfile -File scripts/check.ps1 -Full` gave `GREEN in 7.4s` (build 5.1s, tests 2.0s, guard scan
+0.2s), exit 0, and `git status --porcelain` printed nothing afterwards - no file in that repo changed.
+
+**Notes for review.**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: it declares `InvariantFailure.Source` and
+  `InvariantFailure.Overflow`, the two members this item's report needs (the ID of the part that overflowed
+  and the engine's overflow ID), which goal.md lists under *Owner files this goal may change*.
+- `src/Economicon.Testing/PublicAPI.Unshipped.txt` is T3's change, with T3's reason; this task did not touch
+  it.
+
+**Follow-ups noticed** (none earns a task):
+
+- `InvariantFailure.Overflow` builds its ID on each read rather than holding it, because `SimStaticStateTests`
+  allows a static field only for a constant or a readonly number or string and `NamespacedId` is a struct.
+  Nothing reads it inside a tick, so this costs a tick nothing; if T7's report comes to read it per failure,
+  a world-held copy would be the place for it.
+- An invariant that overflows loses the broken rules the same check had already collected, as T3's note says
+  for an invariant that throws.
+- `checked` `long` arithmetic carries the runtime's own message, "Arithmetic operation resulted in an
+  overflow.", which names no operation; `Fixed64` and `DMath` name theirs. Turning overflow checks on for all
+  `long` arithmetic in tier L is the owner's follow-up from `m1-fixed-math` (goal.md, *Out*), and whoever
+  takes it could give the engine's own `checked` sites a message of their own.
