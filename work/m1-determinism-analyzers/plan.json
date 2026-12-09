@@ -124,7 +124,7 @@
         "T5",
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 5, 6 and 7. The mod-facing proof and the measured numbers are the task's work; `finish-goal` confirms the full gate and CI once more at the end. The owner's own check (goal.md *How the owner will check it*) names the bench suite, so the record must name it too."
     }

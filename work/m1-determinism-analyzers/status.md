@@ -1,3 +1,3 @@
-**Now:** The build writes log messages for you; they cost no memory while playing
+**Now:** All seven steps pass; the numbers are measured and the checks are green here and in the game
 **Health:** on-track
-**Updated:** 2026-12-09T10:02:15Z
+**Updated:** 2026-12-09T10:28:00Z

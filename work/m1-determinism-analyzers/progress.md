@@ -1254,3 +1254,124 @@ only an analyzer's — measured: without the three entries, `dotnet build src/Ec
   `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`, so
   the generator loads into the compiler and writes the same source on all three OSes, the full gate passes
   there, and the native build — whose own job rebuilds `diag-load` ahead of time — still passes.
+
+## 2026-12-09: T7 — a mod's generated log method, `diag-load` at its budget, and the gates
+
+**What changed.** `testmods/TestMod`'s `Workshop` declares its log method with the engine's own
+`[LogMessage]` and the build writes the body (`testmods/TestMod/Workshop.cs`): the line now carries the
+batch the tick built (`"Built {Widgets} widgets"`), so the generated call is proved with a value a mod
+computes and not only with a constant message. `src/Economicon.Cli/DiagLoad.cs` moves the engine's last
+`[LoggerMessage]` method to `[LogMessage]` as well, so every log method in `src/` and in the stand-in mod is
+written the same way. Two tests check the mod's line: the new
+`WorkshopTests.RunTick_WritesTheLineItsLogMethodDeclares` (the whole line, from the mod's own tick, through
+Economicon.Core's public API as a mod's test project would) and the existing
+`TestModTests.Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem`, whose
+expectation now holds a value that differs per tick.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 10.0s` (build 2.1s, fast tests 5.8s, guard scan 1.4s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 94.6s` (build 5.3s, tests (all) 87.7s, guard scan
+  1.6s) on a warm build; `GREEN in 138.3s` on the run before it, which rebuilt Release from cold.
+- The mod's line, byte for byte: `{"world":1,"tick":4,"system":"workshop","level":"info","category":"testmod.workshop","message":"Built 5 widgets"}`
+  — tick 4 builds five widgets, so a generated call that dropped or reordered the value could not pass.
+- The mod's own allocation test is unchanged and still passes: `WorkshopTests.RunTick_AfterWarmUp_AllocatesNothing`
+  measures 1,000 ticks after 100 and reports exactly 0 bytes, with the generated call now in the tick. That is
+  outcome 5's zero bytes proved from a mod's side as well as from the engine's (T6's `TypedLogMessageTests`).
+- The engine's line is unchanged by the move: `DiagLoadTests` and `DiagCommandTests` assert
+  `"message":"Step reached"` and pass untouched, which is what makes the move a refactor rather than a change.
+- **`econ bench` on the owner's PC** (AMD Ryzen 9 9950X3D 16-Core, x64, Windows, 16 logical processors
+  allowed to the run — cores 16-31, the agent job's mask), Release,
+  `dotnet run -c Release --project src/Economicon.Cli -- bench engine`: exit 0, 5 scenarios, 5 passed,
+  0 failed, no baseline re-recorded (`benchmarks/baselines.jsonl` unchanged, `git status` empty afterwards).
+  `engine:diag-load`, against its budget of median 200 µs, 99th percentile 400 µs, maximum 2 ms, and its
+  stored baseline of 59,400 / 66,500 / 186,000 ns:
+
+  | Run | Median | 99th percentile | Maximum | Hitches | Bytes |
+  |-----|--------|-----------------|---------|---------|-------|
+  | 1 (`--json`) | 58,400 ns (-1.7 % of baseline) | 73,000 ns (+9.8 %) | 188,300 ns | 0 | 0 |
+  | 2 | 57,300 ns (-3.5 %) | 70,900 ns (+6.6 %) | 131,300 ns | 0 | 0 |
+
+  So the median is faster than the baseline the `[LoggerMessage]` method recorded, the 99th percentile is
+  inside the report's 25 % tolerance, and every time is far inside the owner's budget. Nothing was loosened.
+- **`../tradegame-game`**, its own gate forwarded to this worktree (`EngineRoot` set to this worktree, this
+  worktree's gate script run from the game repo with `-Full`): `GREEN in 6.1s` (build 3.9s, tests 2.0s, guard
+  scan 0.1s), exit 0, and `git status --porcelain` empty in that repo afterwards. That this worktree's
+  analyzers really reached the game's compiler was read off the compiler command line of its Release build
+  (`dotnet build src/Game/Game.csproj -c Release --no-incremental -v d`):
+  `/analyzer:...economicon--m1-determinism-analyzers\artifacts\Economicon.Analyzers.dll`,
+  and that build also restored and compiled the analyzer project itself out of this worktree. The game repo
+  was left unchanged by every one of those runs.
+- **The gates' cost, before and after the goal** (same PC, warm builds, the owner gaming on it as usual).
+  Before is `main` at `80a2784`, which is this branch's base, measured in the main checkout; after is this
+  branch:
+
+  | Gate | Before the goal | After the goal |
+  |------|-----------------|----------------|
+  | fast | `GREEN in 6.1s` (build 1.9s, fast tests 3.9s, guard 0.3s) | `GREEN in 10.0s` (build 2.1s, fast tests 5.8s, guard 1.4s) |
+  | `-Full` | `GREEN in 78.8s` (build 10.9s, tests 67.5s, guard 0.3s) | `GREEN in 94.6s` (build 5.3s, tests 87.7s, guard 1.6s) |
+
+  About 4 s on the fast gate and 16 s on the full one. Most of it is the goal's own tests rather than the
+  analyzers' cost to a build: the 239 fast tests of `Economicon.Analyzers.Tests` and, in the full gate, the
+  slow tests that build real fixture projects. The build step itself does not grow (the two build numbers
+  differ by how much Release output each checkout had cached, not by the rules). Seconds, not minutes, which
+  is the workflow doc's bar.
+- **Looked at what was built, not only the tests** (visibility rule).
+  `dotnet run -c Release --project src/Economicon.Cli -- diag --runs tmp/t7` wrote a run whose `log.jsonl`
+  opens `{"world":1,"tick":0,"system":"system0","level":"info","category":"diag.load","message":"Step reached"}`
+  beside `"message":"Step 10 of system0 done"` — the generated method and the hand-written typed call, the
+  same two lines `diag-load` wrote before the move. `econ info --json` gives
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`.
+  `dotnet build testmods/TestMod -p:EmitCompilerGeneratedFiles=true` wrote
+  `TestMod.Workshop.LogMessages.g.cs`, read in full: the `// <auto-generated/>` header, `#nullable enable`,
+  `namespace TestMod`, `public sealed partial class Workshop` repeated from the source, and
+  `@logger.Write(global::Microsoft.Extensions.Logging.LogLevel.Information, "Built {Widgets} widgets", @widgets);`
+  as the body. Both scratch folders were removed again.
+
+### Decision: do the engine's own `[LoggerMessage]` methods move to the generator? (T7, 2026-12-09)
+**Options:**
+- **Move `DiagLoad.LogStepReached` to `[LogMessage]`** (chosen). One way to log in the engine and in a mod,
+  which is what design section 9 and the goal's "authors see one way to log" ask for: after this, no log
+  method in `src/` is declared any other way. The line it writes is unchanged, and `DiagLoadTests` and
+  `DiagCommandTests` already assert that line, so the existing tests are the proof the move changes nothing a
+  reader of a run can see. `diag-load`'s measured median went from a baseline of 59,400 ns (recorded with the
+  package's method) to 57,300-58,400 ns, so the move costs the scenario nothing.
+- **Leave it on `[LoggerMessage]`**, so that `diag-load` keeps measuring the package's generated path beside
+  the typed one. Rejected: what `diag-load` is for is the cost of a tick's diagnostics as the engine writes
+  them, and after this goal the engine writes them one way. The package's `ILogger` path is still covered
+  where it belongs — `JsonLinesLogger` implements `ILogger` for games and mods that log through the standard
+  abstraction, and `tests/Economicon.Core.Tests/LogMessages.cs` keeps its five `[LoggerMessage]` methods to
+  test exactly that. Those are a test fixture, not an engine log site, so they stay.
+**Sources:** the repo, read this session: `src/Economicon.Cli/DiagLoad.cs:100-117`,
+`tests/Economicon.Cli.Tests/DiagLoadTests.cs:72`, `tests/Economicon.Cli.Tests/DiagCommandTests.cs:53`,
+`tests/Economicon.Core.Tests/LogMessages.cs`, `src/Economicon.Core/JsonLinesLogger.cs`; and the two `econ bench`
+runs above, which are the measurement.
+**Chosen:** move it; the measurement above is what says the budget still holds.
+
+**Notes for review this task added, with their reasons.** None. The task changed no setting, no golden file
+and no public API; `check.ps1`'s notes are the ones T1-T6 already explained, plus the two granted owner files
+and the public API file listed as changed since `main`.
+
+One test's expectation changed, with its reason:
+`TestModTests.Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem` now expects
+`"Built <n> widgets"` instead of `"Widgets built"`, because the task changes what the mod logs — the message
+carries the tick's batch so that a value a mod computed is seen reaching the line. The assertion is stronger
+than the one it replaces: it differs per tick.
+
+**Follow-ups this goal leaves.**
+- `.claude/rules/determinism.md` still presents the six rules as review-only ("The compiler bans ... It can't
+  catch these, so you must"). The build now checks all six; the file is the owner's to edit (goal.md *Out*).
+- `.claude/rules/determinism.md` names `ConcurrentDictionary` beside `Dictionary` and `HashSet`, which the
+  design's section 5 list does not. `ECON0101` covers it, with the immutable and frozen families (T4).
+- `JsonLinesLogger.Write`'s own XML doc still points a reader to "a log method the logging package
+  generates" for a message with values on a tick path. The engine's generator is that method now; one line of
+  wording, and nothing a build or a test reads.
+- A `char` value reaches a line as its code point, because that is the conversion the typed call offers
+  (assumption A5). A later goal that wants `{Letter}` to read as a letter adds a `LogValue` conversion from
+  `char`; goal.md *Out* forbids adding one here.
+- The generated file is one per declaring type and holds every log method of that type, so an edit to one
+  declaration re-runs that type's output (T6). A goal with hundreds of log methods would split the pipeline.
+- The logging package reference stays, because `JsonLinesLogger` is an `ILogger` and `Economicon.Core`'s
+  public API speaks `LogLevel`. Nothing to do; recorded so that a later reader does not take the remaining
+  package reference for an oversight.
+- The analyzers are not published as a package for mods: a C# mod gets the rules by importing the shared build
+  settings, which is how `tradegame-game` and `testmods/TestMod` get them. The mod SDK is M6 (goal.md *Out*).
