@@ -27,11 +27,6 @@ internal static class CultureDependentCall
     private static readonly string[] OnlyWhenASubstringIsSearchedFor =
         ["IndexOf", "LastIndexOf", "StartsWith", "EndsWith"];
 
-    // ToString of these is the same text in every culture: the framework documents the culture it is handed
-    // as ignored (CA1305 lists Boolean, Char and Guid for the same reason).
-    private static readonly SpecialType[] WrittenTheSameEverywhere =
-        [SpecialType.System_Boolean, SpecialType.System_Char];
-
     private static readonly SymbolDisplayFormat Called = new(
         typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypes,
         memberOptions: SymbolDisplayMemberOptions.IncludeContainingType
@@ -49,7 +44,7 @@ internal static class CultureDependentCall
             return named;
         }
 
-        if (ComparesByALanguage(method))
+        if (ComparesByALanguage(method, types))
         {
             return $"'{method.ToDisplayString(Called)}' compares text by a language's rules";
         }
@@ -69,11 +64,11 @@ internal static class CultureDependentCall
             ? $"'{member.ToDisplayString(Called)}' is named"
             : null;
 
-    private static bool ComparesByALanguage(IMethodSymbol method)
+    private static bool ComparesByALanguage(IMethodSymbol method, CultureTypes types)
     {
         if (method.ContainingType?.SpecialType != SpecialType.System_String
             || !Holds(ComparedByALanguage, method.Name)
-            || method.Parameters.Any(IsAComparison))
+            || method.Parameters.Any(parameter => types.IsAComparison(parameter.Type)))
         {
             return false;
         }
@@ -88,7 +83,7 @@ internal static class CultureDependentCall
     private static bool LacksTheCultureAnOverloadOffers(IMethodSymbol method, CultureTypes types)
     {
         if (method.ContainingType is null
-            || IsWrittenTheSameEverywhere(method)
+            || types.IsWrittenTheSameEverywhere(method.ContainingType)
             || method.Parameters.Any(parameter => types.IsACulture(parameter.Type)))
         {
             return false;
@@ -136,16 +131,8 @@ internal static class CultureDependentCall
         return culture >= 0;
     }
 
-    private static bool IsWrittenTheSameEverywhere(IMethodSymbol method) =>
-        method.ContainingType is { } type
-        && (Array.IndexOf(WrittenTheSameEverywhere, type.SpecialType) >= 0
-            || string.Equals(type.ToDisplayString(), "System.Guid", StringComparison.Ordinal));
-
     private static bool IsNotObsolete(AttributeData attribute) =>
         !string.Equals(attribute.AttributeClass?.Name, "ObsoleteAttribute", StringComparison.Ordinal);
-
-    private static bool IsAComparison(IParameterSymbol parameter) =>
-        string.Equals(parameter.Type.Name, "StringComparison", StringComparison.Ordinal);
 
     private static bool IsAString(IParameterSymbol parameter) =>
         parameter.Type.SpecialType == SpecialType.System_String;

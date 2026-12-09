@@ -54,7 +54,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 3. Two rules in one task because both are call-site rules of the same shape (an invocation of a known symbol), so they share their analyzer plumbing and their test fixture. `InvariantGlobalization` is already on in the shared settings, which changes what the running engine does, not what the rule must catch in a mod's source."
     },

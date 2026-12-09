@@ -39,16 +39,21 @@ internal sealed class CultureTypes
     public bool IsACulture(ITypeSymbol? type) => Is(type, _formatProvider);
 
     /// <summary>
-    /// True when a culture decides how a value of <paramref name="type"/> is written. A type the framework
-    /// documents as ignoring the culture it is handed - an enum member, a character, a <c>bool</c>, a
-    /// <c>Guid</c> - is the same text everywhere and is not one of them.
+    /// True when a culture decides how a value of <paramref name="type"/> is written.
     /// </summary>
     public bool IsFormattedByACulture(ITypeSymbol? type) =>
+        type is not null && !this.IsWrittenTheSameEverywhere(type) && Is(type, _formattable);
+
+    /// <summary>
+    /// True when a value of <paramref name="type"/> is the same text in every culture: an enum member, a
+    /// character, a <c>bool</c> or a <c>Guid</c>, the types the framework documents as ignoring the culture
+    /// they are handed (which is why CA1305 leaves their <c>ToString</c> alone too).
+    /// </summary>
+    public bool IsWrittenTheSameEverywhere(ITypeSymbol? type) =>
         type is not null
-        && type.TypeKind != TypeKind.Enum
-        && type.SpecialType is not (SpecialType.System_Char or SpecialType.System_Boolean)
-        && !SymbolEqualityComparer.Default.Equals(type, _guid)
-        && Is(type, _formattable);
+        && (type.TypeKind == TypeKind.Enum
+            || type.SpecialType is SpecialType.System_Char or SpecialType.System_Boolean
+            || SymbolEqualityComparer.Default.Equals(type, _guid));
 
     /// <summary>
     /// The culture or comparison a static member stands for, when it is one the call site chose and not the
@@ -75,6 +80,11 @@ internal sealed class CultureTypes
             && !string.Equals(member.Name, Ordinal, StringComparison.Ordinal)
             && !string.Equals(member.Name, OrdinalIgnoringCase, StringComparison.Ordinal);
     }
+
+    /// <summary>True when <paramref name="type"/> is <c>StringComparison</c>, the way text comparison is
+    /// told which rules to use.</summary>
+    public bool IsAComparison(ITypeSymbol? type) =>
+        SymbolEqualityComparer.Default.Equals(type, _comparison);
 
     /// <summary>True when <paramref name="member"/> is the invariant culture itself.</summary>
     public bool IsTheInvariantCulture(ISymbol? member) =>

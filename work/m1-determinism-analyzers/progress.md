@@ -563,3 +563,198 @@ this session, quoted above.
 - A member whose own declared type is floating point may report more than once if its body also holds
   arithmetic in floating point. Each report is true and the fix removes all of them, so this is deliberate,
   not a defect.
+
+## 2026-12-09: T3 — the `GetHashCode()` rule and the culture-dependent text rule
+
+**What changed.** Two call-site rules, both in tier L and tier A, both built on the compiler's operation
+actions rather than a syntax walk: `ECON0104` (`src/Economicon.Analyzers/HashCodeInSimLogicAnalyzer.cs`, with
+`HashCodeCall.cs` for what one call means) reports a hash code the simulation cannot rely on, and `ECON0105`
+(`CultureDependentTextAnalyzer.cs`, with `CultureDependentCall.cs` and `CultureTypes.cs`) reports parsing,
+formatting and comparing text that the machine's language or the OS's Unicode library would decide. One
+existing engine line had to change to pass `ECON0105`, and nothing was suppressed.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 9.9s` (build 2.9s, fast tests 5.8s, guard scan 1.1s)
+  against T2's `GREEN in 7.5s`. 86 fast tests in `Economicon.Analyzers.Tests`, 959 ms in total, slowest test
+  99 ms (`Over_AHashOfTheBitsAValueHolds_IsNotReported`), so the gate's one-second limit keeps its margin on a
+  machine three times slower than this one, which is what CI's loaded runners measure as (T2's record).
+- `ECON0104`, 14 fast tests (`HashCodeInSimLogicAnalyzerTests`): a string's hash and an object's hash reported
+  in tier L and tier A and not in a project with no tier; the hash of the one integer a value is made of
+  (`Fixed64`, `EntityId`) and a hash folded from a value's own bits (`NamespacedId`) reported nothing; a
+  `record struct` holding a string reported nothing (`ZoneRecord`'s shape: the compiler writes a record's
+  `Equals`, `GetHashCode` and `ToString` itself rather than into a source document, so no rule of ours can see
+  them); `HashCode.Combine`, a comparer asked for a string's hash, and the method handed on as a delegate all
+  reported; `TimeSpan` reported by name as the boundary case.
+- `ECON0105`, 33 fast tests (`CultureDependentTextAnalyzerTests`): a number written or read without a culture,
+  text searched or ordered by a language's rules, `ToLower`/`ToUpper`, a culture or comparison that is not the
+  invariant or ordinal one, a comparer that is not ordinal, and an interpolated string hole holding a number
+  are reported; `FormattableString.Invariant`, `string.Create(CultureInfo.InvariantCulture, ...)`,
+  `ToString(format, CultureInfo.InvariantCulture)`, `TryParse(..., CultureInfo.InvariantCulture, ...)`,
+  `StringComparison.Ordinal`, `string.CompareOrdinal`, `IndexOf(char)`, `ToLowerInvariant`, an enum's and an
+  exception's `ToString`, and an interpolated string holding only text, a character, an enum member or a type
+  with its own `ToString` report nothing.
+- Slow tier, through the shared build settings: `HashCodeInSimLogicBuildTests` builds a tier L fixture that
+  hashes a string and the build fails with `ECON0104` naming it; `CultureDependentTextBuildTests` builds one
+  that writes a number and searches for a substring and the build fails with `ECON0105` naming both calls.
+  Both assert the ID is among the build's errors rather than the only one: the repo's existing `MA0021` and
+  its format-provider rule fire on the same source, and `MA0021`'s own advice — hash through an explicit
+  `StringComparer` — is itself reported by `ECON0104`, which is the point of having the rule.
+- `dotnet build Economicon.slnx`: `0 Warning(s) 0 Error(s)`. `Economicon.Core` and `testmods/TestMod` are
+  clean under both rules with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved
+  exception anywhere.
+- Looked at in a real build rather than only in tests (the owner's check 2, with both of this task's rules):
+  a probe file in `Economicon.Core` holding `good.GetHashCode()`, `$"{amount} at {amount.ToString()}"` and
+  `text.StartsWith("base")`, then `dotnet build src/Economicon.Core`, gives four errors —
+  `error ECON0104: The hash code of a string is taken, which tier L simulation logic must not do: a hash code
+  is the same only inside one process. Compare the values themselves, or key by a stable ID.`,
+  `error ECON0105: 'long.ToString()' is called without a culture`,
+  `error ECON0105: 'string.StartsWith(string)' compares text by a language's rules` and
+  `error ECON0105: The hole 'amount' of an interpolated string formats a long without a culture`, each with
+  the invariant form to use. The probe file was removed again.
+- Looked at through the CLI (visibility rule): `dotnet run --project src/Economicon.Cli -- info --json` gives
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+  — the one tier L assembly in the engine is the one both rules were held against, and `econ`, with no tier,
+  gets neither.
+
+**Notes for review, with their reasons.**
+- `src/Economicon.Analyzers/HashCodeInSimLogicAnalyzer.cs:50-51` and
+  `src/Economicon.Analyzers/CultureDependentTextAnalyzer.cs:53-54` (`ConfigureGeneratedCodeAnalysis`): the call
+  `RS1025` requires of every analyzer, with the flags that ask for the opposite of switching analysis off —
+  source a tool wrote is held to the rule too. Same reason as the async and floating-point rules' (Q1,
+  answered 2026-12-09); it is written in each rule's `Initialize` because `RS1025` and `RS1026` look for the
+  calls there.
+
+### Decision: what does the `GetHashCode()` rule catch, and where is its boundary? (T3, 2026-12-09)
+**The hazard, from the framework's own documentation** (all read this session): `String.GetHashCode` —
+"Hash codes for identical strings can differ across .NET implementations, across .NET versions, and across
+.NET platforms ... This implies that two subsequent runs of the same program may return different hash codes";
+`Object.GetHashCode` — "You should never persist or use a hash code outside the application domain in which it
+was created" and "a different hash code can be returned if the application is run again"; `ValueType.GetHashCode`
+— "One or more fields of the derived type is used to calculate the return value", with no promise of which;
+`System.HashCode` — "HashCode uses a statically initialized random seed ..., meaning that the hash codes are
+only deterministic within the scope of an operating system process". `Int64.GetHashCode` carries no such
+remark and no description at all.
+**Options for what is allowed:**
+- **The hash of an integral type, a character, a `bool` or an enum member, and nothing else** (chosen). These
+  are the only hashes the simulation can rely on, and they are what the repo's own overrides take:
+  `src/Economicon.Core/Fixed64.cs:42` hashes its `long` raw value and `src/Economicon.Core/EntityId.cs:72` its
+  `ulong` bits, both clean with nothing added. `nint`/`nuint` are deliberately not on the list: their width,
+  and so their hash, differs between a 32-bit and a 64-bit machine. Every other receiver is reported by name,
+  including a type whose hash may well be stable (`TimeSpan`): the framework does not say so, and a rule that
+  guesses on the reader's behalf is worse than one that asks for a stable ID.
+- **Only `string` and reference types**, the design's exact words. Rejected: `ValueType.GetHashCode` is
+  documented as using "one or more fields", which for a struct holding a string is that string's hash, so a
+  struct would be a hole the rule cannot see rather than a boundary it reports (the same argument A3 made for
+  `Half`).
+- **Every `GetHashCode` call, with the override's own body exempt.** Rejected: the body is exactly where the
+  hazard lives (`_text.GetHashCode()` inside an override is the mistake `NamespacedId` was written to avoid),
+  and `Fixed64`'s override needs no exemption to pass.
+**What else is caught, for the same reason and in the same two lines:** every member of `System.HashCode`
+(its seed), a comparer asked for a value's hash (`StringComparer.Ordinal.GetHashCode(text)` — which is what
+the repo's existing `MA0021` tells an author to write, and it carries the same per-process seed), and
+`GetHashCode` handed on as a delegate rather than called. A record's generated members are not source and are
+invisible to any rule here, which a test pins (`ZoneRecord`'s shape).
+**Sources:** `https://learn.microsoft.com/en-us/dotnet/api/system.string.gethashcode`,
+`https://learn.microsoft.com/en-us/dotnet/api/system.object.gethashcode`,
+`https://learn.microsoft.com/en-us/dotnet/api/system.valuetype.gethashcode`,
+`https://learn.microsoft.com/en-us/dotnet/api/system.int64.gethashcode`,
+`https://learn.microsoft.com/en-us/dotnet/api/system.hashcode` (all read this session);
+`src/Economicon.Core/Fixed64.cs:42`, `src/Economicon.Core/EntityId.cs:72`,
+`src/Economicon.Core/NamespacedId.cs:80`, `src/Economicon.Core/ZoneRecord.cs` (read this session).
+
+### Decision: what does the culture rule catch, and where is its boundary? (T3, 2026-12-09)
+**Options for recognising culture-dependent parsing and formatting:**
+- **The overload mechanism Microsoft's own rules use** (chosen for formatting and parsing): CA1305 reports
+  "a call ... to a method that has an overload that accepts a System.IFormatProvider argument, and that
+  overload isn't called", and CA1304 the same for `CultureInfo`. A `CultureInfo` *is* an `IFormatProvider`, so
+  one test covers both, and `ToLower()`/`ToUpper()` fall out of it without being named (their
+  `CultureInfo`-taking overloads exist), as CA1311 asks separately. It needs no list of formatting methods to
+  keep up to date: a method whose own overload set offers a culture is culture-dependent by construction.
+  Overloads the framework marked `[Obsolete]` are skipped, which is what keeps an enum's `ToString()` clean —
+  its culture-taking overloads are obsolete because the culture is ignored — and the types whose `ToString`
+  ignores the culture it is handed (`bool`, `char`, `Guid`, an enum member) are excluded, the same list CA1305
+  excludes.
+- **A named list of the culture-sensitive framework calls.** Rejected: it would have to name `ToString`,
+  `Parse`, `TryParse`, `TryFormat`, `Format`, `ToLower`, `ToUpper` and every type they are on, and a mod can
+  call a culture-sensitive method the list has never heard of.
+**Options for text comparison**, where the overload mechanism alone is wrong:
+- **Only the `string` members that ask a language when no `StringComparison` is passed** (chosen):
+  `Compare`, `CompareTo`, `IndexOf`, `LastIndexOf`, `StartsWith`, `EndsWith`, and of those four searches only
+  the overloads that take a string. "Best practices for comparing strings in .NET" is the source for which
+  default is which: "Some overloads with default parameters (those that search for a Char in the string
+  instance) perform an ordinal comparison, whereas others (those that search for a string in the string
+  instance) are culture-sensitive", and `Equals` and `==` are ordinal — "Ordinal semantics are the default for
+  String.Equals overloads that don't include a StringComparison argument (including the equality operator)".
+  So `text.IndexOf(':')` in `src/Economicon.Core/NamespacedId.cs:43` passes untouched, and
+  `text.IndexOf(ReuseMark, mark + 1)` in `src/Economicon.Core/EntityId.cs:49` passes too — `ReuseMark` is a
+  `char` (`EntityId.cs:17`), so that overload is ordinal, where the same call on a string would not be.
+- **CA1307's mechanism: any call that could have passed a `StringComparison`.** Rejected on correctness. Its
+  own page admits it "can be potentially noisy for methods that use the Ordinal string comparison by default",
+  and it reports `str.IndexOf(ch)`; as an *error* whose message says the result differs between machines, that
+  would be false. `Contains`, `Replace`, `Split` and `Equals` would be reported for nothing.
+**What counts as the culture to use:** `CultureInfo.InvariantCulture` for formatting and parsing, and
+`StringComparison.Ordinal` or `OrdinalIgnoreCase` for comparison. `StringComparison.InvariantCulture` is
+reported with the rest: it still asks for a linguistic order, which comes from the OS's Unicode library, and
+the same page says "Don't use string operations based on StringComparison.InvariantCulture in most cases".
+Any other static member of `CultureInfo`, `StringComparison` or `StringComparer`, and a `CultureInfo` made at
+the call site, is reported as the culture choice it is; an instance member of a culture
+(`CultureInfo.InvariantCulture.NumberFormat`) is not a choice and is not reported.
+**Interpolated strings are in, and this is the part no CA rule covers.** `$"{amount} coins"` writes the number
+with the machine's language, and CA1305 does not see it (its own example of the fix is
+`string.Create(CultureInfo.InvariantCulture, $"...")`, and its violation is `string.Format`). Leaving it out
+would leave the most common way a number becomes text in this engine unchecked. A hole is reported when a
+culture decides how its value is written — the type implements `IFormattable` and is not one of the four that
+ignore it — unless the whole interpolated string is handed a culture, which `FormattableString.Invariant` and
+`string.Create(CultureInfo.InvariantCulture, $"...")` both do. This is the engine's own existing convention:
+`EntityId.ToString`, `NamespacedId`'s validation messages, `EntityIdAllocator`'s and `Fixed64`'s overflow
+messages all already wrap their interpolations invariantly.
+**What changed in existing code and why:** exactly one line.
+`src/Economicon.Core/JsonLinesLog.cs:66` built its "has {holes} holes and was given {values.Length} values"
+message with a plain interpolated string, the only numeric interpolation in tier L that was not already
+wrapped; it is now `FormattableString.Invariant(...)` like its neighbours. Nothing else in `Economicon.Core`
+or `testmods/TestMod` had to change.
+**Where the boundary ends** (workflow doc: handle what the repo uses, fail clearly on the rest): the rule
+reports a call whose own overload set offers a culture, the named linguistic `string` members, a culture or
+comparison value chosen at the call site, and an interpolated hole a culture formats. A game's own helper that
+reads the machine's language inside itself is past that edge — the call into it names no culture and offers no
+overload that does — and is review's business, as design section 5 always said. Nothing the rule recognises
+passes silently.
+**Sources:** `https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1305`,
+`.../ca1304`, `.../ca1307`, `.../ca1310`, `.../ca1311` and
+`https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-strings` (all read this session);
+`src/Economicon.Core/EntityId.cs:17,47-66`, `src/Economicon.Core/NamespacedId.cs:43,67,76,132-167`,
+`src/Economicon.Core/JsonLinesLog.cs:53,66-75`, `src/Economicon.Core/Fixed64.Display.cs:25-35`,
+`src/Economicon.Core/LineBuffer.cs:46`, `src/Economicon.Core/MetricSampler.cs:155`,
+`testmods/TestMod/SamplingBenchmark.cs:54-59`, `quality/Economicon.props:11`
+(`InvariantGlobalization`, which changes what the engine does at run time and not what a mod's source may
+hold) and `tests/Economicon.Quality.Tests/CultureSensitiveTextUse.cs` (the text-based check these rules now
+supersede for tier assemblies), all read this session.
+
+### Decision: operation actions for a call-site rule, against T2's one pass per document (T3, 2026-12-09)
+**Options:**
+- **`RegisterOperationAction` for the kinds a culture or a hash can reach** (chosen): an invocation, an object
+  creation, a field or property read, an interpolated string, and a method reference. Both rules are about
+  what a *call* does, which is executable code, and the Roslyn documentation recommends operation blocks
+  "for semantic analysis of executable code for improved performance". The objection that made T2 choose one
+  top-down pass does not apply here: these rules never ask what a declaration's type is, so there is no second
+  action kind to interleave with and nothing to report twice.
+- **One semantic-model pass per document**, as `ECON0100` does. Rejected: it would have to find calls by
+  syntax kind and then ask the model for each symbol itself, which is what the operation tree already is.
+**Measured cost:** the fast gate is 9.9 s with four rules against 7.5 s with two, and `dotnet build
+Economicon.slnx` stays at seconds; the fast test suite's slowest test is 99 ms. Seconds of build time are not
+worth a decision (workflow doc), so no further tuning was done.
+**Sources:** `https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md`
+(read this session, for the recommendation and for the ordering of action kinds); the measurements above.
+
+**Follow-ups noticed.**
+- `tests/Economicon.Quality.Tests/CultureSensitiveTextUse.cs` bans culture-sensitive calls in named files by
+  reading their text. `ECON0105` now bans them through the compiler in every tier assembly, by what the call
+  means rather than by how it is spelled. The text check is narrower and still true, so it is left alone;
+  whether it should go is the same question T2 left for `NoFloatingPointInFixedMathTests`, to be answered once
+  all six rules land.
+- `ECON0105` reports a hole of an interpolated string that is only ever logged, which is why
+  `JsonLinesLog.cs:66` changed rather than passing by a boundary. If a future goal wants plain interpolation
+  back for human-facing text, the boundary to add is a kind of *destination*, not a kind of value, and that is
+  a bigger design than this goal's.
+- A game's own helper that takes no culture and reads the machine's language inside itself is outside both
+  rules, as it is outside CA1304 and CA1305. Nothing in the engine does this; it stays review's business.

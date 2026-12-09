@@ -1,3 +1,3 @@
-**Now:** Two of six checks live; inexact fractions now rejected in same-everywhere code
+**Now:** Four of six checks live; hash codes and language-dependent text now rejected
 **Health:** on-track
-**Updated:** 2026-12-09T08:05:14Z
+**Updated:** 2026-12-09T08:32:00Z
