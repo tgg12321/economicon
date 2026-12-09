@@ -9,26 +9,26 @@ namespace Economicon.Core.Tests;
 // through a save file a player posted.
 public class ByteReaderRefusalTests
 {
-    [TestCaseSource(typeof(FixedSizeKinds), nameof(FixedSizeKinds.All))]
+    [TestCaseSource(typeof(FixedSizeKind), nameof(FixedSizeKind.All))]
     public void Read_InputOneByteShortOfTheValue_IsRefusedNamingWhatWasReadAndTheBytesNeededAndLeft(
-        string kind, int size, ReadKind read)
+        FixedSizeKind kind)
     {
-        var input = new byte[size - 1];
+        var input = new byte[kind.Size - 1];
 
         var thrown = Assert.Throws<ByteFormatException>(() =>
         {
             var reader = new ByteReader(input);
-            read(ref reader, "Order.Field");
+            kind.Copy(ref reader, "Order.Field", new ByteWriter(kind.Size));
         });
 
         Assert.Multiple(() =>
         {
             Assert.That(thrown.Offset, Is.Zero);
-            Assert.That(thrown.What, Is.EqualTo($"Order.Field ({kind})"));
+            Assert.That(thrown.What, Is.EqualTo($"Order.Field ({kind.Name})"));
             Assert.That(
                 thrown.Message,
-                Does.StartWith($"At byte 0, reading Order.Field ({kind}): needs {size} byte")
-                    .And.EndWith($", {size - 1} left."));
+                Does.StartWith($"At byte 0, reading Order.Field ({kind.Name}): needs {kind.Size} byte")
+                    .And.EndWith($", {kind.Size - 1} left."));
         });
     }
 

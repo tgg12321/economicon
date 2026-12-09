@@ -1,0 +1,42 @@
+Byte 0: 00
+Byte 255: ff
+SByte 0: 00
+SByte -128: 80
+SByte 127: 7f
+SByte -1: ff
+Int16 0: 00 00
+Int16 -32768: 00 80
+Int16 32767: ff 7f
+Int16 -1: ff ff
+Int16 0x0102: 02 01
+UInt16 0: 00 00
+UInt16 65535: ff ff
+UInt16 0x0102: 02 01
+Int32 0: 00 00 00 00
+Int32 -2147483648: 00 00 00 80
+Int32 2147483647: ff ff ff 7f
+Int32 -1: ff ff ff ff
+Int32 0x01020304: 04 03 02 01
+UInt32 0: 00 00 00 00
+UInt32 4294967295: ff ff ff ff
+UInt32 0x01020304: 04 03 02 01
+Int64 0: 00 00 00 00 00 00 00 00
+Int64 -9223372036854775808: 00 00 00 00 00 00 00 80
+Int64 9223372036854775807: ff ff ff ff ff ff ff 7f
+Int64 -1: ff ff ff ff ff ff ff ff
+Int64 0x0102030405060708: 08 07 06 05 04 03 02 01
+UInt64 0: 00 00 00 00 00 00 00 00
+UInt64 18446744073709551615: ff ff ff ff ff ff ff ff
+UInt64 0x0102030405060708: 08 07 06 05 04 03 02 01
+Bool false: 00
+Bool true: 01
+Fixed64 Zero: 00 00 00 00 00 00 00 00
+Fixed64 MinValue: 00 00 00 00 00 00 00 80
+Fixed64 MaxValue: ff ff ff ff ff ff ff 7f
+Fixed64 Epsilon: 01 00 00 00 00 00 00 00
+Fixed64 One: 00 00 00 00 01 00 00 00
+Fixed64 raw -1: ff ff ff ff ff ff ff ff
+EntityId default: 00 00 00 00 00 00 00 00
+EntityId 1#1: 01 00 00 00 01 00 00 00
+EntityId 2147483647#4294967295: ff ff ff 7f ff ff ff ff
+EntityId 16909060#84281096 (0x01020304#0x05060708): 04 03 02 01 08 07 06 05
