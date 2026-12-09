@@ -22,13 +22,22 @@ public class CompilerWarmUp
     // It is written in the shapes the tests use - a struct with a conversion operator, a property, a local, a
     // cast, arithmetic, a switch expression, an await - because the compiler jits a binder for each kind of
     // construct the first time it meets one, and a kind left out of here is paid by whichever test meets it
-    // first - a call, a method handed on as a delegate and a semantic model of its own among them.
+    // first - a call, a method handed on as a delegate and a semantic model of its own among them. The two
+    // fields that hold floating point without naming it are here for the same reason: reading a framework
+    // type's fields out of metadata is paid once (T8).
     private const string BreaksEveryRule = """
         namespace WarmUp;
+
+        internal struct Held
+        {
+            internal float Share;
+        }
 
         internal readonly struct Rate
         {
             private readonly double _raw;
+            private readonly System.Numerics.Vector3 _heading;
+            private readonly Held _held;
 
             internal Rate(double raw) => _raw = raw;
 

@@ -29,6 +29,29 @@ public class FloatingPointInTierLBuildTests
 
         """;
 
+    // Floating point held inside another type, which this source never names: Vector3 carries three floats
+    // in fields a real build can read, and Complex hides its two doubles behind a placeholder in the
+    // reference assemblies a real build compiles against, so only a real build tells the two apart.
+    private const string FloatingPointHeldInsideAnotherType = """
+        // SPDX-License-Identifier: AGPL-3.0-only
+
+        using System.Numerics;
+
+        namespace Scratch;
+
+        /// <summary>A course held in floating point, which tier L must not.</summary>
+        public sealed class Fixture
+        {
+            private readonly Vector3 _from = Vector3.One;
+            private readonly Complex _turn = Complex.One;
+
+            public Vector3 Heading() => this._from + this._from;
+
+            public Complex Turn() => this._turn;
+        }
+
+        """;
+
     private static readonly string[] OnlyTheFloatingPointRule = ["ECON0100"];
 
     [Test]
@@ -47,6 +70,47 @@ public class FloatingPointInTierLBuildTests
                 Is.EqualTo(OnlyTheFloatingPointRule),
                 build.Output);
             Assert.That(build.Errors.Select(error => error.Message), Has.Some.Contains("The field '_rate'"));
+        });
+    }
+
+    [Test]
+    public async Task Build_OfATierLProjectHoldingFloatingPointInsideAnotherType_FailsWithOnlyECON0100()
+    {
+        using var folder = ScratchFolder.Create();
+        var project = FixtureProject.Write(folder, simTier: "L", FloatingPointHeldInsideAnotherType);
+
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(build.ExitCode, Is.Not.Zero, build.Output);
+            Assert.That(
+                build.Errors.Select(error => error.Code).Distinct(StringComparer.Ordinal),
+                Is.EqualTo(OnlyTheFloatingPointRule),
+                build.Output);
+            Assert.That(
+                build.Errors.Select(error => error.Message),
+                Has.Some.Contains("is a Vector3, which holds floating point"),
+                build.Output);
+            Assert.That(
+                build.Errors.Select(error => error.Message),
+                Has.Some.Contains("is a Complex, which holds floating point"),
+                build.Output);
+        });
+    }
+
+    [Test]
+    public async Task Build_OfATierAProjectHoldingFloatingPointInsideAnotherType_Succeeds()
+    {
+        using var folder = ScratchFolder.Create();
+        var project = FixtureProject.Write(folder, simTier: "A", FloatingPointHeldInsideAnotherType);
+
+        var build = await DotnetBuild.RunAsync(project, FixtureProject.BuildTimeout);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(build.ExitCode, Is.Zero, build.Output);
+            Assert.That(build.Errors, Is.Empty);
         });
     }
 

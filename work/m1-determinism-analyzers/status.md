@@ -1,3 +1,3 @@
-**Now:** Fixing two problems the final review found, then it comes back to you
-**Health:** slowed
-**Updated:** 2026-12-09T11:12:00Z
+**Now:** The fraction check now sees fractions hidden inside other values; one review fix left
+**Health:** on-track
+**Updated:** 2026-12-09T11:25:27Z

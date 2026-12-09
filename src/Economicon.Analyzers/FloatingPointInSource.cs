@@ -95,19 +95,19 @@ internal sealed class FloatingPointInSource
 
         switch (node)
         {
-            case VariableDeclarationSyntax variables when this.TypeOf(variables.Type) is { } type:
-                this.ReportVariables(variables, type);
+            case VariableDeclarationSyntax variables when this.FloatingPointIn(variables.Type) is { } held:
+                this.ReportVariables(variables, held);
                 return true;
-            case ParameterSyntax parameter when this.TypeOf(parameter.Type) is { } type:
+            case ParameterSyntax parameter when this.FloatingPointIn(parameter.Type) is { } held:
                 this.Report(
                     parameter.Identifier.GetLocation(),
-                    $"The parameter '{parameter.Identifier.ValueText}' is a {FloatingPointType.Name(type)}, "
+                    $"The parameter '{parameter.Identifier.ValueText}' is a {held}, "
                     + "which tier L state must not be");
                 return true;
-            case ForEachStatementSyntax loop when this.TypeOf(loop.Type) is { } type:
+            case ForEachStatementSyntax loop when this.FloatingPointIn(loop.Type) is { } held:
                 this.Report(
                     loop.Identifier.GetLocation(),
-                    $"The loop variable '{loop.Identifier.ValueText}' is a {FloatingPointType.Name(type)}, "
+                    $"The loop variable '{loop.Identifier.ValueText}' is a {held}, "
                     + "which tier L state must not be");
                 declaredType = loop.Type;
                 return true;
@@ -122,37 +122,40 @@ internal sealed class FloatingPointInSource
 
         switch (node)
         {
-            case PropertyDeclarationSyntax property when this.TypeOf(property.Type) is { } type:
-                this.ReportNamed(property.Identifier, "property", type);
+            case PropertyDeclarationSyntax property when this.FloatingPointIn(property.Type) is { } held:
+                this.ReportNamed(property.Identifier, "property", held);
                 declaredType = property.Type;
                 return true;
-            case MethodDeclarationSyntax method when this.TypeOf(method.ReturnType) is { } type:
-                this.ReportReturn($"'{method.Identifier.ValueText}'", method.Identifier, type);
+            case MethodDeclarationSyntax method when this.FloatingPointIn(method.ReturnType) is { } held:
+                this.ReportReturn($"'{method.Identifier.ValueText}'", method.Identifier, held);
                 declaredType = method.ReturnType;
                 return true;
-            case DelegateDeclarationSyntax @delegate when this.TypeOf(@delegate.ReturnType) is { } type:
+            case DelegateDeclarationSyntax @delegate
+                when this.FloatingPointIn(@delegate.ReturnType) is { } held:
                 this.ReportReturn(
-                    $"the delegate '{@delegate.Identifier.ValueText}'", @delegate.Identifier, type);
+                    $"the delegate '{@delegate.Identifier.ValueText}'", @delegate.Identifier, held);
                 declaredType = @delegate.ReturnType;
                 return true;
-            case IndexerDeclarationSyntax indexer when this.TypeOf(indexer.Type) is { } type:
+            case IndexerDeclarationSyntax indexer when this.FloatingPointIn(indexer.Type) is { } held:
                 this.Report(
                     indexer.Type.GetLocation(),
-                    $"The indexer's type is a {FloatingPointType.Name(type)}, which tier L state must not be");
+                    $"The indexer's type is a {held}, which tier L state must not be");
                 declaredType = indexer.Type;
                 return true;
-            case ConversionOperatorDeclarationSyntax conversion when this.TypeOf(conversion.Type) is { } type:
+            case ConversionOperatorDeclarationSyntax conversion
+                when this.FloatingPointIn(conversion.Type) is { } held:
                 // The explicit one is the presentation boundary and never reaches here. An implicit one lets a
                 // double out wherever one is expected, with nothing written at the call site to see.
                 this.Report(
                     conversion.Type.GetLocation(),
-                    $"The conversion operator to {FloatingPointType.Name(type)} is implicit, which the "
+                    $"The conversion operator to {held} is implicit, which the "
                     + "presentation boundary must not be");
                 declaredType = conversion.Type;
                 return true;
-            case OperatorDeclarationSyntax @operator when this.TypeOf(@operator.ReturnType) is { } type:
+            case OperatorDeclarationSyntax @operator
+                when this.FloatingPointIn(@operator.ReturnType) is { } held:
                 this.ReportReturn(
-                    $"'operator {@operator.OperatorToken.ValueText}'", @operator.OperatorToken, type);
+                    $"'operator {@operator.OperatorToken.ValueText}'", @operator.OperatorToken, held);
                 declaredType = @operator.ReturnType;
                 return true;
             default:
@@ -160,7 +163,7 @@ internal sealed class FloatingPointInSource
         }
     }
 
-    private void ReportVariables(VariableDeclarationSyntax variables, ITypeSymbol type)
+    private void ReportVariables(VariableDeclarationSyntax variables, string held)
     {
         var kind = variables.Parent switch
         {
@@ -171,20 +174,19 @@ internal sealed class FloatingPointInSource
 
         foreach (var variable in variables.Variables)
         {
-            this.ReportNamed(variable.Identifier, kind, type);
+            this.ReportNamed(variable.Identifier, kind, held);
         }
     }
 
-    private void ReportNamed(SyntaxToken name, string kind, ITypeSymbol type) =>
+    private void ReportNamed(SyntaxToken name, string kind, string held) =>
         this.Report(
             name.GetLocation(),
-            $"The {kind} '{name.ValueText}' is a {FloatingPointType.Name(type)}, "
-            + "which tier L state must not be");
+            $"The {kind} '{name.ValueText}' is a {held}, which tier L state must not be");
 
-    private void ReportReturn(string named, SyntaxToken at, ITypeSymbol type) =>
+    private void ReportReturn(string named, SyntaxToken at, string held) =>
         this.Report(
             at.GetLocation(),
-            $"The return type of {named} is a {FloatingPointType.Name(type)}, which tier L state must not be");
+            $"The return type of {named} is a {held}, which tier L state must not be");
 
     private bool ReportedAsExpression(SyntaxNode node, bool explained)
     {
@@ -198,44 +200,41 @@ internal sealed class FloatingPointInSource
         }
 
         var found = _document.SemanticModel.GetTypeInfo(expression, _document.CancellationToken);
-        if (_floating.Mentions(found.Type))
+        if (_floating.Describe(found.Type) is { } held)
         {
             // A read of something this assembly declared is not reported: its declaration is. The walk goes
             // on inside it, because a type argument or a literal written there is its own mistake.
-            return !this.IsDeclaredHere(expression) && this.ReportExpression(expression, found.Type!);
+            return !this.IsDeclaredHere(expression) && this.ReportExpression(expression, held);
         }
 
-        if (explained || !_floating.Mentions(found.ConvertedType))
+        if (explained || _floating.Describe(found.ConvertedType) is not { } converted)
         {
             return false;
         }
 
         this.Report(
-            expression.GetLocation(),
-            $"The conversion to {FloatingPointType.Name(found.ConvertedType!)}, which tier L code must not "
-            + "hold");
+            expression.GetLocation(), $"The conversion to {converted}, which tier L code must not hold");
 
         return true;
     }
 
-    private bool ReportExpression(ExpressionSyntax expression, ITypeSymbol type)
+    private bool ReportExpression(ExpressionSyntax expression, string held)
     {
-        var name = FloatingPointType.Name(type);
         this.Report(expression.GetLocation(), expression switch
         {
             LiteralExpressionSyntax literal =>
-                $"The literal '{literal.Token.Text}' is a {name}, which tier L code must not hold",
-            CastExpressionSyntax => $"The conversion to {name}, which tier L code must not hold",
+                $"The literal '{literal.Token.Text}' is a {held}, which tier L code must not hold",
+            CastExpressionSyntax => $"The conversion to {held}, which tier L code must not hold",
             BinaryExpressionSyntax or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax
                 or AssignmentExpressionSyntax =>
-                "Floating-point arithmetic, which tier L code must not hold",
+                $"Floating-point arithmetic over a {held}, which tier L code must not hold",
             _ when this.SymbolOf(expression) is ITypeSymbol =>
-                $"A {name} is named in {Construct(expression.Parent)}, a construct this rule does not "
+                $"A {held} is named in {Construct(expression.Parent)}, a construct this rule does not "
                 + "classify, which tier L code must not hold",
             MemberAccessExpressionSyntax or InvocationExpressionSyntax or ElementAccessExpressionSyntax
                 or SimpleNameSyntax =>
-                $"'{this.NameOfSymbol(expression)}' is a {name}, which tier L code must not hold",
-            _ => $"A {name} appears in {Construct(expression)}, a construct this rule does not classify, "
+                $"'{this.NameOfSymbol(expression)}' is a {held}, which tier L code must not hold",
+            _ => $"A {held} appears in {Construct(expression)}, a construct this rule does not classify, "
                 + "which tier L code must not hold",
         });
 
@@ -245,7 +244,7 @@ internal sealed class FloatingPointInSource
     private bool IsConversionOutForDisplay(SyntaxNode node) =>
         node is ConversionOperatorDeclarationSyntax conversion
         && conversion.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ExplicitKeyword)
-        && this.TypeOf(conversion.Type) is not null;
+        && this.FloatingPointIn(conversion.Type) is not null;
 
     private bool IsDeclaredHere(ExpressionSyntax expression)
     {
@@ -257,19 +256,14 @@ internal sealed class FloatingPointInSource
                 symbol.ContainingAssembly, _document.SemanticModel.Compilation.Assembly);
     }
 
-    // The floating-point type the syntax stands for, or null when it is not one. var reads as the type it was
-    // inferred to be, which is how `var rate = 1.5;` is a double declaration and not an untyped one.
-    private ITypeSymbol? TypeOf(TypeSyntax? type)
-    {
-        if (type is null)
-        {
-            return null;
-        }
-
-        var found = _document.SemanticModel.GetTypeInfo(type, _document.CancellationToken).Type;
-
-        return _floating.Mentions(found) ? found : null;
-    }
+    // What a message calls the floating point the syntax stands for, or null when it stands for none. var
+    // reads as the type it was inferred to be, which is how `var rate = 1.5;` is a double declaration and
+    // not an untyped one.
+    private string? FloatingPointIn(TypeSyntax? type) =>
+        type is null
+            ? null
+            : _floating.Describe(
+                _document.SemanticModel.GetTypeInfo(type, _document.CancellationToken).Type);
 
     private ISymbol? SymbolOf(ExpressionSyntax expression) =>
         _document.SemanticModel.GetSymbolInfo(expression, _document.CancellationToken).Symbol;

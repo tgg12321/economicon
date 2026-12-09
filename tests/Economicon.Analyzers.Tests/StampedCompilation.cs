@@ -13,12 +13,13 @@ internal static class StampedCompilation
 {
     /// <summary>
     /// <paramref name="source"/> compiled as a <paramref name="tier"/> assembly, or with no stamp at all when
-    /// <paramref name="tier"/> is null. A compile error throws: nothing can be read from source the compiler
-    /// never understood.
+    /// <paramref name="tier"/> is null, also referencing <paramref name="alsoReferencing"/>, for a source
+    /// that names a type another assembly compiled. A compile error throws: nothing can be read from source
+    /// the compiler never understood.
     /// </summary>
-    public static Compilation Of(string source, string? tier)
+    public static Compilation Of(string source, string? tier, params MetadataReference[] alsoReferencing)
     {
-        var compilation = EvenIfItDoesNotCompile(source, tier);
+        var compilation = EvenIfItDoesNotCompile(source, tier, alsoReferencing);
         var broken = compilation.GetDiagnostics().Where(IsError).ToArray();
 
         return broken.Length == 0
@@ -32,7 +33,8 @@ internal static class StampedCompilation
     /// refuses leaves a partial method with no implementation, so the source it refuses cannot compile, and
     /// what the generator reported is exactly what those tests read.
     /// </summary>
-    public static Compilation EvenIfItDoesNotCompile(string source, string? tier)
+    public static Compilation EvenIfItDoesNotCompile(
+        string source, string? tier, params MetadataReference[] alsoReferencing)
     {
         // The stamp is its own syntax tree, as it is its own generated file in a real build, so a source that
         // opens with a using directive is compiled exactly as it was written.
@@ -45,7 +47,10 @@ internal static class StampedCompilation
             ];
 
         return CSharpCompilation.Create(
-            "Scratch", trees, References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            "Scratch",
+            trees,
+            [.. References, .. alsoReferencing],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
     private static bool IsError(Diagnostic diagnostic) => diagnostic.Severity == DiagnosticSeverity.Error;

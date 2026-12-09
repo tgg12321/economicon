@@ -177,3 +177,23 @@ so the behaviour is recorded rather than implied.
 **To change it later:** a `LogValue` conversion from `char` that writes the letter, one line in
 `src/Economicon.Core/LogValue.cs` and its test; every generated call would then write letters with no change
 to the generator.
+
+## A6 (T8, 2026-12-09): Fractions hidden inside another kind of value are rejected too, where the build can see them
+**Question:** The check rejected a fraction only where the code wrote the word for one. A value that carries
+fractions inside it without saying so (a position, a rotation, a game's own small bundle of numbers) went
+through. How far should the check look inside a value, given that a build cannot always see inside one?
+**Options:** (a) Look through a value's parts as deep as they go, and name the handful of the framework's own
+fraction-carrying values the build is never shown the inside of. Measured this session: a build is shown the
+public parts of a position or a rotation, and is shown nothing at all of the inside of a time span, a unique
+id, or any of the engine's own values another part of the engine compiled. (b) Reject every value the build
+cannot see inside. Measured: that is time spans, unique ids, dates and the engine's own prices and ids, so
+the engine and the test mod would need the check switched off on nearly every line, which this work is not
+allowed to do. (c) Keep a list of the framework values known to carry no fractions and reject the rest: the
+list would never be finished, and a game that used one it missed would be stuck with an error it cannot
+answer. (d) Judge a value the build cannot see inside by what it offers publicly: measured, that rejects
+time spans and big whole numbers, which carry no fractions at all.
+**Chosen:** (a), with a test for each kind: positions, rotations, matrices, a game's own bundle, a value that
+inherits fractions, and one compiled in a part of the game the check does not run in. Where the check stops
+looking, it says so and rejects the line instead of letting it through.
+**To change it later:** the question lives in one file of the checks project with its own tests; (b) and (c)
+would also mean deciding what the engine and a mod may still hold, which is what rules them out today.

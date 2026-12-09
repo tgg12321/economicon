@@ -142,7 +142,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Adversary round 1, finding 1 (progress.md, *Adversary round 1*). Outcomes 1, 2 and 3: the *Done when* item says the rule reports its ID on float/double in tier L state and arithmetic, and T2's record claims nothing holding floating point passes silently; `Vector3` state and `Vector3` arithmetic pass with no diagnostic today. The workflow doc's boundary rule applies to the new depth too: handle what the repo and a game reach, fail clearly on the rest - a type the walk cannot see through must report, not pass."
     },

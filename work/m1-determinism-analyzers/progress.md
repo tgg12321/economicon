@@ -1438,3 +1438,126 @@ behaviour, no package changed.
 
 **Nothing disagreed with.** Both blocking findings are accepted as tasks; every other finding is a follow-up
 above or an observation the records already hold.
+
+## 2026-12-09: T8 — `ECON0100` sees floating point held inside another type
+
+**What changed.** `ECON0100` no longer needs a source to *name* `float`, `double` or `Half`: it walks the
+instance fields of the type a declaration or an expression has, through the fields those fields carry and
+through the types a type inherits, and reports the floating point it finds there.
+`src/Economicon.Analyzers/FloatingPointType.cs` holds the walk and the one question the rule asks a type -
+"what does a message call the floating point you are or hold?" - and `FloatingPointInSource.cs` now carries
+that answer (a string) to each message instead of the type, which is the whole of its diff. Nothing in
+`src/Economicon.Core` or `testmods/TestMod` had to change; `main` was merged in first (the empty
+`Economicon.Sim` and `Economicon.Content` projects, both tier L) and builds clean under the walk too.
+
+**Evidence.**
+- The adversary's own probe (round 1, finding 1), run against `Economicon.Core` itself: a class with a
+  `System.Numerics.Vector3` field and `this._from + this._from` in it, added to the engine's tier L assembly,
+  now gives three `error ECON0100` lines - `The field '_from' is a Vector3, which holds floating point in
+  Vector3.X`, the same for the return type, and `Floating-point arithmetic over a Vector3, which holds
+  floating point in Vector3.X` - where it built with `0 Warning(s) 0 Error(s)` before. The probe file was
+  removed again.
+- 22 new fast tests in `FloatingPointInTierLAnalyzerTests`, 264 in the project, all green in 337 ms: the
+  Vector3 pair with arithmetic over it is reported in tier L and reported nothing in tier A or with no tier;
+  a field of each of `Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Matrix3x2`, `Matrix4x4`, `Plane`,
+  `Complex` and `NFloat` is reported naming the type; each construct the acceptance names (field, property,
+  parameter, return type, a local written as the type and a local written `var`) over a struct the test
+  declares with a `float` field; a type that inherits float state (`The field 'place' is a Place, which holds
+  floating point in Spot.x`); a float-bearing struct another assembly with no tier compiled, read through a
+  compilation reference; and the allowed way - a struct of `long`, `Fixed64` and `string` - reporting nothing.
+- Where the walk stops, each with a test: `dynamic` is reported as `a type this rule cannot see inside`, and
+  so is a struct nested deeper than the walk goes (ten levels).
+- Slow tests through a real build, `FloatingPointInTierLBuildTests`: a fixture tier L project with a
+  `Vector3` field, arithmetic over it and a `Complex` field fails with `ECON0100` and nothing else, naming
+  both; the same source in a tier A project builds clean. This is the test that matters for the two halves of
+  the rule, because a real build compiles against reference assemblies and the fast tests do not (below).
+  4 tests, 10 s.
+- `dotnet build Economicon.slnx`: `0 Warning(s) 0 Error(s)`. `Economicon.Core` (with `Fixed64`'s conversion
+  to `double` for display untouched), `Economicon.Sim`, `Economicon.Content` and `testmods/TestMod` are clean
+  under the deeper rule with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved
+  exception anywhere.
+- Fast gate: `GREEN in 9.2s` warm (build 2.0s, fast tests 5.7s, guard 1.5s) against T7's `GREEN in 10.0s`
+  (build 2.1s, fast tests 5.8s, guard 1.4s) - the deeper walk costs the gate nothing above the run-to-run
+  spread. `GREEN in 25.8s` on the run right after the merge, which built the two new projects from cold.
+  One answer is kept per type for the length of a compilation, because `Fixed64` alone is asked about
+  thousands of times in one build of `Economicon.Core`.
+- Looked at through the CLI (visibility rule): `dotnet run --project src/Economicon.Cli -- info --json` gives
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`,
+  so the assembly the probe above was rejected in is the one the CLI reports as tier L.
+
+**Notes for review, with their reasons.** None added by this task; the notes the gate lists are the ones T1 to
+T7 explained.
+
+### Decision: how does `ECON0100` see floating point a type holds without naming it? (T8, 2026-12-09)
+**What the rule could read, measured this session.** A compilation sees a type's fields only as far as the
+assembly it reads them from carries them. Printing the instance fields of 40 types out of two reference sets
+from inside the test host gave:
+- From the *implementation* assemblies the test host runs against: `Vector2/3/4`, `Quaternion`, `Matrix3x2`,
+  `Matrix4x4` and `Plane` show their `float` fields; `Complex` shows `private double m_real, m_imaginary`;
+  `Guid` shows its eleven private fields; `TimeSpan` shows `_ticks`.
+- From the *targeting pack* every real build compiles against
+  (`C:/Program Files/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.15/ref/net10.0`): the public fields survive
+  (`Vector3` is still three floats, `Plane` still a `Vector3` and a `float`), and every private one is gone,
+  replaced by a placeholder: `Complex`, `Guid`, `TimeSpan`, `Index`, `Range`, `DateTimeOffset`, `Rune`,
+  `NFloat`, `Vector<T>`, `Vector128<T>`, `Drawing.Point`, `SizeF`, `RectangleF` and `Half` each show one
+  `private int _dummyPrimitive`; `ReadOnlySpan<T>`, `Span<T>`, `Memory<T>`, `CancellationToken`,
+  `BigInteger` and `Dictionary<K,V>.Enumerator` show `_dummy` and `_dummyPrimitive`; `DateTime` shows none at
+  all.
+- From the compiler's own reference assembly of a project in this repo
+  (`src/Economicon.Core/obj/Debug/net10.0/ref/Economicon.Core.dll`): `Fixed64`, `EntityId`, `LogValue`,
+  `WorldSeed` and `NamespacedId` show **no instance fields whatsoever**, so `testmods/TestMod` cannot see
+  inside the engine's own value types either.
+**Options:**
+- **A walk of the fields the compilation can see, with the framework's hidden float-bearing value types named**
+  (chosen). A declaration's or an expression's type is read field by field: a value type is followed as deep
+  as it nests, because a value type carries its state inside itself; a reference type is read where it is
+  declared and a field of one is not followed, because that field holds a reference to state of its own, and
+  floating point in a class a tier L assembly compiles is reported at the field that declares it. A type's
+  inherited fields count, and so does what a generic type holds (`List<Vector3>` is float state exactly as
+  `List<double>` already was). Five types are named rather than walked, because the measurement above shows a
+  build cannot see their fields: `System.Numerics.Complex`, `System.Runtime.InteropServices.NFloat`,
+  `System.Drawing.PointF`, `SizeF` and `RectangleF`. `NFloat` also closes a T2 follow-up: it is a `float` on a
+  32-bit machine and a `double` on a 64-bit one, so even its width differs between machines.
+- **Report every value type whose fields the build cannot see.** Rejected on the measurement, not on taste:
+  that set is `TimeSpan`, `Guid`, `DateTime`, `ReadOnlySpan<T>`, `Span<T>`, `Nullable<T>`,
+  `CancellationToken`, `Index`, `Range`, `Rune` *and every struct any other assembly in this repo compiled*,
+  including `Fixed64`. `Economicon.Core` and `TestMod` would need a suppression on nearly every line, which
+  goal.md's "Clean, without suppression" forbids outright.
+- **Keep a list of the framework value types known to hold nothing** and report the rest. Rejected for the
+  same reason one step removed: the list would have to hold at least those fourteen framework types plus
+  every struct of every referenced assembly a game writes, and a game that reached one the list missed would
+  have a build error with no way to answer it.
+- **Judge a hidden type by its public surface** (a `float` or `double` in a constructor, a property or an
+  operator). Rejected on the measurement: `TimeSpan.TotalSeconds` is a `double` property and
+  `BigInteger` has a `BigInteger(double)` constructor, so `TimeSpan` and `BigInteger` would both be reported
+  while holding no floating point at all.
+**Where it stops, and what it says when it does.** The walk reads eight types deep - nothing in the engine is
+more than one (`Fixed64` is a `long`) - and a cycle, which only a malformed assembly could produce once
+reference-typed fields are not followed, is stopped by the set of types already walked. Past that depth, and
+for `dynamic`, whose type is whatever the game turns out to hand it, the rule reports the declaration as
+holding `a type this rule cannot see inside` rather than taking it as clean, with a test for each. What it
+does *not* report, by the measurement above: a struct whose floating point is private and which another
+assembly compiled. Inside a tier L assembly that is no hole, because the field that declares the floating
+point is reported where it is written; across assemblies it is the boundary this rule has, and the five
+framework types that fall in it are named instead of walked.
+**What it costs the build.** The fast gate is 9.2 s against T7's 10.0 s. One answer per type is kept for the
+length of a compilation, so the walk runs once per distinct type rather than once per declaration, and
+reference types are only ever read at the declaration itself, which is what keeps the fan-out small.
+**Sources:** the three measurements above, run this session from inside
+`tests/Economicon.Analyzers.Tests` (a probe file, since removed);
+`https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/readonly` (read this session)
+for a value type carrying its own data, which is why a struct is followed and a class's field is not;
+`src/Economicon.Analyzers/UnchangeableTypes.cs:84-100`, the walk `ECON0102` already does over a struct's
+fields, which this one is shaped after; `src/Economicon.Core/Fixed64.Display.cs` and the adversary's probe
+quoted in *Adversary round 1* above.
+
+**Follow-ups noticed.**
+- A struct with private floating-point fields that a *tier-less* assembly compiled passes, because no build
+  can see inside it (measured above). A rule could instead read such a type's public surface and report what
+  it cannot answer for, at the cost of reporting `TimeSpan` and `BigInteger` unless both are named.
+- `System.Runtime.Intrinsics.Vector64/128/256/512<T>` are hidden value types whose element is a type
+  argument, so `Vector128<float>` is reported by the type argument alone and `Vector128<long>` is not
+  reported at all. Integer SIMD is design section 5's "review and tests only" and goal.md *Out*.
+- A member whose declared type holds floating point reports again where its body hands one back
+  (`public Spot Place() => default;` is two reports). Each is true and the fix removes both, as T2's record
+  already says of a member whose declared type is floating point itself.
