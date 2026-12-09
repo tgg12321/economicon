@@ -17,14 +17,14 @@ public sealed class ModuleBuilder
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
     private readonly List<StoreRegistration> _stores;
-    private readonly List<Component> _components;
+    private readonly EntityTables _entities;
 
     internal ModuleBuilder(
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
-        List<Component> components,
+        EntityTables entities,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -33,7 +33,7 @@ public sealed class ModuleBuilder
         _systems = systems;
         _parts = parts;
         _stores = stores;
-        _components = components;
+        _entities = entities;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -107,10 +107,21 @@ public sealed class ModuleBuilder
             throw new ArgumentException($"Component '{id}' cannot hold {typeof(T)}: {refused}.", nameof(id));
         }
 
-        var component = new Component<T>(id, Module);
-        _components.Add(component);
+        var component = new Component<T>(id, Module, _entities);
+        _entities.Add(component);
         return component;
     }
+
+    /// <summary>
+    /// Registers an archetype for the world being built: the set of exactly <paramref name="components"/>,
+    /// in any order. Every entity spawned with the archetype it gets back has those components and no others,
+    /// and all of them live in one table. Registering a set another module registered gives that same table.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A component is named twice, or was registered for another world than the one being built. Thrown out
+    /// of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public Archetype AddArchetype(params ReadOnlySpan<Component> components) => _entities.AddArchetype(components);
 
     /// <summary>
     /// Adds a part of the module's own: a kind of part of the world that is not a system. Every part is built

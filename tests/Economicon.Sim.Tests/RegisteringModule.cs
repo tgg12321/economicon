@@ -14,7 +14,7 @@ internal sealed class RegisteringModule(string id, Action<ModuleBuilder> registe
 
     public ModuleVersion Version => new(1, 0, 0);
 
-    public IReadOnlyList<NamespacedId> DependsOn => [];
+    public IReadOnlyList<NamespacedId> DependsOn { get; init; } = [];
 
     public void Register(ModuleBuilder builder) => register(builder);
 }

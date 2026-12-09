@@ -158,3 +158,9 @@ Economicon.Sim.Component
 Economicon.Sim.Component.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.Component<T>
 Economicon.Sim.ModuleBuilder.AddComponent<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.Component<T>!
+Economicon.Sim.Archetype
+Economicon.Sim.ModuleBuilder.AddArchetype(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.Archetype!
+Economicon.Sim.Component<T>.Read(Economicon.Core.EntityId entity) -> T
+Economicon.Sim.Component<T>.Write(Economicon.Core.EntityId entity) -> T
+Economicon.Sim.WorldBuilder.StartingEntityRows.get -> int
+Economicon.Sim.WorldBuilder.StartingEntityRows.init -> void

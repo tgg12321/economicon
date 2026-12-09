@@ -21,10 +21,11 @@ internal sealed class WorldHost : IDisposable
     private readonly bool _checksStoreAccess;
     private readonly int _hashInterval;
     private readonly int _hashTicks;
+    private readonly int _startingEntityRows;
 
     internal WorldHost(
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
-        int hashInterval = 1, int hashTicks = 128)
+        int hashInterval = 1, int hashTicks = 128, int startingEntityRows = 16)
     {
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
@@ -34,6 +35,7 @@ internal sealed class WorldHost : IDisposable
         _checksStoreAccess = checksStoreAccess;
         _hashInterval = hashInterval;
         _hashTicks = hashTicks;
+        _startingEntityRows = startingEntityRows;
     }
 
     internal WorldSeed Seed { get; }
@@ -60,6 +62,7 @@ internal sealed class WorldHost : IDisposable
             ChecksStoreAccess = _checksStoreAccess,
             HashInterval = _hashInterval,
             HashTickCapacity = _hashTicks,
+            StartingEntityRows = _startingEntityRows,
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();

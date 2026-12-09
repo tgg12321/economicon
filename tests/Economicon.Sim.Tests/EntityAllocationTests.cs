@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Testing;
+using NUnit.Framework;
+
+namespace Economicon.Sim.Tests;
+
+// Allocation.Measure counts the bytes of one thread, so nothing else may run beside this fixture.
+[NonParallelizable]
+public class EntityAllocationTests
+{
+    private const int WarmUpRuns = 100;
+    private const int MeasuredRuns = 2_000;
+    private const int Trees = 32;
+
+    // Removed and spawned in every batch: a quarter of the table, spread over it, so most rows move.
+    private const int Churned = 8;
+
+    /// <summary>
+    /// Systems reach an entity's values by its ID every tick, because state holds IDs and never references
+    /// (design section 4.3): a byte here is a byte per lookup per tick.
+    /// </summary>
+    [Test]
+    public void ReadAndWrite_OfLiveEntitiesValuesAfterWarmUp_AllocateNothing()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var world = host.Build([herd]);
+        var ids = Spawn(world, herd, Trees);
+        long placesSeen = 0;
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            foreach (var id in ids)
+            {
+                herd.Age.Write(id) += 1;
+                placesSeen += herd.Place.Read(id).X;
+            }
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every run wrote every entity and read every place.
+        Assert.That(ids.Select(id => herd.Age.Read(id)), Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
+        Assert.That(placesSeen, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * Trees * (Trees + 1) / 2));
+    }
+
+    /// <summary>
+    /// The batch of spawns and removals is applied every tick. Its lists, its plan and the tables' columns
+    /// are taken while the world warms up; from then on a batch moves rows inside them.
+    /// </summary>
+    [Test]
+    public void Apply_OfABatchOfRemovalsAndSpawnsAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var world = host.Build([herd]);
+        var live = Spawn(world, herd, Trees);
+        var removed = new EntityId[Churned];
+        var staged = new StagedSpawn[Churned];
+        var spawned = new EntityId[Churned];
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
+        {
+            for (var i = 0; i < Churned; i++)
+            {
+                removed[i] = live[(run + (i * Trees / Churned)) % Trees];
+                world.Entities.Remove(removed[i]);
+            }
+
+            for (var i = 0; i < Churned; i++)
+            {
+                // Every other spawn goes to another table than the one whose slot it takes.
+                staged[i] = world.EntityTables.Stage(i % 2 == 0 ? herd.Trees : herd.Mules);
+                herd.Place.Stage(staged[i], new Place(run, i));
+                spawned[i] = world.Entities.Allocate();
+                live[(run + (i * Trees / Churned)) % Trees] = spawned[i];
+            }
+
+            world.EntityTables.Apply(removed, staged, spawned);
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: the last batch's spawns are there, and the world holds as many as it began with.
+        Assert.That(herd.Place.Read(spawned[^1]), Is.EqualTo(new Place(WarmUpRuns + MeasuredRuns - 1, Churned - 1)));
+        Assert.That(
+            world.EntityTables.Ids(herd.Trees).Length + world.EntityTables.Ids(herd.Mules).Length, Is.EqualTo(Trees));
+        Assert.That(world.Entities.LiveCount, Is.EqualTo(Trees));
+    }
+
+    /// <summary>Spawns <paramref name="count"/> trees, the nth at place (n, n) counting from 1.</summary>
+    private static EntityId[] Spawn(World world, HerdModule herd, int count)
+    {
+        var staged = new StagedSpawn[count];
+        for (var i = 0; i < count; i++)
+        {
+            staged[i] = world.EntityTables.Stage(herd.Trees);
+            herd.Place.Stage(staged[i], new Place(i + 1, i + 1));
+        }
+
+        return StructuralChanges.Apply(world, [], staged);
+    }
+}

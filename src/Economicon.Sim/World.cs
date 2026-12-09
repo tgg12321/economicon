@@ -20,7 +20,8 @@ public sealed class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
-    internal World(Schedule schedule, WorldStores stores, SystemStoreAccess access, WorldBuilder built)
+    internal World(
+        Schedule schedule, WorldStores stores, SystemStoreAccess access, EntityTables entities, WorldBuilder built)
     {
         _schedule = schedule;
         _stores = stores;
@@ -33,6 +34,7 @@ public sealed class World
         Metrics = built.Metrics;
         Profiler = built.Profiler;
         Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
+        EntityTables = entities;
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }
@@ -42,6 +44,9 @@ public sealed class World
 
     /// <summary>The entity IDs of this world, which no other world shares.</summary>
     public EntityIdAllocator Entities { get; }
+
+    /// <summary>The archetype tables this world's entities live in, which no other world shares.</summary>
+    internal EntityTables EntityTables { get; }
 
     /// <summary>The log this world's lines go to, with the tick and system of each line set by the world.</summary>
     public JsonLinesLog Log { get; }
