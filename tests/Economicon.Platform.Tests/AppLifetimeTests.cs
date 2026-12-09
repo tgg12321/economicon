@@ -44,7 +44,7 @@ public class AppLifetimeTests
     [Category("Slow")]
     public void Create_AfterAnEarlierAppWasDisposed_GivesAWorkingAppOnTheSameBackend()
     {
-        string firstBackend;
+        string? firstBackend;
         using (var first = new App())
         {
             firstBackend = first.GpuBackend;
@@ -84,7 +84,7 @@ public class AppLifetimeTests
     [Category("Slow")]
     public void Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames()
     {
-        string backend;
+        string? backend;
         using (var found = new App())
         {
             backend = found.GpuBackend;

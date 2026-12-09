@@ -24,15 +24,23 @@ public sealed unsafe class App : IDisposable
 
     private const string UnnamedDevice = "unnamed";
 
+    private readonly int _owningThread;
+
     private SDL_GPUDevice* _device;
+    private bool _running;
 
     /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
     /// <param name="gpuDriver">
     /// SDL's name of the GPU backend to use (direct3d12, vulkan, metal), or null for the one SDL picks: the
     /// one its SDL_GPU_DRIVER environment variable names, or else the first that works here.
     /// </param>
+    /// <param name="createGpuDevice">
+    /// False for an App that only opens a window and reads input: SDL still starts, with video and events,
+    /// but no GPU device is created and nothing can be drawn. A device takes a moment to create and needs a
+    /// driver the machine may not have, so work that never draws does without one.
+    /// </param>
     /// <exception cref="PlatformException">SDL could not start or could not create a GPU device.</exception>
-    public App(string? gpuDriver = null)
+    public App(string? gpuDriver = null, bool createGpuDevice = true)
     {
         // Dispose shuts all of SDL down, so a second App would lose SDL when the first is disposed.
         if (SDL_WasInit(EverySubsystem) != default)
@@ -50,6 +58,18 @@ public sealed unsafe class App : IDisposable
         if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
         {
             throw ShutDownAfter("SDL could not start its video subsystem");
+        }
+
+        // SDL's window and event functions belong to the thread that started its video subsystem, which SDL
+        // itself calls the main thread (SDL_IsMainThread). A host that called them from another thread would
+        // behave differently on each system, so this App holds every caller to the one it was created on
+        // (work/m4-platform-input/progress.md, T1).
+        _owningThread = Environment.CurrentManagedThreadId;
+        _running = true;
+
+        if (!createGpuDevice)
+        {
+            return;
         }
 
         // SDL takes the driver from its hint, which its environment variable fills, before the name passed to
@@ -86,25 +106,53 @@ public sealed unsafe class App : IDisposable
         }
     }
 
-    /// <summary>SDL's name for the GPU backend the device runs on: direct3d12, vulkan or metal.</summary>
-    public string GpuBackend { get; }
+    /// <summary>
+    /// SDL's name for the GPU backend the device runs on: direct3d12, vulkan or metal. Null in an App created
+    /// without a GPU device.
+    /// </summary>
+    public string? GpuBackend { get; }
 
-    /// <summary>The name the driver gives the device, for reports only: its form differs by driver.</summary>
-    public string GpuDevice { get; }
+    /// <summary>
+    /// The name the driver gives the device, for reports only: its form differs by driver. Null in an App
+    /// created without a GPU device.
+    /// </summary>
+    public string? GpuDevice { get; }
 
     // For Economicon.Render alone (InternalsVisibleTo in the project file): drawing needs the device, and no
     // SDL type may show in a public signature.
-    internal SDL_GPUDevice* Device => _device is not null ? _device : throw new ObjectDisposedException(nameof(App));
+    internal SDL_GPUDevice* Device => _device is not null ? _device : throw NothingToDrawOn();
+
+    // The backend a shader has to have been compiled for, for Economicon.Render alone. Set with the device,
+    // so it is there whenever the device is.
+    internal string DeviceBackend => GpuBackend ?? throw NothingToDrawOn();
 
     /// <summary>Releases the GPU device and shuts SDL down.</summary>
     public void Dispose()
     {
         // Only once: by a second call SDL may belong to a later App.
-        if (_device is not null)
+        if (_running)
         {
             ShutDown();
         }
     }
+
+    // SDL's window and event functions belong to the thread that started its video subsystem (T1's decision
+    // record). The caller's name is the compiler's, so a frame that pumps costs nothing to check.
+    internal void RequireOwningThread(string call)
+    {
+        if (Environment.CurrentManagedThreadId != _owningThread)
+        {
+            throw new InvalidOperationException(
+                $"{call} belongs to the thread this App was created on ({_owningThread}), and was called on "
+                + $"thread {Environment.CurrentManagedThreadId}. SDL's window and event functions belong to "
+                + "the thread that started its video subsystem.");
+        }
+    }
+
+    private Exception NothingToDrawOn() =>
+        _running
+            ? new InvalidOperationException("This App was created without a GPU device, so nothing can be drawn with it.")
+            : new ObjectDisposedException(nameof(App));
 
     private PlatformException ShutDownAfter(string failure)
     {
@@ -122,6 +170,7 @@ public sealed unsafe class App : IDisposable
             _device = null;
         }
 
+        _running = false;
         SDL_Quit();
     }
 }
