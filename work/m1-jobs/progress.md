@@ -1113,3 +1113,34 @@ worlds never share a profiler.
   world's system context (T8).
 
 Assumptions logged: questions.md A20 to A23.
+
+**The build server's result (T5).** This task's first five pushes were red; the sixth (`7af9a24`) is green on
+the three OS jobs and NativeAOT. What each red run showed, and what was done:
+- *macOS, the commit that still used `System.Threading.Lock`* (`1650e3c`):
+  `Write_InsideAChunkAfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker(8)` read 280 B on the workers. That
+  is the allocation of a thread's first wait on a `Lock`, found here the same hour and replaced by the
+  monitor in `02f74ae`; macOS and Linux are green from that commit on.
+- *Windows, every one of the five*: inside the copy of the fast gate that `PublicApiGateTests` runs, T4's
+  `JobsLoadTests.RunTick_OnAnyNumberOfThreads_...(32)` took 1.0 to 1.4 s, over the fast tier's second (32
+  threads on a 4-core runner while three copies of the gate run at once). Here it takes 20 ms on free cores
+  and about 1 s with 24 busy loops on the 16 processors. In one run this task's own 70-thread `diag` case took
+  2.6 s the same way, before it was moved.
+- *Windows, once*: `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (the quality tests'
+  scratch folder) threw an `IOException`. Nothing of this goal's is in it and it passed in the other five
+  runs; noted in case it comes back.
+
+With 24 busy loops on the 16 processors the other 32-thread scheduler tests of T2 and T3 took 1 to 5 s each
+here, so they would turn the fast gate red on a busy PC as well. The 32-thread cases of
+`JobSchedulerChunkTests`, `JobSchedulerChunkStreamTests`, `JobSchedulerReductionTests`,
+`JobSchedulerThreadTests`, `JobSchedulerFailureTests` and `JobsLoadTests` are now in the slow tier, which
+goal.md expects of the 32-thread runs (*Performance*); they run in the full check and on the build server as
+before, and all 90 scheduler tests pass with the slow tier. After the move the fast scheduler tests take 0.4
+to 1.0 s each under the same load (20 to 40 ms on free cores).
+
+**Notes for review (added).** Six test files gained `Category = "Slow"` on their 32-thread cases, and
+`DiagCommandTests` on its 70-thread and default-thread cases: no test was removed, skipped or loosened, and
+each still runs in `check.ps1 -Full` and on the build server.
+
+**Follow-up.** Under that load the 8-thread scheduler tests are close to the fast tier's second (up to 1.0 s
+in one pass of three) when every fixture of the namespace runs at once; running those fixtures one at a time
+would give room, if a busy PC ever turns the fast gate red on them.
