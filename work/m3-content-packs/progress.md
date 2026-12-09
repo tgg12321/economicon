@@ -2679,4 +2679,7 @@ is a quarter of an hour.
   at the finish, on a hosted runner. `compare-trails` failed only because that job is the one that uploads
   `trail-linux-x64.txt` (3 of 4 trails arrived, and the three that did are the same bytes).
   `check (windows-latest)`, `check (macos-latest)` and `native-aot` all passed. The goal branch's own code is
-  not what either failure is about; the timeout belongs to `m1-ci-hash-compare`.
+  not what either failure is about; the timeout belongs to `m1-ci-hash-compare`. The next push of this branch
+  (run 48394393941, this task's commit) was **green on all five jobs** - the three OS checks, `native-aot`
+  and `compare-trails` - which is the evidence that the earlier red was that timeout on a stalled runner and
+  nothing of this goal's.
