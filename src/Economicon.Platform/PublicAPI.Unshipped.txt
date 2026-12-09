@@ -5,4 +5,5 @@ Economicon.Platform.App.Dispose() -> void
 Economicon.Platform.App.GpuBackend.get -> string!
 Economicon.Platform.App.GpuDevice.get -> string!
 Economicon.Platform.PlatformException
+static Economicon.Platform.App.SdlVersion.get -> string!
 Economicon.Platform.PlatformException.PlatformException(string! message) -> void

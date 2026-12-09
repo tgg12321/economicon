@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json.Nodes;
+using Economicon.Platform;
+using NUnit.Framework;
+
+namespace Economicon.RenderSmoke.Tests;
+
+// SDL's state is process-wide and one App may exist at a time, so this fixture never runs beside another;
+// the run also counts what its frames allocate, which is exact only with no fixture beside it. It shares one
+// App: creating a GPU device was seen to take seconds on a loaded PC, and the fixture's set-up does not count
+// towards a fast test's 1 s.
+[NonParallelizable]
+public class SmokeRunTests
+{
+    private const int Width = 160;
+    private const int Height = 90;
+
+    private App _app;
+
+    [OneTimeSetUp]
+    public void CreateApp() => _app = new App();
+
+    [OneTimeTearDown]
+    public void DisposeApp() => _app.Dispose();
+
+    [Test]
+    public void On_ASmallTarget_ReportsTheSdlTheBackendTheDeviceAndTheSize()
+    {
+        var report = JsonNode.Parse(SmokeRun.On(_app, Width, Height).ToJson())!;
+        TestContext.Out.WriteLine(report.ToJsonString());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(report["sdlVersion"]!.GetValue<string>(), Is.EqualTo(App.SdlVersion));
+            Assert.That(report["gpuBackend"]!.GetValue<string>(), Is.EqualTo(_app.GpuBackend));
+            Assert.That(report["gpuDevice"]!.GetValue<string>(), Is.EqualTo(_app.GpuDevice));
+            Assert.That(report["targetWidth"]!.GetValue<int>(), Is.EqualTo(Width));
+            Assert.That(report["targetHeight"]!.GetValue<int>(), Is.EqualTo(Height));
+            Assert.That(report["error"], Is.Null);
+        });
+    }
+
+    [Test]
+    public void On_ASmallTarget_ReportsEveryPixelOfEachCheckRightAndNoBytesAllocatedPerFrame()
+    {
+        var run = SmokeRun.On(_app, Width, Height);
+
+        var report = JsonNode.Parse(run.ToJson())!;
+        var checks = report["pixelChecks"]!.AsArray();
+        Assert.Multiple(() =>
+        {
+            // Two clears to different colours, then the last frame of the loop.
+            Assert.That(checks, Has.Count.EqualTo(3));
+            Assert.That(checks.Select(check => check!["name"]!.GetValue<string>()), Is.Unique);
+            Assert.That(checks.Select(check => check!["pixels"]!.GetValue<int>()), Is.All.EqualTo(Width * Height));
+            Assert.That(checks.Select(check => check!["wrongPixels"]!.GetValue<int>()), Is.All.Zero);
+            Assert.That(checks.Select(check => check!["passed"]!.GetValue<bool>()), Is.All.True);
+            Assert.That(report["warmUpFrames"]!.GetValue<int>(), Is.Positive);
+            Assert.That(report["measuredFrames"]!.GetValue<int>(), Is.Positive);
+            Assert.That(report["allocatedBytesPerFrame"]!.GetValue<double>(), Is.Zero);
+            Assert.That(Program.ExitCodeFor(run), Is.Zero);
+        });
+    }
+}

@@ -49,6 +49,14 @@ public class AppTests
     }
 
     [Test]
+    public void SdlVersion_OfTheSdlInUse_IsItsVersionNumberAndItsRevision()
+    {
+        TestContext.Out.WriteLine($"SDL version: {App.SdlVersion}");
+
+        Assert.That(App.SdlVersion, Does.Match(@"^3\.\d+\.\d+ \(.+\)$").And.Contain(SDL3.SDL_GetRevision()));
+    }
+
+    [Test]
     public void Create_WhileAnotherAppIsAlive_ThrowsSayingOnlyOneMayExist()
     {
         Assert.That(() => new App(), Throws.InvalidOperationException.With.Message.Contains("one App"));

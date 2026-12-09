@@ -73,6 +73,19 @@ public sealed unsafe class App : IDisposable
             ?? UnnamedDevice;
     }
 
+    /// <summary>
+    /// The SDL this process loaded, as "major.minor.micro (revision)", for reports. It can be read with no
+    /// App: a report of why SDL could not start still says which SDL it was.
+    /// </summary>
+    public static string SdlVersion
+    {
+        get
+        {
+            var version = SDL_GetVersion();
+            return $"{SDL_VERSIONNUM_MAJOR(version)}.{SDL_VERSIONNUM_MINOR(version)}.{SDL_VERSIONNUM_MICRO(version)} ({SDL_GetRevision()})";
+        }
+    }
+
     /// <summary>SDL's name for the GPU backend the device runs on: direct3d12, vulkan or metal.</summary>
     public string GpuBackend { get; }
 

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.RenderSmoke;
+
+/// <summary>
+/// Draws without a window and says what it found: clears an offscreen target on the GPU, reads every pixel
+/// back and writes a JSON report. It owns its main thread, which a test does not (macOS creates a GPU device
+/// only there), so it is what a build server runs to show whether it can render.
+/// <c>dotnet run -c Release --project src/Economicon.RenderSmoke</c>.
+/// </summary>
+public static class Program
+{
+    public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
+
+    /// <summary>Runs one command line, writing to the given streams, and returns its exit code.</summary>
+    public static int Run(string[] args, TextWriter output, TextWriter error)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+        if (SmokeOptions.Parse(args) is not { } options)
+        {
+            error.WriteLine($"{SmokeOptions.Usage}. Got: {string.Join(' ', args)}");
+            return ExitCode.UsageError;
+        }
+
+        var report = SmokeRun.OnItsOwnApp(options.GpuDriver, options.Width, options.Height);
+        var json = report.ToJson();
+        var path = Path.GetFullPath(options.Report);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, json);
+
+        if (report.Error is not null)
+        {
+            error.WriteLine(report.Error);
+        }
+
+        // The report itself too: a build server's log then shows it without the artifact being opened.
+        output.WriteLine(json);
+        output.WriteLine($"Report: {path}");
+        return ExitCodeFor(report);
+    }
+
+    /// <summary>
+    /// What a finished run's exit code is: 3 when SDL stopped it, 1 when a pixel was wrong or a frame
+    /// allocated, else 0.
+    /// </summary>
+    public static int ExitCodeFor(SmokeReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (report.Error is not null)
+        {
+            return ExitCode.SdlFailed;
+        }
+
+        return report.PixelChecks.All(check => check.Passed) && report.AllocatedBytesPerFrame == 0
+            ? ExitCode.Ok
+            : ExitCode.CheckFailed;
+    }
+}
