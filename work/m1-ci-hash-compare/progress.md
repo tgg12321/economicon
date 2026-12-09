@@ -1770,3 +1770,37 @@ the head's run is the one the summary links) is unchanged.
   (medians fine, zero bytes allocated). `--against` mode is built not to fail on those, so the first scheduled
   nightly run on a noisy runner is the thing to watch - not the merge. Any false alarm is parked with its
   numbers, never tuned away (goal.md, *Owner decides*).
+
+### The head's CI runs at finish, and the macOS queue
+
+The run this goal's *Gates* item rests on is **48312887069** on `6780e30`:
+https://github.com/tgg12321/economicon/actions/runs/48312887069 - `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all green on the merged
+tree, with four byte-identical trail files. That is the last commit on the branch that changes anything CI
+builds; every commit after it is markdown under `work/` plus one empty re-run commit.
+
+The three runs after it tell one story, and it is not this work:
+
+| Run | Head | Windows | Linux | macOS | native | compare |
+|---|---|---|---|---|---|---|
+| 48316264518 | `37d5e33` | **failure** (Q1) | success | success | success | failure (3 of 4) |
+| 48319406033 | `b6a119a` | success | success | **cancelled** | success | failure (3 of 4) |
+| 48328159062 | `c6c485b` | success | success | **cancelled** | success | failure (3 of 4) |
+
+- `37d5e33`'s Windows leg is Q1 to the letter again:
+  `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile: took 1.9s; fast tests must take <= 1s` inside
+  `PublicApiGateTests`' inner fast run, a baseline-file test this goal never touched, with
+  `Assert.That(reverted.ExitCode, Is.Zero)` as the consequence.
+- Both later runs' macOS legs were **cancelled by the hosted queue without ever starting**: queued at
+  14:04:11Z, cancelled at 14:46:33Z, 42 minutes without a runner. At that moment twelve runs were queued
+  across `m2-binary-format`, `m3-content-packs`, `m3-defs-binding` and `m4-gpu-spike`; five lanes pushing at
+  once is what goal.md's *Performance* says about the macOS queue, and the epic sets no limit on a push's
+  overall CI time.
+- `compare-trails` was red in all three only because a leg that never produced uploaded nothing: "Expected 4
+  trail files, 3 arrived: trail-linux-x64-aot.txt, trail-linux-x64.txt, trail-windows-x64.txt". That is the
+  job doing exactly what the goal asks of it - it never calls three files a match.
+
+Re-running a cancelled job needs `gh run rerun`, which is outside the agent's `gh` set, so the re-run was a
+push (`c6c485b`, an empty commit, as `08c2dcc` was for T7). The queue cancelled the second macOS leg too, so a
+third push would only join the same backlog. The goal is handed over on the green run above; the owner can
+re-run the head's macOS leg from the Actions page if he wants the head's own four files.

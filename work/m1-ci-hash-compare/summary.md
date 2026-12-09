@@ -7,8 +7,9 @@
 - A nightly speed check fails when the engine gets slower than a day before
 
 **Before you merge:**
-- Delete three leftover branches on GitHub, made only to prove the checks go red:
-- throwaway/m1-trail-drift, nightly-try/doubled-fixed-math, nightly-try/m1-ci-hash-compare
+- Delete three leftover branches, made only to prove the checks go red: throwaway/m1-trail-drift,
+  nightly-try/doubled-fixed-math and nightly-try/m1-ci-hash-compare
+- The latest check reads red only because Mac waited 42 minutes for a machine and never got one
 - One question waits for you: does the quick check's one-second rule hold inside the full check?
 
 ## Details
@@ -64,6 +65,11 @@ own. It records no baseline and uploads its report.
   `840363b` (2026-12-08T05:56:53-06:00).
 - **Nightly, red on purpose:** run 48304544019 - the `bench` job red in 4m27s on `9aa3d5d`, resolving
   `07d7961`, the report naming `engine:fixed-math` at a median ratio of 83.673 against the 5 % tolerance.
+- **The head's own runs** (`b6a119a`, `c6c485b`) are red for one reason that is not this work: the hosted
+  macOS queue cancelled their macOS legs after 42 minutes without ever starting one (twelve runs from four
+  other lanes were queued at the time), so `compare-trails` correctly refused three files - "Expected 4 trail
+  files, 3 arrived". Windows, Linux and the native build are green on both. Re-running a cancelled job is
+  outside the agent's command set, and the second push was cancelled the same way; progress.md has the table.
 - The trail-writing step's own time, against the 60 s budget: Windows 11.4 s, Linux 5.7 s, macOS 7.9 s,
   native 2.5 s. `compare-trails` itself takes about 20 s.
 
