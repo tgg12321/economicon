@@ -1,0 +1,64 @@
+# Questions for the owner
+
+## A1 (plan, 2026-12-09): Proof that needs your PC or the build server is recorded output, not a test
+**Question:** Several *Done when* items cannot be proven by a test in the suite: the speed numbers and the
+committed baseline on the owner's PC, the spike's measurements, `diag-load` against its stored baseline, the
+gate in `../tradegame-game`, and CI green on the goal branch. What counts as proof?
+**Options:** (a) Run the command and record its output, the machine and the CI run link in progress.md (T1,
+T7, T8, T9, T10), as `m1-table-stores-hashing`, `m1-rng-ids` and `m1-fixed-math` did (their A1). (b) Tests
+that reach into the sibling repo, call GitHub or assert a real time: they fail on CI runners and for anyone
+without that checkout, and the epic says CI never judges a time on a shared runner.
+**Chosen:** (a). The owner can repeat each step from goal.md, *How the owner will check it*.
+**To change it later:** Nothing to redo.
+
+## A2 (plan, 2026-12-09): Things are visited in ID order within each kind, and the kinds in one fixed order
+**Question:** Design §4.3 says entity storage is "iterated in stable entity ID order". What order does a
+query that spans several archetype tables give?
+**Options:** (a) Ascending `EntityId` within each archetype table, and the tables in one fixed order derived
+from component IDs alone (goal.md, *Decisions already made*). Each table stays a dense run a loop walks
+straight through, and `m1-jobs` can cut it into fixed-size chunks. (b) One global ascending `EntityId` order
+across all tables: every query over more than one archetype becomes a merge of the tables row by row, which
+breaks the dense loop and the chunking, for an order no system in this goal needs.
+**Chosen:** (a), as goal.md decides; recorded here because it fixes the visit order every game and mod system
+will see. T1's decision record defines the table order and T3 proves it.
+**To change it later:** A merged query could be added beside the per-table one without changing stored
+state or hashes; systems written against the per-table order would have to be checked for relying on it.
+
+## A3 (plan, 2026-12-09): The closing checks are spread over the steps, with no step of their own
+**Question:** The last *Done when* item (the full check here and in the sibling game repo, the determinism
+analyzers, CI's three OS jobs and the NativeAOT job) is a list of gates. The planning rules allow no task
+that only re-runs gates, because `finish-goal` confirms the full check and CI once at the end. Where is it
+proven?
+**Options:** (a) Fold each part into the task that causes it: the three-machine CI into T7 (the pinned trail
+value), the NativeAOT job into T9 (the scenario is how `econ` reaches the entity code), the sibling-repo
+gate, the analyzers and the gate times into T10, the last task; `finish-goal` confirms the full check and
+CI. (b) An eleventh task that re-runs every gate: a whole session for no new behavior.
+**Chosen:** (a).
+**To change it later:** Nothing to redo; the gates can be run again at any time.
+
+## A4 (plan, 2026-12-09): The speed scenario gets its stored baseline once, in its finished shape
+**Question:** T1 measures candidate table layouts on `entity-load`'s shape long before the scenario exists
+in `EngineSuite` (T9). Is anything from the spike committed or given a baseline?
+**Options:** (a) The spike's prototypes are throwaway code under git-ignored `tmp/`; only the decision
+records with their numbers are committed. `engine:entity-load` enters `EngineSuite` in T9, on the real
+world, schedule, command buffers and hashing, and its first baseline is recorded there. (b) Commit a first
+scenario in T1 and record a baseline then: T9 would have to record it again on the finished shape, which is
+re-recording an existing baseline (the owner's decision), and the first one measures code nobody keeps.
+**Chosen:** (a). The NativeAOT job first reaches the entity code in T9; until then the trim and AOT analyzers
+(`IsAotCompatible` in `quality/Economicon.props`, warnings as errors) hold `Economicon.Sim` to code that
+build accepts.
+**To change it later:** Nothing to redo; a baseline can be recorded at any commit.
+
+## A5 (plan, 2026-12-09): Game and mod code cannot run in the moment things are added and removed
+**Question:** goal.md says no system runs in `ApplyStructuralChanges` and registering one there fails the
+world build. `m1-world-schedule` shipped that refusal for a module's system (`Schedule.cs`, tested by
+`WorldBuilderSystemErrorTests`), but it lets a world part add an engine step in that phase
+(`WorldPartBuilder.AddStep`). Is the shipped refusal the one goal.md asks for?
+**Options:** (a) Yes: goal.md says the existing test covers the clause if `m1-world-schedule` already
+refuses it, and to follow what that lane shipped. A module's or a mod's system is refused; a part's engine
+step stays allowed. T4's decision record says where the world applies the buffers relative to such steps.
+(b) Also refuse a part's step there: that removes a capability `m1-world-schedule` shipped and tested
+(`WorldPartTests`), which this goal was not asked to change.
+**Chosen:** (a).
+**To change it later:** Refusing part steps in that phase later is one check in `Schedule.cs` and a rewrite
+of the part test that uses it; where the buffers are applied would not move.

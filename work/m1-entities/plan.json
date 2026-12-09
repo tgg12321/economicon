@@ -1,0 +1,171 @@
+{
+  "goal": "m1-entities",
+  "outcomes": [
+    "**Components and archetype tables.** In `Economicon.Sim`, a module registers an entity component (an unmanaged struct holding values and IDs, no object references) under a `NamespacedId`, through the same module registration call it registers systems and table stores with. Registering a component under an ID that any other store of the world already has (another component, a table store, a mod's store), or a component type the storage cannot hold, fails when the world is built, with an error that names the ID (and the type); a test per case, including a component and a table store registered under one ID. Entities that have the same set of components live in one archetype table, one dense column per component. A test spawns entities into at least three archetypes and reads every component value back by `EntityId`.",
+    "**Entity ID order.** A system visits the entities that have a given set of components in ascending `EntityId` order within each archetype table, and visits the tables in one fixed order that the decision record defines from component IDs alone (never from the order tables were created, a hash or a memory address). A test churns spawns and removals so that freed slots are reused (the allocator hands out the most recently freed slot first) and shows the visit order within a table is still ascending `EntityId` order, including a newly spawned entity on a low slot coming before older entities on higher slots; a test over several archetypes shows the table order is the recorded one. Looking up a live entity's row by its `EntityId` is a test too; looking up a removed or default `EntityId` fails or reports \"not alive\" as the decision record says, with a test.",
+    "**Command buffers.** A system records spawns (with the new entity's component values) and removals in a command buffer through its system context; nothing changes until the world's `ApplyStructuralChanges` phase, which applies every buffer of the tick sorted by (system order, entity ID, sequence). No system runs in `ApplyStructuralChanges`: registering one there fails when the world is built, with a test (if `m1-world-schedule` already refuses it, its test covers this). The world's `EntityIdAllocator` hands out and takes back the IDs; it is owned by `World` (added there by this goal if `m1-world-schedule` did not), and no second allocator exists. Tests show: a system in a phase before `ApplyStructuralChanges`, running after the system that recorded a spawn or removal, does not see it; a `Publish` system of the same tick and every system of the next tick do; commands recorded by two systems are applied in schedule order whatever order the test recorded them in; a system that records removals in descending entity ID order gets them applied in ascending order, seen in the IDs the next spawns are handed; how a spawn takes its place in the sort, what two removals of one entity in one tick do, and what a spawn or removal recorded by a `Publish` system does, are in a decision record, each with a test. Removing an entity that is not alive fails with an error that names the entity ID, the system ID and the tick.",
+    "**In the hash trail.** Every registered entity component is a store in the hash trail under its ID, through the store interface `m1-table-stores-hashing` shipped, in that child's fixed byte form, and the bytes include which entity each value belongs to. The world's `EntityIdAllocator` state is a store in the hash trail too; this goal puts it there (`m1-table-stores-hashing` leaves it to this goal, since nothing in a world spawns or removes before it). Tests show: the same seed and the same commands give the same trail in two runs and in two worlds of one process; moving one value to a different entity, or one spawn or removal more, changes the trail; a component no system wrote since its last hash is hashed 0 times (a count), and a spawn or removal counts as a write to every component of that entity's archetype and to the allocator. A test folds a fixed small world's trail over at least 100 ticks of spawns, removals and updates into one value compared with a constant in the test, green on Windows x64, Linux x64 and macOS ARM64 in CI.",
+    "**Declared access.** Components count as stores for systems' declared reads and writes: in Debug and test runs, a system that reads or writes a component, or records a spawn or removal touching one, that it did not declare fails with an error naming the system and the component, with a test per kind of access.",
+    "**`entity` on log lines.** Every line `JsonLinesLog` writes carries an `entity` field (design §9). A test shows a line written inside a system's per-entity log scope carries that entity as its `EntityId` text form (`slot#reuse`), and a line written with no entity set carries the \"no entity\" form the decision record chooses. The field is set and cleared by the world and the system context through an explicit per-entity scope or log call, never per row of a query loop and never by a string a caller formats, so `engine:entity-load`'s per-row update pays nothing for it. After warm-up, writing a line with an entity set allocates exactly 0 bytes (`Economicon.Testing` helper). Lines from the typed log generator of `m1-determinism-analyzers`, if it is on `main`, carry the field the same way. `diag-load` still exits 0 within its budget against its stored baseline, not re-recorded.",
+    "**Benchmark and allocation.** `econ bench engine` has the `engine:entity-load` scenario in *Performance*, run through a real world and its schedule with every store hashed every tick (as `core-load` does); on the owner's PC in Release it exits 0 within its budget at exactly 0 bytes per tick, with a baseline committed for that PC (recorded now, even on a busy PC, per the epic's 2026-12-09 amendment, and marked in progress.md as recorded under load). A fast test runs the same shape at a smaller size and shows a steady-state tick with spawns, removals and updates allocates exactly 0 bytes after warm-up (`Economicon.Testing` helper).",
+    "**Visibility.** In `econ bench engine --json`, the `engine:entity-load` entry reports the order its systems ran in, each system's tick time (median, 99th percentile, maximum), the final state hash, and the number of live entities at the end of the pass (100,000 by construction, so a lost spawn or removal shows), in whatever form `m1-world-schedule` and `m1-table-stores-hashing` gave world scenarios.",
+    "**A mod can use it.** `testmods/TestMod` registers its own entity component (`testmod:...`) and a system that spawns and removes entities carrying it through the same command buffer calls, through the public API alone. A test of TestMod's code (in `Economicon.Cli.Tests`, beside the existing TestMod tests) shows the component's values after a few ticks, the spawns and removals applied in the sorted order, and the component in the hash trail under its ID. No engine file names the mod.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here, with `Economicon.Sim` and TestMod clean under the six determinism analyzers if they are on `main`. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: measure table layouts that keep entity ID order under slot reuse, on `entity-load`'s shape",
+      "acceptance": [
+        "progress.md holds the decision record for the archetype table layout and how it keeps ascending `EntityId` order when spawns land on low reused slots: at least two real layouts (for example rows kept sorted by ID with a batched merge at apply, and dense columns with a separate sorted index), each prototyped and measured in Release on the owner's PC on `entity-load`'s shape (100,000 entities, one system updating one component of each, 1,000 spawns and 1,000 removals per tick with many spawns landing on low reused slots, a real `EntityIdAllocator`, and every component column, the entity IDs and the allocator's state hashed with xxHash3 every tick). It gives the median, 99th percentile and maximum per tick against the 1 ms median and 6.9 ms maximum, the bytes per tick, the exact commands, and sources opened in this session.",
+        "The record fixes, from the measurements: the lookup from `EntityId` to table and row and what it costs; the order tables are visited in, defined from component IDs alone (never creation order, a hash or an address); and how the chosen layout is cut into fixed-size chunks over rows in ID order for `m1-jobs` (boundaries that do not depend on core count, a per-chunk random stream keyed by entity), with what a spawn or removal does to those chunks.",
+        "The record says what the allocator must expose for its state to be hashed and for the tables to stay in step with it, as the smallest addition to `EntityIdAllocator` (goal.md, *Out*), and what hashing that state cost in the measured tick.",
+        "The prototypes are throwaway code under git-ignored `tmp/` and are not committed (questions.md, A4), and `pwsh -NoProfile -File scripts/check.ps1` is green. If no layout that keeps entity ID order meets the budget, it is measured again once the PC is quieter; a miss that stands is parked as an owner question with the numbers, T9 is blocked on it, and the fastest measured layout that keeps entity ID order is the one T2 builds meanwhile."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Entity components and archetype tables: a module registers components, and entities with the same components share one table",
+      "acceptance": [
+        "progress.md holds the decision record for which component types storage holds (default: unmanaged structs with no reference fields), how a type outside that boundary is refused, how a spawn passes its component values, and the limits (most components per archetype, most archetypes) with their errors; questions.md records the component and table API shape as an assumption (goal.md, *Risks*: costly to change later), kept to what this goal's systems and TestMod use. The code makes no generic type at run time, so it holds in the build games ship as (trim and AOT analyzer warnings are build errors).",
+        "A module registers an entity component under a `NamespacedId` through `ModuleBuilder`, the object it registers systems and table stores with; the built `World` owns the storage, two worlds built from the same modules share none (a test writes one world and reads the other), and the starting capacities and the maximum live entities are passed in by whoever builds the world. New members are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt`.",
+        "Registering fails the world build with a `WorldLoadException` that names the ID (and the type), with a test per case: two components under one ID; a component and a table store under one ID; a component under an ID another module's store has; a component type the storage cannot hold. progress.md says how the one ID space is checked while `WorldStores` is still typed to `TableStore` (T6 makes components stores of the hash trail).",
+        "Entities that have the same set of components live in one archetype table with one dense column per component, in T1's layout: a test spawns entities into at least three archetypes and reads every component value back by `EntityId`. Until T4's command buffers exist, the tests spawn and remove through the batch entry the world will call at `ApplyStructuralChanges`; progress.md says how the tests reach it.",
+        "A test shows that after warm-up, reading and writing the component values of live entities allocates exactly 0 bytes (`Allocation.Measure` from `Economicon.Testing`)."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Entity ID order: a query visits rows in ascending `EntityId` order and tables in one fixed order, and an entity is found by its ID",
+      "acceptance": [
+        "A system visits the entities that have a given set of components through a query, in ascending `EntityId` order within each archetype table, getting each entity's ID and its component values over the table's own memory; the query API shape joins T2's assumption in questions.md, and new members are declared in `PublicAPI.Unshipped.txt`.",
+        "A test churns spawns and removals so that freed slots are reused (the allocator hands out the most recently freed slot first) and shows the visit order within a table is still ascending `EntityId` order, including a newly spawned entity on a low slot coming before older entities on higher slots.",
+        "A test over several archetypes, whose tables are created in a different order from the recorded one and whose components are registered in two different orders, shows the tables are visited in T1's recorded order, which comes from component IDs alone.",
+        "Looking up a live entity's row by its `EntityId` is a test; looking up a removed `EntityId`, one whose slot has since been reused, and the default `EntityId` fails or reports \"not alive\" as the decision record (written in this task) says, each with a test.",
+        "A test shows a query over three archetypes allocates exactly 0 bytes after warm-up; the per-row path has no virtual call and no delegate per entity, and progress.md says how the loop is shaped."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Command buffers: systems record spawns and removals, and the world applies them at `ApplyStructuralChanges`",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each and sources opened in this session, for: the command buffer API reached through `SystemContext` (how a spawn passes its component values, what the recording system gets back for a new entity); how a spawn takes its place in the (system order, entity ID, sequence) sort and when its ID is handed out; and where in the tick the world applies the buffers relative to the engine steps a part may add in `ApplyStructuralChanges` (`WorldPartBuilder.AddStep`). The command buffer API is recorded in questions.md as an assumption.",
+        "A system records spawns (with the new entity's component values) and removals through its `SystemContext`, and nothing changes until the world's `ApplyStructuralChanges` phase. Tests show a system in a phase before `ApplyStructuralChanges`, running after the system that recorded a spawn or a removal, does not see it (in a query, a lookup or the live count), and a `Publish` system of the same tick and every system of the next tick do.",
+        "The world's one `EntityIdAllocator` (`World.Entities`, which `World` already owns) hands out and takes back every ID: a test shows spawned entities carry the allocator's IDs and its `LiveCount` equals the rows in all tables after every tick, and no second allocator exists in `Economicon.Sim`. progress.md names the existing test that a module's system in `ApplyStructuralChanges` fails the world build (`WorldBuilderSystemErrorTests`) as the cover for that clause (questions.md, A5).",
+        "A test shows a tick in which systems record spawns and removals and the world applies them allocates exactly 0 bytes after warm-up. The buffers' capacities are passed in by whoever builds the world, and progress.md says what a full buffer does (grows before the steady state, or fails naming the system and the capacity), with a test. New members are declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Command ordering rules: schedule order, entity ID order, duplicate removals, `Publish`, and removing what is not alive",
+      "acceptance": [
+        "Commands recorded by two systems are applied in schedule order whatever order the test had them recorded in: a test makes the recording order differ from the schedule order and reads the applied order in the IDs handed out.",
+        "A system that records removals in descending entity ID order gets them applied in ascending order, seen in the IDs the next spawns are handed (the allocator reuses the most recently freed slot first); a test shows how a spawn takes its place in the sort, as T4's record says.",
+        "progress.md holds the decision record for what two removals of one entity in one tick do (recorded by one system, and by two) and what a spawn or removal recorded by a `Publish` system does (refused, or applied at the next tick's `ApplyStructuralChanges`), with a test for each.",
+        "Removing an entity that is not alive (the default ID, one never spawned, one removed in an earlier tick) fails with an error that names the entity ID (`slot#reuse`), the system ID and the tick, with a test per case; progress.md says whether it fails when recorded or when applied and what state the world is left in.",
+        "A test shows sorting and applying the commands of several systems allocates exactly 0 bytes after warm-up; the sort reads no hash code and no address, and gives one order for equal keys (progress.md says how)."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "Components and the allocator's state as stores in the hash trail",
+      "acceptance": [
+        "progress.md holds the decision record for the component byte form in the hash (how each value is tied to its entity; how padding bytes are kept out, by refusing padded types or writing field by field; how it relates to `TableStore`'s version 1 form and to M2's snapshots) and for the allocator state's byte form, each with at least two options and sources or measurements from this session. A test would catch padding: two equal values that differ only in padding bytes hash the same, or a padded type is refused when the world is built with an error naming the type and the ID.",
+        "Every registered entity component is a store of the world under its ID through `IStateStore` (`World.GetStore`, the `HashTrail`, the bench report's store hashes), and the allocator's state is a store too, under an engine ID recorded in progress.md; `WorldStores`, `HashTrail` and `SystemStoreAccess` hold any store, not only `TableStore`. Fixed-input tests compare a small component store's bytes and hash, and the allocator store's, with constants in the test. The smallest addition to `EntityIdAllocator` is recorded in progress.md and declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`.",
+        "Tests show the same seed and the same commands give the same trail in two runs and in two worlds of one process (one after the other, and interleaved tick by tick), and that moving one value to a different entity, one spawn more, or one removal more changes the trail at that tick.",
+        "A component no system wrote since its last hash is hashed 0 times (its `HashCount` stays still over 100 ticks); a spawn or a removal counts as a write to every component of that entity's archetype and to the allocator, and to no component outside that archetype; a component a system declared in `SystemDeclaration.Writes` is hashed again after that system ran. Each with a test.",
+        "A test shows a tick with spawns, removals, updates and every store hashed allocates exactly 0 bytes after warm-up; every existing store, trail or world test this task rewrites is listed in progress.md with its reason."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "Declared access for components, and the trail value pinned across the three CI machines",
+      "acceptance": [
+        "With `ChecksStoreAccess` on, a system fails with a `StoreAccessException` naming the system and the component, with a test per kind of access: reading a component it did not declare; writing a component it declared only to read; writing a component it never declared; recording a spawn of an entity carrying a component it did not declare to write; recording a removal of an entity whose archetype has a component it did not declare to write. progress.md records what a spawn and a removal have to declare and whether the check fires when the command is recorded or when it is applied.",
+        "A test that runs in the Release tests of `check.ps1 -Full` as well as in Debug shows the check is on in a test run; a test shows the same accesses go through in a world built with the check off (as `econ bench` builds its worlds), and that a tick allocates exactly 0 bytes after warm-up with the check on and with it off.",
+        "A test folds a fixed small world's trail (several archetypes, the allocator's store and a table store) over at least 100 ticks of spawns, removals and updates into one value compared with a constant in the test; progress.md shows the test turning red when one command changes (the change, and the message the test printed).",
+        "The pushed commit's CI is green on Windows x64, Linux x64 and macOS ARM64 with that same constant, with the run link in progress.md."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "`entity` on every log line, set through an explicit per-entity scope",
+      "acceptance": [
+        "progress.md holds the decision record for the \"no entity\" form of the field and for the shape of the per-entity log scope or log call (at least two options each, with the bytes each adds to a line and what setting it costs), and for where in the line the field goes.",
+        "Every line `JsonLinesLog` writes carries an `entity` field: tests show a line written inside a system's per-entity log scope carries that entity as its `EntityId` text form (`slot#reuse`); a line written with no entity set carries the recorded \"no entity\" form; and a line written after the scope closed, in the next system, or between two ticks carries \"no entity\" again. Lines written through the typed log generator of `m1-determinism-analyzers` (`LogMessageAttribute`) carry the field the same way, with a test.",
+        "The field is set and cleared by the world and the system context through an explicit per-entity scope or log call, never per row of a query loop and never by a string a caller formats (progress.md names the one place it is written from). A test shows that after warm-up, writing a line with an entity set allocates exactly 0 bytes (`Allocation.Measure`).",
+        "Every existing log test and recorded output the new field changes is updated and listed in progress.md with its reason, and the new public members are declared in the `PublicAPI.Unshipped.txt` file of the project they are in.",
+        "A Release run of `econ bench engine` on the owner's PC, with the exact command and the `--json` report in progress.md, shows `engine:diag-load` exits 0 within its budget (median ≤ 200 µs, 99th percentile ≤ 400 µs, maximum ≤ 2 ms) against its stored baseline at exactly 0 bytes per tick, and `git diff` shows no existing baseline entry changed. A miss measured while other lanes run is measured again on a quieter PC before it counts; one that stands is parked as an owner question (re-recording a baseline), never met by shortening the field or making it optional."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "`engine:entity-load`: the scenario, its budget and first baseline, the allocation test and its JSON report",
+      "acceptance": [
+        "`EngineSuite` has the `engine:entity-load` scenario, run through a real world and its schedule: 100,000 entities, one system that updates one component of each, 1,000 spawns and 1,000 removals per tick through command buffers, every store hashed every tick, the store access check off as in the suite's other worlds. progress.md records how the spawns and removals pick entities (so that many spawns land on low reused slots and the pass ends at 100,000 live entities) and the capacities the world is built with.",
+        "A fast test runs the same shape at a smaller size and shows a steady-state tick with spawns, removals and updates allocates exactly 0 bytes after warm-up (`Allocation.Measure`); `EngineSuiteTests` cover the scenario.",
+        "In `econ bench engine --json`, the `engine:entity-load` entry reports the order its systems ran in, each system's tick time (median, 99th percentile, maximum) and the final state hash through the fields world scenarios already have (`Systems`, `StateHashes`), and the number of live entities at the end of the pass (100,000, read from the world) in a count field of its own. The JSON report tests cover them, and progress.md gives the one-line reason for each public API, JSON or golden file changed.",
+        "A Release run of `econ bench engine` on the owner's PC, with the exact command and the `--json` report in progress.md, shows `entity-load` exits 0 within its budget at exactly 0 bytes per tick: the median at or below 1 ms and the maximum at or below 6.9 ms (tightened from measurements if they allow, never loosened), and the 99th percentile set from measurements with a reason. Its first baseline for that PC is committed, marked in progress.md as recorded under load, and no existing baseline entry changes. A miss measured while other lanes run is measured again on a quieter PC before it counts; a budget that still cannot be met is parked as an owner question with the measurements.",
+        "The pushed commit's CI is green on the three OS jobs and the NativeAOT job, which reaches the entity code through `entity-load`, with the run link in progress.md."
+      ],
+      "depends": [
+        "T7",
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "A mod registers its own component and spawns and removes entities, and the sibling game repo still builds green",
+      "acceptance": [
+        "`testmods/TestMod` registers its own entity component (`testmod:...`) and a system that declares its access and spawns and removes entities carrying it through the same command buffer calls, through the public API alone (no `InternalsVisibleTo`).",
+        "A test of TestMod's code in `Economicon.Cli.Tests`, beside the existing TestMod tests, shows the component's values after a few ticks, the spawns and removals applied in the sorted order (seen in the entity IDs), and the component in the world's hash trail under its ID.",
+        "progress.md names the existing test that fails if any file under `src/` names the mod (`EngineSourcesNameNoModTests`) and shows it green.",
+        "After merging `origin/main`, `Economicon.Sim` and TestMod build clean under the six determinism analyzers with no suppression, and `pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with that repo's `git status` clean.",
+        "progress.md holds the full gate's time here before and after the goal, the follow-ups found on the way, and a reason for every \"Notes for review\" line the goal added."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
