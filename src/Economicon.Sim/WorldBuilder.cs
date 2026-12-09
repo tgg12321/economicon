@@ -76,9 +76,10 @@ public sealed class WorldBuilder
 
         var ordered = ModuleOrder.Of(_modules);
         var systems = new List<SystemRegistration>();
+        var parts = new List<PartRegistration>();
         foreach (var module in ordered)
         {
-            var builder = new ModuleBuilder(module.Id, systems, Log, Metrics, Profiler);
+            var builder = new ModuleBuilder(module.Id, systems, parts, Log, Metrics, Profiler);
 
             // The load boundary for a mod's code: whatever a module throws, the host is told which module it
             // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
@@ -93,9 +94,48 @@ public sealed class WorldBuilder
             }
         }
 
+        BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
         return new World(schedule, this);
+    }
+
+    // Every part after every module, so a part sees every system of the world it is building for, and in the
+    // order the parts were added, which the modules' dependency order already fixes.
+    private static void BuildEveryPart(List<PartRegistration> parts, List<SystemRegistration> systems)
+    {
+        foreach (var registration in parts)
+        {
+            var builder = new WorldPartBuilder(SeenBy(systems), systems, registration.Module);
+
+            // The same load boundary a module's own code gets: whatever a part throws, the host is told which
+            // part it was and which module brought it.
+            try
+            {
+                registration.Part.Build(builder);
+            }
+            catch (Exception cause)
+            {
+                throw new WorldLoadException(
+                    $"Part '{registration.Part.Id}' of module '{registration.Module}' failed while it built: "
+                    + cause.Message,
+                    cause);
+            }
+        }
+    }
+
+    // A part's own copy, because a part may add steps while it reads them and a span over a growing list is
+    // not safe to hold.
+    private static RegisteredSystem[] SeenBy(List<SystemRegistration> systems)
+    {
+        var seen = new RegisteredSystem[systems.Count];
+        for (var i = 0; i < systems.Count; i++)
+        {
+            var declaration = systems[i].Declaration;
+            seen[i] = new RegisteredSystem(declaration.Id, declaration.Phase, systems[i].Module);
+        }
+
+        return seen;
     }
 
     // How many systems registered is not something a host can know before the modules have run, so a capacity

@@ -102,7 +102,8 @@ internal sealed class Schedule
     {
         foreach (var registration in declared)
         {
-            if (registration.Declaration.Phase == SystemPhase.ApplyStructuralChanges)
+            if (registration.Declaration.Phase == SystemPhase.ApplyStructuralChanges
+                && !registration.IsEngineStep)
             {
                 throw new WorldLoadException(
                     $"System '{registration.Declaration.Id}' of module '{registration.Module}' takes the " +

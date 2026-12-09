@@ -6,7 +6,11 @@ Economicon.Sim.IModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
 Economicon.Sim.IModule.Version.get -> Economicon.Sim.ModuleVersion
 Economicon.Sim.ISystem
 Economicon.Sim.ISystem.Run(in Economicon.Sim.SystemContext context) -> void
+Economicon.Sim.IWorldPart
+Economicon.Sim.IWorldPart.Build(Economicon.Sim.WorldPartBuilder! builder) -> void
+Economicon.Sim.IWorldPart.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.ModuleBuilder
+Economicon.Sim.ModuleBuilder.AddPart(Economicon.Sim.IWorldPart! part) -> void
 Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system) -> void
 Economicon.Sim.ModuleBuilder.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.ModuleBuilder.Metrics.get -> Economicon.Core.MetricSampler!
@@ -23,6 +27,11 @@ Economicon.Sim.ModuleVersion.ModuleVersion() -> void
 Economicon.Sim.ModuleVersion.ModuleVersion(int Major, int Minor, int Patch) -> void
 Economicon.Sim.ModuleVersion.Patch.get -> int
 Economicon.Sim.ModuleVersion.Patch.init -> void
+Economicon.Sim.RegisteredSystem
+Economicon.Sim.RegisteredSystem.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RegisteredSystem.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RegisteredSystem.Phase.get -> Economicon.Sim.SystemPhase
+Economicon.Sim.RegisteredSystem.RegisteredSystem() -> void
 Economicon.Sim.SystemContext
 Economicon.Sim.SystemContext.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.SystemContext.System.get -> Economicon.Core.NamespacedId
@@ -78,6 +87,9 @@ Economicon.Sim.WorldBuilder.TimedTickCapacity.init -> void
 Economicon.Sim.WorldBuilder.WorldBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> void
 Economicon.Sim.WorldLoadException
 Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.WorldPartBuilder
+Economicon.Sim.WorldPartBuilder.AddStep(Economicon.Sim.SystemDeclaration! step) -> void
+Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Sim.RegisteredSystem>
 override Economicon.Sim.ModuleVersion.GetHashCode() -> int
 override Economicon.Sim.ModuleVersion.ToString() -> string!
 static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool

@@ -13,16 +13,19 @@ namespace Economicon.Sim;
 public sealed class ModuleBuilder
 {
     private readonly List<SystemRegistration> _systems;
+    private readonly List<PartRegistration> _parts;
 
     internal ModuleBuilder(
         NamespacedId module,
         List<SystemRegistration> systems,
+        List<PartRegistration> parts,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
     {
         Module = module;
         _systems = systems;
+        _parts = parts;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -51,5 +54,16 @@ public sealed class ModuleBuilder
     {
         ArgumentNullException.ThrowIfNull(system);
         _systems.Add(new SystemRegistration(system, Module));
+    }
+
+    /// <summary>
+    /// Adds a part of the module's own: a kind of part of the world that is not a system. Every part is built
+    /// once every module has registered, in the order the parts were added, and before the schedule is worked
+    /// out.
+    /// </summary>
+    public void AddPart(IWorldPart part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        _parts.Add(new PartRegistration(part, Module));
     }
 }
