@@ -221,4 +221,49 @@ public class ScenarioJudgementTests
         Assert.That(judgement.Failures, Has.Exactly(2).Items);
         Assert.That(judgement.Failures, Has.One.Contains("median").And.One.Contains("bytes"));
     }
+
+    // The one scenario the zero-byte rule is relaxed for states the bytes a tick of it may allocate, which
+    // every other scenario leaves at none (work/m2-field-images/questions.md, Q1: .NET 10 has no deflater
+    // that can be reused for a second image, so making a picture cannot reach zero).
+    private static readonly BenchmarkScenario WithAnAllowance = new(
+        "economicon:field-image",
+        warmUpTicks: 5,
+        measuredTicks: 101,
+        new TickBudget(
+            Median: TimeSpan.FromMilliseconds(500),
+            Percentile99: TimeSpan.FromMilliseconds(500),
+            Maximum: TimeSpan.FromMilliseconds(500)),
+        static _ => static _ => { })
+    {
+        BytesAllowedPerTick = 512,
+    };
+
+    [TestCase(280 * 101, TestName = "{m}(what an image really costs)")]
+    [TestCase(512 * 101, TestName = "{m}(exactly the whole allowance)")]
+    public void Of_TicksThatAllocatedWithinTheScenariosAllowance_Passes(long allocated)
+    {
+        var measurement = Measured with { AllocatedBytes = allocated };
+
+        var judgement = ScenarioJudgement.Of(
+            WithAnAllowance, measurement, new ScenarioBaseline(54_600, 139_500, 532_000));
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+    }
+
+    // A regression that allocated per pixel, per row or on the large object heap is far past the allowance,
+    // which is what keeps the relaxed rule worth running.
+    [Test]
+    public void Of_TicksThatAllocatedPastTheScenariosAllowance_FailsNamingTheAllowanceAndTheBytes()
+    {
+        var measurement = Measured with { AllocatedBytes = (512 * 101) + 1 };
+
+        var judgement = ScenarioJudgement.Of(
+            WithAnAllowance, measurement, new ScenarioBaseline(54_600, 139_500, 532_000));
+
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Does.Contain(WithAnAllowance.Name).And.Contains("51713").And.Contains("512").And.Contains("51712"));
+    }
 }

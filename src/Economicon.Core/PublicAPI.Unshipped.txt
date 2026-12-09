@@ -255,3 +255,5 @@ static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Cor
 ~override Economicon.Core.FieldImageDescription.ToString() -> string
 Economicon.Core.FieldImageJson
 static Economicon.Core.FieldImageJson.Write(Economicon.Core.FieldImageDescription description, System.IO.Stream! output) -> void
+Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.get -> int
+Economicon.Core.BenchmarkScenario.BytesAllowedPerTick.init -> void

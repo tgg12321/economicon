@@ -61,7 +61,7 @@ public sealed record ScenarioJudgement(
             failures.Add($"{name}: {brokenBudget}");
         }
 
-        if (WhatTheZeroByteRuleSays(measurement) is { } allocated)
+        if (WhatTheZeroByteRuleSays(scenario, measurement) is { } allocated)
         {
             failures.Add($"{name}: {allocated}");
         }
@@ -112,13 +112,30 @@ public sealed record ScenarioJudgement(
     /// <summary>
     /// What the zero-byte rule makes of one pass: the line saying how much the measured ticks allocated, and
     /// nothing where they allocated nothing. Exact: zero bytes on the tick's thread, no tolerance (goal.md,
-    /// *Decisions already made*).
+    /// *Decisions already made*). A scenario that states a
+    /// <see cref="BenchmarkScenario.BytesAllowedPerTick"/> is read against that allowance over its measured
+    /// ticks instead, and the line then says both numbers so a reader sees what was allowed as well as what
+    /// was spent.
     /// </summary>
-    internal static string? WhatTheZeroByteRuleSays(ScenarioMeasurement measurement) =>
-        measurement.AllocatedBytes == 0
-            ? null
-            : $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
-                + "where the budget is zero.";
+    internal static string? WhatTheZeroByteRuleSays(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(measurement);
+
+        var allowed = (long)scenario.BytesAllowedPerTick * scenario.MeasuredTicks;
+        if (measurement.AllocatedBytes <= allowed)
+        {
+            return null;
+        }
+
+        return allowed == 0
+            ? $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
+                + "where the budget is zero."
+            : $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, where "
+                + $"{scenario.MeasuredTicks} ticks allowed {scenario.BytesAllowedPerTick} bytes each, "
+                + $"which is {allowed}.";
+    }
 
     private static void AddIfOverBudget(
         List<string> failures, string time, long nanoseconds, TimeSpan budget)

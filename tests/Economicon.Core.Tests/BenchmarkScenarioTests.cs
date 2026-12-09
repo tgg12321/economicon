@@ -107,4 +107,40 @@ public class BenchmarkScenarioTests
                 "testmod:workshop", warmUpTicks: -1, measuredTicks: 1, Budget, static _ => static _ => { }),
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("warmUpTicks"));
     }
+
+    // The bench's rule is that a measured tick allocates nothing, and a scenario says nothing to the
+    // contrary unless it states an allowance of its own.
+    [Test]
+    public void Constructor_NoAllowanceStated_AllowsAMeasuredTickNoByte()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { });
+
+        Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+    }
+
+    [Test]
+    public void BytesAllowedPerTick_AnAllowanceStated_KeepsIt()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { })
+        {
+            BytesAllowedPerTick = 512,
+        };
+
+        Assert.That(scenario.BytesAllowedPerTick, Is.EqualTo(512));
+    }
+
+    // A negative allowance would be stricter than the rule it is an exception to, which is already exact.
+    [Test]
+    public void BytesAllowedPerTick_FewerBytesThanNone_ThrowsNamingTheAllowance()
+    {
+        Assert.That(
+            () => new BenchmarkScenario(
+                "testmod:workshop", warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { })
+            {
+                BytesAllowedPerTick = -1,
+            },
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("value"));
+    }
 }

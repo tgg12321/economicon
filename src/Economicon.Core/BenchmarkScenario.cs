@@ -10,6 +10,7 @@ namespace Economicon.Core;
 public sealed class BenchmarkScenario
 {
     private readonly Func<TimeProvider, Action<long>> _start;
+    private readonly int _bytesAllowedPerTick;
 
     /// <summary>Declares a scenario; nothing runs until it is started.</summary>
     /// <param name="name">The scenario's name, <c>pack:name</c>.</param>
@@ -53,6 +54,29 @@ public sealed class BenchmarkScenario
     public int MeasuredTicks { get; }
 
     public TickBudget Budget { get; }
+
+    /// <summary>
+    /// The bytes a measured tick of this scenario may allocate on its own thread. None by default, which is
+    /// the bench's rule: a tick that allocates fails the scenario, exactly, with no tolerance. A scenario
+    /// states an allowance only where the work it measures cannot reach zero on the runtime the engine is
+    /// built for, and then only the bytes it cannot avoid - a regression that allocated per element, per row
+    /// or on the large object heap is far past such an allowance and still fails. The engine's field-image
+    /// scenario is the only one that states one (<c>EngineSuite</c>; the owner's answer to Q1 of
+    /// work/m2-field-images/questions.md).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Fewer bytes than none, which would be stricter than the rule this is an exception to.
+    /// </exception>
+    public int BytesAllowedPerTick
+    {
+        get => _bytesAllowedPerTick;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+
+            _bytesAllowedPerTick = value;
+        }
+    }
 
     /// <summary>
     /// What the latest pass of the scenario produced, as text for the report: the sum a measured loop left
