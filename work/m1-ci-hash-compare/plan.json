@@ -23,7 +23,7 @@
         "Each choice the record settles is in questions.md as an assumption in the work-task format (the question, the options, what was chosen and why, what changing it later would cost). Any code written to measure a size stays out of `src/` and `tests/`, under git-ignored `tmp/t1/`."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 5 and 8, and goal.md's *Approach* step 1 ('Decide first ... Write the decision record before code'). A task of its own because goal.md's *Risks and unknowns* asks for it ('Plan the decision spike, the command, the CI wiring and the nightly job as separate tasks') and because the command's form decides the shape of T2, T4, T5 and T7: getting it wrong once the CI wiring exists would cost the goal. The two CI-mechanics questions goal.md's *Approach* step 1 also lists (how artifacts carry bytes, how a `push` trigger's filters behave on a new branch) are researched in T4, and the nightly job's in T8, each as that task's first criterion, so no research is done long before it is used. What exists today to read: `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` (1,000,000 inputs per operation, slow tier, `Operations()` and `Functions()`) and `RandomFingerprintTests.cs` (`DrawKinds()`, the fixed `Ids` list, the allocator script). The defaults in goal.md's *Agents decide* stand unless the evidence says otherwise; departing from one is fine with the evidence written down. Nothing here is the owner's: *Agents decide* names the command, the trail's form, the inputs, the section names and the fingerprint."
     },

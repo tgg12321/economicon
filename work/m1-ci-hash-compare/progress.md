@@ -43,3 +43,222 @@ nightly job's runner and schedule, the deliberate lines and the deliberate slowd
 three kinds that would be the owner's - loosening a budget or `--against`'s tolerance, recording a baseline, a
 new package or a process file - are not reached by any task as planned; T8 and T9 say what to do if a run
 forces one.
+
+## 2026-12-09 - T1: the command, the trail's form and the inputs are decided
+
+The spike that goal.md's *Approach* step 1 asks for, before any code. No file in `src/` or `tests/` changed;
+the measuring program lives in git-ignored `tmp/t1/Sizing/` and stays there. The fast check was green before
+and after (`GREEN in 6.2s`: build 1.9s, fast tests 3.9s, guard scan 0.4s). The branch's last completed CI run
+was green.
+
+Four decision records follow, then what they settle for the later tasks. The five assumptions they carry are
+in questions.md as A1 to A5.
+
+### Decision: a new `econ` verb, or an `econ bench` mode that writes what each scenario `Produced`? (T1, 2026-12-09)
+
+**Options:**
+
+*An `econ bench` mode.* Read in this session: `src/Economicon.Cli/BenchCommand.cs`,
+`src/Economicon.Cli/EngineSuite.cs` and `src/Economicon.Core/BenchmarkScenario.cs`. Three things rule it out.
+(a) The report a bench pass writes is built of measured times - `BenchReport`, and per scenario a median, a
+99th percentile and a maximum (`ScenarioMeasurement`) - and a file compared byte for byte between machines may
+carry no measured time at all. Taking a trail out of a bench run would mean comparing a *filtered* part of its
+output, and "a comparison of less than every byte" is the owner's decision (goal.md, *Owner decides*) and is
+already rejected in goal.md's *Approach*. (b) `BenchmarkScenario.Produced` is a `Func<string>?` read once
+after a pass (`BenchmarkScenario.cs`, and `EngineSuite.Scenarios()` where `fixed-math` and `rng-draws` set
+it). It is one string per scenario with no section, no line structure, no outcome field and no per-result
+lines, so the pinpointing rule cannot be met through it without redefining what `Produced` means for the three
+scenarios already using it. (c) A pass costs its scenarios' whole tick counts before producing anything -
+`diag-load` alone is 100 warm-up plus 10,000 measured ticks (`EngineSuite.cs`) - which puts a trail minutes
+away from its 60 s budget for nothing.
+
+*A new verb.* One output, no measured time anywhere in it, its own options, and it costs only what the trail
+costs.
+
+**Sources:**
+- This repo, read in this session: `src/Economicon.Cli/BenchCommand.cs`, `src/Economicon.Cli/EngineSuite.cs`,
+  `src/Economicon.Cli/FixedMathLoad.cs`, `src/Economicon.Core/BenchmarkScenario.cs`,
+  `src/Economicon.Cli/Program.cs`, `src/Economicon.Cli/ExitCode.cs`, `src/Economicon.Cli/EconJsonContext.cs`,
+  `src/Economicon.Core/LineBuffer.cs`, `src/Economicon.Core/JsonLinesLog.cs`,
+  `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs`,
+  `tests/Economicon.Core.Tests/RandomFingerprintTests.cs`, `.github/workflows/ci.yml`.
+- OpenTTD's desync documentation, the outside project whose cross-machine dump is closest to this one:
+  https://github.com/OpenTTD/OpenTTD/blob/master/docs/debugging_desyncs.md and
+  https://github.com/OpenTTD/OpenTTD/blob/master/docs/desync.md. Its dump is a debug *level* of the normal
+  game binary (`-d desync=<level>`), and its docs record exactly the failure that choice causes: the original
+  server's and the replay's `commands-out.log` "will differ in stuff like dates, and the original log will
+  contain the chat, but otherwise they should match" (desync.md section 3.2). A stream whose main job is
+  something else carries fields that defeat a byte comparison. Its savegames are worse: "The binary form of
+  the savegames from the original server and from your replay will always differ" (section 3.3), which is why
+  the docs tell you to export each to JSON with a third-party tool and diff that instead.
+- Berkeley TestFloat Release 3e, John R. Hauser, 2018-01-20:
+  https://jhauser.us/arithmetic/TestFloat-3/doc/testfloat_gen.html and
+  https://jhauser.us/arithmetic/TestFloat-3/doc/TestFloat-general.html. The opposite design, and it works:
+  `testfloat_gen` is a dedicated program whose only output is the comparable stream, piped to a verifier. Its
+  reproducibility claim is scoped to exactly that - "Executing the same testfloat_gen program with the same
+  arguments (including the same pseudo-random number seed) should always generate the same sequence of test
+  cases."
+
+**Chosen:** a new verb, goal.md's own default.
+
+```
+econ hash-trail <trail> --out <file> [--json]
+```
+
+- `<trail>` is the trail's name and the pack its sections are in: `engine`. It is positional and first, the
+  shape `econ bench <suite>` already has (`BenchCommand.Run`), so a reader of the workflow sees one word
+  choosing what is produced.
+- `--out <file>` is required. The bytes are written to the file by the program itself and never to standard
+  output: `Console.Out` ends a line with `\r\n` on Windows, and a shell redirect can re-encode the stream
+  (goal.md, *Risks and unknowns*, "A shell can change the bytes").
+- `--json` prints the summary object on standard output, ending with `\n` alone.
+- Exit codes are `ExitCode`'s, stated in the usage text: `0` written, `2` a usage error (a missing or unknown
+  argument, a missing `--out`), `3` an engine error (a path that cannot be written).
+
+### Decision: what form does the trail take? (T1, 2026-12-09)
+
+Measured by `tmp/t1/Sizing/`, which renders the real lines over the real operations through
+`Economicon.Core`'s Release build. 44 rows today: 16 `Fixed64` operations (every one
+`Fixed64FingerprintTests.Operations()` folds except "to double"), 22 `DMath` functions (every one its
+`Functions()` folds), and 6 random-draw rows (`NextBits`, `NextLong`, `NextFraction` on an entity stream and a
+chunk stream), plus the ID-key and allocator sections.
+
+**Options:**
+
+*A line per result (form A).* Measured at **71.31 bytes a line** over 100,000 inputs a row. At the 1,000,000
+inputs a row the existing fingerprint tests use: **2,992 MB**, 2,900 times over the 1 MB bound. The most that
+fits 1 MB is **334 inputs a row** - a worse input set than the tests already have, for a file that would be
+all of the bound.
+
+*A fold per operation (form B).* Measured at **2,390 bytes, 44 lines**. It fits trivially and it keeps the
+full input set. What it cannot do is locate anything, and OpenTTD's docs are the evidence: detection by
+checksum "does not give any indication on when the Desync happened" (desync.md section 1.2), and finding one
+needs replay from successively later savegames and bisection. Form B would satisfy the letter of the
+pinpointing rule - a changed result moves the fold line, and that line names its operation - and none of its
+use: the log would say "multiply moved" and nothing about which input moved it.
+
+*A fold per operation plus a bounded sample of raw results (form C).* Both, in one text file. Measured over
+the whole trail (all five sections), on the owner's PC with other agents running:
+
+| inputs a row | sample lines a row | bytes | MB | writing time |
+|---|---|---|---|---|
+| 250,000 | 128 | 411,930 | 0.393 | 2.35 s |
+| 250,000 | 256 | 820,156 | 0.782 | 2.32 s |
+| 1,000,000 | 256 | 820,201 | 0.782 | 9.35 s |
+
+**Sources:** the two outside projects above, and the experiment `tmp/t1/Sizing/` with the numbers in it.
+TestFloat's line is the same shape this one takes - the operands, then the result, then a *separate* field for
+the exceptional outcome (its flag field: bit 0 inexact, bit 1 underflow, bit 2 overflow, bit 3 divide by zero,
+bit 4 invalid), raw hex, space separated, one case a line. Its error report locates a mismatch by the inputs
+on the line and not by a line number, which is why the inputs belong on the line.
+
+**Chosen:** form C, UTF-8 text, at **250,000 inputs a row and 128 sample lines a row**: 411,930 bytes
+(0.393 MB) in 2.35 s.
+
+- 2.5 times under the 1 MB bound, which leaves about 0.6 MB for the `core-load` section `m1-acceptance` adds.
+  Had the sample been 256 the trail would already be 0.78 MB and that lane would have no room.
+- 25 times under the 60 s budget on this machine, and the measuring program is deliberately slow - a delegate
+  call and a `try`/`catch` per input and a string allocated per value - so the real writer, rendering into a
+  byte buffer the way `LineBuffer` does, has more margin still. A CI runner ten times slower than this one
+  stays inside the budget.
+- 128 is twice the prefix the outcome measurement below needs, so every sample already shows every outcome
+  kind its operation reaches.
+
+Every line names its section and its operation, so the first differing line reads on its own in a CI log:
+
+```
+engine:fixed64 add 8000000000000000 7fffffffffffffff ok ffffffffffffffff
+engine:fixed64 multiply 00000000000000a5 ffffffff0000779c ok ffffffffffffff5b
+engine:fixed64 add fold 250000 9ee4173926cd28d0
+engine:id-keys key engine:rng-draws ok df3a01558352338f
+engine:entity-ids allocate 000000ff ok 000000170000000c
+```
+
+`<section> <operation> <arguments in hex> <outcome> <value>`, and `<section> <operation> fold <count> <fold>`
+for the fold line. The arguments are the ones the operation takes, so a one-argument row writes one. A
+`Fixed64` goes in as its raw bits in 16 hex digits, a `long` the same, a `bool` as `0` or `1`, a comparison as
+`-1`, `0` or `1`, and `Fixed64.ToString()`'s decimal text as itself. No `float` or `double` value is written;
+"to double" is the one row `Fixed64FingerprintTests` folds that this trail leaves out, as goal.md says.
+
+The outcome field is a word - `ok`, `overflow`, `divide-by-zero`, `refused` - and a failed outcome writes `-`
+for its value, so a result can never pass for a failure. The full form (71.31 bytes a line) was chosen over an
+index-only form (42.74 bytes a line, the arguments derivable from the counter): 1.67 times the bytes buys a
+line a reader understands without running the generator, and at 0.393 MB the bytes are there to spend.
+
+Text, not binary, for the reason OpenTTD's docs give: binary forms "always differ" and have to be exported to
+text to be compared at all.
+
+### Decision: which inputs, how many, and how is the fast tier's set reduced? (T1, 2026-12-09)
+
+**Options:** a new recipe, or the one `Fixed64FingerprintTests` already generates its million inputs from.
+
+**Chosen:** the same recipe, at 250,000 inputs a row instead of 1,000,000.
+
+- **How they are generated.** SplitMix64's mixing rounds over the golden-ratio stride times a counter
+  (Vigna's reference `splitmix64.c`, cited in `Fixed64FingerprintTests`), four words an input: a shape and a
+  payload for each side of a pair, and two more for the third argument from a stream that starts past the
+  pairs'. Integer multiply, xor and shift only, so the word is the same on every machine, and a pure function
+  of the counter, so any one input is reproducible without replaying the ones before it. That last property is
+  what makes a *prefix* a valid reduced set.
+- **The edges.** The same 16-value table: both ends of the range and a step inside each, zero and a step
+  either side, a half in both signs, one and a step either side in both signs, 2^30 and 2^62. The shape word
+  picks an edge for one input in four, so edges are in the set by construction rather than by chance.
+- **How many.** 250,000 a row, from the two budgets above: the 1 MB bound is settled by the sample count
+  rather than by this number, so this number is settled by the 60 s budget. Measured folding time for all 44
+  rows: 1.02 s at 100,000, 2.32 s at 250,000, 9.27 s at 1,000,000. 250,000 keeps a 25x margin; it is also
+  one quarter of what `Fixed64FingerprintTests` folds, and that test stays exactly as it is and keeps folding
+  a million (goal.md, *Scope*, Out), so nothing is lost by this trail folding fewer.
+- **The reduced fast-tier set is a prefix.** Measured: every outcome kind the whole 250,000-input set reaches
+  is already reached within the **first 64 inputs** of every row. At a prefix of 32 only `divide`'s
+  divide-by-zero is missing; at 16, also `pow`'s divide-by-zero and its overflow. So a fast-tier set of 1,024
+  has 16 times the margin it needs, and the 128-line sample of the full trail already shows every outcome.
+- **What the whole set reaches**, as measured, which is the same spread `Fixed64FingerprintTests` asserts of
+  its own: a result on every row; an overflow on `add`, `subtract`, `negate`, `multiply`, `divide`,
+  `from-long`, `abs-long`, `abs-fixed64`, `add-long`, `subtract-long`, `multiply-long`, `scale`, `exp` and
+  `pow`; a divide by zero on `divide` and `pow`; a refusal on `clamp-long`, `clamp-fixed64`, `sqrt`, `log` and
+  `pow`. `pow` is the one row that reaches all four. In the written trail the 128-line samples hold 10,436
+  results, 441 overflows, 644 refusals and 12 divide-by-zeros.
+
+**Sources:** `tests/Economicon.Core.Tests/Fixed64FingerprintTests.cs` and `RandomFingerprintTests.cs` for the
+recipe and the edge tables; `tmp/t1/Sizing/` for every number above. TestFloat is the prior art for the shape
+of the choice: "simple pattern tests intermixed with weighted random inputs", "all boundary cases of the
+arithmetic", and two sizes of the same set (`-level 1` and `-level 2`, where level 2 gives "many more test
+cases ... with better coverage") - a reduced set and a full set of one recipe, which is what a prefix is here.
+
+### Decision: the section names, the `--json` fingerprint, and the one input `m1-acceptance` changes (T1, 2026-12-09)
+
+**Section names.** `pack:name`, validated by `NamespacedId.ReasonItIsNotAnId` the way a
+`BenchmarkScenario`'s name already is, so a section name is an ID like any other and a mod reads the same
+reason the engine would. The engine declares five: `engine:fixed64`, `engine:dmath`, `engine:rng-draws`,
+`engine:id-keys`, `engine:entity-ids`. T2 brings the first, T3 the second, T5 the last three. TestMod's is in
+its own pack (`testmod:...`, T7). `m1-acceptance` adds `engine:core-load`.
+
+**The `--json` fingerprint.** FNV-1a over 64-bit words, the fold both fingerprint test files already use
+(offset basis 14695981039346656037, prime 1099511628211), taken **over the section's UTF-8 bytes as written**
+and not over its results. Over the bytes because that is what the comparing job compares: a change to a line's
+formatting moves the fingerprint exactly as a changed result does, so the number in the summary and the
+verdict in CI can never disagree. An xor and a multiply by an odd number are both reversible, so two sections
+differing in one word can never fold alike. xxHash3 is not used here: it arrives in
+`m1-table-stores-hashing`, this goal may not wait on another lane, and a fold over at most 1 MB once a CI job
+costs nothing. No new package.
+
+**The one input.** It is `<trail>`, the one positional word the workflow hands the command
+(`econ hash-trail engine --out <file> --json`), and the engine's sections are declared in one array beside the
+verb, the way `EngineSuite.Scenarios()` declares the bench suite's. The comparing job holds no list of
+sections and no list of files: it compares whatever the four producing jobs uploaded. So `m1-acceptance`
+compares the `core-load` hash trail by adding **one section declaration** to that array, named
+`engine:core-load`, and **changing nothing else** - not the workflow's command line, since `engine` is already
+the trail it names, and not one line of the comparing job. T5 is the proof of the same property one lane
+earlier: adding the random-draw, ID-key and allocator sections must leave the comparing job's diff empty.
+
+No `--sections` option is built. The fast-tier tests reach the reduced input set through the writer type
+directly, not through the verb, so an option for them would be a feature with no caller (code-quality rule).
+If a later task needs one it is a line to add.
+
+### Follow-ups noticed
+
+- `RandomSource.ForEntity` has an `EntityId` overload beside the `long` one
+  (`PublicAPI.Unshipped.txt`). T5's rows cover the `long` entity stream and the chunk stream, which is what
+  goal.md's *Done when* names ("every `RandomSource` draw kind from `ForEntity` and `ForChunk` streams"). A row
+  per draw kind on the `EntityId` overload as well would be three more rows and about 27 KB; worth doing in T5
+  if it is free, a follow-up if it is not.
