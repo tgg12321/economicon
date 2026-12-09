@@ -1,3 +1,3 @@
-**Now:** Things in a world are now part of its fingerprint on every PC; 6 of 10 steps done
+**Now:** Code must now say which data it changes; the same fingerprint on all 3 PCs; 7 of 10 done
 **Health:** on-track
-**Updated:** 2026-12-09T21:20:06Z
+**Updated:** 2026-12-09T23:36:21Z

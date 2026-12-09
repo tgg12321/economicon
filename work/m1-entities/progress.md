@@ -1194,3 +1194,128 @@ Follow-ups noticed (not tasks):
   about ten lines each.
 - Systems in T2 to T5's tests write components and spawn without declaring them; T7's check will ask those
   tests to declare.
+## T7 (2026-12-09): components in systems' declared access, and the trail pinned across the three CI machines
+
+A world that checks store access now refuses a system that touches a component it did not declare: reading or
+writing a value (by entity ID or over a table's rows), and recording a spawn or a removal of an entity that has
+the component. `StoreAccessException` names the system, the component and the access. The pinned trail test
+holds a fixed small world of three archetypes, a table store and the entity IDs over 120 ticks of spawns,
+removals and updates to one number, and CI gives that same number on Windows x64, Linux x64 and macOS ARM64.
+
+### Decision: what a spawn and a removal have to declare, and whether the check fires when the command is recorded or when it is applied (T7, 2026-12-09)
+**The question.** A spawn puts a row into every column of its archetype and a removal takes one out of each, so
+both change component state without ever handing the system a value. Which declaration do they need, and where
+does the refusal happen?
+**Options for what they declare:**
+- (a) **Every component of the entity's archetype in `Writes`.** A spawn adds a row to each of those columns
+  and a removal takes one out, which is what `Writes` means for a table store; it is also what T6 measured and
+  recorded as a write for hashing ("a spawn or a removal counts as a write to every component of that entity's
+  archetype"), so what is hashed again and what must be declared are the same set, with nothing for a reader
+  of either list to reconcile. A read declaration is not enough: the tests pass `declaredToRead: true` and
+  still fail (`..._FailsNamingTheSystemTheComponentAndTheSpawn`, `...TheRemoval`).
+- (b) **The archetype declared as a thing of its own** (a `Spawns`/`Removes` list beside `Reads` and `Writes`).
+  It would say more exactly what a system does, but it needs a second kind of declaration in
+  `SystemDeclaration`, a second list for `SystemStoreAccess` to resolve, and two answers to "may this system
+  write `a:age`" for `m1-jobs` to reconcile when it decides which systems may run beside each other. Nothing
+  in this goal or the epic asks a system to spawn into an archetype whose components it may not write.
+**Options for where it fires:**
+- (c) **When the command is recorded**, in `EntityCommands.Spawn` and `Remove`. The recording system is the one
+  running, so `SystemStoreAccess` names it and its own frames are on the stack. It is where A14 already put the
+  not-alive error, so both failures of a bad `Remove` come from the same call.
+- (d) **When the world applies the buffers.** No system is running then (`World.Advance` applies them where
+  `ApplyStructuralChanges` begins, A11), so the message could not name the system the acceptance asks for
+  without the buffer carrying each command's declaration check forward, and the world would have to check the
+  whole batch before changing anything, or fail half-way through an apply.
+**Sources:** the repo as it stands, read in this session: `SystemStoreAccess.Reading`/`Writing` (the access
+check fires at the touch, inside the running system), `EntityCommands.Remove`'s not-alive path (A14),
+`World.Advance`'s apply point (A11), T6's record of what a command marks written, and
+`EngineSuite.cs:38` (`ChecksStoreAccess = false`: a checked world is a developer's and a test's, never a
+player's, so the cost of the check is not on the shipped path). Measurement: the allocation test below shows
+the tick costs 0 bytes with the check on and with it off, and the two bench runs below show the suite's
+unchecked worlds unchanged by this task.
+**Chosen:** (a) and (c). The check is one `DeclaredAccess` comparison per component of the command's archetype,
+reached only when the world checks: `EntityCommands` asks `_checksAccess` before it looks a removal's
+components up, so an unchecked world pays one comparison per command.
+**Where the world is left when it fires:** nothing of that tick has been applied (the buffers are applied at
+`ApplyStructuralChanges`, after `Update`), and the tick is not counted, as A14's not-alive error leaves it.
+The not-alive check comes first, so removing a dead entity reports that, declared or not.
+
+### How things were done
+- **One place per kind of touch.** `Component.CheckRead`/`CheckWrite` (private protected, called by
+  `Component<T>.Read`/`Write` for one entity and for a table's rows, and by `WriteBytes` and `Hash`) and
+  `Component.CheckRecording` (called by `EntityCommands` through `ArchetypeTable.Components` for a removal and
+  `Archetype.Components` for a spawn). `SystemStoreAccess.Recording` is the third sibling of `Reading` and
+  `Writing` and gives the same two messages: one for "no system is running", one naming the system.
+- **The check is not compiled out of Release.** `WorldBuilder.ChecksStoreAccess` defaults to `true`
+  (`WorldBuilder.cs:89`), so a test run checks in Debug and in Release alike; `econ bench` builds its worlds
+  with it off. `ChecksStoreAccess_OfAWorldWhoseHostSaidNothingAboutIt_IsOn` pins the default, and the Release
+  run below shows the new refusals firing in a Release test run.
+- **A spawn's values need nothing of their own.** `NewEntity.Set` writes a staged column of the archetype the
+  spawn already had to declare to write, so the spawn's check covers it.
+
+### Existing tests this task rewrote, and why
+Systems of T2 to T5's tests wrote components and spawned without declaring (the follow-up T6 noted), and some
+tests write values or record commands themselves between two ticks, which no system of a world does.
+- Declared what they touch: `EntityAllocationTests` (`Advance_WithASystemThatSpawnsAndRemoves...`,
+  `Advance_WithSeveralSystemsThatSpawnAndRemove...` through `Herding.Declared`), `EntityQueryTests`
+  (`b:age` declares `a:age` to write).
+- Built unchecked, with the reason in a comment at each: `ArchetypeTableTests` (2),
+  `ComponentStoreTests` (3), `EntityQueryTests` (1), `EntityAllocationTests`
+  (`ReadAndWrite_OfLiveEntitiesValues...`, `Query_OverThreeArchetypes...`), `EntityCommandOrderTests` (1).
+- `EntityHashTrailTests.Advance_WithOneSpawnOrOneRemoval_...` and
+  `Advance_WhenASystemReadsAnEntityStoreItDidNotDeclare_...`: their systems declare nothing on purpose
+  (`Herding.DeclaringNothing`, new beside `Herding.Declared`), the first so the hashes taken again are the
+  command's doing and not a declared write's, the second because the undeclared read is what it asserts.
+  `Herding.Declared` now declares the herd's three components to write.
+- No test's expectation was loosened and none was removed or renamed, so this task adds no "Notes for review"
+  line of its own (`check.ps1` lists T6's three renames and the two `PublicAPI.Unshipped.txt` files).
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 15.4s`; 360 tests in `Economicon.Sim.Tests`.
+- Acceptance 1 (a test per kind of access): `EntityStoreAccessTests`, 14 cases, each asserting the message
+  names the system (`'b:audit'`), the component (`'a:age'` or `'a:load'`) and the access:
+  `..._ReadsAComponentItDidNotDeclare_...` (by entity ID and over rows),
+  `..._WritesAComponentItDeclaredOnlyToRead_...` (and the values are unchanged),
+  `..._WritesAComponentItNeverDeclared_...`, `..._SpawnsAnEntityWithAComponentItDidNotDeclareToWrite_...`
+  (declared to read, and not declared), `..._RemovesAnEntityWithAComponentItDidNotDeclareToWrite_...` (same
+  two), `Write_ToAWorldsComponentWhileNoSystemIsRunning_...`, and
+  `Advance_WhenASystemTouchesOnlyWhatItDeclared_RunsAndAWriteLetsItReadSpawnAndRemove`.
+- Acceptance 2 (on in a test run, off for a host that says so, 0 bytes either way):
+  `WorldStoreAccessTests.ChecksStoreAccess_OfAWorldWhoseHostSaidNothingAboutIt_IsOn`;
+  `EntityStoreAccessTests.Advance_OfAWorldBuiltNotToCheck_LetsASystemThatDeclaredNothingReadWriteSpawnAndRemove`;
+  `EntityAllocationTests.Advance_WithSpawnsRemovalsUpdatesAndEveryStoreHashedAfterWarmUp_AllocatesNothing`
+  now `[TestCase(true)]` and `[TestCase(false)]` (2,100 ticks each, every store hashed at every one).
+  Release run of the four fixtures that hold this task's work
+  (`dotnet test tests/Economicon.Sim.Tests -c Release --filter "FullyQualifiedName~EntityStoreAccessTests|FullyQualifiedName~PinnedTrailTests|FullyQualifiedName~WorldStoreAccessTests|FullyQualifiedName~EntityAllocationTests"`):
+  `Passed! - Failed: 0, Passed: 40` in 244 ms, so the refusals and the pinned number hold in the Release tests
+  of `check.ps1 -Full` as well as in Debug.
+- Acceptance 3 (the pinned trail): `PinnedTrailTests.Advance_OfAFixedWorldThroughSpawnsRemovalsAndUpdates_LeavesTheTrailEveryMachineLeaves`
+  folds 120 ticks x 5 stores = 600 entries to `0xD1683802DBC224C4`, and asserts beside it which stores the
+  entries are of, in ID order, and how many entities each of the three tables ended with. Seen red twice: against
+  a placeholder constant (`Expected: 0 But was: 15089372136432870596`, which is that number), and with one
+  spawn more at tick 77 — a stone spawned on a tick the fixed world does not spawn one — which folded to
+  `0xDEF6C42A992DEE2F` (`The trail folds to 0xDEF6C42A992DEE2F.`, the message the test prints).
+  `Trail.Fold` writes each entry's tick and hash little-endian, so the number is of the trail and not of the
+  machine. The 12 access tests were seen red first as well: `Expected: StoreAccessException But was: null`.
+- Acceptance 4 (the three machines): run 48409876130 on `a425e54`, all five jobs green —
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot`, `compare-trails`:
+  https://github.com/tgg12321/economicon/actions/runs/48409876130
+- Looked at: `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`, then the same
+  without `--json` twice. Runs 2 and 3: `7 scenarios: 7 passed, 0 failed`, exit 0, every scenario at 0 bytes,
+  both world scenarios still `final state hash 0xE4F564B215F1AB88, stores 1`. Run 3's `engine:diag-load`:
+  median 59.5 µs, 99th percentile 62.9 µs, maximum 192.2 µs, 0 hitches; `engine:schedule-load` median
+  13.7 µs — the same as T6 measured (58.9 to 59.8 and 13.0 to 13.5 µs), as expected: the suite builds its
+  worlds with the check off. Run 1 failed `engine:diag-load` on its maximum (31.95 ms against the 2 ms
+  budget, 5 hitches, one system showing a 14.2 ms maximum) while another lane and the owner's games had the
+  PC; its median (62.6 µs) and 99th percentile (105.9 µs) stayed inside the budget. Runs 2 and 3 pass with
+  0 hitches, so the miss did not stand (epic, *Parallel lanes*). This task cannot have caused it: it changes
+  only what a checked world does, and no bench world checks.
+
+Follow-ups noticed (not tasks):
+- A system that declares a component to write may spawn into any archetype that has it; nothing says which
+  archetypes a system spawns into, so the check cannot catch a spawn into the wrong one. Option (b) above is
+  what would.
+- `SystemStoreAccess.Recording` builds its message with string interpolation, as `Reading` and `Writing` do:
+  the allocation only happens on the throwing path.
+- The pinned trail test's constant is in the test, so a deliberate change to any store's byte form makes it
+  red with the new number in its own message; nothing reads it from a file.

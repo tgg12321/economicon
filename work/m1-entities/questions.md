@@ -208,3 +208,18 @@ component.
 in worlds with no entities.
 **To change it later:** Renaming the store or changing its bytes changes every world's final state hash and
 the test constants that pin it; nothing else reads them yet.
+## A18 (T7, 2026-12-09): Code that adds or removes a thing says up front it may change that kind of data
+**Question:** What must a system have declared to spawn or remove an entity, and where does the refusal
+happen when it did not?
+**Options:** (a) It must name every kind of data the thing carries among the ones it may change, and the
+refusal comes from the call that asks for the spawn or the removal, inside that code's own run, naming it.
+The same set is already what a spawn or a removal makes stale for the world's fingerprint (A16), so there is
+one list, not two. (b) A list of its own for the things a system adds and removes: more exact, but a second
+kind of declaration for mod authors to fill in and two answers to "may this code change this data" for
+threading to reconcile later. (c) Refuse it in the moment the world applies the changes: no code is running
+then, so the message could not name the one at fault. Evidence: progress.md, T7.
+**Chosen:** (a). Declaring the data only to read is not enough, and nothing of that step has been applied
+when it fails. Checks run in development and in tests; the speed runs and the build players get have them
+off, so this costs nothing in play.
+**To change it later:** (b) could be added beside it; code written against (a) would keep working, and the
+messages and their tests would change.
