@@ -6,8 +6,9 @@ namespace Economicon.Cli;
 /// What <see cref="BenchReport"/> says about one scenario of the pass: the numbers the text report prints for
 /// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
 /// which are none and nothing when this machine has no baseline for it yet, what <c>--record</c> stored
-/// for it, which is none when nothing was recorded, and what the pass produced, which is none when the
-/// scenario says nothing beyond its times.
+/// for it, which is none when nothing was recorded, what the pass produced, which is none when the
+/// scenario says nothing beyond its times, and what each system of the world it ran took, which is none
+/// when the scenario runs no world.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -21,7 +22,8 @@ internal sealed record ScenarioReport(
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline,
     RecordedRun? Recorded,
-    string? Produced)
+    string? Produced,
+    IReadOnlyList<SystemReport>? Systems)
 {
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
@@ -30,7 +32,8 @@ internal sealed record ScenarioReport(
     internal const string ReasonIndent = "        ";
 
     public static ScenarioReport Of(
-        ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null) =>
+        ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null,
+        IReadOnlyList<SystemReport>? systems = null) =>
         new(
             judgement.Scenario,
             judgement.Passes,
@@ -43,7 +46,8 @@ internal sealed record ScenarioReport(
             judgement.Failures,
             judgement.AgainstTheBaseline,
             recorded,
-            produced);
+            produced,
+            systems);
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -81,6 +85,12 @@ internal sealed record ScenarioReport(
         if (Produced is { } made)
         {
             output.WriteLine($"{ReasonIndent}produced {made}");
+        }
+
+        // One bounded line for a world of any size: the JSON carries every system (progress.md, T8).
+        if (Systems is { Count: > 0 } systems)
+        {
+            output.WriteLine(ReasonIndent + SystemReport.TheLineOf(systems));
         }
 
         WriteWhatRecordingDid(output, recording);

@@ -50,6 +50,27 @@
     <EconomiconQualityDir>$(MSBuildThisFileDirectory)</EconomiconQualityDir>
   </PropertyGroup>
 
+  <!-- Economicon.Analyzers holds the determinism rules and the typed log generator (design sections 5 and 9).
+       It is a build tool: the compiler loads it, and it never ships in a game, which is why two settings every
+       shipping assembly wants do not apply to it.
+       IsAotCompatible: a compiler extension targets netstandard2.0 (RS1041), where ahead-of-time analysis
+       cannot run, so the SDK warns twice in every build of the engine and of every game. Setting it per target
+       framework here does not work: $(TargetFramework) in these shared settings is still net10.0, because a
+       project overrides it later. Owner's answer to Q2, 2026-12-09.
+       The output path: one place per checkout, the same whichever configuration built it, because what reads
+       the file is a compiler and not a game. Every project these settings reach names that one path, so no two
+       builds in a checkout ever write a different copy, and it is short, because this assembly is built inside
+       throwaway worktrees whose own paths are already long (BaseBuildCache). -->
+  <PropertyGroup>
+    <EconomiconAnalyzersDir>$(MSBuildThisFileDirectory)../artifacts/</EconomiconAnalyzersDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Economicon.Analyzers'">
+    <IsAotCompatible></IsAotCompatible>
+    <BaseIntermediateOutputPath>$(EconomiconAnalyzersDir)obj/</BaseIntermediateOutputPath>
+    <OutputPath>$(EconomiconAnalyzersDir)</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
   <ItemGroup>
     <GlobalAnalyzerConfigFiles Include="$(EconomiconQualityDir)Economicon.globalconfig" />
     <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" />
@@ -57,6 +78,30 @@
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(EconomiconQualityDir)BannedSymbols.txt" />
     <AdditionalFiles Include="$(EconomiconQualityDir)CodeMetricsConfig.txt" />
+  </ItemGroup>
+
+  <!-- The rules and the generator, handed to the compiler of every project these settings reach, here and in
+       every game repo. The rules apply only to assemblies the tier stamp marks, which each reads from the
+       compilation it is given, so a project with no tier gets none of them; the generator has to reach every
+       project that declares a log method, tier or not, which is why this is not conditioned on the tier.
+
+       A project reference is what builds the assembly and orders the build: ReferenceOutputAssembly is false,
+       so a project gets the rules and never a reference to the assembly holding them, and the referenced
+       project is still built first (MSBuild's documented behaviour for that pair). Economicon.Analyzers cannot
+       carry its own rules, and its test project references it as a library, so both are left out rather than
+       naming the same project twice.
+
+       A build that already has the assembly says so in EconomiconAnalyzersAssembly and gets the file instead.
+       The test suite builds dozens of scratch projects at once, in a process each: letting every one of them
+       build this project would have them restore and write into one obj folder at the same time, which is how
+       CI run 48234041176 failed. A fixture build never builds into src/ for the same reason it references the
+       built Economicon.Core.dll rather than the project (FixtureProject). -->
+  <ItemGroup Condition="'$(EconomiconAnalyzersAssembly)' != ''">
+    <Analyzer Include="$(EconomiconAnalyzersAssembly)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EconomiconAnalyzersAssembly)' == '' and !$(MSBuildProjectName.StartsWith('Economicon.Analyzers'))">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../src/Economicon.Analyzers/Economicon.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <!-- Simulation assemblies (<EconomiconSimTier>L or A</EconomiconSimTier>) get the determinism bans. -->
