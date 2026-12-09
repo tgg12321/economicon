@@ -13,12 +13,13 @@ namespace TestMod;
 /// </summary>
 public sealed class WorkshopModule : IModule
 {
-    /// <summary>The pack every name the mod brings is in: its module, its system and its metric series.</summary>
-    internal const string Pack = "testmod";
+    // The pack every name the mod brings is in: its module and its system.
+    private const string Pack = "testmod";
 
     // The engine module whose load the mod runs beside, and the two of its systems the workshop goes between.
     // A mod knows them by ID and not by code: nothing of the engine's is referenced here.
     private static readonly NamespacedId EngineLoad = new("diag:load");
+
     // The last two of the load's ten systems: the schedule's tie-break by ID would otherwise put a pack
     // whose ID starts with "testmod" after every one of them, so running before the last is a placement only
     // the constraint gives.
@@ -28,6 +29,7 @@ public sealed class WorkshopModule : IModule
     /// <summary>The mod's module ID: the pack a load error names when the engine's module is not there.</summary>
     public NamespacedId Id { get; } = new($"{Pack}:mod");
 
+    /// <summary>The mod's own version, which is not the engine's: a pack versions itself.</summary>
     public ModuleVersion Version => new(2, 1, 0);
 
     /// <summary>The engine module the mod runs beside: without it the world fails to load.</summary>

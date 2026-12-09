@@ -1460,3 +1460,139 @@ against the baseline T7 left alone.
 - The "against the baseline" line prints `-+0.0 %` when a median is a hair under its baseline (seen on
   `engine:fixed-math` in the run above): the sign is written by hand and then again by the format. It is
   cosmetic, in code this task did not touch, so it earns no task.
+
+## T9 a mod's module: TestMod's system between two engine systems, and `econ info` listing `Economicon.Sim` (2026-12-09)
+
+**What changed:** `testmods/TestMod` now joins a world the way a mod does. `WorkshopModule` is a module of the
+mod's own pack (`testmod:mod`, version 2.1.0) that depends on `diag:load` and adds the workshop as the system
+`testmod:workshop` in `Update`, after `diag:system8` and before `diag:system9`. The workshop no longer sets the
+log's system itself: the world names it on every line. TestMod references `Economicon.Sim` beside
+`Economicon.Core` and nothing else of the engine's, and `econ info --json` now lists `Economicon.Sim` with its
+tier.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 17.5s` (build 6.3s, fast tests 4.4s, guard
+scan 2.0s). The slow process test that reads the same JSON: `dotnet test tests/Economicon.Quality.Tests
+--filter "FullyQualifiedName~EconProcessTests"` - 4 passed.
+
+Tests, all in `TestModTests` unless said otherwise:
+
+- `World_OfTheEngineModuleAndTheMods_RunsTheModsSystemBetweenTheTwoItNamed` (both orders of the two modules):
+  the built world's run order read off `World.GetSystem` is `diag:system0` to `diag:system8`,
+  `testmod:workshop`, `diag:system9`.
+- `World_OfTheModWithoutTheEngineModule_FailsToLoadNamingTheModsModuleAndTheModuleItNeeds`: the message is
+  "Module 'testmod:mod' depends on module 'diag:load', which is not among the modules the world is built
+  from."
+- `Diag_WithTestModTakingPart_WritesItsLogLineBetweenTheTwoEngineSystemsLinesInEveryTick` and
+  `..._ClosesItsZoneBetweenTheTwoEngineSystemsZonesInEveryTick`: in the run's log the systems that write are
+  `diag:system8`, `testmod:workshop`, `diag:system9` in that order, and in the trace the four zones
+  `diag:system8`, `testmod.build`, `testmod:workshop`, `diag:system9` close in that order once per tick.
+- `TestMod_ReferencesTheTwoEngineAssembliesAModSeesAndNoOther`,
+  `TestMod_DeclaresAReferenceToEconomiconCoreAndEconomiconSimAlone` and
+  `TheEngineAssembliesAModSees_ShowTestModNoInternals`: the two engine assemblies and no third, and neither of
+  them makes TestMod a friend. `git grep -i testmod -- src` finds nothing (exit 1).
+- `InfoCommandTests.InfoJson_...` and `EconProcessTests.InfoJson_...`: the assembly list is
+  `Economicon.Core` (L), `Economicon.Sim` (L), `econ` (none).
+
+**Mutations run, to show the new tests catch what they are for** (each applied, the test run, then reverted):
+
+| Mutation | What failed |
+|---|---|
+| `WorkshopModule` adds its system with no `After`/`Before` | all four order tests (the world's run order, the log lines, the zones, both module orders) |
+| its `DependsOn` names `testmod:elsewhere` instead of `diag:load` | the missing-module test (the message named the wrong ID) |
+
+**What I looked at, not only tests.** `econ diag` cannot be handed a mod from the command line until the mod
+loader exists (M6), so a throwaway program under git-ignored `tmp/t9/` called `Program.Run` with
+`WorkshopModule` and wrote a real run (deleted after). In its files:
+
+- `log.jsonl`: the systems that write in tick 0, in order, are `diag:system0` to `diag:system8`,
+  `testmod:workshop`, `diag:system9`. The mod's line is
+  `{"world":1,"tick":0,"system":"testmod:workshop","level":"info","category":"testmod.workshop","message":"Widgets built"}` -
+  the world's system ID on a line the mod wrote without naming itself.
+- `trace.json`: 10,120 zones over ten ticks (10,120 = 10 x 1,012: the load's 1,000 steps, the world's ten
+  zones, the mod's own and the world's around its system), and tick 0's zones around systems close as
+  `diag:system0` ... `diag:system8`, `testmod.build`, `testmod:workshop`, `diag:system9`.
+- `metrics.json`: `testmod:widgets` is 1 to 10 and `testmod:earnings` is 12, 35, 65 ... 395 - the mod's own
+  series, sampled by the world's tick.
+- `econ info --json` from the command line:
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}]}`.
+
+### Decision: which two engine systems the mod's goes between (T9, 2026-12-09)
+**Options:**
+- **`diag:system8` and `diag:system9`, the load's last two.** The mod's system lands immediately between
+  them: the run order is `diag:system0` ... `diag:system8`, `testmod:workshop`, `diag:system9`. Both
+  constraints are honoured and the `Before` one is what moves the system at all - unconstrained, the
+  schedule's tie-break by ordinal `NamespacedId` puts a `testmod:` ID after every `diag:` one, so the mod
+  would run last.
+- **`diag:system0` and `diag:system1`, the load's first two.** Also correct, and measured here: the run order
+  becomes `diag:system0`, `diag:system2` ... `diag:system9`, `testmod:workshop`, `diag:system1`. The
+  constraints are satisfied (the mod is after the first system and before the second) but the tie-break pulls
+  the eight unconstrained systems in front of the mod, so the load's second system runs last. A reader of the
+  trace would have to work that out before believing the placement is right.
+
+**Sources:** `src/Economicon.Sim/SystemOrder.cs` and `src/Economicon.Sim/Schedule.cs` (Kahn's algorithm taking
+the lowest ready ID, recorded in the T1 and T3 decision records above), proved by `ScheduleFixture`; the two
+orders were run here, as the run orders quoted above.
+
+**Chosen:** the last two. The same capability is proved either way, and adjacency makes the one thing this
+item is about - a mod placing its work inside the engine's sequence - readable in the log and the trace
+without a reader reconstructing the tie-break. The first-two order is the better illustration of the
+tie-break itself, which `ScheduleFixture` already covers in `Economicon.Sim`'s own tests.
+
+### Decision: the mod names the engine's module and systems by ID, not through its code (T9, 2026-12-09)
+**Options:**
+- **String IDs in `WorkshopModule`** (`diag:load`, `diag:system8`, `diag:system9`). TestMod references no
+  engine assembly that holds them, which is the point of the item: a mod orders itself against the engine
+  with nothing but IDs, exactly as a mod loaded from a folder will. If the engine renames a system, the world
+  fails to load with a message naming the mod - the loud failure the moddability rule asks for.
+- **TestMod references `Economicon.Cli` for `DiagModule.Id`.** The compiler would catch a rename, but a mod
+  referencing the host's command-line assembly is not a mod, and `git grep -i testmod -- src` would stay
+  clean only by luck. The real mod loader hands no engine type to a pack either.
+
+**Sources:** `.claude/rules/moddability.md` ("Stable, namespaced identity" and "Mod input is untrusted
+external data": validate at load and name the pack); goal.md *Done when*, "A mod can use it", which requires
+the reference check to hold.
+
+**Chosen:** string IDs. The load error is the check, and `World_OfTheModWithoutTheEngineModule_...` is the
+test that it names the mod.
+
+### What T9 left for the tasks after it
+- `DiagWorld.Of` has an overload taking the modules, and `DiagWorld.Module` is the diag module's ID: what a
+  test needs to build a world of the engine's module beside a mod's.
+- `WorkshopModule` is the worked example a game repo copies: a pack with its own ID and version, one
+  dependency and two constraints, reaching the world's instruments through `ModuleBuilder`.
+- `EngineDescription.OfThisBuild` now lists three assemblies. A later sim assembly is added there as
+  `Economicon.Sim` was, through a type it defines.
+
+**Notes for review:**
+- `testmods/TestMod/TestMod.csproj` changed - it now references `Economicon.Sim`, because a mod that declares
+  a module and a system needs the module API (goal.md *Done when*, "A mod can use it").
+- Two tests the guard scan lists as renamed, each because the value it reads changed:
+  `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` is now
+  `TestMod_ReferencesTheTwoEngineAssembliesAModSeesAndNoOther` and
+  `TestMod_DeclaresAReferenceToEconomiconCoreAlone` is now
+  `TestMod_DeclaresAReferenceToEconomiconCoreAndEconomiconSimAlone`: both still fail on a third engine
+  assembly reaching a mod, which is the bug they were written for, and neither was loosened.
+  `EconomiconCore_ShowsTestModNoInternals` is now `TheEngineAssembliesAModSees_ShowTestModNoInternals` and
+  checks both engine assemblies rather than one, which is stricter.
+
+**Tests rewritten, with the reason:**
+- `TestModTests.Diag_WithTestModTakingPart_WritesItsLogLinesUnderItsCategoryWithWorldTickAndSystem`: the
+  `system` field is now `testmod:workshop`, the ID the world sets, because the mod no longer sets `workshop`
+  itself (acceptance 1).
+- `TestModTests.Diag_WithTestModTakingPart_WritesItsZonesBesideEveryZoneOfTheBuiltInWorkload`: the mod's
+  system now runs inside the engine's `Update` phase rather than in `PreUpdate`, so the tick's first zone is
+  the load's first step and not the mod's. The two assertions about where the mod's zone falls moved into
+  `..._ClosesItsZoneBetweenTheTwoEngineSystemsZonesInEveryTick`, which checks it in every tick rather than in
+  the first.
+- `InfoCommandTests.InfoJson_...` and `EconProcessTests.InfoJson_...`: the expected assembly list gained
+  `Economicon.Sim` with tier `L` (acceptance 5).
+
+**Follow-ups:**
+- `BenchmarkHost.OfThisProcess` reads the optimizer mark on `econ` and `Economicon.Core` only, and the
+  measured ticks of a world scenario now run `Economicon.Sim` code as well. The gate builds every assembly in
+  one configuration, so this can only miss a hand-mixed build (a Release `econ` over a Debug `Economicon.Sim`);
+  adding the third anchor is one line plus the three assertions in `BenchmarkHostTests`, and earns no task
+  here.
+- The NativeAOT CI job greps its `info --json` for `Economicon.Core` with tier `L` alone. It would catch a
+  dropped tier stamp on `Economicon.Sim` too if it compared the whole line, which `InfoCommandTests` already
+  does in-process.
