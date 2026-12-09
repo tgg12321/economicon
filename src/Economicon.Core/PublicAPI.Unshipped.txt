@@ -198,3 +198,20 @@ Economicon.Core.LogMessageAttribute
 Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
 Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
 Economicon.Core.LogMessageAttribute.Template.get -> string!
+Economicon.Core.NumberText
+const Economicon.Core.NumberText.MaxDigits = 256 -> int
+static Economicon.Core.NumberText.TryParseFixed64(System.ReadOnlySpan<char> text, out Economicon.Core.Fixed64 value, out Economicon.Core.NumberTextFault fault) -> bool
+static Economicon.Core.NumberText.TryParseWhole(System.ReadOnlySpan<char> text, out long value, out Economicon.Core.NumberTextFault fault) -> bool
+Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.None = 0 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.Empty = 1 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.SignWithoutDigits = 2 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.UnexpectedCharacter = 3 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.MoreThanOnePoint = 4 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.NoDigitBeforeThePoint = 5 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.NoDigitAfterThePoint = 6 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.LeadingZero = 7 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.ExponentNotAccepted = 8 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.PointInAWholeNumber = 9 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.TooManyDigits = 10 -> Economicon.Core.NumberTextFault
+Economicon.Core.NumberTextFault.OutOfRange = 11 -> Economicon.Core.NumberTextFault
