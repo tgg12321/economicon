@@ -1,0 +1,157 @@
+{
+  "goal": "m2-binary-format",
+  "outcomes": [
+    "**Reader and writer.** Public types in `Economicon.Core` write and read: signed and unsigned 8, 16, 32 and 64-bit integers; `bool`; `Fixed64` (its raw bits, through `Fixed64.Raw` and `Fixed64.FromRaw`); `EntityId` (its slot and reuse counter); `NamespacedId` (as its text, checked against the ID rule and `NamespacedId.MaxLength` on read); UTF-8 text with a byte-length limit; a length-prefixed byte block with a length limit; a raw byte span of a length the caller knows; and an element count for hand-written collections, bounded by a limit the caller passes and by the bytes left divided by the smallest element size the caller passes. Multi-byte values are little-endian, written explicitly, not taken from the machine's byte order. CsCheck property tests show every kind round-trips over generated values, edges included (zero, minimum, maximum, `-1`, `Fixed64.MinValue`/`MaxValue`/`Epsilon`, the default `EntityId`, empty text, text at its limit, multi-byte UTF-8 characters, a `NamespacedId` at `MaxLength`).",
+    "**One encoding per value.** Every value has exactly one byte form: a property test shows that for every input the reader accepts, writing back what it read gives the identical bytes. The reader refuses every non-canonical form the chosen encoding could have, with a test per form: a `bool` byte other than 0 or 1; invalid UTF-8; a `NamespacedId` the rule rejects; an `EntityId` with a negative slot; and, if integers are variable-length, an overlong or out-of-range encoding. Writing the default (empty) `NamespacedId` either is refused or has one documented byte form that reads back as the default; the agents choose, with a test.",
+    "**Bad input refused, with where and why.** Each of these is refused with one public exception type whose message names the byte offset, what was being read, and the bytes needed and left (or the limit passed); a test per reason: input cut at every byte position of a golden sample; a length or count above the caller's limit; a length or count that cannot fit in the bytes left; bytes left over when the caller asks for the end of input; a write past the writer's size limit; length and count prefixes at and around the largest values their encoding can hold (for 32-bit prefixes `int.MaxValue` and `uint.MaxValue`, for any 64-bit prefix `long.MaxValue` and `ulong.MaxValue`), with no arithmetic that wraps into a wrong bound check or throws an overflow exception instead of the format exception. A length is checked before anything is allocated for it: a 16-byte input claiming a 2 GB text or block is refused, and the read allocates under 16 KB on the thread, the thrown exception included (measured with `Economicon.Testing`'s `Allocation.Measure`), so nothing is sized by the claim.",
+    "**Fuzzed.** CsCheck runs random byte arrays and mutated valid encodings (bit flips, truncations, inserted and deleted bytes, length and count prefixes set to edge values) through every read kind, and, once the generator exists, through a generated reader. At least 100,000 cases run in the slow tier (`[Category(\"Slow\")]`) and a smaller sample in the fast tier. The only exception that ever escapes is the format exception above; no case throws anything else or hangs (each case runs under a time limit stated in the test), and no case allocates more than a fixed constant plus a fixed multiple of its input's length (both stated in the test).",
+    "**Same bytes everywhere.** Committed `.verified.*` golden files hold the encoding of a fixed list of values of every kind (edges included) and, once the generator exists, of the generated structs in the tests and TestMod. A test compares against them through the repo's own small golden helper (Verify is not used; `.claude/rules/tests.md`); CI runs it in the Windows x64, Linux x64 and macOS ARM64 jobs, all green with the same files. progress.md shows the test turning red when one kind's encoding is changed by one byte. No `float`, `double`, `decimal`, `System.Math`, `System.Random` or reflection call is in the reader, the writer or the generated code (`git grep` in the summary shows it). After warm-up, writing and reading every kind with a fixed size in memory (the integers, `bool`, `Fixed64`, `EntityId`) allocates exactly 0 bytes (checked with `Allocation.Measure`).",
+    "**Generator** *(waits on `m1-determinism-analyzers` reaching main)*. A struct marked with the engine's attribute, in any project the analyzers reach, gets a generated writer and reader from a generator in `Economicon.Analyzers`. Supported members: every kind with a fixed size in memory (above) and nested marked structs. Tests show: a struct with every supported member type and a nested struct round-trips (CsCheck property test); its bytes equal the hand-written writer calls in the documented member order (golden file); a truncated input names the struct and the member being read; writing and reading allocate exactly 0 bytes after warm-up. Each shape the generator refuses (an unsupported member type, and any other shape the chosen design cannot handle, such as a class or a non-partial type) is a compile error whose message names the struct, the member and its type, with a test per diagnostic and an entry in `Economicon.Analyzers`' analyzer release-tracking files. A generator test shows an edit that touches no marked struct leaves the generator's output steps cached. The generated code for a test struct is committed as a `.verified.*` golden file, so a reader can see it.",
+    "**Native build** *(waits on the generator)*. The NativeAOT CI job, where trim and AOT warnings are errors, runs a generated struct's writer and reader in the native build: every value read back equals what was written, and the bytes of a fixed value equal its golden file (the summary names how, for example `serialize-load` published natively as the job already does for `diag-load`).",
+    "**Benchmark** *(waits on the generator, so on `m1-determinism-analyzers` reaching main)*. `econ bench` has `serialize-load` (see *Performance*), on the generated record; on the owner's PC in Release it exits 0 within its budget at exactly 0 bytes per record, with a first baseline for that PC committed. The early hand-written measurement and the final number are in progress.md.",
+    "**A mod can use it** *(waits on the generator, so on `m1-determinism-analyzers` reaching main)*. `testmods/TestMod` marks a struct of its own and gets its writer and reader from the generator the same way the engine does, through the public API alone. A test of TestMod's code round-trips one value, checks its golden bytes, and shows a truncated input refused naming TestMod's struct and member. No engine file names the mod.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green in every job `ci.yml` has after the branch's last merge of `origin/main`: the three OS jobs and the NativeAOT job today, and the cross-machine hash comparison once `m1-ci-hash-compare` has reached main."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: time two integer encodings and two reader and writer shapes on the `serialize-load` shape, and choose",
+      "acceptance": [
+        "progress.md holds the decision record for the integer encoding: at least two real options (fixed-width little-endian, and a variable-length form with its canonical checks, for example LEB128 with overlong and out-of-range refusal), each with the sources opened in this session and what each costs in bytes, in checks and in ways one value could have two byte forms; the choice is one encoding for the whole format (goal.md, *Decisions already made*).",
+        "progress.md holds the decision record for the reader and writer shape: at least two options (for example a `ref struct` over a span, and a type that owns its buffer), how the writer's buffer grows and is reused under a size limit the caller passes, how each keeps bound checks free of arithmetic that wraps or throws `OverflowException` in a checked tier L assembly, and what the generator and a mod would call; with the sources opened in this session.",
+        "The records hold measurements from a throwaway Release prototype on the owner's PC with hand-written record code on the `serialize-load` shape (1,000 records of the design section 4.7 header fields plus a 32-byte payload, written into a reused buffer and read back with every read checked): the median per encoding and per shape, the bytes allocated per record, the margin against the provisional budget (median <= 100 µs, 0 bytes per record), and whether the budget can be tightened. No baseline is committed and nothing of the prototype is added to `src/`.",
+        "progress.md holds the decision record for the one format exception type and its message form: what it derives from, how it carries the byte offset, what was being read, and the bytes needed and left or the limit passed, and how generated code adds the struct and member, with at least two options compared."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "The reader and writer for the fixed-size kinds, the format exception, and the first golden file",
+      "acceptance": [
+        "After merging `origin/main`, progress.md holds the decision record for the golden file format and where the golden helper lives: a helper that has reached `main` from another lane is used as it is; otherwise at least two formats are compared (for example hex text and a raw binary file) with how each keeps the same bytes on Windows, Linux and macOS under the repo's `.gitattributes`, and the repo's own small helper for `.verified.*` files is built (Verify is not used).",
+        "Public types in `Economicon.Core`, in the shape T1 chose and declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (one-line reason in progress.md), write and read signed and unsigned 8, 16, 32 and 64-bit integers, `bool`, `Fixed64` (through `Fixed64.Raw` and `Fixed64.FromRaw`) and `EntityId` (its slot and reuse counter, built inside `Economicon.Core` without widening `EntityId`'s public API); multi-byte values are written little-endian explicitly. CsCheck property tests show each kind round-trips over generated values with the edges (zero, minimum, maximum, `-1`, `Fixed64.MinValue`/`MaxValue`/`Epsilon`, the default `EntityId`), and after warm-up writing and reading every one of these kinds allocates exactly 0 bytes (`Allocation.Measure`).",
+        "Bad input is refused with the one public format exception whose message names the byte offset, what was being read, and the bytes needed and left (or the limit passed), with a test per reason: a value of each kind cut short; bytes left over when the caller asks for the end of input; a write past the writer's size limit.",
+        "Each non-canonical form these kinds could have is refused, with a test per form: a `bool` byte other than 0 or 1; an `EntityId` with a negative slot; and, if T1 chose a variable-length integer, an overlong and an out-of-range encoding. A property test shows that for every input the reader accepts for these kinds, writing back what it read gives the identical bytes.",
+        "A committed `.verified.*` golden file holds the encoding of a fixed list of values of every fixed-size kind (edges included) and a test compares against it through the helper; input cut at every byte position of that golden sample is refused with the format exception; progress.md shows the golden test turning red when one kind's encoding is changed by one byte."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "The variable-length kinds (text, `NamespacedId`, byte block, raw span, count), their limits and their refusals",
+      "acceptance": [
+        "progress.md holds the decision record, with at least two options each and the sources opened in this session, for: the length prefix of text and byte blocks; the default limits (a constant in one place; every limit is passed in by whoever reads); the count kind's form; and the default (empty) `NamespacedId`, which is either refused on write or has one documented byte form that reads back as the default.",
+        "The reader and writer handle UTF-8 text with a byte-length limit, `NamespacedId` (as its text, checked against the ID rule and `NamespacedId.MaxLength` on read), a length-prefixed byte block with a length limit, a raw byte span of a length the caller knows, and an element count bounded by a limit the caller passes and by the bytes left divided by the smallest element size the caller passes; new members are declared in `PublicAPI.Unshipped.txt`. CsCheck property tests show each kind round-trips, edges included (empty text, text at its limit, multi-byte UTF-8 characters, a `NamespacedId` at `MaxLength`); the golden file grows with a fixed list of values of these kinds, and input cut at every byte position of the grown sample is refused with the format exception.",
+        "Each of these is refused with the format exception naming the offset, what was being read, and the bytes needed and left or the limit, with a test per reason: a length or count above the caller's limit; a length or count that cannot fit in the bytes left; invalid UTF-8; a `NamespacedId` the rule rejects; and the default `NamespacedId` handled as the record says, with its test.",
+        "Length and count prefixes at and around the largest values their encoding can hold (for a 32-bit prefix `int.MaxValue` and `uint.MaxValue`; for any 64-bit prefix `long.MaxValue` and `ulong.MaxValue`) are refused with the format exception: tests show no arithmetic wraps into a wrong bound check and no `OverflowException` escapes.",
+        "A 16-byte input claiming a 2 GB text, and one claiming a 2 GB block, are refused, and each read allocates under 16 KB on the thread, the thrown exception included (`Allocation.Measure`). A property test shows that for every input the reader accepts, of every kind, writing back what it read gives the identical bytes."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Fuzz every read kind with random bytes and mutated valid encodings",
+      "acceptance": [
+        "progress.md holds the decision record for the fuzz inputs: the generators (random byte arrays; valid encodings mutated by bit flips, truncations, inserted and deleted bytes, and length and count prefixes set to edge values), how many cases get past the first length check, the case counts, and the time and allocation bounds, with what CsCheck's own documentation (opened in this session) says about sizing and reproducing a failing case.",
+        "CsCheck runs those inputs through every read kind; the only exception that ever escapes is the format exception, and a failing case prints what is needed to run it again. Any defect the fuzz run finds is fixed and kept as a fixed-input test of its own.",
+        "At least 100,000 cases run in the slow tier (`[Category(\"Slow\")]`) and a smaller sample in the fast tier, where each test stays under the gate's 1 s.",
+        "Each case runs under a time limit stated in the test, so a hang fails, and no case allocates more than a fixed constant plus a fixed multiple of its input's length, both stated in the test.",
+        "progress.md links a CI run of the goal branch in which the golden-file test is green in the Windows x64, Linux x64 and macOS ARM64 jobs with the same committed files."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Spike: the generator's shape (waits on `m1-determinism-analyzers` reaching main)",
+      "acceptance": [
+        "`origin/main` is merged first. If `src/Economicon.Analyzers` is not on `main`, the task is marked blocked with the reason \"waits on `m1-determinism-analyzers` reaching main\" (not an owner question) and nothing else is done.",
+        "progress.md holds the decision record for the generator's shape: at least two generated-API shapes compared (for example generated static methods, and an interface with static abstract members), checked against the compiler's guidance on incremental generators and against how an established source-generated serializer is built (both opened in this session; evidence for trade-offs, never copied); it names the marker attribute, the member order rule (declaration order or explicit numbers) and what that rule means for a mod that later moves a member, which shapes are refused, and the diagnostic IDs.",
+        "A throwaway prototype of each shape is timed in Release on the owner's PC on the `serialize-load` shape beside T1's hand-written number, with bytes allocated per record; the numbers are in progress.md, no baseline is committed and nothing of the prototype is added to `src/`.",
+        "The record states, from what `m1-determinism-analyzers` shipped: how the generator reaches the projects that declare marked structs (`Economicon.Core`, its tests, `testmods/TestMod`) and whether `quality/Economicon.props` must change (goal.md allows it with a one-line reason); whether the compiler packages on `main` carry the incremental APIs the chosen shape needs (a version change is a quality setting with a reason; a new package is a question for the owner); that the pipeline carries no compiler symbols between steps; and that the prototype's generated code publishes with NativeAOT with no trim or AOT warning."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "The generator: a marked struct gets its writer and reader",
+      "acceptance": [
+        "After merging `origin/main`: a public marker attribute in `Economicon.Core` (declared in `PublicAPI.Unshipped.txt`) and a generator in `Economicon.Analyzers`, in the shape T5 chose, give a marked struct a generated writer and reader; supported members are every kind with a fixed size in memory (the integers, `bool`, `Fixed64`, `EntityId`) and nested marked structs.",
+        "A CsCheck property test shows a struct with every supported member type and a nested struct round-trips, and a golden file shows its bytes equal the hand-written writer calls in the documented member order.",
+        "A truncated input is refused with the format exception naming the struct and the member being read, beside the offset and the bytes needed and left.",
+        "After warm-up, writing and reading the generated struct allocate exactly 0 bytes (`Allocation.Measure`).",
+        "The generated code for a test struct is committed as a `.verified.*` golden file compared by a test, and holds no `float`, `double`, `decimal`, `System.Math`, `System.Random` or reflection call."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "The generator's compile errors, its caching proof, and fuzzing a generated reader",
+      "acceptance": [
+        "After merging `origin/main`: each shape the generator refuses (an unsupported member type, and every other shape T5's record lists, such as a class or a non-partial type) is a compile error whose message names the struct, the member and its type, with a test per diagnostic.",
+        "Every diagnostic ID has its entry in `Economicon.Analyzers`' analyzer release-tracking files.",
+        "A generator test shows an edit that touches no marked struct leaves the generator's output steps cached.",
+        "T4's fuzz inputs also run through a generated reader, in the fast sample and in the slow tier's run of at least 100,000 cases, under the same rules: only the format exception escapes, within the stated time and allocation bounds.",
+        "The committed golden files hold the encoding of the generated structs the tests declare, compared through the helper."
+      ],
+      "depends": [
+        "T4",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "`serialize-load` on the generated record with its first baseline, and the generated code run natively in CI",
+      "acceptance": [
+        "After merging `origin/main`: progress.md holds the decision record for where `serialize-load` lives, which suite it joins and how the NativeAOT job runs the generated code (for example `serialize-load` published natively, as the job already does for `diag-load`), with at least two options for the native run.",
+        "`econ bench` has `serialize-load`: 1,000 records of a generated struct shaped like a command (the design section 4.7 header fields: command type, player, target tick, sequence; and a 32-byte payload) written into a reused buffer and read back, each read checked so none is skipped. A test shows a measured tick allocates exactly 0 bytes and that `econ bench --json` reports the scenario with its numbers and baseline.",
+        "On the owner's PC in Release it exits 0 within its budget (median <= 100 µs, tightened if the measurements support it and never loosened; a budget that cannot be met is parked as a question with the measurements) at exactly 0 bytes per record, and its first baseline for that PC is committed to `benchmarks/baselines.jsonl`. progress.md holds T1's hand-written measurement beside the final number, with the machine.",
+        "The NativeAOT CI job, where trim and AOT warnings are errors, runs a generated struct's writer and reader in the native build: every value read back equals what was written, and the bytes of a fixed value equal its golden file; the step fails on the program's own exit code. The change to `.github/workflows/ci.yml` has its one-line reason in progress.md, with a link to a run of the goal branch where the job is green."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "TestMod marks a struct of its own; the gate's time and the game repo's gate",
+      "acceptance": [
+        "After merging `origin/main`: `testmods/TestMod` marks a struct of its own and gets its writer and reader from the generator the same way the engine does, through the public API alone (it references `Economicon.Core` and nothing internal).",
+        "A test of TestMod's code round-trips one value, checks its golden bytes against a committed `.verified.*` file, and shows a truncated input refused with the format exception naming TestMod's struct and member.",
+        "No file under `src/` names the mod: a `git grep` recorded in progress.md shows it.",
+        "progress.md records: `git grep` over the reader, the writer and the generated code showing no `float`, `double`, `decimal`, `System.Math`, `System.Random` or reflection call; the full gate's time before the generator and after it; and `pwsh scripts/check.ps1 -Full` green in `../tradegame-game` built against this worktree with `git status` there showing no file changed."
+      ],
+      "depends": [
+        "T7",
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": null
+    }
+  ]
+}
