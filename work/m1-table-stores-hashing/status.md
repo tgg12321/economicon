@@ -1,3 +1,3 @@
-**Now:** Each step now says what data it reads and changes, and is checked; next, the fingerprint trail
+**Now:** The world now keeps a fingerprint of all its data at every step; next, showing them in reports
 **Health:** on-track
-**Updated:** 2026-12-09T16:28:40Z
+**Updated:** 2026-12-09T16:41:30Z

@@ -213,3 +213,37 @@ takes a write span and uses it after a later hash is unseen, and the same code t
 Unsafe code that keeps a raw pointer is outside both.
 **To change it later:** Letting a host write between ticks is one condition in `SystemStoreAccess` and one
 test.
+
+## A18 (T7, 2026-12-09): The fingerprint record is read one entry at a time, oldest step first
+**Question:** How does the world keep every store's hash at every hash tick, and how is it read in one
+fixed order?
+**Options:** Measured (progress.md, T7, the first decision record), time to record one hash tick of 32
+stores and the memory for 256 hash ticks: (a) one tick number per hash tick and one hash per store, 13
+ns and 68 KB; (b) an array of whole entries, 276 ns and 393 KB; (c) a ring per store, 28 ns and 131 KB;
+(d) a map keyed by tick, which allocates and has no order.
+**Chosen:** (a), read through `World.HashTrail`: a count and an entry (tick, store ID, hash) by index.
+The oldest hash tick held comes first; within a tick the stores are in ordinal ID order, whatever order
+their modules registered them in.
+**To change it later:** `HashTrail`'s inside changes freely; changing the read or the order changes its
+callers (the tests now; the report fields, TestMod and M2's tools later). No hash changes.
+
+## A19 (T7, 2026-12-09): A world keeps its latest 256 fingerprinted steps unless its builder says otherwise
+**Question:** What is the trail's capacity when the host names none?
+**Options:** (progress.md, T7, the first decision record) (a) 32 hash ticks, what GGRS keeps for a live
+peer: less than the 100 ticks this goal's own comparison of two worlds runs. (b) 256: 2 KB a store. (c)
+4,096: 32 KB a store, 8 MB for a world of 256 stores, for each of many worlds in one process.
+**Chosen:** (b). `WorldBuilder.HashTickCapacity` is the host's number; fewer than 1, or more than one
+array can hold for the world's stores, fails the world's load.
+**To change it later:** One constant and its test.
+
+## A20 (T7, 2026-12-09): Fingerprints taken every few steps start at step 0 and are taken as a step ends
+**Question:** With a hash interval above 1, which ticks are hash ticks, and when in a tick are the
+hashes taken?
+**Options:** (progress.md, T7, the second decision record) Which ticks: (a) the tick's number is a
+multiple of the interval, tick 0 first (0 A.D. decides from the turn number too); (b) a count since the
+last hash (GGRS): more state for a save to hold; (c) after every N ticks run: the first tick goes
+unhashed. When: (a) at the close of the tick, after the last system; (b) an engine system in the
+`Publish` phase, which a module's own `Publish` system could run after.
+**Chosen:** (a) and (a). An entry carries the number of the tick that just ran.
+**To change it later:** One condition in `World.Advance` and the interval test; recorded trails of runs
+with an interval above 1 would hold other ticks. No hash changes.

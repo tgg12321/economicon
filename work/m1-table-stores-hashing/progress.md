@@ -1148,3 +1148,206 @@ built alone against this branch's `Economicon.Sim`. The compiler error each one 
   its world with the check on; its world has no stores and no budget is judged by it.
 - `econ bench --json` does not say whether a scenario's world checks; T8 adds the world's fields to the
   report and could carry it.
+
+## T7: the hash trail (2026-12-09)
+
+**What changed.** `origin/main` was already merged at orientation (nothing new on it).
+
+- `HashTrail` (new, public, sealed): every store's hash at each of the world's latest hash ticks, in a
+  ring. `TickCapacity` (hash ticks kept), `Count` (entries held: one per store for every hash tick held)
+  and an indexer giving entry `index` as a `HashTrailEntry`. Index out of range throws
+  `ArgumentOutOfRangeException`.
+- `HashTrailEntry` (new, public): `readonly record struct (long Tick, NamespacedId Store, ulong Hash)`.
+- **The one fixed order:** the oldest hash tick held first; within a tick, the stores in ordinal ID order
+  (the order `WorldStores` already keeps), whatever order the modules registered them in.
+- `World.HashTrail` and `World.HashInterval`. `World.Advance` records at the close of the tick, after the
+  last system and before the metric sample, when `tick % HashInterval == 0`: tick 0 is the first hash
+  tick. An entry's tick is the number of the tick that just ran.
+- `WorldBuilder.HashInterval` (default 1: every tick) and `WorldBuilder.HashTickCapacity` (default 256).
+  Three new load errors, all `WorldLoadException`, the first two before any module runs:
+  `A world must take its stores' hashes every 1 or more ticks, not 0.`,
+  `A world's hash trail must keep at least one hash tick, not 0.` and
+  `A world of 2 stores cannot keep 2147483647 hash ticks of their hashes: one array holds 2147483591
+  numbers.`
+- `WorldBuilder.Build`'s checks of the host's own settings moved into `RefuseSettingsNoWorldCanHave`
+  (the method had passed the 50-line rule); the systems' time check is unchanged.
+- Recording asks each store for `Hash()`, so the skip is the store's own: a store nothing wrote answers
+  with the hash it has. It runs while no system is running, which the access check allows for a read.
+- A tick whose system threw records nothing and does not advance the tick, as before.
+
+**Evidence.**
+- Fast check: `GREEN in 17.4s`. In Release: `dotnet test tests/Economicon.Sim.Tests -c Release --filter
+  "FullyQualifiedName~WorldHashTrailTests|FullyQualifiedName~WorldAllocationTests"` gave `Passed: 22`.
+- `WorldHashTrailTests` (19 cases, fast). Red first against stubs with no behaviour (a trail that holds
+  nothing, no load checks): 15 failed, the entry cases with `Expected is <HashTrailEntry[4]>, actual is
+  <HashTrailEntry[0]>`, the first difference with `Expected: 19 But was: -1`, the load cases with
+  `Expected: <Economicon.Sim.WorldLoadException> But was: null`. Expected hashes are of a table built in
+  the test holding the same values, never a constant copied from the code.
+  - `Advance_AtEveryTick_RecordsEveryStoresHashOldestTickFirstAndInStoreIdOrder` (two cases: the same two
+    stores registered ledger first and vault first give the same four entries).
+  - `Advance_OfWorldsBuiltFromTheSameInputs_LeavesTheSameTrailRunOneAfterAnotherOrInTurn`: four worlds of
+    three stores, one of them drawn from the world's seed every tick, 100 ticks; one alone, one after it,
+    two interleaved tick by tick; four identical trails of 300 entries.
+  - `Advance_OfAWorldBuiltFromAnotherSeed_LeavesAnotherTrailFromTheFirstTickOn`.
+  - `Advance_WhenOneStoreGetsOneOtherValueAtOneTick_FirstDiffersInTheTrailAtThatTickOnThatStore`: three
+    stores, one other value in the middle store at tick 6 of 10; the first differing entry is index 19,
+    tick 6, `a:ledger`.
+  - `Advance_WithAStoreNoSystemWrites_RecordsItsOneHashAtEveryTickAndHashesItOnce`: 10 entries with one
+    hash, hash count 1, while the written store's count is 10.
+  - `Advance_WithAHashIntervalOfFour_RecordsOnlyEveryFourthTickAndHashesWhatWasWrittenInBetween`: 9
+    ticks give entries at ticks 0, 4 and 8, each the hash of what the ticks up to it wrote, and the
+    store was hashed 3 times, not 9.
+  - `Advance_PastTheHashTicksTheTrailKeeps_DropsTheOldestTickAndStaysOldestFirstInStoreIdOrder`: keeps
+    2, 5 ticks run, holds ticks 3 and 4.
+  - `Advance_OfAWorldWithNoStores_LeavesTheTrailEmpty`, `HashTrail_ReadAtAnEntryItDoesNotHold_Throws`
+    (two cases), the two default tests (`...NamedNoHashInterval...`, `...NamedNoHashTickCapacity...`,
+    through a builder that sets neither), `Build_WithAHashIntervalAndCapacity_GivesAWorldThatSaysBoth`,
+    and the three load errors (five cases).
+- `WorldAllocationTests.Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing` (check on and
+  off) now has the trail in its tick: it keeps 16 hash ticks, so every measured tick records into a full
+  ring; 0 bytes over 10,000 ticks, both stores hashed 10,100 times, the trail holding 32 entries ending
+  at tick 10,099. Seen red against a mutation (one array allocated in `HashTrail.Record`): `Expected: 0
+  But was: 320000` in all three allocation tests; restored by editing the line back.
+- **Speed** (owner's PC, Ryzen 9 9950X3D, Release, agent cores 16-31, other lanes running). `dotnet run -c
+  Release --project src/Economicon.Cli -- bench engine --against 9bf44c8` (this build against the commit
+  before the task, 12 pairs a scenario): `7 scenarios: 7 passed, 0 failed.` `engine:schedule-load: ratio
+  1.009, interval 0.991 to 1.018 at 961 per mille, base median 11100 ns, head median 11200 ns ... bytes
+  0`. `engine:hash-load: ratio 0.998`. `engine:diag-load: ratio 0.994`. Those worlds have no stores, so
+  the trail costs them one remainder and an empty loop a tick. T8 holds `schedule-load` to its budget
+  against its stored baseline; no baseline was touched.
+- **Looked at, not only tests:** a throwaway console under git-ignored `tmp/t7/Look/`, public API only:
+  ```
+  defaults, 4 ticks, the vault registered before the ledger (hash interval 1, keeps 256 hash ticks, holds 8 entries)
+    tick 0  a:ledger  0xA16516D01F47E8A9
+    tick 0  a:vault  0x426B0599DF483E63
+    tick 1  a:ledger  0x3380000E0B1D810B
+    tick 1  a:vault  0x426B0599DF483E63
+    tick 2  a:ledger  0xE338D3BC9CE3118D
+    tick 2  a:vault  0x426B0599DF483E63
+    tick 3  a:ledger  0xDCBAA260344B566F
+    tick 3  a:vault  0x426B0599DF483E63
+    a:ledger hashed 4 time(s), a:vault hashed 1 time(s)
+  a world given one other value at tick 2 first differs at entry 4: tick 2, store a:ledger
+  interval 3, keeps 2 hash ticks, 10 ticks (hash interval 3, keeps 2 hash ticks, holds 4 entries)
+    tick 6  a:ledger  0xC806EDAA75857AC9
+    tick 6  a:vault  0x426B0599DF483E63
+    tick 9  a:ledger  0xD775615FC1B26DFD
+    tick 9  a:vault  0x426B0599DF483E63
+    a:ledger hashed 4 time(s) over 10 ticks
+  interval 0: A world must take its stores' hashes every 1 or more ticks, not 0.
+  capacity 0: A world's hash trail must keep at least one hash tick, not 0.
+  capacity 2147483647: A world of 2 stores cannot keep 2147483647 hash ticks of their hashes: one array holds 2147483591 numbers.
+  ```
+  The ledger's hashes at ticks 0 and 2 are the ones T6's look printed for the same values after 1 and 3
+  ticks. `econ` shows a world's hashes from T8 on (`econ bench --json`).
+
+**Notes for review.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: 26 added lines, the members this task adds (`HashTrail`
+  and its three members, `HashTrailEntry` and what a record struct declares, `World.HashInterval`,
+  `World.HashTrail`, `WorldBuilder.HashInterval` and `WorldBuilder.HashTickCapacity`).
+- `WorldAllocationTests.Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing` gained three
+  assertions and a smaller trail; nothing it asserted was removed.
+- No settings, golden or baseline file changed.
+
+### Decision: the trail's layout, read, order and default capacity (T7, 2026-12-09)
+**Question.** How does the world keep every store's hash at every hash tick so that a tick allocates
+nothing, the read is in one fixed order, and how many hash ticks does it keep when the host names none?
+
+**Options (layout).** Measured in `tmp/t7/Layout/Program.cs` (Release, the owner's PC, other lanes
+running; best of 7 runs of 200,000 hash ticks; 256 hash ticks kept), time to record one hash tick and
+the memory the ring takes:
+
+| Stores | (a) tick-major arrays | (b) one array of whole entries | (c) a ring per store |
+|--------|-----------------------|--------------------------------|----------------------|
+| 4      | 2.2 ns, 10 KB         | 52.4 ns, 49 KB                 | 16.8 ns, 16 KB       |
+| 32     | 13.1 ns, 68 KB        | 275.5 ns, 393 KB               | 28.0 ns, 131 KB      |
+| 256    | 101.6 ns, 526 KB      | 2119.7 ns, 3,146 KB            | 353.7 ns, 1,049 KB   |
+
+- (a) **Tick-major arrays:** one `long` per hash tick for its number and one `ulong` per store per hash
+  tick, the stores' IDs kept once (by the world's store list). 8 bytes an entry. The layout the world's
+  ring of system times already has.
+- (b) **One array of `HashTrailEntry`:** the read could hand out the array's own entries, but an entry
+  is 48 bytes (the ID holds three references and its key), six times the memory, with a reference
+  written per entry per tick, and a ring that has wrapped is still not one span.
+- (c) **A ring per store:** what per-store intervals (design section 6, out of this goal) would use; twice
+  the memory, and a read in tick order has to merge the rings.
+- (d) **A map keyed by tick**, as GGRS keeps its checksums (`local_checksum_history: HashMap<Frame,
+  u128>`, pruned with `retain` once it is over its limit): allocates as it grows and has no order of its
+  own, both ruled out for a tick here. Not measured.
+
+**Options (read).** (i) `Count` and an indexer returning a `HashTrailEntry` value: no allocation, any
+entry in one call, and the order is the index. (ii) Getters by hash tick and store number on `World`, as
+the system times have: the caller rebuilds (tick, store ID, hash) from three calls. (iii) A span of
+entries: needs layout (b).
+
+**Options (order).** (i) Oldest hash tick first, stores by ordinal ID within a tick (goal.md's default):
+the same for the same stores whatever the modules' order, and the first difference between two trails is
+the earliest tick. (ii) Registration order within a tick: changes when a module list is reordered or a
+module registers its stores in another order, so two builds of the same world could not be compared
+entry by entry.
+
+**Options (default capacity).** GGRS, which compares with a live peer a few frames behind, keeps 32
+("Number of old checksums to keep in memory", `pub const MAX_CHECKSUM_HISTORY_SIZE: usize = 32;`).
+OpenTTD keeps no history of its checksum and says of the comparison "It does not give any indication on
+when the Desync happened"; it falls back on recorded commands and "regular savegames at defined spots in
+network time". Here the trail is what says when: (i) 32 hash ticks: less than the 100 ticks this goal's
+own two-world comparison runs. (ii) 256: 2 KB a store (526 KB for 256 stores), over twice that
+comparison. (iii) 4,096: 32 KB a store, 8 MB for 256 stores, for every world in a process that holds
+many.
+
+**Sources** (fetched in this session through the fetch agent; only lines it gave as verbatim are quoted):
+GGRS `DesyncDetection`, https://docs.rs/ggrs/latest/ggrs/enum.DesyncDetection.html; GGRS
+`src/network/protocol.rs`, https://raw.githubusercontent.com/gschup/ggrs/main/src/network/protocol.rs;
+GGRS `src/sessions/p2p_session.rs`,
+https://raw.githubusercontent.com/gschup/ggrs/main/src/sessions/p2p_session.rs (the fetch was cut short;
+only the field declaration is quoted); OpenTTD `docs/desync.md`,
+https://raw.githubusercontent.com/OpenTTD/OpenTTD/master/docs/desync.md. The experiment and its numbers
+above.
+
+**Chosen:** layout (a), read (i), order (i), default 256 hash ticks. (a) is the cheapest to record and
+to keep by a wide margin and is the layout already in `World`; the read builds an entry from it on
+request, so nothing about the layout is public. The capacity is the host's number
+(`WorldBuilder.HashTickCapacity`); 256 is only what a host that says nothing gets.
+
+### Decision: which ticks are hash ticks, and where in the tick the hashes are taken (T7, 2026-12-09)
+**Question.** With an interval above 1, which ticks are hash ticks, and at what point of a tick does
+`Publish` take the hashes?
+
+**Options (which ticks).**
+- (a) **The tick's number is a multiple of the interval** (`tick % interval == 0`), tick 0 first. 0 A.D.
+  decides its full hash the same way, from the turn's number: `if (turn % 20 == 0)`, with its first turn
+  hashed as well (`if (turn == 1)`, "The hash is computed after the first sim update, so we start at turn
+  == 1"). Nothing to keep: a world loaded from a save at any tick has the same hash ticks.
+- (b) **A count since the last hash**, as GGRS sends its checksums (the last frame sent plus the
+  interval, `last_sent_checksum_frame`, "The last frame we sent a checksum for"): one more piece of world
+  state a save has to hold, and two worlds that started counting at different ticks have different hash
+  ticks.
+- (c) **After every N ticks run** (`(tick + 1) % interval == 0`): stateless too, but the first tick is
+  not hashed, so a world that was built differently shows only N ticks later.
+
+**Options (where in the tick).**
+- (a) **At the close of the tick, after the last system**, beside the metric sample `m1-world-schedule`
+  already takes there for `Publish`: a hash is of everything the tick did, a module's own `Publish`
+  system included.
+- (b) **An engine system registered in the `Publish` phase:** it would be ordered among the modules'
+  `Publish` systems by ID and constraints, so a module's system could write after the hashes were taken,
+  and it would have to be granted every store by the access check.
+
+**Sources** (fetched in this session through the fetch agent): 0 A.D. `TurnManager.cpp`,
+https://raw.githubusercontent.com/0ad/0ad/master/source/simulation2/system/TurnManager.cpp; GGRS
+`p2p_session.rs` (above; the struct field and its comment are the verbatim part, the send rule is the
+agent's summary). Measurement: the paired run above (`schedule-load` ratio 1.009 with the remainder in
+every tick).
+
+**Chosen:** (a) and (a). The entry's tick is the number of the tick that just ran, as the metric sample's
+is.
+
+**Follow-ups noticed.**
+- Per-store hash intervals, and a Release default interval other than every tick (goal.md, *Out*):
+  layout (a) holds one row of hashes per world-wide hash tick, so per-store intervals would change the
+  ring, not the entries or any hash.
+- The time hashing takes at the close of a tick is in no system's time and no profiler zone, so a report
+  cannot yet say what a tick's hashing cost; `hash-load` measures it outside a world.
+- `HashTrail` does not say how many stores a hash tick has; T8 (the last tick's hashes and the final
+  state hash) is the first caller that needs it.
+- The trail is not part of any store's bytes and is not saved; M2 writes it into reports.
