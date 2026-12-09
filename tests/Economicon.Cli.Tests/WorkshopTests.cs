@@ -39,7 +39,7 @@ public class WorkshopTests
 
         var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, tick => workshop.RunTick(tick));
         log.Flush();
-        metrics.Sample(tick: 0);
+        metrics.EndTick(tick: 0);
 
         const int Ticks = WarmUpTicks + MeasuredTicks;
         Assert.That(allocated, Is.Zero);

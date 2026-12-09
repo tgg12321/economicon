@@ -72,7 +72,7 @@ public sealed partial class DiagLoad
             }
         }
 
-        _metrics.Sample(tick);
+        _metrics.EndTick(tick);
     }
 
     // Where a series' instrument is in its array: a system has five pairs of a counter and the gauge after it.

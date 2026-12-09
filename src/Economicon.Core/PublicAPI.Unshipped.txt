@@ -40,7 +40,7 @@ Economicon.Core.MetricSampler.GetSeriesName(int series) -> string!
 Economicon.Core.MetricSampler.GetTick(int sample) -> long
 Economicon.Core.MetricSampler.GetValue(int series, int sample) -> long
 Economicon.Core.MetricSampler.MetricSampler(int capacity) -> void
-Economicon.Core.MetricSampler.Sample(long tick) -> void
+Economicon.Core.MetricSampler.EndTick(long tick) -> void
 Economicon.Core.MetricSampler.SampleCount.get -> int
 Economicon.Core.MetricSampler.SeriesCount.get -> int
 Economicon.Core.ChromeTrace
@@ -265,3 +265,4 @@ Economicon.Core.Profiler.Capturing.set -> void
 Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick) -> void
 Economicon.Core.JsonLinesLog.LinesDropped.get -> long
 Economicon.Core.JsonLinesLog.LinesWritten.get -> long
+Economicon.Core.MetricSampler.MetricSampler(int capacity, int ticksPerSample) -> void

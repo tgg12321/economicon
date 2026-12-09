@@ -153,7 +153,7 @@ public class ScenarioMeasurementTests
             time => new Workshop(new Profiler(time, capacity: 64) { Capturing = true }, metrics, log).RunTick);
 
         var measurement = ScenarioMeasurement.Of(scenario, clock);
-        metrics.Sample(tick: 0);
+        metrics.EndTick(tick: 0);
 
         // Tick n builds n + 1 widgets: all 1,100 ticks ran.
         Assert.That(measurement.AllocatedBytes, Is.Zero);
