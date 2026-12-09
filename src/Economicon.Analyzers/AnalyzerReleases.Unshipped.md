@@ -13,3 +13,6 @@ ECON0102 | Determinism | Error | MutableStaticStateAnalyzer, simulation code hol
 ECON0103 | Determinism | Error | AsyncInSimCodeAnalyzer, simulation code is not async
 ECON0104 | Determinism | Error | HashCodeInSimLogicAnalyzer, simulation logic does not hash strings or objects
 ECON0105 | Determinism | Error | CultureDependentTextAnalyzer, parsing, formatting and comparing text are culture-invariant
+ECON0110 | Logging | Error | LogMessageGenerator, a log method's value is of a type a log line cannot hold
+ECON0111 | Logging | Error | LogMessageGenerator, a log method's declaration is not one the build can write
+ECON0112 | Logging | Error | LogMessageGenerator, a log method's template does not match its values

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Microsoft.CodeAnalysis.Diagnostics;
 using NUnit.Framework;
 
 namespace Economicon.Analyzers.Tests;
 
 /// <summary>
-/// Runs every rule over one throwaway source before any test does. The costs this pays are the compiler being
+/// Runs every rule, and the log generator, over a throwaway source before any test does. The costs this pays are the compiler being
 /// loaded and jitted rather than anything a rule does, and each is paid once per process: creating the first
 /// compilation, reading the engine's metadata to find the tier stamp, starting the compiler's analyzer driver,
 /// and binding a document's semantic model. Measured on the owner's PC they are about 450 ms, 190 ms, 520 ms
@@ -67,26 +66,25 @@ public class CompilerWarmUp
         }
         """;
 
-    // Every rule this assembly ships. A new rule belongs here as well as in AnalyzerReleases.Unshipped.md:
-    // one left out is a fast test over the gate's limit on the first machine slower than this one, which is
-    // not a failure anyone can read. The list is written out rather than found by reflection because walking
-    // an assembly's types is not safe under trimming, which these settings hold every project to.
-    private static readonly DiagnosticAnalyzer[] EveryRule =
-    [
-        new FloatingPointInTierLAnalyzer(),
-        new UnorderedEnumerationAnalyzer(),
-        new AsyncInSimCodeAnalyzer(),
-        new HashCodeInSimLogicAnalyzer(),
-        new CultureDependentTextAnalyzer(),
-        new MutableStaticStateAnalyzer(),
-    ];
+    // One attributed method, so the generator's whole path is walked: the attribute is found in the engine's
+    // metadata, the declaration is read, a source is written and the compiler parses it.
+    private const string ALogMethod = """
+        internal static partial class WarmUpLog
+        {
+            [Economicon.Core.LogMessage(Microsoft.Extensions.Logging.LogLevel.Information, "Warm {Count}")]
+            internal static partial void Warm(Economicon.Core.JsonLinesLogger logger, long count);
+        }
+        """;
 
     [OneTimeSetUp]
-    public void RunEveryRuleOnce()
+    public void RunEveryRuleAndTheGeneratorOnce()
     {
-        foreach (var rule in EveryRule)
+        foreach (var rule in EveryDeterminismRule.Instances)
         {
             ReportedByRule.Over(rule, BreaksEveryRule, tier: "L");
         }
+
+        // The generator's own first run: starting the compiler's generator driver and parsing what it wrote.
+        GeneratedByLogMessages.Over(ALogMethod, tier: "L");
     }
 }

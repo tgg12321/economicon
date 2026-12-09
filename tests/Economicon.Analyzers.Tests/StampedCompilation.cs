@@ -18,6 +18,22 @@ internal static class StampedCompilation
     /// </summary>
     public static Compilation Of(string source, string? tier)
     {
+        var compilation = EvenIfItDoesNotCompile(source, tier);
+        var broken = compilation.GetDiagnostics().Where(IsError).ToArray();
+
+        return broken.Length == 0
+            ? compilation
+            : throw new InvalidOperationException(
+                $"The source does not compile, so nothing can be read from it: {string.Join("; ", broken)}");
+    }
+
+    /// <summary>
+    /// The same compilation without that check, for the generator's tests: a declaration the generator
+    /// refuses leaves a partial method with no implementation, so the source it refuses cannot compile, and
+    /// what the generator reported is exactly what those tests read.
+    /// </summary>
+    public static Compilation EvenIfItDoesNotCompile(string source, string? tier)
+    {
         // The stamp is its own syntax tree, as it is its own generated file in a real build, so a source that
         // opens with a using directive is compiled exactly as it was written.
         SyntaxTree[] trees = tier is null
@@ -27,15 +43,9 @@ internal static class StampedCompilation
                 CSharpSyntaxTree.ParseText(
                     $"[assembly: Economicon.Core.SimAssembly(Economicon.Core.SimTier.{tier})]"),
             ];
-        var compilation = CSharpCompilation.Create(
+
+        return CSharpCompilation.Create(
             "Scratch", trees, References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-
-        var broken = compilation.GetDiagnostics().Where(IsError).ToArray();
-
-        return broken.Length == 0
-            ? compilation
-            : throw new InvalidOperationException(
-                $"The source does not compile, so nothing can be read from it: {string.Join("; ", broken)}");
     }
 
     private static bool IsError(Diagnostic diagnostic) => diagnostic.Severity == DiagnosticSeverity.Error;

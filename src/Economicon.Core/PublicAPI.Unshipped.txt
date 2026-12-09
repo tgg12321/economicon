@@ -194,3 +194,7 @@ Economicon.Core.EntityIdAllocator.LiveCount.get -> int
 Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
 const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
+Economicon.Core.LogMessageAttribute
+Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
+Economicon.Core.LogMessageAttribute.Template.get -> string!

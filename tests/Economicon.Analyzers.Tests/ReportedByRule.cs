@@ -24,6 +24,17 @@ internal static class ReportedByRule
             .GetAwaiter()
             .GetResult();
 
+    /// <summary>
+    /// What <paramref name="rules"/> report over a compilation already built, for a test that has to analyse
+    /// source something else produced rather than a string of its own.
+    /// </summary>
+    public static ImmutableArray<Diagnostic> Over(DiagnosticAnalyzer[] rules, Compilation compilation) =>
+        compilation
+            .WithAnalyzers([.. rules])
+            .GetAnalyzerDiagnosticsAsync()
+            .GetAwaiter()
+            .GetResult();
+
     /// <summary>The IDs reported, which is what a build prints and what a test usually asserts on.</summary>
     public static string[] IdsOver(DiagnosticAnalyzer rule, string source, string? tier) =>
         [.. Over(rule, source, tier).Select(diagnostic => diagnostic.Id)];

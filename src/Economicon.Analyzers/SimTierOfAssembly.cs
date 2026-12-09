@@ -34,28 +34,7 @@ public static class SimTierOfAssembly
                 continue;
             }
 
-            return NameOfEnumValue(attribute.ConstructorArguments[0]);
-        }
-
-        return null;
-    }
-
-    // The stamp passes SimTier, an enum, so the argument arrives as its underlying number. The member whose
-    // constant matches is the name the project gave <EconomiconSimTier>, which is what a message should say.
-    private static string? NameOfEnumValue(TypedConstant argument)
-    {
-        if (argument.Type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } tier || argument.Value is null)
-        {
-            return null;
-        }
-
-        foreach (var member in tier.GetMembers())
-        {
-            if (member is IFieldSymbol { HasConstantValue: true } field
-                && Equals(field.ConstantValue, argument.Value))
-            {
-                return field.Name;
-            }
+            return EnumMemberName.Of(attribute.ConstructorArguments[0]);
         }
 
         return null;
