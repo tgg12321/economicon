@@ -19,7 +19,7 @@ public class JobSchedulerSharedPoolTests
     // own, and compares every call with what the same work gave when it had the pool to itself. In their
     // first call the callers wait for each other inside a chunk, so the calls are known to overlap.
     [TestCase(2)]
-    [TestCase(8)]
+    [TestCase(8, Category = "Slow")] // 15 threads: about 10 ms on free cores, 1.5 s on a build server of 4.
     public void CallersAtTheSameTime_EachGetExactlyTheResultTheyGetAlone(int callers)
     {
         using var scheduler = new JobScheduler(ThreadCount);
@@ -112,7 +112,7 @@ public class JobSchedulerSharedPoolTests
     // submitting until every caller has made theirs, so the last one through never sees the others pause.
     // What ends the test is that count and not a time: on a busy machine it takes longer and still ends.
     [TestCase(2)]
-    [TestCase(8)]
+    [TestCase(8, Category = "Slow")] // 15 threads: about 10 ms on free cores, 1.5 s on a build server of 4.
     public void Run_WhileTheOtherCallersResubmitWithoutPause_EveryCallerFinishesItsCalls(int callers)
     {
         using var scheduler = new JobScheduler(ThreadCount);

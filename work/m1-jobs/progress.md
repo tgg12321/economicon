@@ -767,3 +767,12 @@ broken ("already running"); a plain `ChunkJob` does not.
   from inside a worker's chunk).
 
 Assumptions logged: questions.md A14, A15.
+
+**The build server's result (T3).** The push of the shared pool (`5221a18`) was green on Linux and NativeAOT
+and red on Windows for one reason: `Run_WhileTheOtherCallersResubmitWithoutPause_EveryCallerFinishesItsCalls(8)`
+took 1.5 to 1.6 s inside the gate tests that run a fast check, over the fast tier's second. Its 8 callers and 7
+workers are 15 threads on a runner of 4 processors, so a call often waits for a worker that holds one of its
+chunks and has lost its processor; here it takes 5 to 25 ms. The two 8-caller cases (that test and
+`CallersAtTheSameTime_EachGetExactlyTheResultTheyGetAlone(8)`) are now in the slow tier, as T2's 1,000-call
+test is: they run in `check.ps1 -Full` and on CI, and the 2-caller cases of both stay in the fast tier. Nothing
+about what they assert changed.
