@@ -27,11 +27,13 @@ public class TestModTests
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
     // Core, the two libraries Core's public API speaks in (logging, metrics) and the runtime. A runtime library
-    // the stand-in comes to use is added here; an engine assembly never is.
+    // the stand-in comes to use is added here; an engine assembly never is. System.Collections holds
+    // EqualityComparer, which the compiler's own equality for a record (WidgetSale) compares members through.
     private static readonly string[] WhatAModReferences =
     [
         "Economicon.Core",
         "Microsoft.Extensions.Logging.Abstractions",
+        "System.Collections",
         "System.Diagnostics.DiagnosticSource",
         "System.Runtime",
     ];
