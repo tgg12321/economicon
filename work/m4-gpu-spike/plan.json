@@ -1,0 +1,185 @@
+{
+  "goal": "m4-gpu-spike",
+  "outcomes": [
+    "**Day-one questions parked.** On the goal's first day, before any other task is worked, `questions.md` holds the owner questions below, each with its owner layer (workflow doc, *Write for the owner*) and citing sources opened in this goal: (1) The departure from §3 the epic proposes (`Economicon.Render` references `Economicon.Platform`; `Economicon.UI` references both; a game host project, proposed `Economicon.Host`, references all three, the headless stack and the control API's library; nothing references back), with the alternative of placing the host in `Economicon.UI`. Work goes on under the proposal and the owner reviews it after the fact. (2) Every compiler and tool SDL_shadercross needs to compile HLSL for D3D12, Vulkan and Metal (DXC, SPIRV-Cross, and whatever else its build pulls in, including build tools if it must be built from source). For each: its licence, where it comes from, how it is obtained on native Windows and on each CI runner, and whether any of it ships in a game. All of them go in as one question. (3) The GPU driver each CI runner needs to render (a software Vulkan driver for Linux, e.g. Mesa's; whatever the Windows and macOS runners need), with licences. Its choices include, for a system that cannot render with what is granted, holding the GPU tests out of that system's CI until it can (at the latest until `m4-sample-ci`), so a single answer settles both. When the CI attempt (below) runs, its result per system is added to this same question as evidence, not parked as a new one. (4) Only if `ppy.SDL3-CS` brings in anything beyond SDL3 itself: read from the package's NuGet dependency groups **and** the native libraries it ships under `runtimes/`, for the version chosen. While this goal was drafted, version 2026.1002.1 showed an MIT licence, no NuGet dependencies and only SDL3's own native library per platform; if the chosen version matches, that is recorded in progress.md with the source and no question is parked. If a question is parked, the package line waits on its answer and every task that needs the package is blocked with that question as its reason.",
+    "**Projects and `App`.** `src/Economicon.Platform` and `src/Economicon.Render` exist, each with `IsAotCompatible` in effect (`quality/Economicon.props` sets it for every project; neither turns it off), no `EconomiconSimTier` (tier P, §5), its declared public API files (§12), and one NUnit test project (`tests/Economicon.Platform.Tests`, `tests/Economicon.Render.Tests`), all in `Economicon.slnx` so `scripts/check.ps1` runs them. `Economicon.Render` references `Economicon.Platform` (the parked proposal). `ppy.SDL3-CS` is added through central package management (*Owner files*). SDL's process-wide state (initialization and the GPU device) is held in one explicit `App` instance with no statics of our own (principle 4). Disposing it releases the device and shuts SDL down, and a test shows two `App`s created and disposed one after the other both work. A failure inside SDL (for example a GPU driver forced by name that does not exist) throws an exception carrying SDL's error text, and a test reaches that path. A fast architecture test shows that `Economicon.Core`, `Economicon.Sim`, `Economicon.Testing`, `Economicon.Cli` and `benchmarks/Economicon.Benchmarks` reference neither new project, directly or transitively, and that neither new assembly carries the sim-tier stamp. Later children extend that test.",
+    "**Offscreen clear and readback.** The spike creates an SDL_gpu device with no window, makes an offscreen 2560×1440 colour target, clears it to a known colour, downloads it to CPU memory and checks every pixel against the expected bytes (no PNG; that is `m4-pack-art`'s). A fast test does the same on a small target (at most 1 s, *Performance*); the full-size one is a slow test (`[Category(\"Slow\")]`). Both pass on the owner's PC through D3D12 and, with the driver forced by name, through Vulkan. The backend and device each run used are in its report.",
+    "**Frame timing.** A decision record in progress.md lists what SDL_gpu exposes for timing GPU work (fences, GPU timestamps or neither), with sources, and chooses the method that will measure the epic's *frame time* (taken where the GPU finishes each frame). A measurement on the owner's PC shows the method counts GPU-bound work: a frame given heavy GPU work (e.g. many full-target clears or copies; no shader is needed) measures longer than its CPU submit time.",
+    "**GPU priority.** A record in progress.md, from sources opened in this goal and a small experiment if one settles it, of whether Windows lets a process lower its own GPU scheduling priority, and at what cost. Applying it to the agents' job is the owner's (`scripts/` is a process file); the record is what he needs to decide.",
+    "**Tried on three systems.** The clear and readback (and the quad, once it exists) run in CI on Windows x64, Linux x64 and macOS ARM64, through the existing `check` job's test run. progress.md records for each system, with a link to the run: the backend and device found, or the error SDL gave, and whether the pixel check passed. The spike's report is uploaded per system as an artifact. A system that cannot render with what is granted turns its job red; that evidence goes into question 3, and the goal is not handed over until question 3 is answered and CI on the goal branch is green (*Owner decides*: holding tests out is his). Status reads `slowed` meanwhile, and the other items go on.",
+    "**AOT.** A small spike program (location the agents' choice, *Agents decide*) that runs the clear and readback, and the quad once it exists, publishes with NativeAOT with trim and AOT warnings as errors and zero warnings: `win-x64` on native Windows locally, and `linux-x64` in CI's `native-aot` job (a publish step there; running the binary in that job only if the Linux runner can render). The native `win-x64` binary on the owner's PC produces the same pixels as the JIT build. Any warning that comes from inside `ppy.SDL3-CS` is recorded with its cause, never suppressed, and its AOT result goes into progress.md beside the package's licence.",
+    "**Zero allocation.** With the `Economicon.Testing` helper (`Allocation.Measure`), a fast test shows the clear-and-readback frame loop allocates exactly 0 bytes per frame after warm-up. The quad's loop gets the same test once the quad exists.",
+    "**Shader and quad** (waits on the owner's answer to question 2; ordered last). One HLSL vertex and fragment shader pair is compiled by SDL_shadercross at build time to the format each backend needs (D3D12, Vulkan, Metal), and the device loads the right one for its backend. It draws one textured quad (a texture made from pixels in code, e.g. a small checkerboard, sampled nearest) into an offscreen target. A fast pixel test checks known positions inside, outside and on each texel of the quad. It passes on the owner's PC through D3D12 and through Vulkan, and in CI on every system that can render. progress.md records how shaders get compiled on native Windows and in CI. The quad loop allocates exactly 0 bytes per frame (test above), and `quad-spike` is measured on the owner's PC (*Performance*), numbers in progress.md.",
+    "**Keep or switch.** A decision record in progress.md says SDL_gpu is kept, with the evidence above, or shows what it could not do. In that case switching to FNA3D is parked as an owner question with that evidence (the epic's *Owner decides*), and no work moves to FNA3D.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the `native-aot` job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Research and park the day-one owner questions, and choose the `ppy.SDL3-CS` version",
+      "acceptance": [
+        "questions.md holds Q1: the departure from design §3 the epic proposes (`Economicon.Render` references `Economicon.Platform`; `Economicon.UI` references both; a game host project, proposed `Economicon.Host`, references all three, the headless stack and the control API's library; nothing references back), with the alternative of placing the host in `Economicon.UI`, and says that work goes on under the proposal while he reviews it.",
+        "questions.md holds Q2, one question for every compiler and tool SDL_shadercross needs to compile HLSL for D3D12, Vulkan and Metal (DXC, SPIRV-Cross and whatever else its build pulls in, with build tools if it must be built from source). For each: its licence, where it comes from, how it is obtained on native Windows and on each CI runner, and whether any of it ships in a game. It says whether a ready-made Windows build of SDL_shadercross exists from libsdl-org itself, and what is and is not on the owner's PC today.",
+        "questions.md holds Q3: the GPU driver each CI runner (Windows x64, Linux x64, macOS ARM64) needs to render, with licences. Its choices include, for a system that cannot render with what is granted, holding the GPU tests out of that system's CI until it can (at the latest until `m4-sample-ci`); for that choice the technical fields say what would have to change and whose file it is (CI's `check` job runs main's `scripts/check.ps1 -Full` over every test project on every system). It has a marked place where T4 adds each system's result as evidence.",
+        "progress.md records the `ppy.SDL3-CS` version chosen and why, its licence, its NuGet dependency groups and every native library it ships under `runtimes/`, each read from the package itself for that version, with the source. If it brings in anything beyond SDL3 itself, that is parked as Q4, no package line is added, and every task that needs the package and is not already blocked gets `blocked_by` Q4; if not, no Q4 is parked.",
+        "Each question has its owner layer within the limits of the workflow doc (*Write for the owner*) and its technical fields (work-task skill), cites only sources opened in this session, and is committed and pushed before any other task is started. T9 stays `blocked_by` Q2 and T8 `blocked_by` Q3, and status.md reads `slowed`."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1; goal.md *Approach* 1 and the risks 'Nothing compiles a shader until question 2 is answered' and 'SDL_shadercross may have no ready-made Windows build'. Research only: nothing under `src/`, no package line, no install. The numbers Q1 to Q3 are fixed by this plan (T8 and T9 already carry them), so park them in the goal's order; Q4 exists only if needed. Read the package for Q4 from the `.nupkg` itself (its `.nuspec` dependency groups and its `runtimes/` folder), downloaded into a new empty folder under git-ignored `tmp/t1/` (A3); goal.md saw 2026.1002.1 with an MIT licence, no dependencies and only SDL3's own native library per platform. Check native Claude connectors first when researching a service (owner's global rule); none is expected to apply here. The epic's own wording of the §3 question is in `work/m4-platform-2d/goal.md`, *Owner decides*; design §3 is `docs/design/2026-12-04-engine-design.md:96-124`. Q1 has work going on under the proposal, so it blocks no task. Q3's evidence is completed by T4; Q3 must still be answerable as parked. The owner layer may not carry ids, file names, tool or package names he does not use, or jargon: 'the graphics library', 'the build servers', not the names. No owner file is touched."
+    },
+    {
+      "id": "T2",
+      "title": "Economicon.Platform and Economicon.Render: the package, the `App` instance that owns SDL and the GPU device, and the first architecture test",
+      "acceptance": [
+        "progress.md holds the decision record, with sources opened in this session and at least two options where a mechanism is chosen: which SDL subsystems `App` initializes and whether a windowless GPU device needs the video subsystem; the shape and names of `App`, how `Economicon.Render` reaches the device without an SDL type in a public signature, and the exception type; and how GPU fixtures are grouped given that fixtures run in parallel (`quality/TestAssemblyInfo.cs`) while SDL's state is process-wide. Device creation time on the owner's PC is measured and recorded, and decides whether a device is shared per fixture.",
+        "`src/Economicon.Platform` and `src/Economicon.Render` exist with `tests/Economicon.Platform.Tests` and `tests/Economicon.Render.Tests`, all four in `Economicon.slnx`. Neither source project sets `IsAotCompatible` or `EconomiconSimTier`; each has `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` declaring every public member (the build fails when one is left out); `Economicon.Render` references `Economicon.Platform`; `ppy.SDL3-CS` is one line in `quality/Packages.props`. A test shows no public signature of either assembly names a type from the SDL bindings.",
+        "Tests show: an `App` is created with SDL initialized and a GPU device, and reports the backend it got; disposing it releases the device and shuts SDL down; two `App`s created and disposed one after the other both work. `App` and what it holds have no static fields of our own.",
+        "A test forces a GPU driver by a name that does not exist: creating the `App` throws the chosen exception carrying SDL's error text, and nothing is left initialized (an `App` created right after works).",
+        "A fast architecture test shows `Economicon.Core`, `Economicon.Sim`, `Economicon.Testing`, `Economicon.Cli` and `benchmarks/Economicon.Benchmarks` reference neither new project, directly or transitively, and that neither new assembly carries the sim-tier stamp. It is shown able to fail: a reference added by hand turns it red, the output is in progress.md and the change is reverted, never committed. progress.md says where the test lives and how a later child extends it."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2; goal.md's risks 'SDL_gpu from C# is lightly trodden', 'SDL's thread rules differ per OS' and 'Device creation time'. Owner file granted: `quality/Packages.props`, the one `ppy.SDL3-CS` line at the version T1 chose (blocked by Q4 if T1 parked it). Open files, each with a one-line reason in progress.md: the four new `PublicAPI.*.txt` files (referenced as `src/Economicon.Sim/Economicon.Sim.csproj` does). The guard scan reads new `.csproj` lines: no `NoWarn`, `IsAotCompatible`, `<Import` or the like. Every `.cs` file starts with the SPDX line. `Economicon.Platform` holds only `App` and what SDL initialization needs; `Economicon.Render` holds nothing yet beyond what makes it a project with a test (the clear is T3). No window, no event pump, no `IRenderer` (goal.md *Out*). The sim-tier stamp is `Economicon.Core.SimAssemblyAttribute` (`quality/Economicon.props`); the existing reference tests are in `tests/Economicon.Quality.Tests` (`SimTierReferenceTests` is slow because it builds; this one must be fast, so read references without building). From this task's first push, CI's `check` job creates a GPU device on runners that may have none: a job that goes red there for want of a driver is the evidence question 3 asks for, not a failure to fix by skipping or making a test conditional (goal.md *Rejected*). Do not chase it here; T4 records it. If the bindings miss or mistype a function, record it for the keep-or-switch record (T10)."
+    },
+    {
+      "id": "T3",
+      "title": "Clear an offscreen target and read it back, every pixel checked, at zero bytes per frame",
+      "acceptance": [
+        "progress.md holds the decision record for the colour target's format and the readback path (at least two options each, with sources opened in this session), and for the names and public API of the spike's render types, the smallest that work.",
+        "A fast test (at most 1 s) on a small offscreen target, with no window: clears it to a known colour, downloads it to CPU memory and checks every pixel against the expected bytes. A second known colour gives its own bytes, so a stale or zeroed buffer cannot pass. The backend and the device the run used are readable through the public API and written to the test's output.",
+        "A slow test (`[Category(\"Slow\")]`) does the same at 2560×1440, every pixel checked.",
+        "On the owner's PC both tests pass through D3D12 and, with the driver forced by name, through Vulkan; the commands, their result lines, and the backend and device of each run are in progress.md, with how the run was forced.",
+        "With `Allocation.Measure` (`Economicon.Testing`), a fast test shows the clear-and-readback frame loop allocates exactly 0 bytes per frame after warm-up. It is written before the loop is tuned and shown able to fail: an allocation put by hand into the loop turns it red, the byte count is in progress.md and the change is reverted, never committed."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 and 8 (first half); goal.md's risks 'Zero allocation through the bindings' (string marshalling, struct passing) and 'Device creation time'. No shader is needed for a clear. No PNG (that is `m4-pack-art`'s). The render types are internal to the spike's needs and cheap to replace: `m4-render-core` shapes the public renderer. A test that forces D3D12 or Vulkan by name cannot pass on all three CI systems and a conditional test is ruled out (goal.md *Rejected*), so the suite's tests take the backend SDL picks, and the Vulkan proof is a recorded run on the owner's PC (A2): forced from outside the tests, for example through SDL's own driver hint in the environment of the test run, if the sources confirm it works that way. The allocation test needs the helper's host conditions: `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the test project and the fixture apart (`work/m1-measurement/progress.md`, T2 and T4; `Allocation.Measure` refuses a host that collects in the background). The owner games on this PC: the full-size render runs briefly, only in the slow test. Open file: `src/Economicon.Render/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
+    },
+    {
+      "id": "T4",
+      "title": "The spike program with its JSON report, and the first attempt on the three CI systems",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each): where the spike program lives and whether it is kept after the goal; the report's format; and the CI step layout that uploads a report per system even when the test run is red. `Economicon.Cli` gains no reference to a presentation project, and the architecture test (T2) still passes.",
+        "The spike program runs the clear and readback at 2560×1440 (size and a driver name can be given), writes a JSON report and prints its path: SDL version, the backend and device used, the target size, the result of each pixel check and the bytes allocated per frame after warm-up. A failed check or an SDL failure gives a non-zero exit code, and SDL's error text is in the report or the log. A fast test runs it on a small target and parses the report, written with source-generated `System.Text.Json` or by hand.",
+        "On the owner's PC the program is run through D3D12 and with Vulkan forced by name: both reports show every pixel check passing and 0 bytes per frame, and are in progress.md with the commands.",
+        "`.github/workflows/ci.yml` uploads the spike's report as an artifact from each of the three OS jobs. For Windows x64, Linux x64 and macOS ARM64, progress.md records with a link to the run: the backend and device found, or the error SDL gave; whether the pixel check passed; and whether a windowless GPU device works on NUnit's worker threads there.",
+        "Each system's result is added to question 3 in questions.md as evidence, not parked as a new question. A system that cannot render with what is granted is left red: no test is skipped, filtered, made conditional or removed. status.md reads `slowed` while any system is red."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 6, and goal.md *Visibility* (the report; the frame-timing fields come with T7). goal.md *Approach* 4: the CI attempt runs as early as possible, because whether runners can render is the largest unknown. The clear and readback reach CI through the existing `check` job's test run, which is main's `scripts/check.ps1 -Full` run from a detached worktree of `origin/main` (`.github/workflows/ci.yml:23-27`); the artifact needs its own step that runs whatever the test run's result (for example running the program there, or uploading a report a test wrote: the record chooses). The report must exist even when SDL cannot create a device, since SDL's error is the evidence. Open file: `.github/workflows/ci.yml`, with a one-line reason in progress.md. A new project goes into `Economicon.slnx`; if it is a library plus a program, keep the testable part where a test project can reach it without `Economicon.Cli` or the benchmarks referencing it. Wait for the CI run with `gh run watch` or `gh run list --branch goal/m4-gpu-spike` (read-only `gh` is allowed); a queue that will not start within the session is recorded and picked up by the next session's orient step. A red system is expected and is not this task's to fix: T8 applies the owner's answer. This task passes when the attempt is made and recorded, red systems included."
+    },
+    {
+      "id": "T5",
+      "title": "Publish the spike program with NativeAOT: `win-x64` on this PC, `linux-x64` in CI",
+      "acceptance": [
+        "The spike program publishes for `win-x64` on native Windows with `-p:PublishAot=true`, trim and AOT warnings as errors and zero warnings; the command and its closing lines are in progress.md.",
+        "On the owner's PC the native `win-x64` binary produces the same pixels as the JIT build: the two reports' pixel checks all pass and a comparison of the downloaded pixels themselves (their bytes, or a checksum of them in the report) is equal. Commands and outputs are in progress.md.",
+        "CI's `native-aot` job gains a step that publishes the spike program for `linux-x64` the same way, and runs the binary there only if T4 found the Linux runner can render; the run's link and the step's result are in progress.md.",
+        "Any warning that comes from inside `ppy.SDL3-CS` is recorded with its cause and never suppressed, and the package's AOT result is written in progress.md beside its licence record (T1)."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 7 (the quad's half is T10); goal.md's risks 'AOT and trimming of `ppy.SDL3-CS`' (its library targets net8.0) and 'NativeAOT on Windows'. The publish command on Windows needs the Visual Studio installer folder on `PATH` (`work/build-modes/questions.md`, Q1's answer; `scripts/agent-job.ps1` on main sets it for new runs; MSVC 14.44 is installed). The existing job's shape is `.github/workflows/ci.yml:29-74`: `dotnet publish <project> -c Release -r linux-x64 -p:PublishAot=true -o <folder>`, no pipe after a command whose exit code must fail the step. If the Linux runner cannot render yet, the step publishes and does not run; T8 or T10 adds the run once it can. If a warning from inside the package cannot be removed without a suppression, do not suppress: that is evidence for the keep-or-switch record and a question for the owner (weakening a check), parked with the warning's text. Open file: `.github/workflows/ci.yml`, reason in progress.md."
+    },
+    {
+      "id": "T6",
+      "title": "Research records: how SDL_gpu lets GPU work be timed, and whether Windows lets a process lower its own GPU priority",
+      "acceptance": [
+        "progress.md holds the frame-timing decision record: what SDL_gpu exposes for timing GPU work (fences, GPU timestamps or neither) and what the bindings at the chosen version expose of it, with sources opened in this session; at least two ways to take the epic's *frame time* (where the GPU finishes each frame), each with what it costs per frame and whether it can run at 0 bytes per frame; and the method chosen, with what T7 has to build and measure.",
+        "progress.md holds the GPU-priority record: whether Windows lets a process lower its own GPU scheduling priority, by which calls or settings, with what rights and at what cost (to the agents' own renders, to the owner's game), from sources opened in this session, and with a small experiment on the owner's PC if one settles it (its script under git-ignored `tmp/t6/`, its numbers in the record). It says what the owner would have to change to apply it; nothing is applied."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 4 (the record) and 5. Research apart from implementation, as goal.md's risk 'Context size' asks: T7 builds what this chooses. The epic's definition of frame time is in `work/m4-platform-2d/goal.md`, *Performance* (GPU included; CPU-side time is frame start to submit). A throwaway prototype on top of T3's types is fine and is not committed (A3). Applying a GPU priority to the agents' job is the owner's (`scripts/agent-job.ps1` is a process file): the record is what he needs to decide, and no question is parked for it unless the record shows a choice with a real cost that he must make now. An experiment that needs administrator rights or changes a system setting is not run; say so in the record instead. No owner file is touched."
+    },
+    {
+      "id": "T7",
+      "title": "Measure frame time where the GPU finishes each frame, and show it counts GPU-bound work",
+      "acceptance": [
+        "The spike's frame loop measures each frame by the method T6's record chose, taken where the GPU finishes the frame, beside its CPU submit time. Fast tests show the timed clear-and-readback loop still allocates exactly 0 bytes per frame after warm-up, and that no frame's time is shorter than its own submit time.",
+        "The spike program's report carries the frame-timing method and the frame times measured (a test parses them), and the program can give a frame heavy GPU work with no shader (for example many full-target clears or copies).",
+        "A measurement on the owner's PC, Release build, at 2560×1440: a frame given heavy GPU work measures longer than its CPU submit time. The command, the report's numbers and what else was running on the PC are in progress.md, judged as measured.",
+        "If the chosen method cannot be built through the bindings, progress.md says exactly what is missing (the function or type), T6's second option is built instead, and the gap is listed for the keep-or-switch record."
+      ],
+      "depends": [
+        "T4",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 4 (the measurement) and goal.md *Visibility* ('the frame-timing method and the frame times measured'). No test judges a real time against a number: the only timing assertion is the ordering in the first criterion, which holds by construction on any machine; the GPU-bound proof is the recorded run (A2). No budget and no baseline are recorded here (goal.md *Performance*). The GPU is shared with the owner's games: the full-size run is brief. Open file: `PublicAPI.Unshipped.txt` of the project that gains the public members, if any, with a reason in progress.md."
+    },
+    {
+      "id": "T8",
+      "title": "Apply the owner's answer on the build servers' graphics drivers, so every system he keeps in renders",
+      "acceptance": [
+        "What the owner's answer to question 3 grants is applied, and nothing beyond it: for each system, the driver or setting it grants is put in place the way the answer says (for example a step in `.github/workflows/ci.yml`), each change with a one-line reason in progress.md. A system that already rendered in T4 with nothing extra is left as it is, and progress.md says so.",
+        "Where the answer holds a system's GPU tests out, that is done exactly as he answered and no wider. If doing it needs a process file (CI runs main's `scripts/check.ps1` over every test on every system), that part is put to him with the exact change needed, not made; no test is skipped, made conditional or removed on an agent's own decision.",
+        "After the change, progress.md records for each system with a link to the run: the backend and device found, whether the pixel check passed, and the report artifact. Question 3's evidence in questions.md is brought up to date.",
+        "CI on the goal branch is green on the three OS jobs for the clear and readback, or red only on a system the answer leaves red, with that stated. If the Linux runner now renders, the `native-aot` job runs the published binary (T5) and its result is recorded."
+      ],
+      "depends": [
+        "T4",
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": "Q3",
+      "notes": "Outcome 6 ('the goal is not handed over until question 3 is answered and CI on the goal branch is green'). Blocked from planning on Q3, which T1 parks and T4 completes with each system's result; the session that finds Q3 answered clears `blocked_by`. If T4 found that all three systems render with what is granted, this task is short: record that, confirm CI green, and add the binary's run to the `native-aot` job. Installing anything on a runner that the answer does not grant is out (goal.md *Out*). Open file: `.github/workflows/ci.yml`. Process files stay the owner's."
+    },
+    {
+      "id": "T9",
+      "title": "One HLSL shader pair compiled for three backends, and a textured quad drawn and pixel-checked",
+      "acceptance": [
+        "progress.md holds the decision record, within what the owner's answer to question 2 grants and with sources opened in this session: how SDL_shadercross and its compilers are obtained on native Windows and in CI, how the build compiles the shaders, and whether compiled shaders are committed (at least two options each). It records how shaders get compiled on native Windows and in CI, with the commands.",
+        "One HLSL vertex and fragment shader pair is compiled by SDL_shadercross at build time to the format each backend needs (D3D12, Vulkan, Metal), and the device loads the one for its backend. A test shows the three compiled forms of each shader exist and are not empty, and that asking for a backend with no compiled form fails with a message naming the backend and the shader.",
+        "The spike draws one textured quad into a small offscreen target: a texture made from pixels in code (a small checkerboard), sampled nearest. A fast pixel test checks known positions inside the quad, outside it, and on each texel of the texture.",
+        "On the owner's PC the pixel test passes through D3D12 and, with the driver forced by name, through Vulkan; the commands, result lines, backend and device are in progress.md.",
+        "With `Allocation.Measure`, a fast test shows the quad's frame loop allocates exactly 0 bytes per frame after warm-up, shown able to fail as in T3."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": "Q2",
+      "notes": "Outcome 9 (first half) and outcome 8 (the quad's loop); goal.md *Approach* 6 and the risk 'SDL_shadercross may have no ready-made Windows build'. Blocked from planning on Q2, which T1 parks; the session that finds Q2 answered clears `blocked_by`. Granted already: SDL_shadercross as a build tool from its official source (libsdl-org). Not granted until answered: its compilers, any third-party repackaging, anything installed on the PC or a runner. Use exactly what the answer grants; anything further is a new question. Shaders are never compiled at run time (design §10; goal.md *Rejected*). Test art is generated, never creative content. Metal's compiled form cannot be run on this PC: it is proven in CI on macOS (T10); here it must exist and load by backend. If the build step needs a settings file (`Directory.Build.*`, a `.targets` under `quality/`), that is an open file with a reason in progress.md; a script under `scripts/` is a process file and the owner's. Open file: `src/Economicon.Render/PublicAPI.Unshipped.txt`. Bindings gaps found here go to the keep-or-switch record (T10)."
+    },
+    {
+      "id": "T10",
+      "title": "The quad on every system and in the native build, its numbers on this PC, and the keep-or-switch record",
+      "acceptance": [
+        "The spike program runs the quad as well as the clear and readback: its report carries the quad's pixel checks, frame times and bytes per frame (a test parses them). `quad-spike` is measured on the owner's PC, Release, offscreen at 2560×1440, with the frame-timing method T7 built; the command, the numbers and what else was running are in progress.md, with no budget judged and no baseline recorded.",
+        "The quad's pixel test passes in CI on every system that renders (after T8), with shaders compiled there the way T9 recorded; progress.md records per system the run's link, backend, device and result, and the report artifact carries the quad.",
+        "The spike program with the quad publishes with NativeAOT with zero warnings: `win-x64` on this PC, where the native binary's quad pixels equal the JIT build's, and `linux-x64` in CI's `native-aot` job. Commands and outputs are in progress.md.",
+        "progress.md holds the keep-or-switch decision record: SDL_gpu is kept, with the evidence gathered (readback, the quad, each binding gap met, the AOT result, the three systems, frame timing), or what it could not do; in that case switching to FNA3D is parked as an owner question with that evidence and no work moves to FNA3D.",
+        "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree, with `git -C ../tradegame-game status --porcelain` printing nothing, and green here with its time recorded beside the planning baseline (progress.md, *Planned*). progress.md is checked to hold a record for every choice goal.md lists under *Agents decide*."
+      ],
+      "depends": [
+        "T5",
+        "T7",
+        "T8",
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 6, 7 and 9 (the quad's halves), 10 and 11. Not a gates-only task: it carries the quad into the program, CI and the native build, takes the `quad-spike` numbers and writes the keep-or-switch record; `finish-goal` confirms the full check and CI once more at the end. How `tradegame-game` is built against a worktree: the environment variable `EngineRoot`, or `-p:EngineRoot=<this worktree>/` (`work/m0-diagnostics/progress.md`, T6 and T15). FNA3D is cited in the record only; no code, package or prototype for it. The summary states the full gate's time before and after (goal.md *Performance*, developer loop), so both numbers must be in progress.md. If the spike program is to be deleted rather than kept (T4's record), that is done by `finish-goal`'s author after the adversary has run it, and the record says so."
+    }
+  ]
+}
