@@ -6,6 +6,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Sim;
 using NUnit.Framework;
 using TestMod;
 
@@ -18,7 +19,10 @@ namespace Economicon.Cli.Tests;
 public class TestModTests
 {
     private const int Ticks = 10;
-    private const int ZonesOfTheBuiltInWorkload = 10_000;
+    private const int ZonesOfTheBuiltInWorkload = Ticks * DiagWorld.ZonesPerTick;
+
+    // The mod's own zone around its work, and the world's around the system that does it.
+    private const int ZonesOfTheModPerTick = 2;
 
     // What each of the ten ticks earns on its own batch, recorded from a run and the same on every machine:
     // the price and the money are integer arithmetic throughout (WidgetPricingTests).
@@ -134,11 +138,13 @@ public class TestModTests
         {
             Assert.That(
                 events.Count(zone => zone.GetProperty("name").ValueEquals("testmod.build")), Is.EqualTo(Ticks));
-            Assert.That(events, Has.Length.EqualTo(ZonesOfTheBuiltInWorkload + Ticks));
+            Assert.That(events, Has.Length.EqualTo(ZonesOfTheBuiltInWorkload + (Ticks * ZonesOfTheModPerTick)));
 
-            // The mod's part of a tick comes first, and the fake clock is a microsecond later at each reading.
+            // The mod's system runs in the phase before the engine's load, so its zone is the tick's first to
+            // close. The fake clock is a microsecond later at each reading, and the tick's first two readings
+            // are the world's own: the boundary its timing starts from, then its zone around this system.
             Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("testmod.build"));
-            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.Zero);
+            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
             Assert.That(events[0].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
         });
     }
@@ -154,8 +160,33 @@ public class TestModTests
             output,
             error,
             new FakeClock(Now),
-            static (profiler, metrics, log) => new Workshop(profiler, metrics, log).RunTick);
+            new WorkshopModule());
 
         Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
+    }
+
+    /// <summary>
+    /// The module that puts the stand-in mod's workshop in the world, written here rather than in TestMod
+    /// because TestMod still sees Economicon.Core alone; the next task moves it there with the dependency and
+    /// the constraints that place it between two of the engine's systems.
+    /// </summary>
+    private sealed class WorkshopModule : IModule
+    {
+        public NamespacedId Id { get; } = new("testmod:mod");
+
+        public ModuleVersion Version => new(1, 0, 0);
+
+        public IReadOnlyList<NamespacedId> DependsOn => [];
+
+        public void Register(ModuleBuilder builder) =>
+            builder.AddSystem(new SystemDeclaration(
+                new NamespacedId("testmod:workshop"),
+                SystemPhase.PreUpdate,
+                new WorkshopSystem(new Workshop(builder.Profiler, builder.Metrics, builder.Log))));
+
+        private sealed class WorkshopSystem(Workshop workshop) : ISystem
+        {
+            public void Run(in SystemContext context) => workshop.RunTick(context.Tick);
+        }
     }
 }

@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using Economicon.Core;
+using Economicon.Sim;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// A world of the engine's diag module alone, for a test that drives the load itself rather than through
+/// <c>econ diag</c>. The verb builds its own (DiagRun) and the benchmark suite another; what they share is the
+/// module, so this says only what a host has to hand a world.
+/// </summary>
+internal static class DiagWorld
+{
+    /// <summary>The systems the diag module registers.</summary>
+    internal const int Systems = 10;
+
+    /// <summary>
+    /// The zones one tick of the world closes: the load's hundred steps for each of its ten systems, inside
+    /// the zone the world opens around each system.
+    /// </summary>
+    internal const int ZonesPerTick = (Systems * 100) + Systems;
+
+    /// <summary>The steps of one system, each of which is one zone of the load's own.</summary>
+    internal const int StepsPerSystem = 100;
+
+    // Nothing in the load draws, so any seed does; a fixed one keeps two runs of the verb byte for byte equal.
+    private const ulong Seed = 1;
+
+    // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
+    private const int MaximumLiveEntityIds = 1;
+
+    internal static World Of(
+        TimeProvider time, Profiler profiler, MetricSampler metrics, JsonLinesLog log, int timedTicks = 1) =>
+        new WorldBuilder([new DiagModule()])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = time,
+            Log = log,
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = timedTicks,
+        }.Build();
+}

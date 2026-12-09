@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
+using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
@@ -14,19 +16,14 @@ public class DiagCommandTests
     // The workload: ten ticks of the diag-load scenario (DiagLoadTests has what one tick is).
     private const int Ticks = 10;
     private const int LinesPerTick = 100;
-    private const int ZonesPerTick = 1_000;
+    private const int ZonesPerTick = DiagWorld.ZonesPerTick;
 
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
-    // A workload that logs one line each tick and sets neither the log's tick nor its system.
-    private static readonly DiagWorkload QuietMod = static (_, _, log) =>
-    {
-        var logger = log.CreateLogger("quietmod");
-        return tick => logger.Write(LogLevel.Information, "Ran in tick {Tick}", tick);
-    };
-
+    // The lines the quiet mod's system writes: the world names its system, so it carries that ID without the
+    // mod setting anything.
     private static IEnumerable<string> QuietModLines => Enumerable.Range(0, Ticks).Select(tick =>
-        $$"""{"world":1,"tick":{{tick}},"system":"","level":"info","category":"quietmod","message":"Ran in tick {{tick}}"}""");
+        $$"""{"world":1,"tick":{{tick}},"system":"{{QuietMod.SystemId}}","level":"info","category":"{{QuietMod.Category}}","message":"Ran in tick {{tick}}"}""");
 
     [Test]
     public void Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage()
@@ -48,7 +45,7 @@ public class DiagCommandTests
                 Is.EqualTo(Enumerable.Range(0, Ticks)));
             Assert.That(
                 objects.Select(line => line.GetProperty("system").GetString()).Distinct(StringComparer.Ordinal),
-                Is.EqualTo(Enumerable.Range(0, 10).Select(system => $"system{system}")));
+                Is.EqualTo(Enumerable.Range(0, 10).Select(system => $"diag:system{system}")));
             Assert.That(objects.Select(line => line.GetProperty("level").GetString()), Is.All.EqualTo("info"));
             Assert.That(objects[0].GetProperty("message").GetString(), Is.EqualTo("Step reached"));
             Assert.That(objects[^1].GetProperty("message").GetString(), Is.EqualTo("Step 90 of system9 done"));
@@ -94,19 +91,32 @@ public class DiagCommandTests
         {
             Assert.That(events, Has.Length.EqualTo(Ticks * ZonesPerTick));
             Assert.That(events.Select(zone => zone.GetProperty("ph").GetString()), Is.All.EqualTo("X"));
-            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
-            Assert.That(events[^1].GetProperty("name").GetString(), Is.EqualTo("system9"));
 
-            // The fake clock is read when a zone opens and when it closes, a microsecond apart.
-            Assert.That(events[1].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
-            Assert.That(events[1].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+            // A zone is written when it closes, so the load's hundred steps come before the world's zone
+            // around the system they belong to.
+            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
+            Assert.That(events[DiagWorld.StepsPerSystem].GetProperty("name").GetString(), Is.EqualTo("diag:system0"));
+            Assert.That(events[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9"));
+
+            // The fake clock is read when a zone opens and when it closes, a microsecond apart. The tick's
+            // first two readings are the world's own: the boundary its timing starts from, then the opening
+            // of its zone around the first system.
+            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
+            Assert.That(events[0].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+
+            // The world's zone around a system holds every step zone of that system: opened at the tick's
+            // second reading and closed after the two hundred readings its hundred steps take.
+            Assert.That(events[DiagWorld.StepsPerSystem].GetProperty("ts").GetDecimal(), Is.EqualTo(1));
+            Assert.That(
+                events[DiagWorld.StepsPerSystem].GetProperty("dur").GetDecimal(),
+                Is.EqualTo((2 * DiagWorld.StepsPerSystem) + 1));
         });
     }
 
-    // The mod's part of a tick comes before the built-in load's, so a tick or a system left over from the
-    // built-in load would be the tick before and its last system.
+    // The mod's module sets nothing on the log: the world does, so a tick or a system left over from the
+    // built-in load would be the tick before and one of its systems.
     [Test]
-    public void Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem()
+    public void Diag_WithAModThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndItsOwnSystem()
     {
         using var runs = RunsFolder.Create();
         using var output = new StringWriter();
@@ -117,17 +127,17 @@ public class DiagCommandTests
             output,
             error,
             new FakeClock(Now),
-            QuietMod);
+            new QuietMod());
 
         var lines = File.ReadAllText(Path.Combine(runs.Runs().Single(), "log.jsonl")).Split('\n');
         Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
-        Assert.That(lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
+        Assert.That(lines.Where(line => line.Contains(QuietMod.Category, StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
     }
 
-    // The system is cleared before each workload's part of a tick: cleared once per tick, the second workload's
-    // lines would carry the system the first one named.
+    // The world sets the system before each one runs: set once a tick, the lines of the system after one that
+    // named its own would carry that name.
     [Test]
-    public void Diag_WithAWorkloadAfterOneThatNamedItsSystem_WritesItsLinesWithTheRunningTickAndNoSystem()
+    public void Diag_WithAModAfterOneThatNamedItsOwnSystem_WritesItsLinesWithItsOwnSystem()
     {
         using var runs = RunsFolder.Create();
         using var output = new StringWriter();
@@ -138,23 +148,15 @@ public class DiagCommandTests
             output,
             error,
             new FakeClock(Now),
-            static (_, _, log) =>
-            {
-                var logger = log.CreateLogger("loudmod");
-                return tick =>
-                {
-                    log.System = "loud";
-                    logger.Write(LogLevel.Information, "Ran in tick {Tick}", tick);
-                };
-            },
-            QuietMod);
+            new LoudMod(),
+            new QuietMod());
 
         var lines = File.ReadAllText(Path.Combine(runs.Runs().Single(), "log.jsonl")).Split('\n');
         Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
         Assert.That(
-            lines.Where(line => line.Contains("loudmod", StringComparison.Ordinal)),
-            Has.Exactly(Ticks).Contains("\"system\":\"loud\""));
-        Assert.That(lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
+            lines.Where(line => line.Contains(LoudMod.Category, StringComparison.Ordinal)),
+            Has.Exactly(Ticks).Contains($"\"system\":\"{LoudMod.NameItSetsItself}\""));
+        Assert.That(lines.Where(line => line.Contains(QuietMod.Category, StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
     }
 
     [TestCase("--json", "--runs", "<folder>")]
@@ -281,6 +283,63 @@ public class DiagCommandTests
         Program.Run(["frobnicate"], output, error);
 
         Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, info" + error.NewLine));
+    }
+
+    /// <summary>
+    /// A mod's module: one system that writes a line a tick through the world's log and touches nothing the
+    /// world sets. Its phase puts it before the engine's load, as a mod handed to the verb used to run.
+    /// </summary>
+    private sealed class QuietMod : IModule
+    {
+        internal const string SystemId = "quietmod:writer";
+        internal const string Category = "quietmod";
+
+        public NamespacedId Id { get; } = new("quietmod:mod");
+
+        public ModuleVersion Version => new(1, 0, 0);
+
+        public IReadOnlyList<NamespacedId> DependsOn => [];
+
+        public void Register(ModuleBuilder builder) =>
+            builder.AddSystem(new SystemDeclaration(
+                new NamespacedId(SystemId), SystemPhase.PreUpdate, new Writer(builder.Log.CreateLogger(Category))));
+
+        private sealed class Writer(JsonLinesLogger logger) : ISystem
+        {
+            public void Run(in SystemContext context) =>
+                logger.Write(LogLevel.Information, "Ran in tick {Tick}", context.Tick);
+        }
+    }
+
+    /// <summary>
+    /// A mod's module whose system names itself on the log, as a mod that wants its own word in the field may.
+    /// Its ID sorts before the quiet mod's, so it runs first in the same phase.
+    /// </summary>
+    private sealed class LoudMod : IModule
+    {
+        internal const string NameItSetsItself = "loud";
+        internal const string Category = "loudmod";
+
+        public NamespacedId Id { get; } = new("loudmod:mod");
+
+        public ModuleVersion Version => new(1, 0, 0);
+
+        public IReadOnlyList<NamespacedId> DependsOn => [];
+
+        public void Register(ModuleBuilder builder) =>
+            builder.AddSystem(new SystemDeclaration(
+                new NamespacedId("loudmod:writer"),
+                SystemPhase.PreUpdate,
+                new Writer(builder.Log, builder.Log.CreateLogger(Category))));
+
+        private sealed class Writer(JsonLinesLog log, JsonLinesLogger logger) : ISystem
+        {
+            public void Run(in SystemContext context)
+            {
+                log.System = NameItSetsItself;
+                logger.Write(LogLevel.Information, "Ran in tick {Tick}", context.Tick);
+            }
+        }
     }
 
     private static int RunDiag(RunsFolder runs, out string output)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Cli;
@@ -121,7 +122,13 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
-    private const long World = 1;
+    private const long WorldId = 1;
+
+    // Nothing in the load draws, so any seed does; a fixed one keeps a pass the same from one run to the next.
+    private const ulong Seed = 1;
+
+    // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
+    private const int MaximumLiveEntityIds = 1;
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
@@ -131,10 +138,10 @@ public sealed class EngineSuite : IDisposable
     private EntityIdsLoad? _entityIds;
 
     /// <summary>
-    /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
-    /// profiler zones each tick opens; none until it has run.
+    /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
+    /// tick of its world opens; none until it has run.
     /// </summary>
-    public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagLoad.ZonesPerTick;
+    public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagModule.ZonesPerTick;
 
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
@@ -207,7 +214,21 @@ public sealed class EngineSuite : IDisposable
         // line and for handing a full buffer to the stream, and not for a disk (DiagLoadBenchmark).
         var profiler = new Profiler(time, RingCapacity);
         var metrics = new MetricSampler(RingCapacity);
-        var load = new DiagLoad(profiler, metrics, new JsonLinesLog(Stream.Null, World, LogLevel.Information));
+
+        // A world of the engine's diag module alone: the pass's ticks are its ticks, so they carry everything
+        // a tick of a world costs - the log context, the per-system timing and the tick's metric sample.
+        // It keeps the measured ticks' times, so once the warm-up has rolled through the ring holds exactly
+        // the ticks the report judges.
+        var world = new WorldBuilder([new DiagModule()])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = time,
+            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = DiagLoadMeasuredTicks,
+        }.Build();
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
         // for each run — but the runtime holds a sampler's meters until it is disposed, so a second start
@@ -215,7 +236,9 @@ public sealed class EngineSuite : IDisposable
         _diagLoadMetrics?.Dispose();
         _diagLoadProfiler = profiler;
         _diagLoadMetrics = metrics;
-        return load.RunTick;
+
+        // The world numbers its own ticks from 0, as the pass does, so the tick it is handed is its own.
+        return _ => world.Advance();
     }
 
     // A pass of its own for every start, as diag-load has: the sum read after a pass is that pass's alone.
