@@ -130,7 +130,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4, 5, 6 and 7; goal.md *Approach* step 6 and *Performance*. The scenario is built from the definition T2 recorded (formula, condition, value layout, fold, tick counts) and joins the others in `src/Economicon.Cli/EngineSuite.cs`, covered by `EngineSuiteTests` beside them; follow `FixedMathLoad` for a pass whose accumulated value is readable. Its first baseline is recorded once, here, after the real compiler exists, so nothing is ever re-recorded (A2): `econ bench <suite> --record` writes only where no entry exists and takes five runs. `.github/workflows/ci.yml` is an open file: give the one-line reason in progress.md. The CI check job runs `main`'s gate script, so the three OS jobs already run the slow tier where the fingerprint lives. A budget that cannot be met is parked with the measurements; a miss on a busy PC is re-measured once it is quieter before it counts."
     },

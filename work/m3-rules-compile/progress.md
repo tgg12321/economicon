@@ -1413,3 +1413,233 @@ constant is `0x6B7EAA2172098DAB`. The one-bit mutation, the 8-thread test and `r
 rule names a step of this one or is refused); `m3-rules-world` logs failures and may want the kind without
 the name, which `FailureOf` gives at no cost today; `Fixed64` has no `TryAdd`, `TrySubtract` or negate of
 its own because the rules do not need them; `tmp/t6/` is left in place, git-ignored.
+
+## T7: the same bits everywhere, eight threads, and `rules-load` (2026-12-09)
+
+**In one line:** `econ bench engine` has `rules-load` (100,000 evaluations a tick of a 16-node formula and a
+4-term condition, compiled from rule text): a median of 1.537 ms at 0 bytes on the owner's PC, about half the
+3 ms asked, with its first baseline committed. `econ rules samples` prints the fingerprint of the 10,000
+generated rules from any build; a NativeAOT build prints the tests' constant, here and on CI. Eight threads
+evaluating the same compiled rules at once get what one thread gets.
+
+**What changed**
+- `src/Economicon.Cli/RulesLoad.cs` (new): the scenario's table, its two rules and its tick, with its tick
+  counts and budget. `EngineSuite` lists it seventh and reports its fold as `produced`.
+- `src/Economicon.Cli/RuleSamplesReport.cs` (new) and `Program`: the verb `econ rules samples [--json]`.
+- `.github/workflows/ci.yml`: three steps in the NativeAOT job (below).
+- `benchmarks/baselines.jsonl`: one line added, `engine:rules-load` for the owner's PC; no line changed.
+- Tests: `RulesLoadTests`, `RulesCommandTests` (new); `EngineSuiteTests` and `RuleSamplesTests` (grown).
+- `origin/main` merged (49 commits; see *CI*): four conflicts, each a list both sides added a line to
+  (`Program`'s verbs, `EconJsonContext`, and the two tests that hold the list of commands).
+
+### Decision: the NativeAOT host of the fingerprint check (T7, 2026-12-09)
+
+**Options:**
+- **A. A verb, `econ rules samples [--json]`.** The binary compiles and evaluates the 10,000 samples itself
+  (`RuleSamplesReport.OfEverySample`: parse, check, compile, one `Evaluate` a sample, every row folded with
+  `RuleSamples.Fold` as T6 set out) and prints
+  `{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x6B7EAA2172098DAB"}`. The NativeAOT job
+  already publishes `econ` and compares `info --json` between the two builds byte for byte
+  (`.github/workflows/ci.yml`, read in this session), so the check is three more steps of the same kind. The
+  output holds nothing about the machine, the runtime or the time.
+- **B. A bench scenario whose `produced` value is the fingerprint.** `econ bench` judges a scenario against a
+  baseline for the machine it runs on and reports "the baseline for this machine is missing" with exit 1 where
+  there is none (`BenchCommand.MeasureSuite`, `ScenarioJudgement`; the five recording runs below all exited 1
+  for that reason), and a hosted runner has none. The job runs the old benchmark program with
+  `--allocation-only` for the same reason. Compiling 10,000 rules is also load-time work with no tick to
+  budget.
+- **C. A field of `info --json`.** Every `econ info` would compile and evaluate 10,000 rules (0.2 s).
+- `rules-load`'s own `produced` fold is not the item's "same expressions": it is two rules, not the 10,000.
+
+**Sources:** the files named; the experiment below. No outside source: the question is what this repository's
+CI can run.
+**Experiment:** `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true -o tmp/t7/aot`
+on the owner's PC, then `tmp/t7/aot/econ.exe rules samples --json` and the regular build's
+`econ.dll rules samples --json`: both print the line above, exit 0. So a NativeAOT binary reaches
+`0x6B7EAA2172098DAB` on Windows x64 too, before CI said so for Linux.
+**Chosen:** A (questions.md A17). The steps added to the job: run the verb on both builds; `grep -F
+'"fingerprint":"0x6B7EAA2172098DAB"'` in the native output; `cmp` the two outputs. The constant is in two
+places, `RuleSamplesTests.RecordedFingerprint` and the workflow;
+`RulesCommandTests.RulesSamplesJson_...WritesTheFingerprintTheTestsHoldAsOneJsonObject` holds the verb's
+output to the tests' constant, so a change to the samples that updates only the tests turns the NativeAOT job
+red. The JSON line ends with a line feed on every OS, as `info --json` does on `main` since the merge.
+
+### Decision: what `rules-load` evaluates and what it may cost (T7, 2026-12-09)
+
+**The scenario** is T2's definition (*What was measured*, *What the later tasks build from*), built on the
+real parser, checker, compiler and evaluator:
+- Formula `clamp(a * (one + b) - c * d, zero, e) + max(f, half)` (16 nodes, `Fixed64`), condition
+  `n > 0 and a < e and (not closed or m >= n)` (4 terms). Operators, two function calls, a written number
+  (`0`), and twelve values read through a private `IRuleValues` (a column a value, the stand-in for a store).
+- **The formula's three constants are values that hold the same number on every row**, where T2 wrote `1.0`,
+  `0.0` and `0.5`: a rule cannot hold a number with a fraction until T8 (A3). Options: this; wait for T8 (it
+  waits on two other goals); record now and switch later (the baseline would measure something else, and
+  re-recording is the owner's). Chosen: this, for good (questions.md A16). It is the shape T5 and T6 timed.
+- Table: 100,000 rows from one SplitMix64 stream seeded with 1, drawn as T2 lists. A tick evaluates every
+  row once, 256 rows a call, the condition and then the formula, starting at row `tick * 7919 mod 100,000`.
+- Fold: `raw + holds + both failure numbers`, summed. **A pass of 106 ticks folds to `0x21FE8D3646E90A14`,
+  the number T2 recorded for this table from its three hand-built evaluators and from the two rules written
+  by hand in C#**, before the compiler existed. `EngineSuiteTests` holds the pass to it, and the report prints
+  it as `produced`.
+- 5 warm-up and 101 measured ticks, as `fixed-math` and for its reasons.
+
+**The budget.** Options: (a) the suite's rule for a measured budget (`EngineSuite.cs`: 1.9 times the slowest
+median of five runs, 2.5 times the worst 99th percentile, the frame for the slowest tick); (b) keep the
+provisional 3 ms and give the two limits goal.md does not name the frame; (c) just above the measurement.
+Chosen (a): **median 2.9 ms, 99th percentile 4.1 ms, slowest tick 6.9 ms** (questions.md A18). (c) would fail
+whenever the owner's game runs beside it: the busy passes below reach 2.8 ms.
+
+**Measurements** (`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`, the suite
+`engine`, Release, inside the agent job: processors 16 to 31, BelowNormal; this PC, Ryzen 9 9950X3D;
+`tmp/t7/measure.ps1`, the JSON of every run in git-ignored `tmp/t7/`). `rules-load` allocated 0 bytes and
+produced `0x21FE8D3646E90A14` in every run. Milliseconds:
+
+| Runs | PC busy before / after | median | 99th percentile | slowest tick |
+|---|---|---|---|---|
+| 5, before a baseline, 18:02Z | 23 % / 39 % (64 % a minute later) | 2.695, 2.260, 2.807, 1.690, 2.768 | 17.883, 3.246, 3.015, 6.179, 11.822 | 25.023, 8.483, 3.053, 6.307, 12.981 |
+| 3, 18:09Z | 8 % / 10 % | 1.602, 1.579, 1.554 | 2.452, 2.529, 1.649 | 2.471, 2.838, 1.757 |
+| **5 with `--record`, 18:10Z** | 13 % / 10 % | **1.539, 1.530, 1.537, 1.530, 1.540** | 1.635, 1.575, 1.622, 1.617, 1.621 | 1.657, 1.864, 1.645, 1.631, 2.237 |
+| 3, against the baseline, 18:11Z | 43 % / 19 % | 2.588, 2.600, 1.714 | 2.933, 2.932, 2.321 | 3.272, 3.135, 2.518 |
+| 1, text report, after | quiet | 1.525 | 1.576 | 1.577 |
+
+- **Baseline (the median of each number over the five recording runs): median 1,536,600 ns, 99th percentile
+  1,620,600 ns, slowest tick 1,656,700 ns.** 15.4 ns a formula-and-condition pair, 49 % under the 3 ms asked
+  and 47 % under the tightened 2.9 ms. Recorded once, by `--record`, which writes only where no entry exists;
+  `git diff origin/main -- benchmarks/baselines.jsonl` is one added line.
+- **Exit 0 within the budget:** the last run printed `ok      engine:rules-load: median 1525100 ns, 99th
+  percentile 1575800 ns, maximum 1577400 ns, hitches 0, bytes 0`, `the median ... is -0.7 % against its
+  baseline`, `produced 0x21FE8D3646E90A14`, `7 scenarios: 7 passed, 0 failed.`, exit 0. The three runs before
+  it passed `rules-load` as well, with the PC 43 % busy (two of them exited 1 on `dmath` or another
+  scenario, not this one).
+- **The busy passes:** the median stayed under 3 ms in all five (and under 2.9), 0 bytes. Their 99th
+  percentiles and slowest ticks (to 25 ms, 8 hitches) are the PC: in the same passes `dmath` missed its own
+  budget three times and reached a 43.9 ms tick. Re-measured once the PC was quieter, as goal.md says, before
+  anything was recorded.
+- The recording runs exit 1 by design (a scenario with no baseline has not passed) and `fixed-math` and
+  `dmath` held their own baselines in them (1.384 to 1.394 ms against 1.355; 4.137 to 4.154 against 4.236).
+
+### Eight threads
+
+`RuleSamplesTests.Evaluate_EverySampleFromEightThreadsAtOnce_GivesEachThreadTheResultsAndFailuresOfOne`
+(slow tier, 0.4 s): the 10,000 samples are compiled once; one thread evaluates all 82,800 rows; then eight
+threads, released together by a `Barrier`, each evaluate the same 10,000 `CompiledRule` objects with buffers
+of their own and read every failure with `FailureOf`. Each thread's outcome for every row (the result, or
+the failure's kind and place) must equal the one thread's. Passed when written, which is the claim (a
+compiled rule is immutable arrays). **Mutation:** a `CompiledRule` that keeps one scratch buffer of its own
+and ignores the caller's fails it three runs in three: "rows on which each of the eight threads got
+something other than one thread gets ... But was: < 9716, 9607, 9640, 11400, 11147, 10308, 10197, 9446 >".
+
+### One bit
+
+**The change:** `RuleBinaryOperations.Max.Apply` returning `DMath.Max(left, right) ^ 1` (the lowest bit of
+`max`'s result flipped). **The message**
+(`RuleSamplesTests.Evaluate_EverySample_GivesTheBitsThePlainReadingGivesAndFoldsToTheRecordedFingerprint`):
+
+```
+1)   Assert.That(outcome.Faults, Is.Empty)
+  But was:  < "sample 8 "max(f0, f1)": gave [-9223372036854775807, -9223372036854775808, -2, 1, 0, 4294967297, ...
+2)   the samples folded to 0x168C165A69B70369
+  Expected: 7745815469747703211
+  But was:  1624698143150375785
+3)   rows compared
+  Expected: 59124
+  But was:  59114
+4)   rows on which an operation fails
+  Expected: 23676
+  But was:  23686
+```
+
+`RulesCommandTests.RulesSamplesJson_...` failed beside it (`"rowsThatFail":23686`). Reverted; the file is
+unchanged in the commit.
+
+### The rules code holds no floating point and generates no code
+
+```
+$ git grep -nE "(^|[^A-Za-z])Math\.|MathF\.|System\.Math|Reflection\.Emit|Linq\.Expressions" -- src/Economicon.Content
+(nothing; exit 1)
+$ git grep -nwE "float|double|decimal" -- src/Economicon.Content
+src/Economicon.Content/Rules/RuleEmitter.cs:141:        // Converting one is the exact decimal parser's work, which reaches the engine with def files.
+src/Economicon.Content/Rules/RuleFixedLiteral.cs:7:/// its text, sign included, because converting it is the exact decimal parser's work and not the rule
+```
+
+The two lines are comments that name the decimal parser; no `float`, `double` or `decimal` type is used. The
+same two searches over `RulesLoad.cs`, `RuleSamples.cs` and `RuleSamplesReport.cs` find nothing.
+
+### CI
+
+**Green: https://github.com/tgg12321/economicon/actions/runs/48373861553** (commit `e729efe`, the branch
+with `origin/main` merged), every job:
+
+| Job | Result | Gate line |
+|---|---|---|
+| `check (windows-latest)`, x64 | success | `GREEN in 417.9s` |
+| `check (ubuntu-latest)`, x64 | success | `GREEN in 362.1s` |
+| `check (macos-latest)`, ARM64 | success | `GREEN in 443.3s` (16 minutes in the hosted queue first) |
+| `native-aot` | success | the three new steps below |
+| `compare-trails` (from `main`) | success | |
+
+- The three OS jobs run the full check, slow tier included, so each ran
+  `RuleSamplesTests.Evaluate_EverySample_...FoldsToTheRecordedFingerprint`, the eight-thread test, the
+  `rules-load` pass (`0x21FE8D3646E90A14`) and `RulesCommandTests` against the one constant
+  `0x6B7EAA2172098DAB`.
+- `native-aot`: `Run rules samples --json on both` printed
+  `{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x6B7EAA2172098DAB"}` from the native
+  binary; `The native binary reaches the recorded rules fingerprint` and `The two rules outputs are
+  byte-identical` succeeded.
+- **The run before it was red, and not for this task's code:**
+  https://github.com/tgg12321/economicon/actions/runs/48371055821 (commit `0139533`): `native-aot` green with
+  the new steps, the three OS jobs red on
+  `Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`. That test
+  runs the fast check on a copy of the branch, and inside it T3's
+  `RuleParserFuzzTests.TryParse_RulesWrittenFromTheGrammar_AllParseAndPrintBackToTheSameGrouping` and
+  `TryParse_TextsThatAreMostlyNotRules_...(Nesting,5UL)` took 1.1 to 1.5 s on the hosted runners ("fast tests
+  must take <= 1s"). Every earlier run of this branch had been cancelled by the next push, so this was the
+  first to finish. `main` already had the cure (`b7c18ec`, "a nested gate does not judge the fast-test time
+  limit", in `scripts/check.ps1`), and the nested check uses the branch's own copy of that script, so the
+  branch needed `main`: merged (`378a0a1`), no test changed for it, and the next run is the green one above.
+
+**Evidence**
+- Fast check: `GREEN in 17.4s` (build, fast tests, guard scan) after the last code commit.
+- `tests/Economicon.Cli.Tests`, the fixtures this task touched: 50 green (`EngineSuiteTests`,
+  `RuleSamplesTests`, `RulesCommandTests`, `RulesLoadTests`, `DiagCommandTests`), slow ones included.
+- `RulesLoadTests` (fast tier, a 1,000-row table): `RunTick_OneTick_FoldsWhatTheTwoRulesWrittenInCSharpGive
+  ForEveryRow` (the two rules written by hand over `Fixed64`'s operators and `DMath`, on a table the test
+  draws itself from the definition); `RunTick_ATickThatStartsPartWayThroughTheTable_StillFoldsEveryRowOnce`
+  (tick 1 starts at row 919 and runs round); `RunTick_AfterWarmUp_AllocatesNothing` (`Allocation.Measure`);
+  zero before a tick; a size of 0 or less refused. Red: an empty tick does not build here (CA1822, IDE0060),
+  so by mutation: `a < e` written `a > e` fails the three fold tests ("Expected: 225764777499710 But was:
+  225764777499397"); an array made in the tick reads 320 bytes. `m >= n` written `m > n` is not caught on
+  1,000 rows (no row has `m == n` where it decides); the 100,000-row pass below is.
+- `EngineSuiteTests`: the suite's names (seven); `Scenarios_...HoldRulesLoadAtAHundredThousandEvaluationsA
+  TickAndItsBudget` (red against the provisional budget before it was tightened: "Expected: Median =
+  00:00:00.0030000 ... But was: 00:00:00.0029000"); `Bench_TheEnginesSuite_RunsEveryTickOfRulesLoad_And
+  ReportsItWithNoByteAllocated` (slow: the pass's fold, `produced`, bytes 0, exit 0).
+- `RulesCommandTests`: the JSON line and the text line in full (slow), and three usage errors. Red: "Unknown
+  command 'rules'. Commands: bench, diag, info".
+- **Looked at:** `econ rules samples` and `--json` from the regular and the NativeAOT build (above);
+  `econ bench engine` as text and `--json` (`rules-load` with its numbers, baseline, `againstTheBaseline`
+  lines, `produced`, `allowedProcessors: 16-31`).
+
+**Notes for review:**
+- `.github/workflows/ci.yml`: three steps in the NativeAOT job that evaluate the generated rules in the
+  native binary and fail unless it prints the recorded fingerprint, which goal.md lists for this file.
+- `EngineSuiteTests.Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget`: the list of names it
+  expects gained `engine:rules-load`, because this task adds the scenario; the whole-suite pass records one
+  more stand-in baseline for the same reason.
+- `DiagCommandTests` and `EconProcessTests`: the list of commands an unknown command is answered with gained
+  `rules` (and `hash-trail`, from `main`).
+- `RuleSamplesTests.RecordedFingerprint` became `internal` so `RulesCommandTests` holds the verb to the same
+  constant; its value did not change.
+- `EngineSuite.cs` was 408 lines with the scenario's size and budget in it (limit 400), so those are in
+  `RulesLoad` beside the load.
+
+**For T8:** the samples hold no `Fixed64` literal; adding them changes the fingerprint in two places,
+`RuleSamplesTests` and the workflow. `rules-load` keeps its three constants as values (A16). **For T9:** the
+`rules` verb has one form, `samples`; the compiled rules of loaded packs are `econ content`'s.
+
+**Follow-ups noticed (not tasks):** `econ info --json` does not list `Economicon.Content` among the engine's
+assemblies; `EngineSuite.cs` is 397 lines of 400, so the next scenario needs it split; `rules-load`'s fold is a
+sum, so it shows a tick that was skipped or a row that changed, not the order ticks ran in (T2's definition,
+kept for its recorded number); T3's two fuzz tests took 1.1 to 1.5 s in a gate nested inside a test on
+CI's runners, which `main`'s gate no longer judges; on a slow machine they are close to the fast tier's
+second; `tmp/t7/` is left in place, git-ignored.
