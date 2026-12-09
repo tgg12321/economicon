@@ -2857,3 +2857,47 @@ Follow-ups (each already in section 6 of T18, or added there now):
 - The live-ID ceiling is a constructor argument with no default (A9), so every later caller picks that number
   and under-stating it surfaces as an exception mid-tick. With the spent-slot note, both of the allocator's
   refusals are terminal for the world that hits them.
+
+## 2026-12-09 - T19: the allocator's liveness guards, held by tests
+
+Three tests in `tests/Economicon.Core.Tests/EntityIdAllocatorTests.cs`, beside the existing liveness cases.
+No production file changed (`git diff --stat` over the task: one file, 73 insertions, all in the test file),
+and `econ bench engine --json` still folds `engine:entity-ids` to `0x3E04D91D9703ECE4`, the committed
+baseline's number, which is the allocator saying for itself that its behaviour is untouched.
+
+- `IsAlive_OfAnIdCarryingAFreeSlotsCounter_IsFalse`: with `new EntityIdAllocator(4)`, one `Allocate` and one
+  `Remove`, both `IsAlive(EntityId.Parse("0#2"))` (the even counter the freed slot now carries) and
+  `IsAlive(EntityId.Parse("0#0"))` (the counter a slot has before its first hand-out) are false.
+- `Remove_OfAnIdCarryingAFreeSlotsCounter_ThrowsAndLeavesTheAllocatorAlone`: after the same setup,
+  `Remove(EntityId.Parse("0#2"))` and `Remove(EntityId.Parse("9#1"))` each throw `ArgumentException` and
+  `LiveCount` is still zero.
+- `IsAlive_OfASlotPastTheEnd_IsFalse`: an allocator of exactly 16 (`FirstSlots`, so its arrays are full) with
+  16 allocations reads `IsAlive(EntityId.Parse("16#1"))` and `IsAlive(EntityId.Parse("2147483647#4294967295"))`
+  as false without throwing - the cross-world case `Remove`'s own message names.
+
+### The mutations each test catches
+
+Run against the shipped `EntityIdAllocator` the three pass (15 of 15 in the class, 44 ms). Each mutation was
+applied to `src/Economicon.Core/EntityIdAllocator.cs`, the class's tests run, and the file reverted with
+`git checkout --`:
+
+| Mutation | Result |
+|----------|--------|
+| `IsAlive`'s parity half dropped: `return reuse == id.Reuse && (reuse & 1) == 1;` -> `return reuse == id.Reuse;` | **Failed: 2** - `IsAlive_OfAnIdCarryingAFreeSlotsCounter_IsFalse` and `Remove_OfAnIdCarryingAFreeSlotsCounter_ThrowsAndLeavesTheAllocatorAlone`; 13 of 15 passed, so nothing else in the class covers it |
+| the slot bound widened: `if ((uint)slot >= (uint)_slotCount)` -> `if ((uint)slot > (uint)_slotCount)` | **Failed: 1** - `IsAlive_OfASlotPastTheEnd_IsFalse`, with `System.IndexOutOfRangeException : Index was outside the bounds of the array.`; 14 of 15 passed |
+
+The second mutation is why the test needs an allocator of exactly `FirstSlots`: at 16 live slots the arrays
+are full, so slot 16 is a read off the end rather than a read of an unused element that would quietly return
+zero. The maximum ID in the same test holds the `(uint)` cast that keeps a negative slot out.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 79.3s` (build 10.1s, tests (all) 67.6s, guard
+  scan 1.6s).
+- `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`: `"passed":5,"failed":0`, every
+  scenario 0 bytes and 0 hitches; `engine:entity-ids` median 7300 ns against its 7300 ns baseline,
+  `engine:rng-draws` 2345300 ns against 2346900 ns.
+
+No decision was needed: the task is the three probes the review wrote, with the guards they hold already
+shipped. No new follow-up noticed; the allocator's two terminal refusals (the live-ID ceiling and the spent
+slot) stay as the follow-ups round 1 recorded.
