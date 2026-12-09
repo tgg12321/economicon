@@ -68,3 +68,41 @@ in the sorted array where the last insert went: flat for clustered submissions, 
 submitting near ones in front of them, and (a) is the least code with one invariant.
 **To change it later:** Replace the queue's index (one internal class); the submit call, the order, the
 read-back and every test stay as they are.
+
+## A7 (T2, 2026-12-09): Every world gets one engine step that applies orders, listed among its systems
+**Question:** goal.md puts the applying of commands in an engine step that runs before every module system of
+`ApplyCommands`. Does every world have that step, and does it show among the world's systems?
+**Options:** (a) Every world has it, as the first entry of its schedule: `World.SystemCount`, `GetSystem`, the
+per-system times, the profiler's zones and the `systems` list of `econ bench --json` and `econ diag` all
+include `engine:apply-commands`. A command for a type no module registered then meets the same step in every
+world, and the step's time is reported with no new mechanism. Cost: 34 existing tests and two constants in the
+CLI counted only a module's systems and now count one more (progress.md, T2). (b) Only worlds whose modules
+registered a command type have it: a world without one could never reject a command, and T7 gives every
+world the engine's own set-tunable type anyway. (c) Apply commands inside `World.Advance` with no schedule
+entry: nothing else changes, but goal.md says a step, the rejection line (T3) names the step that applied
+the command, and an action's events (T5) order as that step.
+**Chosen:** (a). It is what goal.md describes, and it makes the step visible to agents for free.
+**To change it later:** Move the apply loop out of the schedule and take the step back out of those tests'
+expectations; the queue, `World.Submit` and the read-back stay as they are.
+
+## A8 (T2, 2026-12-09): An order is handed over as borrowed bytes; the world keeps its own copy
+**Question:** What is the public command type, given its payload is bytes and the tick path may not allocate?
+**Options:** (a) `Command`, a `readonly ref struct` of the five fields with the payload as a
+`ReadOnlySpan<byte>`: one type for `World.Submit` and for the read-back (`World.GetQueuedCommand`), nothing
+allocated either way, and the compiler stops anyone from holding on to a payload that points into the queue
+(a ref struct cannot be an array element, a field of a class or a captured variable). A session or a log keeps
+commands in a form of its own. (b) A plain struct with `ReadOnlyMemory<byte>`: storable in lists, but the
+read-back would hand out memory over an array the queue repacks, and a caller could keep it. (c) No type, five
+arguments: goal.md asks for a command type, and the read-back would need one anyway.
+**Chosen:** (a).
+**To change it later:** Add a storable form beside it (a new type and an overload); nothing queued changes.
+
+## A9 (T2, 2026-12-09): A world holds up to 4,096 waiting orders unless whoever builds it says otherwise
+**Question:** What are the default command capacity, payload byte capacity and per-command payload limit?
+**Options:** (a) 4,096 commands, 65,536 payload bytes, 1,024 bytes a command: four ticks of the 1,000
+commands a tick the engine is budgeted for at 16 bytes each, for about 0.4 MB a world (60 bytes a slot, two
+`int` arrays, two byte arrays), small enough for a sweep of 32 worlds. (b) The spike's 16,384 commands and
+262,144 bytes: 1.6 MB a world for room nothing yet uses. (c) No default (required settings): every host and
+test that builds a world would have to choose numbers it has no view on.
+**Chosen:** (a). All three are settings of `WorldBuilder`, so a game or a session passes its own.
+**To change it later:** Three constants in `WorldBuilder`; nothing is saved that depends on them.

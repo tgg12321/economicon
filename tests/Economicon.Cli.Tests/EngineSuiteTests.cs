@@ -229,14 +229,15 @@ public class EngineSuiteTests
         // The world's zone around each of its systems, on every tick of the pass: the ticks really ran.
         Assert.That(engine.ScheduleLoadTicksRun, Is.EqualTo(ScheduleLoadWarmUpTicks + ScheduleLoadMeasuredTicks));
 
-        // And the text report names its systems in one bounded line, however many of them there are: two
-        // hundred systems, three of them named, and the line ends there. On this clock every system took no
-        // time at all, so the three it names are the three lowest IDs.
+        // And the text report names its systems in one bounded line, however many of them there are: the
+        // load's two hundred systems and the engine's command step, three of them named, and the line ends
+        // there. On this clock every system took no time at all, so the three it names are the three lowest
+        // IDs, the command step's first.
         Assert.That(
             output.ToString(),
             Does.Contain(
-                "        systems 200, slowest by median: engine:system000 (ApplyCommands) 0 ns, "
-                + "engine:system001 (PreUpdate) 0 ns, engine:system002 (Update) 0 ns" + Environment.NewLine));
+                "        systems 201, slowest by median: engine:apply-commands (ApplyCommands) 0 ns, "
+                + "engine:system000 (ApplyCommands) 0 ns, engine:system001 (PreUpdate) 0 ns" + Environment.NewLine));
 
         // And says what the world's state came to: it has no store, so that is the hash of no bytes.
         Assert.That(

@@ -223,3 +223,146 @@ look at.
 - The submit cost behind a deep far-tick backlog (above, and questions.md, A6).
 - Layout B's `Span.Sort` with a struct comparer allocated 88 B a tick in the prototype; not chased, since B
   was not chosen.
+
+## T2: commands and the per-tick queue (2026-12-09)
+
+A host can now change a world: `World.Submit` queues a command, and the engine's command step, the first
+system of every world, applies it in the tick it targets through the command type a module registered.
+
+**What was built** (all in `Economicon.Sim`, declared in `PublicAPI.Unshipped.txt`):
+- `Command`, a `readonly ref struct`: `Type` (`NamespacedId`), `PlayerSlot` (`int`), `TargetTick` (`long`),
+  `Sequence` (`long`), `Payload` (`ReadOnlySpan<byte>`).
+- `World.Submit(in Command)`, `World.QueuedCommandCount`, `World.GetQueuedCommand(int)` (the read-back, in
+  apply order, payload over the queue's own bytes).
+- `WorldBuilder.CommandCapacity` (default 4,096), `CommandPayloadByteCapacity` (65,536) and
+  `CommandPayloadByteLimit` (1,024): questions.md, A9. A negative one is a `WorldLoadException`; zero is a
+  world that takes no commands.
+- `IAction<TInput>` (`Validate` returning `bool`, `Apply`), `ActionDeclaration<TInput>` (ID, action, `Reads`,
+  `Writes`), `ModuleBuilder.AddAction` returning the `WorldAction<TInput>` the module names to
+  `ModuleBuilder.AddCommandType(id, action, read)`, and `CommandPayloadReader<TInput>`.
+- Internal: `CommandQueue` (T1's layout A2 as recorded: fixed slots, a free stack, slot numbers sorted by
+  target tick, player slot, sequence; payloads appended to one `byte[]` and packed into a spare one when the
+  tail runs out), `QueuedCommand`, `CommandStep`, `CommandType` and `CommandType<TInput>`.
+- Refusals: `ArgumentException` for what is wrong with the command itself (a tick already run, a duplicate
+  (target tick, player slot, sequence), a payload over the limit) and `InvalidOperationException` for the
+  state it met (the queue full by count or by bytes, a tick running). Each message names the command type,
+  player slot, sequence and target tick and the number it broke.
+
+**The payload seam.** `CommandPayloadReader<TInput>`, a delegate `bool (ReadOnlySpan<byte>, out TInput)` held
+by the command type's registration, is the only code that looks inside a payload; the queue copies bytes in
+and hands the same bytes back. T8 replaces the hand-written readers with the generated one and adds the
+typed submit; nothing in the queue changes.
+
+### Decision: the public shape of a command and of the submit call (T2, 2026-12-09)
+**Options:**
+- **(a) A `readonly ref struct` with the payload as a `ReadOnlySpan<byte>`**, taken by `in`. One type serves
+  the submit call and the read-back. Microsoft's reference says of a ref struct: "You can't use a `ref
+  struct` as the element type of an array", "You can't declare a `ref struct` as the type of a field in a
+  class or a non-`ref struct`", "You can't box a `ref struct`" and "You can't capture a `ref struct`
+  variable in a lambda expression or a local function". Those are the properties wanted of a value whose
+  payload points into bytes the queue repacks: nobody can keep one past the call that gave it.
+- **(b) A plain struct with `ReadOnlyMemory<byte>`**: storable, so a caller can keep the read-back's memory
+  over an array the queue later repacks; nothing stops it at compile time.
+- **(c) Five arguments and no type**: goal.md asks for a command type, and the read-back needs one.
+**Sources:** <https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/ref-struct>
+(opened in this session; the quotes above are the page's), and the allocation test below: submitting a
+`Command` built on the stack and reading it back allocate 0 bytes.
+**Chosen:** (a) (questions.md, A8).
+
+### Decision: how the command step comes before every module system, and how its time is reported (T2, 2026-12-09)
+**Options:**
+- **(a) An engine step in the schedule, ordered by the schedule's own constraints.** `WorldBuilder` adds
+  `engine:apply-commands` (module `engine:commands`) as `WorldPartBuilder.AddStep` adds a step (a
+  `SystemRegistration` with `isEngineStep`), after every module has registered and before the parts are built,
+  with a `Before` constraint on every module system of `ApplyCommands`. `SystemOrder` is untouched. A module
+  system that declares itself before the step gets the existing cycle error naming both. The step is timed,
+  profiled and named in log lines as any system is: `World.GetSystem(0)`, `GetSystemTime`, a profiler zone
+  and an entry in the `systems` list of `econ bench --json`.
+- **(b) A rule inside `SystemOrder`** ("engine steps of a phase first"): changes the one-order algorithm that
+  `m1-world-schedule` proved, and would also move every part's step ahead of module systems.
+- **(c) Apply commands inside `World.Advance`, outside the schedule**: no timing, zone or log name without a
+  second mechanism, and goal.md says a step.
+**Sources:** experiments in this session. The test
+`Advance_WithModuleSystemsInApplyCommands_AppliesTheTicksCommandsBeforeAnyOfThemRuns` (two module systems
+whose IDs sort before the step's and that name it nowhere both see the tick's command applied). `econ bench
+engine --json` in Release on the owner's PC: the step's median is 100 ns in `engine:diag-load` and in
+`engine:schedule-load` (the clock's resolution), with every scenario at 0 bytes. `dotnet run -c Release
+--no-build --project src/Economicon.Cli -- bench engine --against fd72630` (the commit before this task; 12
+pairs of runs, other lanes running): `7 scenarios: 7 passed, 0 failed`, every scenario 0 bytes;
+`engine:schedule-load` ratio 1.009 (interval 0.961 to 1.096; base median 11,100 ns, this build 11,200 ns:
+one more system among 201) and `engine:diag-load` ratio 1.003 (0.948 to 1.015; 77,800 ns and 78,000 ns). The
+runs' maxima went over budget in both builds' passes alike while other lanes ran, which that mode reports
+and does not judge.
+**Chosen:** (a) (questions.md, A7).
+
+### Decision: the least of actions and command types a command needs (T2, 2026-12-09)
+**Options:** for the action, **an interface** `IAction<TInput>` with `Validate` and `Apply`, as `ISystem` is
+for a system (a stateless object holding the stores its module handed it), against **two delegates**: the
+two belong together and a mod writes one class. For tying a command type to its action, **the object
+`AddAction` hands back** (`WorldAction<TInput>`, as `AddTableStore` hands back the store) against **the
+action's ID**: with the object the input type is checked by the compiler and there is no lookup, no "no such
+action" and no "wrong input type" load error to build; a mod that runs another module's action needs that
+module's input type either way.
+**Sources:** this repository (`ISystem`, `ModuleBuilder.AddTableStore`), and the allocation test below: one
+interface call and one virtual call per command, generic over an unmanaged input, allocate 0 bytes.
+**Chosen:** the interface and the handed-back object. `Validate` returns `bool` for now and a command that
+is not applied (a type no module registered, a payload its reader refuses, an input its validation refuses)
+changes nothing and leaves the queue: T3 turns each into a rejection with a reason (questions.md, A3).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 45.9s` (build, fast tests, guard scan).
+The slow tests of `tests/Economicon.Cli.Tests` in Release: 30 passed (`Economicon.Sim.Tests` and
+`Economicon.Benchmarks.Tests` have none). Key tests, all in
+`tests/Economicon.Sim.Tests`:
+- Applied at the target tick and gone after it: `WorldCommandTests.Advance_WithACommandForTheTickTheWorldRunsNext_AppliesItAndTheCommandLeavesTheQueue`,
+  `Advance_WithACommandForALaterTick_AppliesItInThatTickAndNotBefore`.
+- Before every module system: `Advance_WithModuleSystemsInApplyCommands_AppliesTheTicksCommandsBeforeAnyOfThemRuns`.
+- Order: `Advance_WithTheSameCommandsSubmittedForwardReversedAndInterleaved_AppliesThemInOneOrder` (eight
+  commands over three ticks; values and hash trails identical, and the values are the hand-worked ones).
+- Refusals, each compared with a twin world that was never asked (`WorldCommandRefusalTests`):
+  `Submit_ForATickThatHasAlreadyRun_...`, `Submit_WithTheTargetTickPlayerSlotAndSequenceOfAQueuedCommand_...`,
+  `Submit_WhenTheQueueHoldsItsCapacityOfCommands_...`, `Submit_WhenThePayloadDoesNotFitTheQueuesBytes_...`,
+  `Submit_WithAPayloadOverTheLimitOfOneCommand_...`, `Submit_FromASystemWhileATickRuns_IsRefusedNamingTheSystem`.
+- Read-back: `GetQueuedCommand_AfterATick_ListsTheCommandsOfLaterTicksInApplyOrderWithTheirPayloads`,
+  `Submit_OfEveryCommandAnotherWorldListsAsQueued_GivesAFreshWorldTheSameTrail`,
+  `Submit_WhenTheQueuedPayloadsHaveToBeMovedToMakeRoom_KeepsEveryPayloadWithItsCommand`.
+- 0 bytes: `WorldAllocationTests.SubmitAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing`
+  (access check on and off; 64 commands and 768 payload bytes, both full after every round, 16 commands a
+  tick submitted in reverse apply order, 10,000 measured ticks).
+- Red first: the first three tests failed against a queue no step drained (`Expected: 7 But was: 0`). The
+  rest were run against the code with their behavior taken out (no sorted insert, no refusals, the world's
+  two checks off, payload offsets not updated when packing) and 13 of them failed there.
+
+**Looked at.** `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` on the owner's PC
+(other lanes running): exit code 0, every scenario 0 bytes; `engine:diag-load` lists 11 systems and
+`engine:schedule-load` 201, the first of each `{"system":"engine:apply-commands","phase":"ApplyCommands",
+"medianNanoseconds":100,...}`. There is no `econ` verb for commands (goal.md, *Out*), so a submitted command
+was looked at through `World.GetQueuedCommand` in the tests above. `econ diag --json --runs <scratch>`: exit
+code 0, and the run's `trace.json` holds 10,110 zones, 10 of them `engine:apply-commands`, one a tick, the
+first of each tick.
+
+**Notes for review, and the tests this task rewrote.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the public members listed above.
+- `Build_WithNoSystems_SchedulesNone` renamed `Build_WithNoSystems_SchedulesOnlyTheEnginesCommandStep`: a
+  world with no module systems now schedules the engine's step.
+- Expectations changed because every world has one more system (questions.md, A7), with no assertion
+  dropped: in `tests/Economicon.Sim.Tests`, `WorldScheduleTests` (5 tests), `WorldPartTests` (5),
+  `WorldSystemTimeTests` (6), `WorldSystemTimesTests` (3), `WorldBuilderSystemErrorTests` (1),
+  `WorldAllocationTests` (1); in `tests/Economicon.Cli.Tests`, `BenchSystemTimesTests` (2), `DiagLoadTests`
+  (3), `DiagCommandTests` (1), `ScheduleLoadTests` (3), `TestModTests` (2), `NamesAlreadyInUseTests` (1) and
+  the slow `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfScheduleLoad_...` (1). Each now expects
+  `engine:apply-commands` first, one more system, zone or time, or fake-clock times three readings later.
+- `src/Economicon.Cli`: `DiagModule.ZonesPerTick` and `EngineSuite.ScheduleLoadTicksRun` count the step's
+  zone, so the ticks a pass ran are still counted right.
+
+**Follow-ups noticed.**
+- For T3: the command's player slot is not handed to the action; "how an action's input is passed" is T3's
+  record. Two command types under one ID are not refused yet.
+- For T4: the command step declares every action's stores as its own, so a store an action declares to
+  write is marked written, and hashed again, on every tick whether or not a command applied; and an action
+  that names a store no module registered fails the load naming the step, not the action.
+- `DiagModule.ZonesPerTick` and `EngineSuite.ScheduleLoadTicksRun` count the engine's step with a literal
+  `+ 1`; reading `World.SystemCount` instead would survive another engine step.
+- A player slot or a sequence may be negative and is ordered as a number; numbering is
+  `m2-play-sessions`' to define.
+- `World.Submit` is not guarded against another thread calling it while a tick runs; the host's contract is
+  "between two ticks".

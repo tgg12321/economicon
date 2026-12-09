@@ -1,3 +1,3 @@
-**Now:** Speed trial done: orders cost about a third of the time allowed; building the order queue next
+**Now:** Orders now reach a world and apply in a fixed order; adding the notes for refused orders next
 **Health:** on-track
-**Updated:** 2026-12-09T19:24:37Z
+**Updated:** 2026-12-09T19:50:29Z

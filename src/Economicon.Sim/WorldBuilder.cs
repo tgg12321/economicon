@@ -109,7 +109,8 @@ public sealed class WorldBuilder
     /// module threw while it registered, the world cannot keep <see cref="TimedTickCapacity"/> ticks of
     /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
     /// <see cref="HashInterval"/> is under 1, or <see cref="CommandCapacity"/>,
-    /// <see cref="CommandPayloadByteCapacity"/> or <see cref="CommandPayloadByteLimit"/> is negative. Nothing is built: the world does not exist to be half-loaded.
+    /// <see cref="CommandPayloadByteCapacity"/> or <see cref="CommandPayloadByteLimit"/> is negative. Nothing
+    /// is built: the world does not exist to be half-loaded.
     /// </exception>
     public World Build()
     {
