@@ -2266,3 +2266,22 @@ After the merge, on the owner's PC:
 - `engine:rng-draws` went over its own 99th percentile and maximum budgets in one of three quiet passes
   (6.779 ms against 6.3 ms, 7.038 ms against 6.9 ms) while its witness was within tolerance. That is
   `m1-rng-ids`' scenario and its own goal's business, recorded here only because this session saw it.
+
+### CI, green on all of it
+
+Run **48374381667**, head `0ca808c` - the merged tree, every job green:
+
+| Job | Result |
+|-----|--------|
+| `check (windows-latest)` | success |
+| `check (ubuntu-latest)` | success |
+| `check (macos-latest)` | success |
+| `native-aot` | success |
+| `compare-trails` | success |
+
+That is the three OS jobs and the NativeAOT job this task's acceptance item asks for, plus the
+`compare-trails` job `m1-ci-hash-compare` added to the workflow in the merge. The macOS job, which the two
+runs before this one never gave a runner, ran and passed. The only commit after that head is this entry, so
+`finish-goal`'s own confirmation is the one run still to come.
+
+T10 is done. Every task of the goal passes.
