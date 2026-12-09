@@ -478,3 +478,98 @@ broken - the follow-on errors goal.md forbids.
 what keeps the no-follow-on rule true by construction rather than by filtering a list afterwards.
 **To change it later:** The group is found once and used for both the fault and for passing over a circle's
 own dependencies when a player order is checked; tracing one lap instead would need the group anyway.
+
+## A29 (T8, 2026-12-09): The tool shows a pack set, or answers about one file in it
+**Question:** What shape does the first `econ content` take: which things can be asked, and how are the packs
+and the options given?
+**Options:** (a) Two things to ask, each with the packs as plain arguments and everything else as an option:
+`econ content validate <packs>... [--json] [--game <v>] [--player-order <ids>] [--limit <n>] [--skip <n>]`
+and `econ content file --path <path> <packs>... [the same]`. The path is an option rather than an argument so
+that the packs stay the only arguments in both, which is what keeps a command line readable when a game
+passes twenty of them. (b) One thing to ask, with `--path` switching what is printed: fewer words, but the
+output would change shape under an option rather than under what was asked for. (c) A path as a second
+argument (`econ content file <path> <packs>...`): shorter to type, but then the first argument means
+something different from the rest, which is what a reader trips over.
+**Chosen:** (a). The later stages of `m3-defs-binding` each add a thing to ask of the same verb, and the
+option names and bounds carry over unchanged.
+**To change it later:** The option reading (`ContentOptions`) and its 11 usage tests. No engine code: the
+verb is a thin print over `PackSet`.
+
+## A30 (T8, 2026-12-09): A pack is known by the folder it came in only until it says its own name
+**Question:** A pack is opened under the ID that names everything it holds, but the ID is in the manifest,
+which can only be read through an open pack. What names a pack before then?
+**Options:** (a) The folder or archive it was found in, until its manifest has been read; then the pack is
+opened again under the ID it declares. A fault in the manifest names the folder, which is what the person has
+to go and fix, and everything after names the pack as the player knows it. Costs a second open: 12 ms of a
+38 ms load of 200 packs (progress.md, T8). (b) The folder name throughout, which would make renaming a
+download change a load's output. (c) Letting a pack be renamed in place, which makes a pack's identity
+mutable for one step of one caller.
+**Chosen:** (a). Moddability rests on a renamed mod folder changing nothing, and the measurement leaves the
+cost inside the scenario's provisional budget.
+**To change it later:** `PackSet` alone, and the two naming tests. No caller sees which it does.
+
+## A31 (T8, 2026-12-09): A fault that needs a link or a case-blind disk is proven where it is found
+**Question:** Stage (a) has fault kinds a pack set can only be seeded with by making a symbolic link, a pair
+of paths differing only in case, or an archive of gigabytes. Does each also get a test through the tool?
+**Options:** (a) Seed the tool's tests with every fault a manifest or a missing pack can carry (12 kinds) and
+leave the link, case and size faults to the tests of the readers that find them (`FolderPackTests`,
+`ZipPackTests`), since every fault reaches the output through one path and the tool cannot tell them apart.
+(b) Seed all of them through the tool as well: the link and case ones behave differently on Windows, Linux
+and macOS and would need the same per-machine staging the reader tests already carry, and the size ones would
+add seconds of writing bytes to the fast tier for no new behavior.
+**Chosen:** (a), with the boundary written down beside the list in the test.
+**To change it later:** Adding a case to the seeded-fault test; the staging helpers exist in the content
+tests already.
+
+## A32 (T8, 2026-12-09): Fifty packs or faults at a time, and it always says how many there are
+**Question:** How much does the tool print by default, and how is the rest reached?
+**Options:** (a) 50 of each list, `--limit <n>` for another size and `--skip <n>` for the rest, with the
+total, the limit and what was passed over always in the output. 50 fills a terminal screen once and is about
+as many mods as a player runs. (b) Everything, with paging left to the shell: breaks the bounded-output rule
+the moment a game has 200 packs. (c) A page size the verb works out from the terminal: nothing an agent or a
+script reads has a terminal, so the size would differ between a person's run and a test's.
+**Chosen:** (a). One pair of numbers pages both lists, because a reader with a long load order and a reader
+with a long fault list is the same reader asking twice.
+**To change it later:** One constant and the two paging tests.
+
+## A33 (T8, 2026-12-09): Without the game's version, the version check is reported as not run
+**Question:** A pack says which game versions it works with, and the engine has no version of its own. What
+does the tool do when it is not told the game's version?
+**Options:** (a) Check nothing and say so: the output carries the version it checked against, or null, and a
+flag saying whether the check ran. (b) Check against the engine's own version, which would be a made-up
+answer: the compatible versions a pack declares are the game's, not the engine's. (c) Refuse to run without
+one, which would make looking at a pack set impossible before a game exists - the state this whole goal is
+built in.
+**Chosen:** (a), which is the default goal.md names.
+**To change it later:** Two fields of the report and the test that reads them.
+
+## A34 (T8, 2026-12-09): Asking about a file in a broken pack set gets the faults, not an answer
+**Question:** `econ content file` asks which pack a path comes from. What does it answer when the pack set
+has a fault?
+**Options:** (a) Nothing: a pack set with a fault has no load order, so there is no layered view to answer
+over. The faults are printed, the answer is left out of the output altogether, and the exit code is the
+content-faults one. (b) Answer over the packs that did read, which would be an answer about a load order that
+will never exist. (c) A null answer beside the faults, which a script would have to tell apart from "no pack
+has it" anyway.
+**Chosen:** (a).
+**To change it later:** One line of the report builder and its test.
+
+## A35 (T8, 2026-12-09): A file no pack has is an answer, not a fault
+**Question:** What does the tool exit with when the packs are sound and the path simply is not in any of
+them?
+**Options:** (a) 0, with the answer saying it was not found: nothing is wrong with the packs, and the
+question has an answer. (b) 1, as for a content fault, which would make a script treat a missing optional
+file as a broken mod.
+**Chosen:** (a), which matches what the lookup itself does (questions.md A24).
+**To change it later:** One line, and the test that reads the exit code beside the answer.
+
+## A36 (T8, 2026-12-09): The tool writes a fault exactly the way the engine writes it
+**Question:** The tool's JSON is written by code generated at build time (design principle 8). A fault
+already knows how to write itself. Which writes the faults?
+**Options:** (a) The engine's own form, reached from the generated code through a small converter: one form
+for `econ` and for a game, at this stage and every later one, and no reflection anywhere. (b) A copy of the
+fault's fields as a shape of the tool's own, which the generator would write directly - and which would drift
+from the engine's form the first time a stage adds a field. (c) Writing the whole report by hand with a JSON
+writer: no generated code at all, and every later stage's report written twice.
+**Chosen:** (a).
+**To change it later:** One converter class; the report's other shapes are untouched.

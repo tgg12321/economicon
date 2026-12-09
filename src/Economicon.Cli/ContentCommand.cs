@@ -168,8 +168,14 @@ internal static class ContentCommand
     private static string Counted(int total, string thing, int skipped, int shown)
     {
         var counted = FormattableString.Invariant($"{total} {thing}{(total == 1 ? string.Empty : "s")}");
-        return shown == total
-            ? counted
+        if (shown == total)
+        {
+            return counted;
+        }
+
+        // Paged past the end of the list: saying "showing 201 to 200" would be a line nobody can read.
+        return shown == 0
+            ? counted + FormattableString.Invariant($" (none shown, {skipped} passed over)")
             : counted + FormattableString.Invariant($" (showing {skipped + 1} to {skipped + shown})");
     }
 

@@ -1174,3 +1174,173 @@ mutation fails.
   Version ranges on dependencies stayed out (questions.md A17), so nothing compares two pack versions.
 - The ordering allocates: a dictionary, four arrays and the builders, roughly a pack's worth each. It runs
   once per load as a background job (goal.md, *Performance*), never in a tick, and T10 measures it.
+
+## 2026-12-09, T8: `econ content`, stage (a) as reading then ordering, and the lookup print
+
+`PackSet.Open(sources, game, playerOrder, limits)` is the one call a game makes to load its content, and the
+call a mod's pack goes through as well. It runs stage (a) in its two steps: *reading* opens every source (a
+folder or a zip archive), reads its manifest and refuses two packs claiming one ID; *ordering* runs only when
+reading found nothing, so a pack whose manifest cannot be read is never also reported as a missing
+dependency. It gives the packs in load order with the reason for each place, the `ContentLookup` over them,
+and the faults of whichever step found any. `econ content validate <packs>` and
+`econ content file --path <path> <packs>` print all of it, bounded, as text or `--json`.
+
+### Decision: what a pack is called before its manifest has been read (T8, 2026-12-09)
+
+**The question.** A `ContentPack` is opened under the ID every fault, value and file of it is named by, but
+that ID is written in the manifest, which can only be read through an open pack. A pack with a broken
+manifest has no ID at all, and a player may rename the folder a mod arrived in.
+
+**Options.**
+- (a) **Open under the name on disk, read the manifest, then open again under the declared ID.** A fault
+  found while reading names the folder or archive, which is all that is known of such a pack and is what the
+  person has to go and fix; everything after reading names the pack as its manifest does, so renaming a
+  download changes nothing. Costs a second open of every pack that read cleanly.
+- (b) **Keep the name on disk throughout.** No second open, but the layered lookup, every value and every
+  later fault would name `downloaded-42` instead of `alpha.mod`, and a renamed folder would change the output
+  of a load - which the fingerprint child and a mod screen both read.
+- (c) **Let a pack be renamed in place once its manifest is read.** No second open either, but a pack's
+  identity would become mutable state on a type the engine hands out, for one step of one caller.
+
+**Measurement** (this PC, Release, 200 generated folder packs with 3 dependencies each - the
+`engine:pack-order` size - 20 runs after 5 warm-up loads, through the deleted scratch test
+`ScratchTimingTests`, other lanes idle): `PackSet.Open` median 37.87 ms (min 36.28, max 39.64). Opening the
+same 200 packs once each, with no manifest read and no ordering, median 11.70 ms (min 11.39, max 19.77), so
+the second open is roughly 12 ms of the 38, about 60 µs a pack. An earlier run of the same measurement while
+other lanes worked gave a median of 58.26 ms (max 100.44), which is how much this PC's load moves the number.
+Whole-process runs of `econ content validate` over those packs took 263 to 571 ms against 123 to 164 ms for
+`econ info`, so most of a cold run is start-up and first-call JIT, not the loading.
+
+**Chosen:** (a). It keeps a pack's identity what its manifest says it is, which is what moddability rests on
+(a renamed mod folder must change nothing), and the cost it buys that with is ~12 ms inside the scenario's
+provisional 50 ms budget. T10 measures the scenario properly in the bench host; if the budget turns out tight
+there, dropping the second open is an internal change to `PackSet` that no caller sees.
+
+**A load-order fault names the pack by its ID, not by its folder.** Ordering sees the manifests named by the
+IDs they declare (`PackManifest.UnderTheIdItDeclares`), so a missing dependency of the pack in
+`downloaded-42` reports pack `alpha.mod` - the name the player and the mod author both know. The one fault
+that cannot be named that way is two packs claiming one ID: it is found before this, and names the two
+folders they were found in. Looking at the output was what found this: the first run printed
+`mod.zip/pack.json:5:20` for a fault whose packs listing said `alpha.mod`.
+
+### What was built
+
+- `src/Economicon.Content/PackSet.cs`: the public loading API (`Open`, `Packs`, `Lookup`, `Errors`, `Ok`,
+  `Dispose`). A source that is a folder is read as a folder pack, anything else as an archive, and nothing
+  there is a `pack-not-found` fault naming the source path.
+- `src/Economicon.Content/ContentError.cs`: the fault sort order moved here as `ByPlace` (pack, path, line,
+  column, kind) and is now shared by reading and ordering, so one pack set reports its faults in one order
+  whatever order they were found in.
+- `src/Economicon.Content/PackManifest.cs`: `UnderTheIdItDeclares`, above.
+- `src/Economicon.Cli/ContentCommand.cs` with `ContentOptions`, `ContentVerb` and the report shapes
+  (`ContentReport`, `PackListing`, `PackListed`, `FaultListing`, `LayeredFileAnswer`, `ContentFaultsJson`).
+  `ExitCode.ContentFaults` names code 1 for this verb. `Program` routes `content` and its unknown-command
+  line now lists it.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` - `[ok] build`, `[ok] tests (fast)`, `[ok] guard scan`,
+`GREEN in 25.3s`. 17 fast tests in `PackSetTests` and 44 in `ContentCommandTests`. The ones each acceptance
+item rests on:
+
+- reading then ordering: `Open_APackWhoseManifestCannotBeRead_ReportsThatFaultAloneAndNoMissingDependency`
+  and `ContentValidate_APackWhoseManifestIsBrokenAndOneDependingOnIt_ReportsTheManifestFaultAlone`.
+- one fault per seeded pack set, reported exactly once with pack, file, line, stage, kind and IDs:
+  `ContentValidate_APackSetSeededWithOneFault_ExitsOne_AndReportsItExactlyOnce` over 13 kinds
+  (`manifest-missing`, `unclosed-object`, `unknown-field`, `wrong-field-type`, `missing-field`,
+  `malformed-version`, `malformed-game-versions`, `reserved-pack-id`, `archive-corrupt`, `malformed-pack-id`,
+  `duplicate-pack-id`, `pack-not-found`, and the four ordering kinds as their own cases).
+- every kind in one run: `ContentValidate_EveryKindOfReadingFaultOnePerPack_ReportsThemAllInOneRun` (12
+  kinds, one pack each) and `ContentValidate_EveryKindOfOrderingFaultOnePerManifest_ReportsThemAllInOneRun`
+  (the four, the player-order one through `--player-order`), with
+  `ContentValidate_TheSamePacksWithoutTheirFaults_ExitsZeroWithNoFaults` for the same sets mended.
+- the listing and its bounds: `ContentValidate_AWholePackSet_ExitsZero_AndListsThePacksInLoadOrderWith...`,
+  `ContentValidate_MorePacksThanTheLimit_ShowsTheLimitAndSaysHowManyThereAre`,
+  `ContentValidate_MoreFaultsThanTheLimit_...`, `ContentValidate_WithoutJson_WritesOneLinePerPackAndNoJson`,
+  and `ContentValidate_PagedPastTheLastPack_ShowsNoneAndStillSaysHowManyThereAre`, which reading the diff
+  found: paging past the end had printed "showing 201 to 200".
+- the exit codes: 0 and 1 in the tests above, 2 in
+  `Content_ACommandLineThatIsNotOne_ExitsTwo_SayingWhatItExpected` (11 command lines) and
+  `ContentValidate_APlayerOrderThatIsNotARearrangement_ExitsTwo_NamingIt` (unknown pack, one left out, one
+  named twice), 3 in `ContentValidate_AnArchiveSomethingElseHoldsOpen_ExitsThree_NamingIt`.
+- the layered print: `ContentFile_APathThreePacksHold_PrintsThePackItComesFromAndThePacksItOverrides`,
+  `ContentFile_APathNoPackHolds_ExitsZero_AndSaysNoPackHasIt`, `ContentFile_WithoutJson_...`,
+  `ContentFile_APackSetWithAFault_ExitsOne_AndAnswersNoPath`.
+- naming: `Open_APackInAFolderNamedSomethingElse_NamesEveryFileByTheIdItDeclares`,
+  `Open_APackInAFolderNamedSomethingElse_NamesItsOrderingFaultsByTheIdItDeclares`,
+  `Open_TwoPacksClaimingOneId_NamesTheFoldersTheyWereFoundIn`.
+- and `Open_TheSamePacksInAnotherSourceOrder_GivesTheSameLoadOrder` for a load that does not depend on the
+  order a game listed its packs in, with `Dispose_APackSetOfZipPacks_LetsTheArchivesBeDeleted` for the
+  archives a pack set holds open.
+
+### What I looked at
+
+Scratch packs under `tmp/t8` (two folder packs, one of them zipped, one with an unclosed manifest), run
+through the built `econ`:
+
+```
+$ econ content validate tmp/t8/mod.zip tmp/t8/base --game 1.2.0
+2 packs in load order
+  1 base 1.0.0 id-tie-break code:no needs:-
+  2 alpha.mod 2.1.0 follows-dependency base code:yes needs:base
+game versions: checked against 1.2.0
+no faults                                                                        (exit 0)
+
+$ econ content validate tmp/t8/mod.zip tmp/t8/base --game 1.2.0 --json
+{"ok":true,"gameVersion":"1.2.0","gameVersionsChecked":true,"packs":{"total":2,"skipped":0,"limit":50,
+"shown":[{"id":"base","version":"1.0.0","dependencies":[],"reason":"id-tie-break","follows":null,
+"carriesCode":false},{"id":"alpha.mod","version":"2.1.0","dependencies":["base"],
+"reason":"follows-dependency","follows":"base","carriesCode":true}]},
+"errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}                          (exit 0)
+
+$ econ content file --path defs/thing.json tmp/t8/base tmp/t8/mod.zip --json
+{"ok":true,"gameVersion":null,"gameVersionsChecked":false,"file":{"path":"defs/thing.json","found":true,
+"pack":"alpha.mod","overrides":["base"]},"errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}  (exit 0)
+
+$ econ content file --path defs/thing.json tmp/t8/base tmp/t8/mod.zip
+defs/thing.json: alpha.mod, over base
+no faults                                                                        (exit 0)
+
+$ econ content validate tmp/t8/base tmp/t8/mod.zip --player-order "alpha.mod,base" --json
+{"ok":false,...,"errors":{"total":1,...,"shown":[{"stage":"ordering",
+"kind":"player-order-breaks-dependency","pack":"alpha.mod","path":"pack.json","line":5,"column":20,
+"message":"your order loads pack 'alpha.mod' before pack 'base', which it depends on",
+"ids":["alpha.mod","base"]}]}}                                                   (exit 1)
+
+$ econ content validate tmp/t8/base tmp/t8/broken
+0 packs in load order
+game versions: not checked, no game version was given
+1 fault
+  reading broken/pack.json:1:1: unclosed-object: this object is never closed      (exit 1)
+
+$ econ content validate tmp/t8/base --player-order "nobody"
+the player order names 'nobody', which is not one of the packs being loaded (Parameter 'chosen')
+Usage: econ content validate <pack>... [--json] [--game <version>] [--player-order <id,id,...>] ...
+       econ content file --path <path> <pack>... [the same options]
+... Exit codes: 0 no faults, 1 content faults, 2 usage error, 3 engine error.     (exit 2)
+```
+
+The 200-pack set of the measurement above also printed through `--limit 2`, which showed `200 packs
+(showing 1 to 2) in load order` with the two lines and no faults.
+
+### Notes for review this task added
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` : changed - declares `PackSet` with `Open`, `Packs`,
+  `Lookup`, `Errors`, `Ok` and `Dispose`, the public loading API goal.md's *Scope* names and *Owner files
+  this goal may change* grants. The seven entries are the ones the public API analyzer itself named.
+- Two tests that held the CLI's unknown-command line to `Commands: bench, diag, info` now expect
+  `bench, content, diag, info` (`DiagCommandTests`, `EconProcessTests`): this task adds the verb, so that
+  line changed.
+
+### Follow-ups noticed (not tasks)
+
+- `--limit` and `--skip` page the pack listing and the fault listing with one pair of numbers, because a
+  reader looking at a long load order and a reader looking at a long fault list are the same reader asking
+  twice. Separate `--packs-limit` and `--errors-limit` would be two more options for no case this goal has.
+- The report writes the faults through the engine's `ContentError.WriteJson` by way of a converter, so the
+  CLI's JSON and a game's are the same bytes. Should a later stage want the faults grouped by pack or by
+  file, that grouping belongs in the engine beside the form, not in this tool.
+- `econ content file` answers for one path at a time. Several paths at once would be a list argument and a
+  listing of its own; nothing needs it before the def loading of `m3-defs-binding`.
+- A pack set whose faults are all in one pack reports them one at a time: the manifest reader stops at the
+  first fault in a file. That is the reader's rule from T2, not this task's.

@@ -278,6 +278,21 @@ public class ContentCommandTests
     }
 
     [Test]
+    public void ContentValidate_PagedPastTheLastPack_ShowsNoneAndStillSaysHowManyThereAre()
+    {
+        using var folder = PackFolder.Create();
+        var only = folder.Pack("only", PackFolder.Manifest("only"));
+
+        var run = Run(["content", "validate", only, "--skip", "5"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.ExitCode, Is.Zero, run.Error);
+            Assert.That(run.Output, Does.Contain("1 pack (none shown, 5 passed over)"));
+        });
+    }
+
+    [Test]
     public void ContentValidate_MoreFaultsThanTheLimit_ShowsTheLimitAndSaysHowManyThereAre()
     {
         using var folder = PackFolder.Create();

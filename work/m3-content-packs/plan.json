@@ -145,7 +145,7 @@
         "T6",
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 8 and 10; goal.md, *Approach* step 7. The CLI's verbs are matched in `src/Economicon.Cli/Program.cs` (`bench`, `info`, `diag` today) and its JSON context is `src/Economicon.Cli/EconJsonContext.cs`; exit codes live in `src/Economicon.Cli/ExitCode.cs` and follow design section 9. No `--limit`/`--page` convention exists in the CLI yet, so this task sets one; keep it plain enough for `m3-defs-binding` to reuse for stages (b) to (d). The test pack sets live in `tests/Economicon.Content.Tests`, are synthetic and have no game meaning: the sample base pack belongs to `m3-defs-binding` and the sample data mod to `m3-inheritance-patching`, so the lanes do not collide. Merge `origin/main` first."
     },
