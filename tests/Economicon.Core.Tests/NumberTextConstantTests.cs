@@ -49,9 +49,10 @@ public class NumberTextConstantTests
     // The constant is only worth committing if it is the value a correct parser has to reach, so the same set
     // is read a second way: the grammar as a pattern and the value over BigInteger. Every text in the set,
     // broken ones included, is checked against that - which is what says the fold below pins a right answer
-    // and not a wrong one agreed with itself. The fold is 97 ms on the owner's PC and stays in the fast tier
-    // so the gate catches drift between two steps; the two sweeps below are 214 ms and 73 ms there, which a
-    // slower CI runner could carry close to the fast tier's one-second limit, so they run in the slow one.
+    // and not a wrong one agreed with itself. The fold itself is 97 to 260 ms on the owner's PC, depending on
+    // how busy it is, and stays in the fast tier so the gate catches drift between two steps; the two sweeps
+    // below are 214 ms and 73 ms there, which a slower CI runner could carry close to the fast tier's
+    // one-second limit, so they run in the slow one.
     [Test]
     [Category("Slow")]
     public void TryParseFixed64_OverTheFixedSetOfTexts_IsWhatBigIntegerSaysTheTextNames()

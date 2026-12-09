@@ -235,7 +235,7 @@ than the buffer has.
   Turkish-culture exponent case). The completeness test bites on its own: dropping the `1e5` case gave
   `Missing (1): < ExponentNotAccepted >`.
 - The constant: `8699905869311167563`, over 100,038 texts, in `TryParse_OverTheFixedSetOfTexts_FoldsToTheConstantEveryMachineMustReach`
-  (260 ms, the slowest test in the fast tier). Seen failing first against a placeholder of zero: `Expected: 0
+  (97 to 260 ms over the session's runs, depending on how busy the PC was; the slowest test in the fast tier). Seen failing first against a placeholder of zero: `Expected: 0
   / But was: 8699905869311167563`.
 - The constant is right and not merely agreed with itself: `TryParseFixed64_OverTheFixedSetOfTexts_IsWhatBigIntegerSaysTheTextNames`
   (214 ms) and `TryParseWhole_OverTheFixedSetOfTexts_IsWhatBigIntegerSaysTheTextNames` (73 ms) read the same
@@ -244,8 +244,8 @@ than the buffer has.
   100,000 iterations` in 1 s. Seen failing by removing the digit limit: `Set seed: "dP0MNd09JVJ1" or -e
   CsCheck_Seed=dP0MNd09JVJ1 to reproduce (14 shrinks, 97,566 skipped, 100,000 total)` - so a failure names the
   seed that reproduces it, and the shrinker gets to a small text.
-- Gate time. The fast tier gained exactly one test, measured at 260 ms, and 44 cases measured together at
-  44 ms; everything else T2 adds is in the slow tier. That is below this machine's run-to-run noise: the same
+- Gate time. The fast tier gained exactly one test, measured between 97 and 260 ms over the session's runs,
+  and 44 cases measured together at 44 ms; everything else T2 adds is in the slow tier. That is below this machine's run-to-run noise: the same
   fast tier of `Economicon.Core.Tests` ran in 2.56 / 1.59 / 1.76 s with T2's tests and 1.92 / 2.94 / 2.39 s
   with them filtered out, and the gate's build step swung from 14 s to 34 s between runs of the same tree
   while the owner's PC was busy. The full tier gained about 1.3 s (1 s of fuzz, 214 ms and 73 ms of sweeps).
@@ -259,7 +259,7 @@ compares against where the branch left `main` - sees new files, not removed test
 **Options:**
 - *A fold over a fixed text set, compared with a committed constant.* One number for the whole set. Every
   operating system, processor and framework version CI runs has to reach it, and a reader that reached a value
-  through a `float`, a `double` or the current culture would not. Cheap: 97 ms of parsing in the fast tier, no
+  through a `float`, a `double` or the current culture would not. Cheap: a tenth to a quarter of a second of parsing in the fast tier, no
   file and no clock, so the test runs the same everywhere and needs nothing committed but the number.
   Reports only that something differs, not which text - but the slow-tier sweeps against `BigInteger` and the
   fuzz half name the text when they run.
@@ -301,13 +301,26 @@ reader has to produce.
   replaced or cut; strings of the characters a number is nearly made of (the exponent letters, the signs, the
   separators other writings use, a space, an apostrophe); digit strings well past the limit; and strings of
   anything at all, weighted 4/4/3/2/1.
-**Sources:** CsCheck 5.0.2's own API, read from its documentation XML in this session
-(`Check.Sample(gen, assert, writeLine, seed, iter, time, threads, print, logger)`, `Gen.Frequency`,
-`Gen.Char[from, to]`, `Gen.String[chars]`, the `Array` extension); AFL's and libFuzzer's standard practice of
-seeding a corpus with valid inputs and mutating them rather than generating from scratch, which is the reason
-for the mutation arm. The measurement that settled the weights: with the digit limit removed, the run found
-the fault in 100,000 iterations and shrank it 14 times, having skipped 97,566 - the arms that reach long digit
-strings are what found it.
+**Sources:**
+- CsCheck 5.0.2's own API, read from its documentation XML in this session
+  (`Check.Sample(gen, assert, writeLine, seed, iter, time, threads, print, logger)`, `Gen.Frequency`,
+  `Gen.Char[from, to]`, `Gen.String[chars]`, the `Array` extension property).
+- libFuzzer's documentation, https://llvm.org/docs/LibFuzzer.html, opened in this session (the Corpus,
+  Running and Options sections read verbatim). On what to fuzz with: a corpus "should ideally be seeded with a
+  varied collection of valid and invalid inputs for the code under test", and "the fuzzer generates random
+  mutations based around the sample inputs in the current corpus"; without seeds it "will work without any
+  initial seeds, but will be less efficient" where "the library under test accepts complex, structured
+  inputs". Worth being exact about what it does *not* say: it does not compare mutating valid inputs against
+  generating inputs from scratch, and it does not claim valid-only seeds beat a mix. What it does support is
+  the mix - valid *and* invalid, mutated - which is what the five arms are. On a slow input: its `-timeout`
+  flag, "If an input takes longer than this timeout, the process is treated as a failure case", which is why
+  a text over the limit here fails the test rather than warning. Its default of 1200 s is a whole fuzzing
+  process's budget, not a guide to one input, so the second below is this project's own number and not
+  libFuzzer's.
+- The measurement that settled the weights: with the digit limit removed, the run found the fault inside
+  100,000 iterations and shrank it 14 times, having skipped 97,566 - the arms that reach long digit strings
+  are what found it, and a run of random strings alone would have spent those iterations being refused on its
+  first character.
 **Chosen:** all five arms, one thread, 100,000 iterations. One thread so that the time one text took is the
 time it took and not the time it waited, and so a seed replays the run it came from. What it asserts, beyond
 not throwing and not running out of stack (which is the run completing at all): a text is read with no reason
