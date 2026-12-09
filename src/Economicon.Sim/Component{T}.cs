@@ -40,6 +40,24 @@ public sealed class Component<T> : Component
     /// </exception>
     public ref T Write(EntityId entity) => ref Value(entity);
 
+    /// <summary>
+    /// The values of the entities of <paramref name="rows"/>, to read, in the row order of
+    /// <see cref="EntityRows.Ids"/> and in the world's own memory: nothing is copied.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The rows are of another world, or of an archetype that does not have the component.
+    /// </exception>
+    public ReadOnlySpan<T> Read(EntityRows rows) => Column(rows);
+
+    /// <summary>
+    /// The values of the entities of <paramref name="rows"/>, to write, in the row order of
+    /// <see cref="EntityRows.Ids"/> and in the world's own memory.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The rows are of another world, or of an archetype that does not have the component.
+    /// </exception>
+    public Span<T> Write(EntityRows rows) => Column(rows);
+
     /// <summary>Sets the value the entity staged as <paramref name="spawn"/> starts with.</summary>
     /// <exception cref="ArgumentException">The archetype it was staged in does not have the component.</exception>
     internal void Stage(StagedSpawn spawn, in T value)
@@ -78,6 +96,22 @@ public sealed class Component<T> : Component
         }
 
         Array.Clear(staged, 0, stagedRows);
+    }
+
+    private Span<T> Column(EntityRows rows)
+    {
+        // Checked first: a table number means nothing in another world's columns.
+        if (rows.Tables != Tables)
+        {
+            throw new ArgumentException(
+                $"Component '{Id}' has no values for these rows: they are of another world than the one it "
+                + "was registered for.",
+                nameof(rows));
+        }
+
+        var column = _columns[rows.Table] ?? throw new ArgumentException(
+            $"Component '{Id}' has no values for these rows: their archetype does not have it.", nameof(rows));
+        return column.AsSpan(0, rows.Ids.Length);
     }
 
     private ref T Value(EntityId entity)

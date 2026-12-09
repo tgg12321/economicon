@@ -36,6 +36,12 @@ internal sealed class HerdModule : IModule
     /// <summary>Entities with a place, an age and a load.</summary>
     internal Archetype Mules { get; private set; } = null!;
 
+    /// <summary>Every entity with a place: all three archetypes.</summary>
+    internal EntityQuery Placed { get; private set; } = null!;
+
+    /// <summary>Every entity with a place and an age: trees and mules.</summary>
+    internal EntityQuery Aged { get; private set; } = null!;
+
     public void Register(ModuleBuilder builder)
     {
         Place = builder.AddComponent<Place>(PlaceId);
@@ -44,5 +50,7 @@ internal sealed class HerdModule : IModule
         Stones = builder.AddArchetype(Place);
         Trees = builder.AddArchetype(Place, Age);
         Mules = builder.AddArchetype(Place, Age, Load);
+        Placed = builder.AddQuery(Place);
+        Aged = builder.AddQuery(Age, Place);
     }
 }

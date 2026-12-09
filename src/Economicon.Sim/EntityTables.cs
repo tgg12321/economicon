@@ -16,6 +16,7 @@ internal sealed class EntityTables
     private readonly int _maximumRows;
     private readonly List<Component> _components = [];
     private readonly List<Archetype> _archetypes = [];
+    private readonly List<EntityQuery> _queries = [];
     private readonly RowMerge _merge = new();
 
     // In the one order tables are visited in (work/m1-entities/progress.md, T1): by their components' IDs.
@@ -46,19 +47,10 @@ internal sealed class EntityTables
     /// </exception>
     internal Archetype AddArchetype(ReadOnlySpan<Component> components)
     {
-        var ids = new NamespacedId[components.Length];
-        var sorted = components.ToArray();
+        var sorted = OfThisWorld(components, "An archetype");
+        var ids = new NamespacedId[sorted.Length];
         for (var i = 0; i < sorted.Length; i++)
         {
-            ArgumentNullException.ThrowIfNull(sorted[i], nameof(components));
-            if (sorted[i].Tables != this)
-            {
-                throw new ArgumentException(
-                    $"An archetype cannot have component '{sorted[i].Id}': it was registered for another world. "
-                    + "A module registers its components again for every world it is in.",
-                    nameof(components));
-            }
-
             ids[i] = sorted[i].Id;
         }
 
@@ -75,6 +67,15 @@ internal sealed class EntityTables
         var archetype = new Archetype(sorted);
         _archetypes.Add(archetype);
         return archetype;
+    }
+
+    /// <summary>Registers the query for the entities that have every one of <paramref name="components"/>.</summary>
+    /// <exception cref="ArgumentException">A component is one registered for another world.</exception>
+    internal EntityQuery AddQuery(ReadOnlySpan<Component> components)
+    {
+        var query = new EntityQuery(this, OfThisWorld(components, "A query"));
+        _queries.Add(query);
+        return query;
     }
 
     /// <summary>
@@ -110,6 +111,11 @@ internal sealed class EntityTables
         {
             _tables[archetype.Table] ??=
                 new ArchetypeTable(archetype.Table, archetype.Components, _startingRows, _maximumRows);
+        }
+
+        foreach (var query in _queries)
+        {
+            query.Bind(TablesWithEvery(query.Components));
         }
     }
 
@@ -180,6 +186,39 @@ internal sealed class EntityTables
             $"Entity {entity} is not alive in this world: it was removed, it was never spawned, or it belongs "
             + "to another world.",
             nameof(entity));
+
+    private Component[] OfThisWorld(ReadOnlySpan<Component> components, string named)
+    {
+        var own = components.ToArray();
+        foreach (var component in own)
+        {
+            ArgumentNullException.ThrowIfNull(component, nameof(components));
+            if (component.Tables != this)
+            {
+                throw new ArgumentException(
+                    $"{named} cannot name component '{component.Id}': it was registered for another world. "
+                    + "A module registers its components again for every world it is in.",
+                    nameof(components));
+            }
+        }
+
+        return own;
+    }
+
+    // In the tables' own order, so a query visits them in the one order tables are visited in.
+    private ArchetypeTable[] TablesWithEvery(Component[] components)
+    {
+        var matched = new List<ArchetypeTable>();
+        foreach (var table in _tables)
+        {
+            if (table.HasEvery(components))
+            {
+                matched.Add(table);
+            }
+        }
+
+        return [.. matched];
+    }
 
     private void HoldSlot(int slot)
     {

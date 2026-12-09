@@ -15,7 +15,6 @@ internal sealed class ArchetypeTable
     // What a list that started empty grows to first.
     private const int FirstRows = 16;
 
-    private readonly int _number;
     private readonly Component[] _components;
     private readonly int _maximumRows;
 
@@ -36,7 +35,7 @@ internal sealed class ArchetypeTable
     /// <summary>The table numbered <paramref name="number"/>, with a column in each of its components.</summary>
     internal ArchetypeTable(int number, Component[] components, int startingRows, int maximumRows)
     {
-        _number = number;
+        Number = number;
         _components = components;
         _maximumRows = maximumRows;
         _ids = new EntityId[startingRows];
@@ -47,11 +46,28 @@ internal sealed class ArchetypeTable
         }
     }
 
+    /// <summary>The table's number among the world's tables, which are numbered in the order they are visited in.</summary>
+    internal int Number { get; }
+
     /// <summary>The IDs of the table's entities in row order, which is ascending ID order.</summary>
     internal ReadOnlySpan<EntityId> Ids => _ids.AsSpan(0, _count);
 
     /// <summary>Whether <paramref name="row"/> is a row of the table and <paramref name="entity"/>'s.</summary>
     internal bool Holds(int row, EntityId entity) => (uint)row < (uint)_count && _ids[row] == entity;
+
+    /// <summary>Whether the table's archetype has every one of <paramref name="components"/>.</summary>
+    internal bool HasEvery(ReadOnlySpan<Component> components)
+    {
+        foreach (var component in components)
+        {
+            if (Array.IndexOf(_components, component) < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>A staging row of zeros for an entity to be spawned here.</summary>
     internal StagedSpawn Stage()
@@ -61,11 +77,11 @@ internal sealed class ArchetypeTable
             _stagedCapacity = Doubled(_stagedCapacity);
             foreach (var component in _components)
             {
-                component.GrowStaged(_number, _stagedCapacity);
+                component.GrowStaged(Number, _stagedCapacity);
             }
         }
 
-        return new StagedSpawn(_number, _stagedCount++);
+        return new StagedSpawn(Number, _stagedCount++);
     }
 
     /// <summary>Adds the removal of <paramref name="row"/> to the batch.</summary>
@@ -119,19 +135,19 @@ internal sealed class ArchetypeTable
         merge.Move(_ids);
         foreach (var component in _components)
         {
-            component.Move(_number, merge);
+            component.Move(Number, merge);
         }
 
         Relocate(merge.Runs, locations);
         for (var i = 0; i < spawns.Length; i++)
         {
             _ids[rows[i]] = spawns[i].Id;
-            locations[spawns[i].Id.Slot] = new EntityLocation(_number, rows[i]);
+            locations[spawns[i].Id.Slot] = new EntityLocation(Number, rows[i]);
         }
 
         foreach (var component in _components)
         {
-            component.Place(_number, spawns, rows, _stagedCount);
+            component.Place(Number, spawns, rows, _stagedCount);
         }
 
         _count += spawns.Length - removed.Length;
@@ -180,7 +196,7 @@ internal sealed class ArchetypeTable
         Array.Resize(ref _ids, grown);
         foreach (var component in _components)
         {
-            component.Grow(_number, grown);
+            component.Grow(Number, grown);
         }
     }
 
@@ -191,7 +207,7 @@ internal sealed class ArchetypeTable
             var from = run.From + run.Shift;
             for (var row = from; row < from + run.Length; row++)
             {
-                locations[_ids[row].Slot] = new EntityLocation(_number, row);
+                locations[_ids[row].Slot] = new EntityLocation(Number, row);
             }
         }
     }

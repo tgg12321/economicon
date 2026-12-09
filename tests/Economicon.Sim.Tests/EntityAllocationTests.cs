@@ -90,6 +90,43 @@ public class EntityAllocationTests
         Assert.That(world.Entities.LiveCount, Is.EqualTo(Trees));
     }
 
+    /// <summary>
+    /// A system's query runs every tick over every table that has its components. The tables it matches
+    /// are worked out when the world is built, and what it hands out are spans over the columns.
+    /// </summary>
+    [Test]
+    public void Query_OverThreeArchetypesAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var world = host.Build([herd]);
+        Archetype[] kinds = [herd.Stones, herd.Trees, herd.Mules];
+        var ids = StructuralChanges.Apply(
+            world, [], [.. Enumerable.Range(0, Trees).Select(i => world.EntityTables.Stage(kinds[i % kinds.Length]))]);
+        var tablesVisited = 0;
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            foreach (var rows in herd.Placed)
+            {
+                tablesVisited++;
+                var places = herd.Place.Write(rows);
+                for (var row = 0; row < places.Length; row++)
+                {
+                    places[row] = new Place(places[row].X + 1, rows.Ids[row].Slot);
+                }
+            }
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every run visited the three tables and wrote every entity.
+        Assert.That(tablesVisited, Is.EqualTo((WarmUpRuns + MeasuredRuns) * kinds.Length));
+        Assert.That(
+            ids.Select(id => herd.Place.Read(id)),
+            Is.EqualTo(ids.Select(id => new Place(WarmUpRuns + MeasuredRuns, id.Slot))));
+    }
+
     /// <summary>Spawns <paramref name="count"/> trees, the nth at place (n, n) counting from 1.</summary>
     private static EntityId[] Spawn(World world, HerdModule herd, int count)
     {

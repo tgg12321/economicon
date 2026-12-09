@@ -222,6 +222,41 @@ public class ArchetypeTableTests
         Assert.That(herd.Age.Read(ids[1]), Is.EqualTo(20));
     }
 
+    // An ID names one entity for ever: the slot's next entity has another reuse count, and the old ID must not
+    // reach its values.
+    [Test]
+    public void Read_OfAnEntityWhoseSlotWasReused_ThrowsNamingItAndTheNewEntityReadsItsOwnValue()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var world = host.Build([herd]);
+        var old = SpawnTrees(world, herd, ages: [10, 20]);
+        StructuralChanges.Apply(world, [old[0]]);
+        var young = SpawnTrees(world, herd, ages: [1]);
+
+        var failure = Assert.Throws<ArgumentException>(() => herd.Age.Read(old[0]));
+
+        Assert.That(failure.Message, Does.Contain("0#1").And.Contain("not alive"));
+        Assert.That(young[0].Slot, Is.EqualTo(old[0].Slot));
+        Assert.That(herd.Age.Read(young[0]), Is.EqualTo(1));
+    }
+
+    // The default ID is no entity: slot 0 with a reuse count no live entity has. With nothing spawned there
+    // is no row at all to mistake for its own; with slot 0 alive there is one, and it is another entity's.
+    [TestCase(0)]
+    [TestCase(2)]
+    public void Read_OfTheDefaultEntityId_ThrowsNamingIt(int trees)
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var world = host.Build([herd]);
+        SpawnTrees(world, herd, ages: [.. Enumerable.Repeat(10L, trees)]);
+
+        var failure = Assert.Throws<ArgumentException>(() => herd.Age.Read(default(EntityId)));
+
+        Assert.That(failure.Message, Does.Contain("0#0").And.Contain("not alive"));
+    }
+
     // The bug this catches: storage made once and shared by every world built from the same module objects.
     [Test]
     public void Write_ThroughOneWorldsComponent_LeavesTheSameEntityOfAnotherWorldItsValue()

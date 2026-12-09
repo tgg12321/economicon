@@ -124,6 +124,18 @@ public sealed class ModuleBuilder
     public Archetype AddArchetype(params ReadOnlySpan<Component> components) => _entities.AddArchetype(components);
 
     /// <summary>
+    /// Registers a query for the world being built: the entities that have every one of
+    /// <paramref name="components"/>, whatever else they have, in whichever archetypes any module registers.
+    /// The module hands the query it gets back to its systems, which visit those entities through it. A
+    /// query of no components visits every entity.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A component was registered for another world than the one being built. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public EntityQuery AddQuery(params ReadOnlySpan<Component> components) => _entities.AddQuery(components);
+
+    /// <summary>
     /// Adds a part of the module's own: a kind of part of the world that is not a system. Every part is built
     /// once every module has registered, in the order the parts were added, and before the schedule is worked
     /// out.

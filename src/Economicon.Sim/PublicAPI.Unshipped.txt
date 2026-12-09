@@ -164,3 +164,15 @@ Economicon.Sim.Component<T>.Read(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.Component<T>.Write(Economicon.Core.EntityId entity) -> T
 Economicon.Sim.WorldBuilder.StartingEntityRows.get -> int
 Economicon.Sim.WorldBuilder.StartingEntityRows.init -> void
+Economicon.Sim.EntityQuery
+Economicon.Sim.EntityQuery.Enumerator
+Economicon.Sim.EntityQuery.Enumerator.Current.get -> Economicon.Sim.EntityRows
+Economicon.Sim.EntityQuery.Enumerator.Enumerator() -> void
+Economicon.Sim.EntityQuery.Enumerator.MoveNext() -> bool
+Economicon.Sim.EntityQuery.GetEnumerator() -> Economicon.Sim.EntityQuery.Enumerator
+Economicon.Sim.EntityRows
+Economicon.Sim.EntityRows.EntityRows() -> void
+Economicon.Sim.EntityRows.Ids.get -> System.ReadOnlySpan<Economicon.Core.EntityId>
+Economicon.Sim.Component<T>.Read(Economicon.Sim.EntityRows rows) -> System.ReadOnlySpan<T>
+Economicon.Sim.Component<T>.Write(Economicon.Sim.EntityRows rows) -> System.Span<T>
+Economicon.Sim.ModuleBuilder.AddQuery(params System.ReadOnlySpan<Economicon.Sim.Component!> components) -> Economicon.Sim.EntityQuery!
