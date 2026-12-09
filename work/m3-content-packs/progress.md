@@ -1323,6 +1323,11 @@ Usage: econ content validate <pack>... [--json] [--game <version>] [--player-ord
 The 200-pack set of the measurement above also printed through `--limit 2`, which showed `200 packs
 (showing 1 to 2) in load order` with the two lines and no faults.
 
+Branch CI was still queued on the hosted runners when this task finished (four runs queued, none started,
+nothing failed). The exit-3 test holds the archive open with no sharing, which is how
+`BenchBaselinePathTests` already reaches that code on the Windows, Linux and macOS jobs, so it is expected to
+hold on all three; the next session confirms it on the runs for these commits.
+
 ### Notes for review this task added
 
 - `src/Economicon.Content/PublicAPI.Unshipped.txt` : changed - declares `PackSet` with `Open`, `Packs`,
