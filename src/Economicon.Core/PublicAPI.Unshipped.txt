@@ -239,3 +239,7 @@ Economicon.Core.ByteWriter.WriteCount(int count) -> void
 Economicon.Core.ByteWriter.WriteNamespacedId(Economicon.Core.NamespacedId value) -> void
 Economicon.Core.ByteWriter.WriteRawBytes(System.ReadOnlySpan<byte> value) -> void
 Economicon.Core.ByteWriter.WriteText(string! value) -> void
+Economicon.Core.ByteLimits
+const Economicon.Core.ByteLimits.DefaultBlockBytes = 4194304 -> int
+const Economicon.Core.ByteLimits.DefaultCount = 65536 -> int
+const Economicon.Core.ByteLimits.DefaultTextBytes = 4096 -> int

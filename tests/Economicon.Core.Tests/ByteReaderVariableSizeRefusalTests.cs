@@ -99,6 +99,40 @@ public class ByteReaderVariableSizeRefusalTests
             Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("maxBytes"));
     }
 
+    // The defaults are for a caller with no number of its own: a name or a line of text, a block the size of
+    // one message, a list of tens of thousands. One step past each is refused like any other limit.
+    [Test]
+    public void Read_OneStepPastADefaultLimit_IsRefusedNamingThatLimit()
+    {
+        byte[] textOf4097Bytes = [0x01, 0x10, 0, 0, .. new byte[4097]];
+        byte[] blockOf4MiBAndOneByte = [0x01, 0x00, 0x40, 0];
+        byte[] countOf65537 = [0x01, 0x00, 0x01, 0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                () => new ByteReader(textOf4097Bytes).ReadText("value", ByteLimits.DefaultTextBytes),
+                Throws.TypeOf<ByteFormatException>().With.Message.EndWith("length 4097 is over the limit of 4096."));
+            Assert.That(
+                () => new ByteReader(blockOf4MiBAndOneByte).ReadBlock("value", ByteLimits.DefaultBlockBytes),
+                Throws.TypeOf<ByteFormatException>().With.Message.EndWith("length 4194305 is over the limit of 4194304."));
+            Assert.That(
+                () => new ByteReader(countOf65537).ReadCount("value", ByteLimits.DefaultCount, smallestElementSize: 1),
+                Throws.TypeOf<ByteFormatException>().With.Message.EndWith("count 65537 is over the limit of 65536."));
+        });
+    }
+
+    [Test]
+    public void ReadText_OfExactlyTheDefaultLimit_IsAccepted()
+    {
+        byte[] input = [0x00, 0x10, 0, 0, .. Enumerable.Repeat((byte)'a', 4096)];
+
+        var reader = new ByteReader(input);
+        var text = reader.ReadText("value", ByteLimits.DefaultTextBytes);
+
+        Assert.That(text, Has.Length.EqualTo(4096));
+    }
+
     // An ID read from a file obeys the same rule as one written in code, and the refusal says which part of
     // the rule it broke.
     [TestCase(

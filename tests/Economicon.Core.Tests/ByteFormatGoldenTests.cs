@@ -12,11 +12,11 @@ namespace Economicon.Core.Tests;
 // must not change by accident: a changed byte here is a format change, and old files stop loading.
 public class ByteFormatGoldenTests
 {
-    private const int Limit = 1024;
+    private const int Limit = 4096;
 
     // Each kind's edges (zero, both ends, -1) and one value whose bytes all differ, which is what shows the
     // byte order.
-    private static readonly GoldenValue[] Values =
+    private static readonly GoldenValue[] FixedSizeValues =
     [
         Value(FixedSizeKind.OfByte, "0", static writer => writer.WriteByte(0)),
         Value(FixedSizeKind.OfByte, "255", static writer => writer.WriteByte(byte.MaxValue)),
@@ -68,17 +68,53 @@ public class ByteFormatGoldenTests
             static writer => writer.WriteEntityId(EntityId.Parse("16909060#84281096"))),
     ];
 
-    [Test]
-    public void FixedSizeKinds_WrittenOneValueALine_AreTheBytesOfTheGoldenFile()
-    {
-        var lines = new StringBuilder();
-        foreach (var value in Values)
-        {
-            lines.Append(value.Kind.Name).Append(' ').Append(value.Label).Append(": ").Append(Hex(BytesOf(value))).Append('\n');
-        }
+    private static readonly byte[] BytesOfFf = [.. Enumerable.Repeat(byte.MaxValue, 0x0102)];
 
-        Golden.Verify(lines.ToString(), "ByteFormat.FixedSizeKinds");
-    }
+    // The kinds that carry their own size: nothing, one of each width of character, the longest ID, a block
+    // long enough that both low bytes of its length differ, which is what shows the length's byte order.
+    private static readonly GoldenValue[] VariableSizeValues =
+    [
+        Value(VariableSizeKind.OfText, "empty", static writer => writer.WriteText("")),
+        Value(VariableSizeKind.OfText, "'hello'", static writer => writer.WriteText("hello")),
+        Value(VariableSizeKind.OfText, "U+0000", static writer => writer.WriteText("\0")),
+        Value(VariableSizeKind.OfText, "U+00E9 (two bytes)", static writer => writer.WriteText("é")),
+        Value(VariableSizeKind.OfText, "U+20AC (three bytes)", static writer => writer.WriteText("€")),
+        Value(VariableSizeKind.OfText, "U+1F600 (four bytes)", static writer => writer.WriteText("\U0001F600")),
+        Value(VariableSizeKind.OfText, "U+10FFFF (the last character)", static writer => writer.WriteText("\U0010FFFF")),
+        Value(VariableSizeKind.OfNamespacedId, "default", static writer => writer.WriteNamespacedId(default)),
+        Value(VariableSizeKind.OfNamespacedId, "a:b", static writer => writer.WriteNamespacedId(new NamespacedId("a:b"))),
+        Value(
+            VariableSizeKind.OfNamespacedId,
+            "base:grain_2.x-y",
+            static writer => writer.WriteNamespacedId(new NamespacedId("base:grain_2.x-y"))),
+        Value(
+            VariableSizeKind.OfNamespacedId,
+            "base: and 123 z (128 characters, the longest)",
+            static writer => writer.WriteNamespacedId(new NamespacedId("base:" + new string('z', 123)))),
+        Value(VariableSizeKind.OfBlock, "empty", static writer => writer.WriteBlock([])),
+        Value(VariableSizeKind.OfBlock, "01 02 03", static writer => writer.WriteBlock([1, 2, 3])),
+        Value(VariableSizeKind.OfBlock, "258 bytes of ff (length 0x0102)", static writer => writer.WriteBlock(BytesOfFf)),
+        Value(VariableSizeKind.OfRawBytes(3), "01 02 03", static writer => writer.WriteRawBytes([1, 2, 3])),
+        Value(VariableSizeKind.OfCount, "0", static writer => writer.WriteCount(0)),
+        Value(
+            VariableSizeKind.OfCount,
+            "3, then its elements 01 02 03",
+            static writer =>
+            {
+                writer.WriteCount(3);
+                writer.WriteRawBytes([1, 2, 3]);
+            }),
+    ];
+
+    private static GoldenValue[] EveryValue => [.. FixedSizeValues, .. VariableSizeValues];
+
+    [Test]
+    public void FixedSizeKinds_WrittenOneValueALine_AreTheBytesOfTheGoldenFile() =>
+        Golden.Verify(OneValueALine(FixedSizeValues), "ByteFormat.FixedSizeKinds");
+
+    [Test]
+    public void VariableSizeKinds_WrittenOneValueALine_AreTheBytesOfTheGoldenFile() =>
+        Golden.Verify(OneValueALine(VariableSizeValues), "ByteFormat.VariableSizeKinds");
 
     // Every golden value is one the reader takes, and taking it loses nothing: read and written again, the
     // sample is the same bytes, with none left over.
@@ -106,7 +142,21 @@ public class ByteFormatGoldenTests
     }
 
     private static GoldenValue Value(FixedSizeKind kind, string label, Action<ByteWriter> write) =>
-        new(kind, label, write);
+        new(kind.Name, label, write, kind.Copy);
+
+    private static GoldenValue Value(VariableSizeKind kind, string label, Action<ByteWriter> write) =>
+        new(kind.Name, label, write, kind.Copy);
+
+    private static string OneValueALine(GoldenValue[] values)
+    {
+        var lines = new StringBuilder();
+        foreach (var value in values)
+        {
+            lines.Append(value.Kind).Append(' ').Append(value.Label).Append(": ").Append(Hex(BytesOf(value))).Append('\n');
+        }
+
+        return lines.ToString();
+    }
 
     private static byte[] BytesOf(GoldenValue value)
     {
@@ -121,7 +171,7 @@ public class ByteFormatGoldenTests
     private static byte[] Sample()
     {
         var writer = new ByteWriter(Limit);
-        foreach (var value in Values)
+        foreach (var value in EveryValue)
         {
             value.Write(writer);
         }
@@ -131,16 +181,32 @@ public class ByteFormatGoldenTests
 
     private static void CopyEveryValue(ref ByteReader reader, ByteWriter copy)
     {
-        foreach (var value in Values)
+        foreach (var value in EveryValue)
         {
-            value.Kind.Copy(ref reader, value.Label, copy);
+            value.Copy(ref reader, value.Label, copy);
         }
     }
 
-    // A refusal counts when it is the format exception and points at a value that starts at or before the
-    // cut: the value that was cut, not a later or earlier one.
+    // Where the value that holds a byte of the sample starts: for a text or a block, at its length.
+    private static int[] StartOfTheValueEachByteIsIn()
+    {
+        var starts = new List<int>();
+        var start = 0;
+        foreach (var value in EveryValue)
+        {
+            var size = BytesOf(value).Length;
+            starts.AddRange(Enumerable.Repeat(start, size));
+            start += size;
+        }
+
+        return [.. starts];
+    }
+
+    // A refusal counts when it is the format exception and points at the start of the value that was cut,
+    // not at a later or earlier one.
     private static List<int> CutsNotRefusedWhereTheyFall(byte[] sample)
     {
+        var startOfTheValue = StartOfTheValueEachByteIsIn();
         var notRefused = new List<int>();
         for (var cut = 0; cut < sample.Length; cut++)
         {
@@ -150,14 +216,14 @@ public class ByteFormatGoldenTests
                 CopyEveryValue(ref reader, new ByteWriter(Limit));
                 notRefused.Add(cut);
             }
-            catch (ByteFormatException refusal) when (refusal.Offset <= cut && cut - refusal.Offset < sizeof(long))
+            catch (ByteFormatException refusal) when (refusal.Offset == startOfTheValue[cut])
             {
-                // Refused in the value the cut falls in; no fixed-size kind is longer than eight bytes.
+                // Refused in the value the cut falls in.
             }
         }
 
         return notRefused;
     }
 
-    private sealed record GoldenValue(FixedSizeKind Kind, string Label, Action<ByteWriter> Write);
+    private sealed record GoldenValue(string Kind, string Label, Action<ByteWriter> Write, CopyKind Copy);
 }

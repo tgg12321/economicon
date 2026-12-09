@@ -11,22 +11,9 @@ public class ByteFormatRoundTripTests
 {
     private const int Limit = 256;
 
-    // The most bytes a text or a block may have in these tests; the generators stay inside it and the edges
-    // sit on it exactly.
-    private const int LengthLimit = 64;
+    private const int LengthLimit = ByteFormatGens.LengthLimit;
 
     private const int MostBytesInACharacter = 4;
-
-    // Any text .NET can hold that is also Unicode: characters of one, two, three and four bytes, and never
-    // half of a surrogate pair.
-    private static readonly Gen<string> AnyText =
-        Gen.OneOf(Gen.Int[0x00, 0x7F], Gen.Int[0x80, 0x7FF], Gen.Int[0x800, 0xD7FF], Gen.Int[0xE000, 0x10FFFF])
-            .Array[0, LengthLimit / MostBytesInACharacter]
-            .Select(static characters => string.Concat(characters.Select(char.ConvertFromUtf32)));
-
-    // One side of an ID, from the characters the ID rule allows.
-    private static readonly Gen<string> IdPart =
-        Gen.Char["abcdefghijklmnopqrstuvwxyz0123456789_-."].Array[1, 20].Select(static part => new string(part));
 
     private delegate T Read<out T>(ref ByteReader reader);
 
@@ -120,7 +107,7 @@ public class ByteFormatRoundTripTests
     public void Text_AnyText_ReadsBackAsWritten() =>
         AssertReadsBackAsWritten(
             WithEdges(
-                AnyText,
+                ByteFormatGens.AnyText,
                 "",
                 new string('a', LengthLimit),
                 "\u00E9\u20AC\U0001F600",
@@ -145,7 +132,7 @@ public class ByteFormatRoundTripTests
 
     [Test]
     public void Block_AnyBytes_ReadsBackAsWritten() =>
-        WithEdges(Gen.Byte.Array[0, LengthLimit], [], Enumerable.Repeat(byte.MaxValue, LengthLimit).ToArray())
+        WithEdges(ByteFormatGens.AnyBytes, [], Enumerable.Repeat(byte.MaxValue, LengthLimit).ToArray())
             .Sample(static value =>
             {
                 var writer = new ByteWriter(Limit);
@@ -156,7 +143,7 @@ public class ByteFormatRoundTripTests
 
     [Test]
     public void RawBytes_AnyBytes_ReadBackAsWrittenWithNothingAdded() =>
-        WithEdges(Gen.Byte.Array[0, LengthLimit], [], Enumerable.Repeat(byte.MaxValue, LengthLimit).ToArray())
+        WithEdges(ByteFormatGens.AnyBytes, [], Enumerable.Repeat(byte.MaxValue, LengthLimit).ToArray())
             .Sample(static value =>
             {
                 var writer = new ByteWriter(Limit);
@@ -186,7 +173,7 @@ public class ByteFormatRoundTripTests
     public void NamespacedId_AnyId_ReadsBackAsWritten() =>
         AssertReadsBackAsWritten(
             WithEdges(
-                Gen.Select(IdPart, IdPart, static (pack, name) => new NamespacedId($"{pack}:{name}")),
+                ByteFormatGens.AnyId,
                 default,
                 new NamespacedId("a:b"),
                 new NamespacedId("base:" + new string('z', NamespacedId.MaxLength - "base:".Length))),
