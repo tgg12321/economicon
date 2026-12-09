@@ -1,4 +1,82 @@
 #nullable enable
+Economicon.Content.CheckedEffect
+Economicon.Content.CheckedEffect.Kind.get -> Economicon.Content.RuleEffectKind
+Economicon.Content.CheckedEffect.Target.get -> Economicon.Content.RuleValue!
+Economicon.Content.CheckedEffect.Value.get -> Economicon.Content.CheckedRule!
+Economicon.Content.CheckedEffect.When.get -> Economicon.Content.CheckedRule?
+Economicon.Content.CheckedModifier
+Economicon.Content.CheckedModifier.Kind.get -> Economicon.Content.RuleModifierKind
+Economicon.Content.CheckedModifier.Target.get -> Economicon.Content.RuleValue!
+Economicon.Content.CheckedModifier.Value.get -> Economicon.Content.CheckedRule!
+Economicon.Content.CheckedModifier.When.get -> Economicon.Content.CheckedRule?
+Economicon.Content.CheckedRule
+Economicon.Content.CheckedRule.Syntax.get -> Economicon.Content.RuleSyntax!
+Economicon.Content.CheckedRule.Type.get -> Economicon.Content.RuleValueType
+Economicon.Content.CheckedRule.TypeOf(Economicon.Content.RuleSyntax! node) -> Economicon.Content.RuleValueType
+Economicon.Content.RuleChecker
+Economicon.Content.RuleEffectKind
+Economicon.Content.RuleEffectKind.Add = 1 -> Economicon.Content.RuleEffectKind
+Economicon.Content.RuleEffectKind.Set = 0 -> Economicon.Content.RuleEffectKind
+Economicon.Content.RuleEffectSyntax
+Economicon.Content.RuleEffectSyntax.Kind.get -> Economicon.Content.RuleEffectKind
+Economicon.Content.RuleEffectSyntax.KindPosition.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleEffectSyntax.RuleEffectSyntax(string! target, Economicon.Content.RulePosition targetPosition, Economicon.Content.RuleEffectKind kind, Economicon.Content.RulePosition kindPosition, Economicon.Content.RuleSyntax! value) -> void
+Economicon.Content.RuleEffectSyntax.Target.get -> string!
+Economicon.Content.RuleEffectSyntax.TargetPosition.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleEffectSyntax.Value.get -> Economicon.Content.RuleSyntax!
+Economicon.Content.RuleEffectSyntax.When.get -> Economicon.Content.RuleSyntax?
+Economicon.Content.RuleEffectSyntax.When.init -> void
+Economicon.Content.RuleModifierKind
+Economicon.Content.RuleModifierKind.Add = 0 -> Economicon.Content.RuleModifierKind
+Economicon.Content.RuleModifierKind.Multiply = 1 -> Economicon.Content.RuleModifierKind
+Economicon.Content.RuleModifierSyntax
+Economicon.Content.RuleModifierSyntax.Kind.get -> Economicon.Content.RuleModifierKind
+Economicon.Content.RuleModifierSyntax.KindPosition.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleModifierSyntax.RuleModifierSyntax(string! target, Economicon.Content.RulePosition targetPosition, Economicon.Content.RuleModifierKind kind, Economicon.Content.RulePosition kindPosition, Economicon.Content.RuleSyntax! value) -> void
+Economicon.Content.RuleModifierSyntax.Target.get -> string!
+Economicon.Content.RuleModifierSyntax.TargetPosition.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleModifierSyntax.Value.get -> Economicon.Content.RuleSyntax!
+Economicon.Content.RuleModifierSyntax.When.get -> Economicon.Content.RuleSyntax?
+Economicon.Content.RuleModifierSyntax.When.init -> void
+Economicon.Content.RuleTypeError
+Economicon.Content.RuleTypeError.Kind.get -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeError.Message.get -> string!
+Economicon.Content.RuleTypeError.Position.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.ConditionNotBool = 7 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.KindNotAccepted = 10 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.MixedOperands = 0 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.NotReadable = 6 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.NotWritable = 9 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.OperatorNotForType = 1 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.UnknownFunction = 4 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.UnknownName = 5 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.WrongArgumentCount = 2 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.WrongArgumentType = 3 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.WrongResultType = 8 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleValue
+Economicon.Content.RuleValue.AcceptsAdd.get -> bool
+Economicon.Content.RuleValue.AcceptsAdd.init -> void
+Economicon.Content.RuleValue.AcceptsMultiply.get -> bool
+Economicon.Content.RuleValue.AcceptsMultiply.init -> void
+Economicon.Content.RuleValue.Name.get -> string!
+Economicon.Content.RuleValue.Readable.get -> bool
+Economicon.Content.RuleValue.Readable.init -> void
+Economicon.Content.RuleValue.RuleValue(string! name, Economicon.Content.RuleValueType type) -> void
+Economicon.Content.RuleValue.Type.get -> Economicon.Content.RuleValueType
+Economicon.Content.RuleValue.Writable.get -> bool
+Economicon.Content.RuleValue.Writable.init -> void
+Economicon.Content.RuleValueCatalogue
+Economicon.Content.RuleValueCatalogue.RuleValueCatalogue(System.Collections.Generic.IEnumerable<Economicon.Content.RuleValue!>! values) -> void
+Economicon.Content.RuleValueCatalogue.TryFind(string! name, out Economicon.Content.RuleValue? value) -> bool
+Economicon.Content.RuleValueType
+Economicon.Content.RuleValueType.Bool = 2 -> Economicon.Content.RuleValueType
+Economicon.Content.RuleValueType.Fixed64 = 0 -> Economicon.Content.RuleValueType
+Economicon.Content.RuleValueType.Whole = 1 -> Economicon.Content.RuleValueType
+static Economicon.Content.RuleChecker.TryCheckCondition(Economicon.Content.RuleSyntax! tree, Economicon.Content.RuleValueCatalogue! catalogue, out Economicon.Content.CheckedRule? rule, out System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleTypeError!> errors) -> bool
+static Economicon.Content.RuleChecker.TryCheckEffect(Economicon.Content.RuleEffectSyntax! effect, Economicon.Content.RuleValueCatalogue! catalogue, out Economicon.Content.CheckedEffect? checked, out System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleTypeError!> errors) -> bool
+static Economicon.Content.RuleChecker.TryCheckFormula(Economicon.Content.RuleSyntax! tree, Economicon.Content.RuleValueType expected, Economicon.Content.RuleValueCatalogue! catalogue, out Economicon.Content.CheckedRule? rule, out System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleTypeError!> errors) -> bool
+static Economicon.Content.RuleChecker.TryCheckModifier(Economicon.Content.RuleModifierSyntax! modifier, Economicon.Content.RuleValueCatalogue! catalogue, out Economicon.Content.CheckedModifier? checked, out System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleTypeError!> errors) -> bool
 ~override Economicon.Content.RulePosition.Equals(object obj) -> bool
 ~override Economicon.Content.RulePosition.ToString() -> string
 const Economicon.Content.RuleParser.MaxDepth = 32 -> int

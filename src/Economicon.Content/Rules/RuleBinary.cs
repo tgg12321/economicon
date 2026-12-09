@@ -21,7 +21,7 @@ public sealed class RuleBinary : RuleSyntax
 
     public override string ToString() => $"({Left} {Symbol(Operator)} {Right})";
 
-    private static string Symbol(RuleBinaryOperator @operator) => @operator switch
+    internal static string Symbol(RuleBinaryOperator @operator) => @operator switch
     {
         RuleBinaryOperator.Add => "+",
         RuleBinaryOperator.Subtract => "-",
