@@ -2609,8 +2609,11 @@ reds are the shared runner's timing rather than a result: nothing about them dif
 items 1 to 6 are about. They are follow-ups below, not this goal's work to fix - but they are why the branch's
 run list is not 37 greens, and the owner should not read the two reds as this goal's code.
 
-This task's own commits are docs. Their run is linked below once it finishes; `finish-goal` checks the tip
-again before the pull request, as the workflow now says.
+This task's own commit is docs, and its run is green too:
+**[48219661540](https://github.com/tgg12321/economicon/actions/runs/48219661540)** on `f25af18`, 03:16:49Z to
+03:21:45Z, all four jobs success - so the branch **tip** is green on the three OS jobs and the NativeAOT job,
+not only the last code commit. `finish-goal` checks the tip again before the pull request, as the workflow
+now says.
 
 ### 5. Looked at it, not only at the gates
 
@@ -2724,8 +2727,9 @@ one number `engine:rng-draws` reports to prove every draw ran (A11). **No questi
   (69.8s at T17). Fast tier: GREEN in 8.1s / 8.2s.
 - `../tradegame-game`'s own `-Full` gate against this worktree: GREEN in 8.2s, exit 0, that repo's
   `git status --porcelain` empty before and after, its engine dll byte-identical to this worktree's.
-- CI run [48217432584](https://github.com/tgg12321/economicon/actions/runs/48217432584) on `e26f245`: four
-  jobs, all success. The branch's 37 runs: 34 success, 3 failure, the three listed and explained in section 4.
+- CI runs [48217432584](https://github.com/tgg12321/economicon/actions/runs/48217432584) on `e26f245` and
+  [48219661540](https://github.com/tgg12321/economicon/actions/runs/48219661540) on the tip `f25af18`: four
+  jobs each, all success. The branch's 37 runs: 34 success, 3 failure, the three listed and explained in section 4.
 - `dotnet test --list-tests`: 3,568 test cases here against 3,345 at `83e1dc0`.
 - `econ bench engine`: 5 of 5 scenarios ok, exit 0, 0 bytes, 0 hitches, no baseline touched.
 
