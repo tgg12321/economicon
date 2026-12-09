@@ -385,3 +385,46 @@ an archive refuse the same things the same way.
 
 **To change it later:** A tool that matched on the kind name would have to learn one fewer name. Nothing
 else.
+
+## A24 (T6, 2026-12-09): Asking for a file no pack has gets an answer, not a crash
+
+**Question:** A game asks the packs for a file none of them holds - a mod's optional art, a text file an
+older pack never had. Is that an exception, an empty answer, or a fault?
+
+**Options:**
+
+- **A fault of the same kind a pack gives for one of its own missing files**, with no pack named, since the
+  path was looked for across every pack and belongs to none of them. The caller reads it and decides: a game
+  showing a missing icon treats it as nothing, a loader naming a file in a def treats it as a broken pack.
+  It also costs nothing: there is no extra kind, and the same wording works wherever it is printed.
+- **An empty answer with no reason.** The caller has to work out why for itself, and cannot tell "no pack has
+  this" from "this path is not a path a pack could hold" - two different mistakes a modder makes.
+- **An exception.** A mod that does not carry an optional file would then crash a game, which is the one
+  thing a mod must never do.
+
+**Chosen:** the fault, with the path named and no pack. The two reasons stay apart: a path no pack holds and
+a path no pack could hold are different kinds, and a probe printed both.
+
+**To change it later:** nothing has been built on it yet. Turning it into an empty answer later would mean
+changing every caller that reads the reason.
+
+## A25 (T6, 2026-12-09): A file says which earlier packs it replaced, named oldest first
+
+**Question:** When a mod's file replaces a file of earlier packs, what does the engine say about the ones it
+replaced?
+
+**Options:**
+
+- **Their names, oldest loaded first**, beside the file that won. That is the order a player sees their mod
+  list in, so the last name before the winner is the one it took the file from, and a game can show "this
+  icon comes from the icon mod, over the base game". It is worked out when asked rather than kept for every
+  file, because keeping it for every file costs nearly six times the memory for an answer printed once.
+- **Only how many were replaced.** Smaller, but a player cannot see which mod lost, which is exactly what
+  they want to know when two mods fight over one file.
+- **Nothing.** The engine knows and will not say; a modder has to guess.
+
+**Chosen:** the names, oldest first. Nothing in the engine reads them; they exist so a game and the engine's
+own printing can show a player what a mod replaced.
+
+**To change it later:** the names come back with every lookup, so dropping them would change that answer's
+shape. Keeping them for every file instead is a change inside the lookup alone.

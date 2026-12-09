@@ -110,7 +110,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6; goal.md, *Approach* step 5. The two answers are different on purpose: def loading reads every pack's files (defs override by ID in `m3-inheritance-patching`, not by path), while every other file is overridden by path. Load order itself arrives in T7; until then a test hands the lookup a list in the order it wants. Nothing here runs in a tick, so it may allocate (goal.md, *Performance*), but it is read 20,000 times by `m3-defs-binding`, which is why the record carries its time at 200 packs. Merge `origin/main` first."
     },

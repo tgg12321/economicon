@@ -861,3 +861,122 @@ soon as a commit stood above it. History is not rewritten for it.
 - An entry's name is decoded by the platform, which reads it as UTF-8 only when the archive says so and
   otherwise as the format's old code page. A pack whose names were written in another encoding may therefore
   list paths a modder did not mean; every such path still goes through the same path rule.
+
+## 2026-12-09, T6: the layered file lookup and the per-pack file listing in load order
+
+`ContentLookup.Of(packs in load order)` answers the two questions content loading asks, which are different
+on purpose. `Files` is every pack's files, pack by pack in load order and in ordinal path order within a
+pack - what def loading reads, because a def in a later pack overrides by ID and not by path. `Find(path)` is
+the layered view every other file goes through: the file of the latest pack holding the path, and the IDs of
+the packs it overrides, earliest first. Two small value types came with it: `PackFile` (a pack and a path,
+with `Read()`) and `LayeredFileResult` (the file, the overrides, the one fault).
+
+### Decision: how the lookup indexes paths across packs (T6, 2026-12-09)
+
+**Options**, all three built and measured in the probe (`tmp/t6/look`, questions.md A2) over 200 folder packs
+of 101 files each - 20,200 files, 16,021 distinct paths, every pack holding 20 paths that every other pack
+also holds, so overriding really happens:
+
+- **A, one dictionary from path to the latest pack that holds it**, built when the lookup is made; the packs
+  a file overrides are walked when asked, with a binary search of each earlier pack's file list. Measured:
+  **0.8 ms** to build, **574 KiB** kept, a find of **18-40 ns** whether the path is in the last pack or only
+  the first, **31 ns** for a path no pack holds, and **4.1 us** to list the 199 packs one path overrides.
+- **B, no index at all**: walk the packs from the last one back, binary searching each pack's file list.
+  Measured: nothing to build and nothing kept, but a find of **161 ns** for a path the last pack holds,
+  **6.3 us** for a path only the first pack holds and **5.7 us** for a path no pack holds - it has to search
+  all 200 packs before it can say either.
+- **C, one dictionary from path to every pack that holds it**, in load order. Measured: **3.7 ms** to build,
+  **3,293 KiB** kept (5.7 times A), a find of **49-73 ns**, and the override list free at **61 ns**.
+
+**Sources:**
+
+- docs.kernel.org/filesystems/overlayfs.html, the kernel's own layered file system, read in this session.
+  "When a name exists in both filesystems, the object in the 'upper' filesystem is visible"; with several
+  lower layers, "The specified lower directories will be stacked beginning from the rightmost one and going
+  left." On how it finds a name: "the lookup is performed in each actual directory and the combined result is
+  cached in the dentry belonging to the overlay filesystem", and for listing, "This merged name list is
+  cached in the 'struct file' and so remains as long as the file is kept open." So the kernel does search
+  every layer - and then caches the answer, rather than searching again. The page says nothing about the cost
+  of many lower layers.
+- icculus.org/physfs/docs/html/physfs_8h.html (PhysicsFS 3.0.1), the archive layer many games mod through,
+  read in this session. On overlapping files, "the file earliest in the search path is selected, and the
+  other files are inaccessible to the application", and `PHYSFS_getRealDir`: "only the first one found is
+  used, just like when opening a file." Its order is the mirror of ours - earliest wins there because a mod
+  is prepended ("nonzero to append to search path, zero to prepend") - and nothing in the text read says it
+  keeps an index of names.
+- The probe above, for every number.
+
+**Chosen: A.** B is the one the two prior-art systems describe, and the probe says why neither stops there:
+searching every pack costs microseconds for exactly the two answers a loader asks most - a path only an early
+pack holds, and a path no pack holds - and at 20,000 asks that is 100 to 140 ms, a third of the 300 ms
+`content-read` budget `m3-defs-binding` has to live inside, spent on nothing but finding files. OverlayFS
+searches and then caches; A caches up front, which is the same bargain without the first search. C buys the
+override list for 5.7 times the memory, and the override list is a diagnostic: it is printed for one path
+when a player or a modder asks which mod replaced a file, where 4.1 us cannot be noticed, while a find is on
+the loading path. A also keeps the index the one shape that cannot go stale against the packs, since a pack's
+file list is fixed when it is opened. The per-pack listing is built in the same pass: **0.6 ms** and
+**315 KiB** for all 20,200 files.
+
+**What was looked at, not only tested** (throwaway probe `tmp/t6/see`; the `econ content` print this will be
+seen through is T8's). It built a three-pack load order with the middle pack an archive and the others
+folders - `tradegame`, then `morestuff`, then `prettyicons`, two of them replacing `art/ore.png` - and
+printed both answers through the public API alone:
+
+- The per-pack listing, 9 files, pack by pack and ordinal within a pack: `tradegame art/ore.png`,
+  `tradegame defs/goods.json`, `tradegame pack.json`, `tradegame text/names.json`, `morestuff art/ore.png`,
+  `morestuff defs/buildings.json`, `morestuff pack.json`, `prettyicons art/ore.png`,
+  `prettyicons pack.json`, with the total printed first and only the first ten lines shown (the visibility
+  rule's bounded output).
+- `art/ore.png -> prettyicons (overrides tradegame, morestuff); 14 bytes: "a prettier ore"` - the last pack
+  wins and names both packs it replaced, and the bytes really are the winner's.
+- `text/names.json -> tradegame (overrides nothing)` (only the first pack has it) and
+  `defs/buildings.json -> morestuff (overrides nothing)` (only the archive has it, read out of the archive).
+- `text/missing.json: file-not-in-pack: no pack in the load order has a file at that path`, and its JSON form
+  `{"stage":"reading","kind":"file-not-in-pack","pack":"","path":"text/missing.json","line":0,"column":0,...}`.
+- `../escape.json: path-not-inside-pack: a path inside a pack cannot hold '.' or '..'` - the same one path
+  rule the packs themselves are read under, applied to a path a caller asks for.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `[ok] build`, `[ok] tests (fast)`,
+`[ok] guard scan`, `GREEN in 19.0s`. 12 fast tests in `ContentLookupTests`:
+`Files_OfPacksInLoadOrder_ListsThemPackByPackAndInOrdinalPathOrderWithinAPack`,
+`Find_APathThreePacksHold_GivesTheLatestPackAndNamesThePacksItOverrides`,
+`Find_TheFileItGivesBack_ReadsTheLatestPacksBytes`,
+`Find_APathOnlyTheFirstPackHolds_GivesThatPackAndOverridesNothing`,
+`Find_APathInAnArchivePackUnderAFolderPack_GivesTheArchivesFile`,
+`Find_APathNoPackHolds_IsReportedAsNotFoundRatherThanThrowing`,
+`Find_OverNoPacksAtAll_IsReportedAsNotFound` (both an empty list and one never built) and
+`Find_APathNoPackCouldHold_IsRefusedByTheOnePathRule` over four paths. Every test runs over a mixed set:
+the middle of its three packs is a zip and the others folders.
+
+**The tests were shown to fail.** They were written before the lookup and passed first time, so eight
+mutations proved each one earns its place. Each failed exactly the tests named and nothing else: the first
+pack winning instead of the latest (the three-packs test and the bytes test); the listing built from the last
+pack backwards (the order test and both above); the overrides looked for after the winner instead of before
+(the three-packs test); the one path rule not applied to a path asked for (all four path cases); the winning
+pack counted among the packs it overrides (the only-first test and the three-packs test); a path no pack
+holds answered with the first pack's file (both not-found tests); only folder packs indexed (the order test
+and the archive test); and a pack list a caller never built taken as it is (the never-built case).
+
+**One fix outside the lookup.** `ContentLocation.ToString` put a `/` before every path, which read as
+`/text/missing.json` for a fault about a path across a whole load order, where there is no pack to name. It
+now leads with the path alone when the pack is empty, under
+`ToString_AFaultAboutAPathAcrossEveryPack_NamesThePathWithoutAPackBeforeIt`, shown red first. The JSON form
+was already right (`"pack":""`).
+
+**Notes for review, with reasons:**
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` : changed - declares `ContentLookup` with `Of`, `Files`
+  and `Find`, and the two value types `PackFile` and `LayeredFileResult`, which goal.md grants under *Owner
+  files this goal may change*. The 36 entries are the ones the public API analyzer itself named.
+
+**Follow-ups noticed** (not tasks; goal.md, *Keep the goal the size it was approved at*):
+
+- `Of` does not check that the pack IDs it is handed are distinct. Nothing can reach it with a repeat: stage
+  (a) reading refuses a duplicate pack ID before ordering runs (T4's `PackManifest.DuplicateIdFault`), and
+  the order itself is built in T7. Were one to get through, the lookup would still answer the same way on
+  every machine - the later pack wins - and the override list would name the ID twice.
+- The lookup keeps the packs it was built over, so a reload builds a new one rather than changing this one.
+  That is what `m3-hot-reload` will want, and it means nothing here has to be made safe against a pack list
+  changing underneath it.
+- `Find` is given a path, never a folder: there is no "list what is under this path" answer across packs.
+  Nothing in the repo asks for one yet; the per-pack listing is what walks files.
