@@ -262,3 +262,70 @@ If a later task needs one it is a line to add.
   goal.md's *Done when* names ("every `RandomSource` draw kind from `ForEntity` and `ForChunk` streams"). A row
   per draw kind on the `EntityId` overload as well would be three more rows and about 27 KB; worth doing in T5
   if it is free, a follow-up if it is not.
+
+## 2026-12-09 - T2: `econ hash-trail` writes the trail, with the `Fixed64` section
+
+The verb T1 chose, built test-first, and the first of the trail's sections. The fast check is green
+(`GREEN in 11.7s`: build 6.8s, fast tests 4.2s, guard scan 0.6s). The full check is green here too
+(`GREEN in 78.3s`), which also runs this task's three slow tests.
+
+**What it writes.** `econ hash-trail engine --out <file>` writes 2,064 lines and 134,114 bytes (0.128 MB) in
+**0.65 s** on the owner's PC from the Release build, against the 1 MB bound and the 60 s budget. The sections
+are declared in `EngineTrail.Sections()`, the one array beside the verb; `engine:fixed64` is the only one so
+far, with the other four arriving in T3 and T5. Looked at through the CLI, not only through the tests:
+
+```
+engine:fixed64 add 8000000000000000 7fffffffffffffff ok ffffffffffffffff
+engine:fixed64 add 8000000000000001 fffffffe591f450e overflow -
+engine:fixed64 text 0000000000000001 ok 0.0000000002
+engine:fixed64 add fold 250000 ecb6333a521100d3
+```
+
+All 16 rows are there (`add`, `subtract`, `negate`, `multiply`, `divide`, `from-long`, `from-int`, `compare`,
+`equals`, `equal`, `not-equal`, `less`, `less-or-equal`, `greater`, `greater-or-equal`, `text`) with a fold
+line each over 250,000 inputs. `grep -c $'\r'` on the file: 0. Two `econ` processes writing to two paths and
+compared with `cmp`: identical bytes (T3 makes that a test).
+
+**Where the code is.** `Economicon.Core` gets the two public types the trail is written through -
+`HashTrail` (the bytes, the section prefix and the line feed) and `HashTrailSection` (a name of the form
+`pack:name`, validated by `NamespacedId.ReasonItIsNotAnId` as a `BenchmarkScenario`'s name is) - and
+`LineBuffer` grows `WritePlain`, its old private `WriteClean` made public under a name that says it escapes
+nothing. `Economicon.Cli` holds the verb (`HashTrailCommand`), the trail (`EngineTrail`), the rows
+(`NumberRows`, `TrailRow`), the input recipe (`TrailInputs`) and the fold (`TrailFingerprint`).
+
+**Evidence per acceptance criterion.**
+
+| Criterion | Test |
+|---|---|
+| The verb writes a trail to the path and exits 0 | `HashTrail_WithAnOutPath_ExitsZero_AndWritesTheTrailThere` |
+| Every `Fixed64` operation but "to double", in named sections | `Fixed64Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble`, `Fixed64Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount` |
+| Failures written as outcomes, no `float` or `double` value | `Fixed64Section_WritesAFailureAsItsOutcomeWordAndNoValue`, `Fixed64Section_WritesNoValueAFloatOrADoubleCouldHaveWritten` |
+| Every line ends with `\n` alone, written by the program | `Fixed64Section_HoldsNoCarriageReturn`, `HashTrail_OverTheWholeInputSet_WritesNoCarriageReturnAndStaysInsideTheBound`, `HashTrailTests.Write_OfASectionsLines_NamesTheSectionOnEachAndEndsEachWithALineFeedAlone` |
+| At most 1 MB, same bytes twice in one process | `HashTrail_OverTheWholeInputSet_...`, `HashTrail_RunTwiceInOneProcess_WritesTheSameBytes`, `Fixed64Section_WrittenTwiceInOneProcess_IsTheSameBytes` |
+| Exit codes 0, 2 and 3, stated in the usage text | `HashTrail_WithArgumentsItDoesNotKnow_ExitsTwo_AndSaysWhatItTakes` (7 cases), `HashTrail_UsageText_StatesEveryExitCodeItLeaves`, `HashTrail_WithAPathItCannotWrite_ExitsThree_AndNamesThePath` |
+
+The content tests were seen failing for the right reason: with the `text` row dropped from `NumberRows`, the
+coverage test and the per-row line-count test both fail (2 of 6). The verb's twelve tests were all red before
+`HashTrailCommand` existed.
+
+**The full gate's time, before this goal's code** (outcome 9, for the summary): measured in this worktree at
+`f098850`, the last commit before any of the goal's code: `GREEN in 80.5s` (build 10.6s, all tests 69.3s).
+At this commit, with the trail in: `GREEN in 78.3s` (build 10.3s, all tests 67.3s) - the difference is this
+machine's noise, not the three slow tests, which the parallel fixtures absorb. T9 records the final number.
+
+**Notes for review, with their reasons.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: six lines added, declaring `HashTrail` and
+  `HashTrailSection`. The trail is written through a public declaration because a mod has to reach the same
+  one (goal.md, *Done when*, "A mod can use it"), and `TestMod` builds against `Economicon.Core`'s public API
+  alone, so the type cannot be internal. goal.md's *Owner files this goal may change* grants this file.
+- `tests/Economicon.Cli.Tests/DiagCommandTests.cs` and `tests/Economicon.Quality.Tests/EconProcessTests.cs`:
+  one expectation each, `Commands: bench, diag, info` to `Commands: bench, diag, hash-trail, info`. The new
+  verb changes what `econ` answers an unknown command with, which is the behaviour those two assert.
+
+**Follow-ups noticed** (not tasks: nothing in goal.md's *Done when* needs them).
+- `HashTrail.Write` does not refuse two sections of the same name. Nothing can reach that yet - the engine's
+  names are fixed in source and no mod is loaded before M6 - but once T7 hands a mod's section in, a mod that
+  named its section `engine:fixed64` would write lines indistinguishable from the engine's. One check in
+  `HashTrail.Write` would close it; T7 is where it would belong.
+- `--out` given twice takes the last path without complaint, as `econ diag --runs` already does. Consistent
+  with the existing verbs, so left alone.

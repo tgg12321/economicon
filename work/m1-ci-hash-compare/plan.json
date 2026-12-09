@@ -40,7 +40,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 8; goal.md's *Approach* step 2. Build what T1 chose; if the code shows the choice was wrong, say so in progress.md with the evidence and amend the record there. The trail's bytes must be written as bytes (a `Stream`, as `Economicon.Core`'s `LineBuffer` and `JsonLinesLog` do), never through a `TextWriter` whose `NewLine` the platform sets - that is the M0 gap this goal closes (`work/m0-build-guarantees/summary.md`). Formatting is culture-invariant (design section 5): the culture tests arrive in T3, but write the code invariantly now. `Fixed64FingerprintTests` and `RandomFingerprintTests` stay exactly as they are (goal.md, *Scope*, Out). Also record in progress.md the full gate's time measured in this worktree before any of the goal's code, for the summary's 'before' (outcome 9). No owner file is touched."
     },

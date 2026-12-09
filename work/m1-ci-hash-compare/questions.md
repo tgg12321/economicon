@@ -124,3 +124,46 @@ option with no caller is a feature this repo does not add.
 
 **To change it later:** adding `--sections` is a line in the option loop and a line in the usage text. Nothing
 would have to be undone.
+
+## A6 (T2, 2026-12-09): The one summary number per step covers the text that was written, not the raw bits
+
+**Question:** A row's fold line covers the inputs the trail does not write out. Is that fold taken over the
+raw bits of each result, as `Fixed64FingerprintTests` folds, or over the text the row would have written?
+
+**Options:**
+- *Over the raw bits.* Folds nothing but the value, and skips rendering a result that is not sampled, so a row
+  costs less. It can disagree with what is written: two results that render alike would fold apart, and a
+  change to how a value is written would move no fold.
+- *Over the written text.* The same property the section fingerprint has for the same reason (A4): the number
+  covers exactly the bytes a machine would have written, so what the fold says and what the comparison sees
+  can never disagree. It costs a rendered string per input, which is what the measured 0.65 s of the whole
+  `Fixed64` section already includes - 90 times inside the 60 s budget.
+
+**Chosen:** over the written text, outcome and value folded as two words so a result can never fold like a
+failure. The whole trail is expected to cost about four times the measured 0.65 s once T3 and T5 add their
+sections, which leaves the budget untouched.
+
+**To change it later:** one method (`TrailRow.WriteTo`). Changing it moves every fold line, so the four CI
+artifacts regenerate together - which happens anyway, since all four come from the same commit. No golden file
+holds them.
+
+## A7 (T2, 2026-12-09): The list's lines are written by part of the engine a mod can use, not by the tool
+
+**Question:** Where does the writer live - inside `econ` (`Economicon.Cli`), where the verb and the rows are,
+or in `Economicon.Core` as a public declaration?
+
+**Options:**
+- *In `Economicon.Cli`.* Smallest surface, nothing added to the engine's declared public API. But `TestMod`
+  builds against `Economicon.Core`'s public API alone, so a mod could not declare a section at all, and
+  goal.md's *Done when* ("A mod can use it") asks for the same declaration the engine's sections use.
+- *In `Economicon.Core`.* Two public types, `HashTrailSection` (a name of the form `pack:name`) and
+  `HashTrail` (the bytes), mirroring `BenchmarkScenario` and how `econ bench` takes a mod's scenario.
+
+**Chosen:** `Economicon.Core`, declared in `PublicAPI.Unshipped.txt` now rather than in T7, so the public
+contract a mod depends on does not change under it halfway through the goal. The rows, the input recipe and
+the verb stay in `Economicon.Cli`: they are the engine's own content, not the mechanism. `HashTrail`'s
+constructor is internal, so only the engine starts a trail; a section receives one and writes lines through
+it, and the section name and the line feed are the trail's to write, never the section's.
+
+**To change it later:** moving the types into `Economicon.Cli` would remove two declared public members - a
+change only the owner makes once they are shipped - and would leave a mod unable to declare a section.
