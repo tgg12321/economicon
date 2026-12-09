@@ -42,7 +42,7 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
             Path.Combine(folder, "trace.json"));
 
         using var scheduler = new JobScheduler(jobThreads);
-        var profiler = new Profiler(time, ZoneCapacity, jobThreads);
+        var profiler = new Profiler(time, ZoneCapacity, jobThreads) { Capturing = true };
         var parallelLoad = new ParallelDiagLoad(profiler, scheduler, jobThreads);
         using var metrics = new MetricSampler(capacity: Ticks);
         using (var logFile = CreateFile(run.Log))

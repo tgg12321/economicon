@@ -150,7 +150,7 @@ public class ScenarioMeasurementTests
             warmUpTicks: 100,
             measuredTicks: 1_000,
             Budget,
-            time => new Workshop(new Profiler(time, capacity: 64), metrics, log).RunTick);
+            time => new Workshop(new Profiler(time, capacity: 64) { Capturing = true }, metrics, log).RunTick);
 
         var measurement = ScenarioMeasurement.Of(scenario, clock);
         metrics.Sample(tick: 0);

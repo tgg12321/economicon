@@ -19,7 +19,7 @@ public static class DiagLoadBenchmark
 
     public static DiagLoadCost Run(int warmUpTicks, int measuredTicks)
     {
-        var profiler = new Profiler(TimeProvider.System, RingCapacity);
+        var profiler = new Profiler(TimeProvider.System, RingCapacity) { Capturing = true };
         using var metrics = new MetricSampler(RingCapacity);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
         var load = new DiagLoad(profiler, metrics, log);

@@ -13,7 +13,7 @@ public class ChromeTraceTests
     {
         // Ten timestamp units to the microsecond, as on Windows.
         var time = new FakeTime { Frequency = 10_000_000, Timestamp = 1_234_567 };
-        var profiler = new Profiler(time, capacity: 4);
+        var profiler = new Profiler(time, capacity: 4) { Capturing = true };
         using (profiler.OpenZone("pathfinding"))
         {
             time.Timestamp += 25;
@@ -28,7 +28,7 @@ public class ChromeTraceTests
     public void Write_ClosedZone_PutsTheEventOnOneThreadOfOneProcessUnderACategory()
     {
         var time = new FakeTime();
-        var profiler = new Profiler(time, capacity: 4);
+        var profiler = new Profiler(time, capacity: 4) { Capturing = true };
         profiler.OpenZone("pathfinding").Dispose();
 
         using var document = JsonDocument.Parse(TraceOf(profiler));
@@ -43,7 +43,7 @@ public class ChromeTraceTests
     public void Write_NestedZones_WritesEachWithItsOwnStartAndDuration()
     {
         var time = new FakeTime { Timestamp = 10 };
-        var profiler = new Profiler(time, capacity: 4);
+        var profiler = new Profiler(time, capacity: 4) { Capturing = true };
         using (profiler.OpenZone("market"))
         {
             time.Timestamp = 12;
@@ -68,7 +68,7 @@ public class ChromeTraceTests
     public void Write_MoreZonesClosedThanCapacity_WritesTheOnesStillHeld()
     {
         var time = new FakeTime();
-        var profiler = new Profiler(time, capacity: 2);
+        var profiler = new Profiler(time, capacity: 2) { Capturing = true };
         string[] names = ["a", "b", "c"];
         foreach (var name in names)
         {
@@ -92,7 +92,7 @@ public class ChromeTraceTests
     public void Write_StartTooLargeToMultiplyInALong_IsStillExact()
     {
         var time = new FakeTime { Frequency = 1_000_000_000, Timestamp = 9_000_000_000_000_123 };
-        var profiler = new Profiler(time, capacity: 4);
+        var profiler = new Profiler(time, capacity: 4) { Capturing = true };
         using (profiler.OpenZone("pathfinding"))
         {
             time.Timestamp += 33;
@@ -109,7 +109,7 @@ public class ChromeTraceTests
     public void Write_NameWithCharactersJsonMustEscape_EscapesThem()
     {
         const string name = "say \"hi\" \\ tab\there\nnext\u0001 é";
-        var profiler = new Profiler(new FakeTime(), capacity: 4);
+        var profiler = new Profiler(new FakeTime(), capacity: 4) { Capturing = true };
         profiler.OpenZone(name).Dispose();
 
         var trace = Encoding.UTF8.GetString(TraceOf(profiler));
@@ -132,7 +132,7 @@ public class ChromeTraceTests
     [Test]
     public void Write_NoOutput_ThrowsNamingOutput()
     {
-        var profiler = new Profiler(new FakeTime(), capacity: 4);
+        var profiler = new Profiler(new FakeTime(), capacity: 4) { Capturing = true };
 
         Assert.That(
             () => ChromeTrace.Write(profiler, null!),

@@ -31,7 +31,7 @@ public class ChunkDiagnosticsAllocationTests
         using var scheduler = new JobScheduler(threadCount);
 
         // The real time source, as a host passes it; the capacity is far below the zone count so the rings wrap.
-        var profiler = new Profiler(TimeProvider.System, capacity: 16, threadCount);
+        var profiler = new Profiler(TimeProvider.System, capacity: 16, threadCount) { Capturing = true };
         var job = new ZonedJob(profiler, threadCount, WarmUpRuns);
 
         var onTheCaller = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>

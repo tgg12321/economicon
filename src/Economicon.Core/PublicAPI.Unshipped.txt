@@ -260,3 +260,5 @@ Economicon.Core.LogContext.System.get -> string!
 Economicon.Core.LogContext.System.set -> void
 Economicon.Core.LogContext.Tick.get -> long
 Economicon.Core.LogContext.Tick.set -> void
+Economicon.Core.Profiler.Capturing.get -> bool
+Economicon.Core.Profiler.Capturing.set -> void

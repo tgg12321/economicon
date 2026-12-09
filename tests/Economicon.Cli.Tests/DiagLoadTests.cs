@@ -22,7 +22,7 @@ public class DiagLoadTests
     [Test]
     public void RunTick_OneTick_ClosesAThousandZones()
     {
-        var profiler = new Profiler(TimeProvider.System, capacity: 2_000);
+        var profiler = new Profiler(TimeProvider.System, capacity: 2_000) { Capturing = true };
         using var metrics = new MetricSampler(capacity: 4);
         using var output = new MemoryStream();
         using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
@@ -38,7 +38,7 @@ public class DiagLoadTests
     [Test]
     public void RunTick_OneTick_SamplesAThousandValuesAcrossAHundredSeries()
     {
-        var profiler = new Profiler(TimeProvider.System, capacity: 4);
+        var profiler = new Profiler(TimeProvider.System, capacity: 4) { Capturing = true };
         using var metrics = new MetricSampler(capacity: 4);
         using var output = new MemoryStream();
         using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
@@ -59,7 +59,7 @@ public class DiagLoadTests
     [Test]
     public void RunTick_OneTick_WritesAHundredLinesHalfOfThemWithValues()
     {
-        var profiler = new Profiler(TimeProvider.System, capacity: 4);
+        var profiler = new Profiler(TimeProvider.System, capacity: 4) { Capturing = true };
         using var metrics = new MetricSampler(capacity: 4);
         using var output = new MemoryStream();
         using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
@@ -84,7 +84,7 @@ public class DiagLoadTests
     public void RunTick_AfterWarmUp_AllocatesNothing()
     {
         // Small rings, wrapped many times over, and a stream that keeps nothing.
-        var profiler = new Profiler(TimeProvider.System, capacity: 64);
+        var profiler = new Profiler(TimeProvider.System, capacity: 64) { Capturing = true };
         using var metrics = new MetricSampler(capacity: 64);
         using var output = new LineCountingStream();
         using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);

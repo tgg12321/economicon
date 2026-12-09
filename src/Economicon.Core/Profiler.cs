@@ -6,10 +6,10 @@ namespace Economicon.Core;
 
 /// <summary>
 /// Records named zones of work with the time each took. The host hands in the time source, so this assembly
-/// reads no clock itself. A profiler belongs to one thread, which opens zones with <see cref="OpenZone(string)"/>,
-/// and to the chunks of the parallel calls that thread makes, which open theirs with
-/// <see cref="OpenZone(string, in Chunk)"/>: each thread of the scheduler keeps the latest <c>capacity</c>
-/// zones it closed, in a ring of its own.
+/// reads no clock itself, and it records only while <see cref="Capturing"/> is on. A profiler belongs to one
+/// thread, which opens zones with <see cref="OpenZone(string)"/>, and to the chunks of the parallel calls that
+/// thread makes, which open theirs with <see cref="OpenZone(string, in Chunk)"/>: each thread of the scheduler
+/// keeps the latest <c>capacity</c> zones it closed, in a ring of its own.
 /// </summary>
 /// <remarks>
 /// What was recorded is read between parallel calls, when no chunk is running. Callers on different threads
@@ -50,6 +50,14 @@ public sealed class Profiler
         }
     }
 
+    /// <summary>
+    /// Whether zones are recorded: off until the host switches a capture on. A zone opened while it is off
+    /// costs this one check: it records nothing and reads no time, when it opens or when it closes. A zone
+    /// opened while it is on is recorded when it closes, whatever the switch says by then.
+    /// </summary>
+    /// <remarks>Set between parallel calls, not while one is running, as a job's log context is.</remarks>
+    public bool Capturing { get; set; }
+
     /// <summary>Zones closed since the profiler was made, including those whose records were overwritten.</summary>
     public long ZonesClosed
     {
@@ -87,7 +95,7 @@ public sealed class Profiler
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        return _rings[OwningThread].Open(name);
+        return Capturing ? _rings[OwningThread].Open(name) : default;
     }
 
     /// <summary>
@@ -108,7 +116,7 @@ public sealed class Profiler
                     $"The chunk is running on thread {chunk.ThreadNumber} of its scheduler, and this profiler was made for {_rings.Length}: make the profiler for as many threads as the scheduler has."));
         }
 
-        return _rings[chunk.ThreadNumber].Open(name);
+        return Capturing ? _rings[chunk.ThreadNumber].Open(name) : default;
     }
 
     /// <summary>

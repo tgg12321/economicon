@@ -54,7 +54,7 @@ public sealed class WorkshopBenchmark : IDisposable
     {
         // The log's lines go to Stream.Null: a tick pays for writing each line and for handing a full buffer
         // over to the log's own thread, and not for a disk.
-        var profiler = new Profiler(time, RingCapacity);
+        var profiler = new Profiler(time, RingCapacity) { Capturing = true };
         var metrics = new MetricSampler(capacity: 1);
         var log = new JsonLinesLog(Stream.Null, World, LogLevel.Information);
         var workshop = new Workshop(profiler, metrics, log);

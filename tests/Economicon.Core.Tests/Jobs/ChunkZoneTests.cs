@@ -16,7 +16,7 @@ public class ChunkZoneTests
     public void OpenZone_InsideAChunk_RecordsTheZoneUnderTheNumberOfTheThreadThatRanIt()
     {
         using var scheduler = new JobScheduler(ThreadCount);
-        var profiler = new Profiler(new FakeTime(), capacity: ChunkCount, ThreadCount);
+        var profiler = new Profiler(new FakeTime(), capacity: ChunkCount, ThreadCount) { Capturing = true };
         var job = new ZonedJob(profiler, ThreadCount, ChunkCount);
 
         using (profiler.OpenZone("tick"))
@@ -45,7 +45,7 @@ public class ChunkZoneTests
     {
         const int Capacity = 2;
         using var scheduler = new JobScheduler(ThreadCount);
-        var profiler = new Profiler(new FakeTime(), Capacity, ThreadCount);
+        var profiler = new Profiler(new FakeTime(), Capacity, ThreadCount) { Capturing = true };
         var job = new ZonedJob(profiler, ThreadCount, ChunkCount);
 
         scheduler.Run(job, ChunkCount, chunkSize: 1);
@@ -64,7 +64,7 @@ public class ChunkZoneTests
     public void Write_ZonesFromChunksOnEightThreads_GivesEachZoneTheTidOfItsThread_AndNoTwoThreadsOneTid()
     {
         using var scheduler = new JobScheduler(ThreadCount);
-        var profiler = new Profiler(new FakeTime(), capacity: ChunkCount, ThreadCount);
+        var profiler = new Profiler(new FakeTime(), capacity: ChunkCount, ThreadCount) { Capturing = true };
         var job = new ZonedJob(profiler, ThreadCount, ChunkCount);
         using (profiler.OpenZone("tick"))
         {
@@ -99,6 +99,25 @@ public class ChunkZoneTests
             Assert.That(
                 chunks.Where(chunk => ReferenceEquals(job.ThreadOfChunk[chunk], Thread.CurrentThread)).Select(chunk => tidOfChunk[chunk]),
                 Is.All.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void OpenZone_InsideAChunkWhileNotCapturing_RecordsNothingOnAnyThreadAndReadsNoTime()
+    {
+        using var scheduler = new JobScheduler(ThreadCount);
+        var time = new FakeTime();
+        var profiler = new Profiler(time, capacity: ChunkCount, ThreadCount);
+        var job = new ZonedJob(profiler, ThreadCount, ChunkCount);
+
+        scheduler.Run(job, ChunkCount, chunkSize: 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(job.ThreadNumberOfChunk.Distinct().Count(), Is.EqualTo(ThreadCount));
+            Assert.That(profiler.ZonesClosed, Is.Zero);
+            Assert.That(profiler.RecordCount, Is.Zero);
+            Assert.That(time.Reads, Is.Zero);
         });
     }
 

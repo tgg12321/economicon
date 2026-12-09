@@ -31,7 +31,7 @@ public class WorkshopTests
     public void RunTick_AfterWarmUp_AllocatesNothing()
     {
         // A small profiler ring, wrapped many times over, and a stream that keeps nothing.
-        var profiler = new Profiler(TimeProvider.System, capacity: 64);
+        var profiler = new Profiler(TimeProvider.System, capacity: 64) { Capturing = true };
         using var metrics = new MetricSampler(capacity: 1);
         using var output = new LineCountingStream();
         using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);

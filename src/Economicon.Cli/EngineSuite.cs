@@ -262,7 +262,7 @@ public sealed class EngineSuite : IDisposable
     {
         // The log's lines go to Stream.Null, as the old benchmark program's do: a tick pays for writing each
         // line and for handing a full buffer over to the log's own thread, and not for a disk (DiagLoadBenchmark).
-        var profiler = new Profiler(time, RingCapacity);
+        var profiler = new Profiler(time, RingCapacity) { Capturing = true };
         var metrics = new MetricSampler(RingCapacity);
         var log = new JsonLinesLog(Stream.Null, World, LogLevel.Information);
         var load = new DiagLoad(profiler, metrics, log);
