@@ -12,6 +12,9 @@ public static class Program
 {
     private const string DefaultRunsFolder = "runs";
 
+    // What every line of output a machine compares ends with, whatever the platform's own newline is.
+    private const char LineFeed = '\n';
+
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
 
     /// <summary>Runs one command line, writing to the given streams, and returns its exit code.</summary>
@@ -35,15 +38,21 @@ public static class Program
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
                 return ExitCode.Ok;
             case ["info", "--json"]:
-                output.WriteLine(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
+                // The line ends with the one byte this program writes and not with the newline the writer or
+                // the platform would choose: CI compares this output between Windows, Linux, macOS and the
+                // native build byte for byte (work/m0-build-guarantees/summary.md).
+                output.Write(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
+                output.Write(LineFeed);
                 return ExitCode.Ok;
             case ["info", ..]:
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
                 return ExitCode.UsageError;
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
+            case ["hash-trail", .. var options]:
+                return HashTrailCommand.Run(options, output, error, default);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info");
+                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, hash-trail, info");
                 return ExitCode.UsageError;
         }
     }
@@ -59,6 +68,17 @@ public static class Program
         args is ["bench", .. var options]
             ? BenchCommand.Run(options, output, error, time, host, scenarios)
             : Run(args, output, error, time);
+
+    /// <summary>
+    /// Runs one command line with hash trail sections a mod declared, which <c>hash-trail</c> writes after
+    /// the engine's own. Until the mod loader exists (M6), this is where a mod's section is handed in, as a
+    /// mod's scenario is handed to <c>bench</c>. Any other command runs as above.
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, params ReadOnlySpan<HashTrailSection> sections) =>
+        args is ["hash-trail", .. var options]
+            ? HashTrailCommand.Run(options, output, error, sections)
+            : Run(args, output, error, TimeProvider.System);
 
     private static int Diag(
         string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<IModule> mods)
