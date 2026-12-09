@@ -266,3 +266,7 @@ Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, 
 Economicon.Core.JsonLinesLog.LinesDropped.get -> long
 Economicon.Core.JsonLinesLog.LinesWritten.get -> long
 Economicon.Core.MetricSampler.MetricSampler(int capacity, int ticksPerSample) -> void
+Economicon.Core.LogMessageAttribute
+Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
+Economicon.Core.LogMessageAttribute.Template.get -> string!

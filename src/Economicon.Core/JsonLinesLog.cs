@@ -207,7 +207,9 @@ public sealed class JsonLinesLog : IDisposable
         if (holes != values.Length)
         {
             throw new ArgumentException(
-                $"Log template '{template}' has {holes} holes and was given {values.Length} values.", nameof(values));
+                FormattableString.Invariant(
+                    $"Log template '{template}' has {holes} holes and was given {values.Length} values."),
+                nameof(values));
         }
 
         Monitor.Enter(_gate);

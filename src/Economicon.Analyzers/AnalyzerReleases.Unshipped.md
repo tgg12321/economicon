@@ -1,0 +1,18 @@
+; Unshipped analyzer releases
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+; A rule added here belongs in tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs too, or its first run lands
+; on whichever fast test the compiler happens to run first and can take that test over the gate's limit.
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|------
+ECON0100 | Determinism | Error | FloatingPointInTierLAnalyzer, tier L state and arithmetic are not floating-point
+ECON0101 | Determinism | Error | UnorderedEnumerationAnalyzer, simulation code does not enumerate a Dictionary or a HashSet
+ECON0102 | Determinism | Error | MutableStaticStateAnalyzer, simulation code holds no mutable static state
+ECON0103 | Determinism | Error | AsyncInSimCodeAnalyzer, simulation code is not async
+ECON0104 | Determinism | Error | HashCodeInSimLogicAnalyzer, simulation logic does not hash strings or objects
+ECON0105 | Determinism | Error | CultureDependentTextAnalyzer, parsing, formatting and comparing text are culture-invariant
+ECON0110 | Logging | Error | LogMessageGenerator, a log method's value is of a type a log line cannot hold
+ECON0111 | Logging | Error | LogMessageGenerator, a log method's declaration is not one the build can write
+ECON0112 | Logging | Error | LogMessageGenerator, a log method's template does not match its values

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
@@ -153,9 +154,11 @@ public static partial class DMath
     /// <remarks>
     /// Read once per call and never written, which is why a field holds it rather than a
     /// <see cref="ReadOnlySpan{T}"/> property: for a span of <see cref="ulong"/> the compiler hands out a
-    /// fresh array on every call, which the allocation test caught on Exp's two tables.
+    /// fresh array on every call, which the allocation test caught on Exp's two tables. The field is an
+    /// <see cref="ImmutableArray{T}"/> because a static array's elements can be changed through it, which
+    /// ECON0102 reports: this one is a constant, and the wrapper is what says so.
     /// </remarks>
-    private static readonly ulong[] ReciprocalsOfSixtyFourths =
+    private static readonly ImmutableArray<ulong> ReciprocalsOfSixtyFourths =
     [
         0x8000000000000000, 0x7E07E07E07E07E08, 0x7C1F07C1F07C1F08,
         0x7A44C6AFC2DD9CA8, 0x7878787878787878, 0x76B981DAE6076B98,
@@ -184,9 +187,10 @@ public static partial class DMath
     /// <summary>
     /// The natural logarithm of each whole number of 64ths from one up to just under two, at 2⁻⁶⁴. Each is
     /// the true value rounded half to even over exact integers, and <c>DMathLogTests</c> holds all 64 to the
-    /// reference at the arguments where the table is the whole answer. A field for the same reason as above.
+    /// reference at the arguments where the table is the whole answer. A field, and an
+    /// <see cref="ImmutableArray{T}"/>, for the same reasons as above.
     /// </summary>
-    private static readonly ulong[] LogarithmsOfSixtyFourths =
+    private static readonly ImmutableArray<ulong> LogarithmsOfSixtyFourths =
     [
         0x0000000000000000, 0x03F815161F807C7A, 0x07E0A6C39E0CC013,
         0x0BBA2C7B196E7E23, 0x0F85186008B15331, 0x1341D7961BD1D093,
@@ -214,9 +218,10 @@ public static partial class DMath
 
     /// <summary>
     /// One over each of the first ten whole numbers, at 2⁻⁶², with the sign the series gives it: the
-    /// coefficients of <see cref="LogarithmOfOnePlus"/> in order, so the first is one over one.
+    /// coefficients of <see cref="LogarithmOfOnePlus"/> in order, so the first is one over one. A field,
+    /// and an <see cref="ImmutableArray{T}"/>, for the same reasons as above.
     /// </summary>
-    private static readonly long[] AlternatingReciprocals =
+    private static readonly ImmutableArray<long> AlternatingReciprocals =
     [
         4611686018427387904L, -2305843009213693952L, 1537228672809129301L,
         -1152921504606846976L, 922337203685477581L, -768614336404564651L,

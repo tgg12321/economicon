@@ -2,6 +2,7 @@
 
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Economicon.Core;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
@@ -107,6 +108,26 @@ public class WorkshopTests
         // Two of its three lines, and the log's own line that says one was dropped.
         Assert.That(output.Lines, Is.EqualTo(3));
         Assert.That((log.LinesWritten, log.LinesDropped), Is.EqualTo((2L, 1L)));
+    }
+
+    [Test]
+    public void RunTick_WritesTheLineItsLogMethodDeclares()
+    {
+        var profiler = new Profiler(TimeProvider.System, capacity: 8);
+        using var metrics = new MetricSampler(capacity: 1);
+        using var output = new MemoryStream();
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information) { Tick = 4, System = "mod" };
+        var workshop = new Workshop(profiler, metrics, log);
+
+        workshop.RunTick(tick: 4);
+        log.Flush();
+
+        // The build wrote the body of the mod's own log method, so the batch the tick built reaches the line
+        // (Workshop.LogWidgetsBuilt): tick 4 builds five widgets.
+        Assert.That(Encoding.UTF8.GetString(output.ToArray()), Is.EqualTo(
+            """
+            {"world":1,"tick":4,"system":"workshop","level":"info","category":"testmod.workshop","message":"Built 5 widgets"}
+            """ + "\n"));
     }
 
     [Test]
