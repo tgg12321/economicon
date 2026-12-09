@@ -162,6 +162,10 @@ internal sealed class EntityTables
         }
     }
 
+    /// <summary>The components <paramref name="entity"/> has: those of its archetype.</summary>
+    /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
+    internal ReadOnlySpan<Component> ComponentsOf(EntityId entity) => _tables[Locate(entity).Table].Components;
+
     /// <summary>Where the row of <paramref name="entity"/> is.</summary>
     /// <exception cref="ArgumentException"><paramref name="entity"/> has no row in this world.</exception>
     internal EntityLocation Locate(EntityId entity)

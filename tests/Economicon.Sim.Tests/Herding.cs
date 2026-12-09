@@ -62,7 +62,18 @@ internal static class Herding
             Writes = [HerdModule.AgeId, HerdModule.LoadId, HerdModule.PlaceId],
         };
 
+    /// <summary>
+    /// A system that does <paramref name="act"/> and declared every component of the herd to write, so it
+    /// may read and write any value and spawn and remove any entity of the herd.
+    /// </summary>
     internal static SystemDeclaration Declared(string id, SystemPhase phase, ContextSystem.Act act) =>
+        new(new NamespacedId(id), phase, new ContextSystem(act))
+        {
+            Writes = [HerdModule.AgeId, HerdModule.LoadId, HerdModule.PlaceId],
+        };
+
+    /// <summary>A system that does <paramref name="act"/> and declared no store.</summary>
+    internal static SystemDeclaration DeclaringNothing(string id, SystemPhase phase, ContextSystem.Act act) =>
         new(new NamespacedId(id), phase, new ContextSystem(act));
 
     /// <summary>Spawns a tree of each of <paramref name="ages"/> before the world's first tick; their IDs in that order.</summary>

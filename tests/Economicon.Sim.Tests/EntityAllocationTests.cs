@@ -24,7 +24,8 @@ public class EntityAllocationTests
     [Test]
     public void ReadAndWrite_OfLiveEntitiesValuesAfterWarmUp_AllocateNothing()
     {
-        using var host = new WorldHost();
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var world = host.Build([herd]);
         var ids = Spawn(world, herd, Trees);
@@ -103,21 +104,20 @@ public class EntityAllocationTests
         var spawned = 0;
         var world = host.Build([herd, new SystemsModule("b:churner",
         [
-            new SystemDeclaration(new NamespacedId("b:churn"), SystemPhase.Update, new ContextSystem(
-                (in SystemContext context) =>
+            Herding.Declared("b:churn", SystemPhase.Update, (in SystemContext context) =>
+            {
+                // Every fourth row of every table goes, starting a row further on each tick, and as many
+                // come: trees and mules in turn, so half land in another table than the one they left.
+                foreach (var rows in herd.Placed)
                 {
-                    // Every fourth row of every table goes, starting a row further on each tick, and as many
-                    // come: trees and mules in turn, so half land in another table than the one they left.
-                    foreach (var rows in herd.Placed)
+                    for (var row = (int)(context.Tick % 4); row < rows.Ids.Length; row += 4)
                     {
-                        for (var row = (int)(context.Tick % 4); row < rows.Ids.Length; row += 4)
-                        {
-                            context.Remove(rows.Ids[row]);
-                            context.Spawn(spawned++ % 2 == 0 ? herd.Trees : herd.Mules)
-                                .Set(herd.Place, new Place(context.Tick, row));
-                        }
+                        context.Remove(rows.Ids[row]);
+                        context.Spawn(spawned++ % 2 == 0 ? herd.Trees : herd.Mules)
+                            .Set(herd.Place, new Place(context.Tick, row));
                     }
-                })),
+                }
+            }),
         ])]);
         Spawn(world, herd, Trees);
 
@@ -147,7 +147,7 @@ public class EntityAllocationTests
         // The system of each turn replaces another quarter of every table, last row first, so no removal
         // is recorded where the sort puts it; the last system also removes what the first one removed.
         SystemDeclaration Churning(string id, int turn) =>
-            new(new NamespacedId(id), SystemPhase.Update, new ContextSystem((in SystemContext context) =>
+            Herding.Declared(id, SystemPhase.Update, (in SystemContext context) =>
             {
                 foreach (var rows in herd.Placed)
                 {
@@ -165,7 +165,7 @@ public class EntityAllocationTests
                         }
                     }
                 }
-            }));
+            });
 
         var world = host.Build(
             [herd, new SystemsModule("b:churners", [Churning("b:churn0", 0), Churning("b:churn1", 1), Churning("b:churn2", 2)])]);
@@ -185,12 +185,14 @@ public class EntityAllocationTests
     /// <summary>
     /// The whole of a tick with entities in it: a system updates values, removes and spawns, the world
     /// applies the commands, and when the tick closes every component and the entity IDs are hashed where
-    /// they lie. The free slots are copied into a list the IDs' store keeps from hash to hash.
+    /// they lie. The free slots are copied into a list the IDs' store keeps from hash to hash. The same with
+    /// the world checking every one of those touches against what the system declared, and not checking.
     /// </summary>
-    [Test]
-    public void Advance_WithSpawnsRemovalsUpdatesAndEveryStoreHashedAfterWarmUp_AllocatesNothing()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Advance_WithSpawnsRemovalsUpdatesAndEveryStoreHashedAfterWarmUp_AllocatesNothing(bool checksStoreAccess)
     {
-        using var host = new WorldHost(timedTicks: 64);
+        using var host = new WorldHost(timedTicks: 64, checksStoreAccess: checksStoreAccess);
         var herd = new HerdModule();
 
         // One mule more comes on every odd tick and one goes on every even one, so every other tick closes
@@ -215,6 +217,7 @@ public class EntityAllocationTests
 
         // Nothing was skipped: every tick ran, every store was hashed at every one of them, and the herd
         // is the size it began at with the one mule more of the last, odd tick.
+        Assert.That(world.ChecksStoreAccess, Is.EqualTo(checksStoreAccess));
         Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
         Assert.That(
             stores.Select(store => world.GetStore(store).HashCount), Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
@@ -228,7 +231,8 @@ public class EntityAllocationTests
     [Test]
     public void Query_OverThreeArchetypesAfterWarmUp_AllocatesNothing()
     {
-        using var host = new WorldHost();
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var world = host.Build([herd]);
         Archetype[] kinds = [herd.Stones, herd.Trees, herd.Mules];

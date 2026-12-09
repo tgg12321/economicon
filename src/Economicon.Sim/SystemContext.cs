@@ -51,6 +51,10 @@ public readonly struct SystemContext
     /// The system runs after the world applied the tick's structural changes: in the engine's own phase
     /// or in <see cref="SystemPhase.Publish"/>.
     /// </exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system did not declare every component of
+    /// <paramref name="archetype"/> among the stores it writes.
+    /// </exception>
     public NewEntity Spawn(Archetype archetype) => _commands.Spawn(in this, archetype);
 
     /// <summary>
@@ -63,6 +67,10 @@ public readonly struct SystemContext
     /// <exception cref="InvalidOperationException">
     /// The system runs after the world applied the tick's structural changes: in the engine's own phase
     /// or in <see cref="SystemPhase.Publish"/>.
+    /// </exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system did not declare every component
+    /// <paramref name="entity"/> has among the stores it writes.
     /// </exception>
     public void Remove(EntityId entity) => _commands.Remove(in this, entity);
 }

@@ -42,7 +42,7 @@ public sealed class World
         Entities = entityIds.Ids;
         EntityTables = entities;
         _commands = new EntityCommands(
-            entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands);
+            entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands, access.Checks);
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }

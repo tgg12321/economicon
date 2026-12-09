@@ -69,7 +69,7 @@ public abstract class Component : IStateStore, IWorldStore
     public void WriteBytes(IBufferWriter<byte> writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        _check?.Reading(Id, _declared);
+        CheckRead();
 
         Span<byte> number = stackalloc byte[HeaderBytes];
         writer.Write(Header(number));
@@ -91,7 +91,7 @@ public abstract class Component : IStateStore, IWorldStore
     /// </summary>
     public ulong Hash()
     {
-        _check?.Reading(Id, _declared);
+        CheckRead();
         if (_writtenSinceItsLastHash)
         {
             _lastHash = HashOfTheForm();
@@ -113,6 +113,13 @@ public abstract class Component : IStateStore, IWorldStore
     /// and when an entity comes to or leaves one of its tables, because the entity IDs are in its bytes.
     /// </summary>
     internal void MarkWritten() => _writtenSinceItsLastHash = true;
+
+    /// <summary>
+    /// A system is recording a spawn or a removal (<paramref name="act"/>: "spawns" or "removes") of an
+    /// entity that has the component.
+    /// </summary>
+    /// <exception cref="StoreAccessException">The world checks, and the system did not declare the component to write.</exception>
+    internal void CheckRecording(string act) => _check?.Recording(act, Id, _declared);
 
     /// <summary>Gives <paramref name="table"/> a column and a staging column of <paramref name="rows"/> rows.</summary>
     internal void AddTable(ArchetypeTable table, int rows)
@@ -144,6 +151,16 @@ public abstract class Component : IStateStore, IWorldStore
 
     /// <summary>The first <paramref name="rows"/> values of the table's column, as they are in memory.</summary>
     private protected abstract ReadOnlySpan<byte> Bytes(int table, int rows);
+
+    /// <summary>The component's values, hash or bytes are being read.</summary>
+    /// <exception cref="StoreAccessException">The world checks, and the system now running did not declare the component.</exception>
+    private protected void CheckRead() => _check?.Reading(Id, _declared);
+
+    /// <summary>A value of the component is being handed out to write.</summary>
+    /// <exception cref="StoreAccessException">
+    /// The world checks, and no system is running or the one that is did not declare the component to write.
+    /// </exception>
+    private protected void CheckWrite() => _check?.Writing(Id, _declared);
 
     private ulong HashOfTheForm()
     {

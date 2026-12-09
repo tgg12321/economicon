@@ -31,7 +31,14 @@ public sealed class Component<T> : Component
     /// <exception cref="ArgumentException">
     /// <paramref name="entity"/> is not alive in this world, or its archetype does not have the component.
     /// </exception>
-    public ref readonly T Read(EntityId entity) => ref Value(entity);
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system now running did not declare the component.
+    /// </exception>
+    public ref readonly T Read(EntityId entity)
+    {
+        CheckRead();
+        return ref Value(entity);
+    }
 
     /// <summary>
     /// The value <paramref name="entity"/> has, to write, in the world's own memory. The reference is good
@@ -41,8 +48,13 @@ public sealed class Component<T> : Component
     /// <exception cref="ArgumentException">
     /// <paramref name="entity"/> is not alive in this world, or its archetype does not have the component.
     /// </exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and no system is running or the one that is did not declare the
+    /// component to write.
+    /// </exception>
     public ref T Write(EntityId entity)
     {
+        CheckWrite();
         ref var value = ref Value(entity);
         MarkWritten();
         return ref value;
@@ -55,7 +67,14 @@ public sealed class Component<T> : Component
     /// <exception cref="ArgumentException">
     /// The rows are of another world, or of an archetype that does not have the component.
     /// </exception>
-    public ReadOnlySpan<T> Read(EntityRows rows) => Column(rows);
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and the system now running did not declare the component.
+    /// </exception>
+    public ReadOnlySpan<T> Read(EntityRows rows)
+    {
+        CheckRead();
+        return Column(rows);
+    }
 
     /// <summary>
     /// The values of the entities of <paramref name="rows"/>, to write, in the row order of
@@ -65,8 +84,13 @@ public sealed class Component<T> : Component
     /// <exception cref="ArgumentException">
     /// The rows are of another world, or of an archetype that does not have the component.
     /// </exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks store access, and no system is running or the one that is did not declare the
+    /// component to write.
+    /// </exception>
     public Span<T> Write(EntityRows rows)
     {
+        CheckWrite();
         var values = Column(rows);
         MarkWritten();
         return values;

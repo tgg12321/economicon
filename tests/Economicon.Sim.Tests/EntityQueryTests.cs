@@ -42,7 +42,10 @@ public class EntityQueryTests
         var aging = new RegisteringModule(
             "b:aging",
             builder => builder.AddSystem(
-                new SystemDeclaration(new NamespacedId("b:age"), SystemPhase.Update, new ActingSystem(_ => GrowOlder(herd)))))
+                new SystemDeclaration(new NamespacedId("b:age"), SystemPhase.Update, new ActingSystem(_ => GrowOlder(herd)))
+                {
+                    Writes = [HerdModule.AgeId],
+                }))
         {
             DependsOn = [herd.Id],
         };
@@ -102,7 +105,8 @@ public class EntityQueryTests
     [TestCase(2)]
     public void Write_OfALiveEntity_IsTheValueInItsRowOfItsTable(int seed)
     {
-        using var host = new WorldHost(startingEntityRows: 2);
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false, startingEntityRows: 2);
         var herd = new HerdModule();
         var world = host.Build([herd]);
         var churn = new HerdChurn(world, herd, seed);

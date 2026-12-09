@@ -131,7 +131,8 @@ public class ComponentStoreTests
     [Test]
     public void Hash_WithTwoEntitiesValuesSwapped_IsAnotherHash()
     {
-        using var host = new WorldHost();
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var world = host.Build([herd]);
         var trees = Herding.SpawnTrees(world, herd, AgeOfTheFirstTree, AgeOfTheLastTree);
@@ -170,7 +171,8 @@ public class ComponentStoreTests
     [Test]
     public void Hash_AfterOneEntitysValueWasHandedOutToWrite_IsHashedOnceMoreAndSeesTheValue()
     {
-        using var host = new WorldHost();
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var world = host.Build([herd]);
         var trees = Herding.SpawnTrees(world, herd, AgeOfTheFirstTree);
@@ -185,7 +187,8 @@ public class ComponentStoreTests
     [Test]
     public void Hash_AfterATablesValuesWereHandedOutToWrite_IsHashedOnceMoreAndSeesTheValues()
     {
-        using var host = new WorldHost();
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var world = host.Build([herd]);
         Herding.SpawnTrees(world, herd, AgeOfTheFirstTree);

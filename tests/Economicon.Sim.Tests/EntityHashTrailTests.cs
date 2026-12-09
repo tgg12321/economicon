@@ -181,7 +181,7 @@ public class EntityHashTrailTests
         var trees = Array.Empty<EntityId>();
         var world = host.Build([herd, new SystemsModule("b:foresters",
         [
-            Herding.Declared("b:forestry", SystemPhase.Update, (in SystemContext context) =>
+            Herding.DeclaringNothing("b:forestry", SystemPhase.Update, (in SystemContext context) =>
             {
                 if (context.Tick == TickOfTheCommand && spawns)
                 {
@@ -237,7 +237,7 @@ public class EntityHashTrailTests
         World? world = null;
         world = host.Build([new HerdModule(), new SystemsModule("b:auditors",
         [
-            Herding.Declared("b:audit", SystemPhase.Update, (in SystemContext _) => Read(world!, store, asBytes)),
+            Herding.DeclaringNothing("b:audit", SystemPhase.Update, (in SystemContext _) => Read(world!, store, asBytes)),
         ])]);
 
         var failure = Assert.Throws<StoreAccessException>(world.Advance);

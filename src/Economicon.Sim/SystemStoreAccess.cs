@@ -151,6 +151,30 @@ internal sealed class SystemStoreAccess
                     + "names every store it reads or writes when it is declared.");
     }
 
+    /// <summary>
+    /// A spawn or a removal of an entity that has <paramref name="component"/> is being recorded
+    /// (<paramref name="act"/>: "spawns" or "removes"). It will put a row into the component or take one
+    /// out, so only the run of a system that declared the component to write may record it.
+    /// </summary>
+    /// <exception cref="StoreAccessException">
+    /// No system is running, or the one that is did not declare the component to write.
+    /// </exception>
+    internal void Recording(string act, NamespacedId component, DeclaredAccess declared)
+    {
+        if (declared == DeclaredAccess.Write)
+        {
+            return;
+        }
+
+        throw new StoreAccessException(
+            _running == NoSystem
+                ? $"Something {act} an entity that has component '{component}' while no system is running: "
+                    + "a spawn or a removal is recorded only by a system, during its own run."
+                : $"System '{_schedule.IdAt(_running)}' {act} an entity that has component '{component}', "
+                    + "which it did not declare to write: a system names every component of the entities "
+                    + "it spawns and removes among the stores it writes.");
+    }
+
     private static IWorldStore[] Declared(
         SystemRegistration system, IReadOnlyList<NamespacedId> ids, string access, WorldStores stores)
     {

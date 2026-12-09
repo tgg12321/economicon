@@ -60,7 +60,8 @@ public class ArchetypeTableTests
     [Test]
     public void Write_OfALiveEntitysValue_IsWhatItsNextReadGives()
     {
-        using var host = new WorldHost();
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var world = host.Build([herd]);
         var ids = StructuralChanges.Apply(world, [], world.EntityTables.Stage(herd.Trees), world.EntityTables.Stage(herd.Trees));
@@ -261,7 +262,8 @@ public class ArchetypeTableTests
     [Test]
     public void Write_ThroughOneWorldsComponent_LeavesTheSameEntityOfAnotherWorldItsValue()
     {
-        using var host = new WorldHost();
+        // Not checked: the test writes the values itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var first = host.Build([herd]);
         var ageOfTheFirst = herd.Age;

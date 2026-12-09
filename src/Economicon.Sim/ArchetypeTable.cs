@@ -49,6 +49,9 @@ internal sealed class ArchetypeTable
     /// <summary>The table's number among the world's tables, which are numbered in the order they are visited in.</summary>
     internal int Number { get; }
 
+    /// <summary>The components of the table's archetype: what each of its entities has.</summary>
+    internal ReadOnlySpan<Component> Components => _components;
+
     /// <summary>The IDs of the table's entities in row order, which is ascending ID order.</summary>
     internal ReadOnlySpan<EntityId> Ids => _ids.AsSpan(0, _count);
 

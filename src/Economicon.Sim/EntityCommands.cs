@@ -29,6 +29,10 @@ internal sealed class EntityCommands
     private readonly EntityIdAllocator _ids;
     private readonly int _appliedBefore;
 
+    // Whether the world checks store access. Asked before a removal looks up the entity's components, so a
+    // world that does not check pays one comparison a command for it.
+    private readonly bool _checksAccess;
+
     private ulong[] _keys;
     private EntityCommand[] _commands;
     private int _count;
@@ -42,10 +46,14 @@ internal sealed class EntityCommands
     /// The buffer of the world whose entities live in <paramref name="tables"/> under the IDs of
     /// <paramref name="idStore"/>, with room for <paramref name="startingCommands"/> spawns and as many removals
     /// before it grows. The world applies it before it runs the system at <paramref name="appliedBefore"/>
-    /// in its run order, so that system and the ones after it may record nothing.
+    /// in its run order, so that system and the ones after it may record nothing. With
+    /// <paramref name="checksAccess"/>, a command is refused unless the system now running declared every
+    /// component of the entity to write.
     /// </summary>
-    internal EntityCommands(EntityTables tables, EntityIdStore idStore, int appliedBefore, int startingCommands)
+    internal EntityCommands(
+        EntityTables tables, EntityIdStore idStore, int appliedBefore, int startingCommands, bool checksAccess)
     {
+        _checksAccess = checksAccess;
         _tables = tables;
         _idStore = idStore;
         _ids = idStore.Ids;
@@ -63,6 +71,9 @@ internal sealed class EntityCommands
     /// <exception cref="InvalidOperationException">
     /// The system runs after the world applied the tick's spawns and removals.
     /// </exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks, and the system did not declare every component of the archetype to write.
+    /// </exception>
     internal NewEntity Spawn(scoped in SystemContext recorder, Archetype archetype)
     {
         ArgumentNullException.ThrowIfNull(archetype);
@@ -79,6 +90,11 @@ internal sealed class EntityCommands
             ThrowRecordedTooLate(in recorder, "spawn");
         }
 
+        if (_checksAccess)
+        {
+            CheckRecording("spawns", archetype.Components);
+        }
+
         var staged = _tables.Stage(archetype);
         Record(KeyOf(in recorder) | SpawnMark | (uint)_count, new EntityCommand(staged));
         return new NewEntity(_tables, staged);
@@ -88,6 +104,9 @@ internal sealed class EntityCommands
     /// <exception cref="ArgumentException"><paramref name="entity"/> is not alive.</exception>
     /// <exception cref="InvalidOperationException">
     /// The system runs after the world applied the tick's spawns and removals.
+    /// </exception>
+    /// <exception cref="StoreAccessException">
+    /// The world checks, and the system did not declare every component the entity has to write.
     /// </exception>
     internal void Remove(in SystemContext recorder, EntityId entity)
     {
@@ -99,6 +118,11 @@ internal sealed class EntityCommands
         if (!_ids.IsAlive(entity))
         {
             ThrowNotAlive(in recorder, entity);
+        }
+
+        if (_checksAccess)
+        {
+            CheckRecording("removes", _tables.ComponentsOf(entity));
         }
 
         Record(KeyOf(in recorder) | (uint)entity.Slot, new EntityCommand(entity));
@@ -146,6 +170,16 @@ internal sealed class EntityCommands
         // Every command hands an ID out or takes one back, so a tick that applied any wrote the IDs' store.
         _idStore.MarkWritten();
         _tables.Apply(_removed.AsSpan(0, removed), _spawned.AsSpan(0, spawned), _spawnedIds.AsSpan(0, spawned));
+    }
+
+    // When the command is recorded and not when it is applied (work/m1-entities/progress.md, T7): the
+    // system that recorded it is the one running, so the failure is in its own run.
+    private static void CheckRecording(string act, ReadOnlySpan<Component> components)
+    {
+        foreach (var component in components)
+        {
+            component.CheckRecording(act);
+        }
     }
 
     private static ulong KeyOf(in SystemContext recorder) => (ulong)recorder.Order << OrderShift;

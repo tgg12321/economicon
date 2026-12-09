@@ -17,7 +17,8 @@ public class EntityCommandOrderTests
     [Test]
     public void Advance_WithCommandsRecordedAgainstTheScheduleOrder_AppliesThemInScheduleOrder()
     {
-        using var host = new WorldHost();
+        // Not checked: the test records the commands itself, between two ticks, as no system of a world does.
+        using var host = new WorldHost(checksStoreAccess: false);
         var herd = new HerdModule();
         var world = host.Build([herd, Idle("b:first", "b:second", "b:third")]);
         var trees = SpawnTrees(world, herd, 10, 20, 30, 40);
