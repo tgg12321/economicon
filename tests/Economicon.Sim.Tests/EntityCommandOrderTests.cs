@@ -26,12 +26,13 @@ public class EntityCommandOrderTests
         var third = ContextOf(world, "b:third");
         third.Spawn(herd.Trees).Set(herd.Age, 300);
         third.Spawn(herd.Trees).Set(herd.Age, 301);
-        ContextOf(world, "b:second").Remove(trees[2]);
-        ContextOf(world, "b:first").Remove(trees[1]);
+        ContextOf(world, "b:second").Remove(trees[1]);
+        ContextOf(world, "b:first").Remove(trees[2]);
         world.Advance();
 
-        // In schedule order slot 1 is freed, then slot 2, so the third system's spawns take slot 2, then 1.
-        Assert.That(AgesVisited(herd), Is.EqualTo(new long[] { 10, 301, 300, 40 }));
+        // In schedule order slot 2 is freed, then slot 1, so the third system's spawns take slot 1, then 2:
+        // neither the order recorded in nor entity ID order across the two systems gives that.
+        Assert.That(AgesVisited(herd), Is.EqualTo(new long[] { 10, 300, 301, 40 }));
     }
 
     [Test]
