@@ -31,3 +31,39 @@ later, and the autopilot would report the goal as waiting while four tasks are s
 **Chosen:** (a), as goal.md's *Approach*, step 0 describes. How a later session clears the mark is in
 progress.md.
 **To change it later:** Nothing to redo.
+
+## A4 (T1, 2026-12-09): Numbers are stored at their full size, not packed smaller
+**Question:** Which one integer encoding does the whole format use?
+**Options:** (a) Fixed-width little-endian: 52 bytes for the test record, 8 to 26 µs for 1,000 records, no
+second byte form for any integer. (b) LEB128 varint with ZigZag and canonical checks: 22.6 bytes for the same
+record, 68 to 162 µs (over the 100 µs budget on a busy machine), and overlong and out-of-range forms to
+refuse and test. Numbers and sources: progress.md, T1.
+**Chosen:** (a). It is the only one inside the budget whatever else the PC is doing, and it leaves nothing
+non-canonical to refuse. Files are larger before compression, which `m2-snapshots` adds.
+**To change it later:** Every golden file, and after `m2-commands-events`, `m2-snapshots` and `m2-replays`
+every command log, snapshot and replay written with it. Cheap until this goal merges, costly after.
+
+## A5 (T1, 2026-12-09): Writing goes through a buffer that grows; reading works over any bytes in memory
+**Question:** What shape do the writer and the reader have?
+**Options:** Writer: (a) a sealed class owning a buffer that doubles up to the caller's limit and is reused
+(20 to 26 µs); (b) a `ref struct` over the caller's span, which cannot grow (8 to 14 µs); (c) a `ref struct`
+over an owning class (9 to 16 µs), where a forgotten commit or a second writer loses bytes silently. Reader:
+(a) a `ref struct` over a `ReadOnlySpan<byte>`; (b) a class over an array, 10 to 25% slower and unable to
+read a span.
+**Chosen:** Writer (a), reader (a). The class writer is 3.8 to 5 times inside the budget and has nothing a
+caller can get wrong; generated code can avoid its per-call cost by reserving a whole struct at once (4.5 to
+7 µs measured), which T5 decides.
+**To change it later:** The public API of the two types and every call to them: generated code changes with
+the generator, hand-written callers by hand. The bytes do not change.
+
+## A6 (T1, 2026-12-09): A refused file says which field was being read, because each read names it
+**Question:** What is the format exception, and how does a generated reader get the struct and member into
+its message?
+**Options:** Type: (a) our own sealed exception deriving from `Exception` with the offset and what was being
+read as properties; (b) deriving from `FormatException`, which callers catch around number parsing; (c)
+`InvalidDataException`, sealed and thrown by .NET's own code too. Naming the member: (a) every read takes the
+name of what it reads (no measured cost); (b) generated code catches and rethrows (17 to 37% slower); (c) one
+check a struct with a path that works the member out (truncation only).
+**Chosen:** (a) and (a). Hand-written and mod code names its reads the same way generated code does.
+**To change it later:** The exception's base type is a public API change with no effect on bytes. Dropping
+the name argument touches every read call.

@@ -1,3 +1,3 @@
-**Now:** Planned in 9 steps; starting with a speed test of two ways to store numbers
+**Now:** Speed test done: full-size numbers won, 4 to 10 times faster; building the reader and writer next
 **Health:** on-track
-**Updated:** 2026-12-09T08:55:30Z
+**Updated:** 2026-12-09T09:08:00Z

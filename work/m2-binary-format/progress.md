@@ -53,3 +53,195 @@ generator does not reach the projects that declare marked structs. No task needs
   how its files keep the same bytes on all three systems.
 - The engine's bench scenarios are declared in `src/Economicon.Cli/EngineSuite.cs`; the NativeAOT job
   publishes `benchmarks/Economicon.Benchmarks` for `diag-load` (`.github/workflows/ci.yml:70`).
+
+## T1: spike, the integer encoding, the reader and writer shape, the format exception (2026-12-09)
+
+A throwaway Release prototype (`tmp/t1-spike/`, git-ignored, never committed; nothing added to `src/`) timed
+hand-written record code on the `serialize-load` shape and settled three decisions. No baseline committed.
+
+### Measurements
+
+**Machine:** the owner's PC, AMD Ryzen 9 9950X3D, Windows 11, .NET 10.0.15 x64, Release,
+`TieredCompilation=false` as `quality/Economicon.props` sets. The session ran inside the agent job
+(`scripts/agent-job.ps1`): BelowNormal priority, 16 of the 32 logical processors (the cores without the 3D
+V-Cache), and the PC was in use (worst ticks of up to 38 ms in the last set).
+
+**Scenario:** a tick writes 1,000 records into a reused buffer and reads them back, every read bound-checked,
+with a checksum of all ten fields compared each tick so no read can be skipped. The record is design 4.7's
+header (command type `int`, player `int`, target tick `long`, sequence `int`) and a 32-byte payload (an
+`EntityId`'s slot `int` and reuse counter `uint`, a `Fixed64`'s raw `long`, a `long`, two `int`), 52 bytes at
+fixed width, with values shaped like play (small types and players, ticks near 250,000, prices of a few
+hundred units in Q32.32, one field sometimes negative). 200 warm-up and 5,001 measured ticks a round, five
+rounds a process with the variants interleaved, three processes. Before timing, the prototype checked its own
+refusals: a record cut at every byte, overlong and out-of-range varints, bytes left over, a full writer, a
+writer growing under a limit of `int.MaxValue`.
+
+Every process ran its first one or two rounds 1.5 to 1.9 times faster than the rest, every variant alike. The
+cause was not established (the agent job's priority and cores, or the PC's other load); both are given,
+because a budget has to hold in the slower one. Medians of 1,000 records, in µs, the range over the three
+processes of the last set:
+
+| # | Encoding | Writer | Reader | First rounds | Later rounds | Bytes a record | Allocated |
+|---|----------|--------|--------|--------------|--------------|----------------|-----------|
+| 1 | fixed | `ref struct` over the caller's span, no growth | `ref struct` over a span | 8.4 to 8.5 | 12.4 to 13.9 | 52.0 | 0 |
+| 2 | fixed | class that owns and grows its buffer | `ref struct` over a span | 20.1 to 20.8 | 23.8 to 26.4 | 52.0 | 0 |
+| 3 | fixed | class that owns and grows its buffer | class over an array | 22.8 to 23.8 | 28.7 to 32.6 | 52.0 | 0 |
+| 4 | fixed | `ref struct` over an owning class, length handed back by `Commit` | `ref struct` over a span | 8.8 to 9.0 | 13.9 to 14.8 | 52.0 | 0 |
+| 5 | fixed | `ref struct` over an owning class, position a `ref` to the owner's length | `ref struct` over a span | 9.3 | 13.0 to 15.9 | 52.0 | 0 |
+| 6 | fixed | as 2, one size check a record (reserve 52 bytes, write at fixed offsets) | as 2, one check a record | 4.5 | 6.0 to 7.2 | 52.0 | 0 |
+| 7 | fixed | as 2 | as 2, each read handed the name of what it reads | 20.2 to 20.5 | 23.9 to 25.8 | 52.0 | 0 |
+| 8 | fixed | as 2 | as 2, in a `try`/`catch` per record with a member number kept up to date | 23.6 to 23.7 | 31.4 to 35.1 | 52.0 | 0 |
+| 9 | varint | as 1 | as 1 | 80.5 to 83.1 | 145.2 to 161.8 | 22.6 | 0 |
+| 10 | varint | as 2 | as 2 | 78.2 to 79.2 | 138.8 to 153.9 | 22.6 | 0 |
+| 11 | varint | as 3 | as 3 | 81.7 to 81.9 | 141.1 to 158.5 | 22.6 | 0 |
+| 12 | varint, one-byte values inlined at the call | as 1 | as 1 | 68.3 to 68.6 | 116.7 to 132.9 | 22.6 | 0 |
+
+"varint" is LEB128 (seven bits a byte, low group first, high bit set on every byte but the last) with ZigZag
+for signed values, and the canonical checks on read: a final zero byte after the first is refused (overlong),
+and so are bits past the type's width (out of range). 99th percentiles in the later rounds: at most 28.5 µs
+for variant 2 (one round of variant 7 at 41.8 µs), up to 213 µs for the varints.
+
+**Against the provisional budget (median <= 100 µs, 0 bytes a record):** every variant allocates 0 bytes.
+Fixed width has a margin of 3 to 22 times (variant 2, the shapes chosen below: 3.8 to 5 times; with one check
+a record, 14 to 22 times). Varint is over the budget in the later rounds (117 to 162 µs) and inside it by 17
+to 32% in the first. **Can the budget be tightened?** Yes: 50 µs is 1.9 times the slowest median variant 2
+measured (26.4 µs), the multiplier the M1 scenarios were tightened by, and holds without the generator doing
+anything better than hand-written per-field calls. T8 sets the number, from five `econ bench` runs of the
+real scenario on the generated record.
+
+### Decision: one integer encoding for the whole format (T1, 2026-12-09)
+**Options:**
+- **Fixed-width little-endian** (1, 2, 4 or 8 bytes, the type's own width). Bytes: 52.0 a record here. Checks
+  on read: one bound check a value, or one a struct, since every fixed-size member then has a size known at
+  compile time (variant 6). Ways one value could have two byte forms: none for integers; every bit pattern of
+  the right length is a value. Borsh, built for hashing, takes this form ("integers are little endian", sizes
+  "written before values as u32") for its stated first goal, "a bijective mapping between objects and their
+  binary representations"; MemoryPack's "zero-encoding design" names varint encoding as work other
+  serializers pay for.
+- **LEB128 varint with ZigZag, canonical checks on read.** Bytes: 22.6 a record here (43% of fixed), 1 to 10
+  a value. Checks on read: a bound check and a branch a byte, plus the two canonical checks. Ways one value
+  could have two byte forms: overlong padding, which real formats allow (WebAssembly: "0x03 and 0x83 0x00
+  both are well-formed encodings for the value 3 as a u8", within ceil(N/7) bytes) and which Protocol Buffers
+  does not promise away ("the default serialization is not deterministic"); unused bits in the last byte; and
+  the signed mapping (two's complement, where a negative takes "all ten bytes", or ZigZag), which a format has
+  to pick and test. Each needs a refusal and a test, and the fuzz run has more to find. Time: 4 to 10 times
+  fixed width, over the budget in the later rounds.
+- CBOR's shortest-form rule (RFC 8949: the number 7 "might be encoded in multiple different ways" unless a
+  protocol asks for the deterministic form) is a third variable-length form with the same cost: one value,
+  several forms, a check to refuse all but one. Not timed.
+**Sources (opened this session):** https://protobuf.dev/programming-guides/encoding/ ·
+https://webassembly.github.io/spec/core/binary/values.html · https://borsh.io/ ·
+https://www.rfc-editor.org/rfc/rfc8949.html (sections 1.1 and 3 read; the fetch cut the page before section
+4.2, so nothing here rests on it) · https://github.com/Cysharp/MemoryPack (first half of the README read) ·
+https://learn.microsoft.com/en-us/dotnet/api/system.io.binarywriter.write7bitencodedint · the measurements
+above.
+**Chosen:** fixed-width little-endian, for every integer, and so for `Fixed64`'s raw bits, `EntityId`'s two
+parts, and (T3 decides their width) length and count prefixes. It is the only option inside the budget on a
+busy machine, it has no second form to refuse, and it is what lets a generated struct's size be a constant.
+Its cost is size: 2.3 times varint's bytes on this record before compression. Compression is `m2-snapshots`'
+(design section 6 compresses chunks), and zero-heavy fixed-width bytes are what it is good at; a command log
+of 52-byte records is small either way. T2's acceptance item for overlong and out-of-range varints does not
+apply.
+
+### Decision: the reader and writer shape (T1, 2026-12-09)
+**Options, writer:**
+- **A `ref struct` over a span the caller owns** (variant 1; 8.4 to 13.9 µs). The span is the limit; nothing
+  grows. Every caller that does not know its size up front (a command log, a snapshot) has to size, catch
+  "full" and retry itself, so each later child writes its own growth loop.
+- **A sealed class that owns its buffer** (variant 2; 20.1 to 26.4 µs). The caller passes the size limit;
+  the buffer doubles up to it and a write past it is refused; `Clear` keeps the buffer for the next use, so a
+  reused writer allocates nothing once it has grown. It can be a field, and is passed to generated and mod
+  code as a plain reference. Each call loads and stores the position in the object, which is the 2.4 times
+  over variant 1.
+- **A `ref struct` over an owning class**, with the length handed back by `Commit` (variant 4; 8.8 to 14.8
+  µs) or held as a `ref` to the owner's field (variant 5; 9.3 to 15.9 µs): MemoryPack's shape (its formatters
+  take `ref MemoryPackWriter<TBufferWriter>` over an `IBufferWriter<byte>`). As fast as variant 1 and it
+  grows, but it is two public types, a forgotten `Commit` loses the bytes silently, and a second writer on
+  the same owner keeps writing into the array the first one outgrew. `ArrayBufferWriter<T>` cannot be the
+  owner as it is: its documentation shows no maximum size.
+**Options, reader:**
+- **A `ref struct` over a `ReadOnlySpan<byte>`** (variants 1, 2). Reads an array, a slice of a packet or a
+  mapped file alike, lives on the stack, and is passed by `ref`. The limits on a `ref struct` (no field of a
+  class, no boxing, no capture by a lambda, not across an `await`) do not bite: every read here is
+  synchronous over bytes already in memory, and streams are out of scope.
+- **A class over an array** (variant 3). 10 to 25% slower on the whole tick, cannot read a span, and has to
+  be allocated or reset per input.
+**Bound checks that cannot wrap or throw the wrong exception** (tier L, where a `checked` overflow throws):
+every check compares the size wanted with the bytes left, `size > length - position`, where `position` never
+passes `length`, so the subtraction cannot wrap; no check computes `position + size`. A length or count read
+from input is compared, still unsigned, with the bytes left and the caller's limit before it is narrowed to
+`int`. Growth asks `needed > limit - position` first, then doubles with `capacity > limit / 2 ? limit :
+capacity * 2`; the prototype grew a writer under a limit of `int.MaxValue` without a wrap. The `TryRead` and
+`TryWrite` methods of `BinaryPrimitives` are that same check in one call: the prototype's truncation at every
+byte and its full writer were refused through their `false` return (the class page does not document it; the
+experiment does).
+**What generated code and a mod would call:** `Write(ByteWriter writer, in T value)` and
+`Read(ref ByteReader reader)` over the same public methods a mod calls by hand (`writer.WriteInt64(x)`,
+`reader.ReadInt64(...)`). Names are T2's; `ByteReader`, `ByteWriter` and `ByteFormatException` are suggested
+because `BinaryReader` and `BinaryWriter` would collide with `System.IO` under the repo's implicit usings.
+**Sources (opened this session):** https://github.com/Cysharp/MemoryPack ·
+https://learn.microsoft.com/en-us/dotnet/api/system.buffers.binary.binaryprimitives ·
+https://learn.microsoft.com/en-us/dotnet/api/system.buffers.arraybufferwriter-1 ·
+https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/ref-struct · the
+measurements above.
+**Chosen:** the writer is a sealed class that owns its buffer under the caller's limit; the reader is a
+`ref struct` over a `ReadOnlySpan<byte>`. The class writer is the one shape with nothing to forget and no
+second writer to go stale, and it is inside the budget 3.8 to 5 times over. Its per-call cost is not a cost
+the generated path has to pay: with fixed width a struct's size is a constant, so a generated writer can
+reserve the struct's bytes once and a generated reader can take them once (variant 6: 4.5 to 7.2 µs, faster
+than every per-field shape). Whether to add that entry to the public surface is T5's, with the generator's
+shape; it is not built before then.
+
+### Decision: the one format exception and its message (T1, 2026-12-09)
+**Options, the type:**
+- **Our own sealed exception deriving from `Exception`**, carrying the byte offset and what was being read
+  as properties beside the message, as `JsonException` does (`BytePositionInLine`, `LineNumber`, `Path`;
+  "public class JsonException : Exception"). A `catch` names exactly this failure, the fuzz tests can tell it
+  from every other exception, and a later `econ` verb puts the properties in its `--json` error.
+- **Deriving from `FormatException`**, which `BinaryReader.Read7BitEncodedInt` throws for "The stream is
+  corrupted". It is documented for "when the format of an argument is invalid", so a caller's
+  `catch (FormatException)` around number parsing would take a damaged file for a bad argument.
+- **Throwing `InvalidDataException`** ("thrown when a data stream is in an invalid format"). It is sealed, so
+  it cannot carry the offset as a property, and .NET's own code throws it too, so "the only exception that
+  escapes is ours" could not be tested.
+**Options, how the struct and member get into the message:**
+- **Each read is handed the name of what it reads** (variant 7): a generated reader passes a constant such
+  as `"Command.TargetTick"`, a hand-written one its own name. Measured cost: none (20.2 to 25.8 µs against
+  variant 2's 20.1 to 26.4 µs); the name is only touched on the path that throws.
+- **Generated code catches and rethrows with the struct and a member number it keeps up to date** (variant
+  8): 17 to 37% slower, a `try` in every generated reader, a second exception per failure, and hand-written
+  code gets nothing.
+- **One size check a struct, with a cold path that works out the member the cut falls in** (variant 6): the
+  fastest, but it names a member only for truncation; a `bool` byte of 2 or a negative slot inside a struct
+  still needs the name at the read.
+**Sources (opened this session):** https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonexception ·
+https://learn.microsoft.com/en-us/dotnet/api/system.io.invaliddataexception ·
+https://learn.microsoft.com/en-us/dotnet/api/system.formatexception ·
+https://learn.microsoft.com/en-us/dotnet/api/system.io.binaryreader.read7bitencodedint · the measurements
+above.
+**Chosen:** our own sealed exception deriving from `Exception`, thrown for every refusal of the reader and
+for a write past the writer's limit, built in one non-inlined place so the read paths stay small. It carries
+the byte offset and what was being read as properties. Every read method takes the name of what it reads;
+the message adds the kind, so a generated read of a struct's member reports `Command.TargetTick (Int64)`.
+Message forms (the prototype's): `At byte 16, reading Command.TargetTick (Int64): needs 8 bytes, 3 left.` ·
+`At byte 4, reading Save.Name (Text): length 2147483647 is over the limit of 256.` ·
+`At byte 52, expecting the end of input: 3 bytes left.` ·
+`At byte 4096, writing Int64: needs 8 bytes, the limit is 4096.` A refusal for a bad value says what was
+wrong in place of the byte counts (`a bool byte must be 0 or 1, found 2`). Writes take no name: a full writer
+is the caller's own limit, not untrusted input.
+
+**Evidence.** The three sets of prototype runs are summarised in the table; each run printed
+`sanity: every refusal threw the format exception` and exited 0, with the checksum compared on every tick.
+Fast check after the task: `GREEN in 17.6s` (build, fast tests, guard scan all ok; no notes for review).
+Looked at: the prototype's own output (the table's
+rows, the bytes a record, the 0 bytes allocated); there is no engine code yet for `econ` to show.
+
+**Follow-ups noticed.**
+- T2: a writer limit above `Array.MaxLength` would let growth fail with `OutOfMemoryException` and not the
+  format exception; refuse or cap such a limit when the writer is made.
+- T5: variant 6 (one check a struct) needs a reserve and a take entry on the public surface, and a cold path
+  that names the member a cut falls in; decide it with the generator's shape.
+- T8: the budget can be tightened to about 50 µs on these numbers; set it from the real scenario.
+- `m2-snapshots`: fixed width is 2.3 times varint's size on this record before compression.
+- `tmp/t1-spike/` stays in this worktree, ignored by git, for T5 to time generator shapes beside; it may be
+  deleted at any time.

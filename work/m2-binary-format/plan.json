@@ -23,7 +23,7 @@
         "progress.md holds the decision record for the one format exception type and its message form: what it derives from, how it carries the byte offset, what was being read, and the bytes needed and left or the limit passed, and how generated code adds the struct and member, with at least two options compared."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
