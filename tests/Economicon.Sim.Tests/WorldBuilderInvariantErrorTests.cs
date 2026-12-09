@@ -40,6 +40,17 @@ public class WorldBuilderInvariantErrorTests
         Assert.That(failure!.Message, Does.Contain("'core:money'").And.Contain("'a:mod'"));
     }
 
+    [Test]
+    public void Build_WithANegativeCheckInterval_FailsNamingTheInterval()
+    {
+        using var host = new WorldHost(checkInterval: -3);
+        var builder = host.Builder([new InvariantsModule("a:mod", [InvariantsModule.Invariant("core:money")])]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(failure!.Message, Does.Contain("-3"));
+    }
+
     private static IReadOnlyList<IModule> SharingAnId(bool reversed)
     {
         var mod = new InvariantsModule("a:mod", [InvariantsModule.Invariant("core:money")]);

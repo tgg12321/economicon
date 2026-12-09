@@ -70,6 +70,7 @@ Economicon.Sim.SystemPhase.Publish = 5 -> Economicon.Sim.SystemPhase
 Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
+Economicon.Sim.World.CheckInterval.get -> int
 Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
 Economicon.Sim.World.GetInvariant(int order) -> Economicon.Sim.RegisteredInvariant
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
@@ -87,6 +88,8 @@ Economicon.Sim.World.TimedTickCount.get -> int
 Economicon.Sim.World.TimestampFrequency.get -> long
 Economicon.Sim.WorldBuilder
 Economicon.Sim.WorldBuilder.Build() -> Economicon.Sim.World!
+Economicon.Sim.WorldBuilder.CheckInterval.get -> int
+Economicon.Sim.WorldBuilder.CheckInterval.init -> void
 Economicon.Sim.WorldBuilder.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.WorldBuilder.Log.init -> void
 Economicon.Sim.WorldBuilder.MaximumLiveEntityIds.get -> int

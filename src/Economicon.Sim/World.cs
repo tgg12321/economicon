@@ -25,6 +25,7 @@ public sealed class World
         _invariants = invariants;
         _time = built.Time;
         TimedTickCapacity = built.TimedTickCapacity;
+        CheckInterval = built.CheckInterval;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
         Log = built.Log;
@@ -77,6 +78,12 @@ public sealed class World
     /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
     /// </exception>
     public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
+
+    /// <summary>
+    /// How many ticks apart the world checks its invariants, as it was built: every tick at 1, every seventh
+    /// at 7, and never at 0.
+    /// </summary>
+    public int CheckInterval { get; }
 
     /// <summary>How many invariants the world checks: every one any of its modules registered.</summary>
     public int InvariantCount => _invariants.Count;

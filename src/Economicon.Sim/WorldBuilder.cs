@@ -56,14 +56,22 @@ public sealed class WorldBuilder
     public required int TimedTickCapacity { get; init; }
 
     /// <summary>
+    /// How many ticks apart the world checks its invariants: every tick at 1, every seventh at 7, and never
+    /// at 0, which is what a world built without one does. Whoever builds the world passes it in, so a game
+    /// or a scenario chooses how often its rules are checked without the engine holding a constant.
+    /// </summary>
+    public int CheckInterval { get; init; }
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
     /// Two modules or two systems share an ID, a module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
-    /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
-    /// module threw while it registered, or the world cannot keep <see cref="TimedTickCapacity"/> ticks of
-    /// its systems' times. Nothing is built: the world does not exist to be half-loaded.
+    /// registered or the phase order contradicts it, a module's system takes the engine's own phase, two
+    /// invariants share an ID, or a module threw while it registered, or the world cannot keep
+    /// <see cref="TimedTickCapacity"/> ticks of its systems' times or was given a negative
+    /// <see cref="CheckInterval"/>. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     public World Build()
     {
@@ -72,6 +80,12 @@ public sealed class WorldBuilder
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
+        }
+
+        if (CheckInterval < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's check interval is a number of ticks, 0 for one that never checks, not {CheckInterval}."));
         }
 
         var ordered = ModuleOrder.Of(_modules);

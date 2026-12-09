@@ -56,6 +56,48 @@ public class WorldInvariantTests
         Assert.That(CheckOrder(world), Is.EqualTo(InCheckOrder));
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(7)]
+    public void Build_WithACheckInterval_GivesTheWorldThatInterval(int interval)
+    {
+        using var host = new WorldHost(checkInterval: interval);
+
+        var world = host.Build(TwoModules());
+
+        Assert.That(world.CheckInterval, Is.EqualTo(interval));
+    }
+
+    [Test]
+    public void Build_WithNoCheckInterval_GivesTheWorldAWorldThatNeverChecks()
+    {
+        using var host = new WorldHost();
+
+        var world = host.Build(TwoModules());
+
+        Assert.That(world.CheckInterval, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void Advance_WithNoCheckInterval_ChecksNoInvariantEvenOneThatWouldFail()
+    {
+        using var host = new WorldHost();
+        var broken = new BrokenInvariant();
+        var world = host.Build(
+            [new InvariantsModule("a:mod", [InvariantsModule.Invariant("core:money", broken)])]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.DoesNotThrow(() =>
+            {
+                world.Advance();
+                world.Advance();
+                world.Advance();
+            });
+            Assert.That(broken.Checks, Is.EqualTo(0));
+        });
+    }
+
     [Test]
     public void GetInvariant_PastTheLastInvariant_IsRefused()
     {
