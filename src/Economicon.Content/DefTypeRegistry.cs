@@ -31,8 +31,8 @@ public sealed class DefTypeRegistry
     /// reflection, so a def type the compiler has not been told about cannot be registered.
     /// </param>
     /// <exception cref="ArgumentException">
-    /// The type ID is already registered, or <typeparamref name="TDef"/> is not a def type the loader can
-    /// bind: the message names the def type and what is wrong with it.
+    /// The type ID is already registered, or <typeparamref name="TDef"/> is not a record a def file can be
+    /// bound to: the message names the def type and what is wrong with it.
     /// </exception>
     public void Add<TDef>(NamespacedId typeId, IJsonTypeInfoResolver metadata)
         where TDef : class
@@ -42,6 +42,12 @@ public sealed class DefTypeRegistry
         {
             throw new ArgumentException(
                 $"The def type '{typeId}' is already registered, as {registered.Name}.", nameof(typeId));
+        }
+
+        var reason = ReasonItCannotBind(typeof(TDef), OptionsOver(metadata));
+        if (reason is not null)
+        {
+            throw new ArgumentException($"The def type '{typeId}' cannot be loaded: {reason}", nameof(typeId));
         }
 
         _defTypes.Add(typeId, typeof(TDef));
@@ -56,6 +62,85 @@ public sealed class DefTypeRegistry
     /// after this call belongs to the next load's binder and not to this one.
     /// </summary>
     internal DefBinder Binder() => new(OptionsOver(JsonTypeInfoResolver.Combine([.. _metadata])), _defTypes);
+
+    /// <summary>
+    /// Why no def file could be bound to this record, or null when one can: a field of a C# type the binder
+    /// cannot hold, a field under a reserved name, or a field that is neither required nor nullable - which a
+    /// file could leave out and which would then bind to nothing at all, because a property initializer does
+    /// not survive the generated deserializer (progress.md, T3). Refusing these when the def type is
+    /// registered puts the mistake in front of whoever wrote the record rather than in somebody's pack.
+    /// </summary>
+    private static string? ReasonItCannotBind(Type defType, JsonSerializerOptions options)
+    {
+        if (!options.TryGetTypeInfo(defType, out _))
+        {
+            return $"{defType.Name} has no source-generated metadata here. Declare " +
+                $"[JsonSerializable(typeof({defType.Name}))] on a JsonSerializerContext in the assembly that " +
+                $"declares it, and register it with that context.";
+        }
+
+        return DefFieldType.Of(defType, options).Kind == DefFieldKind.Record
+            ? ReasonAFieldCannotBind(defType, defType, options, [defType], string.Empty)
+            : $"{defType.Name} is not a record of fields.";
+    }
+
+    private static string? ReasonAFieldCannotBind(Type defType, Type record, JsonSerializerOptions options,
+        List<Type> inside, string path)
+    {
+        foreach (var property in options.GetTypeInfo(record).Properties)
+        {
+            var field = path.Length == 0 ? property.Name : $"{path}.{property.Name}";
+            if (ReservedFieldNames.Includes(property.Name))
+            {
+                return $"{defType.Name} has a field '{field}', and '{property.Name}' is a name the loader and " +
+                    $"patching keep: {string.Join(", ", ReservedFieldNames.All)}.";
+            }
+
+            if (!property.IsRequired && !property.IsSetNullable)
+            {
+                return $"{defType.Name} has a field '{field}' that is neither required nor of a nullable " +
+                    $"type. A def file could leave it out, and it would then bind to nothing at all: declare " +
+                    $"it 'required', or make its type nullable so that absent reads as null.";
+            }
+
+            var reason = ReasonAFieldTypeCannotBind(defType, property.PropertyType, options, inside, field);
+            if (reason is not null)
+            {
+                return reason;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ReasonAFieldTypeCannotBind(Type defType, Type fieldType, JsonSerializerOptions options,
+        List<Type> inside, string field)
+    {
+        var kind = DefFieldType.Of(fieldType, options);
+        switch (kind.Kind)
+        {
+            case DefFieldKind.List:
+                return ReasonAFieldTypeCannotBind(defType, kind.Element!, options, inside, $"{field}[]");
+
+            case DefFieldKind.Record when inside.Contains(fieldType):
+                return $"{defType.Name} has a field '{field}' of type {fieldType.Name}, which is already part " +
+                    $"of this def type: a def is a finite tree, so it cannot contain itself.";
+
+            case DefFieldKind.Record:
+                inside.Add(fieldType);
+                var reason = ReasonAFieldCannotBind(defType, fieldType, options, inside, field);
+                inside.Remove(fieldType);
+                return reason;
+
+            case DefFieldKind.Unsupported:
+                return $"{defType.Name} has a field '{field}' of type {fieldType}, which a def file cannot " +
+                    $"hold. A field holds a whole number, a Fixed64, true or false, text, a reference of the " +
+                    $"form 'pack:name', a list of those, or a nested record of those.";
+
+            default:
+                return null;
+        }
+    }
 
     /// <summary>
     /// How every def file is read: the camel-case names a def file writes, matched case-sensitively, and the

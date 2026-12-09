@@ -62,5 +62,89 @@ public class DefTypeRegistryTests
             Throws.ArgumentException.With.Message.Contains("sample:thing"));
     }
 
+    [TestCase("Dictionary", TestName = "a field of a type no def file can write")]
+    public void Add_AFieldOfATypeNoDefFileCanWrite_ThrowsNamingTheDefTypeTheFieldAndTheCSharpType(string csharpType)
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.BagDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException
+                .With.Message.Contains("BagDef")
+                .And.Message.Contains("'bag'")
+                .And.Message.Contains(csharpType));
+    }
+
+    [Test]
+    public void Add_AFieldOfANumberTypeTheEngineDoesNotUse_ThrowsNamingThatType()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.WholeNumberDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException.With.Message.Contains("'count'").And.Message.Contains("Int32"));
+    }
+
+    [Test]
+    public void Add_AnOptionalFieldOfANullableNumber_ThrowsNamingThatType()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.MaybeCountDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException.With.Message.Contains("'count'").And.Message.Contains("Nullable"));
+    }
+
+    [Test]
+    public void Add_AnUnloadableFieldInsideANestedRecord_ThrowsNamingTheWholePathToIt()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.HolderDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException.With.Message.Contains("'part.count'").And.Message.Contains("Int32"));
+    }
+
+    [Test]
+    public void Add_ANestedRecordThatContainsItself_ThrowsRatherThanWalkingForever()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.SelfDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException.With.Message.Contains("'inner'").And.Message.Contains("SelfDef"));
+    }
+
+    [Test]
+    public void Add_AFieldThatIsNeitherRequiredNorNullable_ThrowsSoNoFileCanLeaveItOutSilently()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.LooseDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException.With.Message.Contains("'count'").And.Message.Contains("required"));
+    }
+
+    [Test]
+    public void Add_ADefTypeWhoseAssemblyDeclaredNoMetadata_ThrowsAskingForTheDeclaration()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<Unbindable.UndeclaredDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException
+                .With.Message.Contains("UndeclaredDef")
+                .And.Message.Contains("JsonSerializable"));
+    }
+
+    [Test]
+    public void Add_SomethingThatIsNotARecordOfFields_ThrowsNamingIt()
+    {
+        Assert.That(() => new DefTypeRegistry().Add<string>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException.With.Message.Contains("String"));
+    }
+
+    [Test]
+    public void Add_AFieldUnderANameTheLoaderOrPatchingReserves_ThrowsNamingTheDefTypeAndTheName()
+    {
+        Assert.Multiple(() =>
+        {
+            RefusesTheName<Unbindable.TypeNameDef>("type");
+            RefusesTheName<Unbindable.IdNameDef>("id");
+            RefusesTheName<Unbindable.ParentNameDef>("parent");
+            RefusesTheName<Unbindable.AddNameDef>("add");
+            RefusesTheName<Unbindable.ReplaceNameDef>("replace");
+            RefusesTheName<Unbindable.PatchNameDef>("patch");
+            RefusesTheName<Unbindable.RemoveNameDef>("remove");
+        });
+    }
+
+    private static void RefusesTheName<TDef>(string reserved)
+        where TDef : class
+        => Assert.That(() => new DefTypeRegistry().Add<TDef>(ThingType, UnbindableDefs.Default),
+            Throws.ArgumentException
+                .With.Message.Contains(typeof(TDef).Name)
+                .And.Message.Contains($"'{reserved}'"),
+            reserved);
+
     private static DefValue TheThing() => DefFile.Read(Pack, File, OneThing).Single();
 }

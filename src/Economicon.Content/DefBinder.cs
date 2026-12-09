@@ -25,12 +25,6 @@ internal sealed class DefBinder
     // def a pack holds and is then reused for every def after it.
     private const int InitialHandOffBytes = 1024;
 
-    /// <summary>The field that names a def's type; the loader reads it to know which def type to bind.</summary>
-    public const string TypeField = "type";
-
-    /// <summary>The field that names a def's own ID; the loader reads it, and no def type declares it.</summary>
-    public const string IdField = "id";
-
     private readonly JsonSerializerOptions _options;
     private readonly Dictionary<NamespacedId, Type> _defTypes;
     private readonly ArrayBufferWriter<byte> _handOff = new(InitialHandOffBytes);
@@ -148,49 +142,43 @@ internal sealed class DefBinder
             }
         }
 
+        // Every kind the registry accepts, and it accepts nothing else, so there is no other case to meet.
         private void WriteField(Type fieldType, string path, DefValue value)
         {
-            if (fieldType == typeof(long))
+            var field = DefFieldType.Of(fieldType, options);
+            switch (field.Kind)
             {
-                WriteWhole(path, value);
-                return;
-            }
+                case DefFieldKind.Whole:
+                    WriteWhole(path, value);
+                    break;
 
-            if (fieldType == typeof(Fixed64))
-            {
-                WriteStep(path, value);
-                return;
-            }
+                case DefFieldKind.Step:
+                    WriteStep(path, value);
+                    break;
 
-            if (fieldType == typeof(bool))
-            {
-                WriteTruth(path, value);
-                return;
-            }
+                case DefFieldKind.Truth:
+                    WriteTruth(path, value);
+                    break;
 
-            if (fieldType == typeof(string))
-            {
-                WriteText(path, value);
-                return;
-            }
+                case DefFieldKind.Text:
+                    WriteText(path, value);
+                    break;
 
-            if (fieldType == typeof(NamespacedId))
-            {
-                WriteReference(path, value);
-                return;
-            }
+                case DefFieldKind.Reference:
+                    WriteReference(path, value);
+                    break;
 
-            var fieldInfo = options.GetTypeInfo(fieldType);
-            if (fieldInfo.Kind == JsonTypeInfoKind.Enumerable)
-            {
-                WriteList(fieldInfo, path, value);
-                return;
-            }
+                case DefFieldKind.List:
+                    WriteList(field.Element!, path, value);
+                    break;
 
-            Check(fieldInfo, value, path);
+                default:
+                    Check(options.GetTypeInfo(fieldType), value, path);
+                    break;
+            }
         }
 
-        private void WriteList(JsonTypeInfo listType, string path, DefValue value)
+        private void WriteList(Type itemType, string path, DefValue value)
         {
             if (value.Kind != DefValueKind.List)
             {
@@ -208,7 +196,7 @@ internal sealed class DefBinder
                 var item = value.Items[index];
                 var itemPath = FormattableString.Invariant($"{path}[{index}]");
                 _positions.Add(new BoundField(itemPath, item.Position));
-                WriteField(listType.ElementType!, itemPath, item);
+                WriteField(itemType, itemPath, item);
             }
 
             if (IsClean)
@@ -328,8 +316,8 @@ internal sealed class DefBinder
         // The loader has read these two off the def before it knows which def type this is, so they are not
         // the def type's to have and not unknown fields either (progress.md, T3: the def file layout).
         private static bool IsTheLoaders(string name)
-            => string.Equals(name, TypeField, StringComparison.Ordinal)
-            || string.Equals(name, IdField, StringComparison.Ordinal);
+            => string.Equals(name, ReservedFieldNames.Type, StringComparison.Ordinal)
+            || string.Equals(name, ReservedFieldNames.Id, StringComparison.Ordinal);
 
         private static JsonPropertyInfo? PropertyNamed(JsonTypeInfo defType, string name)
         {
