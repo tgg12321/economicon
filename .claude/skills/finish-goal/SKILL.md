@@ -58,7 +58,9 @@ argument-hint: <goal-folder-name>
    - every assumption made (the `A` entries in questions.md): the question and what was chosen, one line each,
      so the owner can reverse any of them;
    - the decision records in progress.md, one line each;
-   - each owner-controlled file changed under the goal's grant, and what changed in it;
+   - the noteworthy entries under "Notes for review" in the `check.ps1 -Full` output (a suppressed warning, a
+     changed setting, CI or golden file, a removed, renamed or skipped test), one line each with its reason
+     from progress.md. They go here, not under *Before you merge*, unless the owner must act on one;
    - questions still parked (the `Q` entries without an answer) and follow-ups;
    - the check summary line.
    Never end your turn while a subagent or background command you started is still running: an unattended

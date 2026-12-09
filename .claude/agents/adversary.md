@@ -58,10 +58,16 @@ Work through these and stop early on none of them:
    CLI or the control API as JSON, with a limit on its output. Try it; what you cannot see is a finding.
    **Logic and design.** State that can become inconsistent is a finding. Responsibilities in the wrong place
    or a simpler design that does the same job with less code (show it) go under NOTES.
-8. **Guardrails.** Findings: a game-design or creative decision the agents made themselves; an
-   owner-controlled file changed beyond what goal.md grants (`git diff` each granted file and compare it with
-   the grant's stated purpose); a check weakened without the owner; a mechanism chosen with no decision record
-in progress.md (the workflow doc, *Decide with evidence*). A mechanism choice its own evidence
+8. **Guardrails.** Findings: a game-design or creative decision the agents made themselves; a process file
+   (hooks, scripts, agent guidance, licensing, goal statements: the red kind in `check.ps1`) changed; a check
+   weakened to get green without the owner; a mechanism chosen with no decision record
+   in progress.md (the workflow doc, *Decide with evidence*). Go through every entry under "Notes for review"
+   in the `check.ps1 -Full` output (suppressed warnings, changed settings, skipped, removed or renamed tests,
+   changed golden or public API files, CI changes, package versions). A note is a finding only when progress.md
+   gives it no reason, or when it hides a real failure: a removed or loosened test that was catching a bug
+   (restore it and see), a suppression that hides a real defect, a loosened budget, a re-recorded baseline, a
+   package added without the owner. Otherwise a note never blocks; list the ones the owner should know about
+   under NOTES. A mechanism choice its own evidence
    clearly does not support, where the better option would change how the work functions, is a finding; the
    quality of decision records otherwise goes under NOTES.
 9. **Owner text.** The owner reads the goal on his phone through the owner layer (the workflow doc, *Write

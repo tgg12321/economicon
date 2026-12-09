@@ -20,7 +20,9 @@ Each folder here is one goal: a piece of work the owner hands to agents to compl
 Agents ask you only for game-design and creative choices; design decisions with a significant trade-off in
 performance, portability, moddability, multiplayer and determinism, or how the engine works for players, game
 makers or modders, that would be costly to change later; something under the goal's *Owner decides*; and the
-guardrails: weakening a check, owner-controlled files, new packages, departing from the design doc.
+guardrails: weakening a check to get green, loosening a speed budget, the workflow's own files (hooks,
+scripts, agent rules, goal statements), new packages, departing from the design doc. Settings, CI and golden
+file changes the work needs are theirs, each with a reason; the summary lists the noteworthy ones.
 Everything else is theirs to research, test, decide and list for you at the end.
 
 Everything you read has a plain-language layer on top (`## For the owner` in goal.md and summary.md,

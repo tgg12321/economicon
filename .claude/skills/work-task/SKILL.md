@@ -32,8 +32,11 @@ an unattended session stops them ten minutes later and their work is lost.
 - Follow the `tdd` skill: red, green, refactor, in small cycles.
 - Commit at each green step that is a meaningful unit (`feat:`/`fix:`/`refactor:`/`test:`), and push right after
   each commit (`git push -u origin goal/$ARGUMENTS`) so the work is never only local. Never commit red.
-- Owner-controlled files: edit only the ones goal.md lists under *Owner files this goal may change*, and only
-  for the purpose it gives.
+- Settings, CI, golden (`.verified.*`) and declared public API files (`quality/protected-paths.txt` marks them
+  `open`): change them when the work needs it, as narrowly as you can, never to get green, with a one-line
+  reason in progress.md. `check.ps1` lists such changes under "Notes for review"; notes are not failures.
+  The process files (`.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`, licensing, goal.md, the guard's two
+  lists) stay the owner's: the hook asks him and `check.ps1` is red.
 - If you are stuck after two genuinely different approaches, or the task needs something only the owner can
   decide (see *Decide, assume or park*), park it. A technical choice is not the owner's unless it carries a
   significant trade-off (see *Stop for the owner*): decide it.
@@ -63,7 +66,8 @@ an unattended session stops them ten minutes later and their work is lost.
   discovered work as a new task at the end only when it earns one (workflow doc, *Keep the goal the size it
   was approved at*); otherwise write it down as a follow-up.
 - Append to progress.md: date, task id, what changed, the evidence (check summary line, key test names), any
-  decisions made and why, follow-ups noticed.
+  decisions made and why, a one-line reason for each "Notes for review" entry your change added, follow-ups
+  noticed.
 - `status.md` was rewritten in step 5; rewrite it too at the end of any session that ends
   early, and when you park a question.
 - Commit, then `git push -u origin goal/$ARGUMENTS`.
@@ -107,8 +111,9 @@ the end.
 
 **A question only the owner can answer** (a game-design or creative decision; a design decision with a
 significant trade-off in performance, portability, moddability, multiplayer and determinism, or how the
-engine works for players, game makers or modders, that would be costly to change later; weakening a check; an owner-controlled file or
-a package goal.md does not grant; something under *Owner decides*; a departure from docs/design): park it.
+engine works for players, game makers or modders, that would be costly to change later; weakening a check to
+get green, loosening a performance budget or re-recording a baseline; a process file; a package goal.md does
+not name; something under *Owner decides*; a departure from docs/design): park it.
 When unsure, ask yourself whether a reasonable owner who doesn't read code would care about the consequence;
 if not, it is an assumption above, not a question. Append to questions.md, the plain fields first (workflow
 doc, *Write for the owner*: no ids, codes, file or code names, design references or jargon):

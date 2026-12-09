@@ -40,6 +40,11 @@ relies on when agents work unattended, so they must be trustworthy.
 
 **Never weaken a test to get green**
 - Do not delete, skip (`[Ignore]`, `[Explicit]`), loosen (wider tolerance, weaker matcher), or rewrite an
-  existing test's expectation unless the task explicitly changes that behavior; say so in the commit message.
-  `check.ps1` flags removed and skipped tests for the owner.
+  existing test's expectation to get green. A failing test is a finding about the code, not about the test;
+  if you believe the test is wrong, park the question for the owner.
+- A legitimate test change is yours to make: the task changes that behavior, a test is renamed or merged, a
+  golden (`.verified.*`) file records an intended change. Say why in the commit message and in one line in
+  progress.md. `check.ps1` lists removed, renamed and skipped tests under "Notes for review" (not failures);
+  the adversary checks each has a reason and none was catching a real bug.
+- Tests must still pass: a skipped or inconclusive test fails `check.ps1`.
 - Do not special-case test inputs in production code or detect that code is running under test.

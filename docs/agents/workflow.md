@@ -135,16 +135,36 @@ Park a question in `questions.md` and leave the task blocked only when a change 
 - make a **design decision with a significant trade-off** in performance, portability, moddability,
   multiplayer and determinism, or how the engine works for players, game makers or modders, **and** would be
   costly to change later. Bring the options with their consequences and your recommendation;
-- **weaken a check**: delete, skip or loosen a test, suppress an analyzer, loosen a performance budget or
-  re-record a baseline, or change an existing golden (`.verified.*`) or declared public API (`PublicAPI.*.txt`) file the goal does
-  not grant;
-- edit an **owner-controlled file the goal does not grant**. The engine's `quality/protected-paths.txt` lists
-  them (quality settings, build props, `.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`, CI, licensing,
-  golden files, declared public API files, goal statements). A goal.md grants specific ones under *Owner files this goal may change*; the
-  guard hook and `check.ps1` allow exactly those on that goal's branch (and in a review worktree detached at
-  one of its commits), and still hold a granted file to the
-  build guards: it may gain package versions, jobs and settings the goal needs, never lose or switch off an
-  existing one. Hooks, scripts, agent guidance, licensing, goal statements and the guard's own two lists
-  (`quality/protected-paths.txt`, `quality/approved-exceptions.txt`) can never be granted;
-- add a package the goal does not grant;
+- **weaken a check to get green**: delete, skip or loosen a test, suppress an analyzer or lower a rule,
+  or switch a setting off because the work does not pass it; or **loosen a performance budget or re-record a
+  baseline**, whatever the reason;
+- edit a **process file**: `.claude/` (hooks, settings, skills, agents, rules), `CLAUDE.md`, `docs/agents/`,
+  `scripts/`, licensing (`LICENSE`, `CLA.md`), a goal's `goal.md`, or the guard's own two lists
+  (`quality/protected-paths.txt`, `quality/approved-exceptions.txt`). The guard hook asks the owner before
+  any write to them and `check.ps1` is red on a goal branch that changes them;
+- add a package goal.md does not name: a new dependency is a trade-off, and its licence must be
+  AGPL-compatible;
 - change something goal.md lists under *Owner decides*, or depart from the design doc.
+
+## Settings and test changes are yours, with a reason
+
+A legitimate change the work needs is not a question for the owner: a quality or analyzer setting
+(`quality/`, `.editorconfig`, `Directory.Build.*`, `global.json`), CI, a golden (`.verified.*`) file that
+records an intended change, a declared public API file, an analyzer that must configure generated-code
+analysis, a test renamed or rewritten because the task changes that behavior. `quality/protected-paths.txt`
+marks these files `open`: the guard hook lets the writes through. Make the change as narrow as you can and
+give a one-line reason in progress.md.
+
+`check.ps1` lists such changes, and every line its guard scan finds worth a look (a suppression, a skipped,
+removed or renamed test, a changed analysis setting or package version, a CI step removed or allowed to fail,
+a generated-code file), under "Notes for review (not failures)" with the file and line. Notes never make the
+check red. The adversary reads them at finish: a note with no reason, or one that hides a real failure (a
+removed test that was catching a bug, a suppression over a real defect, a loosened budget), is a guardrail
+finding; the rest go to the owner as a list in the summary's Details. A line the owner approves in
+`quality/approved-exceptions.txt` gives no note.
+
+What stays blocked outright: history-destroying git (force push, pushing to or deleting `main`,
+`reset --hard`, `git clean`, force-deleting branches, expiring the reflog), merging pull requests, `gh` commands
+outside a read-and-create-PR set (those go to the owner), writes outside the repo, the process files above,
+and in a goal worktree `.claude/settings.local.json` (it can switch the hooks off) and `*proj.user` files
+(MSBuild imports them unseen). Tests must pass: a skipped or inconclusive test fails the check.

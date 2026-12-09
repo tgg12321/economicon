@@ -75,18 +75,6 @@ owner*: e.g. a game-design choice the goal leaves open; a significant trade-off 
 moddability, multiplayer and determinism, or how the engine works for players, game makers or modders, that
 is costly to change later; a changed budget>
 
-## Owner files this goal may change
-<The owner-controlled files (the engine's `quality/protected-paths.txt`) agents may edit for this goal, one per
-line with the purpose. The guard hook and `check.ps1` allow exactly these on this goal's branch; any other
-owner-controlled file is parked as a question. `*` matches within one folder, `**` across folders, and a
-leading `**/` any folder including none. Only top-level bullets directly under this heading count. Hooks,
-scripts, agent guidance, licensing, goal statements and the guard's own two lists
-(`quality/protected-paths.txt`, `quality/approved-exceptions.txt`) cannot be granted, even by a wider pattern
-such as `quality/**`. A granted file may gain lines the goal needs; removing or switching off an existing
-setting, package version or CI step still needs the owner. Leave the section out if the goal needs none. An epic grants nothing itself: its children do.>
-- `<e.g. quality/Packages.props>`: <e.g. add the logging package the research picks>
-- `<e.g. src/Economicon.Core/PublicAPI.*.txt>`: <e.g. declare the new public API>
-
 ## Risks and unknowns
 <What might not work, and how the plan should find out early (e.g. "spike: SDL_gpu compute from C#, first
 task"). Feature and epic only.>
@@ -121,14 +109,14 @@ The `new-goal` skill checks every goal against these before it can be approved:
 8. **It says how a mod reaches it** (feature and epic): the Moddability section names the data, IDs and mod
    operations, and a "Done when" item proves them with a test pack; or it says why nothing in the goal is
    moddable.
-9. **It grants the owner files it needs** (tweak and feature): every owner-controlled file the work must change
-   (CI, build and quality settings, packages, golden files, declared public API files) is listed under *Owner files this goal may change*
-   with its purpose, so an unattended run does not stall on it.
+9. **It names the packages it adds** (tweak and feature): a new dependency is a trade-off the owner approves
+   (with an AGPL-compatible licence), so the goal names it, or puts the choice under *Owner decides*. Settings,
+   CI, golden and public API files need no listing: agents change them when the work needs it, with a reason.
 10. **It leaves no creative decision to agents**: every game-design or creative choice the work depends on is
     stated in the goal or listed under *Owner decides*.
 11. **It asks the owner only what is his**: *Owner decides* holds creative choices, significant trade-offs
     (in performance, portability, moddability, multiplayer and determinism, or how the engine works for
-    players, game makers or modders) that are costly to change later, and the guardrails (budgets, packages, owner files, weakened checks,
+    players, game makers or modders) that are costly to change later, and the guardrails (budgets, packages, process files, weakened checks,
     departures from the design). Implementation choices are under *Agents decide*.
 12. **The owner can read it**: every field under *For the owner* is plain language within its limit, with no
     codes, ids, file or code names or design references (workflow doc, *Write for the owner*).
