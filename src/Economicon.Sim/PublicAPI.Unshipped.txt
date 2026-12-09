@@ -152,3 +152,5 @@ static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry l
 ~override Economicon.Sim.HashTrailEntry.ToString() -> string
 Economicon.Sim.HashTrail.StoreCount.get -> int
 Economicon.Sim.World.FinalStateHash() -> ulong
+Economicon.Sim.WorldStateHashes
+static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!

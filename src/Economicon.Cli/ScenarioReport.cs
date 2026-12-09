@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.ObjectModel;
+using Economicon.Core;
 
 namespace Economicon.Cli;
 
@@ -10,8 +11,9 @@ namespace Economicon.Cli;
 /// which are none and nothing when this machine has no baseline for it yet, what <c>--record</c> stored
 /// for it, which is none when nothing was recorded, what the pass produced, which is none when the
 /// scenario says nothing beyond its times, what the scenario counted in the pass, each count a field of
-/// its own under the scenario's name for it, which is none when it counts nothing, and what each system of
-/// the world it ran took, which is none when the scenario runs no world.
+/// its own under the scenario's name for it, which is none when it counts nothing, what each system of
+/// the world it ran took, and that world's final state hash and each of its stores' last hash, in the order
+/// the final state hash combines them in, which are all none when the scenario runs no world.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -27,7 +29,9 @@ internal sealed record ScenarioReport(
     RecordedRun? Recorded,
     string? Produced,
     IReadOnlyDictionary<string, long>? Counts,
-    IReadOnlyList<SystemReport>? Systems)
+    IReadOnlyList<SystemReport>? Systems,
+    string? FinalStateHash,
+    IReadOnlyList<StoreHashReport>? StoreHashes)
 {
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
@@ -37,7 +41,8 @@ internal sealed record ScenarioReport(
 
     public static ScenarioReport Of(
         ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null,
-        IReadOnlyDictionary<string, long>? counts = null, IReadOnlyList<SystemReport>? systems = null) =>
+        IReadOnlyDictionary<string, long>? counts = null, IReadOnlyList<SystemReport>? systems = null,
+        ScenarioStateHashes? stateHashes = null) =>
         new(
             judgement.Scenario,
             judgement.Passes,
@@ -52,7 +57,9 @@ internal sealed record ScenarioReport(
             recorded,
             produced,
             counts is null ? null : ByName(counts),
-            systems);
+            systems,
+            stateHashes is null ? null : StoreHashReport.Text(stateHashes.Final),
+            stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores));
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -97,13 +104,23 @@ internal sealed record ScenarioReport(
             output.WriteLine($"{ReasonIndent}counted {name} {count}");
         }
 
-        // One bounded line for a world of any size: the JSON carries every system (progress.md, T8).
+        WriteWhatItsWorldDid(output);
+        WriteWhatRecordingDid(output, recording);
+    }
+
+    // What a scenario that ran a world says about it, each in one bounded line for a world of any size: the
+    // JSON carries every system (progress.md, T8) and every store's hash.
+    private void WriteWhatItsWorldDid(TextWriter output)
+    {
         if (Systems is { Count: > 0 } systems)
         {
             output.WriteLine(ReasonIndent + SystemReport.TheLineOf(systems));
         }
 
-        WriteWhatRecordingDid(output, recording);
+        if (FinalStateHash is { } final)
+        {
+            output.WriteLine($"{ReasonIndent}final state hash {final}, stores {StoreHashes?.Count ?? 0}");
+        }
     }
 
     // By name, whatever order the scenario's own dictionary keeps: two runs print the same report.

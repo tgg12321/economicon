@@ -207,3 +207,23 @@ Economicon.Core.LogMessageAttribute
 Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
 Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
 Economicon.Core.LogMessageAttribute.Template.get -> string!
+Economicon.Core.BenchmarkScenario.StateHashes.get -> System.Func<Economicon.Core.ScenarioStateHashes!>?
+Economicon.Core.BenchmarkScenario.StateHashes.init -> void
+Economicon.Core.ScenarioStateHashes
+Economicon.Core.ScenarioStateHashes.Final.get -> ulong
+Economicon.Core.ScenarioStateHashes.ScenarioStateHashes(ulong final, System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioStoreHash>! stores) -> void
+Economicon.Core.ScenarioStateHashes.Stores.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioStoreHash>!
+Economicon.Core.ScenarioStoreHash
+Economicon.Core.ScenarioStoreHash.Deconstruct(out string! Store, out ulong Hash) -> void
+Economicon.Core.ScenarioStoreHash.Equals(Economicon.Core.ScenarioStoreHash other) -> bool
+Economicon.Core.ScenarioStoreHash.Hash.get -> ulong
+Economicon.Core.ScenarioStoreHash.Hash.init -> void
+Economicon.Core.ScenarioStoreHash.ScenarioStoreHash() -> void
+Economicon.Core.ScenarioStoreHash.ScenarioStoreHash(string! Store, ulong Hash) -> void
+Economicon.Core.ScenarioStoreHash.Store.get -> string!
+Economicon.Core.ScenarioStoreHash.Store.init -> void
+override Economicon.Core.ScenarioStoreHash.GetHashCode() -> int
+static Economicon.Core.ScenarioStoreHash.operator !=(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
+static Economicon.Core.ScenarioStoreHash.operator ==(Economicon.Core.ScenarioStoreHash left, Economicon.Core.ScenarioStoreHash right) -> bool
+~override Economicon.Core.ScenarioStoreHash.Equals(object obj) -> bool
+~override Economicon.Core.ScenarioStoreHash.ToString() -> string

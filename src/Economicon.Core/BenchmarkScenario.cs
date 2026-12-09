@@ -80,6 +80,15 @@ public sealed class BenchmarkScenario
     /// </summary>
     public Func<IReadOnlyList<ScenarioSystemTimes>>? Systems { get; init; }
 
+    /// <summary>
+    /// What the world the latest pass ran held when the pass ended, as hashes: its final state hash and each
+    /// store's hash. <c>econ bench</c> reads it once after the pass, as it reads <see cref="Produced"/>, so
+    /// nothing it does is measured. None for a scenario that runs no world, which is the default; a scenario
+    /// that runs one answers with <c>WorldStateHashes.Of</c> (Economicon.Sim), whether it is the engine's or
+    /// a mod's.
+    /// </summary>
+    public Func<ScenarioStateHashes>? StateHashes { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

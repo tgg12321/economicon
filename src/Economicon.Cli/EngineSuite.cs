@@ -129,6 +129,7 @@ public sealed partial class EngineSuite : IDisposable
             // What each of the load's ten systems took, which the report turns into that system's median,
             // 99th percentile and maximum (goal.md, *Done when*, "Each system's time").
             Systems = () => SystemTimesOf(_diagLoadWorld),
+            StateHashes = () => StateHashesOf(_diagLoadWorld),
         },
         new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath)
         {
@@ -158,6 +159,7 @@ public sealed partial class EngineSuite : IDisposable
             // What each of the two hundred systems took: this scenario is the world's per-system cost and
             // nothing else, so the systems are the whole of what it has to say.
             Systems = () => SystemTimesOf(_scheduleLoadWorld),
+            StateHashes = () => StateHashesOf(_scheduleLoadWorld),
         },
         new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
         {
@@ -182,6 +184,13 @@ public sealed partial class EngineSuite : IDisposable
     // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
     private static ScenarioSystemTimes[] SystemTimesOf(World? world) =>
         world is null ? [] : WorldSystemTimes.Of(world);
+
+    // What a world scenario's latest pass left its world's state at, which every scenario that runs a world
+    // says (work/m1-table-stores-hashing/goal.md, *Done when*, item 6), through the one path they all answer
+    // by (WorldStateHashes). A report reads it after a pass; before one there is no world.
+    private static ScenarioStateHashes StateHashesOf(World? world) =>
+        WorldStateHashes.Of(
+            world ?? throw new InvalidOperationException("The scenario has not run, so its world has no hashes."));
 
     // Out of Scenarios() so the list of scenarios stays one screen: with schedule-load and hash-load both in
     // it, the dictionary written in place took the method past the length the build allows.

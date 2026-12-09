@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.IO.Hashing;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -236,6 +237,11 @@ public class EngineSuiteTests
             Does.Contain(
                 "        systems 200, slowest by median: engine:system000 (ApplyCommands) 0 ns, "
                 + "engine:system001 (PreUpdate) 0 ns, engine:system002 (Update) 0 ns" + Environment.NewLine));
+
+        // And says what the world's state came to: it has no store, so that is the hash of no bytes.
+        Assert.That(
+            output.ToString(),
+            Does.Contain("        final state hash 0x2D06800538D394C2, stores 0" + Environment.NewLine));
         Assert.That(exitCode, Is.Zero);
     }
 
@@ -569,6 +575,49 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
 
         Assert.That(scenarios[..6].Select(scenario => scenario.Counts), Is.All.Null);
+    }
+
+    // The two scenarios that run a world say what its state came to, through the path a mod's world scenario
+    // uses (WorldStateHashes). Neither world has a store, so the final state hash is the hash of no bytes and
+    // there is no store hash to list (work/m1-table-stores-hashing/goal.md, *Done when*, item 6).
+    [TestCase(0, DiagLoad)]
+    [TestCase(5, ScheduleLoad)]
+    public void Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun(int index, string name)
+    {
+        using var engine = new EngineSuite();
+        var scenario = engine.Scenarios()[index];
+        var tick = scenario.Start(new StandingClock());
+        tick(0);
+
+        var hashes = scenario.StateHashes?.Invoke();
+
+        Assert.That(scenario.Name, Is.EqualTo(name));
+        Assert.That(hashes?.Final, Is.EqualTo(XxHash3.HashToUInt64([])));
+        Assert.That(hashes?.Stores, Is.Empty);
+    }
+
+    // Before a pass there is no world, and so no hash to hand over: the report reads the hashes after a pass.
+    [TestCase(0)]
+    [TestCase(5)]
+    public void Scenarios_ThatRunAWorld_HaveNoStateHashesToGiveBeforeAPass(int index)
+    {
+        using var engine = new EngineSuite();
+        var scenario = engine.Scenarios()[index];
+
+        var failure = Assert.Throws<InvalidOperationException>(() => scenario.StateHashes?.Invoke());
+
+        Assert.That(failure.Message, Does.Contain("has not run"));
+    }
+
+    [Test]
+    public void Scenarios_ThatRunNoWorld_GiveNoStateHashes()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+        BenchmarkScenario[] thatRunNoWorld = [.. scenarios[1..5], scenarios[6]];
+
+        Assert.That(thatRunNoWorld.Select(scenario => scenario.StateHashes), Is.All.Null);
     }
 
     // The verb handed this scenario alone, as the tests above are: the hash checked below is of its own last

@@ -233,21 +233,27 @@ internal static class BenchCommand
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            // All read after the pass, so nothing a scenario does to say what it produced, what it counted or
-            // what its systems took is measured. A scenario that ran a world hands over its systems' raw
-            // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
-            var reported = ScenarioReport.Of(
-                judgement,
-                recorded,
-                scenario.Produced?.Invoke(),
-                scenario.Counts?.Invoke(),
-                SystemsOf(scenario, time));
+            var reported = WhatThePassLeft(scenario, judgement, recorded, time);
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
 
         return ReportTheSuite(options, host, scenarios, output, text);
     }
+
+    // All read after the pass, so nothing a scenario does to say what it produced, what it counted, what its
+    // systems took or what its world's state came to is measured. A scenario that ran a world hands over its
+    // systems' raw times; the numbers a report carries are taken from them here, by the rule a tick's are
+    // taken by.
+    private static ScenarioReport WhatThePassLeft(
+        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
+        ScenarioReport.Of(
+            judgement,
+            recorded,
+            scenario.Produced?.Invoke(),
+            scenario.Counts?.Invoke(),
+            SystemsOf(scenario, time),
+            scenario.StateHashes?.Invoke());
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
