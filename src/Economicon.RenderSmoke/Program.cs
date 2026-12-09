@@ -5,8 +5,10 @@ namespace Economicon.RenderSmoke;
 /// <summary>
 /// Draws without a window and says what it found: clears an offscreen target on the GPU, reads every pixel
 /// back and writes a JSON report. It owns its main thread, which a test does not (macOS creates a GPU device
-/// only there), so it is what a build server runs to show whether it can render. The report times each frame
-/// where the GPU finishes it; <c>--clears</c> gives every frame that many clears, heavy work for the GPU alone.
+/// only there), so it is what a build server runs to show whether it can render. It then draws a textured
+/// quad with the engine's first shader pair and checks that too. The report times each frame where the GPU
+/// finishes it; <c>--clears</c> gives every frame of the clear's loop that many clears, heavy work for the GPU
+/// alone.
 /// <c>dotnet run -c Release --project src/Economicon.RenderSmoke</c>.
 /// </summary>
 public static class Program
@@ -44,7 +46,7 @@ public static class Program
 
     /// <summary>
     /// What a finished run's exit code is: 3 when SDL stopped it, 1 when a pixel was wrong or a frame
-    /// allocated, else 0.
+    /// allocated, of the clear or of the quad, else 0.
     /// </summary>
     public static int ExitCodeFor(SmokeReport report)
     {
@@ -54,8 +56,9 @@ public static class Program
             return ExitCode.SdlFailed;
         }
 
-        return report.PixelChecks.All(check => check.Passed) && report.AllocatedBytesPerFrame == 0
-            ? ExitCode.Ok
-            : ExitCode.CheckFailed;
+        var clearIsRight = report.PixelChecks.All(check => check.Passed) && report.AllocatedBytesPerFrame == 0;
+        var quadIsRight = report.Quad is not { } quad
+            || (quad.PixelChecks.All(check => check.Passed) && quad.AllocatedBytesPerFrame == 0);
+        return clearIsRight && quadIsRight ? ExitCode.Ok : ExitCode.CheckFailed;
     }
 }

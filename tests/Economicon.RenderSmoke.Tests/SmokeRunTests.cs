@@ -18,9 +18,16 @@ public class SmokeRunTests
     private const int Height = 90;
 
     private App _app;
+    private QuadReport _quad;
 
+    // The quad's run is made once, here: it creates a pipeline and draws a loop of frames, which on a build
+    // server's software GPU, beside the clear's loop, is too near a fast test's 1 s to repeat per test.
     [OneTimeSetUp]
-    public void CreateApp() => _app = new App();
+    public void CreateAppAndRunTheQuad()
+    {
+        _app = new App();
+        _quad = SmokeRun.QuadOn(_app, Width, Height);
+    }
 
     [OneTimeTearDown]
     public void DisposeApp() => _app.Dispose();
@@ -126,6 +133,37 @@ public class SmokeRunTests
             Assert.That(checksums[0], Is.EqualTo(Sha256OfATargetCleared(32, 64, 128, 255)));
             Assert.That(checksums[1], Is.EqualTo(Sha256OfATargetCleared(200, 100, 50, 25)));
             Assert.That(checksums, Has.Length.EqualTo(3).And.Unique);
+        });
+    }
+
+    // In a target 160 by 90 the quad is 80 pixels wide, and its upper and lower edges run through the centres
+    // of rows 22 and 67, which are not judged: 44 rows of 80 pixels under it, and all but 46 rows of 80 around.
+    [Test]
+    public void QuadOn_ASmallTarget_ReportsEveryPixelRightUnderAndAroundTheQuadAndNoBytesAllocatedPerFrame()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That((_quad.TextureWidth, _quad.TextureHeight), Is.EqualTo((4, 2)));
+            Assert.That(_quad.PixelChecks.Select(check => check.Pixels), Is.EqualTo([80 * 44, (Width * Height) - (80 * 46)]));
+            Assert.That(_quad.PixelChecks.Select(check => check.WrongPixels), Is.All.Zero);
+            Assert.That(_quad.PixelChecks.Select(check => check.Name), Is.Unique);
+            Assert.That(_quad.AllocatedBytesPerFrame, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void QuadOn_ASmallTarget_ReportsTheFenceWaitMethodAndNoMeasuredFrameShorterThanItsOwnSubmitTime()
+    {
+        var timing = _quad.FrameTiming;
+        var measuredFrames = SmokeRun.On(_app, Width, Height, clearsPerFrame: 1).MeasuredFrames;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(timing.Method, Is.EqualTo("fence-wait"));
+            Assert.That(timing.ClearsPerFrame, Is.EqualTo(1));
+            Assert.That(timing.SubmitMilliseconds, Has.Count.EqualTo(measuredFrames).And.All.Positive);
+            Assert.That(timing.FrameMilliseconds, Has.Count.EqualTo(measuredFrames));
+            Assert.That(timing.FrameMilliseconds.Zip(timing.SubmitMilliseconds, (frame, submit) => frame - submit), Is.All.Not.Negative);
         });
     }
 

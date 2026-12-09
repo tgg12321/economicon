@@ -38,6 +38,10 @@ public class ProgramTests
             Assert.That(report["pixelChecks"]!.AsArray().Select(check => check!["passed"]!.GetValue<bool>()), Is.EqualTo([true, true, true]));
             Assert.That(report["frameTiming"]!["method"]!.GetValue<string>(), Is.EqualTo("fence-wait"));
             Assert.That(report["frameTiming"]!["clearsPerFrame"]!.GetValue<int>(), Is.EqualTo(3));
+            Assert.That(report["quad"]!["pixelChecks"]!.AsArray().Select(check => check!["passed"]!.GetValue<bool>()), Is.EqualTo([true, true]));
+            Assert.That(report["quad"]!["allocatedBytesPerFrame"]!.GetValue<double>(), Is.Zero);
+            Assert.That(report["quad"]!["frameTiming"]!["method"]!.GetValue<string>(), Is.EqualTo("fence-wait"));
+            Assert.That(report["quad"]!["frameTiming"]!["frameMilliseconds"]!.AsArray(), Has.Count.EqualTo(report["measuredFrames"]!.GetValue<int>()));
             Assert.That(report["error"], Is.Null);
         });
     }
@@ -66,6 +70,7 @@ public class ProgramTests
             Assert.That(report["pixelChecks"]!.AsArray(), Is.Empty);
             Assert.That(report["allocatedBytesPerFrame"], Is.Null);
             Assert.That(report["frameTiming"], Is.Null);
+            Assert.That(report["quad"], Is.Null);
         });
     }
 

@@ -28,6 +28,10 @@ public static class SmokeRun
     private const byte FrameRed = 32;
     private const byte FrameGreen = 64;
     private const byte FrameAlpha = 255;
+    private const byte LastFrame = WarmUpFrames + MeasuredFrames - 1;
+
+    private const int TextureWidth = 4;
+    private const int TextureHeight = 2;
 
     /// <summary>
     /// Runs on an App of its own, on the GPU driver named or the one SDL picks. Where SDL cannot start, create
@@ -41,13 +45,13 @@ public static class SmokeRun
         {
             using var app = new App(gpuDriver);
             (backend, device) = (app.GpuBackend, app.GpuDevice);
-            return On(app, width, height, clearsPerFrame);
+            return On(app, width, height, clearsPerFrame) with { Quad = QuadOn(app, width, height) };
         }
         catch (PlatformException failure)
         {
             return new(
                 App.SdlVersion, backend, device, width, height, [], WarmUpFrames, MeasuredFrames,
-                AllocatedBytesPerFrame: null, FrameTiming: null, failure.Message);
+                AllocatedBytesPerFrame: null, FrameTiming: null, Quad: null, failure.Message);
         }
     }
 
@@ -71,8 +75,7 @@ public static class SmokeRun
         // Made before the loop, which only writes numbers into them: a frame allocates nothing.
         var submitTicks = new long[MeasuredFrames];
         var frameTicks = new long[MeasuredFrames];
-        var allocated = BytesAllocatedByTheFrameLoop(target, pixels, clearsPerFrame, submitTicks, frameTicks);
-        const byte LastFrame = WarmUpFrames + MeasuredFrames - 1;
+        var allocated = BytesAllocatedByTheFrameLoop(target, quad: null, pixels, clearsPerFrame, submitTicks, frameTicks);
         var last = PixelCheck.OfOneColour(
             $"last frame of the loop, cleared to {FrameRed}, {FrameGreen}, {LastFrame}, {FrameAlpha}",
             pixels, FrameRed, FrameGreen, LastFrame, FrameAlpha);
@@ -80,7 +83,30 @@ public static class SmokeRun
         var timing = new FrameTiming(FenceWait, clearsPerFrame, InMilliseconds(submitTicks), InMilliseconds(frameTicks));
         return new(
             App.SdlVersion, app.GpuBackend, app.GpuDevice, width, height, [first, second, last], WarmUpFrames,
-            MeasuredFrames, (double)allocated / MeasuredFrames, timing, Error: null);
+            MeasuredFrames, (double)allocated / MeasuredFrames, timing, Quad: null, Error: null);
+    }
+
+    /// <summary>
+    /// The quad's part of the run, on an App the caller holds: the same frame loop, each frame a clear and one
+    /// textured quad drawn by the engine's first shader pair, then every pixel of the last frame checked.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not create the target or the quad, draw or read back.</exception>
+    public static QuadReport QuadOn(App app, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var texture = Checkerboard();
+        using var target = new OffscreenTarget(app, width, height);
+        using var quad = new TexturedQuad(app, TextureWidth, TextureHeight, texture);
+        var pixels = new byte[width * height * OffscreenTarget.BytesPerPixel];
+
+        var submitTicks = new long[MeasuredFrames];
+        var frameTicks = new long[MeasuredFrames];
+        var allocated = BytesAllocatedByTheFrameLoop(target, quad, pixels, clearsPerFrame: 1, submitTicks, frameTicks);
+        var (under, around) = PixelCheck.OfAQuad(
+            pixels, width, texture, TextureWidth, [FrameRed, FrameGreen, LastFrame, FrameAlpha]);
+
+        var timing = new FrameTiming(FenceWait, ClearsPerFrame: 1, InMilliseconds(submitTicks), InMilliseconds(frameTicks));
+        return new(TextureWidth, TextureHeight, [under, around], (double)allocated / MeasuredFrames, timing);
     }
 
     private static PixelCheck ClearAndCheck(
@@ -98,18 +124,18 @@ public static class SmokeRun
     // frame before it to the GPU finishing it. A frame starts only after the one before it has finished, so
     // the second is never the shorter (work/m4-gpu-spike/progress.md, T6).
     private static long BytesAllocatedByTheFrameLoop(
-        OffscreenTarget target, byte[] pixels, int clearsPerFrame, long[] submitTicks, long[] frameTicks)
+        OffscreenTarget target, TexturedQuad? quad, byte[] pixels, int clearsPerFrame, long[] submitTicks, long[] frameTicks)
     {
         var previousFinished = 0L;
         for (var frame = 0; frame < WarmUpFrames; frame++)
         {
-            previousFinished = Frame(target, pixels, clearsPerFrame, frame).Finished;
+            previousFinished = Frame(target, quad, pixels, clearsPerFrame, frame).Finished;
         }
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var measured = 0; measured < MeasuredFrames; measured++)
         {
-            var stamps = Frame(target, pixels, clearsPerFrame, WarmUpFrames + measured);
+            var stamps = Frame(target, quad, pixels, clearsPerFrame, WarmUpFrames + measured);
             submitTicks[measured] = stamps.Submitted - stamps.Started;
             frameTicks[measured] = stamps.Finished - previousFinished;
             previousFinished = stamps.Finished;
@@ -118,9 +144,32 @@ public static class SmokeRun
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
-    // The frame's number is its blue, so every frame's pixels differ from the frame before.
-    private static FrameStamps Frame(OffscreenTarget target, byte[] pixels, int clearsPerFrame, int frame) =>
-        target.ClearAndReadFrame(FrameRed, FrameGreen, (byte)frame, FrameAlpha, clearsPerFrame, pixels);
+    // The frame's number is its blue, so every frame's pixels differ from the frame before. With a quad the
+    // frame is one clear and the quad drawn over it.
+    private static FrameStamps Frame(OffscreenTarget target, TexturedQuad? quad, byte[] pixels, int clearsPerFrame, int frame) =>
+        quad is null
+            ? target.ClearAndReadFrame(FrameRed, FrameGreen, (byte)frame, FrameAlpha, clearsPerFrame, pixels)
+            : target.DrawQuadAndReadFrame(FrameRed, FrameGreen, (byte)frame, FrameAlpha, quad, pixels);
+
+    // Generated test art: a checkerboard in blue, with each texel's column in its red and its row in its
+    // green, so every texel has a colour of its own and a texture drawn mirrored or turned cannot pass.
+    private static byte[] Checkerboard()
+    {
+        var texels = new byte[TextureWidth * TextureHeight * OffscreenTarget.BytesPerPixel];
+        for (var y = 0; y < TextureHeight; y++)
+        {
+            for (var x = 0; x < TextureWidth; x++)
+            {
+                var texel = texels.AsSpan(((y * TextureWidth) + x) * OffscreenTarget.BytesPerPixel);
+                texel[0] = (byte)(40 + (x * 50));
+                texel[1] = (byte)(40 + (y * 100));
+                texel[2] = (x + y) % 2 == 0 ? byte.MaxValue : byte.MinValue;
+                texel[3] = byte.MaxValue;
+            }
+        }
+
+        return texels;
+    }
 
     private static double[] InMilliseconds(long[] stopwatchTicks) =>
         Array.ConvertAll(stopwatchTicks, ticks => ticks * MillisecondsPerSecond / Stopwatch.Frequency);

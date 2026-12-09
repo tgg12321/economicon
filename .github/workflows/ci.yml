@@ -50,7 +50,7 @@ jobs:
       # gate is red for want of a GPU driver, the report holds the error SDL gave. The program owns its main
       # thread, which the gate's tests do not, and macOS creates a GPU device only there. Its exit code fails
       # the step on a system that cannot render.
-      - name: Render smoke (clear an offscreen target and read it back)
+      - name: Render smoke (clear an offscreen target, draw a textured quad, read both back)
         if: ${{ !cancelled() }}
         shell: pwsh
         run: dotnet run --project src/Economicon.RenderSmoke -c Release -- --report "$env:RUNNER_TEMP/render-smoke/report.json"
@@ -126,7 +126,8 @@ jobs:
         run: |
           "$RUNNER_TEMP/render-smoke-aot/Economicon.RenderSmoke" --report "$RUNNER_TEMP/render-smoke-aot.json"
           cat "$RUNNER_TEMP/render-smoke-aot.json"
-      # The report carries the SHA-256 of the pixels each check read back; its times differ run to run.
+      # The report carries the SHA-256 of the pixels each check read back, the clear's and the quad's; its
+      # times differ run to run.
       - name: The two reports carry the same pixels
         run: |
           grep '"sha256"' "$RUNNER_TEMP/render-smoke-jit.json" > "$RUNNER_TEMP/render-smoke-jit.sha256"
