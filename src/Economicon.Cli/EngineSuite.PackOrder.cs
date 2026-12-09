@@ -25,20 +25,27 @@ public sealed partial class EngineSuite
     private const int PackOrderMeasuredTicks = 21;
 
     // The goal's provisional budget, set without a measurement, is a median of 50 ms for the 200 packs
-    // (work/m3-content-packs/goal.md, *Performance*). It stays there and the miss is the owner's to answer
-    // (questions.md, Q1): on a quiet PC the median measured 39.2 to 45.3 ms before engine:schedule-load
-    // joined the same pass and 44.7 to 52.6 ms after it, so it straddles the budget, and a provisional budget
-    // may be tightened and never loosened (progress.md, T10).
+    // (work/m3-content-packs/goal.md, *Performance*). It stays there, and after T11 and T12 took the second
+    // open of every pack and the chunk buffer per read out of the load it holds: over 22 passes measured on
+    // a quiet PC the median is 22.0 to 26.6 ms in twenty of them and 33.5 and 34.0 ms in the other two
+    // (progress.md, T10). The convention the other scenarios' budgets use - 1.9x the slowest median
+    // measured, as m1-fixed-math and m1-rng-ids took theirs - would put it at 65 ms, which is looser than
+    // the goal's own number, so 50 ms is the tighter of the two and the one that stands. A budget may be
+    // tightened and never loosened (goal.md, *Performance*).
     //
-    // The 99th percentile and the maximum, which the goal did not name, are set from that measurement: the
-    // same tick over 21 measured ticks, so both are 2.3x the slowest tick of those runs, rounded. The slowest
-    // of 21 loads is Windows taking the disk away rather than the work growing, which is the reasoning
-    // entity-ids' maximum uses for the operating system taking a core; and the maximum is also what counts a
-    // hitch, so one the owner's own game trips would report hitches that are nothing of the sort.
+    // The 99th percentile and the maximum, which the goal did not name, are set from that measurement by the
+    // same rule as before: the same tick over 21 measured ticks, so both are 2.3x the slowest tick of those
+    // passes (64.4 ms), rounded. They were 300 ms when that slowest tick was 132 ms, before the allocation
+    // went; the measurement halved, so the number does too. The slowest of 21 loads is Windows taking the
+    // disk away rather than the work growing - the 64.4 ms tick sat in a pass whose median was 26.0 ms and
+    // whose witness scenario was within its own tolerance - which is the reasoning entity-ids' maximum uses
+    // for the operating system taking a core; and the maximum is also what counts a hitch, so one the owner's
+    // own game trips would report hitches that are nothing of the sort. That is why the tail keeps 2.3x where
+    // the median keeps 1.9x.
     private static readonly TickBudget PackOrderBudget = new(
         Median: TimeSpan.FromMilliseconds(50),
-        Percentile99: TimeSpan.FromMilliseconds(300),
-        Maximum: TimeSpan.FromMilliseconds(300));
+        Percentile99: TimeSpan.FromMilliseconds(150),
+        Maximum: TimeSpan.FromMilliseconds(150));
 
     private PackOrderLoad? _packOrder;
 

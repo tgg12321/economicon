@@ -28,8 +28,8 @@ public class EngineSuiteTests
 
     // The budget T10 measured on the owner's PC, in milliseconds (progress.md, T10).
     private const double PackOrderMedianBudgetMilliseconds = 50;
-    private const double PackOrderPercentile99BudgetMilliseconds = 300;
-    private const double PackOrderMaximumBudgetMilliseconds = 300;
+    private const double PackOrderPercentile99BudgetMilliseconds = 150;
+    private const double PackOrderMaximumBudgetMilliseconds = 150;
 
     private const string ScheduleLoad = "engine:schedule-load";
 
@@ -503,10 +503,11 @@ public class EngineSuiteTests
         Assert.That(PackOrderLoad.Packs, Is.EqualTo(200));
         Assert.That(PackOrderLoad.DependenciesPerPack, Is.EqualTo(3));
 
-        // The median stays at the goal's provisional 50 ms, which the measured medians straddle, so the miss
-        // is the owner's to answer (questions.md, Q1). The 99th percentile and the maximum are the same tick
-        // over 21 measured ticks and both are 2.3x the slowest tick measured. A budget may be tightened and
-        // never loosened (goal.md, *Performance*; progress.md, T10).
+        // The median stays at the goal's provisional 50 ms: the measured medians are 22.0 to 26.6 ms over
+        // twenty of 22 quiet passes, and the 1.9x convention the other scenarios use would be looser than
+        // the goal's own number. The 99th percentile and the maximum are the same tick over 21 measured
+        // ticks and both are 2.3x the slowest tick of those passes. A budget may be tightened and never
+        // loosened (goal.md, *Performance*; progress.md, T10).
         Assert.That(scenarios[6].Budget, Is.EqualTo(new TickBudget(
             Median: TimeSpan.FromMilliseconds(PackOrderMedianBudgetMilliseconds),
             Percentile99: TimeSpan.FromMilliseconds(PackOrderPercentile99BudgetMilliseconds),
