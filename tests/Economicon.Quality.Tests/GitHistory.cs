@@ -18,18 +18,18 @@ internal sealed class GitHistory : IDisposable
 
     private readonly string _root;
 
-    private GitHistory(string root, string repository)
+    private GitHistory(string root, string repository, IReadOnlyList<string> shas)
     {
         _root = root;
         Repository = repository;
-        Shas = [];
+        Shas = shas;
     }
 
     /// <summary>The repository the commits were made in, which is what reads it is pointed at.</summary>
     public string Repository { get; }
 
     /// <summary>The commits' full shas, oldest first, in the order they were asked for.</summary>
-    public IReadOnlyList<string> Shas { get; private set; }
+    public IReadOnlyList<string> Shas { get; }
 
     /// <summary>
     /// A repository on branch <c>main</c> holding one empty commit per entry, each dated that long before
@@ -41,23 +41,23 @@ internal sealed class GitHistory : IDisposable
 
         var root = Path.Combine(
             Path.GetTempPath(), "economicon-git-history", Guid.NewGuid().ToString("N"));
-        var history = new GitHistory(root, Path.Combine(root, "repository"));
+        var repository = Path.Combine(root, "repository");
         try
         {
-            Directory.CreateDirectory(history.Repository);
-            await RunAsync(history.Repository, "pwsh", "-NoProfile", "-Command", ScriptFor(commits));
-            history.Shas = (await RunAsync(history.Repository, "git", "log", "--format=%H", "--reverse"))
+            Directory.CreateDirectory(repository);
+            await RunAsync(repository, "pwsh", "-NoProfile", "-Command", ScriptFor(commits));
+            var shas = (await RunAsync(repository, "git", "log", "--format=%H", "--reverse"))
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(static sha => sha.Trim())
                 .ToArray();
-            return history.Shas.Count == commits.Length
-                ? history
+            return shas.Length == commits.Length
+                ? new GitHistory(root, repository, shas)
                 : throw new InvalidOperationException(
-                    $"{commits.Length} commits were asked for and {history.Shas.Count} were made in {history.Repository}.");
+                    $"{commits.Length} commits were asked for and {shas.Length} were made in {repository}.");
         }
         catch
         {
-            history.Dispose();
+            Remove(root);
             throw;
         }
     }
@@ -73,19 +73,21 @@ internal sealed class GitHistory : IDisposable
         return clone;
     }
 
-    // _root is only ever the absolute path OfAsync made under a new name, so this deletes nothing else.
-    public void Dispose()
+    public void Dispose() => Remove(_root);
+
+    // The folder is only ever the absolute path OfAsync made under a new name, so this deletes nothing else.
+    private static void Remove(string folder)
     {
         // git writes its objects read-only, and on Windows a read-only file stops Directory.Delete (RepoCopy).
-        if (OperatingSystem.IsWindows() && Directory.Exists(_root))
+        if (OperatingSystem.IsWindows() && Directory.Exists(folder))
         {
-            foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
             {
                 File.SetAttributes(file, FileAttributes.Normal);
             }
         }
 
-        FolderRemoval.Delete(_root);
+        FolderRemoval.Delete(folder);
     }
 
     // One pwsh command for the whole history: the date of a commit is an environment variable of the command
