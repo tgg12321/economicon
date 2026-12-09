@@ -25,7 +25,7 @@ public class ProgramTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Program.Run(["--size", "160x90", "--report", folder.Report], output, error);
+        var exitCode = Program.Run(["--size", "160x90", "--clears", "3", "--report", folder.Report], output, error);
 
         var report = JsonNode.Parse(File.ReadAllText(folder.Report))!;
         Assert.Multiple(() =>
@@ -36,6 +36,8 @@ public class ProgramTests
             Assert.That(report["targetWidth"]!.GetValue<int>(), Is.EqualTo(160));
             Assert.That(report["targetHeight"]!.GetValue<int>(), Is.EqualTo(90));
             Assert.That(report["pixelChecks"]!.AsArray().Select(check => check!["passed"]!.GetValue<bool>()), Is.EqualTo([true, true, true]));
+            Assert.That(report["frameTiming"]!["method"]!.GetValue<string>(), Is.EqualTo("fence-wait"));
+            Assert.That(report["frameTiming"]!["clearsPerFrame"]!.GetValue<int>(), Is.EqualTo(3));
             Assert.That(report["error"], Is.Null);
         });
     }
@@ -63,6 +65,7 @@ public class ProgramTests
             Assert.That(report["gpuBackend"], Is.Null);
             Assert.That(report["pixelChecks"]!.AsArray(), Is.Empty);
             Assert.That(report["allocatedBytesPerFrame"], Is.Null);
+            Assert.That(report["frameTiming"], Is.Null);
         });
     }
 
@@ -71,6 +74,9 @@ public class ProgramTests
     [TestCase("--size", "160x")]
     [TestCase("--size", "0x90")]
     [TestCase("--size", "160x-90")]
+    [TestCase("--clears")]
+    [TestCase("--clears", "0")]
+    [TestCase("--clears", "many")]
     [TestCase("--report")]
     [TestCase("--gpu-driver")]
     public void Run_WithAnArgumentItCannotUse_ExitsTwo_AndNamesItWithoutRunning(params string[] args)

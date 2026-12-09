@@ -18,6 +18,7 @@ public sealed record SmokeReport(
     int WarmUpFrames,
     int MeasuredFrames,
     double? AllocatedBytesPerFrame,
+    FrameTiming? FrameTiming,
     string? Error)
 {
     public string ToJson() => JsonSerializer.Serialize(this, SmokeJsonContext.Default.SmokeReport);

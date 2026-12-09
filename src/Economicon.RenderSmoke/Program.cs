@@ -5,7 +5,8 @@ namespace Economicon.RenderSmoke;
 /// <summary>
 /// Draws without a window and says what it found: clears an offscreen target on the GPU, reads every pixel
 /// back and writes a JSON report. It owns its main thread, which a test does not (macOS creates a GPU device
-/// only there), so it is what a build server runs to show whether it can render.
+/// only there), so it is what a build server runs to show whether it can render. The report times each frame
+/// where the GPU finishes it; <c>--clears</c> gives every frame that many clears, heavy work for the GPU alone.
 /// <c>dotnet run -c Release --project src/Economicon.RenderSmoke</c>.
 /// </summary>
 public static class Program
@@ -24,7 +25,7 @@ public static class Program
             return ExitCode.UsageError;
         }
 
-        var report = SmokeRun.OnItsOwnApp(options.GpuDriver, options.Width, options.Height);
+        var report = SmokeRun.OnItsOwnApp(options.GpuDriver, options.Width, options.Height, options.ClearsPerFrame);
         var json = report.ToJson();
         var path = Path.GetFullPath(options.Report);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

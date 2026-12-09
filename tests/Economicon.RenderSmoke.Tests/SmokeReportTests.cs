@@ -86,5 +86,5 @@ public class SmokeReportTests
     }
 
     private static SmokeReport ReportOf(PixelCheck[] checks, double? allocatedBytesPerFrame, string? error) =>
-        new("3.5.0 (revision)", "vulkan", "a device", 160, 90, checks, 8, 64, allocatedBytesPerFrame, error);
+        new("3.5.0 (revision)", "vulkan", "a device", 160, 90, checks, 8, 64, allocatedBytesPerFrame, FrameTiming: null, error);
 }

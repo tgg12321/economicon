@@ -28,7 +28,7 @@ public class SmokeRunTests
     [Test]
     public void On_ASmallTarget_ReportsTheSdlTheBackendTheDeviceAndTheSize()
     {
-        var report = JsonNode.Parse(SmokeRun.On(_app, Width, Height).ToJson())!;
+        var report = JsonNode.Parse(SmokeRun.On(_app, Width, Height, clearsPerFrame: 1).ToJson())!;
         TestContext.Out.WriteLine(report.ToJsonString());
 
         Assert.Multiple(() =>
@@ -45,7 +45,7 @@ public class SmokeRunTests
     [Test]
     public void On_ASmallTarget_ReportsEveryPixelOfEachCheckRightAndNoBytesAllocatedPerFrame()
     {
-        var run = SmokeRun.On(_app, Width, Height);
+        var run = SmokeRun.On(_app, Width, Height, clearsPerFrame: 1);
 
         var report = JsonNode.Parse(run.ToJson())!;
         var checks = report["pixelChecks"]!.AsArray();
@@ -64,12 +64,61 @@ public class SmokeRunTests
         });
     }
 
+    [Test]
+    public void On_ASmallTarget_ReportsTheFenceWaitMethodAndBothTimesOfEveryMeasuredFrame()
+    {
+        var report = JsonNode.Parse(SmokeRun.On(_app, Width, Height, clearsPerFrame: 1).ToJson())!;
+
+        var timing = report["frameTiming"]!;
+        var measuredFrames = report["measuredFrames"]!.GetValue<int>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(timing["method"]!.GetValue<string>(), Is.EqualTo("fence-wait"));
+            Assert.That(timing["clearsPerFrame"]!.GetValue<int>(), Is.EqualTo(1));
+            Assert.That(MillisecondsOf(timing["submitMilliseconds"]!), Has.Length.EqualTo(measuredFrames).And.All.Positive);
+            Assert.That(MillisecondsOf(timing["frameMilliseconds"]!), Has.Length.EqualTo(measuredFrames).And.All.Positive);
+        });
+    }
+
+    // The one judgement of a time that holds on any machine: a frame starts after the GPU finished the one
+    // before it, so the time between the two finishes covers this frame's whole submit.
+    [Test]
+    public void On_ASmallTarget_ReportsNoFrameShorterThanItsOwnSubmitTime()
+    {
+        var timing = JsonNode.Parse(SmokeRun.On(_app, Width, Height, clearsPerFrame: 1).ToJson())!["frameTiming"]!;
+
+        var submits = MillisecondsOf(timing["submitMilliseconds"]!);
+        var frames = MillisecondsOf(timing["frameMilliseconds"]!);
+        Assert.That(frames.Zip(submits, (frame, submit) => frame - submit), Is.All.Not.Negative);
+    }
+
+    // Heavy work for the GPU with no shader: every frame clears the whole target several times.
+    [Test]
+    public void On_ASmallTarget_WithSeveralClearsPerFrame_ReportsThemAndStillEveryPixelRightAndNoBytesAllocated()
+    {
+        var run = SmokeRun.On(_app, Width, Height, clearsPerFrame: 5);
+
+        var report = JsonNode.Parse(run.ToJson())!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(report["frameTiming"]!["clearsPerFrame"]!.GetValue<int>(), Is.EqualTo(5));
+            Assert.That(report["pixelChecks"]!.AsArray().Select(check => check!["passed"]!.GetValue<bool>()), Is.All.True);
+            Assert.That(report["allocatedBytesPerFrame"]!.GetValue<double>(), Is.Zero);
+        });
+    }
+
+    [Test]
+    public void On_WithoutAClearPerFrame_ThrowsArgumentOutOfRange()
+    {
+        Assert.That(() => SmokeRun.On(_app, Width, Height, clearsPerFrame: 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
     // What T5 compares between the NativeAOT binary and the regular build: the pixels themselves, as a
     // checksum of every byte read back.
     [Test]
     public void On_ASmallTarget_ReportsWithEachCheckTheSha256OfThePixelsItReadBack()
     {
-        var report = JsonNode.Parse(SmokeRun.On(_app, Width, Height).ToJson())!;
+        var report = JsonNode.Parse(SmokeRun.On(_app, Width, Height, clearsPerFrame: 1).ToJson())!;
 
         var checksums = report["pixelChecks"]!.AsArray().Select(check => check!["sha256"]!.GetValue<string>()).ToArray();
         Assert.Multiple(() =>
@@ -79,6 +128,9 @@ public class SmokeRunTests
             Assert.That(checksums, Has.Length.EqualTo(3).And.Unique);
         });
     }
+
+    private static double[] MillisecondsOf(JsonNode times) =>
+        [.. times.AsArray().Select(time => time!.GetValue<double>())];
 
     private static string Sha256OfATargetCleared(byte red, byte green, byte blue, byte alpha)
     {
