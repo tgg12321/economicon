@@ -47,7 +47,7 @@ public class EngineTrailTests
 
     // The trail over the reduced set, written once for the whole fixture. The reduced set is fixed, so every
     // test that only reads the trail reads the same bytes; building it per test put fifteen folds of the
-    // whole input set in the fast tier, and the fast tier is also run nested inside the full gate
+    // reduced input set in the fast tier, and the fast tier is also run nested inside the full gate
     // (PublicApiGateTests), where a loaded CI runner measured one of them at 1.1 s against the 1 s limit
     // (progress.md, T4). Written under the invariant culture whatever the test touching it first has set.
     private static readonly byte[] TheTrail = BytesWrittenUnderTheInvariantCulture();
