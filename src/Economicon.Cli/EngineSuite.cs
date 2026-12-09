@@ -121,23 +121,27 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
-    // hash-load's definition: every row of 1,000,000 rows of 4 columns of 8 bytes written and hashed a tick
-    // (work/m1-table-stores-hashing/goal.md, *Performance*). The tick counts are fixed-math's and for its
+    // hash-load's definition: every row of a table store of 1,000,000 rows of 4 columns of 8 bytes written
+    // and hashed a tick, beside a second one no tick writes (work/m1-table-stores-hashing/goal.md,
+    // *Performance*). The tick counts are fixed-math's and for its
     // reasons: a tick is milliseconds rather than microseconds, an odd count of measured ticks puts the
     // median on the middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
     private const int HashLoadWarmUpTicks = 5;
     private const int HashLoadMeasuredTicks = 101;
 
-    // The goal's provisional budget is a median of 6.9 ms, the whole frame at 144 fps. This is the
-    // scenario's first version, a single block of cells, so the median stays where the owner set it; the
-    // 99th percentile is held to the same frame and the slowest tick to two of them, the most any frame may
-    // cost during play (docs/design, section 9), as dmath's are. The scenario's final shape, a table store,
-    // sets all three from its own measurements and records the first baseline
-    // (work/m1-table-stores-hashing/plan.json, T4). A provisional budget may be tightened and never loosened.
+    // The goal's provisional budget was a median of 6.9 ms, the whole frame at 144 fps
+    // (work/m1-table-stores-hashing/goal.md, *Performance*). Five Release runs of the scenario on the owner's
+    // PC, other work running beside them, measured medians of 1.583 to 1.738 ms, 99th percentiles to 1.900 ms
+    // and a slowest tick of 1.968 ms (progress.md, T4), so the median is tightened to 1.9x the slowest median
+    // measured and the 99th percentile to 2.5x the worst, as fixed-math's and rng-draws' budgets are. That
+    // median is also under what the same bytes cost when they are copied before they are hashed (3.9 to
+    // 4.4 ms; progress.md, T1), so a copy that crept into the hash fails here. The slowest tick keeps the
+    // frame: 32 MB written and hashed may not cost a whole frame, however loaded the machine. A provisional
+    // budget may be tightened and never loosened.
     private static readonly TickBudget HashLoadBudget = new(
-        Median: TimeSpan.FromMilliseconds(6.9),
-        Percentile99: TimeSpan.FromMilliseconds(6.9),
-        Maximum: TimeSpan.FromMilliseconds(13.8));
+        Median: TimeSpan.FromMilliseconds(3.3),
+        Percentile99: TimeSpan.FromMilliseconds(4.8),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
 
     // The report's name for the one number hash-load counts.
     private const string HashLoadUnwrittenStoreHashCountName = "unwrittenStoreHashCount";

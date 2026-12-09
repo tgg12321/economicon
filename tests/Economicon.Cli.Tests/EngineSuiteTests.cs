@@ -422,7 +422,7 @@ public class EngineSuiteTests
     }
 
     [Test]
-    public void Scenarios_TheEnginesSuite_HoldHashLoadAtAMillionRowsOfFourColumnsAndTheFramesBudget()
+    public void Scenarios_TheEnginesSuite_HoldHashLoadAtAMillionRowsOfFourColumnsAndItsMeasuredBudget()
     {
         using var engine = new EngineSuite();
 
@@ -434,13 +434,14 @@ public class EngineSuiteTests
         Assert.That(HashLoad.RowsPerTick, Is.EqualTo(1_000_000));
         Assert.That(HashLoad.Columns, Is.EqualTo(4));
 
-        // The goal's provisional median, the frame at 144 fps, held for the 99th percentile too; the slowest
-        // tick may cost two frames, the most any frame may during play. The scenario's final shape sets all
-        // three from measurements, and may tighten and never loosen them (goal.md, *Performance*).
+        // Tightened from the goal's provisional median of 6.9 ms to 1.9x the slowest median of five Release
+        // runs on the owner's PC, and the 99th percentile to 2.5x the worst, as fixed-math's and rng-draws'
+        // budgets are; the slowest tick keeps the whole frame. A budget may be tightened and never loosened
+        // (goal.md, *Performance*; progress.md, T4).
         Assert.That(scenarios[5].Budget, Is.EqualTo(new TickBudget(
-            Median: TimeSpan.FromMilliseconds(6.9),
-            Percentile99: TimeSpan.FromMilliseconds(6.9),
-            Maximum: TimeSpan.FromMilliseconds(13.8))));
+            Median: TimeSpan.FromMilliseconds(3.3),
+            Percentile99: TimeSpan.FromMilliseconds(4.8),
+            Maximum: TimeSpan.FromMilliseconds(6.9))));
     }
 
     // The scenario's own line, without running a pass: the suite reports the hash as 16 hex digits, and
