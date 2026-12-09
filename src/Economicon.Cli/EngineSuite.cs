@@ -121,6 +121,25 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
+    // pack-order's definition: 200 folder packs with three dependencies each, read and ordered a tick
+    // (work/m3-content-packs/goal.md, *Performance*). The tick counts are fixed-math's and for its reasons: a
+    // tick is milliseconds rather than microseconds, an odd count of measured ticks puts the median on the
+    // middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int PackOrderWarmUpTicks = 5;
+    private const int PackOrderMeasuredTicks = 101;
+
+    // The goal's provisional budget, set without a measurement, is a median of 50 ms for the 200 packs
+    // (work/m3-content-packs/goal.md, *Performance*). Twelve Release runs on the owner's PC measured medians
+    // of 52.5 to 145.0 ms while he was playing and other lanes ran, so the median is over it and the miss is
+    // the owner's to answer (questions.md, Q1; progress.md, T10). All three numbers stay provisional until he
+    // does: a budget may be tightened and never loosened, and the 99th percentile and the maximum follow from
+    // whichever median he keeps. The 99th percentile is the median here because a load that takes twice as
+    // long as usual is worth seeing, and the maximum is two of them.
+    private static readonly TickBudget PackOrderBudget = new(
+        Median: TimeSpan.FromMilliseconds(50),
+        Percentile99: TimeSpan.FromMilliseconds(50),
+        Maximum: TimeSpan.FromMilliseconds(100));
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
@@ -129,6 +148,7 @@ public sealed class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private PackOrderLoad? _packOrder;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
@@ -171,6 +191,13 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
+    /// <summary>
+    /// How many packs the latest pass of <c>pack-order</c> put in load order; none until it has run. A tick
+    /// orders all 200 packs or throws, so the count says which ticks really ran: nothing in the loop can be
+    /// dropped while it is read here.
+    /// </summary>
+    public long PackOrderPacksOrdered => _packOrder?.PacksOrdered ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -197,9 +224,26 @@ public sealed class EngineSuite : IDisposable
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
         },
+        new($"{Name}:pack-order", PackOrderWarmUpTicks, PackOrderMeasuredTicks, PackOrderBudget, StartPackOrder)
+        {
+            // The one scenario of the suite that loads rather than ticks: loading runs as a background job
+            // and never inside a tick (docs, design section 4.2), so the zero-byte rule says nothing about
+            // it and its bytes are reported alone (work/m3-content-packs/progress.md, T10).
+            MayAllocate = true,
+
+            // How many packs the pass put in load order: the report then says which ticks really ran, in the
+            // one number a reader of a loading scenario can check without running a test.
+            Produced = () => FormattableString.Invariant($"{PackOrderPacksOrdered} packs ordered"),
+        },
     ];
 
-    public void Dispose() => _diagLoadMetrics?.Dispose();
+    public void Dispose()
+    {
+        _diagLoadMetrics?.Dispose();
+
+        // The packs the latest pass wrote go with it: nothing a pass made outlives the suite.
+        _packOrder?.Dispose();
+    }
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -255,6 +299,18 @@ public sealed class EngineSuite : IDisposable
     {
         var load = new EntityIdsLoad();
         _entityIds = load;
+
+        return _ => load.RunTick();
+    }
+
+    // A pass of its own for every start, as the five above have: the start writes the pass's 200 packs, so a
+    // tick reads and orders and does nothing else. The packs of the pass before it go with it, as diag-load's
+    // sampler does: a pass's folder may not outlive its pass.
+    private Action<long> StartPackOrder(TimeProvider time)
+    {
+        var load = new PackOrderLoad();
+        _packOrder?.Dispose();
+        _packOrder = load;
 
         return _ => load.RunTick();
     }

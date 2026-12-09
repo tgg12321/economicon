@@ -18,6 +18,19 @@ public class EngineSuiteTests
     private const string DMath = "engine:dmath";
     private const string RngDraws = "engine:rng-draws";
     private const string EntityIds = "engine:entity-ids";
+    private const string PackOrder = "engine:pack-order";
+
+    // pack-order's definition: 200 folder packs with three dependencies each, read and ordered a tick. The
+    // tick counts are fixed-math's and for its reasons: an odd count of measured ticks puts the median on the
+    // middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int PackOrderWarmUpTicks = 5;
+    private const int PackOrderMeasuredTicks = 101;
+
+    // The goal's provisional budget, in milliseconds. It is over what the owner's PC measures and stays
+    // provisional until he answers the miss (questions.md, Q1; progress.md, T10).
+    private const double PackOrderMedianBudgetMilliseconds = 50;
+    private const double PackOrderPercentile99BudgetMilliseconds = 50;
+    private const double PackOrderMaximumBudgetMilliseconds = 100;
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -74,7 +87,7 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds }));
+            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, PackOrder }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -182,6 +195,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, PackOrder, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -400,6 +414,112 @@ public class EngineSuiteTests
 
         // And the report says so: a reader of the report sees which pass ran without reading the suite.
         Assert.That(output.ToString(), Does.Contain($"produced {SumOfAPassOfEntityIdsAsText}"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldPackOrderAtTwoHundredPacksAndItsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[5].Name, Is.EqualTo(PackOrder));
+        Assert.That(scenarios[5].WarmUpTicks, Is.EqualTo(PackOrderWarmUpTicks));
+        Assert.That(scenarios[5].MeasuredTicks, Is.EqualTo(PackOrderMeasuredTicks));
+        Assert.That(PackOrderLoad.Packs, Is.EqualTo(200));
+        Assert.That(PackOrderLoad.DependenciesPerPack, Is.EqualTo(3));
+
+        // Still the goal's provisional median of 50 ms: twelve Release runs on the owner's PC measured more
+        // than that, and a budget may be tightened and never loosened, so the miss is parked for him
+        // (questions.md, Q1; progress.md, T10).
+        Assert.That(scenarios[5].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(PackOrderMedianBudgetMilliseconds),
+            Percentile99: TimeSpan.FromMilliseconds(PackOrderPercentile99BudgetMilliseconds),
+            Maximum: TimeSpan.FromMilliseconds(PackOrderMaximumBudgetMilliseconds))));
+    }
+
+    // Loading is the one kind of work this suite measures that may allocate: it runs as a background job and
+    // never inside a tick (docs, design section 4.2). Every other scenario is a tick and says nothing of the
+    // sort, so one byte still fails it (the test below).
+    [Test]
+    public void Scenarios_OfTheEnginesSuite_OnlyPackOrderMayAllocate()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(
+            scenarios.Where(static scenario => scenario.MayAllocate).Select(static scenario => scenario.Name),
+            Is.EqualTo(new[] { PackOrder }));
+    }
+
+    [Test]
+    public void Scenarios_ATickScenarioOfTheEnginesSuiteThatAllocatedOneByte_StillFailsOnThatByte()
+    {
+        using var engine = new EngineSuite();
+        var fixedMath = engine.Scenarios()[1];
+
+        // Times inside its budget, so the one byte is the only thing wrong with the pass, and a baseline
+        // holding those times, so nothing is said about this machine's history either.
+        var ofOneByte = new ScenarioMeasurement(
+            MedianNanoseconds: 1_300_000,
+            Percentile99Nanoseconds: 1_400_000,
+            MaximumNanoseconds: 1_500_000,
+            Hitches: 0,
+            AllocatedBytes: 1);
+
+        var judgement = ScenarioJudgement.Of(
+            fixedMath, ofOneByte, new ScenarioBaseline(1_300_000, 1_400_000, 1_500_000));
+
+        Assert.That(judgement.Passes, Is.False);
+        Assert.That(judgement.Failures, Has.Exactly(1).Items);
+        Assert.That(
+            judgement.Failures[0],
+            Is.EqualTo($"{FixedMath}: the measured ticks allocated 1 bytes on the tick's thread, where the "
+                + "budget is zero."));
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the packs counted below are the ones its
+    // own 106 ticks ordered. The pass writes and reads 200 folder packs 106 times, which is seconds of a
+    // Debug build and well past the fast tier.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfPackOrder_AndReportsThePacksItOrdered()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, PackOrder, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[5]]);
+
+        Assert.That(error.ToString(), Is.Empty);
+
+        // Its bytes are reported and nothing judges them, so the scenario passes with a count of its own
+        // above zero where every tick scenario of the suite would fail.
+        Assert.That(output.ToString(), Does.Contain($"ok      {PackOrder}: median 0 ns"));
+        Assert.That(output.ToString(), Does.Not.Contain($"{PackOrder}: the measured ticks allocated"));
+
+        // All 200 packs of every tick the pass runs, warm-up and measured: a pass that skipped a tick, ran
+        // one twice or ordered a pack short reaches another number, and a tick that could not order them all
+        // throws rather than counting them.
+        Assert.That(
+            engine.PackOrderPacksOrdered,
+            Is.EqualTo((long)PackOrderLoad.Packs * (PackOrderWarmUpTicks + PackOrderMeasuredTicks)));
+
+        // And the report says so: a reader of the report sees which pass ran without reading the suite.
+        Assert.That(
+            output.ToString(), Does.Contain($"produced {engine.PackOrderPacksOrdered} packs ordered"));
         Assert.That(exitCode, Is.Zero);
     }
 }
