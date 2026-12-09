@@ -69,8 +69,10 @@ public static class Program
                 output.WriteLine(RuleSamplesReport.OfEverySample().AsText());
                 return ExitCode.Ok;
             case ["samples", "--json"]:
-                output.WriteLine(JsonSerializer.Serialize(
+                // Ended with the one byte, as info --json is: a machine compares this line between builds.
+                output.Write(JsonSerializer.Serialize(
                     RuleSamplesReport.OfEverySample(), EconJsonContext.Default.RuleSamplesReport));
+                output.Write(LineFeed);
                 return ExitCode.Ok;
             default:
                 error.WriteLine(

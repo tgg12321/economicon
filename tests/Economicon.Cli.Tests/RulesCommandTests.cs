@@ -23,11 +23,12 @@ public class RulesCommandTests
 
         var exitCode = Program.Run(["rules", "samples", "--json"], output, error);
 
-        // The whole line is compared: the NativeAOT job compares this output byte for byte with the JIT
-        // build's, and looks in it for the fingerprint RuleSamplesTests holds every row's bits to.
+        // The whole line is compared, and it ends with a line feed on every platform: the NativeAOT job
+        // compares this output byte for byte with the JIT build's, and looks in it for the fingerprint
+        // RuleSamplesTests holds every row's bits to.
         var expected = FormattableString.Invariant(
             $$"""{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x{{RuleSamplesTests.RecordedFingerprint:X16}}"}""")
-            + output.NewLine;
+            + "\n";
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.Zero);
