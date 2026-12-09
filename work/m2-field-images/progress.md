@@ -1316,3 +1316,97 @@ column -1       : ArgumentOutOfRangeException: Table store 'look:terrain' has no
 - **No allocation test for the grid-store path.** T6's covers rasterize-and-encode, and this call adds only
   a span read and a struct copy on top of it. A picture is drawn between ticks and never in one, so no
   allocation budget reaches it.
+
+## T9 (2026-12-09): A mod registers its own grid store and draws it
+
+### What changed
+
+- `testmods/TestMod/FloorModule.cs` (new): the stand-in mod's second kind of state of its own. It registers
+  the table store `testmod:floor` with a grid shape of 8 x 5 through `ModuleBuilder.AddTableStore`, adds the
+  system `testmod:heating` over it declaring the write, and exposes `WarmthAfter(ticks)`, a plain `long[]` of
+  the same numbers the system writes, for a mod that wants a picture of an array it built itself. Public API
+  of `Economicon.Core` and `Economicon.Sim` only; no engine file names the mod
+  (`EngineSources_NameTheStandInModNowhere` still passes).
+- `tests/Economicon.Cli.Tests/FloorPictureTests.cs` (new): three tests, beside `StockroomTests` (A9).
+- Merged `origin/main` (49 commits: `m2-binary-format` and `m1-determinism-analyzers` among them). Four
+  conflicts, all two goals adding to the same lists: the suite's scenario list, its budgets, its tests and
+  `Economicon.Core`'s public API file. Both sides kept in every one; `engine:field-image` stays index 7 and
+  `engine:serialize-load` follows it.
+- `Scenarios_TheOtherSeven_CountNothing` -> `Scenarios_TheOtherEight_CountNothing`: the merge left it
+  checking seven of the nine scenarios, so `serialize-load` would have been free to start counting
+  something. It now takes everything but `hash-load` (`[.. scenarios[..6], .. scenarios[7..]]`), so the next
+  scenario added is covered without a rename.
+- `Scenarios_TheEnginesSuite_AllowFieldImageAloneAnyByteAtAll` likewise: `scenarios.Take(7)` became
+  "every scenario but index 7", so the claim in its name - field-image alone is allowed a byte - is held
+  against the whole suite and not against the first seven of it.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 29.2s` (build 19.7s, fast tests 7.7s, guard scan
+  1.8s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **`GREEN in 225.1s`** (build 28.7s, all tests 194.5s,
+  guard scan 1.8s). It was `GREEN in 106.9s` at the end of T6, the last full run on this branch; the
+  difference is the merge, which brought `m2-binary-format`'s projects and tests and
+  `m1-determinism-analyzers`' rules into this worktree, and not this task, whose three tests take 67 ms.
+- Every project builds clean under `m1-determinism-analyzers`' rules with no suppression: the merge needed
+  no `#pragma`, no `[SuppressMessage]` and no settings change, and `TestMod` builds under them as a tier L
+  assembly like the engine's own (its `WarmthPerTickAt` makes its two distances positive by hand, because
+  `System.Math` is banned there).
+- `../tradegame-game`, built against this worktree
+  (`$env:EngineRoot="C:/Users/Trenton/source/repos/economicon--m2-field-images/"; ./scripts/check.ps1 -Full`):
+  `GREEN in 7.3s`, with no file in that repo changed (`git status --porcelain` empty).
+- `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`: **9 scenarios passed, 0
+  failed**, exit 0, after the merge. `engine:field-image`: median 68.1 ms, 99th percentile 87.3 ms, slowest
+  88.3 ms, all inside the 500 ms budget; 28,280 bytes over 101 measured ticks (280 B a picture) against the
+  51,712 the scenario allows; produced 2,347,158 bytes of pictures. `engine:hash-load` still meets its
+  budget against its stored baseline, which was not re-recorded, and no baseline was changed by this task.
+- New tests, all green: `Of_TheModsFloor_ColoursThePixelAtXAndYByTheCellInRowYTimesWidthPlusX` (pixel (x, y)
+  is `FieldRamp.ColourOf` of the cell in row `y * 8 + x`),
+  `Of_TheModsFloor_DescribesTheGridAndNamesTheModsStoreAndItsColumn` (`testmod:floor`, column 0, 8 x 5,
+  whole numbers, 16 to 26 after two ticks, `viridis-9`), and
+  `Render_TheModsOwnPlainArrayOfWarmth_ColoursEveryCellByTheMappingAndNamesNoStore` (the rasterizer called
+  straight on `FloorModule.WarmthAfter(2)`, with no world and no store in sight: the description names no
+  store).
+- `tests/Economicon.Cli.Tests`, fast tier: all green, including `StockroomTests` and `EngineSuiteTests`
+  unchanged in what they pin.
+
+### What I looked at, not only the tests
+
+A throwaway console program under git-ignored `tmp/t9/look/`, public API only, as a mod's host would: a
+world of `FloorModule` alone, six ticks, then the store drawn by its `pack:name` and the mod's own array
+drawn directly, each written out as a PNG.
+
+```
+store : {"store":"testmod:floor","column":0,"width":8,"height":5,"elementType":"long","minimum":48,
+         "maximum":78,"mapping":"viridis-9","stops":[...]}
+hash count before 6, after 6
+same pixels from the array as from the store: True
+warmth row 0: 48 54 60 66 72 72 72 66
+warmth row 1: 48 54 60 66 72 78 72 66
+```
+
+Opened with my image viewer (the 8 x 5 picture blown up 24 times by the throwaway itself, never by the
+engine, because 8 x 5 is too small to see): a single bright yellow cell one row down and three in from the
+right - the stove, the warmest cell, taking the last stop of the ramp - inside a green square ring, then a
+teal ring, then the far western column in the dark purple of the first stop with the column beside it dark
+blue. That is exactly the rings of the mod's own arithmetic: a cell gains the stove's warmth less how far
+away it is, counted as the greater of the two distances, so the rings are squares and the west edge is
+coldest. It agrees with T1's mapping record, and the array's picture is the same bytes as the store's.
+
+### Notes for review
+
+- `tests : test removed or renamed: Scenarios_TheOtherSix_CountNothing`: the one note this task touches. The
+  test has now been renamed twice as scenarios were added (`Six` -> `Seven` in T7's merge, `Seven` ->
+  `Eight` here); each rename widened what it covers and none narrowed it, and the scan compares against the
+  name on `main`.
+- The other notes stand with their earlier reasons: `Economicon.Core`'s and `Economicon.Sim`'s
+  `PublicAPI.Unshipped.txt` lines and the three `goldens/*.verified.png` files are T2 to T8's own work. This
+  task declares no new public API: `TestMod` is a mod, not the engine.
+
+### Follow-ups noticed (not tasks)
+
+- **The suite's index-based tests get more brittle with every scenario.** Three tests in `EngineSuiteTests`
+  name a scenario by its position (`scenarios[6]`, `scenarios[7]`), and this merge showed what that costs:
+  two of them quietly stopped covering what their names claim when a ninth scenario arrived. The newest
+  tests already look scenarios up by name (`SerializeLoadOf`); doing the same for the rest would end the
+  class of mistake. It belongs to the goal that owns the suite.

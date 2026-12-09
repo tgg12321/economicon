@@ -239,3 +239,29 @@ public call is three lines.
 
 **To change it later:** making either seam public is one line each in `PublicAPI.Unshipped.txt` and no test
 change; removing the attribute would mean deleting two tests and accepting the guards are unpinned.
+
+## A9 (T9, 2026-12-09): The mod's grid is a module of its own, tested beside the mod's other tests
+
+**Question:** The stand-in mod has to register a grid table store of its own and a system that writes it.
+Should the grid go on the mod's existing stockroom module and its store, or into a module of its own, and
+where should the tests that draw it live?
+
+**Options:**
+- **A module of its own (`FloorModule`, store `testmod:floor`), tested in `tests/Economicon.Cli.Tests`**:
+  that project already references `testmods/TestMod` and already holds `StockroomTests`, the fixture that
+  proves the mod's own store is hashed and held to what it declared, so the new fixture sits beside it and
+  needs no project reference and no new test project.
+- **A second column and a shape on the stockroom's store**: the stockroom is four shelves, so its rows would
+  have to become a grid, which would change what `StockroomTests` pins (the shelf counts after three
+  deliveries) for no gain, and one module would then carry two unrelated reasons to exist.
+- **Tested in `tests/Economicon.Sim.Tests`, beside T8's `GridStoreImageTests`**: that project does not
+  reference the mod and must not; a mod is what the engine does not know about, and making the engine's own
+  test project depend on it is backwards.
+
+**Chosen:** the first. The mod now carries two kinds of state of its own, each registered for its own
+reason, and the picture tests sit in the project whose whole job is the stand-in mod's behaviour through the
+public API. The floor is 8 x 5 cells warmed by a stove in one of them, so every value is the mod's own
+arithmetic and the picture has both ends of the ramp in it.
+
+**To change it later:** moving the fixture is a file move and a namespace line; folding the floor into the
+stockroom would mean reworking `StockroomTests`' expectations.

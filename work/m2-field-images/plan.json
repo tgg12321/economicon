@@ -161,7 +161,7 @@
       "depends": [
         "T8"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 8; outcomes 9 and 10. TestMod is the moddability proof the goal names: it uses the public API only, exactly as a C# mod would, and needs no registration beyond the store and its shape."
     }
