@@ -70,6 +70,32 @@ public class TestModBenchTests
     // The first two ticks of a pass, in the same minor units.
     private const long EarnedByTwoTicks = 3_196_239_381;
 
+    // The mod's third scenario, the one that draws each widget's sample from a stream of its own and takes
+    // its entity IDs from an allocator of its own, at the size and budget it hands in with it
+    // (SamplingBenchmark).
+    private const string Sampling = "testmod:sampling";
+
+    private const int SamplingWarmUpTicks = 100;
+    private const int SamplingMeasuredTicks = 1_001;
+
+    private static readonly TickBudget SamplingBudget = new(
+        Median: TimeSpan.FromMicroseconds(34),
+        Percentile99: TimeSpan.FromMicroseconds(56),
+        Maximum: TimeSpan.FromMicroseconds(200));
+
+    // The sampling tick reads no clock of its own either, so the measurement's own two readings are all a
+    // tick costs on the fake clock.
+    private const long SamplingTickNanoseconds = 1_000;
+
+    // The widgets a whole pass of the sampling scenario passes, warm-up and measured: 1,101 ticks of a
+    // thousand samples, computed by the reference the mod's own tests pin their counts from
+    // (tmp/t16/reference.py, work/m1-rng-ids/progress.md, T16).
+    private const long PassedByAPass = 27_802_398;
+
+    // The first two ticks of a pass, in the same widgets (WidgetSamplingTests).
+    private const long PassedByTheFirstTick = 24_811;
+    private const long PassedByTwoTicks = 50_031;
+
     [Test]
     public void Scenario_TheModsOwn_IsTestmodWorkshopAtItsOwnSizeWithItsOwnBudget()
     {
@@ -255,6 +281,84 @@ public class TestModBenchTests
 
         // A pass of its own for every start: the money read after a pass is that pass's and not both passes'.
         Assert.That(mod.Earned, Is.EqualTo(EarnedByTheFirstTick));
+    }
+
+    [Test]
+    public void Scenario_TheModsSampling_IsTestmodSamplingAtItsOwnSizeWithItsOwnBudget()
+    {
+        var mod = new SamplingBenchmark();
+
+        var scenario = mod.Scenario();
+
+        Assert.That(scenario.Name, Is.EqualTo(Sampling));
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(SamplingWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(SamplingMeasuredTicks));
+
+        // A third budget the mod hands in, different from the other two: the verb holds none of its own.
+        Assert.That(scenario.Budget, Is.EqualTo(SamplingBudget));
+        Assert.That(mod.Passed, Is.Zero);
+    }
+
+    [Test]
+    public void Scenario_AfterTwoOfItsSamplingTicksRan_SaysWhatTheyPassed()
+    {
+        var mod = new SamplingBenchmark();
+        var scenario = mod.Scenario();
+
+        var tick = scenario.Start(new FakeClock(default));
+        tick(0);
+        tick(1);
+
+        // What the pass produced, the way the report reads it: the widgets its samples passed.
+        Assert.That(scenario.Produced?.Invoke(), Is.EqualTo("50031"));
+        Assert.That(mod.Passed, Is.EqualTo(PassedByTwoTicks));
+    }
+
+    [Test]
+    public void Scenario_SamplingStartedASecondTime_PassesThatPassesWidgetsAlone()
+    {
+        var mod = new SamplingBenchmark();
+        var scenario = mod.Scenario();
+
+        scenario.Start(new FakeClock(default))(0);
+        scenario.Start(new FakeClock(default))(0);
+
+        // A pass of its own for every start, allocator and all: the count read after a pass is that pass's
+        // and not both passes'.
+        Assert.That(mod.Passed, Is.EqualTo(PassedByTheFirstTick));
+    }
+
+    // Slow: a pass of this scenario is 1,101 ticks of a thousand samples, each one an entity ID taken and
+    // given back and two draws from a stream derived for it. The full gate runs it in Release
+    // (.claude/rules/tests.md).
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheModsSuite_ReportsItsSamplingScenarioWithItsOwnNumbers_AndExitsZero()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(
+            TestBench.Machine,
+            Sampling,
+            new ScenarioBaseline(SamplingTickNanoseconds, SamplingTickNanoseconds, SamplingTickNanoseconds));
+        var mod = new SamplingBenchmark();
+
+        var run = TestBench.Run(["bench", "testmod", "--baselines", path], _ => [mod.Scenario()]);
+
+        Assert.That(run.Error, Is.Empty);
+        Assert.That(
+            run.Output,
+            Does.Contain(
+                    $"ok      {Sampling}: median {SamplingTickNanoseconds} ns, 99th percentile "
+                    + $"{SamplingTickNanoseconds} ns, maximum {SamplingTickNanoseconds} ns, hitches 0, "
+                    + "bytes 0")
+                .And.Contain($"        produced {PassedByAPass}")
+                .And.Contain("1 scenario: 1 passed, 0 failed."));
+
+        // Every tick of the pass drew its own samples from its own IDs: the count says so, and the tick
+        // allocated nothing while doing it - the report's own "bytes 0" above.
+        Assert.That(mod.Passed, Is.EqualTo(PassedByAPass));
+        Assert.That(run.ExitCode, Is.Zero);
     }
 
     // Slow: a pass of this scenario is 106 ticks of ten thousand priced batches, which a Debug build took

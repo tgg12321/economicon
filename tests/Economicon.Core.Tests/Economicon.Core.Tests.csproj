@@ -3,6 +3,9 @@
     <RootNamespace>Economicon.Core.Tests</RootNamespace>
     <!-- While a background collection runs, an allocation test can read bytes nobody allocated (TestHostTests). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The culture tests need a culture object named en-US or tr-TR; invariant globalization refuses to make
+         one unless this is off (WhileTheCultureIs, work/m1-rng-ids/questions.md A6). -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />

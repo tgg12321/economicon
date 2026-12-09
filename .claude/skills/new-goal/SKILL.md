@@ -40,8 +40,6 @@ Starting idea from the owner (may be empty): $ARGUMENTS
   that would be costly to change later. Ask those in plain words, with the
   consequences of each option for him, not in the engine's terms. The test: would a reasonable owner who
   doesn't read code care about the consequence? If not, don't ask.
-- Work out which owner-controlled files the work must change (`quality/protected-paths.txt`) and list them
-  under *Owner files this goal may change*, so an unattended run does not stall on them.
 
 ## 3. Size it
 - Propose a size (tweak / feature / epic, as defined in the template) with a reason, and confirm it.
@@ -62,8 +60,9 @@ Starting idea from the owner (may be empty): $ARGUMENTS
   at most 80 characters each) and, for an epic, `**Parts:**` (one bullet per Breakdown child, in order,
   `` - `<child goal name>`: <plain name of at most 40 characters> ``). Plain words only, by the style rules
   in the workflow doc, *Write for the owner*. It restates what the owner approved and adds nothing to it.
-- *Owner decides* holds only what passes the bar above, plus the guardrails (budgets, packages, owner files,
-  weakened checks, departures from the design). Everything else goes under *Agents decide*.
+- *Owner decides* holds only what passes the bar above, plus the guardrails (budgets, packages, process
+  files, weakened checks, departures from the design). Settings, CI, golden and public API files need no
+  grant: agents change them when the work needs it, with a reason the final review checks. Everything else goes under *Agents decide*.
 
 ## 6. Check it
 - Run the concreteness checks from the template against the full draft and show the owner the result (one

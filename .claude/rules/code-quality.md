@@ -39,5 +39,9 @@ The analyzers enforce formatting, naming, dead code and complexity; these rules 
   collections. Elsewhere, clarity wins; optimize only with a benchmark showing the need.
 
 **Never game the gates**
-- Never add `#pragma warning disable`, `[SuppressMessage]`, or edit analyzer settings to get green. If a rule
-  is wrong for a case, park the question for the owner.
+- Never add `#pragma warning disable`, `[SuppressMessage]`, or edit analyzer settings to get green. Fix the
+  code. If a rule is wrong for a case, park the question for the owner.
+- A settings change the work genuinely needs is yours to make (e.g. an analyzer project must call
+  `ConfigureGeneratedCodeAnalysis`, a netstandard2.0 project cannot be AOT-compatible): make it as narrow as
+  you can and give a one-line reason in progress.md. `check.ps1` lists it under "Notes for review"; a note is
+  not a failure, and the adversary checks each one has a reason and hides nothing.

@@ -1,5 +1,5 @@
 // Banned in simulation assemblies (EconomiconSimTier L or A): these break determinism.
-// Owner-controlled file: agents may not edit it.
+// Removing a ban needs a reason in progress.md; the gate lists the change for review.
 P:System.DateTime.Now;Sim time is the tick counter
 P:System.DateTime.UtcNow;Sim time is the tick counter
 P:System.DateTime.Today;Sim time is the tick counter

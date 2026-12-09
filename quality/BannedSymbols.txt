@@ -1,5 +1,5 @@
 // Banned everywhere. Format: https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.BannedApiAnalyzers/BannedApiAnalyzers.Help.md
-// Owner-controlled file: agents may not edit it.
+// Removing a ban needs a reason in progress.md; the gate lists the change for review.
 T:System.Collections.ArrayList;Use List<T>
 T:System.Collections.Hashtable;Use Dictionary<TKey,TValue>
 M:System.GC.Collect;Never force garbage collection

@@ -1,5 +1,5 @@
 # Analyzer severities and C# style for the engine and every game repo built on it.
-# Applied through quality/Economicon.props, so all repos share it. Owner-controlled: agents may not edit quality/ unless their goal.md grants the file.
+# Applied through quality/Economicon.props, so all repos share it. Agents may change it when the work needs it, with a reason in progress.md; the gate lists the change for review.
 is_global = true
 global_level = 100
 

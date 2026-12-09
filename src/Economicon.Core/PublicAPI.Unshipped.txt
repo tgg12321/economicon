@@ -141,3 +141,56 @@ static Economicon.Core.DMath.Sqrt(Economicon.Core.Fixed64 value) -> Economicon.C
 static Economicon.Core.DMath.Exp(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Log(Economicon.Core.Fixed64 value) -> Economicon.Core.Fixed64
 static Economicon.Core.DMath.Pow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent) -> Economicon.Core.Fixed64
+Economicon.Core.NamespacedId
+Economicon.Core.NamespacedId.Equals(Economicon.Core.NamespacedId other) -> bool
+Economicon.Core.NamespacedId.Name.get -> string!
+Economicon.Core.NamespacedId.NamespacedId() -> void
+Economicon.Core.NamespacedId.NamespacedId(string! text) -> void
+Economicon.Core.NamespacedId.Pack.get -> string!
+const Economicon.Core.NamespacedId.MaxLength = 128 -> int
+override Economicon.Core.NamespacedId.Equals(object? obj) -> bool
+override Economicon.Core.NamespacedId.GetHashCode() -> int
+override Economicon.Core.NamespacedId.ToString() -> string!
+static Economicon.Core.NamespacedId.operator !=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator ==(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+Economicon.Core.NamespacedId.CompareTo(Economicon.Core.NamespacedId other) -> int
+Economicon.Core.NamespacedId.Key.get -> ulong
+static Economicon.Core.NamespacedId.operator <(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator <=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator >(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+static Economicon.Core.NamespacedId.operator >=(Economicon.Core.NamespacedId left, Economicon.Core.NamespacedId right) -> bool
+Economicon.Core.WorldSeed
+Economicon.Core.WorldSeed.Value.get -> ulong
+Economicon.Core.WorldSeed.WorldSeed() -> void
+Economicon.Core.WorldSeed.WorldSeed(ulong value) -> void
+Economicon.Core.RandomSource
+Economicon.Core.RandomSource.NextBits() -> ulong
+Economicon.Core.RandomSource.RandomSource() -> void
+static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long chunk, long tick) -> Economicon.Core.RandomSource
+static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
+Economicon.Core.RandomSource.NextLong(long minimum, long maximum) -> long
+Economicon.Core.RandomSource.NextFraction() -> Economicon.Core.Fixed64
+Economicon.Core.EntityId
+Economicon.Core.EntityId.CompareTo(Economicon.Core.EntityId other) -> int
+Economicon.Core.EntityId.EntityId() -> void
+Economicon.Core.EntityId.Equals(Economicon.Core.EntityId other) -> bool
+Economicon.Core.EntityId.Reuse.get -> uint
+Economicon.Core.EntityId.Slot.get -> int
+override Economicon.Core.EntityId.Equals(object? obj) -> bool
+override Economicon.Core.EntityId.GetHashCode() -> int
+override Economicon.Core.EntityId.ToString() -> string!
+static Economicon.Core.EntityId.Parse(string! text) -> Economicon.Core.EntityId
+static Economicon.Core.EntityId.operator !=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator <(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator <=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator ==(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator >(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator >=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+Economicon.Core.EntityIdAllocator
+Economicon.Core.EntityIdAllocator.Allocate() -> Economicon.Core.EntityId
+Economicon.Core.EntityIdAllocator.EntityIdAllocator(int maximumLiveIds) -> void
+Economicon.Core.EntityIdAllocator.IsAlive(Economicon.Core.EntityId id) -> bool
+Economicon.Core.EntityIdAllocator.LiveCount.get -> int
+Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
+const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
+static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource

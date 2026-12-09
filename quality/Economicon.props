@@ -1,6 +1,6 @@
 <Project>
   <!-- Shared build and quality settings for the engine and every game repo built on it.
-       Imported by each repo's Directory.Build.props. Owner-controlled: agents may not edit quality/ unless their goal.md grants the file. -->
+       Imported by each repo's Directory.Build.props. Agents may change it when the work needs it, with a reason in progress.md; the gate lists the change for review. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>

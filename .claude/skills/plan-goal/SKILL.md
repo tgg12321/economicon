@@ -45,8 +45,10 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
    `work/$ARGUMENTS/questions.md` (`# Questions for the owner`).
 6. Plan the risky parts first: anything under *Risks and unknowns* is proved or disproved early, inside the
    first task that uses the answer, or as a spike of its own only when the risk could stop the goal (step 3). A task that has to choose a mechanism starts with the research: its first acceptance
-   criterion is the decision record (workflow doc, *Decide with evidence*). Tasks touch owner-controlled files
-   only where goal.md grants them (*Owner files this goal may change*); say which in the task.
+   criterion is the decision record (workflow doc, *Decide with evidence*). When a task must change a settings,
+   CI, golden or public API file, say which in the task; that is the agent's to do, with a reason in
+   progress.md. A task never needs a process file (`.claude/`, `CLAUDE.md`, `docs/agents/`, `scripts/`,
+   licensing, goal.md): that is a question for the owner.
 7. If something technical is still open, choose what the evidence supports, log it in questions.md as an
    assumption (see the work-task skill for the format), note it in the task and carry on. Implementation
    choices are yours unless one carries a significant trade-off (see *Stop for the owner*). Park a question

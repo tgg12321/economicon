@@ -46,15 +46,31 @@ public class BenchmarkScenarioTests
         Assert.That(ticksRun, Is.EqualTo([7L]));
     }
 
-    [TestCase("workshop")]
-    [TestCase(":workshop")]
-    [TestCase("testmod:")]
-    [TestCase("testmod:workshop:cold")]
-    public void Constructor_NameNotPackName_ThrowsNamingTheScenario(string name)
+    // Every reason a name can fail the one rule the engine has for an ID (NamespacedId): the scenario's own
+    // message names it, so a mod sees what is wrong with the name it chose and not only that it is wrong.
+    [TestCase("workshop", "it has no colon")]
+    [TestCase(":workshop", "its pack, before the colon, is empty")]
+    [TestCase("testmod:", "its name, after the colon, is empty")]
+    [TestCase("testmod:workshop:cold", "it has more than one colon")]
+    [TestCase("testmod:Workshop", "'W' at 8 is not allowed")]
+    [TestCase("testmod:work shop", "' ' at 12 is not allowed")]
+    public void Constructor_NameNotPackName_ThrowsNamingTheScenario(string name, string reason)
     {
         Assert.That(
             () => new BenchmarkScenario(name, warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { }),
-            Throws.ArgumentException.With.Message.StartsWith($"Benchmark scenario '{name}' must be named 'pack:name'."));
+            Throws.ArgumentException.With.Message.StartsWith(
+                $"Benchmark scenario '{name}' must be named 'pack:name': {reason}"));
+    }
+
+    [Test]
+    public void Constructor_NameOverTheIdLengthLimit_ThrowsNamingTheLimit()
+    {
+        var name = "testmod:" + new string('w', NamespacedId.MaxLength);
+
+        Assert.That(
+            () => new BenchmarkScenario(name, warmUpTicks: 0, measuredTicks: 1, Budget, static _ => static _ => { }),
+            Throws.ArgumentException.With.Message.StartsWith(
+                $"Benchmark scenario '{name}' must be named 'pack:name': it is 136 characters, over the limit of 128"));
     }
 
     [Test]
