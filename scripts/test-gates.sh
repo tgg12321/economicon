@@ -118,11 +118,11 @@ cmd ALLOW 'git push -u origin goal/demo'
 
 echo "== gate: notes, not failures"
 gate GREEN "goal.md only" "!Notes for review"
-sed -i 's|    <PackageVersion Include="CsCheck"|    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />\n    <PackageVersion Include="CsCheck"|' quality/Packages.props
+sed -i 's|    <PackageVersion Include="CsCheck"|    <PackageVersion Include="Example.Package" Version="1.0.0" />\n    <PackageVersion Include="CsCheck"|' quality/Packages.props
 printf '\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' >> .github/workflows/ci.yml
 echo "api" > tests/Economicon.Core.Tests/Api.verified.txt
 gate GREEN "a package, a CI job and a golden file are notes" "Notes for review (not failures)" \
-  "quality/Packages.props:14 : changes package versions: +<PackageVersion Include=\"Microsoft.Extensions.Logging.Abstractions\"" \
+  "quality/Packages.props:14 : changes package versions: +<PackageVersion Include=\"Example.Package\"" \
   "quality/Packages.props : changed (quality settings)" ".github/workflows/ci.yml : changed (CI)" \
   "tests/Economicon.Core.Tests/Api.verified.txt : changed (golden files)" "!owner-controlled"
 reset
