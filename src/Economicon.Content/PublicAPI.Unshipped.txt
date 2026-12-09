@@ -261,3 +261,39 @@ static Economicon.Content.FolderPack.Open(string! pack, string! root, Economicon
 static Economicon.Content.PackManifest.ReadFrom(Economicon.Content.ContentPack! pack) -> Economicon.Content.PackManifestResult
 static Economicon.Content.ZipPack.Open(string! pack, string! path, Economicon.Content.ContentLimits? limits = null) -> Economicon.Content.PackOpenResult
 Economicon.Content.PackOpenResult.Pack.init -> void
+Economicon.Content.ContentLookup
+Economicon.Content.ContentLookup.Files.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.PackFile>
+Economicon.Content.ContentLookup.Find(string! path) -> Economicon.Content.LayeredFileResult
+Economicon.Content.LayeredFileResult
+Economicon.Content.LayeredFileResult.Deconstruct(out Economicon.Content.PackFile? File, out System.Collections.Immutable.ImmutableArray<string!> Overrides, out Economicon.Content.ContentError? Error) -> void
+Economicon.Content.LayeredFileResult.Equals(Economicon.Content.LayeredFileResult other) -> bool
+Economicon.Content.LayeredFileResult.Error.get -> Economicon.Content.ContentError?
+Economicon.Content.LayeredFileResult.Error.init -> void
+Economicon.Content.LayeredFileResult.File.get -> Economicon.Content.PackFile?
+Economicon.Content.LayeredFileResult.File.init -> void
+Economicon.Content.LayeredFileResult.LayeredFileResult() -> void
+Economicon.Content.LayeredFileResult.LayeredFileResult(Economicon.Content.PackFile? File, System.Collections.Immutable.ImmutableArray<string!> Overrides, Economicon.Content.ContentError? Error) -> void
+Economicon.Content.LayeredFileResult.Ok.get -> bool
+Economicon.Content.LayeredFileResult.Overrides.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Content.LayeredFileResult.Overrides.init -> void
+Economicon.Content.PackFile
+Economicon.Content.PackFile.Deconstruct(out Economicon.Content.ContentPack! Pack, out string! Path) -> void
+Economicon.Content.PackFile.Equals(Economicon.Content.PackFile other) -> bool
+Economicon.Content.PackFile.Pack.get -> Economicon.Content.ContentPack!
+Economicon.Content.PackFile.Pack.init -> void
+Economicon.Content.PackFile.PackFile() -> void
+Economicon.Content.PackFile.PackFile(Economicon.Content.ContentPack! Pack, string! Path) -> void
+Economicon.Content.PackFile.Path.get -> string!
+Economicon.Content.PackFile.Path.init -> void
+Economicon.Content.PackFile.Read() -> Economicon.Content.PackFileResult
+override Economicon.Content.LayeredFileResult.GetHashCode() -> int
+override Economicon.Content.PackFile.GetHashCode() -> int
+static Economicon.Content.ContentLookup.Of(System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentPack!> packsInLoadOrder) -> Economicon.Content.ContentLookup!
+static Economicon.Content.LayeredFileResult.operator !=(Economicon.Content.LayeredFileResult left, Economicon.Content.LayeredFileResult right) -> bool
+static Economicon.Content.LayeredFileResult.operator ==(Economicon.Content.LayeredFileResult left, Economicon.Content.LayeredFileResult right) -> bool
+static Economicon.Content.PackFile.operator !=(Economicon.Content.PackFile left, Economicon.Content.PackFile right) -> bool
+static Economicon.Content.PackFile.operator ==(Economicon.Content.PackFile left, Economicon.Content.PackFile right) -> bool
+~override Economicon.Content.LayeredFileResult.Equals(object obj) -> bool
+~override Economicon.Content.LayeredFileResult.ToString() -> string
+~override Economicon.Content.PackFile.Equals(object obj) -> bool
+~override Economicon.Content.PackFile.ToString() -> string
