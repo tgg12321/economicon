@@ -170,3 +170,26 @@ static Economicon.Core.RandomSource.ForChunk(Economicon.Core.WorldSeed seed, Eco
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, long entity, long tick) -> Economicon.Core.RandomSource
 Economicon.Core.RandomSource.NextLong(long minimum, long maximum) -> long
 Economicon.Core.RandomSource.NextFraction() -> Economicon.Core.Fixed64
+Economicon.Core.EntityId
+Economicon.Core.EntityId.CompareTo(Economicon.Core.EntityId other) -> int
+Economicon.Core.EntityId.EntityId() -> void
+Economicon.Core.EntityId.Equals(Economicon.Core.EntityId other) -> bool
+Economicon.Core.EntityId.Reuse.get -> uint
+Economicon.Core.EntityId.Slot.get -> int
+override Economicon.Core.EntityId.Equals(object? obj) -> bool
+override Economicon.Core.EntityId.GetHashCode() -> int
+override Economicon.Core.EntityId.ToString() -> string!
+static Economicon.Core.EntityId.Parse(string! text) -> Economicon.Core.EntityId
+static Economicon.Core.EntityId.operator !=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator <(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator <=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator ==(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator >(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+static Economicon.Core.EntityId.operator >=(Economicon.Core.EntityId left, Economicon.Core.EntityId right) -> bool
+Economicon.Core.EntityIdAllocator
+Economicon.Core.EntityIdAllocator.Allocate() -> Economicon.Core.EntityId
+Economicon.Core.EntityIdAllocator.EntityIdAllocator(int maximumLiveIds) -> void
+Economicon.Core.EntityIdAllocator.IsAlive(Economicon.Core.EntityId id) -> bool
+Economicon.Core.EntityIdAllocator.LiveCount.get -> int
+Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
+const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
