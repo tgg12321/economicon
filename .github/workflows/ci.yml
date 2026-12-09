@@ -25,6 +25,20 @@ jobs:
         run: |
           git worktree add --detach "$env:RUNNER_TEMP/gate" origin/main
           & "$env:RUNNER_TEMP/gate/scripts/check.ps1" -Full
+      # Whether this system can render at all (work/m4-gpu-spike). It runs whatever the gate said: where the
+      # gate is red for want of a GPU driver, the report holds the error SDL gave. The program owns its main
+      # thread, which the gate's tests do not, and macOS creates a GPU device only there. Its exit code fails
+      # the step on a system that cannot render.
+      - name: Render smoke (clear an offscreen target and read it back)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: dotnet run --project src/Economicon.RenderSmoke -c Release -- --report "$env:RUNNER_TEMP/render-smoke/report.json"
+      - name: Upload the render smoke report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-smoke-report-${{ matrix.os }}
+          path: ${{ runner.temp }}/render-smoke/report.json
 
   # The engine must stay AOT-compatible (design section 12). This job publishes econ with NativeAOT, where
   # trim and AOT warnings are errors, and requires the native binary to print exactly what the
