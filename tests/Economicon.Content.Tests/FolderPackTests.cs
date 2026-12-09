@@ -185,8 +185,10 @@ public class FolderPackTests
 
         Assert.That(opened.Pack, Is.Null);
         Assert.That(opened.Error?.Kind, Is.EqualTo(ContentErrorKind.PathsDifferOnlyInCase));
-        Assert.That(opened.Error?.Where, Is.EqualTo(new ContentLocation(Pack, "defs/goods.json", 0, 0)));
-        Assert.That(opened.Error?.Also, Is.EqualTo(new ContentLocation(Pack, "defs/Goods.json", 0, 0)));
+        // Ordinal order reaches the capital first, so that is the path the error leads with and the other
+        // is the one it also names - the same way round on every machine.
+        Assert.That(opened.Error?.Where, Is.EqualTo(new ContentLocation(Pack, "defs/Goods.json", 0, 0)));
+        Assert.That(opened.Error?.Also, Is.EqualTo(new ContentLocation(Pack, "defs/goods.json", 0, 0)));
     }
 
     [Test]

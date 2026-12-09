@@ -39,9 +39,12 @@ public sealed class FolderPack
 
         if (!Directory.Exists(root))
         {
-            return new PackOpenResult(null, Fault(pack, string.Empty, ContentErrorKind.PackNotFound,
-                "there is no folder for this pack to read") with
-            { Ids = [pack] });
+            var missing = Fault(
+                pack,
+                string.Empty,
+                ContentErrorKind.PackNotFound,
+                "there is no folder for this pack to read");
+            return new PackOpenResult(null, missing with { Ids = [pack] });
         }
 
         var found = new List<Entry>();
@@ -49,7 +52,7 @@ public sealed class FolderPack
 
         // Sorted before anything is judged, so the fault a broken pack reports is the same one on every
         // machine however the file system handed its entries over.
-        found.Sort(static (one, other) => string.CompareOrdinal(one.Path, other.Path));
+        found.Sort(static (one, other) => StringComparer.Ordinal.Compare(one.Path, other.Path));
         var files = ImmutableArray.CreateBuilder<string>(found.Count);
         var byFoldedPath = new Dictionary<string, string>(found.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var entry in found)
@@ -122,10 +125,13 @@ public sealed class FolderPack
     {
         if (entry.IsLink)
         {
-            // A zip pack cannot carry a link at all, and goal.md asks the folder and zip forms of one pack to
-            // give the same files and the same bytes. A link out of the pack would also read what the pack
-            // does not own, and one into it would list a file the pack already holds twice.
-            return Fault(pack, entry.Path, ContentErrorKind.PackHoldsLink,
+            // A zip pack cannot carry a link at all, and the folder and zip forms of one pack must give the
+            // same files and the same bytes. A link out of the pack would also read what the pack does not
+            // own, and one into it would list a file the pack already holds a second time.
+            return Fault(
+                pack,
+                entry.Path,
+                ContentErrorKind.PackHoldsLink,
                 "a pack cannot hold a symbolic link or a junction; put the file itself here");
         }
 
@@ -134,16 +140,20 @@ public sealed class FolderPack
             return Fault(pack, entry.Path, ContentErrorKind.PathNotInsidePack, fault);
         }
 
-        if (byFoldedPath.TryGetValue(entry.Path, out var first))
+        if (!byFoldedPath.TryGetValue(entry.Path, out var first))
         {
-            return Fault(pack, first, ContentErrorKind.PathsDifferOnlyInCase,
-                "two files of this pack have paths that differ only in case, so which one a path means would "
-                + "depend on the machine")
-                with
-            { Also = new ContentLocation(pack, entry.Path, 0, 0) };
+            return null;
         }
 
-        return null;
+        // The pack is listed in ordinal order, so the path the error leads with is the same one on every
+        // machine whichever of the two the file system handed over first.
+        var clash = Fault(
+            pack,
+            first,
+            ContentErrorKind.PathsDifferOnlyInCase,
+            "two files of this pack have paths that differ only in case, so which file a path means would "
+            + "depend on the machine");
+        return clash with { Also = new ContentLocation(pack, entry.Path, 0, 0) };
     }
 
     private static void Gather(DirectoryInfo folder, string prefix, List<Entry> found)
