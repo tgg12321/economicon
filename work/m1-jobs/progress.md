@@ -1561,3 +1561,140 @@ own merge, when the jobs code that reaches the world exists.
 
 **Not run.** The full check and the Release benchmarks: the merge changed no scheduler or diagnostics code,
 and CI runs the full check on this push.
+
+## T8: the scheduler in the world's system context, two worlds on one pool, the stores sweep, TestMod's system (2026-12-09)
+
+**Unblocked.** `origin/main` now holds `m1-world-schedule` and `m1-table-stores-hashing` (merged into this
+branch in `a929e46`; `World`, `WorldBuilder`, `SystemContext`, `TableStore`, `HashTrail` are the names they
+shipped). Nothing was left to merge when the task started (`git rev-list --count HEAD..origin/main`: 0).
+
+**What changed.**
+- `Economicon.Sim`: `WorldBuilder.Jobs` and `WorldBuilder.ChunkSize` (both required; a chunk size under 1 is a
+  `WorldLoadException`), `World.ChunkSize`, and on `SystemContext` the members `Jobs`, `ChunkSize` and
+  `ChunkStream(in Chunk)`, which is `RandomSource.ForChunk(Seed, System, chunk.Index, Tick)`. No pool is a
+  static: the world keeps the scheduler its host handed it and puts it in every system's context.
+- The metrics interval and the log's limit were already the host's: it builds the `MetricSampler` (with its
+  ticks per sample) and the `JsonLinesLog` (with its lines per tick) and hands both to the builder, and the
+  world calls `Metrics.EndTick` and moves `Log.Tick` on once a tick. No code changed for them; two tests now
+  show it through a world.
+- Every host that builds a world hands it a scheduler and a chunk size: `econ diag` its run's scheduler,
+  `econ bench`'s two world scenarios and the benchmark program one of the calling thread alone (none of their
+  systems splits its work, and such a scheduler makes no thread), the tests the same.
+- `testmods/TestMod`: `WidgetInspection` is now an `ISystem` that reaches the scheduler, the bench size and
+  each bench's stream through its context and writes its tally to a store of the mod's own;
+  `InspectionModule` registers the store and the system. The form T4 built (a scheduler and a seed handed to
+  the mod's constructor) is gone: a mod's system gets them from its world.
+
+**Evidence.** Fast check `GREEN in 41.3s` (build, fast tests, guard scan). Tests, all in
+`tests/Economicon.Sim.Tests` unless named:
+
+| Acceptance | Tests |
+|------------|-------|
+| scheduler, chunk size and chunk streams through the context; handed in by the host | `WorldJobsTests` (7: the same scheduler object and chunk size reach the system; a chunk's stream is the one `RandomSource.ForChunk` gives for that seed, system, chunk and tick, on 1, 2 and 8 threads at the second tick; a chunk size under 1 fails the load) |
+| metrics published from the world's tick every N ticks | `WorldMetricSampleTests.Advance_WithASamplerOfEveryTenTicks_PublishesAtEveryTenthTickWhatThoseTenTicksAdded` (30 ticks: 3 samples, at ticks 9, 19, 29, each 10 ticks' worth) and `..._PublishesNothingBetweenTwoTenthTicks` (9 and 15 ticks) |
+| the log's limit, handed in by the host, counted per tick of the world | `WorldLogContextTests.Advance_WithALogOfOneLineATick_WritesEachTicksFirstLineAndCountsTheSecondAsDropped` |
+| two worlds, different seeds, one shared pool, two threads, 100 ticks | `WorldSharedPoolTests.Advance_OfTwoWorldsOnOneSharedPoolFromTwoThreads_GivesEachTheTrailItsSeedGivesAlone` (a pool of 4; "alone" is a scheduler of one thread; the two trails differ; 200 entries each) |
+| the stores sweep, 100 ticks, 1, 2, 8 and 32 threads | `WorldThreadSweepTests` (slow tier, so `check.ps1 -Full`; 3 cases against the 1-thread trail; 10,000 rows in 157 chunks; every one of the 200 hashes distinct) |
+| 0 bytes a tick | `WorldAllocationTests.Advance_OfAWorldWhoseSystemsRunOnTheSchedulerAfterWarmUp_AllocatesNothing` (1 and 8 threads) |
+| TestMod's system through its world's context, result in the trail, 1 and 8 threads | `tests/Economicon.Cli.Tests/WidgetInspectionTests` (9: the tally a single thread stamps by hand, on 1, 2 and 8 threads; the trail holds the hash of a table holding each tick's tally for 20 ticks, on 1 and 8; a module of no widgets fails the load naming the module; 0 bytes a tick) |
+
+The new slow tests were also run in Release, as the full check runs them
+(`dotnet test tests/Economicon.Sim.Tests -c Release --filter "FullyQualifiedName~WorldThreadSweep"`): 3 passed,
+13 to 81 ms each.
+
+**Red.** The first tests did not compile (no `Jobs`, `ChunkSize` or `ChunkStream`); a stub that compiled was
+refused by the build (unused parameter, member could be static), so the members were wired and each test was
+then seen red on a throwaway change, reverted with `git checkout` and never committed:
+
+| Throwaway change | Result |
+|------------------|--------|
+| partials written to their slots in the order chunks finished (`ChunkReduction`) | sweep red on 2, 8 and 32 threads at tick 0, store `fields:total` (`Expected: ... Hash = 8304431577924570137`, `But was: ... 2484902117870857054`); shared pool red |
+| **one chunk's partial out of order**: chunk 79 folded before chunk 78 whenever a worker ran chunk 79 | sweep red on 2, 8 and 32 threads: `Values differ at index [1]`, `Expected: HashTrailEntry { Tick = 0, Store = fields:total, Hash = 1208695781646082312 }`, `But was: ... Hash = 14400584045737273588` |
+| the same for chunks 0 and 1 | shared pool red (tick 1); sweep green, because the mistake never happened there: the calling thread takes a call's first chunks itself before a worker wakes, so no worker ran chunk 1 in 100 ticks |
+| a chunk's stream keyed by the thread's number, not the chunk's | 7 red: the chunk-stream tests, the sweep, the shared pool |
+| a chunk's stream not keyed by the tick | chunk-stream tests red on 1, 2 and 8 threads |
+| chunk 20 folded before chunk 19 whenever a worker ran chunk 20 | TestMod's tally and trail tests red on 8 threads |
+
+**A weak test found and fixed on the way.** As first written the sweep's reduction combined with "half of
+what came before, plus this chunk", and the one-chunk change above passed it on every thread count: halving
+157 times forgets all but the last thirty-odd chunks in a `Fixed64`, so a misplaced early partial left the
+same bits. The test's combine now grows what came before by a sixty-fourth, so every chunk weighs differently
+in the total (commit `test: the sweep's combine weighs every chunk`). TestMod's combine had the same shape
+(`combined / 2 + partial` over counts of about 18: only the last five benches reached the result) and is now a
+turn-and-stamp (`long.RotateLeft(combined, 5) ^ partial`), which loses no bench and cannot overflow.
+
+**What I looked at.** No `econ` verb runs a world whose system splits its work yet (T9's `core-load` will be
+the first; `econ diag`'s parallel load is still beside its world, see follow-ups), so the look was a throwaway
+Release program against the built assemblies (`tmp/t8/probe/`, git-ignored): a world of TestMod's
+`InspectionModule`, 1,000,000 widgets in chunks of 1,024, seed 1, 100 ticks, a sampler of one sample in ten
+ticks. Processors allowed 16 (the agent job), other lanes running.
+
+| threads | first trail entry | final state hash | median tick | metric samples held |
+|--------:|-------------------|------------------|------------:|--------------------:|
+| 1 | `0 testmod:tally fccecfad83361f9a` | `03b4fe103e024c4d` | 4000.0 us | 8 (the ring's capacity; 10 were taken) |
+| 2 | same | `03b4fe103e024c4d` | 2094.5 us | 8 |
+| 8 | same | `03b4fe103e024c4d` | 636.2 us | 8 |
+| 32 | same | `03b4fe103e024c4d` | 489.1 us | 8 |
+
+Two worlds, seeds 1 and 2, advanced on two threads over one pool of 8: `03b4fe103e024c4d` and
+`e54263cf2de966f8`; seed 2 alone on a scheduler of one thread: `e54263cf2de966f8`. The 8-to-1 ratio through
+a world's context is 0.16 here, where the bare scheduler measured 0.13 to 0.23 on the `jobs-load` shape (T2, T4): the context
+costs nothing that shows.
+
+### Decision: how a system reaches the scheduler, the chunk size and its chunk streams (T8, 2026-12-09)
+**Options:**
+1. *Plain members of `SystemContext`*: `Jobs`, `ChunkSize` and `ChunkStream(in Chunk)`. The system calls
+   the scheduler it is handed (`context.Jobs.Run(job, count, context.ChunkSize)`), and its job keeps a copy of
+   the context for its chunks, which costs nothing: the context is a plain value (0 bytes a tick, measured by
+   the allocation tests above). One way to run chunks exists, the scheduler's own, for an engine system, a
+   mod's system and a scenario with no world alike.
+2. *Calls on the context that hide the scheduler* (`context.Run(job, count)`, `context.Reduce(...)`), with the
+   world's chunk size applied inside: a system could not pass a chunk size the host did not choose. It adds a
+   second public shape of every scheduler call, and takes away the one legitimate reason to pass another size
+   (work that is heavy per element). Unity's parallel job takes its batch size from the caller on each
+   schedule call ("innerloopBatchCount", an argument of `Schedule`), not from the job system.
+3. *Handed over at registration*, on `ModuleBuilder` beside the log, metrics and profiler: goal.md asks for
+   the context, and a chunk's stream needs the tick, which only the context has.
+
+What must not happen is a chunk size that follows the thread count: Bevy's default does exactly that ("this
+batch size is automatically determined by dividing the size of the largest matched archetype by the number
+of threads"), which is fine for a renderer and would give a world another result on another machine here,
+since a chunk's stream is keyed by its index. So the size is a number the host hands the world, with no
+default inside the engine, and it is required: a world built without one does not compile.
+**Sources:** https://docs.rs/bevy_ecs/latest/bevy_ecs/batching/struct.BatchingStrategy.html,
+https://docs.unity.com/en-us/engine/current/script-reference/unity/jobs/ijobparallelforextensions/schedule
+(both read 2026-12-09, the second redirected from docs.unity3d.com); the allocation tests and the probe above.
+**Chosen:** option 1. The scheduler is required on the builder too: a world whose systems split nothing is
+handed a scheduler of one thread, which makes no thread, so no host pays for the requirement and no system
+can meet a context without one.
+
+**Noted, not changed.**
+- A job that writes a table store takes its column inside each chunk (`store.Write<T>(column)`), because a
+  span cannot wait in a field. Several threads then call `Write` on one store at once: each reads what the
+  running system declared and sets the same "written" flag to true, and they write rows of their own chunks
+  only. That is safe as the store is built today and is exercised with the access check on (the sweep, the
+  shared pool, `WorldJobsTests` on 8 threads); `TableStore` itself, another goal's type, was not touched.
+- A system that makes two parallel calls in one tick gets the same stream for chunk N in both: the stream's
+  key is (seed, system, chunk, tick), as `m1-rng-ids` shipped it. Nothing in the repo does that.
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the eight members above (granted by
+goal.md). The check listed no test of this task as removed; for the record, `WidgetInspectionTests` was
+rewritten because the mod's inspection moved from a scheduler handed to its constructor to a system of a
+world: its five behaviors (own system ID, the by-hand result on 1, 2 and 8 threads, a second tick's own
+draws, a refused inspection of no widgets, 0 bytes) are all still tested, through a world, and one was added
+(the trail). The refused bench size of zero is now the world's own load error (`WorldJobsTests`).
+
+**Follow-ups.**
+- `econ diag` could run its parallel load as a system of its world now, which would put a system that splits
+  its work in the real binary before T9 does. It changes the verb's trace (one more zone a tick around the new
+  system) and its test's counts, so it was left.
+- `jobs-load` folds with `(folded >> 1) + partial`, which forgets all but about the last 60 of its 977
+  chunks, so its test that 1 and 8 threads leave the same number weighs only those. The scheduler's own order
+  test uses a fold that tells every order apart (`JobSchedulerReductionTests`), so nothing is unproven; the
+  scenario's fold is part of what its stored baselines measured and was not touched.
+- Two tests of other goals took 1.1 s in one fast check at the start of this session, with 178 build and test
+  processes of other lanes running (`EngineSources_NameTheStandInModNowhere`,
+  `Over_ADictionaryHandedToLinq_NamesTheMethodThatEnumeratesIt`); the next run was green in 44.8 s. Not this
+  goal's tests; nothing was changed.
+
+Assumptions logged: questions.md A31 to A33.

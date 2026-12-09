@@ -317,3 +317,36 @@ name with the new meaning: a method called `Sample` that usually does not.
 **Chosen:** (a). Five tests were renamed with it; nothing outside this repo calls it (the game repo built
 against the engine uses none of the diagnostics types).
 **To change it later:** A rename.
+
+## A31 (T8, 2026-12-09): A system gets the shared cores, the piece size and its random streams with each tick
+**Question:** How does a system reach the scheduler, the chunk size and its chunks' random streams?
+**Options:** (a) Plain members of the context the world hands it each tick (`Jobs`, `ChunkSize`,
+`ChunkStream(chunk)`); the system calls the scheduler itself and its job keeps a copy of the context: 0 bytes
+a tick. (b) Calls on the context that hide the scheduler and fix the chunk size: a second shape of every
+scheduler call, and no way to pass a smaller size for heavy work. (c) Handed over when the module registers:
+goal.md asks for the context, and a stream needs the tick. Sources in progress.md, T8.
+**Chosen:** (a).
+**To change it later:** Three members of `SystemContext` and every system written against them (the test
+module, TestMod's inspection, later `core-load`).
+
+## A32 (T8, 2026-12-09): Whoever builds a world must name its shared cores and piece size; there is no default
+**Question:** Are the scheduler and the chunk size optional when a world is built?
+**Options:** (a) Both required, as the seed and the clock are: the chunk size is part of what a world
+computes (a chunk's random stream is keyed by its place), so a default inside the engine would be a hidden
+number in every result; a world whose systems split nothing is handed a scheduler of one thread, which makes
+no thread. (b) A default chunk size and a scheduler made by the world when none is given: a constant inside
+(goal.md rules it out) and a pool nobody disposes.
+**Chosen:** (a). A chunk size under 1 fails the world's load with a message. Every existing host was changed
+to hand both in (the CLI's three worlds, the benchmark program, the tests).
+**To change it later:** Two properties of `WorldBuilder`; hosts would drop two lines.
+
+## A33 (T8, 2026-12-09): The stand-in mod's parallel work is now one of its world's systems, not a side object
+**Question:** T4 gave TestMod an inspection that was handed a scheduler and a seed directly. What becomes of
+it now that a world hands them to a system?
+**Options:** (a) Rewrite it as a system that takes all of it from its context and writes its result to a
+store of the mod's own, and remove the old form: one path, the one a real mod has. (b) Keep both forms: the
+same loop and combine twice. Its combine was also changed, from "half the backlog plus this bench" to a
+turn-and-stamp tally, because the old one forgot all but the last five benches and so could not show an
+early bench folded out of place (progress.md, T8). Test data for a stand-in mod, not a rule of any game.
+**Chosen:** (a).
+**To change it later:** `WidgetInspection`, `InspectionModule` and their tests in TestMod only.
