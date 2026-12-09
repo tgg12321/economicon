@@ -1,0 +1,187 @@
+{
+  "goal": "m3-content-packs",
+  "outcomes": [
+    "**Reader.** A reader in `Economicon.Content` turns one UTF-8 file into a tree in which every value (object, array, member name, string, number, `true`, `false`, `null`) carries its pack, its path inside the pack, its line and its column. It accepts `//` and `/* */` comments, trailing commas and a UTF-8 byte-order mark. Numbers keep their exact text and are never converted through `double` (tests: `0.1`, `-0`, `1e400` and a 30-digit integer come back as the text written). Line tests: the same file with LF and with CRLF line ends gives identical lines and columns; a value after a multi-line comment; a value after multi-byte UTF-8 characters on its line (column, in the unit recorded under *Agents decide*); a value on a last line with no line end. These faults each give one content error at the fault's line and never another exception: unclosed string or comment, invalid escape in a string, missing comma or colon, stray character, invalid UTF-8, an empty document, two top-level values, nesting deeper than the reader's limit, and a key repeated in one object (the error names both lines).",
+    "**Reader choice is measured.** progress.md holds a decision record comparing at least two real ways to build the reader (for example `Utf8JsonReader` with a byte-offset-to-line table, and a tokenizer of our own), each measured on a generated file the size of `m3-defs-binding`'s `content-read` scenario (20,000 defs, 10 fields and 2 references each) and checked for correct lines on the cases above, before the public surface is built. The chosen reader's time for that file is recorded, so a choice that would sink the later 300 ms `content-read` budget is caught here.",
+    "**Manifests.** Every pack has one manifest giving its ID, version, dependencies (by pack ID), compatible game versions and whether it carries code. A pack ID uses exactly the characters the pack part of `NamespacedId` allows, checked by one rule in one place in `Economicon.Core` (today that check is internal to `NamespacedId`; this goal exposes the smallest public check of a pack part alone), and is short enough to leave room for a name within `NamespacedId.MaxLength` (agents set the limit). Each of these is a stage (a) content error with pack, file, line and the IDs involved, with a test each: the manifest is missing, is not valid JSON, has an unknown field, a field of the wrong type, lacks a required field, or holds a malformed pack ID, version or game-version range; two packs in one set have the same ID (the error names both sources).",
+    "**Folders and archives.** A pack is a folder or a zip archive. The same pack as a folder and as a zip gives the same manifest, the same file list in the same order and the same bytes for every file, and that list is the same on Windows, Linux and macOS (the test runs in CI on all three). Paths are relative to the pack root with `/` separators and one comparison rule on every machine (*Agents decide*). Nothing outside a pack is ever read: entries or names with `..`, absolute paths, drive letters or `\\` separators, and a symbolic link or junction in a folder pack that points outside it, are each refused with an error naming the pack and the path, with a test each that runs (never skips) on every CI machine. Limits on one file's size, an archive's total unpacked size, its number of entries and its compression ratio are enforced while reading, by counting the bytes actually read, never by trusting the sizes an archive declares; a test archive whose headers lie about its size and one that unpacks far past the limit are both stopped at the limit with an error naming it. A truncated or corrupt archive gives an error, not a crash.",
+    "**Fuzzing.** CsCheck fuzz tests drive the reader, the manifest reader and the archive reader with random inputs and with mutations of valid ones: each input gives a result or a content error, never another exception and never a read past a limit, and no case hangs (each runs under a per-case timeout generous enough for a busy PC; agents set it and record it). Each target runs at least 10,000 cases in `check.ps1 -Full`; a failing case prints the seed that reproduces it.",
+    "**Layered lookup.** Given packs in load order, the lookup gives (a) every pack's files, pack by pack in load order and ordinal path order within a pack, which is what def loading reads (defs override by ID in `m3-inheritance-patching`, not by path); and (b) the layered view for every other file: a path resolves to the file of the latest pack in load order that has it, and lists the packs it overrides. Tests: one path in three packs resolves to the latest; a path only in the first pack resolves to it; folder and zip packs mixed; a path in no pack is reported as not found, not as an exception.",
+    "**Load order.** Packs are ordered so that every pack follows the packs it depends on, with ties broken by ordinal pack ID; a player-chosen order, when given, replaces the tie-break. Every pack's position records why it sits there: it follows a pack it depends on (naming it), it won an ID tie-break, or the player order put it there. A test hands one six-pack set to the loader in all 720 orders and gets the same load order each time. Load-order faults, each naming the IDs involved and the manifest line of the dependency entry concerned: a missing dependency (the pack and the missing ID); a dependency cycle (one error naming every pack in the cycle); a compatible game-version range that excludes the running game (the pack, its range and the running version); a player order that puts a pack before a pack it depends on (both packs). No error is a follow-on of another: a pack that depends, directly or through others, on a pack with a missing dependency or on a cycle gets no error of its own for that. A player order that names an unknown pack, leaves one out or names one twice is not a content fault: `econ content validate` exits 2 (usage error) naming it, and the public loading API rejects it with an argument error naming it.",
+    "**Precise errors, stage (a).** Stage (a) runs in two steps so that no error is a follow-on: *reading* (folder, archive and manifest faults, duplicate pack IDs) and *ordering* (the load-order faults), and ordering runs only when reading found no fault (a pack whose manifest cannot be read has no known ID, so a dependency on it would otherwise be reported as missing). For each stage (a) fault kind, a test pack set seeded with exactly that one fault makes `econ content validate --json` exit 1 and report it exactly once, with pack, file, line (where the fault has a line), stage, kind and the IDs involved, and nothing else. One pack set with every reading fault kind, one per pack, reports all of them in one run; one pack set with every ordering fault kind, one per manifest (the player-order fault through the option), reports all of them in one run. The same packs without the faults exit 0 with no errors. The content error type these use is the one later stages add their kinds to.",
+    "**A mod pack loads the way the base game does.** Through the public loading API alone, with test packs that have no game meaning: a mod pack that depends on a base pack loads after it both when its ID sorts before the base pack's and when it sorts after; a player-chosen order that differs from the ID tie-break is used when given; a file at the same path in a later pack replaces the earlier one in the layered lookup; a pack whose manifest says it carries code loads its data (its files are in the lookup) and is listed as carrying code, and no code is loaded. The base pack goes through the same call as the mod, and no file under `src/` names any test pack.",
+    "**Visibility.** `econ content validate <packs> --json` (pack arguments, player order and game version as options agents choose) lists the packs in load order, each with ID, version, dependencies, the reason for its position (dependency, ID tie-break or player order) and whether it carries code, then the errors. Output is bounded: compact by default, with a total, a limit and a way to page, for packs and for errors. Exit codes per design §9: 0 no faults, 1 content faults, 2 usage error, 3 engine error. The layered lookup's answer for one path (the pack it comes from and the packs it overrides) is printable from `econ content` with `--json`. progress.md shows both used on the test pack sets.",
+    "**Benchmark.** `econ bench` has the `engine:pack-order` scenario in *Performance*; on the owner's PC in Release it exits 0 within its budget and has a committed baseline for that PC. The numbers are in progress.md.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job.",
+    "**Build checks (waits on `m1-determinism-analyzers`; not a blocker).** If `m1-determinism-analyzers` is on `main` when this goal finishes, `origin/main` is merged and its analyzers find nothing in this goal's code. If it is not, the summary says so, and whichever of the two goals reaches `main` second merges the other and fixes what the analyzers find."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: how every value keeps its line and column, and what each candidate reader costs at content-read size",
+      "acceptance": [
+        "progress.md holds the decision record for the reader: at least two real candidates (for example `Utf8JsonReader` with a byte-offset-to-line table, and a tokenizer of our own), the sources opened in this session with links, the throwaway prototype each was built in, the choice and why. No public surface is built in this task.",
+        "Both candidates are measured on a generated file the size of `m3-defs-binding`'s `content-read` scenario (20,000 defs, 10 fields and 2 references each), in Release on the owner's PC: the record gives the file's size in bytes, at least five runs per candidate with the median and the spread, what else was running on the PC, and the bytes the tree takes for that file. The chosen reader's time is recorded against the later 300 ms `content-read` budget, with a sentence on whether it leaves room for binding.",
+        "Each prototype is checked on the line cases before the choice: the same file with LF and with CRLF line ends gives identical lines and columns; a value after a multi-line comment; a value after multi-byte UTF-8 characters on its line; a value on a last line with no line end; and the numbers `0.1`, `-0`, `1e400` and a 30-digit integer come back as the text written. The record says which cases each candidate got wrong and what fixing them would cost.",
+        "The record settles, with the evidence behind each: the column unit (default: UTF-16 code units, as editors count), the reader's nesting-depth limit, how the tree carries pack, path, line and column on every value, and which of its parts are public. Each of these is logged in questions.md as an `A` entry."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2, and the risk 'Line numbers' (System.Text.Json gives byte offsets for values and lines only in syntax exceptions). goal.md, *Approach* step 1 and the risk 'Context size' both ask for the spike apart from the implementation, and *Approach* step 0 makes this the only task that can run before the empty `Economicon.Content` project reaches `main`: it needs no project, only a throwaway prototype under git-ignored `tmp/t1/` (questions.md, A2). The generator for the measured file is part of that throwaway code; T10's bench scenario generates packs of its own and shares nothing with it. Tier L forbids `double`, `System.Math`, `Stopwatch` and culture-dependent parsing, so a candidate that parses a number through `double` is out by the rules, not by measurement; keep the number's text. Rejected already (goal.md, *Approach*): `JsonDocument` or `JsonNode` with positions recovered afterwards. Prior art is evidence about trade-offs, never copied."
+    },
+    {
+      "id": "T2",
+      "title": "The position-keeping reader, its tree, the content error type and the reader's fuzz target",
+      "acceptance": [
+        "`Economicon.Content` has the reader T1 chose: one UTF-8 file becomes a tree in which every value (object, array, member name, string, number, `true`, `false`, `null`) carries its pack, its path inside the pack, its line and its column, and `//` and `/* */` comments, trailing commas and a UTF-8 byte-order mark are accepted. Its public parts are declared in `src/Economicon.Content/PublicAPI.Unshipped.txt`.",
+        "Numbers keep their exact text and are never converted through `double`: tests for `0.1`, `-0`, `1e400` and a 30-digit integer get back the text written, and the reader parses no number.",
+        "Line and column tests pass: the same file with LF and with CRLF line ends gives identical lines and columns; a value after a multi-line comment; a value after multi-byte UTF-8 characters on its line (the column unit T1 chose); a value on a last line with no line end. progress.md says whether these files are generated in the test or committed with their bytes held by Git, and why.",
+        "Each of these faults gives exactly one content error at the fault's line and never another exception, with a test each: unclosed string, unclosed comment, invalid escape in a string, missing comma, missing colon, stray character, invalid UTF-8, an empty document, two top-level values, nesting deeper than the reader's limit, and a key repeated in one object (the error names both lines). The content error type carries pack, file, line, column, stage, kind, the IDs involved and a message, and has the JSON form later M3 stages add their kinds to.",
+        "A CsCheck fuzz target drives the reader with random inputs and with mutations of valid ones: every input gives a tree or a content error, never another exception, and no case passes the per-case timeout (its value and the reason for it are in progress.md). It runs at least 10,000 cases in `check.ps1 -Full` and prints the seed that reproduces a failing case. `pwsh scripts/check.ps1` is green here, and the gate in `../tradegame-game` built against this worktree is green with `git -C ../tradegame-game status --porcelain` printing nothing."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcomes 1, 5 (reader target) and 12; goal.md, *Approach* step 2. Tier L rules apply to everything here: no `double`, no `System.Math`, no `Console`, no `Task.Run`, no enumeration of `Dictionary` or `HashSet`, no culture-dependent parsing. The content error type is the one every later M3 child adds kinds to, so keep its shape small and its kind names plain (goal.md, *Agents decide*); this goal only fills in the stage (a) kinds. CsCheck is already in `quality/Packages.props` (version 5.0.2): the test project references it, no package line is added. The owner file granted here is `src/Economicon.Content/PublicAPI.*.txt`. The fuzz target belongs in the slow tier if it costs the fast gate more than seconds (goal.md, *Performance*). Merge `origin/main` first (goal.md, *Approach* step 0)."
+    },
+    {
+      "id": "T3",
+      "title": "Folder packs: the file list every machine agrees on, and nothing read outside the pack",
+      "acceptance": [
+        "progress.md holds the decision record for the path rule and how a pack's files are listed: the comparison rule (default: ordinal and case-sensitive) with two paths in one pack differing only in case an error, how the list is sorted so folder enumeration order never shows through, how links and junctions are detected on Windows, Linux and macOS, and the limit on one file's size with the reasoning behind its value. Each choice is an `A` entry in questions.md.",
+        "A folder pack's file list is relative to the pack root with `/` separators, sorted by that rule, and is the same on Windows, Linux and macOS (the test runs in CI on all three); reading a file through the pack gives exactly that file's bytes, and a path the pack does not have is reported as not found, not as an exception.",
+        "Nothing outside the pack is read: a requested path or a name holding `..`, an absolute path, a drive letter or a `\\` separator is refused with an error naming the pack and the path, with a test each.",
+        "A symbolic link or junction inside a folder pack that points outside it is refused with an error naming the pack and the path. The test runs and never skips on Windows, Linux and macOS (`check.ps1` fails a skipped or inconclusive test); progress.md records how the test makes a link on each.",
+        "One file's size limit is enforced while reading, by counting the bytes actually read: a test file past the limit is stopped with a content error naming the limit."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Part of outcome 4 (the folder half) and the base every later task reads files through; goal.md, *Approach* step 3, and the risks 'Different machines, different file systems' and 'Link tests on every machine'. The pack source this task builds is what T4's manifests, T5's zip packs and T6's lookup all sit on, so keep its surface to what a pack needs: list the files, open one, say it is not there. Windows needs rights for a symbolic link that a CI runner or a busy PC may not have, so goal.md suggests a junction on Windows and a symbolic link elsewhere; a test that cannot create one must still fail the attempt, never skip. Public parts in `src/Economicon.Content/PublicAPI.Unshipped.txt`. Merge `origin/main` first."
+    },
+    {
+      "id": "T4",
+      "title": "Pack manifests, the public pack-part check in Core, and the manifest fuzz target",
+      "acceptance": [
+        "progress.md records the manifest's file name and field names, the version and game-version-range syntax, whether dependencies carry version ranges (default: no, by ID only), the pack ID length limit that leaves room for a name within `NamespacedId.MaxLength`, and whether a content pack may use the pack ID `engine`. Each is an `A` entry in questions.md.",
+        "Every pack has one manifest giving its ID, version, dependencies by pack ID, compatible game versions and whether it carries code, read through T2's reader so every field keeps its line, and reached through T3's pack source.",
+        "One rule in one place in `Economicon.Core` checks a pack part: the smallest public check of a pack part alone, used both by `NamespacedId` and by the manifest reader. `NamespacedId`'s own behaviour and tests are unchanged, and the addition is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`.",
+        "Each of these is one stage (a) content error with pack, file, line and the IDs involved, with a test each: the manifest is missing, is not valid JSON, has an unknown field, has a field of the wrong type, lacks a required field, or holds a malformed pack ID, a malformed version or a malformed game-version range. Two packs in one set with the same ID give one error naming both sources.",
+        "A CsCheck fuzz target drives the manifest reader with random inputs and with mutations of a valid manifest: every input gives a manifest or a content error, never another exception, and no case passes the per-case timeout; at least 10,000 cases in `check.ps1 -Full`, with the seed printed for a failing case."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcome 3, part of outcome 5; goal.md, *Approach* step 3, and the risk 'The pack ID `engine`' (the engine already names its own systems and scenarios `engine:...`, and `BenchmarkScenario` checks a scenario name through `NamespacedId.ReasonItIsNotAnId`). That reason method is `internal` today (`src/Economicon.Core/NamespacedId.cs`); expose only what a pack part needs, not the whole rule. Binding the manifest straight to a record with `JsonSerializer` is already rejected (goal.md, *Approach*): its errors give JSON paths, not lines, and lose whether a field was written. A manifest that cannot be read leaves the pack with no known ID, which is why T8 runs reading before ordering. Owner files granted: `src/Economicon.Core/PublicAPI.*.txt` and `src/Economicon.Content/PublicAPI.*.txt`. Merge `origin/main` first."
+    },
+    {
+      "id": "T5",
+      "title": "Zip packs read in place, with limits that count the bytes actually read, and the archive fuzz target",
+      "acceptance": [
+        "progress.md holds the decision record for the limit values (one file's size, an archive's total unpacked size, its number of entries, its compression ratio) and for how the test archives and their hostile variants are made (generated in the test or committed, and how the line-end risk is handled so the folder-versus-zip byte comparison holds on Windows). The values are `A` entries in questions.md.",
+        "A zip pack is read in place through `System.IO.Compression`, and the same pack as a folder and as a zip gives the same manifest, the same file list in the same order and the same bytes for every file; the test runs in CI on Windows, Linux and macOS.",
+        "The limits are enforced while reading, by counting the bytes actually read and never by trusting the sizes the archive declares: a test archive whose headers lie about its size and one that unpacks far past the limit are each stopped at the limit with a content error naming it, and tests cover the entry-count and compression-ratio limits too.",
+        "A truncated archive and a corrupt archive each give a content error, not a crash; an entry whose name holds `..`, an absolute path, a drive letter or a `\\` separator is refused with an error naming the pack and the path, with a test each.",
+        "A CsCheck fuzz target drives the archive reader with random bytes and with mutations of a valid archive: every input gives a pack or a content error, never another exception and never a read past a limit, and no case passes the per-case timeout; at least 10,000 cases in `check.ps1 -Full`, with the seed printed for a failing case."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcome 4 (the archive half and the folder-versus-zip equality), part of outcome 5; goal.md, *Approach* step 4, and the risks 'Untrusted archives' and 'Line ends in test files'. Extracting an archive to disk is already rejected (goal.md, *Approach*): a path risk and slower. `System.IO.Compression` is part of .NET, so no package line is added. The equality test is what proves the two pack kinds are one thing to every later task, so compare the manifest, the ordered list and the bytes, not just the list. Merge `origin/main` first."
+    },
+    {
+      "id": "T6",
+      "title": "The layered file lookup and the per-pack file listing in load order",
+      "acceptance": [
+        "progress.md holds the decision record for the lookup's form: at least two ways to index paths across packs, with the memory and the time each costs at 200 packs, the sources opened, and the choice with why. Its public parts are declared in `src/Economicon.Content/PublicAPI.Unshipped.txt`.",
+        "Given packs in load order, the lookup gives every pack's files, pack by pack in load order and in ordinal path order within a pack, which is what def loading will read; a test over a mixed set shows that order exactly.",
+        "The layered view for every other file resolves a path to the file of the latest pack in load order that has it and lists the packs it overrides, with tests: one path in three packs resolves to the latest; a path only in the first pack resolves to it; folder and zip packs mixed in one set.",
+        "A path in no pack is reported as not found, not as an exception, with a test."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcome 6; goal.md, *Approach* step 5. The two answers are different on purpose: def loading reads every pack's files (defs override by ID in `m3-inheritance-patching`, not by path), while every other file is overridden by path. Load order itself arrives in T7; until then a test hands the lookup a list in the order it wants. Nothing here runs in a tick, so it may allocate (goal.md, *Performance*), but it is read 20,000 times by `m3-defs-binding`, which is why the record carries its time at 200 packs. Merge `origin/main` first."
+    },
+    {
+      "id": "T7",
+      "title": "Load order: dependencies, the ID tie-break, the player's order, the reason per pack and the load-order faults",
+      "acceptance": [
+        "progress.md holds the decision record for the ordering: at least two real ways (for example Kahn's algorithm with an ID-ordered ready set, and a depth-first walk over ID-ordered children), the sources opened, and why the chosen one gives one order for any input order and a usable reason for every position. How a player order is given and checked is an `A` entry.",
+        "Packs are ordered so that every pack follows the packs it depends on, with ties broken by ordinal pack ID, and a player-chosen order replaces the tie-break when given. A test hands one six-pack set to the loader in all 720 orders and gets the same load order each time.",
+        "Every pack's position records why it sits there - it follows a pack it depends on (naming that pack), it won an ID tie-break, or the player order put it there - with a test for each of the three reasons.",
+        "Each load-order fault names the IDs involved and the manifest line of the dependency entry concerned, with a test each: a missing dependency (the pack and the missing ID); a dependency cycle (one error naming every pack in the cycle); a compatible game-version range that excludes the running game (the pack, its range and the running version); a player order that puts a pack before a pack it depends on (both packs). No error is a follow-on: a pack that depends, directly or through others, on a pack with a missing dependency or on a cycle gets no error of its own for that, with a test.",
+        "A player order that names an unknown pack, leaves one out or names one twice is not a content fault: the public loading API rejects it with an argument error naming it, with a test each (the exit code 2 half is T8's)."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcome 7; goal.md, *Approach* step 6. The running game version is passed in by the caller: the engine has no game version of its own (goal.md, *Decisions already made*). The 720-order test is the determinism proof for this task, so the ordering may never read a `Dictionary` or `HashSet` in enumeration order (tier L forbids it anyway). Dependencies name packs by ID only unless T4's record decided otherwise. Out of scope: optional dependencies, load-before rules, incompatibility declarations, and finding packs in user folders. Merge `origin/main` first."
+    },
+    {
+      "id": "T8",
+      "title": "`econ content validate`, stage (a) as reading then ordering, and the lookup print",
+      "acceptance": [
+        "Stage (a) runs as reading (folder, archive and manifest faults, duplicate pack IDs) then ordering (the load-order faults), and ordering runs only when reading found no fault: a test with one pack whose manifest cannot be read and a second pack depending on it reports the manifest fault alone, with no missing-dependency error.",
+        "For each stage (a) fault kind, a test pack set seeded with exactly that one fault makes `econ content validate --json` exit 1 and report it exactly once, with pack, file, line (where the fault has a line), stage, kind and the IDs involved, and nothing else.",
+        "One pack set with every reading fault kind, one per pack, reports all of them in one run; one pack set with every ordering fault kind, one per manifest, with the player-order fault given through the option, reports all of them in one run; the same pack sets without the faults exit 0 with no errors.",
+        "`econ content validate <packs> --json` lists the packs in load order, each with ID, version, dependencies, the reason for its position and whether it carries code, then the errors. Output is bounded: compact by default, with a total, a limit and a way to page, for packs and for errors. Exit codes 0, 1, 2 and 3 each have a test (2 for a usage error, among them a player order that names an unknown pack, leaves one out or names one twice). The default page size, the option names and what `validate` does with no game version given (default: the check is reported as not run) are `A` entries.",
+        "The layered lookup's answer for one path - the pack it comes from and the packs it overrides - is printable from `econ content` with `--json`, with a test. progress.md holds both commands run against the test pack sets, with their output, and the JSON goes through source generation with no reflection-based serializer."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcomes 8 and 10; goal.md, *Approach* step 7. The CLI's verbs are matched in `src/Economicon.Cli/Program.cs` (`bench`, `info`, `diag` today) and its JSON context is `src/Economicon.Cli/EconJsonContext.cs`; exit codes live in `src/Economicon.Cli/ExitCode.cs` and follow design section 9. No `--limit`/`--page` convention exists in the CLI yet, so this task sets one; keep it plain enough for `m3-defs-binding` to reuse for stages (b) to (d). The test pack sets live in `tests/Economicon.Content.Tests`, are synthetic and have no game meaning: the sample base pack belongs to `m3-defs-binding` and the sample data mod to `m3-inheritance-patching`, so the lanes do not collide. Merge `origin/main` first."
+    },
+    {
+      "id": "T9",
+      "title": "A mod pack loads the way the base game does, through the public loading API alone",
+      "acceptance": [
+        "Through the public loading API alone, with test packs that have no game meaning: a mod pack that depends on a base pack loads after it both when its ID sorts before the base pack's and when it sorts after, with a test each.",
+        "A player-chosen order that differs from the ID tie-break is used when given, and a file at the same path in a later pack replaces the earlier one in the layered lookup, with a test each.",
+        "A pack whose manifest says it carries code loads its data - its files are in the lookup - and is listed as carrying code, and no code is loaded: a test shows no assembly comes from the pack.",
+        "The base pack goes through the same public call as the mod, with no base-only path, and no file under `src/` names any test pack: a test proves it (for example the quality tests searching `src/` for the test pack IDs)."
+      ],
+      "depends": [
+        "T6",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcome 9, and the goal's *Moddability* proof: this is the item that shows principle 3 holds, so it is written against the public API from the outside, as `testmods/TestMod` is for benchmarks - no `InternalsVisibleTo`, no internal helper. Loading code from a pack that carries code and assembly hashes are M6, so 'no code is loaded' is the whole behaviour here. The architecture tests live in `tests/Economicon.Quality.Tests`. Merge `origin/main` first."
+    },
+    {
+      "id": "T10",
+      "title": "The `engine:pack-order` bench scenario with its baseline, and the gates",
+      "acceptance": [
+        "progress.md holds the decision record for how a loading scenario is judged by `econ bench`, whose zero-byte rule fails any scenario that allocates a byte (`src/Economicon.Cli/JudgedRuns.cs`): at least two options, the choice, and why it cannot let a tick scenario allocate unnoticed - a test shows an existing tick scenario still failing on one allocated byte. goal.md, *Performance*, allows loading to allocate. If the chosen shape would change how an existing scenario is judged, it is parked as a question in questions.md and the rest of the task goes on.",
+        "`econ bench` has `engine:pack-order`: 200 folder pack manifests with 3 dependencies each, generated in the scenario's start and not timed, as the other scenarios' loads are (`src/Economicon.Cli/EngineSuite.cs`); the timed part reads them through the public loading API and orders them. A test runs the scenario through the suite.",
+        "On the owner's PC in Release, `econ bench` on the suite exits 0 within the scenario's budget (median at most 50 ms), its baseline for that PC is committed, and progress.md holds at least five runs with their median, 99th percentile and maximum, and what else was running. The budget is tightened from the measurement where the evidence supports it and never loosened; a miss is parked as a question with the measurements and re-measured once the PC is quieter.",
+        "`pwsh scripts/check.ps1 -Full` is green here, and green in `../tradegame-game` built against this worktree with `git -C ../tradegame-game status --porcelain` printing nothing; progress.md holds the full gate's time before and after this goal and the CI run for the goal branch (the three OS jobs and the NativeAOT job).",
+        "`origin/main` is merged last: if `m1-determinism-analyzers` is there, its analyzers find nothing in this goal's code and the run is in progress.md; if it is not, progress.md says so and says that whichever of the two goals reaches `main` second merges the other and fixes what the analyzers find."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "notes": "Outcomes 11, 12 and 13; goal.md, *Approach* step 8. The budget is one number and a scenario needs three (`TickBudget`: median, 99th percentile, maximum), so the other two are set from the measurement as `m1-fixed-math` and `m1-rng-ids` set theirs, with the reasoning in `EngineSuite.cs` beside them. Declaring a baseline is a settings-and-golden change the work needs, with its one-line reason in progress.md; re-recording an existing baseline is the owner's (goal.md, *Owner decides*). The owner's PC is shared with other lanes, so say what ran beside each measurement (`scripts/agent-job.ps1` keeps agents off the game's cores). `finish-goal` confirms the full gate and CI once more at the end; this task is where the numbers and the merge are recorded."
+    }
+  ]
+}
