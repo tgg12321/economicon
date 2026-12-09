@@ -144,6 +144,10 @@ sentence without a trailing period, or several with one.
   fix belongs in whatever wiring replaces the reverted one.
 - The same run 48234041176 is what shows the wiring unsound: `check (windows-latest)` and
   `check (ubuntu-latest)` red, for the three reasons under *What is not done*.
+- After the revert, `https://github.com/tgg12321/economicon/actions/runs/48235203422` (commit `203b1cb`, the
+  branch's final state this session) is green on all four jobs: the three OS checks and NativeAOT.
+- Fast gate on the branch as it stands: `GREEN in 15.5s` cold, and `GREEN in 6.6s` warm, which is where the
+  branch started.
 
 ### Decision: how does `Economicon.Analyzers` build under the shared settings, and what target framework? (T1, 2026-12-08)
 **Options:**
