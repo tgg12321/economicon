@@ -920,3 +920,11 @@ scenario's definition. The parallel workload T5 adds to `econ diag` is the first
 - TestMod has no benchmark scenario for its reduction; none was asked for.
 
 Assumptions logged: questions.md A16 to A19.
+
+**The build server's result (T4).** The first five pushes of this task were red on the three OS jobs for one
+test, and green on NativeAOT: `EconProcessTests.InfoJson_ExitsZero_WithTheOneJsonLineOnStandardOutput_...`
+(slow tier, `Economicon.Quality.Tests`) starts the built `econ` and compares the whole `info --json` line,
+which now ends with the job threads. It was missed here because only the CLI's own tests and the quality
+bench tests were run with the slow tier. Its expected line gained `"jobThreads"`, read as the in-process test
+reads it (a note for review: the task changes what `econ info --json` prints). Nothing else failed in those
+runs: the `jobs-load` tests, the slow one included, passed on Windows, Linux and macOS.

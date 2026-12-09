@@ -29,10 +29,13 @@ public class EconProcessTests
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
-        const string Assemblies = """
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}
+        // The job threads are the one fact about the machine in the line: the process started here may use
+        // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
+        // when*, "Visible").
+        var assemblies = $$"""
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
             """;
-        Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + Assemblies + Environment.NewLine, "")));
+        Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + assemblies + Environment.NewLine, "")));
     }
 
     [Test]
