@@ -1379,3 +1379,62 @@ than the one it replaces: it differs per tick.
   `https://github.com/tgg12321/economicon/actions/runs/48281203629` (commit `af31279`, the whole of T7):
   `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`.
   The only commit after it is the one holding this link.
+
+## Adversary round 1 (2026-12-09)
+
+**Verdict: FIX FIRST.** The gate it ran itself in its own worktree at `6d0261c` was green
+(`pwsh -NoProfile -File scripts/check.ps1 -Full`, exit 0, 275.0s, 24 notes all with reasons), `econ bench
+engine --json` exited 0 with `engine:diag-load` at median 60,000 ns / p99 63,300 ns / max 202,400 ns and no
+baseline rewritten, and it found no suppression, removed test or skipped test anywhere in the diff. Five
+deliberate mutations of the analyzers were all caught by the test project. Two findings block.
+
+**Finding 1 (goal gap, becomes T8).** `ECON0100` only sees a type that *names* `float`, `double` or `Half`:
+`FloatingPointType.Mentions` looks at the type itself, an array's element, a pointer's target and the type
+arguments, and nothing else. Float state wrapped in another type passes silently - `System.Numerics.Vector2`,
+`Vector3`, `Vector4`, `Quaternion`, `Matrix3x2`, `Matrix4x4`, `Complex`, or any struct a game or mod compiles
+in a non-tier assembly. `quality/BannedSymbols.Sim.txt` bans only `Vector<T>`, so nothing else in the build
+stops them either. Its evidence: a `Vector3` field pair plus `Vector3.Normalize` added to `Economicon.Core`
+(tier L) built with `0 Warning(s) 0 Error(s)`, while a `double` field in the same project gave two
+`error ECON0100` lines; the same source in an out-of-tree tier L project importing only the shared settings
+also built clean. Agreed, and it is a *Done when* gap, not a boundary: the item says the rule reports its ID on
+"`float`/`double` in tier L state and arithmetic", and T2's own record claims "Nothing holding floating point
+passes silently" (above). `Vector3.Normalize` and `Matrix4x4.Multiply` are exactly the hardware-dependent
+float math the rule exists to stop, and tier L sim code is written under this rule from `m1-world-schedule`
+onward, so the goal's own use reaches it.
+
+**Finding 2 (bug, becomes T9).** A log method in a partial type nested inside an enclosing type that is *not*
+partial - legal C#, because only the immediately containing type must be partial - makes the generator write a
+second, non-partial declaration of the enclosing type, and the build fails with `CS0101` pointing at the
+generated file instead of `ECON0111` pointing at the declaration. `LogMethod.WhereItSitsOrWhatItTakes` checks
+every enclosing type for genericity but never for `partial`, and `LogMethod.Header` repeats each enclosing
+type's modifiers verbatim from the source, so the missing `partial` is copied into the generated header.
+Confirmed by reading both (`src/Economicon.Analyzers/LogMethod.cs:224-233`, `:175-181`). Agreed: T6's
+acceptance says a declaration the generator's boundary does not cover "fails with a clear message rather than
+generating something wrong", and this one generates something wrong.
+
+**Note fixed in the review session.** `quality/Packages.props`'s header comment had been reverted at `9038dfb`
+to wording from before the owner's own edit in `eab8ef2` ("Adding a package is an owner decision: agents may
+not edit quality/ unless their goal.md grants the file"), which contradicts the Q1/Q2 answers. Restored to the
+owner's wording ("other changes need a reason in progress.md and are listed for review"). Comment only, no
+behaviour, no package changed.
+
+**Follow-ups round 1 added (not tasks: the goal's own use does not reach them).**
+- `dict.Keys.CopyTo(array, 0)` is outside `ECON0101` by its recorded boundary (T4) and is also the only way to
+  get the keys out, so an author who then forgets to sort reintroduces hash order with a clean build. A later
+  rule could require the sort at the copy site.
+- Culture calls past `ECON0105`'s declared edge and silent: `Array.Sort(string[])` and `List<string>.Sort()`
+  (linguistic by default, and sorting string IDs is `ECON0101`'s own recommended remedy), `string.Join` over
+  numbers, `StringBuilder.Append(long)`. `InvariantGlobalization` in the shared settings is what makes these
+  safe at run time, not the rule; a game that turns that setting off loses the cover with no build error.
+- `Economicon.Analyzers` has one output path per checkout (`artifacts/Economicon.Analyzers.dll`) shared by
+  Debug and Release, so the two configurations overwrite one another's copy and re-link on every flip. Two
+  deliberately raced configuration builds both exited 0, but a genuinely parallel gate could collide.
+- `ECON0102` reports any `static readonly` of a class it has no immutability promise for (`Lazy<T>`, a game's
+  config object); the narrower structural check is already a recorded follow-up (T5).
+- Shipping the rules to mods as a package (M6) replaces the `ProjectReference` in `quality/Economicon.props`
+  with one ItemGroup; the `EconomiconAnalyzersAssembly` hook already covers the "given a built file" form.
+- A seventh rule has to be added in three places (the analyzer, `AnalyzerReleases.Unshipped.md`,
+  `EveryDeterminismRule` plus `CompilerWarmUp`), which the release file's comment already says.
+
+**Nothing disagreed with.** Both blocking findings are accepted as tasks; every other finding is a follow-up
+above or an observation the records already hold.

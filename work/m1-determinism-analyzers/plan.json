@@ -127,6 +127,40 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 5, 6 and 7. The mod-facing proof and the measured numbers are the task's work; `finish-goal` confirms the full gate and CI once more at the end. The owner's own check (goal.md *How the owner will check it*) names the bench suite, so the record must name it too."
+    },
+    {
+      "id": "T8",
+      "title": "`ECON0100` sees floating point held inside another type, or says it cannot",
+      "acceptance": [
+        "progress.md holds the decision record: how the rule recognises floating point held inside a named type (walking a type's instance fields recursively, as `UnchangeableTypes.AFieldCanChange` already does for `ECON0102`, against the alternatives), how deep it walks and how a cycle is handled, what it does with a type whose fields it cannot see (a type from a referenced assembly with no source), whether the walk also covers a base type's fields, and what this costs the build; with the sources opened in this session.",
+        "In a tier L assembly the rule reports its ID on a field, property, local, parameter and return whose type holds floating point without naming it, and on arithmetic over such a value: `System.Numerics.Vector2`, `Vector3`, `Vector4`, `Quaternion`, `Matrix3x2`, `Matrix4x4` and `Complex`, a struct the test declares with a `float` field, a type that inherits float state, and a float-bearing struct declared in a tier-less assembly. The message names the rule, the type and what to use instead.",
+        "The allowed way reports nothing: the same intent in `Fixed64`, `long` or `DMath`; a tier A assembly reports nothing on any of them; a project with no tier reports nothing; `Fixed64`'s existing conversion to `double` for display still passes by the rule's own boundary, with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved exception anywhere.",
+        "A tier L declaration whose type the rule cannot look inside reports a clear error naming the type and saying the rule cannot classify it, rather than passing silently, with a test.",
+        "The adversary's probe test passes: a tier L class with two `System.Numerics.Vector3` fields and arithmetic over them reports at least one diagnostic (round 1, finding 1).",
+        "`Economicon.Core` and `testmods/TestMod` still build clean, `pwsh scripts/check.ps1` is green with its guard scan, and progress.md states the fast gate's wall time before and after the deeper walk."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 1 (progress.md, *Adversary round 1*). Outcomes 1, 2 and 3: the *Done when* item says the rule reports its ID on float/double in tier L state and arithmetic, and T2's record claims nothing holding floating point passes silently; `Vector3` state and `Vector3` arithmetic pass with no diagnostic today. The workflow doc's boundary rule applies to the new depth too: handle what the repo and a game reach, fail clearly on the rest - a type the walk cannot see through must report, not pass."
+    },
+    {
+      "id": "T9",
+      "title": "The generator refuses a log method whose enclosing type is not partial",
+      "acceptance": [
+        "`LogMethod.WhyItCannotBeWritten` reports `ECON0111` naming the enclosing type that lacks `partial` and what to change, for a log method in a partial type nested inside a non-partial type, and for the same shape nested more than one level deep.",
+        "A test over the generator shows that source gets `ECON0111` and no `CS0101`, and that the generator writes no file for it (round 1, finding 2).",
+        "The allowed shapes still work: every enclosing type partial, one level and more than one; a top-level partial type; a type in the global namespace. The byte-identical and the zero-byte tests still pass unchanged.",
+        "progress.md records the finding, the fix and why the check belongs beside the generic-enclosing-type check rather than in the writer; `pwsh scripts/check.ps1` is green with its guard scan."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Adversary round 1, finding 2 (progress.md, *Adversary round 1*). Outcome 4 and T6's acceptance: a declaration the generator's boundary does not cover must fail with a clear message rather than generating something wrong. Today `WhereItSitsOrWhatItTakes` checks every enclosing type for genericity but not for `partial`, and `Header` copies each enclosing type's modifiers verbatim, so the generated header repeats the missing `partial` and the build fails with `CS0101` at the generated file."
     }
   ]
 }

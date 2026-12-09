@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-09T10:40:00Z
+**Now:** Fixing two problems the final review found, then it comes back to you
+**Health:** slowed
+**Updated:** 2026-12-09T11:12:00Z
