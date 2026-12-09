@@ -981,3 +981,126 @@ separate. The full chi-squared over 256 buckets and a million draws is T9's, as 
 - There is no draw for a `Fixed64` in a span other than `[0, 1)` (a rate in `[0, 0.05)`, say). A caller
   multiplies the fraction by the span's width with `Fixed64`'s own operators, which is one line at the call
   site and loses no step; nothing in the repo wants a helper for it yet.
+
+## 2026-12-08 - T8: the same-bits fingerprint, a million generated keys and every draw kind
+
+`RandomFingerprintTests` (slow tier) generates a million keys from a recipe written in the test, takes every
+draw kind from each, folds the bits of each result into one 64-bit fingerprint per draw kind and compares each
+with a constant, with a fifth row for the 64-bit keys of a fixed list of IDs. From here on, a draw that comes
+out differently on one machine, in one build or after one careless edit turns a named row red and says which
+number it folded to.
+
+### The four constants, and why they are not just what this code happened to print
+
+A fingerprint test is worth exactly as much as the constant it compares with. Taken from a run of the code it
+guards, a constant says only "this code still does what it did an hour ago" - it would have frozen a
+mistranscribed round just as happily. So the four constants were computed by a **second implementation in
+another language** before the C# was run against them: `tmp/t8/reference.py` (throwaway, questions.md A2),
+which composes the reference implementations the earlier tasks already wrote from their papers -
+`tmp/t5/reference.py` for the fold and squares64 (Widynski, arXiv:2004.06278 section 5), `tmp/t6/reference.py`
+for Lemire's bounded draw (arXiv:1805.10941 algorithm 5), `tmp/t3/key_reference.py` for FNV-1a with Moremur
+(RFC 9923 section 5; Evensen 2019) - over the same key recipe in Python's arbitrary-precision integers. Both
+implementations agreed on all four rows at the first run:
+
+| Row | Fingerprint |
+|-----|-------------|
+| 64 random bits | `0xD82A4F7812820A83` |
+| a number in a span | `0x10710C97078A8331` |
+| a fraction below one | `0xB2ABF61CC8B1BF5E` |
+| the IDs' keys | `0xD16CAD33C3103829` |
+
+Two of the IDs' keys printed by the reference (`engine:rng-draws` -> `0xDF3A01558352338F`, `testmod:pricing`
+-> `0x26B7AD24345750D5`) are the ones T6's reference already used, so the ID row and the draw rows stand on the
+same number for a system's identity.
+
+**Five rows, not one** (questions.md A3): T13 adds the allocator's row without changing a constant here, and a
+failure names the draw kind that moved rather than only that something did.
+
+### The key set
+
+Ten words a key from SplitMix64 over the index (Vigna's `splitmix64.c`, the generator
+`Fixed64FingerprintTests` already draws its inputs from): a shape and a payload for the seed, the lane and the
+tick, a shape and two payloads for the span, and one word for whether the lane is an entity or a chunk and
+which system draws. A shape picks an edge, a value a real world reaches, or anything at all, so the corners sit
+in the set rather than being left to chance. `KeyAt(index)` is a pure function of the index, so any one key can
+be reproduced without replaying the million before it.
+
+The edges goal.md names are all in, and two tests hold the set to it rather than trusting it
+(`GeneratedKeys_ReachEveryEdgeOfEveryPartOfAKey`, `GeneratedKeys_ReachTheSpansTheRangeDrawTreatsDifferently`).
+Measured over the set, by both implementations:
+
+```
+seed edges reached   4 of 4      (0, 1, ulong.MaxValue - 1, ulong.MaxValue)
+lane edges reached   8 of 8      (0, 1, -1, 2, long.MinValue(+1), long.MaxValue(-1))
+tick edges reached   4 of 4      (0, 1, long.MaxValue - 1, long.MaxValue)
+entity and chunk     2 of 2
+systems reached      4 of 4
+spans of one value               189,801
+the whole span a long holds        3,835   [long.MinValue, long.MaxValue)
+widths refusing >= 1/4 of words   78,899   the shape that sends Lemire's draw back for another word
+widths a power of two            348,024   the shape nothing is ever refused for
+```
+
+The floors in the spread tests (10,000, and 1,000 for the whole span) are far under those and far over an
+accident: a recipe edit that left a case reachable by a handful of keys fails them as surely as one that lost
+it. Without them every row could pass over a set that had quietly collapsed and say nothing about any machine.
+
+### The test turning red on a one-bit change
+
+Each mutation was applied to the shipped source, built, run and reverted. `git status` was clean after each.
+
+| Mutation | Rows that turned red, and what they folded to |
+|----------|-----------------------------------------------|
+| **bit 0 of the random function's output flipped** (`1UL ^ fourthRound ^ ...`) | **2**: 64 random bits `0xD58E6FCD59BE9A0B`, a number in a span `0x697851F6A9FCC7A9` |
+| **bit 32 flipped** (`(1UL << 32) ^ ...`) | **3**: bits `0x2C0409CA12820A83`, span `0x4CCE16CCF0C4CE78`, fraction `0x3556FE87DEC5BC92` |
+| the entity and chunk salts swapped | 3: bits `0x1FD7D2DE5BF300F1`, span `0x3129D76B236BA18B`, fraction `0x3A8567B23D004452` |
+| one bit of the ID key's output flipped | 4: all three draw rows and the IDs' keys `0x63A23F44D18A40EE` |
+| Lemire's rejection removed (`low < width && false`) | 1: a number in a span `0x5C4444C65C04E98C` |
+| the refusal threshold one too high (`(ulong.MaxValue % width) + 1`) | 1: a number in a span `0x8C872CFC65F22A6B` |
+| the fraction reading the low half of the word | 1: a fraction below one `0x720AD09512820A83` |
+| the recipe's seed shape collapsed to one edge | 4: all three draw rows, and the edge test printing "seed edges never generated" |
+| the recipe's span shapes collapsed to one width | 2: the span row, and the span test printing "the whole span a long holds" and "widths that send the draw back for another word" |
+
+The first row is the one goal.md asks for and the second is worth reading beside it: **flipping bit 0 leaves
+the fraction row green**, because `NextFraction` reads the top half of the word and bit 0 is not in it. That is
+not a hole - the bits row catches it, which is why there is a row per draw kind rather than one over
+everything - but it is what a row means: the fraction row fingerprints the top half of the generator, and
+nothing more.
+
+The one change still beyond reach is the one T6 recorded: a refusal threshold one too *low*
+(`ulong.MaxValue % width`) leaves exactly one value in 2^64 more likely than the rest and no row moves. One too
+high does move the span row, as the table shows. The low one is held by the line being written as the paper's
+own `(-width) % width` and by the Python reference computing `(1 << 64) % width` independently.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 12.3s` (build 7.0s, fast tests 4.4s, guard scan 0.9s).
+  The new test is slow-tier, so the fast tier is unchanged (4.4s against T7's 4.1s, which is the noise between
+  two runs on a machine the owner also games on).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 73.0s` (build 5.7s, all tests 66.5s, guard scan
+  0.9s). T7 recorded 73.2s for the same gate, so the whole million-key test costs about 0.4s of it.
+- `dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~RandomFingerprintTests"`: 6 passed,
+  631 ms in Debug and **401 ms in Release**, so the two builds' JITs agree on every row as well.
+- `python -I tmp/t8/reference.py`: the four fingerprints and the spread numbers above.
+- **CI on the pushed commit** (`242bb83`): <https://github.com/tgg12321/economicon/actions/runs/48197856503>,
+  all four jobs green with the same four constants - `check (windows-latest)` 5m0s, `check (ubuntu-latest)`
+  3m36s, `check (macos-latest)` 5m14s on the `macos-26-arm64` image, and `native-aot` 49s. The workflow runs
+  `check.ps1 -Full`, so the slow tier ran on each: the macOS job's line reads `[ok  ] tests (all)     243.2s`.
+  That is the *Done when* item "Same bits everywhere" for the draws and the ID keys: three machines, two
+  architectures, one set of constants.
+
+**Looked at, not only tested.** What this task adds is a test, so what there was to look at is whether the
+numbers it freezes are the right numbers and whether the rows move when the bits do. Both are above: the
+independent Python implementation printing the same four fingerprints and the same spread counts, the nine
+mutations and which rows each turned red, and the three CI machines agreeing. The draws themselves were run
+through the `econ`-less throwaway programs in T6 and T7, whose output those entries hold.
+
+### Follow-ups noticed
+
+- The fraction row fingerprints the top half of the generator's word only, so a change confined to the low 32
+  bits moves the bits and span rows but not the fraction row (the first mutation above). Nothing to fix - it
+  is what `NextFraction` reads - but a later draw kind that reads the low half (a 32-bit draw, say) would want
+  a row of its own rather than leaning on this one.
+- A refusal threshold one *too low* in the range draw still moves no row, as T6 found. If a cheap way to reach
+  it ever appears (a span whose width makes `2^64 mod width` equal `width - 1` and a key whose first word
+  lands on 0), it belongs in `RandomSourceRangeTests` rather than here.
