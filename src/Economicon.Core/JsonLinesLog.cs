@@ -6,12 +6,23 @@ namespace Economicon.Core;
 
 /// <summary>
 /// Writes log lines as JSON Lines to the host's stream: one JSON object and a line feed per line, each
-/// carrying the log's world and the tick and system set at that moment, never a time. The stream is written
-/// when the buffer is full and on <see cref="Flush"/>. One log is written by one thread.
+/// carrying the log's world and the tick and system of its logger's context at that moment, never a time. The
+/// stream is written when the buffer is full and on <see cref="Flush"/>.
 /// </summary>
+/// <remarks>
+/// Any thread may write a line: a line is written whole under the log's lock, so lines from chunks on several
+/// threads never run into each other. Their order between threads is whichever thread came first; nothing
+/// reads a log back into a result, so that order is not part of one (work/m1-jobs/progress.md, T5).
+/// </remarks>
 public sealed class JsonLinesLog
 {
+    // Held for one whole line, and for writing the buffer out.
+    private readonly Lock _gate = new();
     private readonly LineBuffer _lines;
+
+    // The context of the thread the log belongs to: what Tick and System set, and what a logger made without
+    // a context of its own carries.
+    private readonly LogContext _own = new();
     private readonly long _world;
     private readonly LogLevel _minimumLevel;
 
@@ -24,39 +35,72 @@ public sealed class JsonLinesLog
         _minimumLevel = minimumLevel;
     }
 
-    /// <summary>The tick the lines written from now on carry.</summary>
-    public long Tick { get; set; }
+    /// <summary>
+    /// The tick carried from now on by the lines of the loggers <see cref="CreateLogger(string)"/> made. Set
+    /// and written by the thread the log belongs to; a chunk on another thread writes through a logger with
+    /// a context of its job's (<see cref="CreateLogger(string, LogContext)"/>).
+    /// </summary>
+    public long Tick
+    {
+        get => _own.Tick;
+        set => _own.Tick = value;
+    }
 
-    /// <summary>The system the lines written from now on carry.</summary>
-    public string System { get; set; } = "";
+    /// <summary>The system carried from now on by the lines of the same loggers.</summary>
+    public string System
+    {
+        get => _own.System;
+        set => _own.System = value;
+    }
 
-    /// <summary>A logger whose lines carry <paramref name="category"/>.</summary>
-    public JsonLinesLogger CreateLogger(string category)
+    /// <summary>A logger whose lines carry <paramref name="category"/> and the log's own tick and system.</summary>
+    public JsonLinesLogger CreateLogger(string category) => CreateLogger(category, _own);
+
+    /// <summary>
+    /// A logger whose lines carry <paramref name="category"/> and the tick and system of
+    /// <paramref name="context"/>, whichever thread writes them: what a job hands its chunks, so that a line
+    /// from a worker carries its job's context and not one another thread set.
+    /// </summary>
+    public JsonLinesLogger CreateLogger(string category, LogContext context)
     {
         ArgumentNullException.ThrowIfNull(category);
+        ArgumentNullException.ThrowIfNull(context);
 
-        return new JsonLinesLogger(this, category);
+        return new JsonLinesLogger(this, category, context);
     }
 
     /// <summary>Writes the lines still in the buffer to the stream.</summary>
-    public void Flush() => _lines.Flush();
+    public void Flush()
+    {
+        lock (_gate)
+        {
+            _lines.Flush();
+        }
+    }
 
     internal bool IsEnabled(LogLevel level) => level >= _minimumLevel && level != LogLevel.None;
 
-    internal void WriteLine(LogLevel level, string category, string message, Exception? exception)
+    internal void WriteLine(
+        LogLevel level, string category, LogContext context, string message, Exception? exception)
     {
-        BeginLine(level, category);
-        _lines.WriteText(message);
-        if (exception is not null)
+        // Made into text before the lock is taken: it is the one step of a line that can take long.
+        var exceptionText = exception?.ToString();
+        lock (_gate)
         {
-            _lines.WriteRaw("\",\"exception\":\""u8);
-            _lines.WriteText(exception.ToString());
-        }
+            BeginLine(level, category, context);
+            _lines.WriteText(message);
+            if (exceptionText is not null)
+            {
+                _lines.WriteRaw("\",\"exception\":\""u8);
+                _lines.WriteText(exceptionText);
+            }
 
-        EndLine();
+            EndLine();
+        }
     }
 
-    internal void WriteLine(LogLevel level, string category, string template, ReadOnlySpan<LogValue> values)
+    internal void WriteLine(
+        LogLevel level, string category, LogContext context, string template, ReadOnlySpan<LogValue> values)
     {
         // Checked before the first byte, so a refused call leaves no half line behind.
         var holes = LogTemplate.CountHoles(template);
@@ -66,27 +110,30 @@ public sealed class JsonLinesLog
                 $"Log template '{template}' has {holes} holes and was given {values.Length} values.", nameof(values));
         }
 
-        BeginLine(level, category);
-        var rest = template.AsSpan();
-        foreach (var value in values)
+        lock (_gate)
         {
-            _lines.WriteText(rest[..rest.IndexOf('{')]);
-            value.WriteTo(_lines);
-            rest = rest[(rest.IndexOf('}') + 1)..];
-        }
+            BeginLine(level, category, context);
+            var rest = template.AsSpan();
+            foreach (var value in values)
+            {
+                _lines.WriteText(rest[..rest.IndexOf('{')]);
+                value.WriteTo(_lines);
+                rest = rest[(rest.IndexOf('}') + 1)..];
+            }
 
-        _lines.WriteText(rest);
-        EndLine();
+            _lines.WriteText(rest);
+            EndLine();
+        }
     }
 
-    private void BeginLine(LogLevel level, string category)
+    private void BeginLine(LogLevel level, string category, LogContext context)
     {
         _lines.WriteRaw("{\"world\":"u8);
         _lines.WriteNumber(_world);
         _lines.WriteRaw(",\"tick\":"u8);
-        _lines.WriteNumber(Tick);
+        _lines.WriteNumber(context.Tick);
         _lines.WriteRaw(",\"system\":\""u8);
-        _lines.WriteText(System);
+        _lines.WriteText(context.System);
         _lines.WriteRaw("\",\"level\":\""u8);
         _lines.WriteRaw(LevelText(level));
         _lines.WriteRaw("\",\"category\":\""u8);

@@ -252,3 +252,10 @@ Economicon.Core.Profiler.OpenZone(string! name, in Economicon.Core.Jobs.Chunk ch
 Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity, int threadCount) -> void
 Economicon.Core.ZoneRecord.ThreadNumber.get -> int
 Economicon.Core.ZoneRecord.ThreadNumber.init -> void
+Economicon.Core.JsonLinesLog.CreateLogger(string! category, Economicon.Core.LogContext! context) -> Economicon.Core.JsonLinesLogger!
+Economicon.Core.LogContext
+Economicon.Core.LogContext.LogContext() -> void
+Economicon.Core.LogContext.System.get -> string!
+Economicon.Core.LogContext.System.set -> void
+Economicon.Core.LogContext.Tick.get -> long
+Economicon.Core.LogContext.Tick.set -> void

@@ -2,6 +2,7 @@
 
 using Economicon.Core.Jobs;
 using Economicon.Testing;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Core.Tests.Jobs;
@@ -38,6 +39,36 @@ public class ChunkDiagnosticsAllocationTests
             Assert.That(job.Allocations.BytesOnWorkers, Is.Zero);
             Assert.That(job.Allocations.ThreadsThatRanAChunk, Is.EqualTo(threadCount));
             Assert.That(profiler.ZonesClosed, Is.EqualTo((WarmUpRuns + MeasuredRuns) * ChunkCount));
+        });
+    }
+
+    // Both ways a line is written: the typed call with an integer and a string, and a method the logging
+    // package generates for a message without values. The stream takes every line of the run without growing.
+    [TestCase(1)]
+    [TestCase(8)]
+    public void Write_InsideAChunkAfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker(int threadCount)
+    {
+        using var scheduler = new JobScheduler(threadCount);
+        using var output = new MemoryStream(new byte[8 * 1024 * 1024]);
+        var log = new JsonLinesLog(output, world: 7, LogLevel.Information);
+        var job = new LoggingJob(log, threadCount);
+
+        var onTheCaller = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
+        {
+            job.BeforeCall(run);
+            job.Context.Tick = run;
+            scheduler.Run(job, ChunkCount, chunkSize: 1);
+        });
+        log.Flush();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(onTheCaller, Is.Zero);
+            Assert.That(job.Allocations.BytesOnWorkers, Is.Zero);
+            Assert.That(job.Allocations.ThreadsThatRanAChunk, Is.EqualTo(threadCount));
+            Assert.That(
+                output.ToArray().AsSpan(0, (int)output.Position).Count((byte)'\n'),
+                Is.EqualTo((WarmUpRuns + MeasuredRuns) * ChunkCount * LoggingJob.LinesPerChunk));
         });
     }
 
@@ -86,6 +117,24 @@ public class ChunkDiagnosticsAllocationTests
             using (profiler.OpenZone("pricing", chunk))
             {
             }
+        }
+    }
+
+    private sealed class LoggingJob : MeasuredJob
+    {
+        public const int LinesPerChunk = 2;
+
+        private readonly JsonLinesLogger _logger;
+
+        public LoggingJob(JsonLinesLog log, int threadCount)
+            : base(threadCount) => _logger = log.CreateLogger("testmod.pricing", Context);
+
+        public LogContext Context { get; } = new() { System = "pricing" };
+
+        protected override void Measured(in Chunk chunk)
+        {
+            _logger.Write(LogLevel.Information, "Priced chunk {Chunk} for {Owner}", chunk.Index, "Ana");
+            LogMessages.MarketCleared(_logger);
         }
     }
 }
