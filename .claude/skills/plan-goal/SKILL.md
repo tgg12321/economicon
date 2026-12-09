@@ -13,11 +13,15 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 2. The outcomes are goal.md's *Done when* items, copied verbatim into `outcomes`. Every task's acceptance
    criteria trace back to one of them, and together the tasks cover all of them. Follow *Decisions already
    made* and *Approach*; what goal.md lists under *Owner decides* is never decided by an agent.
-3. Split the work into tasks of a fixed small size: one behavior slice, at most three acceptance criteria, a
-   handful of files. Each task is worked by a fresh session that starts from plan.json and progress.md, so many
-   small tasks cost nothing, while one large task fills its session's context and gets worse as it goes. When
-   in doubt, split further. Each task leaves the repo green and useful: vertical slices, not layers. Order them
-   so each builds on finished ones.
+3. Split the work into **6 to 8 tasks** (a goal that truly needs more may have up to 10; say why in
+   progress.md). A task is a coherent piece of behavior one session finishes in about 30 to 45 minutes: up to
+   five acceptance criteria, related changes grouped together. Every task pays a fixed cost (a fresh session,
+   reading the goal, the checks), so a task that is only a test, a doc record or a single helper belongs
+   inside the task whose behavior it proves. Fold the recurring pieces in too: measuring a new speed scenario
+   and recording its first baseline go with the work they measure, a spike goes with the first task that uses
+   its answer unless the risk is big enough to stop the goal. Do not plan a task that only re-runs gates or
+   waits on CI: `finish-goal` confirms the full check and CI once, at the end. Each task leaves the repo green
+   and useful: vertical slices, not layers. Order them so each builds on finished ones.
 4. Write `work/$ARGUMENTS/plan.json`:
 
 ```json

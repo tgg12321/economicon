@@ -99,7 +99,8 @@ function Write-SessionSize([string]$Prompt, [string]$Log, [double]$Minutes) {
 function Test-Green {
     Push-Location $worktree
     try {
-        pwsh -NoProfile -File (Join-Path 'scripts' 'check.ps1') -Full | Out-Null
+        # The fast check between sessions; the full check runs on CI at every push and in finish-goal.
+        pwsh -NoProfile -File (Join-Path 'scripts' 'check.ps1') | Out-Null
         $LASTEXITCODE -eq 0
     }
     finally {

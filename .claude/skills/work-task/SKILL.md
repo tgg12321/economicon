@@ -19,7 +19,9 @@ an unattended session stops them ten minutes later and their work is lost.
   If another agent might be using the same checkout, stop and use `scripts/worktree.ps1`.
 - Read `goal.md`, `plan.json`, `progress.md` (latest entries first) and `questions.md` (owner answers unblock
   tasks: clear `blocked_by` for answered questions).
-- Run `pwsh -NoProfile -File scripts/check.ps1`. If red, making it green is the task.
+- Run `pwsh -NoProfile -File scripts/check.ps1`. If red, making it green is the task. Check the branch's
+  latest finished CI run (`gh run list --branch goal/$ARGUMENTS --limit 3`): if a job failed (cancelled by
+  the hosted queue does not count), fixing it is the task.
 
 ## 2. Pick
 - The first task with `passes: false`, `blocked_by: null`, and all `depends` passing. If none is left and some
@@ -36,7 +38,10 @@ an unattended session stops them ten minutes later and their work is lost.
   significant trade-off (see *Stop for the owner*): decide it.
 
 ## 4. Verify
-- `pwsh -NoProfile -File scripts/check.ps1 -Full` must be green.
+- `pwsh -NoProfile -File scripts/check.ps1` (the fast check) must be green. The full check runs on CI at every
+  push and once locally at finish; run it here only when the task added or changed slow tests, and then run
+  just those (`dotnet test tests/<Project> --filter "FullyQualifiedName~<Name>"`). If CI reports a red full
+  check from an earlier push, fixing it comes first.
 - Check each acceptance criterion against a test that proves it.
 - Look at what you built, not only at the tests: run it through the `econ` CLI or the control API (a scenario,
   a state query, a field image, a screenshot, the UI tree) and confirm it is what goal.md describes. Note what

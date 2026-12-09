@@ -18,8 +18,8 @@ Repeat for each small behavior (minutes, not hours, per cycle):
    and tests. Run `pwsh -NoProfile -File scripts/check.ps1` (fast tier, seconds) after refactoring.
 
 Rules:
-- Run the narrow test while iterating and the fast check after each cycle; run `check.ps1 -Full` before
-  finishing a task, not after every edit.
+- Run the narrow test while iterating and the fast check after each cycle. `check.ps1 -Full` runs on CI at
+  every push and once locally when the goal finishes, not per task.
 - If a test is hard to write, the design is usually wrong: make the unit smaller or its dependencies explicit
   rather than reaching for mocks.
 - Bugs found later get a red test first, then the fix.
