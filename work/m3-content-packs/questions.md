@@ -573,3 +573,42 @@ from the engine's form the first time a stage adds a field. (c) Writing the whol
 writer: no generated code at all, and every later stage's report written twice.
 **Chosen:** (a).
 **To change it later:** One converter class; the report's other shapes are untouched.
+
+## A37 (T10, 2026-12-09): The benchmark's 200 packs each need three of the packs written before them
+**Question:** What should the 200 generated manifests of the `engine:pack-order` scenario declare as their
+dependencies? A set where every pack needs three others cannot be ordered at all unless some pack needs none,
+so "three dependencies each" (goal.md, *Performance*) cannot hold for all 200.
+**Options:** (a) Three packs drawn from a generator of the scenario's own among those written before it: the
+first three declare none, one and two, every other declares three, and because the draws spread, many packs
+have nothing depending on them and are placed by the ID tie-break while the rest follow a dependency, so the
+tick times both halves of the ordering. (b) The three written immediately before it: no generator and a flat
+rule, but a 200-deep chain in which every pack after the third follows a dependency and the tie-break is
+never reached. (c) Three drawn from the whole set rather than from the packs before it: circles, which are a
+fault and have no load order, so the tick would time the fault path.
+**Chosen:** (a). The scenario is meant to measure the load a player's mod folder is, where most mods are
+independent and some follow others, and a tick that never reaches the tie-break would leave half the ordering
+untimed. The generator is the engine's own benchmark generator, with a seed of its own, so every machine
+writes the same 200 manifests and two measurements are of the same work (`PackOrderLoadTests`:
+`Constructor_AnotherLoad_WritesTheSameManifests`,
+`Open_TheLoadsPacks_AreOrderedByBothDependenciesAndTheIdTieBreak`).
+**To change it later:** The generator is one method of `PackOrderLoad`; the scenario's budget and its
+baseline would both be measured again, because the graph is what the tick times.
+
+## A38 (T10, 2026-12-09): The loading scenario measures 21 ticks, where the tick scenarios measure 101
+**Question:** How many ticks should `engine:pack-order` measure? A tick of it costs about a tenth of a
+second, where every other scenario of the suite costs microseconds or a few milliseconds.
+**Options:** (a) 21 measured ticks after 5 warm-up: two seconds of a pass, and six runs measured medians
+within 6 ms of each other (39.2 to 45.3 ms), so the median is steady at that count. Under 101 ticks the 99th
+percentile is the slowest measured tick (`ScenarioMeasurement.AtPercent`), so the scenario's 99th percentile
+and maximum are the same number, and its budget holds them to the same number. (b) 101 measured ticks, the
+count every other scenario uses, which is where a 99th percentile first falls below the slowest tick: ten
+seconds of every pass. A pass is run twice per pair by every A/B comparison and in a child process by five
+tests of `Economicon.Quality.Tests`, whose 30-second limits it came within a few seconds of - one of them
+timed out on a loaded PC at that count.
+**Chosen:** (a). The two numbers a reader of a loading scenario wants are the typical load and the worst one,
+and over an I/O-bound tick the 99th percentile was 1.2 to 3 times the median in every run measured, which is
+Windows and the disk rather than a tail of the work; paying eight seconds of every pass of the suite to tell
+that number from the slowest tick buys nothing. The hitch count still reads the maximum, so a slow load is
+still counted.
+**To change it later:** Two constants in `EngineSuite.cs` and the test that pins them; the budget's 99th
+percentile would then be set apart from its maximum, and the baseline measured again.

@@ -10,6 +10,10 @@ namespace Economicon.Cli.Tests;
 /// The load `engine:pack-order` measures: the 200 folder packs it writes before timing anything, and the
 /// tick that reads and orders them through the one call a game makes.
 /// </summary>
+// Writing 200 folder packs is a fifth of a second on a quiet machine and over a second on the owner's while
+// he plays, which is a fast test's whole budget, so the fixture is in the slow tier where a nested gate run
+// of its own found it (.claude/rules/tests.md; progress.md, T10).
+[Category("Slow")]
 public class PackOrderLoadTests
 {
     // One load for every test that only reads what it wrote: writing 200 packs is a fifth of a second, which

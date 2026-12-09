@@ -1470,3 +1470,168 @@ those entries.
 - The committed packs have no zip among them: `PackSetTests` covers a zip pack in a set, and an archive would
   have to be built at test time or committed as a binary. If a later stage wants a mod shipped as a zip
   proven from the outside, zipping the committed folder in the test's start is the cheap way.
+
+## T10: the `engine:pack-order` bench scenario, its measurements and the gates (2026-12-09)
+
+The scenario, the shape that lets it be judged at all, and twelve Release runs on the owner's PC. The budget
+is missed and parked for the owner (questions.md, Q1), so the task stays open: its first two acceptance items
+are met and the baseline, the exit-0 run and the last two items wait on his answer.
+
+### Decision: how a loading scenario is judged, when the zero-byte rule fails any scenario that allocates (T10, 2026-12-09)
+
+**Options:**
+(a) A scenario says whether its measured ticks may allocate, and the zero-byte rule says nothing either way
+about one that may (`BenchmarkScenario.MayAllocate`, `ScenarioJudgement.WhatTheZeroByteRuleSays`). The bytes
+are still measured, still reported in the text report and the JSON, and still the worst-of number an A/B
+comparison prints; nothing judges them. A tick scenario sets nothing and is failed by one byte as before.
+(b) Every scenario carries a byte budget beside its three time budgets, zero for a tick scenario and a
+measured number for a loading one. It would hold a loading scenario to an allocation figure as well as a
+time, which is more than (a) gives.
+(c) Keep the rule and keep the loading out of the timed part: the packs would be read in the scenario's start
+and the tick would order already-read manifests. The tick then measures ordering alone, which is 200 packs
+and 594 dependency entries of array work - microseconds - and goal.md's own words for the scenario are "the
+timed part reads them through the public loading API and orders them".
+
+**Sources:** BenchmarkDotNet's diagnosers page, read in this session
+(benchmarkdotnet.org/articles/configs/diagnosers.html): its memory diagnoser only reports -
+"Below is a sample output from the `GC and Memory Allocation` diagnoser, note the extra columns on the
+right-hand side" - and it is switched on per class, by `[MemoryDiagnoser]` on "a class that contains
+Benchmarks" or by `AddDiagnoser(MemoryDiagnoser.Default)`, with no documented per-benchmark exception, no
+threshold and no budget. Unity's performance testing package index page
+(docs.unity3d.com/Packages/com.unity.test-framework.performance@3.0/manual/index.html) says nothing about
+allocation at all: it measures "Unity profiler markers, and other custom metrics". So no established harness
+judges a benchmark on allocation, and the one of the two that has a switch for it has it per class - per
+scenario here - which is (a)'s shape and not (b)'s.
+Measured here, in Release, on the owner's PC: a pass of the scenario allocates 14.5 MB a tick
+(1,467,803,416 bytes over 101 measured ticks), 64 KB of it per file read, and the count moves by a few
+thousand bytes between runs. A byte budget over that would be a number nobody could set tightly.
+
+**Chosen:** (a). The zero-byte rule is exact and belongs to ticks: a collection inside a tick is a hitch,
+which is why it has no tolerance, and loading runs as a background job and never inside a tick (design
+section 4.2; goal.md, *Performance*, "Loading runs as a background job, so it may allocate"). (b) would turn
+an exact rule into a number, and the measurement above says the number would have to be loose enough to mean
+nothing. (c) would time the cheap half of the work and leave the reading, which is what the goal asks to be
+measured and where every later M3 child's cost comes from, untimed.
+
+It cannot let a tick scenario allocate unnoticed, because a scenario says nothing about allocation unless it
+is written to: `Constructor_AScenarioThatSaysNothingAboutAllocation_MayNotAllocate` pins the default,
+`Scenarios_OfTheEnginesSuite_OnlyPackOrderMayAllocate` pins that one scenario of the six says it, and
+`Scenarios_ATickScenarioOfTheEnginesSuiteThatAllocatedOneByte_StillFailsOnThatByte` judges the real
+`engine:fixed-math` scenario with one allocated byte and times inside its budget: it fails, with that byte as
+the only reason. No existing scenario is judged differently than before, so nothing here was parked.
+
+The second pass goes with it. A measurement runs the ticks twice when the first pass reports bytes, to tell
+bytes the ticks allocated from bytes the runtime charged the thread (T21 of `m1-measurement`); a scenario
+that may allocate is judged by neither reading, so it is measured in one pass - a second would load 200 packs
+101 times again to confirm a number nothing is a verdict on
+(`Of_AScenarioThatMayAllocate_RunsOnePassAndReportsItsBytes`).
+
+### What changed
+
+- `src/Economicon.Core/BenchmarkScenario.cs`: `MayAllocate`, false unless a scenario sets it. Declared in
+  `src/Economicon.Core/PublicAPI.Unshipped.txt` (the "Notes for review" line for that file this task adds:
+  one new init-only property, the opt-in above, which a mod's own loading scenario needs as much as the
+  engine's).
+- `src/Economicon.Cli/ScenarioJudgement.cs`, `JudgedRuns.cs`: the zero-byte rule reads the scenario as well
+  as the measurement. `ScenarioMeasurement.cs`: one pass for a scenario that may allocate.
+- `src/Economicon.Cli/PackOrderLoad.cs`: the load. Its constructor writes 200 folder packs under the
+  machine's temporary folder, each with a manifest declaring the three packs it needs (A37 on the graph);
+  `RunTick` opens the whole set through `PackSet.Open` and counts the packs it put in load order, throwing if
+  the set does not load, so a tick can never time the fault path. `Dispose` removes the folder, and only a
+  folder under the temporary folder with this load's own prefix.
+- `src/Economicon.Cli/EngineSuite.cs`: `engine:pack-order`, sixth and last of the suite, 5 warm-up and 101
+  measured ticks, `MayAllocate`, and `produced <n> packs ordered` so a reader of the report sees which ticks
+  ran. The start writes the pass's packs and drops the pass before it; the suite's dispose drops the last.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` - `[ok] build`, `[ok] tests (fast)`, `[ok] guard scan`,
+`GREEN in 15.1s`. Acceptance item by acceptance item:
+
+- the judging shape and that a tick scenario still fails on one byte: the four tests named in the decision
+  record above, plus `Of_TicksOfAScenarioThatMayAllocate_PassesAndStillReportsTheBytes`.
+- the scenario in the suite: `Scenarios_TheEnginesSuite_HoldPackOrderAtTwoHundredPacksAndItsBudget` (its
+  name, tick counts, 200 packs, three dependencies each and its budget) and
+  `Bench_TheEnginesSuite_RunsEveryTickOfPackOrder_AndReportsThePacksItOrdered`, which runs it through
+  `econ bench` and checks all 21,200 packs of its 106 ticks were ordered, that it passes with bytes of its
+  own above zero, and that the report says what it produced. The load's own seven tests are in
+  `PackOrderLoadTests`: the 200 packs are on disk with a manifest each, they read and order with no fault,
+  every pack past the first three needs three that come before it, both ordering reasons are reached, a
+  second load writes the same manifests, two ticks order 400 packs, and dispose leaves nothing behind.
+- the budget: missed, parked as Q1, measurements below.
+
+### The measurements, and what else was running
+
+`dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine --baselines <a path nothing is
+at>`, twelve runs, each a new process and a fresh pass of 5 + 101 ticks. The PC: AMD Ryzen 9 9950X3D, x64,
+Windows, the run allowed processors 16-31 (the agent job's own half; `scripts/agent-job.ps1`). The owner was
+playing and other lanes were running their own gates throughout: 54 % average processor load at the first
+run, 76 % at the last, with `qemu-system-x86_64`, `steamwebhelper`, `javaw`, `chrome` and `Discord` the
+heaviest processes beside this one, and 81 `dotnet` processes alive at the end. `engine:fixed-math` ran in
+every pass as the load's witness: its median read 1.408 to 2.226 ms against its 1.355 ms baseline for this
+machine, so even the quietest run was a few percent over a quiet machine and the busiest about 64 % over.
+
+| Run | median | 99th percentile | maximum | hitches | fixed-math median |
+|-----|--------|-----------------|---------|---------|-------------------|
+| 1 | 145.0 ms | 773.1 ms | 1066.6 ms | 91 | 2.072 ms |
+| 2 | 99.8 ms | 235.0 ms | 243.0 ms | 49 | 1.667 ms |
+| 3 | 75.1 ms | 155.2 ms | 170.7 ms | 11 | 1.495 ms |
+| 4 | 52.5 ms | 106.8 ms | 110.3 ms | 2 | 1.617 ms |
+| 5 | 72.7 ms | 224.0 ms | 300.1 ms | 27 | 1.415 ms |
+| 6 | 54.7 ms | 119.6 ms | 191.0 ms | 4 | 1.454 ms |
+| 7 | 71.2 ms | 205.1 ms | 230.7 ms | 17 | 1.682 ms |
+| 8 | 108.8 ms | 273.8 ms | 413.0 ms | 66 | 2.131 ms |
+| 9 | 89.4 ms | 250.5 ms | 327.3 ms | 42 | 1.442 ms |
+| 10 | 69.7 ms | 146.1 ms | 218.8 ms | 8 | 1.527 ms |
+| 11 | 63.1 ms | 139.1 ms | 182.2 ms | 5 | 1.408 ms |
+| 12 | 66.0 ms | 133.0 ms | 143.1 ms | 7 | 1.680 ms |
+
+Median of the twelve medians 71.2 ms, best 52.5 ms, worst 145.0 ms; the bytes a pass allocated were
+1,467,793,784 to 1,467,830,888 and the packs ordered 21,200 every time. The budget is a median of 50 ms, so
+every run is over it, and the hitch count is the ticks over the 100 ms maximum. A budget may be tightened and
+never loosened, so the miss is the owner's to answer and nothing here was changed to get green: the scenario
+keeps the goal's provisional 50 ms and `econ bench engine` exits 1 on it until he answers.
+
+Where the time goes, measured in Release in the same conditions (11 repeats of each step over the same 200
+packs, a throwaway test deleted afterwards): reading the 200 manifest files alone 10.9 ms; opening the 200
+folder packs 22.6 ms; opening them and reading their manifests 46.6 ms; the whole of `PackSet.Open` 118.1 ms.
+So the tick is file-system bound - about 1,000 calls for 200 packs, 400 of them the deliberate second open of
+every pack under the ID it declares - and nothing in the ordering is heavy: Tarjan plus Kahn over 200 packs
+and 594 dependency entries. Q1 carries this to the owner with the three options.
+
+### What I looked at
+
+The suite's own report, the scenario's line as a reader sees it:
+
+```
+$ econ bench engine --baselines <a path nothing is at>
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+...
+FAILED  engine:pack-order: median 145013400 ns, 99th percentile 773099300 ns, maximum 1066594200 ns,
+        hitches 91, bytes 1467830888
+        engine:pack-order: the median of 145013400 ns is over its budget of 50000000 ns.
+        engine:pack-order: the 99th percentile of 773099300 ns is over its budget of 50000000 ns.
+        engine:pack-order: the maximum of 1066594200 ns is over its budget of 100000000 ns.
+        engine:pack-order: the baseline for this machine is missing, so nothing says whether it got slower.
+        produced 21200 packs ordered
+
+6 scenarios: 0 passed, 6 failed.
+```
+
+The bytes are reported and nothing judges them, which is the shape this task decided: the only lines against
+the scenario are its times and the missing baseline. The other five scenarios were over their own budgets in
+some of these runs too, which is what a 76 %-loaded PC does to a benchmark and the reason Q1 says what was
+running.
+
+### Follow-ups noticed (not tasks)
+
+- Every file read allocates a 64 KB chunk buffer (`ContentPack.CopyWithinTheLimits`), which is where 14 MB of
+  a pack-order tick's 14.5 MB comes from: 200 reads of a 200-byte manifest. A pooled or source-length-sized
+  chunk would drop a load's allocation by two orders of magnitude. Loading may allocate, so this is not a
+  budget breach; it is waste.
+- `PackSet.Open` opens every pack twice, once to read its manifest under its folder name and once under the
+  ID it declares. It is why a fault names the pack a modder knows (T8, A30) and about a third of the tick.
+  Q1's option (b) is to open once and rename; if the owner takes another option, this stays a follow-up.
+- `econ bench` runs a whole suite and has no way to ask for one scenario. Measuring one scenario twelve times
+  means running the other five twelve times too, about four fifths of the wall clock here.
