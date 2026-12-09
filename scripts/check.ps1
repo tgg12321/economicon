@@ -20,6 +20,11 @@ $ErrorActionPreference = 'Stop'
 # git and dotnet write UTF-8; decode it as such whatever the console code page is.
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $FastTestLimitSeconds = 1.0
+# A gate that another gate's tests run (the full check runs this one in copies of the repo) shares a machine
+# the outer run is already loading, so a test's time there says nothing about the test. The outer gate marks
+# the tests it runs, and a gate they start judges everything except the time limit.
+$NestedGateVariable = 'ECON_GATE_NESTED'
+$nested = [Environment]::GetEnvironmentVariable($NestedGateVariable) -eq '1'
 $FastHangTimeout = '5m'
 $MaxSourceFileLines = 400
 
@@ -98,7 +103,7 @@ function Get-TestProblems([string]$ResultsDir) {
             switch ($result.outcome) {
                 'Passed' {
                     $executed++
-                    if (-not $Full -and $seconds -gt $FastTestLimitSeconds) {
+                    if (-not $Full -and -not $nested -and $seconds -gt $FastTestLimitSeconds) {
                         $problems += "$($result.testName): took $($seconds.ToString('N1'))s; fast tests must take <= ${FastTestLimitSeconds}s. Speed it up or mark it [Category(`"Slow`")]."
                     }
                 }
@@ -125,12 +130,16 @@ function Test-Suite {
     $testArgs = @('test', $Solution, '-c', $configuration, '--no-build', '--nologo', '-v', 'q',
         '--logger', 'trx', '--results-directory', $resultsDir)
     if (-not $Full) { $testArgs += @('--filter', 'TestCategory!=Slow', '--blame-hang-timeout', $FastHangTimeout) }
+    # Put back afterwards: a caller who dot-sources the gate keeps its own environment.
+    $nestedBefore = [Environment]::GetEnvironmentVariable($NestedGateVariable)
     try {
+        [Environment]::SetEnvironmentVariable($NestedGateVariable, '1')
         $output = & dotnet @testArgs 2>&1
         $runOk = $LASTEXITCODE -eq 0
         $report = Get-TestProblems $resultsDir
     }
     finally {
+        [Environment]::SetEnvironmentVariable($NestedGateVariable, $nestedBefore)
         Remove-Item -LiteralPath $resultsDir -Recurse -Force -ErrorAction SilentlyContinue
     }
     $problems = $report.Problems
@@ -142,6 +151,9 @@ function Test-Suite {
 
     $ok = $problems.Count -eq 0
     Write-Step ($(if ($Full) { 'tests (all)' } else { 'tests (fast)' })) $ok $timer
+    if ($nested -and -not $Full) {
+        Write-Host "  The ${FastTestLimitSeconds}s fast-test time limit is not judged: this gate runs nested inside another gate."
+    }
     $problems | ForEach-Object { Write-Host "  $_" }
     $ok
 }
