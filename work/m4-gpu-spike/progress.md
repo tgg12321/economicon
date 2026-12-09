@@ -170,15 +170,16 @@ device.
 (`SDL_video.c:677-697`), and `cocoa` matches no driver on Windows or Linux. The package's SDL reports version
 3.5.0, revision `SDL-3.5.0-ea7a2da`, at run time; the sources read are SDL's `main`.
 
-**What CI showed (three pushes; T4 records the full attempt, and the same lines are in question 3):**
+**What CI showed (four pushes; T4 records the full attempt, and the same lines are in question 3):**
 
 | Run | Windows x64 | Linux x64 | macOS ARM64 |
 |-----|-------------|-----------|-------------|
 | 48288290683, system video driver | green | "No available video device" | "No available video device" |
 | 48289766501, the same | green | the same | the same |
 | 48290413136, `offscreen` only | device tests pass; job red for `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` | "No supported SDL_GPU backend found!" | "No supported SDL_GPU backend found!" |
+| 48292095742, `cocoa,offscreen` (as committed) | green | "No supported SDL_GPU backend found!" | "No supported SDL_GPU backend found!" |
 
-Runs are at https://github.com/tgg12321/economicon/actions/runs/<run>. `native-aot` is green in all three. So: Windows creates a device with nothing installed; Linux now reaches the
+Runs are at https://github.com/tgg12321/economicon/actions/runs/<run>. `native-aot` is green in all four. So: Windows creates a device with nothing installed; Linux now reaches the
 GPU stage and stops for want of a Vulkan driver (question 3); **on macOS an `App` can only be created on the
 main thread, so no in-process NUnit test can create one there**, whatever is granted. That bears on goal.md's
 "run in CI ... through the existing `check` job's test run" for macOS: T4 decides how macOS is reached (the
@@ -283,4 +284,4 @@ backend line under both drivers, and the failed CI logs of the first push.
 - SDL's debug mode is off; `m4-render-core` may want it in development builds.
 - `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (`ScratchFolderTests`, not this goal's
   code) failed once on the Windows runner (run 48290413136) with an `IOException` on a folder still in use.
-  For the owner's list; re-check on the next push.
+  It did not repeat in run 48292095742. For the owner's list.

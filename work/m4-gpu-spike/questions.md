@@ -261,6 +261,9 @@ First results, from T2's pushes (creating the GPU device only; no drawing yet, T
   ("No available video device" in run 48288290683; "No supported SDL_GPU backend found!" with the offscreen
   driver in run 48290413136). Whether the runner's Metal works from a main thread is still unknown: T4's spike
   program is the first thing that can try it.
-Runs: https://github.com/tgg12321/economicon/actions/runs/48288290683, `.../48289766501`, `.../48290413136`.
+- As committed (Cocoa tried first, then the offscreen driver), run 48292095742: Windows green, Linux and
+  macOS as above ("No supported SDL_GPU backend found!").
+Runs: https://github.com/tgg12321/economicon/actions/runs/48288290683, `.../48289766501`, `.../48290413136`,
+`.../48292095742`.
 
 **Answer:** _(owner)_
