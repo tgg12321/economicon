@@ -33,3 +33,6 @@ Thumbs.db
 CLAUDE.local.md
 .claude/worktrees/
 .autopilot/
+
+# A golden picture a test rendered when it differed from the committed one, for a person to look at
+*.received.png
