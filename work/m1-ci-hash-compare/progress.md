@@ -1154,6 +1154,17 @@ the test asks of the trail (that a section added after the engine's moves none o
 each row folds over, so it now writes **16 inputs a row with 4 sample lines**: 5 ms locally, down from about
 190 ms, with the same two assertions. Nothing was marked slow to get green and no assertion was dropped.
 
-The run after that fix is below.
+### The green runs
+
+- Run **48294199059** on `a5b580e` - this task's code, before the entry above was written:
+  https://github.com/tgg12321/economicon/actions/runs/48294199059 - **all five jobs green**
+  (`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot`, `compare-trails`).
+  So the four trails are byte-identical with the mod's code in the tree: a section handed in in-process
+  changes nothing CI compares, which is the other half of outcome 7.
+- Run **48295997567** on `1c16cf0`, the branch's head with the fast test folding 16 inputs a row:
+  https://github.com/tgg12321/economicon/actions/runs/48295997567 - **all five jobs green** again.
+
+Two green runs in a row on the branch, so the only reds this task saw were Q1's contention (twice, on a test
+this goal never touched) and the one fast test of mine that cost too much, now 5 ms.
 
 T7 passes.

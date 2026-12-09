@@ -1,3 +1,3 @@
-**Now:** The test mod adds its own part of the list; the summary and the game's build are green
+**Now:** The test mod's own part is in, with the summary; next is the nightly speed check
 **Health:** on-track
-**Updated:** 2026-12-09T11:41:00Z
+**Updated:** 2026-12-09T12:05:00Z
