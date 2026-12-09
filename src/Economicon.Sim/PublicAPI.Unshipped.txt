@@ -154,3 +154,20 @@ Economicon.Sim.HashTrail.StoreCount.get -> int
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.WorldStateHashes
 static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
+Economicon.Sim.GridShape
+Economicon.Sim.GridShape.Deconstruct(out int Width, out int Height) -> void
+Economicon.Sim.GridShape.Equals(Economicon.Sim.GridShape other) -> bool
+Economicon.Sim.GridShape.GridShape() -> void
+Economicon.Sim.GridShape.GridShape(int Width, int Height) -> void
+Economicon.Sim.GridShape.Height.get -> int
+Economicon.Sim.GridShape.Height.init -> void
+Economicon.Sim.GridShape.Width.get -> int
+Economicon.Sim.GridShape.Width.init -> void
+Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
+Economicon.Sim.TableStore.Shape.get -> Economicon.Sim.GridShape?
+Economicon.Sim.TableStore.TableStore(Economicon.Core.NamespacedId id, int rowCount, Economicon.Sim.GridShape shape, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+override Economicon.Sim.GridShape.GetHashCode() -> int
+static Economicon.Sim.GridShape.operator !=(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+static Economicon.Sim.GridShape.operator ==(Economicon.Sim.GridShape left, Economicon.Sim.GridShape right) -> bool
+~override Economicon.Sim.GridShape.Equals(object obj) -> bool
+~override Economicon.Sim.GridShape.ToString() -> string

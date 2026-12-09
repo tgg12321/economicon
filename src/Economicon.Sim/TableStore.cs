@@ -61,6 +61,30 @@ public sealed class TableStore : IStateStore
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public TableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
+        : this(id, rowCount, shape: null, columnTypes)
+    {
+    }
+
+    /// <summary>
+    /// The same table, with <paramref name="shape"/> saying its rows are a grid, so a column of it can be
+    /// drawn as a picture. The shape is registration data and in no byte of the table's form: its bytes and
+    /// its hash are the same as the same table without one.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="shape"/> has a width or a height under 1, or <paramref name="rowCount"/> is negative.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="shape"/> has cells that are not exactly <paramref name="rowCount"/>, or a type in
+    /// <paramref name="columnTypes"/> is neither <see cref="long"/> nor <see cref="Fixed64"/>.
+    /// </exception>
+    /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
+    public TableStore(NamespacedId id, int rowCount, GridShape shape, params ReadOnlySpan<Type> columnTypes)
+        // Cast so the call is the constructor below and not this one again.
+        : this(id, rowCount, (GridShape?)shape, columnTypes)
+    {
+    }
+
+    private TableStore(NamespacedId id, int rowCount, GridShape? shape, ReadOnlySpan<Type> columnTypes)
     {
         // Here, not where the bytes are written: a table that cannot give the form's bytes is never made, and
         // the tick pays nothing for the check.
@@ -78,8 +102,14 @@ public sealed class TableStore : IStateStore
                 FormattableString.Invariant($"Table store '{id}' cannot have {rowCount} rows."));
         }
 
+        if (shape is { } grid)
+        {
+            CheckTheShape(id, rowCount, grid);
+        }
+
         Id = id;
         RowCount = rowCount;
+        Shape = shape;
         _columnTypes = columnTypes.ToArray();
         _columns = new Array[_columnTypes.Length];
         for (var column = 0; column < _columns.Length; column++)
@@ -97,6 +127,12 @@ public sealed class TableStore : IStateStore
 
     /// <summary>The number of rows, the length of every column. It never changes.</summary>
     public int RowCount { get; }
+
+    /// <summary>
+    /// The grid the table's rows make, or none when it was registered without one. Registration data, not
+    /// state: it is in no byte of the table's form and changes no hash.
+    /// </summary>
+    public GridShape? Shape { get; }
 
     /// <summary>The values of a column to read, over the table's own memory: nothing is copied.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
@@ -185,6 +221,29 @@ public sealed class TableStore : IStateStore
         }
 
         return _hasher.GetCurrentHashAsUInt64();
+    }
+
+    // A shape has to be a grid of exactly the table's rows, so that the cell at (x, y) is the row
+    // y * Width + x and every row is a cell. The product is taken as a long: two int dimensions multiply
+    // past int, and an overflow that wrapped onto the row count would let a wrong shape through.
+    private static void CheckTheShape(NamespacedId id, int rowCount, GridShape shape)
+    {
+        if (shape.Width < 1 || shape.Height < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(shape),
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot have a grid shape of {shape.Width} x {shape.Height}: a shape's width and height are at least 1, and together they are the store's {rowCount} rows."));
+        }
+
+        var cells = (long)shape.Width * shape.Height;
+        if (cells != rowCount)
+        {
+            throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot have a grid shape of {shape.Width} x {shape.Height}: its {cells} cells are not the store's {rowCount} rows."),
+                nameof(shape));
+        }
     }
 
     // Null for a type that is not on the list. One array per column, exactly as long as the table has rows.
