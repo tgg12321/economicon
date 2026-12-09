@@ -9,8 +9,9 @@ The owner hands over goals and expects agents to work for long stretches without
   `work-task` (repeat) → `finish-goal`. Never start work the owner hasn't approved as a goal; if the owner asks
   for something new and non-trivial in conversation, offer to run `new-goal` for it.
 - Every change is test-driven (`tdd` skill): red, green, refactor. Commit at each green step; never commit red.
-- **Review once per goal, for whether it works.** A task is done when its tests and the full check are green
-  and its author has seen it working; there is no per-task review. Each goal is reviewed once, as a whole, by
+- **Review once per goal, for whether it works.** A task is done when its tests and the fast check are green
+  and its author has seen it working; there is no per-task review. The full check runs on CI at every push
+  and once locally when the goal finishes. Each goal is reviewed once, as a whole, by
   the `adversary` agent before it goes to the owner as a pull request. Reviews block only on what changes
   whether the work functions (a goal item not met, a bug, important untested behavior, a broken speed budget,
   different results on different machines, something a mod cannot reach or an agent cannot see, a guardrail

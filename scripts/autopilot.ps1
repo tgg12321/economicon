@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 #
 # Works a goal from start to finish without the owner: plans it, runs one Claude session per task in the goal's
-# own worktree, runs the full check after every session, and finishes with the adversarial review and a pull
+# own worktree, runs the fast check after every session, and finishes with the adversarial review and a pull
 # request. Each adversarial review is one session: it either writes summary.md or adds tasks, which go back to
 # one session per task before the next review.
 #
@@ -99,7 +99,8 @@ function Write-SessionSize([string]$Prompt, [string]$Log, [double]$Minutes) {
 function Test-Green {
     Push-Location $worktree
     try {
-        pwsh -NoProfile -File (Join-Path 'scripts' 'check.ps1') -Full | Out-Null
+        # The fast check between sessions; the full check runs on CI at every push and in finish-goal.
+        pwsh -NoProfile -File (Join-Path 'scripts' 'check.ps1') | Out-Null
         $LASTEXITCODE -eq 0
     }
     finally {

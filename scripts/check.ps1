@@ -5,7 +5,7 @@
 # Exit code 0 = green, 1 = red. Prints only what failed.
 #
 #   pwsh scripts/check.ps1            # fast tier: between TDD steps, and the Stop hook
-#   pwsh scripts/check.ps1 -Full      # before finishing a task or pushing; CI runs this
+#   pwsh scripts/check.ps1 -Full      # CI runs this at every push; locally once, when a goal finishes
 #
 # Run from anywhere inside the repo to check. The repo is found with git; the quality settings come from the
 # engine checkout this script lives in.
