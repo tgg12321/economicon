@@ -27,10 +27,13 @@ public sealed class PricingBenchmark
     // slowest tick of 0.811 ms (work/m1-fixed-math/progress.md, T18). The median and the 99th percentile sit
     // well above the worst of those, so a loaded machine never fails this for the machine's sake, and the
     // slowest tick is held to one frame at 144 fps, which is what any tick must keep (docs/design, section 9).
+    // That frame is 6.9 ms, written as whole milliseconds and microseconds: the overload that takes one
+    // number takes a double, which tier L code must not hold (ECON0100), and 6 ms 900 us is the same length
+    // exactly.
     private static readonly TickBudget Budget = new(
         Median: TimeSpan.FromMilliseconds(2),
         Percentile99: TimeSpan.FromMilliseconds(3),
-        Maximum: TimeSpan.FromMilliseconds(6.9));
+        Maximum: TimeSpan.FromMilliseconds(6, 900));
 
     private WidgetPricing? _pricing;
 
