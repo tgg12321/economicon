@@ -1643,3 +1643,34 @@ sum, so it shows a tick that was skipped or a row that changed, not the order ti
 kept for its recorded number); T3's two fuzz tests took 1.1 to 1.5 s in a gate nested inside a test on
 CI's runners, which `main`'s gate no longer judges; on a slow machine they are close to the fast tier's
 second; `tmp/t7/` is left in place, git-ignored.
+
+## T8 and T9 wait on other goals (2026-12-09)
+
+**In one line:** no task is workable. T8 needs `m3-content-packs` and `m3-defs-binding` on `main`, and neither
+is there; T9 depends on T8 and has the same waiting rule. Nothing is asked of the owner and no question is
+written (goal.md *Approach* step 0).
+
+**What was checked**
+- `origin/main` at `c0ad5ab`: `src/Economicon.Content/` holds the project file and the two empty public API
+  files only, so the def-type registry, the staged validation, the content load call and the exact decimal
+  parser T8 builds on are not there.
+- `origin/goal/m3-content-packs` (`f62a407`): all 12 tasks pass, status "In final review before it comes to
+  you". It reaches `main` when the owner merges its pull request.
+- `origin/goal/m3-defs-binding` (`7aa7507`): 4 of 9 tasks pass; its T5 to T9 themselves wait on
+  `m3-content-packs` reaching `main`. So T8 here needs both merges, in that order.
+
+**What changed**
+- `origin/main` merged (`c40caef`, 82 commits: `m4-gpu-spike`'s Platform and Render projects, the cross-machine
+  trails), no conflict, as T8's notes ask before the check.
+- plan.json: `blocked_by` of T8 and T9 set to "waits on `m3-content-packs` reaching main". When that lands, T8
+  merges `origin/main` again and, if `m3-defs-binding` is still out, changes the reason to that goal.
+- status.md: Health `stuck`.
+
+**Evidence**
+- Fast check before the merge: `GREEN in 13.4s`; after it: `GREEN in 45.8s` (the build now has the Platform
+  and Render projects). The same three notes for review as before, with their reasons under T3 to T7.
+- CI: the run of `604bf84` (https://github.com/tgg12321/economicon/actions/runs/48379239399) was in progress
+  when this was written; the run before it is the green one recorded under T7.
+
+**To restart:** when `m3-content-packs` and then `m3-defs-binding` are on `main`, clear `blocked_by` on T8 and
+T9 and run the autopilot for this goal.
