@@ -685,6 +685,9 @@ went wrong, which is enough to make a fixed-input test of it.
 - **A first version that was red on CI** (the hand-over per case, above): run 48276902969 failed in
   `check (macos-latest)` only; Windows, Linux and the native build were green. Fixed by the one-thread
   sample, and the three mutations above were run again against it (same reports).
+  https://github.com/tgg12321/economicon/actions/runs/48279066011 (commit `26bf450`, the fuzz tests as they
+  now are) is green in all four jobs; 48276482666 (the first fuzz commit) had failed the same way on macOS
+  and Linux (`(Byte): took 2.0s`, `(SByte): took 2.0s`).
 - **Golden files on three systems.** https://github.com/tgg12321/economicon/actions/runs/48273805972 (commit
   `4d52c39`, both golden files as committed): `check (windows-latest)`, `check (ubuntu-latest)` and
   `check (macos-latest)` are green, each with `[ok  ] tests (all)` (a failed, skipped or missing test makes
