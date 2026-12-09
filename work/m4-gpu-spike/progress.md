@@ -1531,3 +1531,9 @@ every frame); the suite with `SDL_GPU_DRIVER=vulkan`; CI run 48323141738 green w
 artifacts; no process file in the diff.
 
 **Next:** T11 with `work-task`, then `finish-goal` again (round 2 re-checks only finding 1). No summary yet.
+
+**The stop gate at the end of this session (fast gate, tree clean at `a69a522`):** first run `RED in 54.0s`:
+`RuntimeSettings_AreTheOnesEconRunsWith: took 1.3s; fast tests must take <= 1s` (build 36.2 s on a busy PC).
+Re-run at once, nothing changed: `GREEN in 21.4s` ([ok ] build 10.6s; [ok ] tests (fast) 9.1s; [ok ] guard scan
+1.7s). The same test, not this goal's, as in the planning baseline (*Planned*, run 1): load, not a defect on
+this branch. The limit and the test were not touched (the owner's). It stays on the owner's follow-up list.
