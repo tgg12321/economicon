@@ -132,4 +132,4 @@ done without an answer here. Relaxing a determinism rule is the owner's (workflo
 - Change nothing: a mod that registers systems puts its def types in a second, unstamped assembly. No engine
   change, but it breaks goal.md's *A mod can use it* item as written, and the engine would have to say so in
   the mod documentation.
-**Answer:** _(owner)_
+**Answer:** First option (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"): ECON0102 skips a static whose containing type carries `[GeneratedCode]` from a generator the engine does not own, and keeps checking hand-written code and the engine's own generators' output. Add a test for both halves. The owner reviews this afterwards.
