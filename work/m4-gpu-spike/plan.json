@@ -42,7 +42,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2; goal.md's risks 'SDL_gpu from C# is lightly trodden', 'SDL's thread rules differ per OS' and 'Device creation time'. Owner file granted: `quality/Packages.props`, the one `ppy.SDL3-CS` line at the version T1 chose (blocked by Q4 if T1 parked it). Open files, each with a one-line reason in progress.md: the four new `PublicAPI.*.txt` files (referenced as `src/Economicon.Sim/Economicon.Sim.csproj` does). The guard scan reads new `.csproj` lines: no `NoWarn`, `IsAotCompatible`, `<Import` or the like. Every `.cs` file starts with the SPDX line. `Economicon.Platform` holds only `App` and what SDL initialization needs; `Economicon.Render` holds nothing yet beyond what makes it a project with a test (the clear is T3). No window, no event pump, no `IRenderer` (goal.md *Out*). The sim-tier stamp is `Economicon.Core.SimAssemblyAttribute` (`quality/Economicon.props`); the existing reference tests are in `tests/Economicon.Quality.Tests` (`SimTierReferenceTests` is slow because it builds; this one must be fast, so read references without building). From this task's first push, CI's `check` job creates a GPU device on runners that may have none: a job that goes red there for want of a driver is the evidence question 3 asks for, not a failure to fix by skipping or making a test conditional (goal.md *Rejected*). Do not chase it here; T4 records it. If the bindings miss or mistype a function, record it for the keep-or-switch record (T10)."
     },

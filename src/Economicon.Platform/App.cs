@@ -41,9 +41,10 @@ public sealed unsafe class App : IDisposable
 
         // A GPU device needs SDL's video subsystem even with no window (SDL_GPUSelectBackend). With no window,
         // SDL's offscreen video driver is enough, and unlike the system's it needs no display (a build server
-        // has none) and no main thread (macOS gives its video driver to the main thread alone). A driver named
-        // in SDL's SDL_VIDEODRIVER environment variable wins over this.
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen"u8);
+        // has none). macOS is the exception: Metal draws only through the Cocoa driver (METAL_PrepareDriver),
+        // which exists only there and only on the main thread, so it is tried first. A driver named in SDL's
+        // SDL_VIDEODRIVER environment variable wins over this.
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "cocoa,offscreen"u8);
         if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
         {
             throw ShutDownAfter("SDL could not start its video subsystem");

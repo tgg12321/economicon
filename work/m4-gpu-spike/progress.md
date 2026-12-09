@@ -134,3 +134,153 @@ back from `questions.md`), and the package's file list and `.nuspec` printed fro
 - Whether `mesa-vulkan-drivers` pulls in the Vulkan loader (`libvulkan1`) was not verified (the package page
   timed out); Q3 asks for both, and T8 installs only what is needed.
 - The `shadercross` command line was not read; T9 reads it from `src/cli.c` once Q2 is answered.
+
+## 2026-12-09: T2, the two projects, `App` and the first architecture test
+
+`src/Economicon.Platform` (the `App` instance and `PlatformException`) and `src/Economicon.Render` (empty until
+T3, references `Economicon.Platform`), each with its `PublicAPI.*.txt` files and a test project, all four in
+`Economicon.slnx`. `ppy.SDL3-CS` 2026.1002.1 is one line in `quality/Packages.props`. Neither project sets
+`IsAotCompatible` or `EconomiconSimTier`. The architecture test is `PresentationArchitectureTests` in
+`tests/Economicon.Quality.Tests`.
+
+### Decision: which SDL subsystems `App` starts, and whether a windowless GPU device needs video (T2, 2026-12-09)
+**Options:** (a) No subsystem, only the GPU device. Not possible: `SDL_GPUSelectBackend` begins with
+`SDL_GetVideoDevice()` and fails with "Video subsystem not initialized" when there is none
+(`src/gpu/SDL_gpu.c:607-616`). (b) `SDL_INIT_VIDEO` with the system's video driver. The first push showed it
+works on the Windows runner and fails on Linux and macOS with "No available video device" (CI run 48288290683):
+Linux has no display, and Cocoa's `Cocoa_CreateDevice` returns NULL off the main thread
+(`src/video/cocoa/SDL_cocoavideo.m:63`), while NUnit runs tests on worker threads. (c) `SDL_INIT_VIDEO` with
+SDL's `offscreen` video driver, asked for with `SDL_HINT_VIDEO_DRIVER`. It is created only when the hint names
+it (`src/video/offscreen/SDL_offscreenvideo.c:54-70`), needs no display, has no main-thread check, and loads
+Vulkan itself (`SDL_offscreenvulkan.c`: `vulkan-1.dll`, `libvulkan.so.1`, MoltenVK). SDL's `dummy` driver was
+tried too: Vulkan fails with it ("SDL_HINT_GPU_DRIVER vulkan unsupported!").
+**Sources:** https://raw.githubusercontent.com/libsdl-org/SDL/main/src/gpu/SDL_gpu.c,
+`.../src/SDL.c` (video implies events, `SDL_Quit`), `.../src/video/SDL_video.c:666-712` (driver selection),
+`.../src/video/offscreen/SDL_offscreenvideo.c`, `.../src/video/offscreen/SDL_offscreenvulkan.c`,
+`.../src/video/cocoa/SDL_cocoavideo.m`, `.../include/SDL3/SDL_init.h` (all fetched into `tmp/t2/sdl-src/` and
+read, nothing run). Experiment on this PC (`tmp/t2/measure`, Release): with `SDL_VIDEODRIVER=offscreen`, D3D12
+and Vulkan devices are created (video start 0.1 to 0.3 ms against 12 to 16 ms for the Windows driver); forced
+Vulkan logs "Installed Vulkan doesn't implement the VK_EXT_headless_surface extension" and still creates the
+device.
+**Chosen:** (c) with one exception: `SDL_INIT_VIDEO` (events come with it) with the hint `cocoa,offscreen`
+(A5). `offscreen` alone was pushed first (CI run 48290413136) and showed the exception: on macOS
+`METAL_PrepareDriver` returns false unless the video device has `Metal_CreateView`
+(`src/gpu/metal/SDL_gpu_metal.m:4403-4419`), which only Cocoa has, so there Cocoa is tried first and
+`offscreen` is what a worker thread falls back to. SDL tries a comma-separated list in order
+(`SDL_video.c:677-697`), and `cocoa` matches no driver on Windows or Linux. The package's SDL reports version
+3.5.0, revision `SDL-3.5.0-ea7a2da`, at run time; the sources read are SDL's `main`.
+
+**What CI showed (three pushes; T4 records the full attempt, and the same lines are in question 3):**
+
+| Run | Windows x64 | Linux x64 | macOS ARM64 |
+|-----|-------------|-----------|-------------|
+| 48288290683, system video driver | green | "No available video device" | "No available video device" |
+| 48289766501, the same | green | the same | the same |
+| 48290413136, `offscreen` only | device tests pass; job red for `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` | "No supported SDL_GPU backend found!" | "No supported SDL_GPU backend found!" |
+
+Runs are at https://github.com/tgg12321/economicon/actions/runs/<run>. `native-aot` is green in all three. So: Windows creates a device with nothing installed; Linux now reaches the
+GPU stage and stops for want of a Vulkan driver (question 3); **on macOS an `App` can only be created on the
+main thread, so no in-process NUnit test can create one there**, whatever is granted. That bears on goal.md's
+"run in CI ... through the existing `check` job's test run" for macOS: T4 decides how macOS is reached (the
+spike program owns its main thread) and whether the runner's Metal works at all.
+
+### Decision: the shape of `App`, shutdown, the exception, and how `Economicon.Render` reaches the device (T2, 2026-12-09)
+**Options, shutdown:** (a) `SDL_Quit` on dispose, one `App` alive at a time, a second refused (A4). (b)
+ref-counted `SDL_InitSubSystem`/`SDL_QuitSubSystem`: SDL's header says "You still need to call SDL_Quit() even
+if you close all open subsystems" (`SDL_init.h:262`), so SDL would never be shut down as goal.md asks.
+**Options, the device for Render:** (a) an `internal` accessor on `App` with `InternalsVisibleTo` for
+`Economicon.Render`: no SDL type and no raw handle in a public signature, and a mod draws through Render's
+public API, not the device. (b) a public `nint` handle: a raw handle in the public API, which Q1 already rules
+out. (c) Render creates the device itself: goal.md puts the device in `App`.
+**Options, the exception:** (a) one `PlatformException` whose message is what failed plus SDL's error text;
+(b) a type per failure, or an SDL-named type: nothing needs to tell failures apart yet.
+**Sources:** the SDL files above; the bindings' signatures read by reflection from the package's
+`SDL3-CS.dll` (`SDL_CreateGPUDevice(SDL_GPUShaderFormat, SDLBool, Utf8String)` returns `SDL_GPUDevice*`; all
+its types are in the namespace `SDL`, plus an embedded `JetBrains.Annotations`); `src/gpu/SDL_gpu.c:625-641`
+and `src/SDL_hints.c:107-114, 258-280` (the hint, which the environment variable fills, is read before the
+name; only an overriding hint beats the environment).
+**Chosen:** `public sealed class App : IDisposable` with `App(string? gpuDriver = null)`, `GpuBackend` (SDL's
+name: direct3d12, vulkan, metal) and `Dispose`; shutdown (a); `PlatformException` (a); device access (a). The
+accessor and the `InternalsVisibleTo` line come with their first user in T3: nothing in Render uses the device
+yet. The device is created for DXIL, SPIR-V and MSL shaders (SDL offers a backend only for a format the app can
+supply: `D3D12_PrepareDriver`, `VULKAN_PrepareDriver`, `METAL_PrepareDriver`), with SDL's debug mode off (it
+needs validation layers that are not installed here or on the runners). A named driver wins over the
+environment (A6). No binding gap met: every function used exists with the expected signature.
+
+### Decision: how GPU fixtures are grouped (T2, 2026-12-09)
+**Options:** (a) each fixture that touches SDL is `[NonParallelizable]`; a fast fixture creates one `App` in
+its one-time set-up; tests that create an `App` themselves are slow. (b) every test its own `App`, fast tier.
+(c) one `App` per test assembly.
+**Sources:** https://docs.nunit.org/articles/nunit/writing-tests/attributes/nonparallelizable.html ("not run
+in parallel with anything else") and
+https://docs.nunit.org/articles/nunit/technical-notes/usage/Framework-Parallel-Test-Execution.html (the
+non-parallel queue has one worker and "no two shifts are active simultaneously"). Measured on this PC
+(RTX 3090, Release, `tmp/t2/measure`, eight creations each, GPU at 58 % from other programs):
+
+| Backend | start video | create device | destroy device | `SDL_Quit` | total |
+|---------|-------------|---------------|----------------|------------|-------|
+| direct3d12 | 11 to 16 ms | 248 to 334 ms | 20 to 24 ms | about 1 ms | 285 to 376 ms |
+| vulkan (forced) | 3 to 14 ms | 117 to 126 ms, first 475 ms | 32 to 35 ms | under 1 ms | 153 to 166 ms, first 524 ms |
+
+In three test runs out of about twenty, device creation took 7 to 17 s per `App` for a whole run (other lanes
+and the owner's programs share the PC), then 0.3 s again on the next run. A test's own time in those runs was
+still under 1 ms when the `App` came from the fixture's set-up, which the gate does not count per test.
+**Chosen:** (a) (A7). Seven fast tests, four slow. **For T3:** share one `App` per fixture the same way; the
+clear and readback inside a fast test may also stall on a busy GPU, so measure it there.
+
+### The architecture test
+`PresentationArchitectureTests` (12 cases, 35 ms): the five headless projects reach no presentation project
+through `ProjectReference` items, followed transitively from the project files without building
+(`ProjectReferences`); neither presentation assembly carries `SimAssemblyAttribute`; no line of their declared
+public API names a type in the namespace `SDL` (the build already fails on an undeclared public member); and
+neither has a static field of its own. A later child adds its project's name to `PresentationAssemblies`
+and a `ProjectReference` to it in `Economicon.Quality.Tests.csproj`; a new headless project gets a `[TestCase]`.
+Options weighed for reading references: project files (chosen: an unused or conditional reference still
+counts), the tests' `deps.json` (holds only what the test project references), assembly metadata (the compiler
+drops unused references). Not covered: a reference added through an imported props file, and a public type
+whose base type is an SDL type (base types are not in the declared API files).
+
+Shown able to fail, by hand, reverted with `git checkout` and never committed: a `ProjectReference` from
+`Economicon.Testing` to `Economicon.Render`, `EconomiconSimTier` A on Render, a public
+`SDL_GPUDevice* Device` on `App`, and an `internal static readonly` field on `App`:
+```
+Failed HeadlessProject_ReferencesNoPresentationProject_DirectlyOrThroughAnother("src/Economicon.Testing/Economicon.Testing.csproj")
+  Expected: <empty>
+  But was:  < "Economicon.Platform", "Economicon.Render" >
+Failed PresentationAssembly_CarriesNoSimTierStamp("Economicon.Render")
+  Expected: null
+  But was:  <Economicon.Core.SimAssemblyAttribute>
+Failed PresentationAssembly_HasNoStaticFieldOfItsOwn("Economicon.Platform")
+  But was:  < "App.Marker" >
+Failed PresentationAssembly_NamesNoSdlTypeInItsDeclaredPublicApi("Economicon.Platform")
+  First non-matching item at index [4]:  "Economicon.Platform.App.Device.get -> SDL.SDL_GPUDevice*"
+```
+`EconomiconRender_DeclaresAReferenceToEconomiconPlatformAlone` was seen red with the reference removed.
+
+**Evidence:** fast check `GREEN in 18.3s` at the end (build 12.5 s, fast tests 5.1 s, guard scan 0.7 s).
+`dotnet test tests/Economicon.Platform.Tests`: `Passed: 11` through direct3d12, and `Passed: 11` with
+`SDL_GPU_DRIVER=vulkan` in the environment (the test output reads `GPU backend: vulkan`). Render tests
+`Passed: 1`, architecture tests `Passed: 12`. Red seen first for each `App` behavior, e.g.
+`Dispose_OfTheApp_ShutsSdlDown: Expected: 0 But was: SDL_INIT_VIDEO, SDL_INIT_EVENTS`,
+`Create_WithNoWindow_...: Expected: "offscreen" But was: "windows"`,
+`Create_WithAGpuDriver_...: But was: "... SDL_HINT_GPU_DRIVER named-elsewhere unsupported!"`.
+
+**Looked at:** the timing program's output above (backend, device name, SDL version), the test output's
+backend line under both drivers, and the failed CI logs of the first push.
+
+**Notes for review, one reason each:**
+- `quality/Packages.props`: the `ppy.SDL3-CS` line, the package goal.md grants (version from T1).
+- The four `PublicAPI.*.txt` files: new projects; `App` and `PlatformException` declared.
+- `PresentationArchitectureTests.cs:16` "skips or retries a test": a false match on the word Platform in the
+  assembly name `Economicon.Platform`; nothing is skipped.
+- `Create_WhenSdlCannotStartItsVideoSubsystem_...` was changed within this task (it now sets its hint at
+  override priority) because `App` began choosing the video driver itself.
+
+**Follow-ups noticed:**
+- The package's compile assets flow to every project that references `Economicon.Platform`, so a game could
+  call SDL directly. `PrivateAssets="compile"` would stop that; for `m4-render-core` or the owner.
+- `PresentationAssembly_HasNoStaticFieldOfItsOwn` leaves out compiler-generated types (names starting with `<`).
+- SDL's debug mode is off; `m4-render-core` may want it in development builds.
+- `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (`ScratchFolderTests`, not this goal's
+  code) failed once on the Windows runner (run 48290413136) with an `IOException` on a folder still in use.
+  For the owner's list; re-check on the next push.

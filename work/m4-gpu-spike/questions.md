@@ -38,6 +38,54 @@ review and to keep building, for files nobody runs again.
 project in the solution, and T4 decides whether it is kept after the goal.
 **To change it later:** Re-run the recorded commands.
 
+## A4 (T2, 2026-12-09): Only one graphics session can exist in a program at a time; a second is refused
+**Question:** SDL's state is process-wide. `App` must shut SDL down when disposed (goal.md), and SDL's header
+says only `SDL_Quit` does that fully. What happens when a second `App` is created while one is alive?
+**Options:** (a) `SDL_Quit` on dispose and refuse a second live `App` with a clear `InvalidOperationException`
+(read from SDL's own `SDL_WasInit`, so no static of ours). (b) Ref-counted `SDL_InitSubSystem` /
+`SDL_QuitSubSystem` so several can overlap: SDL then never fully shuts down ("You still need to call SDL_Quit()
+even if you close all open subsystems"), and hints set for one `App` leak into the next. (c) No guard: the first
+dispose pulls SDL from under the second, a crash far from its cause.
+**Chosen:** (a), proven by `Create_WhileAnotherAppIsAlive_ThrowsSayingOnlyOneMayExist` and the lifetime tests.
+**To change it later:** `App`'s constructor and `ShutDown`, and the fixtures' `[NonParallelizable]`.
+
+## A5 (T2, 2026-12-09): With no window, drawing uses the library's screenless mode, except on a Mac
+**Question:** A GPU device needs SDL's video subsystem even with no window. Which video driver does a
+windowless `App` start it with?
+**Options:** (a) The hint `cocoa,offscreen`: SDL's `offscreen` video driver everywhere but macOS. It needs no
+display, and D3D12 and Vulkan devices were created through it on this PC and D3D12 on the Windows runner. On
+macOS SDL's Metal backend works only through the Cocoa video driver (`METAL_PrepareDriver` wants its
+`Metal_CreateView`), and Cocoa creates its device on the main thread only, so Cocoa is tried first there.
+(b) The system's own driver everywhere: fails on the Linux runner, which has no display ("No available video
+device"). (c) `offscreen` alone: tried in CI run 48290413136, where macOS then found no GPU backend at all.
+(d) The system's driver, with `SDL_VIDEODRIVER=offscreen` set in CI: headless use then depends on the shell.
+**Chosen:** (a). SDL's `SDL_VIDEODRIVER` environment variable still wins over the hint. Forcing Vulkan on
+this PC makes SDL log "Installed Vulkan doesn't implement the VK_EXT_headless_surface extension"; the device is
+still created. **On macOS an `App` can only be created on the process's main thread**, which no NUnit test
+runs on: T4 has to reach macOS another way (for example the spike program, which owns its main thread).
+**To change it later:** One line in `App`. `m4-platform-input` must use the system's driver when it opens a
+window, and decides then whether the windowless mode stays.
+
+## A6 (T2, 2026-12-09): A graphics backend named in code wins over one named in the environment
+**Question:** SDL reads the GPU driver from its hint (filled by the `SDL_GPU_DRIVER` environment variable)
+before the name passed to it. Which wins when `App` is given a name?
+**Options:** (a) The name given to `App`, set as an overriding hint; with no name, the environment variable or
+SDL's own order decides. (b) SDL's order: the environment wins, so a test that names a driver that does not exist
+passes or fails depending on the shell it runs in (seen: the suite failed with `SDL_GPU_DRIVER=vulkan`).
+**Chosen:** (a), proven by `Create_WithAGpuDriver_AsksSdlForItOverADriverSdlWasToldOfElsewhere`; the whole
+project's tests pass with `SDL_GPU_DRIVER=vulkan` set, which is how T3 forces Vulkan from outside the tests.
+**To change it later:** Four lines in `App`'s constructor.
+
+## A7 (T2, 2026-12-09): Tests that start the graphics device themselves run in the slow group
+**Question:** Creating a GPU device takes about 0.3 s on this PC when quiet (D3D12) and was seen to take 7 to
+17 s when the PC was busy. Fast tests must finish in 1 s. How are the GPU tests grouped?
+**Options:** (a) A fast fixture creates one `App` in its one-time set-up (not counted in a test's time) and its
+tests only read it; a test that must create or dispose an `App` itself is `[Category("Slow")]`. Every fixture
+that touches SDL is `[NonParallelizable]`. (b) Every test creates its own `App` in the fast tier: red on a busy
+PC. (c) One `App` for the whole test assembly: the lifetime tests cannot share it, and it needs a static.
+**Chosen:** (a). Four lifetime tests are slow (they run in the full check and on CI); seven are fast.
+**To change it later:** Move attributes; no production code.
+
 ## Q1 (T1, 2026-12-09): May the engine's on-screen parts build on each other in a set order?
 **Decision:** Do you approve how the engine's on-screen parts depend on each other, with a new part that hosts the game?
 **Why it matters:** The design puts the on-screen parts side by side, so none may use another. Drawing needs the window layer. Work goes on under this order while you review; changing it later means moving code.
@@ -201,6 +249,18 @@ https://packages.ubuntu.com/noble/amd64/mesa-vulkan-drivers/filelist,
 https://raw.githubusercontent.com/KhronosGroup/Vulkan-Loader/main/LICENSE.txt.
 
 ### Evidence from the build servers (T4 adds each system's result here)
-_(none yet: no GPU test has run in CI)_
+First results, from T2's pushes (creating the GPU device only; no drawing yet, T4 completes this):
+- **Windows x64**: the device is created with nothing installed. Runs 48288290683 and 48289766501 are green on
+  Windows, and in run 48290413136 every device test passed (that job is red for an unrelated file-locking test,
+  `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`). The backend's name is not in the log yet.
+- **Linux x64**: with no display the system's video driver fails ("No available video device", run
+  48288290683). With SDL's offscreen video driver that step works and SDL then stops at "SDL could not create a
+  GPU device: No supported SDL_GPU backend found!" (run 48290413136): no Vulkan driver, as expected above.
+- **macOS ARM64**: not a missing driver. SDL's Metal backend needs the Cocoa video driver, which exists only
+  on the process's main thread; tests run on worker threads, so every in-process device test fails there
+  ("No available video device" in run 48288290683; "No supported SDL_GPU backend found!" with the offscreen
+  driver in run 48290413136). Whether the runner's Metal works from a main thread is still unknown: T4's spike
+  program is the first thing that can try it.
+Runs: https://github.com/tgg12321/economicon/actions/runs/48288290683, `.../48289766501`, `.../48290413136`.
 
 **Answer:** _(owner)_

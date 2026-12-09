@@ -1,3 +1,3 @@
-**Now:** Three questions are waiting for you; work on the first drawing parts goes on meanwhile
+**Now:** First drawing parts are in; graphics start on Windows servers, not yet on Linux and Mac
 **Health:** slowed
-**Updated:** 2026-12-09T10:57:26Z
+**Updated:** 2026-12-09T11:30:34Z

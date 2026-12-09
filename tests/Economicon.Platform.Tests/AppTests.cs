@@ -25,8 +25,9 @@ public class AppTests
         Assert.That(SDL3.SDL_WasInit(SDL_InitFlags.SDL_INIT_VIDEO), Is.EqualTo(SDL_InitFlags.SDL_INIT_VIDEO));
     }
 
+    // Off the main thread, where tests run, also on macOS: its own video driver exists on the main thread only.
     [Test]
-    public void Create_WithNoWindow_UsesSdlsOffscreenVideoDriverWhichNeedsNoDisplayAndNoMainThread()
+    public void Create_WithNoWindow_UsesSdlsOffscreenVideoDriverWhichNeedsNoDisplay()
     {
         Assert.That(SDL3.SDL_GetCurrentVideoDriver(), Is.EqualTo("offscreen"));
     }
