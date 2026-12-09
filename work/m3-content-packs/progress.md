@@ -330,6 +330,11 @@ after, with the environment variable `EngineRoot` set to this worktree's path wi
 `pwsh -NoProfile -File scripts/check.ps1` gave `build 7.7s, tests (fast) 3.5s, guard scan 0.3s, GREEN in
 11.6s`, exit 0, and `git -C ../tradegame-game status --porcelain` printed nothing afterwards.
 
+**CI on the goal branch is green at this task's head** (`51f7a2d`, run 48291934342): all four jobs - the
+three OS checks and NativeAOT - succeeded, so the full check including the 20,000 fuzz cases passes on
+Windows, Linux and macOS alike. The run before it (`87bf9f0`, the reader and the fuzz target) was green the
+same way.
+
 ### Notes for review this task added
 
 - `src/Economicon.Content/PublicAPI.Unshipped.txt` : the reader's declared public surface, which goal.md
