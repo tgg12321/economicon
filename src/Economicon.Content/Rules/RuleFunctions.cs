@@ -15,26 +15,28 @@ internal static class RuleFunctions
     private const RuleValueType Whole = RuleValueType.Whole;
 
     // Every overload of one name takes the same number of arguments; the checker's count error relies on it.
+    // And every overload of one name is one operation: a Fixed64 is held as its raw steps, on which Abs, Sign,
+    // Min, Max and Clamp are what they are on a long (RuleOperation).
     private static readonly ImmutableArray<RuleFunction> All =
     [
-        new("abs", Whole, [Whole]),
-        new("abs", Fixed, [Fixed]),
-        new("sign", Whole, [Whole]),
-        new("sign", Whole, [Fixed]),
-        new("min", Whole, [Whole, Whole]),
-        new("min", Fixed, [Fixed, Fixed]),
-        new("max", Whole, [Whole, Whole]),
-        new("max", Fixed, [Fixed, Fixed]),
-        new("clamp", Whole, [Whole, Whole, Whole]),
-        new("clamp", Fixed, [Fixed, Fixed, Fixed]),
-        new("floor", Whole, [Fixed]),
-        new("ceiling", Whole, [Fixed]),
-        new("round", Whole, [Fixed]),
-        new("truncate", Whole, [Fixed]),
-        new("sqrt", Fixed, [Fixed]),
-        new("exp", Fixed, [Fixed]),
-        new("log", Fixed, [Fixed]),
-        new("pow", Fixed, [Fixed, Fixed]),
+        new("abs", Whole, [Whole], RuleOperation.Abs),
+        new("abs", Fixed, [Fixed], RuleOperation.Abs),
+        new("sign", Whole, [Whole], RuleOperation.Sign),
+        new("sign", Whole, [Fixed], RuleOperation.Sign),
+        new("min", Whole, [Whole, Whole], RuleOperation.Min),
+        new("min", Fixed, [Fixed, Fixed], RuleOperation.Min),
+        new("max", Whole, [Whole, Whole], RuleOperation.Max),
+        new("max", Fixed, [Fixed, Fixed], RuleOperation.Max),
+        new("clamp", Whole, [Whole, Whole, Whole], RuleOperation.Clamp),
+        new("clamp", Fixed, [Fixed, Fixed, Fixed], RuleOperation.Clamp),
+        new("floor", Whole, [Fixed], RuleOperation.Floor),
+        new("ceiling", Whole, [Fixed], RuleOperation.Ceiling),
+        new("round", Whole, [Fixed], RuleOperation.Round),
+        new("truncate", Whole, [Fixed], RuleOperation.Truncate),
+        new("sqrt", Fixed, [Fixed], RuleOperation.Sqrt),
+        new("exp", Fixed, [Fixed], RuleOperation.Exp),
+        new("log", Fixed, [Fixed], RuleOperation.Log),
+        new("pow", Fixed, [Fixed, Fixed], RuleOperation.Pow),
     ];
 
     /// <summary>Every function's name once, for the message that answers an unknown one.</summary>

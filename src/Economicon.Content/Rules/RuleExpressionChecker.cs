@@ -36,7 +36,7 @@ internal sealed class RuleExpressionChecker
         pending.Push((tree, false));
         while (pending.TryPop(out var visit))
         {
-            var operands = visit.OperandsTyped ? [] : OperandsOf(visit.Node);
+            var operands = visit.OperandsTyped ? [] : RuleSyntax.OperandsOf(visit.Node);
             if (operands.IsEmpty)
             {
                 GiveType(visit.Node);
@@ -50,16 +50,8 @@ internal sealed class RuleExpressionChecker
             }
         }
 
-        return TypeOf(tree) is { } type ? new CheckedRule(tree, type, _types) : null;
+        return TypeOf(tree) is { } type ? new CheckedRule(tree, type, _types, _catalogue) : null;
     }
-
-    private static ImmutableArray<RuleSyntax> OperandsOf(RuleSyntax node) => node switch
-    {
-        RuleUnary unary => [unary.Operand],
-        RuleBinary binary => [binary.Left, binary.Right],
-        RuleCall call => call.Arguments,
-        _ => [],
-    };
 
     private void GiveType(RuleSyntax node)
     {

@@ -159,3 +159,13 @@ override Economicon.Content.RuleUnary.ToString() -> string!
 static Economicon.Content.RuleParser.TryParse(string! text, Economicon.Content.RulePosition start, out Economicon.Content.RuleSyntax? tree, out Economicon.Content.RuleSyntaxError? error) -> bool
 static Economicon.Content.RulePosition.operator !=(Economicon.Content.RulePosition left, Economicon.Content.RulePosition right) -> bool
 static Economicon.Content.RulePosition.operator ==(Economicon.Content.RulePosition left, Economicon.Content.RulePosition right) -> bool
+Economicon.Content.CompiledRule
+Economicon.Content.CompiledRule.Evaluate<TValues>(ref TValues values, int firstRow, int count, System.Span<long> scratch, System.Span<long> results, System.Span<int> failures) -> void
+Economicon.Content.CompiledRule.ScratchLength.get -> int
+Economicon.Content.CompiledRule.Type.get -> Economicon.Content.RuleValueType
+Economicon.Content.IRuleValues
+Economicon.Content.IRuleValues.Column(int value, int firstRow, int count) -> System.ReadOnlySpan<long>
+Economicon.Content.RuleCompiler
+Economicon.Content.RulePrinter
+Economicon.Content.RuleValueCatalogue.Values.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleValue!>
+static Economicon.Content.RuleCompiler.Compile(Economicon.Content.CheckedRule! rule) -> Economicon.Content.CompiledRule!

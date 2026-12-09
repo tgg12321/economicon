@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Economicon.Content;
@@ -12,7 +13,7 @@ public sealed class RuleValueCatalogue
 {
     private static readonly RulePosition NoFile = new(string.Empty, string.Empty, 1, 1);
 
-    private readonly Dictionary<string, RuleValue> _byName = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _numbers = new(StringComparer.Ordinal);
 
     /// <summary>A catalogue of <paramref name="values"/>.</summary>
     /// <exception cref="ArgumentException">
@@ -21,15 +22,32 @@ public sealed class RuleValueCatalogue
     public RuleValueCatalogue(IEnumerable<RuleValue> values)
     {
         ArgumentNullException.ThrowIfNull(values);
+        var inOrder = ImmutableArray.CreateBuilder<RuleValue>();
         foreach (var value in values)
         {
-            Add(value);
+            Refuse(value);
+            inOrder.Add(value);
         }
+
+        Values = inOrder.ToImmutable();
     }
 
-    public bool TryFind(string name, [NotNullWhen(true)] out RuleValue? value) => _byName.TryGetValue(name, out value);
+    /// <summary>
+    /// Every value, in the order they were given. A value's place here is its number: what a compiled rule
+    /// asks <see cref="IRuleValues"/> for.
+    /// </summary>
+    public ImmutableArray<RuleValue> Values { get; }
 
-    private void Add(RuleValue value)
+    public bool TryFind(string name, [NotNullWhen(true)] out RuleValue? value)
+    {
+        value = _numbers.TryGetValue(name, out var number) ? Values[number] : null;
+        return value is not null;
+    }
+
+    /// <summary>The place in <see cref="Values"/> of a name the type checker found here.</summary>
+    internal int NumberOf(string name) => _numbers[name];
+
+    private void Refuse(RuleValue value)
     {
         if (!IsWritableInARule(value.Name))
         {
@@ -44,7 +62,7 @@ public sealed class RuleValueCatalogue
             throw new ArgumentException($"'{value.Name}' is a bool and cannot accept add or multiply.", nameof(value));
         }
 
-        if (!_byName.TryAdd(value.Name, value))
+        if (!_numbers.TryAdd(value.Name, _numbers.Count))
         {
             throw new ArgumentException($"'{value.Name}' is registered twice.", nameof(value));
         }

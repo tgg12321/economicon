@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+
 namespace Economicon.Content;
 
 /// <summary>
@@ -17,4 +19,13 @@ public abstract class RuleSyntax
     public RulePosition Position { get; }
 
     public abstract override string ToString();
+
+    /// <summary>What a node is applied to, in the order it is evaluated; nothing for a literal or a reference.</summary>
+    internal static ImmutableArray<RuleSyntax> OperandsOf(RuleSyntax node) => node switch
+    {
+        RuleUnary unary => [unary.Operand],
+        RuleBinary binary => [binary.Left, binary.Right],
+        RuleCall call => call.Arguments,
+        _ => [],
+    };
 }
