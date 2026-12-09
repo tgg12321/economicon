@@ -68,10 +68,23 @@ public class AppLifetimeTests
     }
 
     [Test]
+    public void Create_WithAGpuDriver_AsksSdlForItOverADriverSdlWasToldOfElsewhere()
+    {
+        // The way SDL's environment variable names a driver, so a test run that forces a backend from outside
+        // still gets the driver a caller names.
+        SDL3.SDL_SetHint(SDL3.SDL_HINT_GPU_DRIVER, "named-elsewhere");
+
+        Assert.That(
+            () => new App(gpuDriver: "named-by-the-caller"),
+            Throws.TypeOf<PlatformException>().With.Message.Contains("named-by-the-caller unsupported!"));
+    }
+
+    [Test]
     public void Create_WhenSdlCannotStartItsVideoSubsystem_ThrowsSdlsErrorAndLeavesSdlShutDown()
     {
-        // A hint lasts until SDL shuts down, which the failed App does.
-        SDL3.SDL_SetHint(SDL3.SDL_HINT_VIDEO_DRIVER, "no-such-driver");
+        // Set the way a driver named in SDL's environment variable is: over the App's own choice. A hint lasts
+        // until SDL shuts down, which the failed App does.
+        SDL3.SDL_SetHintWithPriority(SDL3.SDL_HINT_VIDEO_DRIVER, "no-such-driver", SDL_HintPriority.SDL_HINT_OVERRIDE);
 
         Assert.That(
             () => new App(),

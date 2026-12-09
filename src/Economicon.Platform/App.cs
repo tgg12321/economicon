@@ -6,8 +6,9 @@ using static SDL.SDL3;
 namespace Economicon.Platform;
 
 /// <summary>
-/// The one owner of SDL's process-wide state: SDL itself and the GPU device. Whoever builds the host creates
-/// it and hands it on; nothing reaches it through a static. One may exist in a process at a time.
+/// The one owner of SDL's process-wide state: SDL itself and the GPU device, with no window. Whoever builds
+/// the host creates it and hands it on; nothing reaches it through a static. One may exist in a process at a
+/// time.
 /// </summary>
 public sealed unsafe class App : IDisposable
 {
@@ -25,8 +26,8 @@ public sealed unsafe class App : IDisposable
 
     /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
     /// <param name="gpuDriver">
-    /// SDL's name of the GPU backend to use (direct3d12, vulkan, metal), or null for the first that works
-    /// here. SDL's own SDL_GPU_DRIVER environment variable, when set, wins over it.
+    /// SDL's name of the GPU backend to use (direct3d12, vulkan, metal), or null for the one SDL picks: the
+    /// one its SDL_GPU_DRIVER environment variable names, or else the first that works here.
     /// </param>
     /// <exception cref="PlatformException">SDL could not start or could not create a GPU device.</exception>
     public App(string? gpuDriver = null)
@@ -38,13 +39,24 @@ public sealed unsafe class App : IDisposable
                 "SDL is already running in this process: only one App may exist at a time. Dispose the other first.");
         }
 
-        // A GPU device needs SDL's video subsystem even with no window (SDL_GPUSelectBackend).
+        // A GPU device needs SDL's video subsystem even with no window (SDL_GPUSelectBackend). With no window,
+        // SDL's offscreen video driver is enough, and unlike the system's it needs no display (a build server
+        // has none) and no main thread (macOS gives its video driver to the main thread alone). A driver named
+        // in SDL's SDL_VIDEODRIVER environment variable wins over this.
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen"u8);
         if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
         {
             throw ShutDownAfter("SDL could not start its video subsystem");
         }
 
-        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: false, gpuDriver);
+        // SDL takes the driver from its hint, which its environment variable fills, before the name passed to
+        // it. Only an overriding hint puts the caller's choice first.
+        if (gpuDriver is not null)
+        {
+            SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
+        }
+
+        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: false, name: (byte*)null);
         if (_device is null)
         {
             throw ShutDownAfter("SDL could not create a GPU device");

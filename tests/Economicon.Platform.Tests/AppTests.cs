@@ -26,6 +26,12 @@ public class AppTests
     }
 
     [Test]
+    public void Create_WithNoWindow_UsesSdlsOffscreenVideoDriverWhichNeedsNoDisplayAndNoMainThread()
+    {
+        Assert.That(SDL3.SDL_GetCurrentVideoDriver(), Is.EqualTo("offscreen"));
+    }
+
+    [Test]
     public void GpuBackend_OfTheApp_IsTheSdlBackendItsDeviceRunsOn()
     {
         TestContext.Out.WriteLine($"GPU backend: {_app.GpuBackend}");
