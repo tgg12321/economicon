@@ -1698,3 +1698,22 @@ draws, a refused inspection of no widgets, 0 bytes) are all still tested, throug
   goal's tests; nothing was changed.
 
 Assumptions logged: questions.md A31 to A33.
+
+## T9: blocked, waits on `m1-entities` reaching main (2026-12-09)
+**What happened.** T9 is the first task not passing. Its first criterion is to merge `origin/main`: after a
+fetch there was nothing to merge (`git rev-list --count HEAD..origin/main`: 0; main is at `f706ea8`). Fast check
+at the start of the session: `GREEN in 21.7s` (build, fast tests, guard scan; the notes listed are T7's and
+T8's, each with its reason above). CI on the branch: the run for the last push is queued, the two before it
+were cancelled by the hosted queue; no failed job.
+
+**Blocked.** `m1-entities` is not on `main`. `origin/main` holds only that goal's `goal.md`
+(`git ls-tree origin/main work/m1-entities/`), and no archetype or entity table type
+(`git grep -E "Archetype|class Entities|EntityStore" origin/main -- src`: nothing; `EntityId` and
+`EntityIdAllocator` there are `m1-rng-ids`' work). Its branch `origin/goal/m1-entities` is 3 commits ahead of
+main, all docs, with 1 of 10 tasks passing (the layout spike). By goal.md, *Waiting on other lanes*, T9's
+`blocked_by` is set to "waits on `m1-entities` reaching main" (not an owner question), and no stand-in for
+entities or `core-load` is built. T10 depends on T9 and needs full-size `core-load` worlds itself, so no task
+is workable; `status.md` says `stuck`. A later session fetches, and clears the mark once `m1-entities` is on
+`main` (questions.md, A3).
+
+**Not run.** The full check and the Release benchmarks: this session changed no code.
