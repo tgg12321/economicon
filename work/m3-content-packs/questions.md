@@ -653,4 +653,4 @@ re-measure and re-record the baseline. Worth about a third of the tick by the nu
 would land near 30-35 ms: real margin, another session's work, and it touches the rule T8 rests on. (c) Keep
 50 ms and leave the scenario failing its own budget about half the time: `econ bench engine` exits 1 on those
 runs, which is the one check in the suite a reader would learn to ignore.
-**Answer:** _(owner)_
+**Answer:** Option (b), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"). Loosening a budget stays the owner's, so keep 50 ms and remove the measured waste: open each pack once (open under its folder name, read the manifest, then name the open pack by the ID it declares instead of opening it again), keeping every later fault named by the declared ID as T8 requires. Add this as a new task before T10, then re-measure; record the baseline from that measurement. If the median still sits over 50 ms after that, park it again with the new numbers.
