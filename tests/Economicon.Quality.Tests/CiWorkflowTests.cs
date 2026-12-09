@@ -21,6 +21,23 @@ public class CiWorkflowTests
         Assert.That(allowedToFail, Is.Empty);
     }
 
+    // The nightly benchmark judges a build against another build and reads no stored baseline. Recording one
+    // on a CI runner would store a number no later run can be held to - the runners of one label are not one
+    // CPU model - and a job that records on its way to green is how a budget quietly gets looser. Only the
+    // owner records a baseline (goal.md, *Owner decides*).
+    [Test]
+    public void Workflows_RecordNoBaseline()
+    {
+        var recording = WorkflowLines()
+            // A comment is prose and runs nothing: the workflows say in one why they never record.
+            .Where(line => !line.Text.TrimStart().StartsWith('#'))
+            .Where(line => line.Text.Contains("--record", StringComparison.Ordinal))
+            .Select(line => $"{line.File}:{line.Number}: {line.Text.Trim()}")
+            .ToArray();
+
+        Assert.That(recording, Is.Empty);
+    }
+
     private static IEnumerable<(string File, int Number, string Text)> WorkflowLines() =>
         from path in Directory
             .EnumerateFiles(Path.Combine(Worktree.Root, ".github", "workflows"), "*.yml")
