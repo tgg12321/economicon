@@ -10,8 +10,11 @@ public class SmokeReportTests
     private const int CheckFailed = 1;
     private const int SdlFailed = 3;
 
-    private static readonly PixelCheck Right = new("right", Pixels: 4, WrongPixels: 0);
-    private static readonly PixelCheck Wrong = new("wrong", Pixels: 4, WrongPixels: 1);
+    // Of the twelve bytes below, from sha256sum: another program's arithmetic, not the one under test.
+    private const string Sha256OfThreePixels = "580cef8d1b07457c7fa4f305dd6aca90dc878f1b96ccf26df001222825623479";
+
+    private static readonly PixelCheck Right = new("right", Pixels: 4, WrongPixels: 0, Sha256OfThreePixels);
+    private static readonly PixelCheck Wrong = new("wrong", Pixels: 4, WrongPixels: 1, Sha256OfThreePixels);
 
     [Test]
     public void OfOneColour_WithEveryPixelThatColour_PassesHavingCountedThePixels()
@@ -20,7 +23,20 @@ public class SmokeReportTests
 
         var check = PixelCheck.OfOneColour("clear", pixels, 32, 64, 128, 255);
 
-        Assert.That(check, Is.EqualTo(new PixelCheck("clear", Pixels: 3, WrongPixels: 0)).And.Property("Passed").True);
+        Assert.That(
+            check,
+            Is.EqualTo(new PixelCheck("clear", Pixels: 3, WrongPixels: 0, Sha256OfThreePixels)).And.Property("Passed").True);
+    }
+
+    // The checksum is of the bytes read back, right or wrong: two builds drew the same pixels when theirs agree.
+    [Test]
+    public void OfOneColour_WithOneByteDifferent_CarriesTheSha256OfThoseBytes()
+    {
+        byte[] pixels = [32, 64, 128, 255, 31, 64, 128, 255, 32, 64, 128, 255];
+
+        var check = PixelCheck.OfOneColour("clear", pixels, 32, 64, 128, 255);
+
+        Assert.That(check.Sha256, Is.EqualTo("2487abd99a559433ec38e4cc726f194b31af9d94b2ed4345031a8c2c47e2bd3e"));
     }
 
     // One channel off in one pixel, for each channel: a check that compared fewer than four bytes would pass.
@@ -35,7 +51,11 @@ public class SmokeReportTests
 
         var check = PixelCheck.OfOneColour("clear", pixels, 32, 64, 128, 255);
 
-        Assert.That(check, Is.EqualTo(new PixelCheck("clear", Pixels: 3, WrongPixels: 1)).And.Property("Passed").False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(check, Has.Property("Pixels").EqualTo(3).And.Property("WrongPixels").EqualTo(1).And.Property("Passed").False);
+            Assert.That(check.Sha256, Is.Not.EqualTo(Sha256OfThreePixels));
+        });
     }
 
     [Test]

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Economicon.Platform;
 using NUnit.Framework;
@@ -61,5 +62,32 @@ public class SmokeRunTests
             Assert.That(report["allocatedBytesPerFrame"]!.GetValue<double>(), Is.Zero);
             Assert.That(Program.ExitCodeFor(run), Is.Zero);
         });
+    }
+
+    // What T5 compares between the NativeAOT binary and the regular build: the pixels themselves, as a
+    // checksum of every byte read back.
+    [Test]
+    public void On_ASmallTarget_ReportsWithEachCheckTheSha256OfThePixelsItReadBack()
+    {
+        var report = JsonNode.Parse(SmokeRun.On(_app, Width, Height).ToJson())!;
+
+        var checksums = report["pixelChecks"]!.AsArray().Select(check => check!["sha256"]!.GetValue<string>()).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(checksums[0], Is.EqualTo(Sha256OfATargetCleared(32, 64, 128, 255)));
+            Assert.That(checksums[1], Is.EqualTo(Sha256OfATargetCleared(200, 100, 50, 25)));
+            Assert.That(checksums, Has.Length.EqualTo(3).And.Unique);
+        });
+    }
+
+    private static string Sha256OfATargetCleared(byte red, byte green, byte blue, byte alpha)
+    {
+        var pixels = new byte[Width * Height * 4];
+        for (var offset = 0; offset < pixels.Length; offset += 4)
+        {
+            (pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3]) = (red, green, blue, alpha);
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(pixels));
     }
 }
