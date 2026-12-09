@@ -92,6 +92,7 @@ Economicon.Sim.WorldPartBuilder.AddStep(Economicon.Sim.SystemDeclaration! step) 
 Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Sim.RegisteredSystem>
 override Economicon.Sim.ModuleVersion.GetHashCode() -> int
 override Economicon.Sim.ModuleVersion.ToString() -> string!
+static Economicon.Sim.ModuleVersion.TryParse(string? text, out Economicon.Sim.ModuleVersion version) -> bool
 static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 ~override Economicon.Sim.ModuleVersion.Equals(object obj) -> bool
