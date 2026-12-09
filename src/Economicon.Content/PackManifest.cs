@@ -76,7 +76,7 @@ public sealed class PackManifest
     public ContentLocation GameVersionsWhere { get; }
 
     /// <summary>Reads the manifest a pack declares itself in.</summary>
-    public static PackManifestResult ReadFrom(FolderPack pack)
+    public static PackManifestResult ReadFrom(ContentPack pack)
     {
         ArgumentNullException.ThrowIfNull(pack);
 

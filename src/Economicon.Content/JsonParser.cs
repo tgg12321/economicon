@@ -379,5 +379,6 @@ internal ref partial struct JsonParser
             ContentErrorKind.NestingTooDeep,
             line,
             column,
-            $"objects and arrays may nest {ContentReader.MaxDepth} deep; this one is deeper");
+            FormattableString.Invariant(
+                $"objects and arrays may nest {ContentReader.MaxDepth} deep; this one is deeper"));
 }

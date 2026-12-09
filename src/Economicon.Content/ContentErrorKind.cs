@@ -109,4 +109,19 @@ public enum ContentErrorKind
 
     /// <summary>Two packs of one set call themselves the same thing.</summary>
     DuplicatePackId = 33,
+
+    /// <summary>The pack's archive, or an entry of it, is not an archive a reader can make sense of.</summary>
+    ArchiveCorrupt = 34,
+
+    /// <summary>Everything read out of the pack's archive unpacks to more bytes than a pack may.</summary>
+    ArchiveTooLarge = 35,
+
+    /// <summary>The pack's archive holds more entries than a pack may.</summary>
+    TooManyEntries = 36,
+
+    /// <summary>An entry unpacks to more bytes for each byte read than any real content file does.</summary>
+    CompressesTooWell = 37,
+
+    /// <summary>Two files of one pack have the same path, which no folder could hold.</summary>
+    PathTwiceInPack = 38,
 }

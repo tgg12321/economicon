@@ -1,5 +1,4 @@
 #nullable enable
-const Economicon.Content.ContentLimits.MaxFileBytes = 67108864 -> int
 const Economicon.Content.ContentLimits.MaxPathLength = 200 -> int
 const Economicon.Content.ContentReader.MaxDepth = 64 -> int
 Economicon.Content.ContentError
@@ -96,9 +95,6 @@ Economicon.Content.ContentValueKind.Record = 1 -> Economicon.Content.ContentValu
 Economicon.Content.ContentValueKind.Text = 4 -> Economicon.Content.ContentValueKind
 Economicon.Content.ContentValueKind.True = 6 -> Economicon.Content.ContentValueKind
 Economicon.Content.FolderPack
-Economicon.Content.FolderPack.Files.get -> System.Collections.Immutable.ImmutableArray<string!>
-Economicon.Content.FolderPack.Pack.get -> string!
-Economicon.Content.FolderPack.Read(string! path) -> Economicon.Content.PackFileResult
 Economicon.Content.PackFileResult
 Economicon.Content.PackFileResult.Bytes.get -> System.ReadOnlyMemory<byte>
 Economicon.Content.PackFileResult.Bytes.init -> void
@@ -110,15 +106,11 @@ Economicon.Content.PackFileResult.Ok.get -> bool
 Economicon.Content.PackFileResult.PackFileResult() -> void
 Economicon.Content.PackFileResult.PackFileResult(System.ReadOnlyMemory<byte> Bytes, Economicon.Content.ContentError? Error) -> void
 Economicon.Content.PackOpenResult
-Economicon.Content.PackOpenResult.Deconstruct(out Economicon.Content.FolderPack? Pack, out Economicon.Content.ContentError? Error) -> void
 Economicon.Content.PackOpenResult.Equals(Economicon.Content.PackOpenResult other) -> bool
 Economicon.Content.PackOpenResult.Error.get -> Economicon.Content.ContentError?
 Economicon.Content.PackOpenResult.Error.init -> void
 Economicon.Content.PackOpenResult.Ok.get -> bool
-Economicon.Content.PackOpenResult.Pack.get -> Economicon.Content.FolderPack?
-Economicon.Content.PackOpenResult.Pack.init -> void
 Economicon.Content.PackOpenResult.PackOpenResult() -> void
-Economicon.Content.PackOpenResult.PackOpenResult(Economicon.Content.FolderPack? Pack, Economicon.Content.ContentError? Error) -> void
 override Economicon.Content.ContentError.Equals(object? obj) -> bool
 override Economicon.Content.ContentError.GetHashCode() -> int
 override Economicon.Content.ContentError.ToString() -> string!
@@ -140,7 +132,6 @@ static Economicon.Content.ContentReadResult.operator !=(Economicon.Content.Conte
 static Economicon.Content.ContentReadResult.operator ==(Economicon.Content.ContentReadResult left, Economicon.Content.ContentReadResult right) -> bool
 static Economicon.Content.ContentValue.operator !=(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
 static Economicon.Content.ContentValue.operator ==(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
-static Economicon.Content.FolderPack.Open(string! pack, string! root) -> Economicon.Content.PackOpenResult
 static Economicon.Content.PackFileResult.operator !=(Economicon.Content.PackFileResult left, Economicon.Content.PackFileResult right) -> bool
 static Economicon.Content.PackFileResult.operator ==(Economicon.Content.PackFileResult left, Economicon.Content.PackFileResult right) -> bool
 static Economicon.Content.PackOpenResult.operator !=(Economicon.Content.PackOpenResult left, Economicon.Content.PackOpenResult right) -> bool
@@ -218,7 +209,6 @@ static Economicon.Content.PackDependency.operator !=(Economicon.Content.PackDepe
 static Economicon.Content.PackDependency.operator ==(Economicon.Content.PackDependency left, Economicon.Content.PackDependency right) -> bool
 static Economicon.Content.PackManifest.DuplicateIdFault(System.Collections.Immutable.ImmutableArray<Economicon.Content.PackManifest!> manifests) -> Economicon.Content.ContentError?
 static Economicon.Content.PackManifest.Read(string! pack, System.ReadOnlyMemory<byte> source) -> Economicon.Content.PackManifestResult
-static Economicon.Content.PackManifest.ReadFrom(Economicon.Content.FolderPack! pack) -> Economicon.Content.PackManifestResult
 static Economicon.Content.PackManifestResult.operator !=(Economicon.Content.PackManifestResult left, Economicon.Content.PackManifestResult right) -> bool
 static Economicon.Content.PackManifestResult.operator ==(Economicon.Content.PackManifestResult left, Economicon.Content.PackManifestResult right) -> bool
 static Economicon.Content.PackVersion.TryRead(string! text, out Economicon.Content.PackVersion version) -> bool
@@ -234,3 +224,40 @@ static Economicon.Content.PackVersion.operator >=(Economicon.Content.PackVersion
 ~override Economicon.Content.PackManifestResult.Equals(object obj) -> bool
 ~override Economicon.Content.PackManifestResult.ToString() -> string
 ~override Economicon.Content.PackVersion.Equals(object obj) -> bool
+Economicon.Content.ContentErrorKind.ArchiveCorrupt = 34 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ArchiveTooLarge = 35 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.CompressesTooWell = 37 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PathTwiceInPack = 38 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.TooManyEntries = 36 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentLimits.<Clone>$() -> Economicon.Content.ContentLimits!
+Economicon.Content.ContentLimits.ContentLimits() -> void
+Economicon.Content.ContentLimits.Equals(Economicon.Content.ContentLimits? other) -> bool
+Economicon.Content.ContentLimits.MaxCompressionRatio.get -> int
+Economicon.Content.ContentLimits.MaxCompressionRatio.init -> void
+Economicon.Content.ContentLimits.MaxEntries.get -> int
+Economicon.Content.ContentLimits.MaxEntries.init -> void
+Economicon.Content.ContentLimits.MaxFileBytes.get -> int
+Economicon.Content.ContentLimits.MaxFileBytes.init -> void
+Economicon.Content.ContentLimits.MaxUnpackedBytes.get -> long
+Economicon.Content.ContentLimits.MaxUnpackedBytes.init -> void
+Economicon.Content.ContentLimits.RatioCountsPastBytes.get -> int
+Economicon.Content.ContentLimits.RatioCountsPastBytes.init -> void
+Economicon.Content.ContentPack
+Economicon.Content.ContentPack.Dispose() -> void
+Economicon.Content.ContentPack.Files.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Content.ContentPack.Limits.get -> Economicon.Content.ContentLimits!
+Economicon.Content.ContentPack.Pack.get -> string!
+Economicon.Content.ContentPack.Read(string! path) -> Economicon.Content.PackFileResult
+Economicon.Content.PackOpenResult.Deconstruct(out Economicon.Content.ContentPack? Pack, out Economicon.Content.ContentError? Error) -> void
+Economicon.Content.PackOpenResult.Pack.get -> Economicon.Content.ContentPack?
+Economicon.Content.PackOpenResult.PackOpenResult(Economicon.Content.ContentPack? Pack, Economicon.Content.ContentError? Error) -> void
+Economicon.Content.ZipPack
+override Economicon.Content.ContentLimits.Equals(object? obj) -> bool
+override Economicon.Content.ContentLimits.GetHashCode() -> int
+override Economicon.Content.ContentLimits.ToString() -> string!
+static Economicon.Content.ContentLimits.operator !=(Economicon.Content.ContentLimits? left, Economicon.Content.ContentLimits? right) -> bool
+static Economicon.Content.ContentLimits.operator ==(Economicon.Content.ContentLimits? left, Economicon.Content.ContentLimits? right) -> bool
+static Economicon.Content.FolderPack.Open(string! pack, string! root, Economicon.Content.ContentLimits? limits = null) -> Economicon.Content.PackOpenResult
+static Economicon.Content.PackManifest.ReadFrom(Economicon.Content.ContentPack! pack) -> Economicon.Content.PackManifestResult
+static Economicon.Content.ZipPack.Open(string! pack, string! path, Economicon.Content.ContentLimits? limits = null) -> Economicon.Content.PackOpenResult
+Economicon.Content.PackOpenResult.Pack.init -> void

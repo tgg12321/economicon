@@ -8,7 +8,7 @@ namespace Economicon.Content;
 /// </summary>
 /// <param name="Pack">The pack, or <see langword="null"/> when a fault stopped it.</param>
 /// <param name="Error">The fault that stopped it, or <see langword="null"/> when there was none.</param>
-public readonly record struct PackOpenResult(FolderPack? Pack, ContentError? Error)
+public readonly record struct PackOpenResult(ContentPack? Pack, ContentError? Error)
 {
     /// <summary>Whether the pack was opened.</summary>
     public bool Ok => Error is null;

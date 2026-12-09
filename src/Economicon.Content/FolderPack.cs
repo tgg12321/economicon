@@ -5,37 +5,25 @@ using System.Collections.Immutable;
 namespace Economicon.Content;
 
 /// <summary>
-/// A pack held as a folder of files: the list of files it holds, and the bytes of one of them. The list is
-/// relative to the pack root with forward slashes and in ordinal order, so Windows, Linux and macOS see the
-/// same pack (design section 7). Nothing outside the folder is ever read (design section 8).
+/// A pack held as a folder of files. The same pack as a zip archive (<see cref="ZipPack"/>) gives the same
+/// list and the same bytes.
 /// </summary>
-public sealed class FolderPack
+public sealed class FolderPack : ContentPack
 {
-    // Reading a file in one piece would mean trusting the length it reports before a byte of it has arrived.
-    private const int ChunkBytes = 64 * 1024;
-
     private readonly string _root;
 
-    private FolderPack(string pack, string root, ImmutableArray<string> files)
-    {
-        Pack = pack;
-        _root = root;
-        Files = files;
-    }
-
-    /// <summary>The ID of this pack, named in every value and every fault that comes from it.</summary>
-    public string Pack { get; }
-
-    /// <summary>
-    /// Every file the pack holds, relative to the pack root with forward slashes, in ordinal order.
-    /// </summary>
-    public ImmutableArray<string> Files { get; }
+    private FolderPack(string pack, string root, ImmutableArray<string> files, ContentLimits limits)
+        : base(pack, files, limits) => _root = root;
 
     /// <summary>Opens the folder at <paramref name="root"/> as the pack with ID <paramref name="pack"/>.</summary>
-    public static PackOpenResult Open(string pack, string root)
+    /// <param name="pack">The ID every value and every fault from this pack is named under.</param>
+    /// <param name="root">The folder the pack's paths are relative to.</param>
+    /// <param name="limits">What the pack may not exceed, or <see langword="null"/> for the usual limits.</param>
+    public static PackOpenResult Open(string pack, string root, ContentLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
         ArgumentNullException.ThrowIfNull(root);
+        limits ??= new ContentLimits();
 
         if (!Directory.Exists(root))
         {
@@ -66,59 +54,19 @@ public sealed class FolderPack
             files.Add(entry.Path);
         }
 
-        return new PackOpenResult(new FolderPack(pack, root, files.DrainToImmutable()), null);
+        return new PackOpenResult(new FolderPack(pack, root, files.DrainToImmutable(), limits), null);
     }
 
-    /// <summary>Reads one file of the pack by its path in <see cref="Files"/>.</summary>
-    public PackFileResult Read(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-
-        if (PackPath.Fault(path) is { } fault)
-        {
-            return new PackFileResult(default, Fault(Pack, path, ContentErrorKind.PathNotInsidePack, fault));
-        }
-
-        if (ImmutableArray.BinarySearch(Files, path, StringComparer.Ordinal) < 0)
-        {
-            return new PackFileResult(
-                default,
-                Fault(Pack, path, ContentErrorKind.FileNotInPack, "this pack has no file at that path"));
-        }
-
-        return ReadWithinTheLimit(path);
-    }
-
-    private PackFileResult ReadWithinTheLimit(string path)
+    /// <inheritdoc/>
+    protected override PackFileResult ReadWithinTheLimits(string path)
     {
         using var file = new FileStream(FullPathOf(path), FileMode.Open, FileAccess.Read, FileShare.Read);
 
         // The length the file system reports only sizes the buffer; the limit is enforced on the bytes that
         // actually arrive, so a size reported wrongly can never get a byte past it (design section 8).
         var length = file.Length;
-        var buffered = new MemoryStream((int)(length > 0 && length <= ContentLimits.MaxFileBytes ? length : 0));
-        var chunk = new byte[ChunkBytes];
-        var total = 0L;
-        int read;
-        while ((read = file.Read(chunk, 0, chunk.Length)) > 0)
-        {
-            total += read;
-            if (total > ContentLimits.MaxFileBytes)
-            {
-                return new PackFileResult(
-                    default,
-                    Fault(
-                        Pack,
-                        path,
-                        ContentErrorKind.FileTooLarge,
-                        $"a file of a pack cannot hold more than {ContentLimits.MaxFileBytes} bytes"));
-            }
-
-            buffered.Write(chunk, 0, read);
-        }
-
-        // The buffer itself rather than a copy of it: the bytes go straight to the reader, which keeps them.
-        return new PackFileResult(buffered.GetBuffer().AsMemory(0, (int)total), null);
+        var capacity = length > 0 && length <= Limits.MaxFileBytes ? (int)length : 0;
+        return CopyWithinTheLimits(path, file, capacity, static _ => null);
     }
 
     private static ContentError? Refusal(string pack, Entry entry, Dictionary<string, string> byFoldedPath)
@@ -140,20 +88,7 @@ public sealed class FolderPack
             return Fault(pack, entry.Path, ContentErrorKind.PathNotInsidePack, fault);
         }
 
-        if (!byFoldedPath.TryGetValue(entry.Path, out var first))
-        {
-            return null;
-        }
-
-        // The pack is listed in ordinal order, so the path the error leads with is the same one on every
-        // machine whichever of the two the file system handed over first.
-        var clash = Fault(
-            pack,
-            first,
-            ContentErrorKind.PathsDifferOnlyInCase,
-            "two files of this pack have paths that differ only in case, so which file a path means would "
-            + "depend on the machine");
-        return clash with { Also = new ContentLocation(pack, entry.Path, 0, 0) };
+        return PathClash(pack, entry.Path, byFoldedPath);
     }
 
     private static void Gather(DirectoryInfo folder, string prefix, List<Entry> found)
@@ -186,9 +121,6 @@ public sealed class FolderPack
             }
         }
     }
-
-    private static ContentError Fault(string pack, string path, ContentErrorKind kind, string message) =>
-        new(kind, ContentStage.Reading, new ContentLocation(pack, path, 0, 0), message);
 
     private string FullPathOf(string path) =>
         Path.Combine(_root, path.Replace('/', Path.DirectorySeparatorChar));

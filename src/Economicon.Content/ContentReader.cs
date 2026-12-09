@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+
 namespace Economicon.Content;
 
 /// <summary>
@@ -17,7 +19,7 @@ public static class ContentReader
     /// </summary>
     public const int MaxDepth = 64;
 
-    private static readonly byte[] ByteOrderMark = [0xEF, 0xBB, 0xBF];
+    private static readonly ImmutableArray<byte> ByteOrderMark = [0xEF, 0xBB, 0xBF];
 
     /// <summary>Reads one file.</summary>
     /// <param name="pack">The ID of the pack the file came from, named in every value and every fault.</param>
@@ -32,7 +34,7 @@ public static class ContentReader
         ArgumentNullException.ThrowIfNull(path);
 
         // The mark is dropped rather than skipped over, so the first value is at column 1 either way.
-        var body = source.Span.StartsWith(ByteOrderMark) ? source[ByteOrderMark.Length..] : source;
+        var body = source.Span.StartsWith(ByteOrderMark.AsSpan()) ? source[ByteOrderMark.Length..] : source;
         var invalid = Utf8Text.FirstInvalidByte(body.Span);
         if (invalid >= 0)
         {

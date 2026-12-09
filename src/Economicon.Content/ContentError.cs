@@ -15,7 +15,7 @@ public sealed record ContentError
 {
     // Indexed by ContentErrorKind, so a kind's name is a lookup rather than a switch nobody can read. The
     // names are part of the output a tool matches on: changing one changes that output.
-    private static readonly string[] Names =
+    private static readonly ImmutableArray<string> Names =
     [
         "none",
         "empty-document",
@@ -51,10 +51,15 @@ public sealed record ContentError
         "malformed-game-versions",
         "reserved-pack-id",
         "duplicate-pack-id",
+        "archive-corrupt",
+        "archive-too-large",
+        "too-many-entries",
+        "compresses-too-well",
+        "path-twice-in-pack",
     ];
 
     // Indexed by ContentStage, for the same reason.
-    private static readonly string[] StageNames = ["none", "reading"];
+    private static readonly ImmutableArray<string> StageNames = ["none", "reading"];
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>

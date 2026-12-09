@@ -64,5 +64,6 @@ public readonly record struct ContentValue
         return new ContentValue(File, File.ChildAt(Node.ChildStart + index));
     }
 
-    public override string ToString() => $"{Kind} at {Pack}/{Path}:{Line}:{Column}";
+    public override string ToString() =>
+        FormattableString.Invariant($"{Kind} at {Pack}/{Path}:{Line}:{Column}");
 }

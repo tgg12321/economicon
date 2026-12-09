@@ -14,6 +14,8 @@ public class FolderPackTests
 {
     private const string Pack = "testpack";
 
+    private static readonly int Limit = new ContentLimits().MaxFileBytes;
+
     private static readonly string[] OnlyTheTestPack = [Pack];
 
     private static readonly string[] OnlyGoods = ["defs/goods.json"];
@@ -200,22 +202,22 @@ public class FolderPackTests
     public void Read_WithAFileTheSizeOfTheLimit_StopsOnlyWhenItIsOver(int overTheLimit, bool refused)
     {
         using var folder = TestFolder.Create();
-        folder.WriteEmptyOfLength("art/atlas.png", ContentLimits.MaxFileBytes + overTheLimit);
+        folder.WriteEmptyOfLength("art/atlas.png", Limit + overTheLimit);
         var pack = OpenWithoutFault(folder);
 
         var read = pack.Read("art/atlas.png");
 
         Assert.That(read.Error?.Kind, Is.EqualTo(refused ? ContentErrorKind.FileTooLarge : null));
         Assert.That(
-            read.Error?.Message ?? ContentLimits.MaxFileBytes.ToString(CultureInfo.InvariantCulture),
-            Does.Contain(ContentLimits.MaxFileBytes.ToString(CultureInfo.InvariantCulture)));
-        Assert.That(read.Bytes.Length, Is.EqualTo(refused ? 0 : ContentLimits.MaxFileBytes));
+            read.Error?.Message ?? Limit.ToString(CultureInfo.InvariantCulture),
+            Does.Contain(Limit.ToString(CultureInfo.InvariantCulture)));
+        Assert.That(read.Bytes.Length, Is.EqualTo(refused ? 0 : Limit));
     }
 
     private static FolderPack OpenWithoutFault(TestFolder folder)
     {
         var opened = FolderPack.Open(Pack, folder.Path);
         Assert.That(opened.Error, Is.Null, "expected no fault but got one");
-        return opened.Pack!;
+        return (FolderPack)opened.Pack!;
     }
 }

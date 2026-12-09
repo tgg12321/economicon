@@ -13,6 +13,10 @@ namespace Economicon.Content;
 /// <param name="Column">The 1-based column in UTF-16 code units, or 0 when there is none.</param>
 public readonly record struct ContentLocation(string Pack, string Path, int Line, int Column)
 {
-    public override string ToString() =>
-        Line == 0 ? $"{Pack}/{Path}" : $"{Pack}/{Path}:{Line}:{Column}";
+    public override string ToString()
+    {
+        // Invariant, so the line and column of a fault read the same whatever language the machine is in.
+        var at = FormattableString.Invariant($"{Pack}/{Path}:{Line}:{Column}");
+        return Line == 0 ? $"{Pack}/{Path}" : at;
+    }
 }

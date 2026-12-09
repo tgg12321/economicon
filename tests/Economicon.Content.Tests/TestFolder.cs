@@ -27,6 +27,9 @@ internal sealed class TestFolder : IDisposable
         return new TestFolder(path);
     }
 
+    /// <summary>The full path of a file in this folder, for a test that hands a path to a pack reader.</summary>
+    public string PathOf(string relativePath) => Combine(relativePath);
+
     /// <summary>Writes one file, making the folders above it.</summary>
     public void Write(string relativePath, string text) =>
         WriteBytes(relativePath, Encoding.UTF8.GetBytes(text));

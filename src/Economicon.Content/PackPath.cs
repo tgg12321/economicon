@@ -21,7 +21,8 @@ internal static class PackPath
 
         if (path.Length > ContentLimits.MaxPathLength)
         {
-            return $"a path inside a pack cannot be longer than {ContentLimits.MaxPathLength} characters";
+            return FormattableString.Invariant(
+                $"a path inside a pack cannot be longer than {ContentLimits.MaxPathLength} characters");
         }
 
         if (path[0] == '/')
