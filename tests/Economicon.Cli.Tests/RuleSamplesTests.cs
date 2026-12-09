@@ -16,11 +16,12 @@ public class RuleSamplesTests
     // Enough of the set for the fast tier: every edge sample and a few hundred written rules.
     private const int SamplesInTheFastTier = 400;
 
+    private const int Threads = 8;
 
     // The whole set's outcome, the same on every OS and CPU: Fixed64 and DMath are integer arithmetic. The
     // fingerprint was read off the compiled rules' own results, which is sound because the same test holds
     // every one of them equal to the plain reading's.
-    private const ulong RecordedFingerprint = 0x6B7E_AA21_7209_8DAB;
+    internal const ulong RecordedFingerprint = 0x6B7E_AA21_7209_8DAB;
     private const int RecordedRowsCompared = 59_124;
     private const int RecordedRowsThatFail = 23_676;
 
@@ -76,6 +77,75 @@ public class RuleSamplesTests
             Assert.That(outcome.RowsCompared, Is.EqualTo(RecordedRowsCompared), "rows compared");
             Assert.That(outcome.RowsThatFail, Is.EqualTo(RecordedRowsThatFail), "rows on which an operation fails");
         });
+    }
+
+    // A compiled rule is made once at load and then evaluated by whichever threads a tick's work is split
+    // over, so it may hold nothing a thread could change under another: every thread here evaluates the same
+    // 10,000 compiled rules at the same time, each with buffers of its own, and gets what one thread gets.
+    [Test]
+    [Category("Slow")]
+    public void Evaluate_EverySampleFromEightThreadsAtOnce_GivesEachThreadTheResultsAndFailuresOfOne()
+    {
+        var samples = Enumerable.Range(0, RuleSamples.Count).Select(RuleSamples.Create).ToArray();
+        var rules = samples.Select(Compiled).ToArray();
+        var alone = OutcomesOfEverySample(rules, samples);
+
+        var together = OutcomesOnEachOfEightThreads(rules, samples);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(alone, Has.Length.EqualTo(RecordedRowsCompared + RecordedRowsThatFail));
+            Assert.That(
+                together.Select(ofAThread => RowsThatDiffer(ofAThread, alone)),
+                Is.All.Zero,
+                "rows on which each of the eight threads got something other than one thread gets");
+        });
+    }
+
+    private static int RowsThatDiffer(RuleRowOutcome[] rows, RuleRowOutcome[] expected) =>
+        rows.Length == expected.Length ? rows.Zip(expected).Count(pair => pair.First != pair.Second) : int.MaxValue;
+
+    private static RuleRowOutcome[][] OutcomesOnEachOfEightThreads(CompiledRule[] rules, RuleSample[] samples)
+    {
+        var outcomes = new RuleRowOutcome[Threads][];
+        var threads = new Thread[Threads];
+
+        // Every thread waits for the others, so all eight are inside the same rules at the same time.
+        using var allReady = new Barrier(Threads);
+        for (var number = 0; number < Threads; number++)
+        {
+            var mine = number;
+            threads[mine] = new Thread(() =>
+            {
+                allReady.SignalAndWait();
+                outcomes[mine] = OutcomesOfEverySample(rules, samples);
+            });
+        }
+
+        Array.ForEach(threads, thread => thread.Start());
+        Array.ForEach(threads, thread => thread.Join());
+        return outcomes;
+    }
+
+    // Every row of every sample in order: its result, or why it has none and where.
+    private static RuleRowOutcome[] OutcomesOfEverySample(CompiledRule[] rules, RuleSample[] samples)
+    {
+        var outcomes = new List<RuleRowOutcome>();
+        for (var number = 0; number < rules.Length; number++)
+        {
+            var sample = samples[number];
+            outcomes.AddRange(Evaluated(rules[number], new RuleSampleValues(sample.Columns), sample.Rows, sample.Rows));
+        }
+
+        return [.. outcomes];
+    }
+
+    private static CompiledRule Compiled(RuleSample sample)
+    {
+        Assert.That(RuleParser.TryParse(sample.Text, Start, out var tree, out _), Is.True, sample.Text);
+        Assert.That(
+            RuleChecker.TryCheckFormula(tree!, sample.Type, RuleSamples.Catalogue, out var rule, out _), Is.True, sample.Text);
+        return RuleCompiler.Compile(rule!);
     }
 
     private static Outcome Compare(int samples)

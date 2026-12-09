@@ -42,8 +42,30 @@ public static class Program
                 return ExitCode.UsageError;
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
+            case ["rules", .. var options]:
+                return Rules(options, output, error);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info");
+                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info, rules");
+                return ExitCode.UsageError;
+        }
+    }
+
+    // What this build makes of the engine's generated sample rules. The NativeAOT check runs it on both
+    // builds: the rules are compiled and evaluated by the binary that prints them.
+    private static int Rules(string[] options, TextWriter output, TextWriter error)
+    {
+        switch (options)
+        {
+            case ["samples"]:
+                output.WriteLine(RuleSamplesReport.OfEverySample().AsText());
+                return ExitCode.Ok;
+            case ["samples", "--json"]:
+                output.WriteLine(JsonSerializer.Serialize(
+                    RuleSamplesReport.OfEverySample(), EconJsonContext.Default.RuleSamplesReport));
+                return ExitCode.Ok;
+            default:
+                error.WriteLine(
+                    $"Usage: econ rules samples [--json]. Got: econ rules{string.Concat(options.Select(option => $" {option}"))}");
                 return ExitCode.UsageError;
         }
     }
