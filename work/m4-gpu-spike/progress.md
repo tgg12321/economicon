@@ -1537,3 +1537,49 @@ artifacts; no process file in the diff.
 Re-run at once, nothing changed: `GREEN in 21.4s` ([ok ] build 10.6s; [ok ] tests (fast) 9.1s; [ok ] guard scan
 1.7s). The same test, not this goal's, as in the planning baseline (*Planned*, run 1): load, not a defect on
 this branch. The limit and the test were not touched (the owner's). It stays on the owner's follow-up list.
+
+## 2026-12-09: T11, a test that a GPU driver named to `App` wins over `SDL_GPU_DRIVER`
+
+**What changed:** one test, `Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames`
+(`tests/Economicon.Platform.Tests/AppLifetimeTests.cs`, `[Category("Slow")]`, in the fixture that is already
+`[NonParallelizable]`), and A6's "proven by" line in questions.md. Nothing under `src/`. The test finds the
+backend SDL picks (`new App().GpuBackend`), sets `SDL_GPU_DRIVER=no-such-driver` in SDL's own environment
+(`SDL_SetEnvironmentVariable(SDL_GetEnvironment(), ...)`), creates an `App` naming the backend found and asserts
+it reports that backend. A `finally` puts the variable back to the value read before (set again, or unset when
+there was none). `Create_WithAGpuDriver_AsksSdlForItOverADriverSdlWasToldOfElsewhere` stays as it is.
+
+**The bug it catches:** `App` setting its driver hint at normal priority, where SDL's environment variable
+wins: `--gpu-driver` and `App(gpuDriver)` would then be ignored in a shell that sets `SDL_GPU_DRIVER`.
+
+**Evidence (this PC, `dotnet test tests/Economicon.Platform.Tests -c Release`):**
+- As committed: `Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14`.
+- Shown able to fail: with `App.cs:59` changed by hand to `SDL_SetHint(SDL_HINT_GPU_DRIVER, gpuDriver)`:
+  `Failed Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames`, "SDL could not create a GPU
+  device: SDL_HINT_GPU_DRIVER no-such-driver unsupported!", `Failed!  - Failed:     1, Passed:    13`. Only
+  that test failed, so the tests after it did not see the variable. Reverted (`git diff --stat -- src` prints
+  nothing), never committed; then 14 passed again.
+- With `$env:SDL_GPU_DRIVER = 'vulkan'` in the shell: all 14 passed, the new test included (389 ms), and the
+  fixtures that ran after it still logged Vulkan's "VK_EXT_headless_surface" line, so the shell's driver was
+  put back, not unset.
+- Why the restore matters, seen while writing the test: a first version asserted before its `try` and left
+  `no-such-driver` behind; `Dispose_ASecondTime_LeavesALaterAppsSdlRunning` then failed with "SDL_HINT_GPU_DRIVER
+  no-such-driver unsupported!". SDL's copy of the environment outlives `SDL_Quit`. The set is now inside the
+  `try`.
+- Fast gate at the test's commit: `GREEN in 22.5s` ([ok ] build 11.3s; [ok ] tests (fast) 8.9s; [ok ] guard
+  scan 2.2s). No new "Notes for review" entry.
+- CI, commit `45fb9d4`, run https://github.com/tgg12321/economicon/actions/runs/48334637756: `check
+  (windows-latest)` success, `check (ubuntu-latest)` success, `native-aot` success. `check (macos-latest)` was
+  still in GitHub's queue when this was written (it holds this test project out, A12); job logs cannot be read
+  until the run completes, so the per-test line was not read from CI. `finish-goal` confirms the whole run.
+
+**Looked at:** the render smoke program with the environment naming a driver that does not exist
+(`$env:SDL_GPU_DRIVER = 'no-such-driver'; dotnet run --project src/Economicon.RenderSmoke -c Release -- --size
+16x16 --gpu-driver direct3d12`): exit 0, report `"gpuBackend": "direct3d12"`, `"gpuDevice": "NVIDIA GeForce RTX
+3090"`, `"error": null`.
+
+**Decisions:** none new; the test method is the adversary's probe plus the restore the plan asked for. The
+bindings return `SDLBool` from the two environment calls, converted to `bool` for the assertion.
+
+**Follow-ups noticed:** none.
+
+**What is left:** nothing; every task passes. `finish-goal` is next (round 2 re-checks finding 1).

@@ -193,7 +193,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "From adversary round 1, finding 1 (progress.md, *Adversary round 1*): untested behaviour that outcomes 3 and 9 ('with the driver forced by name, through Vulkan') and goal.md's *How the owner will check it* step 3 (`--gpu-driver`) depend on. The existing test sets the hint with `SDL_SetHint` at normal priority, which a later normal-priority `SDL_SetHint` also overrides, so it passes with or without `SDL_HINT_OVERRIDE`; SDL's environment variable beats a normal-priority hint, and nothing exercised that. The adversary's probe test (in the progress.md entry) passed unmutated and failed mutated (`Failed: 1, Passed: 13`). No change to `src/` is expected: the behaviour exists, the red is the mutation. If the shell already sets `SDL_GPU_DRIVER`, the test must restore that value, not unset it, or later fixtures in the process lose the shell's driver. macOS holds this test project out (A12), so CI proves it on Windows and Linux."
     }
