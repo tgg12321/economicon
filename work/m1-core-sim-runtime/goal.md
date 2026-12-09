@@ -4,6 +4,7 @@
 - **Size:** epic
 - **Created:** 2026-12-06, drafted by Claude; approved by the owner on 2026-12-06 ("Im fine with your recommendations on those questions": the breakdown and its order, the economy-scale size, and provisional speed budgets that agents settle by measurement)
 - **Amended:** 2026-12-07 by the owner: a plain-language *For the owner* section is added for him to read, and agents ask him only about choices that clear the new bar (workflow doc, *Stop for the owner*); *Owner decides* records his two answers on `Fixed64` rounding and the `DMath` list and gains the significant-trade-off item
+- **Amended:** 2026-12-09 by the owner ("go ahead with your recommendations"): the children run in parallel lanes, up to five autopilots at once (see *Parallel lanes* under *Breakdown*); `m1-ci-hash-compare` is split out of `m1-acceptance`; the `System.IO.Hashing` package (MIT, Microsoft) is granted to `m1-table-stores-hashing` for xxHash3; new benchmark baselines may be recorded on a busy PC for now and re-recorded later in a quiet window
 - **Repo:** economicon
 
 ## For the owner
@@ -23,6 +24,7 @@
 - `m1-table-stores-hashing`: World data you can check for a match
 - `m1-entities`: Things that come and go in the world
 - `m1-jobs`: Many cores, same result
+- `m1-ci-hash-compare`: Same results checked on every system
 - `m1-acceptance`: The full-size proof on every system
 
 ## Why
@@ -34,7 +36,7 @@ deterministic (the same inputs give the same result, bit for bit) and fast, befo
 It also builds the two tools every later goal proves its speed with.
 
 ## Done when
-- [ ] All nine child goals are merged and CI on `main` is green: Windows x64, Linux x64, macOS ARM64 and the
+- [ ] All ten child goals are merged and CI on `main` is green: Windows x64, Linux x64, macOS ARM64 and the
       NativeAOT job.
 - [ ] **Threads.** A test runs the `core-load` world (see *Performance*) for at least 100 ticks with 1, 2, 8
       and 32 worker threads and gets the same hash trail each time. A hash is a short fingerprint of a
@@ -282,8 +284,35 @@ The first child, `m1-measurement`, was started on 2026-12-06 under the owner's d
    and published every N ticks instead of per change, tick-path logging rate-limited, and one budget for the
    whole process measured with 8 worlds, capture off and on. Proves "1/2/8/32-thread hash equality".
    Expected owner files: the declared API files. Depends on `m1-entities`.
-9. `m1-acceptance` (feature): `core-load` at full size with its baseline; 8 worlds in one process; the CI
-   checks that compare hashes across the three operating systems and between the regular and NativeAOT
-   builds (with the M0 follow-up on line endings in compared output); the nightly benchmark job. Proves
+9. `m1-acceptance` (feature): `core-load` at full size with its baseline; 8 worlds in one process; points
+   the cross-machine hash comparison from `m1-ci-hash-compare` at the `core-load` hash trail. Proves
    "8 worlds in one process" (64 in the design, lowered by the owner on 2026-12-06), "cross-arch equal hashes in CI" and "a steady-state tick allocates
-   nothing". Expected owner files: `.github/workflows/*.yml`, the declared API files. Depends on `m1-jobs`.
+   nothing". Expected owner files: `.github/workflows/*.yml`, the declared API files. Depends on `m1-jobs`,
+   `m1-ci-hash-compare`.
+10. `m1-ci-hash-compare` (feature, added 2026-12-09, split out of `m1-acceptance`): the CI checks that compare
+   a deterministic output across the three operating systems and between the regular and NativeAOT builds
+   (with the M0 follow-up on line endings in compared output), first proven on what exists on `main` (the
+   `Fixed64`, `DMath` and random-draw results), and the nightly benchmark job. `m1-acceptance` later feeds it
+   the `core-load` trail. Depends on `m1-rng-ids`.
+
+### Parallel lanes (owner, 2026-12-09)
+Up to five autopilots run at once, each in its own worktree. Order of merging to `main` still follows the
+dependencies above, but a child may **start** before the children it depends on are merged, when most of its
+work does not need them:
+- An empty `Economicon.Sim` project (tier L, with its test project) is put on `main` first, so the children
+  that add to it do not each create it.
+- `m1-world-schedule` starts without waiting for `m1-determinism-analyzers`; it merges `main` and fixes what
+  the analyzers find once they land.
+- `m1-table-stores-hashing` builds the store interface, table stores, the fixed byte form and hashing on their
+  own; its tasks that need the `World` (registering stores, declared reads and writes, the per-tick hash
+  trail) come last.
+- `m1-jobs` builds the scheduler in `Economicon.Core` on its own; its tasks that need a world with stores
+  (many worlds on one pool, thread-count hash equality) come last.
+- `m1-ci-hash-compare` starts at once.
+- `m1-entities` starts once `m1-world-schedule` and `m1-table-stores-hashing` are on `main`; `m1-acceptance`
+  once everything else is.
+
+A task that needs another child's work merges `origin/main` first. If that work is not on `main` yet, the
+task is marked blocked with the reason "waits on `<child>` reaching main" (not an owner question); the
+orchestrating session restarts the autopilot when it lands. Speed budgets measured while other lanes run are
+judged as measured: a pass stands; a miss is re-measured once the PC is quieter before it counts.
