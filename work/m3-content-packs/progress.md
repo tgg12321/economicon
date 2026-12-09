@@ -1349,3 +1349,124 @@ hold on all three; the next session confirms it on the runs for these commits.
   listing of its own; nothing needs it before the def loading of `m3-defs-binding`.
 - A pack set whose faults are all in one pack reports them one at a time: the manifest reader stops at the
   first fault in a file. That is the reader's rule from T2, not this task's.
+
+## T9: a mod pack loads the way the base game does (2026-12-09)
+
+Nothing in `src/` changed. The task is the moddability proof itself (goal.md's principle 3 item): three packs
+with no game meaning, committed outside `src/` and `tests/`, loaded through `PackSet.Open` and nothing else.
+
+### What changed
+
+- `testmods/packs/testpack-base-game/` (ID `testpack.base`, 1.0.0), `testmods/packs/testpack-mod-sorting-first/`
+  (`testpack.a-mod`, 2.0.0, depends on the base pack) and `testmods/packs/testpack-mod-sorting-last/`
+  (`testpack.z-mod`, 0.3.1, depends on the base pack, `carriesCode: true`). Each folder is named nothing like
+  the ID it declares, so the tests also see T8's rule that a pack is known by its declared ID. The base pack
+  and the first mod both hold `data/shared.json`; the code pack holds `code/testpack.z-mod.dll`, which is a
+  line of text rather than a program image.
+- `tests/Economicon.Content.Tests/ModPackTests.cs`: eight tests, all through `PackSet.Open` and the lookup it
+  gives. No `InternalsVisibleTo` exists anywhere in the repo and no test here uses a helper of the test
+  project, so the surface they reach is the one a modder's own code reaches.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj`: the committed packs are copied beside the
+  tests (`LinkBase="testpacks"`), as `TestMod.dll` is for the benchmark tests, so a load reads the same bytes
+  on every machine from a path no checkout layout decides.
+- `tests/Economicon.Quality.Tests/TestPackNamesTests.cs`: no file the engine ships names a test pack, with the
+  names read off disk (each pack's folder and the ID in its manifest) rather than listed, so a test pack added
+  later is scanned for the day it is written.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` - `[ok] build`, `[ok] tests (fast)`, `[ok] guard scan`,
+`GREEN in 48.0s`. Each acceptance item and the test that proves it:
+
+- a mod that depends on the base pack loads after it whichever way the IDs sort:
+  `Open_AModWhoseIdSortsBeforeTheBasePacks_LoadsItAfterTheBasePack` (`testpack.a-mod` sorts first and still
+  loads second, with reason `follows-dependency` and `Follows` the base pack) and
+  `Open_AModWhoseIdSortsAfterTheBasePacks_LoadsItAfterTheBasePack`.
+- the player's order: `Open_ThePlayerChoseAnOrderTheIdsDoNotGive_LoadsThePacksInTheOrderHeChose`, which first
+  asserts the order the IDs give (base, a-mod, z-mod) so the chosen one (base, z-mod, a-mod) is known to
+  differ, and that every pack's reason is then `player-order`.
+- the layered lookup: `Open_APathTheBasePackAndAModBothHold_FindsTheModsAndSaysWhatItOverrides` - the later
+  pack's `data/shared.json` is the one found, it names the pack it overrides, the bytes are the mod's, and the
+  base pack's own `data/base-only.json` is still found.
+- a pack that carries code: `Open_APackThatSaysItCarriesCode_LoadsItsFilesAndIsListedAsCarryingCode` (all
+  three of its files in the lookup, `CarriesCode` true for it and false for the other two) and
+  `Open_APackThatSaysItCarriesCode_LoadsNoAssemblyFromIt`.
+- one call for the base pack and the mods: `Open_TheOneCallThatLoadsThem_TakesNoArgumentThatNamesTheBasePack`
+  (the call takes where the packs are, the game version, the player's order and the limits, and nothing else)
+  with `Open_TheSamePacksInAnotherSourceOrder_GivesTheSameLoadOrder` on the committed packs.
+- nothing in the engine names a test pack: `NoFileTheEngineShips_NamesATestPack`, with
+  `TestPacks_AreOnDiskUnderTheNamesTheScanBelowLooksFor` beside it so a moved packs folder cannot leave the
+  scan passing with nothing to look for. Seeding `// seeded fault: testpack.base` into
+  `src/Economicon.Content/PackSet.cs` made it red naming that file and line, and the line was reverted.
+
+### What I looked at
+
+The committed packs through the built `econ`:
+
+```
+$ econ content validate testmods/packs/testpack-mod-sorting-last \
+    testmods/packs/testpack-mod-sorting-first testmods/packs/testpack-base-game --game 1.4.2
+3 packs in load order
+  1 testpack.base 1.0.0 id-tie-break code:no needs:-
+  2 testpack.a-mod 2.0.0 follows-dependency testpack.base code:no needs:testpack.base
+  3 testpack.z-mod 0.3.1 id-tie-break code:yes needs:testpack.base
+game versions: checked against 1.4.2
+no faults                                                                        (exit 0)
+
+$ econ content validate <the three packs> --player-order "testpack.base,testpack.z-mod,testpack.a-mod"
+3 packs in load order
+  1 testpack.base 1.0.0 player-order code:no needs:-
+  2 testpack.z-mod 0.3.1 player-order code:yes needs:testpack.base
+  3 testpack.a-mod 2.0.0 player-order code:no needs:testpack.base
+game versions: not checked, no game version was given
+no faults                                                                        (exit 0)
+
+$ econ content file --path data/shared.json testmods/packs/testpack-base-game \
+    testmods/packs/testpack-mod-sorting-first
+data/shared.json: testpack.a-mod, over testpack.base
+no faults                                                                        (exit 0)
+
+$ econ content file --path code/testpack.z-mod.dll testmods/packs/testpack-base-game \
+    testmods/packs/testpack-mod-sorting-last --json
+{"ok":true,...,"file":{"path":"code/testpack.z-mod.dll","found":true,"pack":"testpack.z-mod",
+"overrides":[]},"errors":{"total":0,"skipped":0,"limit":50,"shown":[]}}           (exit 0)
+```
+
+The pack that carries code is listed `code:yes` and its code file answers from the lookup like any other
+file, which is the whole of "carries code" until the mod loader (M6).
+
+`origin/main` was already merged (`dbd9eae`, which carries `m1-determinism-analyzers`), so nothing to merge
+for this task. T10 records the analyzer run over the goal's code.
+
+### Decision: where the test packs live and how a test reaches them (T9, 2026-12-09)
+
+**Options:** (a) Commit them under `testmods/packs/` and copy them beside the tests, as `testmods/TestMod` is
+committed and its assembly copied for the benchmark tests (`tests/Economicon.Cli.Tests/TestModTests.cs:46`
+reads `TestMod.dll` out of `AppContext.BaseDirectory`). A reader can open the packs, `econ content validate`
+can be run on them by hand, and the names are fixed, which is what makes the `src/` scan possible at all.
+(b) Write them to a temporary folder in each test, as `PackSetTests` does through `TestFolder`
+(`tests/Economicon.Content.Tests/TestFolder.cs:14`): right for the reader's byte-for-byte and line-end tests,
+whose whole point is bytes no checkout can touch, but it leaves nothing a modder or the owner can look at and
+no fixed name for the `src/` scan to search for.
+**Sources:** the two in the repo, above; `.gitattributes` normalises these files to LF on every checkout, and
+nothing in these tests asserts a byte offset, a line or a column, so normalisation cannot change a result.
+**Chosen:** (a). This task's subject is a mod as a modder ships one, so the pack has to exist as files; the
+reader's own tests keep (b), which is where bytes matter. The copy is `PreserveNewest`, so editing a pack
+rebuilds the test output.
+
+### Notes for review this task added
+
+None. The two `PublicAPI.Unshipped.txt` notes the check still lists are T4's and T8's, with their reasons in
+those entries.
+
+### Follow-ups noticed (not tasks)
+
+- The code pack's `code/testpack.z-mod.dll` is a line of text, not a program image. When M6 loads code, that
+  pack needs a real assembly or a second pack beside it, and `ModPackTests` grows the case where loading is
+  refused for one that is not an assembly.
+- `NoFileTheEngineShips_NamesATestPack` searches every file under `src/`, not only `.cs`. That costs a few
+  milliseconds today and catches a test pack named in a project file or a JSON resource, which a `.cs`-only
+  scan would miss.
+- The committed packs have no zip among them: `PackSetTests` covers a zip pack in a set, and an archive would
+  have to be built at test time or committed as a binary. If a later stage wants a mod shipped as a zip
+  proven from the outside, zipping the committed folder in the test's start is the cheap way.

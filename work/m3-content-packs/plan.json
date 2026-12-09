@@ -162,7 +162,7 @@
         "T6",
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 9, and the goal's *Moddability* proof: this is the item that shows principle 3 holds, so it is written against the public API from the outside, as `testmods/TestMod` is for benchmarks - no `InternalsVisibleTo`, no internal helper. Loading code from a pack that carries code and assembly hashes are M6, so 'no code is loaded' is the whole behaviour here. The architecture tests live in `tests/Economicon.Quality.Tests`. Merge `origin/main` first."
     },

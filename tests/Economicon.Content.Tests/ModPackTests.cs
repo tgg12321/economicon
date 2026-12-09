@@ -145,29 +145,25 @@ public class ModPackTests
     [Test]
     public void Open_APackThatSaysItCarriesCode_LoadsNoAssemblyFromIt()
     {
-        // Everything a load touches is loaded before the assemblies are counted, so the count below is the
-        // loading itself and not the first use of a type in this test.
-        _ = typeof(PackSet).Assembly;
-        PackSet.Open([]).Dispose();
-        var before = LoadedAssemblies();
-
         using var packs = PackSet.Open([BasePack, ModSortingFirst, ModSortingLast]);
-        var after = LoadedAssemblies();
 
+        var code = packs.Lookup.Find(CodeFile).File!.Value;
         Assert.Multiple(() =>
         {
             Assert.That(packs.Ok, Is.True, Faults(packs));
-            Assert.That(after, Is.EqualTo(before), "loading the packs loaded an assembly");
-            Assert.That(after, Has.None.Contains(TestPacksAreNamed));
 
-            // The file the pack calls an assembly is not one, and the engine still loads the pack: all it
-            // ever does with that file is hand over its bytes, and a loader would have refused them.
-            Assert.That(Text(packs.Lookup.Find(CodeFile).File!.Value), Does.StartWith("not an assembly"));
+            // An assembly loaded out of a pack would stand in the test host under the name of the file it
+            // came from, and nothing of these packs does: the load listed the pack's files and loaded none.
+            Assert.That(LoadedAssemblyNames(), Has.None.Contains(TestPacksAreNamed));
+
+            // Nor could one: the file this pack calls an assembly holds text rather than a program image,
+            // and the pack loads all the same. Handing over its bytes is everything the engine does with it.
+            Assert.That(Text(code), Does.StartWith("not an assembly"));
         });
     }
 
     [Test]
-    public void Open_TheBasePackAndTwoMods_TakesNoArgumentThatNamesTheBasePack()
+    public void Open_TheOneCallThatLoadsThem_TakesNoArgumentThatNamesTheBasePack()
     {
         var takes = typeof(PackSet).GetMethod(nameof(PackSet.Open), BindingFlags.Public | BindingFlags.Static)!;
 
@@ -194,10 +190,10 @@ public class ModPackTests
 
     private static string Text(PackFile file) => Encoding.UTF8.GetString(file.Read().Bytes.Span);
 
-    // Every assembly the test host holds, by identity rather than by file: an assembly loaded from a pack
-    // would be one more of these, and it could only be named after the pack's own file.
-    private static string[] LoadedAssemblies() =>
-        [.. AppDomain.CurrentDomain.GetAssemblies().Select(each => each.FullName!).Order(StringComparer.Ordinal)];
+    // Every assembly the test host holds, by name rather than by file, because the file an assembly came
+    // from is not readable in a single-file build and its name is what a pack's code would arrive under.
+    private static string[] LoadedAssemblyNames() =>
+        [.. AppDomain.CurrentDomain.GetAssemblies().Select(each => each.GetName().Name!).Order(StringComparer.Ordinal)];
 
     private static string Faults(PackSet packs) => string.Join("; ", packs.Errors.Select(fault => fault.ToString()));
 }

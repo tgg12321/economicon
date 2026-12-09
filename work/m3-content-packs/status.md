@@ -1,3 +1,3 @@
-**Now:** You can now check a mod set and see why each mod loads where; 8 of 10 steps done
+**Now:** Mods now load exactly the way the game's own content does; 9 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-09T14:58:55Z
+**Updated:** 2026-12-09T15:15:10Z
