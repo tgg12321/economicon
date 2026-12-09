@@ -24,7 +24,7 @@ public class InfoCommandTests
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
         const string Assemblies = """
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}]}
             """;
         var expected = engine + Assemblies + output.NewLine;
         Assert.Multiple(() =>

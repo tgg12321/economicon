@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Cli;
@@ -11,7 +12,7 @@ namespace Economicon.Cli;
 /// pass of a scenario made, so what really ran can be read after the pass and nothing a pass made outlives it.
 /// Public so the tests can run the suite, as <see cref="DiagLoad"/> is.
 /// </summary>
-public sealed class EngineSuite : IDisposable
+public sealed partial class EngineSuite : IDisposable
 {
     /// <summary>The suite's name: the pack part of every scenario name below.</summary>
     public const string Name = "engine";
@@ -121,47 +122,62 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
-    // pack-order's definition: 200 folder packs with three dependencies each, read and ordered a tick
-    // (work/m3-content-packs/goal.md, *Performance*). Five warm-up ticks, as the other millisecond scenarios
-    // have: the engine compiles a method once and for all on its first call, so there is no tier to climb out
-    // of, only caches to fill. An odd count of measured ticks puts the median on the middle tick rather than
-    // the lower of two, and 21 of them are a tick of a tenth of a second measured in two seconds: 101, the
-    // count the sub-millisecond scenarios use, would cost ten seconds of every pass of the suite, and a pass
-    // is what every A/B comparison runs twice per pair and what several tests run in a child process
-    // (questions.md, A38). Twenty-one is under the hundred ticks a 99th percentile below the slowest tick
-    // needs, so for this scenario the two numbers are the same tick (ScenarioMeasurement.AtPercent).
-    private const int PackOrderWarmUpTicks = 5;
-    private const int PackOrderMeasuredTicks = 21;
+    // schedule-load's definition: the two hundred systems that do nothing of ScheduleLoadModule (goal.md,
+    // *Performance*). A tick is tens of microseconds rather than milliseconds, so the tick counts are
+    // diag-load's and entity-ids' order of magnitude and not fixed-math's: thousands of samples steady a
+    // median the clock can barely resolve one tick of. An odd measured count puts the median on the middle
+    // tick rather than the lower of two.
+    private const int ScheduleLoadWarmUpTicks = 100;
+    private const int ScheduleLoadMeasuredTicks = 10_001;
 
-    // The goal's provisional budget, set without a measurement, is a median of 50 ms for the 200 packs
-    // (work/m3-content-packs/goal.md, *Performance*). Six Release runs on a quiet PC measured medians of 39.2
-    // to 45.3 ms, so the median stays where the owner set it: the measurement is only a tenth under it, which
-    // is no room to tighten in, and twelve earlier runs while he was playing measured 52.5 to 145.0 ms
-    // (progress.md, T10). The 99th percentile and the maximum are the same tick over 21 measured ticks, so
-    // both are 2.3x the slowest tick of those six runs, rounded: the slowest of 21 loads is Windows taking
-    // the disk away and not the work growing, as entity-ids' maximum is the operating system taking the core.
-    // The maximum is also what counts a hitch, so one the owner's own game trips would report hitches that
-    // are nothing of the sort. A budget may be tightened and never loosened (goal.md, *Performance*).
-    private static readonly TickBudget PackOrderBudget = new(
-        Median: TimeSpan.FromMilliseconds(50),
-        Percentile99: TimeSpan.FromMilliseconds(300),
-        Maximum: TimeSpan.FromMilliseconds(300));
+    // The epic's provisional budget was a median of 50 us, a 99th percentile of 100 us and a slowest tick of
+    // 1 ms, set without a measurement (goal.md, *Performance*). Six Release runs on the owner's PC, with
+    // other lanes building beside them, measured medians of 11.4 to 11.7 us and 99th percentiles of 13.5 to
+    // 13.9 us (work/m1-world-schedule/progress.md, T8), so the median is tightened to 1.9x the slowest
+    // median measured and the 99th percentile to 2.5x the worst, the multipliers the other scenarios' budgets
+    // use.
+    //
+    // The slowest tick stays where the epic set it. Those runs' worst ticks were 17.5 to 87.8 us, a spread of
+    // five: at 11.5 us a tick the worst of ten thousand is the operating system taking the core away and not
+    // the work, and the maximum is also what counts a hitch (ScenarioMeasurement), so a maximum drawn from
+    // those numbers would report hitches that are nothing of the sort while the owner's own game runs beside
+    // the pass. A provisional budget may be tightened and never loosened (goal.md, *Performance*).
+    private static readonly TickBudget ScheduleLoadBudget = new(
+        Median: TimeSpan.FromMicroseconds(22),
+        Percentile99: TimeSpan.FromMicroseconds(35),
+        Maximum: TimeSpan.FromMilliseconds(1));
 
-    private const long World = 1;
+    private const long WorldId = 1;
+
+    // Nothing in the load draws, so any seed does; a fixed one keeps a pass the same from one run to the next.
+    private const ulong Seed = 1;
+
+    // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
+    private const int MaximumLiveEntityIds = 1;
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
+    private World? _diagLoadWorld;
+    private Profiler? _scheduleLoadProfiler;
+    private MetricSampler? _scheduleLoadMetrics;
+    private World? _scheduleLoadWorld;
     private FixedMathLoad? _fixedMath;
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
-    private PackOrderLoad? _packOrder;
 
     /// <summary>
-    /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
-    /// profiler zones each tick opens; none until it has run.
+    /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
+    /// tick of its world opens; none until it has run.
     /// </summary>
-    public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagLoad.ZonesPerTick;
+    public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagModule.ZonesPerTick;
+
+    /// <summary>
+    /// The ticks the latest pass of <c>schedule-load</c> ran, warm-up and measured, counted by the zone its
+    /// world opens around each of its systems; none until it has run.
+    /// </summary>
+    public long ScheduleLoadTicksRun =>
+        (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
 
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
@@ -198,17 +214,15 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
-    /// <summary>
-    /// How many packs the latest pass of <c>pack-order</c> put in load order; none until it has run. A tick
-    /// orders all 200 packs or throws, so the count says which ticks really ran: nothing in the loop can be
-    /// dropped while it is read here.
-    /// </summary>
-    public long PackOrderPacksOrdered => _packOrder?.PacksOrdered ?? 0;
-
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
-        new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad),
+        new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad)
+        {
+            // What each of the load's ten systems took, which the report turns into that system's median,
+            // 99th percentile and maximum (goal.md, *Done when*, "Each system's time").
+            Systems = () => SystemTimesOf(_diagLoadWorld),
+        },
         new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath)
         {
             // The sum of the pass's products, as the decimal text a Fixed64 prints in: the report then says
@@ -231,26 +245,29 @@ public sealed class EngineSuite : IDisposable
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
         },
-        new($"{Name}:pack-order", PackOrderWarmUpTicks, PackOrderMeasuredTicks, PackOrderBudget, StartPackOrder)
+        new($"{Name}:schedule-load", ScheduleLoadWarmUpTicks, ScheduleLoadMeasuredTicks, ScheduleLoadBudget,
+            StartScheduleLoad)
         {
-            // The one scenario of the suite that loads rather than ticks: loading runs as a background job
-            // and never inside a tick (docs, design section 4.2), so the zero-byte rule says nothing about
-            // it and its bytes are reported alone (work/m3-content-packs/progress.md, T10).
-            MayAllocate = true,
-
-            // How many packs the pass put in load order: the report then says which ticks really ran, in the
-            // one number a reader of a loading scenario can check without running a test.
-            Produced = () => FormattableString.Invariant($"{PackOrderPacksOrdered} packs ordered"),
+            // What each of the two hundred systems took: this scenario is the world's per-system cost and
+            // nothing else, so the systems are the whole of what it has to say.
+            Systems = () => SystemTimesOf(_scheduleLoadWorld),
         },
+        PackOrderScenario(),
     ];
 
     public void Dispose()
     {
         _diagLoadMetrics?.Dispose();
+        _scheduleLoadMetrics?.Dispose();
 
         // The packs the latest pass wrote go with it: nothing a pass made outlives the suite.
         _packOrder?.Dispose();
     }
+
+    // What a world scenario's latest pass took per system, and nothing before it has run. Every world
+    // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
+    private static ScenarioSystemTimes[] SystemTimesOf(World? world) =>
+        world is null ? [] : WorldSystemTimes.Of(world);
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -258,7 +275,21 @@ public sealed class EngineSuite : IDisposable
         // line and for handing a full buffer to the stream, and not for a disk (DiagLoadBenchmark).
         var profiler = new Profiler(time, RingCapacity);
         var metrics = new MetricSampler(RingCapacity);
-        var load = new DiagLoad(profiler, metrics, new JsonLinesLog(Stream.Null, World, LogLevel.Information));
+
+        // A world of the engine's diag module alone: the pass's ticks are its ticks, so they carry everything
+        // a tick of a world costs - the log context, the per-system timing and the tick's metric sample.
+        // It keeps the measured ticks' times, so once the warm-up has rolled through the ring holds exactly
+        // the ticks the report judges.
+        var world = new WorldBuilder([new DiagModule()])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = time,
+            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = DiagLoadMeasuredTicks,
+        }.Build();
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
         // for each run — but the runtime holds a sampler's meters until it is disposed, so a second start
@@ -266,7 +297,39 @@ public sealed class EngineSuite : IDisposable
         _diagLoadMetrics?.Dispose();
         _diagLoadProfiler = profiler;
         _diagLoadMetrics = metrics;
-        return load.RunTick;
+        _diagLoadWorld = world;
+
+        // The world numbers its own ticks from 0, as the pass does, so the tick it is handed is its own.
+        return _ => world.Advance();
+    }
+
+    // A world of the engine's schedule-load module alone: two hundred systems that do nothing, so the pass
+    // measures what the world costs per system - the log context, a zone, a clock reading and the tick's
+    // metric sample - and nothing of a system's own work. It keeps the measured ticks' times, as diag-load's
+    // does, so once the warm-up has rolled through the ring holds exactly the ticks the report judges.
+    private Action<long> StartScheduleLoad(TimeProvider time)
+    {
+        var profiler = new Profiler(time, RingCapacity);
+        var metrics = new MetricSampler(RingCapacity);
+        var world = new WorldBuilder([new ScheduleLoadModule()])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = time,
+            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = ScheduleLoadMeasuredTicks,
+        }.Build();
+
+        // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is
+        // disposed, so the pass before this one goes now and the last one goes on dispose.
+        _scheduleLoadMetrics?.Dispose();
+        _scheduleLoadProfiler = profiler;
+        _scheduleLoadMetrics = metrics;
+        _scheduleLoadWorld = world;
+
+        return _ => world.Advance();
     }
 
     // A pass of its own for every start, as diag-load has: the sum read after a pass is that pass's alone.
@@ -310,15 +373,4 @@ public sealed class EngineSuite : IDisposable
         return _ => load.RunTick();
     }
 
-    // A pass of its own for every start, as the five above have: the start writes the pass's 200 packs, so a
-    // tick reads and orders and does nothing else. The packs of the pass before it go with it, as diag-load's
-    // sampler does: a pass's folder may not outlive its pass.
-    private Action<long> StartPackOrder(TimeProvider time)
-    {
-        var load = new PackOrderLoad();
-        _packOrder?.Dispose();
-        _packOrder = load;
-
-        return _ => load.RunTick();
-    }
 }

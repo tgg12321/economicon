@@ -1,0 +1,176 @@
+{
+  "goal": "m1-world-schedule",
+  "outcomes": [
+    "**Modules.** A public `IModule` in `Economicon.Sim` has a stable `NamespacedId`, a version and the IDs of the modules it depends on, and adds its parts in `Register(ModuleBuilder)` by hand (no reflection, no generated tables). `WorldBuilder` takes modules in any order and calls `Register` in dependency order, ties broken by module ID, once per world it builds. Each of these is a load error with a test, thrown by `WorldBuilder` before any world exists, whose message names every module ID involved: a dependency on a module that is not there; a dependency cycle (the message lists the cycle in order); two modules with the same ID.",
+    "**Systems, phases and one order.** A module adds a system with a `NamespacedId`, one of the six phases `ApplyCommands → PreUpdate → Update → PostUpdate → ApplyStructuralChanges → Publish`, and before/after constraints naming other systems by ID. `ApplyStructuralChanges` is the engine's phase (it applies `m1-entities`' command buffers there): registering a system in it is a load error whose message names the system and its module, with a test. One tick runs the phases in that order and the systems of each phase one after another on the calling thread; a test with a system in each of the other five phases reads the order they ran in. Within a phase, the order satisfies every constraint and, wherever the constraints leave a choice, runs the system with the lower ID first (ordinal `NamespacedId` order). A fixture of at least 12 systems in three modules, with chains, a diamond and unconstrained ties, runs in the order written out by hand in the test; the same modules handed to `WorldBuilder` in every order of the three, and with their systems registered in reverse, give the same run order. Run order is read through a public member of `World`, not by instrumenting systems. Load errors, each with a test and a message naming the systems and modules involved: a cycle of constraints (the message lists it in order); two systems with the same ID; a constraint naming an ID no module registered; a constraint the phase order contradicts.",
+    "**The world.** `WorldBuilder` builds a `World` from the modules and what its caller passes in: the `WorldSeed`, the host's `TimeProvider`, the world's `JsonLinesLog`, `MetricSampler` and `Profiler` (or their sizes), and the `EntityIdAllocator`'s capacity. `Economicon.Sim` reads no wall clock and holds no static mutable state. Each `Register` call is handed, through `ModuleBuilder` or an object it exposes, the log, metric sampler and profiler of the world being built, so a module makes its systems and their instruments for that world; no system instance is shared between worlds (test: two worlds built from the same module objects, each world's systems record into that world's sampler only). Each system is handed a `SystemContext` with the tick number, the world seed and its own system ID; a test shows a draw a system takes through it for entity E equals `RandomSource.ForEntity(seed, <that system's ID>, E, tick)`'s. Before each system runs, the world sets the log's tick and system to that tick and that system's ID; a test reads both on the lines two systems write. Two worlds built from the same modules and advanced interleaved in one process each give the run order, log lines and metric samples of the same world advanced alone.",
+    "**The tick samples the metrics.** At the end of `Publish`, after its systems, the world samples its `MetricSampler` for that tick; a value a system records in any phase of tick T is in T's sample (test). `DiagLoad.RunTick` no longer sets the log's tick or system or calls `MetricSampler.Sample`: the `diag-load` scenario and `econ diag` run `DiagLoad`'s systems as systems of an engine module in a `World`, which does both. `econ diag`'s log, metrics and trace keep the shape their existing tests check. Tests are rewritten only where the world changes a value, order or API they read (for example the `system` field, the first zone in the trace, zone counts per tick, the `DiagWorkload` hand-in, TestMod's reference checks), each with a one-line reason in progress.md; none is loosened.",
+    "**Each system's time.** The world times every system on every tick with raw timestamps from the host's `TimeProvider`, written into the world's own per-system arrays, whether or not a profiler capture is on. Per-system time never runs through profiler zones: `m1-jobs` adds a capture switch, and with capture off a zone records nothing and reads no time, so zone-based timing would lose every system's time in a bench run with capture off. Whether each system also opens a zone is the agents' choice. `econ bench --json` reports, for each scenario that runs a `World` (`engine:schedule-load` and `engine:diag-load` at least), the systems in the order they ran, each with its ID, its phase and the median, 99th percentile and maximum of its per-tick time over the measured ticks. A test runs a scenario under a fake `TimeProvider` with known per-system times and reads those numbers back from the JSON. The text report stays bounded (agents choose how; the JSON carries every system). The per-scenario report path built here (how `econ bench` learns a scenario's systems; `BenchmarkScenario` is in `Economicon.Core`) is the one other world scenarios reuse: it is added as new optional members on `BenchmarkScenario` and nullable fields on `ScenarioReport`, without changing any existing member, so `m1-table-stores-hashing` (hash count, final state hash, per-store hashes) and `m1-jobs` (thread count, chunk size, chunk count, the 8-to-1 ratio) add their own fields beside it in parallel.",
+    "**Zero bytes and benchmarks.** After warm-up, a `World` tick of a small `schedule-load` world and of the `diag-load` world allocates exactly 0 bytes on the calling thread, per-system timing included (`Economicon.Testing`'s `Allocation.Measure`, fast tier). `econ bench engine` has `engine:schedule-load` (shape in *Performance*); on the owner's PC in Release it exits 0 within its budget at exactly 0 bytes and has a committed baseline for that PC. `engine:diag-load`, now driven by a `World`, exits 0 within its absolute budget, and its regression is judged with `econ bench engine --against <the main commit this branch merged>` (paired runs under the same load, with the tolerance `--against` shipped with), which exits 0. Its stored baseline is not re-recorded; the plain verb's \"against the baseline\" lines for it are recorded in progress.md as information. The numbers, and the load the PC was under when they were taken, are in progress.md (a miss under load follows *Performance*).",
+    "**Room for the next kinds of parts.** A later child adds a new kind of part (a store, a component, a job) from its own files, through a public registration path in `Economicon.Sim`, without editing `World`, `WorldBuilder` or `ModuleBuilder`. The spike's decision record for that path covers what the parallel lanes actually need, not only a part built at world build: (a) per-system declarations: `m1-table-stores-hashing` adds declared reads and writes to each system, and `m1-entities` adds components to them; (b) engine steps at fixed points of the tick, ordered against that phase's systems: hashing and the hash trail in `Publish`, applying command buffers in `ApplyStructuralChanges`, publishing metrics every N ticks for `m1-jobs`; (c) services on `SystemContext`: store access, the command buffer, the per-entity log scope, the scheduler, chunk size and chunk streams; (d) world-level settings handed to `WorldBuilder`: the hash interval, the trail capacity, the access-check switch, the pool, the metrics interval, the log rate limit. For each, the record says whether a later child gets it through the public path without editing `World`, `WorldBuilder`, `ModuleBuilder` or `SystemContext`, or by adding a member to one of them (allowed, with a reason in that child's progress.md). A test in `Economicon.Sim`'s test project declares a throwaway test-only kind of part through that path, with no change to those types' source, and shows: a module adds it from `Register`; it adds a declaration to a system (a) and an engine step at a fixed point of a phase, run every tick at that point in its order against the phase's systems (b); it is built after every module's `Register` has run in dependency order and before the schedule is built; a system of the built world can reach what it built; a load error it reports means no `World` is returned, and the message names the module that added it. In general, when any load error is found no `World` is returned, and an error raised while a module registers names that module's ID. This child adds no store, component or job part itself.",
+    "**A mod can use it.** `testmods/TestMod` (tier L) references only the public API of `Economicon.Core` and `Economicon.Sim`. It declares a module with its own `testmod:` ID, its own version and one dependency on the engine module that runs `DiagLoad`'s systems, and a system placed after one system of that module and before a second, by ID; its system no longer sets the log's system itself (the world sets it to the system's ID). Tests: a `World` built from the engine module and TestMod's module runs TestMod's system between those two, with the modules handed in either order; without the engine module, building fails with a load error naming TestMod's module and the missing ID; `econ diag` with TestMod taking part runs its workshop as that system, and its zone and log lines fall between the two engine systems' in every tick. `git grep -i testmod -- src` finds nothing.",
+    "**Clean under the analyzers, and the gates.** Once `m1-determinism-analyzers` is on `main` (see *Waits on other lanes*): main is merged in, and `Economicon.Sim` and `testmods/TestMod` build clean under its six rules, with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved exception. `econ info --json` lists `Economicon.Sim` with tier `L`. `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: the registration surface, the path for later kinds of parts, and what per-system timing costs",
+      "acceptance": [
+        "progress.md holds the decision record for the public shape of modules, systems and `SystemContext`: how a system is declared (at least two real options compared, for example an interface with `Run(in SystemContext ctx)` and a sealed declaration carrying a delegate), how `Register` reaches the world's log, metric sampler and profiler, how a module's version is written, and how the world numbers its ticks, with the sources opened in this session (established engines' and ECS libraries' registration APIs) and what each option costs this project's constraints (determinism, zero allocation, NativeAOT, moddability, readability).",
+        "progress.md holds the decision record for the public path a later child adds a new kind of part through, covering each of the four things the parallel lanes need: per-system declarations (declared reads and writes, components), engine steps at fixed points of a phase ordered against that phase's systems, services on `SystemContext`, and world-level settings handed to `WorldBuilder`; for each it says whether `m1-table-stores-hashing`, `m1-entities` or `m1-jobs` gets it through the public path without editing `World`, `WorldBuilder`, `ModuleBuilder` or `SystemContext`, or by adding a member to one of them, and when the build applies it.",
+        "A throwaway Release prototype on the owner's PC runs a world of 200 empty systems with per-system timing by raw `TimeProvider` timestamps: at least two ways of storing the per-tick times without allocating are compared on cost, the added cost of also opening a profiler zone per system is measured, and progress.md holds the numbers, the machine, the load the PC was under and the margin against the provisional budget (median <= 50 us), saying whether it can be tightened.",
+        "The record names the chosen per-system time storage, whether each system also opens a profiler zone, and how the text of each system's ID is held so the log's system can be set per system with no `ToString` per tick, which is what the 0-byte item needs.",
+        "The prototype is throwaway code under git-ignored `tmp/t1/` and is not committed; the record states the exception type load errors use and the public type and member names chosen, so the table-store, entity and job lanes build against one written answer."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Modules: their IDs, versions, dependency order and the three load errors",
+      "acceptance": [
+        "`Economicon.Sim` has a public `IModule` with a stable `NamespacedId`, a version and the IDs of the modules it depends on, which adds its parts in `Register(ModuleBuilder)` by hand with no reflection and no generated table; the new members are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt`.",
+        "`WorldBuilder` takes modules in any order and calls `Register` in dependency order with ties broken by module ID, once per world it builds: a test hands three modules whose dependencies and IDs fix one order in every order of the three and reads the same `Register` order back, and a test shows each module's `Register` ran exactly once.",
+        "A dependency on a module that is not there is a load error whose message names the depending module's ID and the missing ID, with a test, and no `World` is returned.",
+        "A dependency cycle is a load error whose message lists the cycle in order, and two modules with the same ID are a load error whose message names that ID; each has a test, and both are thrown by `WorldBuilder` before any world exists.",
+        "An exception raised while a module registers names that module's ID, with a test."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Systems, the six phases, and the one order the constraints give",
+      "acceptance": [
+        "A module adds a system with a `NamespacedId`, one of the six phases `ApplyCommands -> PreUpdate -> Update -> PostUpdate -> ApplyStructuralChanges -> Publish`, and before/after constraints naming other systems by ID; registering a system in `ApplyStructuralChanges` is a load error whose message names the system and its module, with a test.",
+        "One tick of a built `World` runs the phases in that order and the systems of each phase one after another on the calling thread: a test with a system in each of the other five phases reads the order they ran in through a public member of `World`, not by instrumenting the systems.",
+        "Within a phase the order satisfies every constraint and, wherever the constraints leave a choice, runs the system with the lower `NamespacedId` first in ordinal order: a fixture of at least 12 systems in three modules, with chains, a diamond and unconstrained ties, runs in the order written out by hand in the test, and the same modules handed to `WorldBuilder` in every order of the three, and with their systems registered in reverse, give that same order.",
+        "Load errors, each with a test and a message naming the systems and modules involved: a cycle of constraints, with the cycle listed in order; two systems with the same ID; a constraint naming an ID no module registered; a constraint the phase order contradicts. A constraint the phase order already satisfies is allowed.",
+        "progress.md holds the decision record for the sort (at least two real algorithms with the sources opened in this session, and why the chosen one is deterministic and allocates nothing, running over arrays in ID order rather than enumerating a `Dictionary`, so the analyzer lane finds nothing here) and the one-line record that `ApplyStructuralChanges` is the engine's phase, for `m1-entities`' command buffers; the new members are declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "The world's own things: its seed, clock, allocator, the services `Register` gets and `SystemContext`",
+      "acceptance": [
+        "`WorldBuilder` builds a `World` from the modules and what its caller passes in: the `WorldSeed`, the host's `TimeProvider`, the world's `JsonLinesLog`, `MetricSampler` and `Profiler` (or their sizes) and the `EntityIdAllocator`'s capacity; a test reads each of them back from the built world or from a system of it, and the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "Each `Register` call is handed, through `ModuleBuilder` or an object it exposes, the log, metric sampler and profiler of the world being built: a test builds two worlds from the same module objects and shows each world's systems record into that world's sampler only, and that no system instance is shared between worlds.",
+        "Each system is handed a `SystemContext` with the tick number, the world seed and its own system ID: a test shows a draw a system takes through it for entity E equals the draw `RandomSource.ForEntity(seed, that system's ID, E, tick)` gives.",
+        "Before each system runs, the world sets the log's tick and system to that tick and that system's ID, with a test reading both on the lines two systems write; the text of each system's ID is held from world build and never produced with `ToString` per tick.",
+        "`Economicon.Sim` holds no static mutable state and reads no wall clock: a test over the built assembly finds no mutable static field, and progress.md records which banned-symbol list already fails a wall-clock read there and how the world numbers its ticks."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "The tick's instruments: metrics sampled in `Publish`, every system timed, and zero bytes",
+      "acceptance": [
+        "At the end of `Publish`, after its systems, the world samples its `MetricSampler` for that tick: a test shows a value a system records in any phase of tick T is in T's sample.",
+        "The world times every system on every tick with raw timestamps from the host's `TimeProvider`, written into the world's own per-system arrays, whether or not a profiler capture is on and never through profiler zones: a test under a fake `TimeProvider` with known per-system times reads each system's times back through a public member of `World`.",
+        "Two worlds built from the same modules and advanced interleaved in one process each give the run order, log lines, metric samples and per-system times of the same world advanced alone, with a test.",
+        "After warm-up, a `World` tick of a small `schedule-load` world allocates exactly 0 bytes on the calling thread, per-system timing and the log context included (`Economicon.Testing`'s `Allocation.Measure`, fast tier).",
+        "progress.md records the per-system time storage chosen in T1, whether each system also opens a profiler zone, and anything the real world changed from the prototype; the new members are declared in `PublicAPI.Unshipped.txt`."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "The public path a later child adds a new kind of part, a per-system declaration and an engine step through",
+      "acceptance": [
+        "`Economicon.Sim` has the public registration path T1's record settled, through which a module adds a new kind of part from its own files with no change to the source of `World`, `WorldBuilder` or `ModuleBuilder`; the new members are declared in `PublicAPI.Unshipped.txt`.",
+        "A test in `Economicon.Sim`'s test project declares a throwaway test-only kind of part through that path and shows: a module adds it from `Register`; it is built after every module's `Register` has run in dependency order and before the schedule is built; and a system of the built world can reach what it built.",
+        "The same test-only kind adds a declaration to a system, and an engine step at a fixed point of a phase that runs every tick at that point in its order against that phase's systems, with a test reading back the order the step and the phase's systems ran in.",
+        "A load error the test-only kind reports means no `World` is returned and its message names the module that added it, with a test.",
+        "progress.md holds the record, extended from T1 with what was actually built, saying for each of per-system declarations, engine steps, `SystemContext` services and world-level settings whether a later child gets it through the public path or by adding a member to `World`, `WorldBuilder`, `ModuleBuilder` or `SystemContext` (allowed, with a reason in that child's progress.md); this child adds no store, component or job part itself."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "`DiagLoad` and `econ diag` onto a `World`, and `diag-load` judged against main",
+      "acceptance": [
+        "`DiagLoad`'s systems run as systems of an engine module in a `World`: `DiagLoad.RunTick` no longer sets the log's tick or system or calls `MetricSampler.Sample`, and both the `diag-load` scenario and `econ diag` drive them through a `World` that does both.",
+        "`econ diag`'s log, metrics and trace keep the shape their existing tests check, and progress.md records whether `DiagWorkload` stays or modules replace it as the way a mod takes part in `econ diag`.",
+        "Tests are rewritten only where the world changes a value, order or API they read (for example the `system` field, the first zone in the trace, zone counts per tick, the `DiagWorkload` hand-in, `EngineSuite`'s tick count), each with a one-line reason in progress.md; none is loosened, deleted or skipped.",
+        "After warm-up, a `World` tick of the `diag-load` world allocates exactly 0 bytes on the calling thread, per-system timing included, with a fast-tier allocation test.",
+        "A Release run of `econ bench engine` on the owner's PC has `engine:diag-load` within its absolute budget (median <= 200 us, 99th percentile <= 400 us, maximum <= 2 ms) and `econ bench engine --against <the main commit this branch merged>` exits 0; its stored baseline is not re-recorded and the plain verb's \"against the baseline\" lines for it go in progress.md as information, with the numbers, the exact command and the load the PC was under. A miss follows goal.md *Performance*: record it, mark only this task blocked with \"waits on a quiet window\", and go on."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "`engine:schedule-load`, and each system's run order and times in `econ bench --json`",
+      "acceptance": [
+        "`EngineSuite` declares `engine:schedule-load`: 200 systems that do nothing, spread over the five phases systems may use and carrying the constraints progress.md records, with the order resolved once when the world is built and never per tick.",
+        "`econ bench --json` reports, for each scenario that runs a `World` (`engine:schedule-load` and `engine:diag-load` at least), the systems in the order they ran, each with its ID, its phase and the median, 99th percentile and maximum of its per-tick time over the measured ticks; a test runs a scenario under a fake `TimeProvider` with known per-system times and reads those numbers back from the JSON.",
+        "The report path is new optional members on `BenchmarkScenario` (in `Economicon.Core`, which cannot see `Economicon.Sim`) and new nullable fields on `ScenarioReport`, with no existing member of either changed, so `m1-table-stores-hashing` and `m1-jobs` add their own fields beside it; progress.md holds the decision record for how `econ bench` learns a scenario's systems and times, and for the bounded form the text report takes.",
+        "A test shows the scenario's tick allocates 0 bytes after warm-up, and `EngineSuiteTests` covers the new scenario beside the existing ones.",
+        "A Release run of `econ bench engine` on the owner's PC exits 0 with `engine:schedule-load` inside its budget (median <= 50 us, 99th percentile <= 100 us, maximum <= 1 ms) at exactly 0 bytes, and its first baseline for that PC is committed; progress.md holds the numbers, the exact command and the load the PC was under. A miss follows goal.md *Performance*: record it, mark only this task blocked with \"waits on a quiet window\", and go on."
+      ],
+      "depends": [
+        "T5",
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "A mod's module: TestMod's system between two engine systems, and `econ info` listing `Economicon.Sim`",
+      "acceptance": [
+        "`testmods/TestMod` declares a module with its own `testmod:` ID, its own version and one dependency on the engine module that runs `DiagLoad`'s systems, and a system placed after one system of that module and before a second, by ID; its system no longer sets the log's system itself.",
+        "A test builds a `World` from the engine module and TestMod's module, handed in either order, and shows TestMod's system running between those two; without the engine module, building fails with a load error naming TestMod's module and the missing ID.",
+        "`econ diag` with TestMod taking part runs its workshop as that system, and its zone and log lines fall between the two engine systems' in every tick, with a test.",
+        "`testmods/TestMod` references only the public API of `Economicon.Core` and `Economicon.Sim`, with no `InternalsVisibleTo`, and `git grep -i testmod -- src` finds nothing.",
+        "`econ info --json` lists `Economicon.Sim` with tier `L`, through a `Sim` type added to `EngineDescription.OfThisBuild`, with `InfoCommandTests`' expected output rewritten and a one-line reason in progress.md."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Clean under the six analyzer rules, and the gates here, in the game repo and on CI",
+      "acceptance": [
+        "`origin/main` with `m1-determinism-analyzers` on it is merged in, keeping both sides where that lane also edited `src/Economicon.Cli/DiagLoad.cs`, `testmods/TestMod/Workshop.cs` and `TestModTests`, and `Economicon.Sim` and `testmods/TestMod` build clean under its six rules with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved exception.",
+        "`pwsh scripts/check.ps1 -Full` is green in this worktree, and green in `../tradegame-game` built against this worktree with no file in that repo changed (its `git status` is clean).",
+        "CI on the goal branch is green: the three OS jobs and the NativeAOT job, with the run links in progress.md.",
+        "progress.md holds the full gate's time and the fast tier's time before and after the goal, the follow-ups found on the way, and a pointer to the assumptions in questions.md."
+      ],
+      "depends": [
+        "T6",
+        "T8",
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}
