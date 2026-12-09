@@ -1,3 +1,3 @@
-**Now:** The safeguard the review asked for is held by tests; the goal is ready for its last look
+**Now:** In its last look before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-09T04:07:13Z
+**Updated:** 2026-12-09T04:11:22Z
