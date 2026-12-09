@@ -11,6 +11,9 @@ namespace Economicon.Sim.Tests;
 /// </summary>
 internal sealed class RecordingSystem(List<NamespacedId> ran) : ISystem
 {
+    /// <summary>The entity every run draws for.</summary>
+    internal const long DrawnEntity = 7;
+
     /// <summary>How many ticks have run this system.</summary>
     internal int Runs { get; private set; }
 
@@ -20,11 +23,21 @@ internal sealed class RecordingSystem(List<NamespacedId> ran) : ISystem
     /// <summary>The tick number the last run was handed.</summary>
     internal long LastTick { get; private set; }
 
+    /// <summary>The world seed the last run was handed.</summary>
+    internal WorldSeed LastSeed { get; private set; }
+
+    /// <summary>
+    /// The draw the last run took for <see cref="DrawnEntity"/>, keyed only by what its context told it.
+    /// </summary>
+    internal ulong LastDraw { get; private set; }
+
     public void Run(in SystemContext context)
     {
         Runs++;
         Thread = Environment.CurrentManagedThreadId;
         LastTick = context.Tick;
+        LastSeed = context.Seed;
+        LastDraw = RandomSource.ForEntity(context.Seed, context.System, DrawnEntity, context.Tick).NextBits();
         ran.Add(context.System);
     }
 }

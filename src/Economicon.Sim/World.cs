@@ -78,7 +78,7 @@ public sealed class World
         var tick = Tick;
         for (var order = 0; order < _schedule.Count; order++)
         {
-            var context = new SystemContext(tick, _schedule.IdAt(order));
+            var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
             _schedule.SystemAt(order).Run(in context);
         }
 

@@ -24,6 +24,7 @@ Economicon.Sim.ModuleVersion.ModuleVersion(int Major, int Minor, int Patch) -> v
 Economicon.Sim.ModuleVersion.Patch.get -> int
 Economicon.Sim.ModuleVersion.Patch.init -> void
 Economicon.Sim.SystemContext
+Economicon.Sim.SystemContext.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.SystemContext.System.get -> Economicon.Core.NamespacedId
 Economicon.Sim.SystemContext.SystemContext() -> void
 Economicon.Sim.SystemContext.Tick.get -> long
