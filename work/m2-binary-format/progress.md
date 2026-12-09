@@ -1705,3 +1705,37 @@ hosted queue from 17:00:55Z and was cancelled there at 17:33:34Z with no step ru
 branch meanwhile (`git ls-remote` still showed `f883751`). Not a failure of the code, and not green either:
 the commit that holds this entry starts a new run of the same code, and T10 stays open until that one is
 read.
+
+### T10, later the same day: main moved again (`m1-ci-hash-compare`), merged too
+
+While the Mac job of the first merge sat in the queue, `m1-ci-hash-compare` reached `main` (`0cc5f2c`, 46
+commits). Run https://github.com/tgg12321/economicon/actions/runs/48363361111 (`be15145`, the records
+above) went the way of the one before it: Windows, Linux and NativeAOT green, the Mac job cancelled in the
+hosted queue at 18:01:00Z after 26 minutes with no step run. Six other goal branches were pushing at the time.
+
+`origin/main` at `0cc5f2c` is merged as `aa6f9c5`. Two conflicts, both "each side added here", both kept
+whole (no line of either side is missing from the result: `git diff origin/main` and `git diff be15145` of
+the two files remove nothing):
+- `.github/workflows/ci.yml`: this goal's step that runs the generated code natively, then main's two
+  steps that write and upload the native build's hash trail, then main's new job `compare-trails`. The file
+  now has five jobs: the three systems, `native-aot` and `compare-trails`.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: this goal's entries, then main's six for `HashTrail`.
+
+**Evidence on `aa6f9c5`.**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 160.5s`, the same 12 notes for review.
+- `econ bench engine --json` in Release on the owner's PC: exit 0, `"passed":7,"failed":0`;
+  `schedule-load` median 11.7 us, 99th 14.0 us, maximum 43.2 us; `serialize-load` median 14.4 us, 99th
+  18.0 us, maximum 115.3 us (budget 50 / 100 / 300 us), `10101000` records read back; 0 bytes and 0 hitches
+  on both. The run was straight after the full check, with other lanes building.
+- `../tradegame-game` (`main` at `89dfc51`) against this worktree, its own full check: `GREEN in 7.5s`, exit
+  0, `git status --porcelain` empty, its `Economicon.Core.dll` the same SHA-256 (`E5820F96...`) as this
+  worktree's Release build.
+- CI run https://github.com/tgg12321/economicon/actions/runs/48369456624 on `aa6f9c5`: green in all five
+  jobs `ci.yml` now has: `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`,
+  `native-aot` (with this goal's native run of the generated code) and `compare-trails` (the four machines'
+  hash trails equal). The Mac job waited 18 minutes for a runner this time.
+
+**T10 passes.** Every acceptance item holds on `aa6f9c5`. `origin/main` was at `0cc5f2c` when this was
+written; `finish-goal` checks again whether it has moved. For its second review round: the two merges are
+what round 1 could not see (the two scenarios side by side, `EngineSuite.Budgets.cs`, the baselines file,
+the five-job `ci.yml`).
