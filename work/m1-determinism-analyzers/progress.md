@@ -1375,3 +1375,7 @@ than the one it replaces: it differs per tick.
   package reference for an oversight.
 - The analyzers are not published as a package for mods: a C# mod gets the rules by importing the shared build
   settings, which is how `tradegame-game` and `testmods/TestMod` get them. The mod SDK is M6 (goal.md *Out*).
+- CI on the goal branch at this task's state, all four jobs green:
+  `https://github.com/tgg12321/economicon/actions/runs/48281203629` (commit `af31279`, the whole of T7):
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`.
+  The only commit after it is the one holding this link.
