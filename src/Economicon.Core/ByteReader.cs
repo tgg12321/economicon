@@ -2,6 +2,8 @@
 
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Unicode;
 
 namespace Economicon.Core;
 
@@ -13,6 +15,10 @@ namespace Economicon.Core;
 public ref struct ByteReader
 {
     internal const int EntityIdSize = sizeof(int) + sizeof(uint);
+
+    // What stands in front of a text or a block, its length in bytes, and in front of a list, its count of
+    // elements: an unsigned 32-bit integer.
+    internal const int LengthSize = sizeof(uint);
 
     private readonly ReadOnlySpan<byte> _input;
     private int _position;
@@ -72,6 +78,93 @@ public ref struct ByteReader
         return new EntityId(slot, BinaryPrimitives.ReadUInt32LittleEndian(bytes[sizeof(int)..]));
     }
 
+    /// <summary>Reads a length and that many bytes of UTF-8 text.</summary>
+    /// <param name="name">What is being read, for the message of a refusal.</param>
+    /// <param name="maxBytes">The longest text the caller accepts, in bytes; a longer one is refused.</param>
+    public string ReadText(string name, int maxBytes)
+    {
+        var start = _position;
+        var bytes = TakeWithLength(name, "Text", maxBytes);
+
+        // Checked, not repaired: a decoder that put a stand-in character where the bytes were wrong would
+        // read two different inputs as one text, and one that took a character spelled the long way would
+        // give one text two byte forms.
+        if (!Utf8.IsValid(bytes))
+        {
+            ByteFormatRefusal.Malformed(start, name, "Text", "its bytes are not valid UTF-8");
+        }
+
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    /// <summary>
+    /// Reads a length and that many bytes, which stay where they are: the block is a view of the input, to
+    /// be copied by a caller that keeps it longer.
+    /// </summary>
+    /// <param name="name">What is being read, for the message of a refusal.</param>
+    /// <param name="maxBytes">The longest block the caller accepts; a longer one is refused.</param>
+    public ReadOnlySpan<byte> ReadBlock(string name, int maxBytes) => TakeWithLength(name, "Block", maxBytes);
+
+    /// <summary>Reads bytes whose number the caller knows, with no length in front: a view of the input.</summary>
+    public ReadOnlySpan<byte> ReadRawBytes(string name, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        return Take(length, name, "RawBytes");
+    }
+
+    /// <summary>
+    /// Reads how many elements follow, for a caller that then reads them one by one. The count is refused
+    /// unless that many elements could be in the bytes left, so a list made for it is never larger than the
+    /// input allows.
+    /// </summary>
+    /// <param name="name">What is being read, for the message of a refusal.</param>
+    /// <param name="limit">The most elements the caller accepts.</param>
+    /// <param name="smallestElementSize">The fewest bytes one element can take, at least 1.</param>
+    public int ReadCount(string name, int limit, int smallestElementSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(smallestElementSize);
+        var start = _position;
+        var count = BinaryPrimitives.ReadUInt32LittleEndian(Take(LengthSize, name, "Count"));
+        if (count > (uint)limit)
+        {
+            ByteFormatRefusal.OverLimit(start, name, "Count", "count", count, limit);
+        }
+
+        // Divided, not multiplied: count * size is the sum that wraps for a count the input chose.
+        if (count > (uint)(Remaining / smallestElementSize))
+        {
+            ByteFormatRefusal.CountPastEnd(start, name, count, smallestElementSize, Remaining);
+        }
+
+        return (int)count;
+    }
+
+    /// <summary>
+    /// Reads an ID as a length and its text, which must follow the ID rule. A length of zero is the default
+    /// ID, the one value of the type that has no text.
+    /// </summary>
+    public NamespacedId ReadNamespacedId(string name)
+    {
+        var start = _position;
+        var bytes = TakeWithLength(name, "NamespacedId", NamespacedId.MaxLength);
+        if (bytes.IsEmpty)
+        {
+            return default;
+        }
+
+        // No UTF-8 check of its own: a byte that is not ASCII, valid UTF-8 or not, decodes to a character
+        // that is not ASCII, and the ID rule refuses every one of those.
+        var text = Encoding.UTF8.GetString(bytes);
+        var reason = NamespacedId.ReasonItIsNotAnId(text);
+        if (reason is not null)
+        {
+            ByteFormatRefusal.Malformed(start, name, "NamespacedId", $"'{text}' is not an ID: {reason}");
+        }
+
+        return new NamespacedId(text);
+    }
+
     /// <summary>Refuses input that has bytes left after everything the caller meant to read.</summary>
     public readonly void ExpectEnd()
     {
@@ -79,6 +172,28 @@ public ref struct ByteReader
         {
             ByteFormatRefusal.BytesLeftOver(_position, Remaining);
         }
+    }
+
+    private ReadOnlySpan<byte> TakeWithLength(string name, string kind, int maxBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
+        var start = _position;
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(Take(LengthSize, name, kind));
+
+        // The length is whatever the input says. It is compared while still unsigned, with the limit and
+        // then with the bytes that are really left, so it is known to be small before it becomes an int or
+        // a size of anything.
+        if (length > (uint)maxBytes)
+        {
+            ByteFormatRefusal.OverLimit(start, name, kind, "length", length, maxBytes);
+        }
+
+        if (length > (uint)Remaining)
+        {
+            ByteFormatRefusal.LengthPastEnd(start, name, kind, length, Remaining);
+        }
+
+        return Take((int)length, name, kind);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -35,6 +35,55 @@ internal static class ByteFormatRefusal
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Malformed(int offset, string name, string kind, string reason)
+    {
+        var what = $"{name} ({kind})";
+        throw new ByteFormatException(
+            FormattableString.Invariant($"At byte {offset}, reading {what}: {reason}."),
+            offset,
+            what);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void OverLimit(int offset, string name, string kind, string measure, uint found, int limit)
+    {
+        var what = $"{name} ({kind})";
+        throw new ByteFormatException(
+            FormattableString.Invariant($"At byte {offset}, reading {what}: {measure} {found} is over the limit of {limit}."),
+            offset,
+            what);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void LengthPastEnd(int offset, string name, string kind, uint length, int left)
+    {
+        var what = $"{name} ({kind})";
+        throw new ByteFormatException(
+            FormattableString.Invariant(
+                $"At byte {offset}, reading {what}: needs {Bytes(length)} after its length, {left} left."),
+            offset,
+            what);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void CountPastEnd(int offset, string name, uint count, int smallestElementSize, int left)
+    {
+        var what = $"{name} (Count)";
+
+        // An unsigned 32-bit count times an int is worked out in 64 bits, which the product always fits.
+        var needed = count * smallestElementSize;
+        throw new ByteFormatException(
+            FormattableString.Invariant(
+                $"At byte {offset}, reading {what}: {count} elements need at least {Bytes(needed)}, {left} left."),
+            offset,
+            what);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void BytesLeftOver(int offset, int left)
     {
         const string What = "the end of input";
@@ -46,12 +95,12 @@ internal static class ByteFormatRefusal
 
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void WritePastLimit(int offset, string kind, int needed, int limit) =>
+    public static void WritePastLimit(int offset, string kind, long needed, int limit) =>
         throw new ByteFormatException(
             FormattableString.Invariant($"At byte {offset}, writing {kind}: needs {Bytes(needed)}, the limit is {limit}."),
             offset,
             kind);
 
-    private static string Bytes(int count) =>
+    private static string Bytes(long count) =>
         FormattableString.Invariant($"{count} {(count == 1 ? "byte" : "bytes")}");
 }

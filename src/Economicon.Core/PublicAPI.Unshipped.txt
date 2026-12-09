@@ -229,3 +229,13 @@ Economicon.Core.ByteFormatException.What.get -> string!
 Economicon.Core.ByteReader.ExpectEnd() -> void
 Economicon.Core.ByteFormatException.ByteFormatException(string! message, int offset, string! what) -> void
 Economicon.Core.ByteWriter.Clear() -> void
+Economicon.Core.ByteReader.ReadBlock(string! name, int maxBytes) -> System.ReadOnlySpan<byte>
+Economicon.Core.ByteReader.ReadCount(string! name, int limit, int smallestElementSize) -> int
+Economicon.Core.ByteReader.ReadNamespacedId(string! name) -> Economicon.Core.NamespacedId
+Economicon.Core.ByteReader.ReadRawBytes(string! name, int length) -> System.ReadOnlySpan<byte>
+Economicon.Core.ByteReader.ReadText(string! name, int maxBytes) -> string!
+Economicon.Core.ByteWriter.WriteBlock(System.ReadOnlySpan<byte> value) -> void
+Economicon.Core.ByteWriter.WriteCount(int count) -> void
+Economicon.Core.ByteWriter.WriteNamespacedId(Economicon.Core.NamespacedId value) -> void
+Economicon.Core.ByteWriter.WriteRawBytes(System.ReadOnlySpan<byte> value) -> void
+Economicon.Core.ByteWriter.WriteText(string! value) -> void

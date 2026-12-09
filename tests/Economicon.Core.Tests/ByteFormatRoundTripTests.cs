@@ -9,7 +9,24 @@ namespace Economicon.Core.Tests;
 // ones someone thought of: saves, replays and orders from other players all go through these few methods.
 public class ByteFormatRoundTripTests
 {
-    private const int Limit = 64;
+    private const int Limit = 256;
+
+    // The most bytes a text or a block may have in these tests; the generators stay inside it and the edges
+    // sit on it exactly.
+    private const int LengthLimit = 64;
+
+    private const int MostBytesInACharacter = 4;
+
+    // Any text .NET can hold that is also Unicode: characters of one, two, three and four bytes, and never
+    // half of a surrogate pair.
+    private static readonly Gen<string> AnyText =
+        Gen.OneOf(Gen.Int[0x00, 0x7F], Gen.Int[0x80, 0x7FF], Gen.Int[0x800, 0xD7FF], Gen.Int[0xE000, 0x10FFFF])
+            .Array[0, LengthLimit / MostBytesInACharacter]
+            .Select(static characters => string.Concat(characters.Select(char.ConvertFromUtf32)));
+
+    // One side of an ID, from the characters the ID rule allows.
+    private static readonly Gen<string> IdPart =
+        Gen.Char["abcdefghijklmnopqrstuvwxyz0123456789_-."].Array[1, 20].Select(static part => new string(part));
 
     private delegate T Read<out T>(ref ByteReader reader);
 
@@ -98,6 +115,99 @@ public class ByteFormatRoundTripTests
                 EntityId.Parse("2147483647#4294967295")),
             static (writer, value) => writer.WriteEntityId(value),
             static (ref reader) => reader.ReadEntityId("value"));
+
+    [Test]
+    public void Text_AnyText_ReadsBackAsWritten() =>
+        AssertReadsBackAsWritten(
+            WithEdges(
+                AnyText,
+                "",
+                new string('a', LengthLimit),
+                "\u00E9\u20AC\U0001F600",
+                string.Concat(Enumerable.Repeat("\U0001F600", LengthLimit / MostBytesInACharacter)),
+                "\0"),
+            static (writer, value) => writer.WriteText(value),
+            static (ref reader) => reader.ReadText("value", LengthLimit));
+
+    // The length in front of a text counts its bytes, not its characters: the reader has to know how far the
+    // text goes before it can know what the text says.
+    [Test]
+    public void WriteText_OfCharactersOfSeveralBytes_PutsTheByteLengthThenTheUtf8Bytes()
+    {
+        var writer = new ByteWriter(Limit);
+
+        writer.WriteText("a\u00E9\u20AC");
+
+        Assert.That(
+            writer.Written.ToArray(),
+            Is.EqualTo(new byte[] { 6, 0, 0, 0, (byte)'a', 0xC3, 0xA9, 0xE2, 0x82, 0xAC }));
+    }
+
+    [Test]
+    public void Block_AnyBytes_ReadsBackAsWritten() =>
+        WithEdges(Gen.Byte.Array[0, LengthLimit], [], Enumerable.Repeat(byte.MaxValue, LengthLimit).ToArray())
+            .Sample(static value =>
+            {
+                var writer = new ByteWriter(Limit);
+                writer.WriteBlock(value);
+                var reader = new ByteReader(writer.Written);
+                return reader.ReadBlock("value", LengthLimit).SequenceEqual(value) && reader.Remaining == 0;
+            });
+
+    [Test]
+    public void RawBytes_AnyBytes_ReadBackAsWrittenWithNothingAdded() =>
+        WithEdges(Gen.Byte.Array[0, LengthLimit], [], Enumerable.Repeat(byte.MaxValue, LengthLimit).ToArray())
+            .Sample(static value =>
+            {
+                var writer = new ByteWriter(Limit);
+                writer.WriteRawBytes(value);
+                var reader = new ByteReader(writer.Written);
+                return writer.Written.Length == value.Length
+                    && reader.ReadRawBytes("value", value.Length).SequenceEqual(value)
+                    && reader.Remaining == 0;
+            });
+
+    // A count stands in front of its elements, here eight bytes each, and is accepted when all of them are
+    // there: none to the most the limit allows.
+    [Test]
+    public void Count_OfElementsThatAreAllThere_ReadsBackAsWritten() =>
+        WithEdges(Gen.Int[0, LengthLimit / sizeof(long)], 0, LengthLimit / sizeof(long))
+            .Sample(static count =>
+            {
+                var writer = new ByteWriter(Limit);
+                writer.WriteCount(count);
+                writer.WriteRawBytes(new byte[count * sizeof(long)]);
+                var reader = new ByteReader(writer.Written);
+                return reader.ReadCount("value", limit: LengthLimit / sizeof(long), smallestElementSize: sizeof(long)) == count
+                    && reader.Remaining == count * sizeof(long);
+            });
+
+    [Test]
+    public void NamespacedId_AnyId_ReadsBackAsWritten() =>
+        AssertReadsBackAsWritten(
+            WithEdges(
+                Gen.Select(IdPart, IdPart, static (pack, name) => new NamespacedId($"{pack}:{name}")),
+                default,
+                new NamespacedId("a:b"),
+                new NamespacedId("base:" + new string('z', NamespacedId.MaxLength - "base:".Length))),
+            static (writer, value) => writer.WriteNamespacedId(value),
+            static (ref reader) => reader.ReadNamespacedId("value"));
+
+    // "No ID" is a value a field can hold, so it has bytes of its own: a length of zero, which no real ID
+    // has, and which reads back as no ID.
+    [Test]
+    public void WriteNamespacedId_OfTheDefault_WritesALengthOfZeroThatReadsBackAsTheDefault()
+    {
+        var writer = new ByteWriter(Limit);
+
+        writer.WriteNamespacedId(default);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(writer.Written.ToArray(), Is.EqualTo(new byte[] { 0, 0, 0, 0 }));
+            Assert.That(new ByteReader(writer.Written).ReadNamespacedId("value"), Is.EqualTo(default(NamespacedId)));
+        });
+    }
 
     // The format's byte order is its own, not the machine's: the low byte comes first everywhere.
     [Test]

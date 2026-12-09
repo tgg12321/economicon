@@ -106,6 +106,92 @@ public class ByteWriterTests
         Assert.That(writer.Written.ToArray(), Is.EqualTo(new byte[] { 7 }));
     }
 
+    // A text that does not fit leaves no length behind either: a length with no text after it would make
+    // everything written next read as that text.
+    [Test]
+    public void WriteText_PastTheLimit_IsRefusedAndLeavesNothingOfTheText()
+    {
+        var writer = new ByteWriter(limit: 8);
+
+        var thrown = Assert.Throws<ByteFormatException>(() => writer.WriteText("hello"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(thrown.Message, Is.EqualTo("At byte 0, writing Text: needs 9 bytes, the limit is 8."));
+            Assert.That(writer.Written.Length, Is.Zero);
+        });
+    }
+
+    // Half of a surrogate pair is not a character, so UTF-8 has no bytes for it. Writing a stand-in would
+    // save a different text from the one in memory without a word.
+    // The halves are passed as characters: an attribute's text is stored as UTF-8, which has no way to hold
+    // one, so a text argument would arrive with the half already replaced.
+    [TestCase('\uD83D', TestName = "{m}(a first half alone)")]
+    [TestCase('\uDE00', TestName = "{m}(a second half alone)")]
+    public void WriteText_OfTextThatIsNotUnicode_ThrowsAndLeavesNothingWritten(char half)
+    {
+        var value = $"a{half}b";
+        var writer = new ByteWriter(limit: 64);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                () => writer.WriteText(value),
+                Throws.ArgumentException.With.Property("ParamName").EqualTo("value"));
+            Assert.That(writer.Written.Length, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void WriteNamespacedId_PastTheLimit_IsRefusedAndLeavesNothingOfTheId()
+    {
+        var writer = new ByteWriter(limit: 8);
+
+        var thrown = Assert.Throws<ByteFormatException>(() => writer.WriteNamespacedId(new NamespacedId("base:grain")));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                thrown.Message,
+                Is.EqualTo("At byte 0, writing NamespacedId: needs 14 bytes, the limit is 8."));
+            Assert.That(writer.Written.Length, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void WriteBlock_PastTheLimit_IsRefusedAndLeavesNothingOfTheBlock()
+    {
+        var writer = new ByteWriter(limit: 8);
+
+        var thrown = Assert.Throws<ByteFormatException>(() => writer.WriteBlock([1, 2, 3, 4, 5]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(thrown.Message, Is.EqualTo("At byte 0, writing Block: needs 9 bytes, the limit is 8."));
+            Assert.That(writer.Written.Length, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void WriteRawBytes_PastTheLimit_IsRefusedNamingTheBytesNeeded()
+    {
+        var writer = new ByteWriter(limit: 4);
+
+        var thrown = Assert.Throws<ByteFormatException>(() => writer.WriteRawBytes([1, 2, 3, 4, 5]));
+
+        Assert.That(thrown.Message, Is.EqualTo("At byte 0, writing RawBytes: needs 5 bytes, the limit is 4."));
+    }
+
+    [Test]
+    public void WriteCount_OfLessThanNothing_ThrowsNamingTheCount()
+    {
+        var writer = new ByteWriter(limit: 8);
+
+        Assert.That(
+            () => writer.WriteCount(-1),
+            Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("count"));
+    }
+
     // An array cannot be longer than Array.MaxLength, so a larger limit could only end in the runtime's
     // out-of-memory error where the writer's own refusal was promised.
     [TestCase(-1)]
