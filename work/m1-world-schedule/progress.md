@@ -1777,3 +1777,10 @@ gate passed on the first run.
 **Notes for review:** none new. The eleven the check lists are T7's and T9's, each with its reason in those
 entries.
 **Follow-ups:** none new; the fifteen above are the goal's whole list.
+
+### CI green at T10's commit (2026-12-09)
+The run of `554f18e` ("docs: record T10, the analyzer clean-up and every gate"), the commit that closed T10,
+is green in all four jobs - `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and
+`native-aot`: <https://github.com/tgg12321/economicon/actions/runs/48306263945>. With run 48301880928 above
+(`487059e`), that is the branch's code green on all three operating systems and under NativeAOT twice over;
+`554f18e` and this entry change goal files only.
