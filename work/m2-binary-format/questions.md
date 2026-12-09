@@ -232,3 +232,31 @@ emits them into the test folder on every build, where a stale file could pass.
 **Chosen:** (a). The structs that are run (`Order`, `Crate` in the core tests) have the same shape, and a
 one-off build with the files emitted showed the real build writes the same code.
 **To change it later:** Move one test and its two golden files; nothing else depends on it.
+
+## A23 (T7, 2026-12-09): A build error for marked data comes from the same step that writes its save code
+**Question:** Where do the generator's compile errors come from, and how do they pass through it without
+slowing every build?
+**Options:** (a) The generator reports them, each held as plain values (the file, the position, the names)
+and turned into an error at the end. (b) A separate analyzer, which the compiler's guidance suggests: the
+rule for what is refused would live in two places that must agree. (c) The generator, holding the
+compiler's own position object: measured, an edit elsewhere in the file made the error again. Sources:
+progress.md, T7.
+**Chosen:** (a). A struct is written or refused in one place, and tests show every output is kept as it is
+after an edit that touches no marked struct.
+**To change it later:** Move three rules into an analyzer; no bytes and no generated code change.
+
+## A24 (T7, 2026-12-09): Marked data with a shorthand constructor is refused unless it is a record
+**Question:** What happens to a marked struct with a primary constructor that is not a record?
+**Options:** (a) Refuse it (ECON0122). A parameter a member uses is kept by the compiler in a field no
+source can name (seen as `<quantity>P`), so generated code can neither write nor set it. (b) Work out which
+parameters are captured and refuse only those structs: more code for a shape nothing in the repo uses.
+**Chosen:** (a). A positional record is not affected: its parameters are properties and are written.
+**To change it later:** One check in the generator; allowing more is additive.
+
+## A25 (T7, 2026-12-09): A field named like the generated save or load code gets the compiler's own error
+**Question:** What happens when a marked struct already has a member named `Write` or `Read`?
+**Options:** (a) Leave it to the compiler, which refuses the pair with CS0102, naming the struct and the
+name (tested). (b) A fourth diagnostic, or a wider ECON0122 that would also refuse a harmless overload such
+as `Write(Stream)`.
+**Chosen:** (a). It is already a build error that says which name clashes.
+**To change it later:** One check and one message in the generator.

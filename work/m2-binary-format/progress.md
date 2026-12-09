@@ -1101,3 +1101,128 @@ string).
 - The repo's own analyzers ask a struct for `[StructLayout]` (MA0008) and refuse `in` on a struct that is
   not `readonly` (RCS1242) in hand-written code; the generated `Write(ByteWriter, in T)` is exempt as
   generated code. T9: TestMod's struct needs the layout attribute too.
+
+## T7: the generator's compile errors, its caching proof, and fuzzing a generated reader (2026-12-09)
+
+`origin/main` first: nothing new on it since T6's merge (`git log HEAD..origin/main` is empty). Built
+test-first.
+
+**What changed.**
+- `src/Economicon.Analyzers/ByteFormatRefusal.cs`: the three build errors T5 named, category `ByteFormat`.
+  `ECON0120` a member of a type with no fixed size; `ECON0121` a member the generated reader cannot set (a
+  `readonly` field, a property with no setter); `ECON0122` a declaration the build cannot write into (not
+  `partial`, inside a type that is not `partial`, generic or inside a generic type, a `ref struct`, members
+  in more than one part, a primary constructor on a struct that is not a record). Each has its line in
+  `AnalyzerReleases.Unshipped.md`.
+- `ByteFormatSource.Of` now gives the file or the refusals; `ByteFormatGenerator` has a second output that
+  reports them. A struct with a refusal gets no file.
+- Tests: `ByteFormatRefusalTests.cs` (32), `ByteFormatGeneratorCachingTests.cs` (3) and
+  `GeneratorRun.OutputsOfASecondRun` in `tests/Economicon.Analyzers.Tests`; a refused struct added to
+  `CompilerWarmUp`; `FuzzedRead.OfAMarkedStruct` in `tests/Economicon.Core.Tests`, also placed inside the
+  record of every kind.
+
+**Acceptance, each against its test.**
+- *Each refused shape is a compile error naming the struct, the member and its type, a test per diagnostic:*
+  `Generate_AMemberOfATypeWithNoFixedSize_NamesTheStructTheMemberAndItsTypeWhereItIsDeclared` and eleven
+  cases of `Generate_AMemberTheByteFormatHasNoKindFor_IsRefusedNamingItsType` (ECON0120: text, `NamespacedId`,
+  array, enum, nullable, tuple, `char`, `double`, pointer, fixed buffer, an unmarked struct, a property);
+  `Generate_AReadonlyField_...`, `Generate_APropertyWithNoSetter_...`, `Generate_AFieldOfAReadonlyStruct_IsRefused`
+  (ECON0121); `Generate_AStructThatIsNotPartial_...`, `..._InsideATypeThatIsNotPartial_...`,
+  `Generate_AGenericStruct_IsRefused`, `..._InsideAGenericType_...`, `Generate_ARefStruct_IsRefused`,
+  `Generate_MembersDeclaredInTwoParts_IsRefused`, `Generate_AStructWithAPrimaryConstructorThatIsNotARecord_IsRefused`
+  (ECON0122). `Generate_EveryBadMemberOfOneStruct_IsReportedRatherThanOnlyTheFirst`. A class:
+  `Generate_AMarkedClass_IsTheCompilersOwnError` (CS0592). What is not refused, so the rules are not wider
+  than they say: `Generate_AMemberTheGeneratedReaderCanSet_IsWritten` (5 cases) and
+  `Generate_ASecondPartThatHoldsNoMember_IsWritten`.
+- *Release tracking:* the three lines in `AnalyzerReleases.Unshipped.md`. The build is the test: without
+  them it stopped with `error RS2000: Rule 'ECON0120' is not part of any analyzer release` (and 0121, 0122).
+- *An edit that touches no marked struct leaves the output steps cached:*
+  `Generate_AgainAfterAnotherFileIsAdded_LeavesEveryOutputCached`,
+  `Generate_AgainAfterAnEditBelowTheMarkedStructsInTheirFile_LeavesEveryOutputCached` (both with a refused
+  struct: 4 outputs, all `Cached`), `Generate_AgainAfterACommentIsAddedAboveTheMarkedStructs_LeavesEveryFileCached`,
+  and the other side, `Generate_AgainAfterAMemberIsAddedToOneStruct_WritesThatStructAgainAndNoOther`
+  (`Cached, Modified`).
+- *T4's fuzz inputs through a generated reader:* `Read_OfRandomAndDamagedBytes_...(MarkedStruct)` (500 cases,
+  fast) and `Read_OfManyRandomAndDamagedBytes_...(MarkedStruct)` (100,000 cases, slow), same rules and bounds
+  as every other read; `Order` is also read inside `(Record)` now, after a count and an ID that move it.
+  Slow tier, Release: `Passed: 19` in 4 s (1,900,000 cases). No defect found.
+- *Golden files hold the encoding of the generated structs the tests declare:* `Order` and `Crate` are the
+  only marked structs any test project declares; `ByteFormat.MarkedStructs.verified.txt` holds them
+  (`MarkedStructs_WrittenOneValueALine_AreTheBytesOfTheGoldenFile`, T6). This task declared none.
+
+**Red first.** The refusal tests: 28 of 32 red on T6's generator (nothing reported), the 4 green being the
+compiler's own errors. The caching tests passed as soon as they were written, so each was seen red under a
+mutation, then `src/` restored:
+- the refusal keeping the compiler's `Location` beside its plain values: the edit-below test red (the
+  refusal was made again);
+- the generated text carrying its struct's line number: the comment-above test red.
+The fuzz case, under a generator mutated to write a bool read that throws `InvalidOperationException` on a
+byte that is neither 0 nor 1: `(MarkedStruct)` and `(Record)` red, each printing the input and
+`Set seed: "faIZG8f91p5e"` to run it again.
+
+### Decision: how a refusal is reported and carried through the generator (T7, 2026-12-09)
+
+**Options, where the errors come from:**
+- **A separate analyzer.** The cookbook, *Issue Diagnostics*: "We do not recommend issuing diagnostics
+  within generators. It is possible, but doing so without breaking incrementality is advanced topic beyond
+  the scope of this cookbook. Instead, we suggest writing a separate analyzer for reporting diagnostics."
+  Here the rule for what is refused would then live twice, in the analyzer and in the generator that must
+  write nothing for the same struct, and the two could disagree.
+- **The generator, with the compiler's `Location` in what it hands on.** The cookbook, *Pipeline model
+  design*: symbols "are never equatable", and of syntax nodes, "The previous bullet applies to `Location`s as
+  well." Experiment: the first mutation above; an edit elsewhere in the file made the refusal again.
+- **The generator, with the location as plain values** (the file path, a `TextSpan`, a `LinePositionSpan`),
+  rebuilt with `Location.Create` when the error is reported. Neither page mentions it; the evidence is the
+  tests (every output `Cached` after another file is added and after an edit below the structs) and a real
+  build, which prints `ThrowawayLabel.cs(11,25): error ECON0120: ...` at the member.
+**Options, how several refusals of one struct pass on:**
+- **An array wrapper that compares by value.** The cookbook: "Arrays, `ImmutableArray<T>` and `List<T>`, for
+  example, use reference equality"; "We suggest that most generator authors use a wrapper type around
+  arrays". About 30 lines that exist only for this.
+- **`SelectMany` over the array, one refusal an item.** The design page, *Comparing Items*: "By default the
+  host will use `EqualityComparer<T>` to determine equivalence." It does not say how the items of a
+  `SelectMany` are compared; the caching tests are the evidence that each refusal is kept. The file goes
+  down its own branch as the pair of strings A20 chose.
+**Testing it:** the cookbook recommends the `Microsoft.CodeAnalysis.Testing` packages, which this repo does
+not have (a new package is the owner's). Neither page mentions step tracking; the compiler package already
+here gives `GeneratorDriverOptions(trackIncrementalGeneratorSteps: true)` and `TrackedOutputSteps`, as T5's
+and T6's experiments used.
+**Sources (opened this session):**
+https://github.com/dotnet/roslyn/blob/main/docs/features/incremental-generators.cookbook.md ·
+https://raw.githubusercontent.com/dotnet/roslyn/main/docs/features/incremental-generators.md · the
+experiments above.
+**Chosen:** the generator reports, as `LogMessageGenerator` does, so a struct is written or refused in one
+place; a refusal is a record of plain values (no `IsExternalInit` needed: it has no `init` member), passed
+on by `SelectMany`. A20 holds: nothing was added to make the model compare equal.
+
+**Looked at.** The three errors as a real build prints them, from a throwaway file in
+`tests/Economicon.Core.Tests` (deleted after): `ThrowawayLabel.cs(11,25): error ECON0120: Struct
+'ThrowawayLabel' holds 'Good' of type 'Economicon.Core.NamespacedId', which the byte format has no fixed-size
+kind for: ...`, `(12,26): error ECON0121: ... which the generated Read cannot set ...`, `(17,17): error
+ECON0122: The byte format of struct 'ThrowawayPlain' cannot be written: it is not partial ...`. The members
+the compiler lists for a struct with a primary constructor: `Field:<quantity>P` is among them, a field no
+source can name, which is why that shape is refused rather than written. There is no `econ` verb for this
+child (goal.md, *Visibility*): the generator's errors are its visible surface.
+
+**Evidence.** Fast check after the task: `GREEN in 21.3s` (build, fast tests, guard scan ok).
+`Economicon.Analyzers.Tests`: 310 passed; `Economicon.Core.Tests` byte format tests, fast: 71 passed. CI
+before the task: run 48311263121 green in all four jobs; the runs of this task's two pushes (48313523313,
+48313867778) were queued when this was written.
+
+**Notes for review, one reason each.** The check's list is T6's, unchanged: this task touched none of the
+noted files. Not in the list, for completeness:
+`ByteFormatGeneratorTests.Generate_AStructHoldingAMemberWithNoFixedSize_WritesNothing` was removed because
+the task changes that behavior from silence to ECON0120;
+`Generate_AMemberOfATypeWithNoFixedSize_NamesTheStructTheMemberAndItsTypeWhereItIsDeclared` asserts the same
+"nothing written" and the error.
+
+**Decisions logged as assumptions:** A23 (errors come from the generator, carried as plain values), A24 (a
+primary constructor is refused unless the struct is a record), A25 (a member named `Write` or `Read` is left
+to the compiler's own error).
+
+**Follow-ups noticed.**
+- A marked struct that holds a refused marked struct is still written, so the compiler adds CS0117 ("does
+  not contain a definition for 'Write'") in the generated file beside the inner struct's ECON error. The
+  build fails either way and the ECON error says why.
+- A member whose type does not bind (a typo) gets ECON0120 beside the compiler's CS0246.
+- T9: TestMod's struct needs `[StructLayout]` (T6's note) and is the mod-side proof of these errors' reach.
