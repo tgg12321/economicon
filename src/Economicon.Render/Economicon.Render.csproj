@@ -12,4 +12,24 @@
     <!-- Drawing needs the GPU device, which the App in Economicon.Platform owns. -->
     <ProjectReference Include="../Economicon.Platform/Economicon.Platform.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ShaderSource Include="Shaders/*.hlsl" />
+    <!-- The compiled shaders travel inside the assembly, each under its file's name. -->
+    <EmbeddedResource Include="Shaders/Compiled/*" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- Compiles every HLSL shader to the form each GPU backend takes (design section 10: shaders are
+       precompiled per platform) with SDL_shadercross, which reads the stage and the two formats from the
+       file names. It runs only where the tool's path is given, as -p:Shadercross=<path to shadercross> or
+       an environment variable of that name: the compiled forms are committed, so a machine without the tool
+       builds with them as they are (work/m4-gpu-spike/progress.md, T9, says how the tool is built). -->
+  <Target Name="CompileShaders" BeforeTargets="BeforeBuild" Condition="'$(Shadercross)' != ''"
+          Inputs="@(ShaderSource)"
+          Outputs="@(ShaderSource->'Shaders/Compiled/%(Filename).dxil');@(ShaderSource->'Shaders/Compiled/%(Filename).spv');@(ShaderSource->'Shaders/Compiled/%(Filename).msl')">
+    <ItemGroup>
+      <ShaderForm Include="dxil;spv;msl" />
+      <CompiledShader Include="@(ShaderSource)" Form="%(ShaderForm.Identity)" />
+    </ItemGroup>
+    <MakeDir Directories="Shaders/Compiled" />
+    <Exec Command="&quot;$(Shadercross)&quot; &quot;%(CompiledShader.Identity)&quot; -o &quot;Shaders/Compiled/%(CompiledShader.Filename).%(CompiledShader.Form)&quot;" />
+  </Target>
 </Project>

@@ -24,3 +24,5 @@ static Economicon.Render.FrameStamps.operator !=(Economicon.Render.FrameStamps l
 static Economicon.Render.FrameStamps.operator ==(Economicon.Render.FrameStamps left, Economicon.Render.FrameStamps right) -> bool
 ~override Economicon.Render.FrameStamps.Equals(object obj) -> bool
 ~override Economicon.Render.FrameStamps.ToString() -> string
+Economicon.Render.CompiledShader
+static Economicon.Render.CompiledShader.Load(string! shader, string! gpuBackend) -> byte[]!
