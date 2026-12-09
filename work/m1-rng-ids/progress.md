@@ -2479,3 +2479,262 @@ is **3.65 ns a call**, which is T15's number against the recorded baseline rathe
   at 32. CI never records one (the epic: CI never judges a time on a shared runner), so a second machine's
   baselines arrive only when the owner records them, and until then a run on another machine reports its
   times with "the baseline for this machine is missing".
+
+## 2026-12-09 - T18: green here, green in the game repo, green on CI, and what the gates cost
+
+The goal's last task proves the three gates of *Done when* item 9 and records what the goal added to the
+developer loop. No source file changed in this task; everything below is measurement and record.
+
+### 1. Both gates here
+
+```
+pwsh -NoProfile -File scripts/check.ps1
+[ok  ] build             1.9s
+[ok  ] tests (fast)      4.6s
+[ok  ] guard scan        1.6s
+GREEN in 8.1s
+
+pwsh -NoProfile -File scripts/check.ps1 -Full
+[ok  ] build             1.9s
+[ok  ] tests (all)      67.2s
+[ok  ] guard scan        1.6s
+GREEN in 70.8s
+```
+
+### 2. What the goal cost the gates, measured in interleaved pairs
+
+"Before the goal" is this branch's own starting point, `83e1dc0` (the merge-base with `main`, the commit this
+branch's first code commit sat on), checked out detached in a throwaway worktree under git-ignored
+`tmp/t18/before` (A2) and given one discarded warm-up run first so neither side paid a cold restore. The two
+worktrees' gates then ran one after the other, twice per tier, in the agent job on the same machine minute:
+
+| pair | tier | before (`83e1dc0`) | after (`e26f245`) |
+|---|---|---|---|
+| 1 | full | GREEN in 67.5s (build 1.9, tests 65.2, guard 0.4) | GREEN in 71.1s (build 1.9, tests 67.5, guard 1.7) |
+| 2 | full | GREEN in 69.1s (build 2.0, tests 66.8, guard 0.4) | GREEN in 71.2s (build 2.0, tests 67.6, guard 1.6) |
+| 1 | fast | GREEN in 16.5s (build 11.0, fast tests 5.1, guard 0.4) | GREEN in 8.2s (build 2.0, fast tests 4.6, guard 1.7) |
+| 2 | fast | GREEN in 6.8s (build 1.9, fast tests 4.4, guard 0.4) | GREEN in 8.1s (build 1.9, fast tests 4.6, guard 1.6) |
+
+(Fast pair 1's "before" build is 11.0s because the fast tier builds Debug, which that worktree had not built
+yet; pair 2 is the warm reading and the one to read.)
+
+So, **before the goal: full 67.5 / 69.1 s, fast 6.8 s. After: full 70.8 / 71.1 / 71.2 s, fast 8.1 / 8.2 s.**
+The goal costs about **+2 s on the full tier and +1.3 s on the fast tier**, and the two parts are separable:
+
+- **tests: +1.5 s full (65.2/66.8 -> 67.5/67.6), +0.2 s fast.** The goal added **223 test cases** - NUnit
+  lists 3,568 here against 3,345 at `83e1dc0` (`dotnet test --list-tests` over the seven test projects:
+  `Economicon.Core.Tests` 2,972 -> 3,148, `Economicon.Cli.Tests` 249 -> 286, `Economicon.Quality.Tests`
+  85 -> 95, the other four unchanged) - of which the slow ones are five million-draw chi-squared cases (T9),
+  a 1,000,000-key fingerprint (T8/T13) and a 1,000,000-cycle allocator soak (T12). `quality/TestAssemblyInfo.cs` runs fixtures in parallel, so they hide behind the
+  suite's longest fixture; the full tier is still bounded by `Economicon.Core.Tests`' slowest fixture rather
+  than by the sum of this goal's work.
+- **guard scan: +1.2 s (0.4 -> 1.6 s) on both tiers, and none of it lands on `main`.** The scan walks the
+  branch's diff against `main`; the "before" worktree is detached at a commit `main` already holds, so its
+  diff is empty and it scans nothing. The 1.6 s is this branch's 37 commits and its granted
+  `PublicAPI.Unshipped.txt` edits being checked, which is the cost of *having* a branch, not of the code the
+  branch merges. Earlier sessions read the same 1.2 to 1.7 s (T13 to T17).
+
+Against goal.md's *Performance* line - "no new limit; each fast test stays within the gate's 1 s" - the fast
+tier holds: its tests moved 4.4 -> 4.6 s, and no fast test of this goal's own is near a second (T9's and
+T12's million-draw work is `[Category("Slow")]`, which is why the fast tier barely moved).
+
+### 3. `../tradegame-game` built against this worktree
+
+That repo on `main` at `89dfc51`, nothing in it edited: `git -C ../tradegame-game status --porcelain` printed
+nothing **before and after** the run (goal.md, *Out*: "Any change to `tradegame-game`").
+
+To make sure the green could not be a stale no-op, this worktree's `src/Economicon.Core/bin/Release` and
+`obj/Release` were deleted first, so the game's gate had to compile this worktree's engine itself. Then, with
+the working directory in that repo and the environment variable `EngineRoot` set to
+`C:/Users/Trenton/source/repos/economicon--m1-rng-ids/` (the trailing slash matters; its own
+`Directory.Build.props:5` otherwise walks up to the main checkout), that repo's own gate:
+
+```
+EngineRoot=C:/Users/Trenton/source/repos/economicon--m1-rng-ids/ pwsh -NoProfile -File scripts/check.ps1 -Full
+[ok  ] build             5.8s
+[ok  ] tests (all)       2.2s
+[ok  ] guard scan        0.2s
+GREEN in 8.2s
+exit=0
+```
+
+**It is this worktree's engine, and it carries this goal's types.** The dll beside the game and the dll this
+run compiled in this worktree are the same bytes, and both differ from the main checkout's Release engine:
+
+| `Economicon.Core.dll` | bytes | sha256 (first 8) |
+|---|---|---|
+| `../tradegame-game/src/Game/bin/Release/net10.0/` | 47,616 | `80d274af` |
+| this worktree's `src/Economicon.Core/bin/Release/net10.0/` | 47,616 | `80d274af` |
+| the main checkout's `src/Economicon.Core/bin/Release/net10.0/` | 39,936 | `a118ee4d` |
+
+and the game's copy has all five of the goal's public types in its metadata (`grep -ac` on the dll finds
+`NamespacedId`, `WorldSeed`, `RandomSource`, `EntityId` and `EntityIdAllocator`). The 39,936-byte engine the
+game had linked before this run carried none of them: the main checkout's Release dll is that same size and
+has no match for any of the five - nor for `Fixed64`, so that build predates `m1-fixed-math`'s merge. A game repo therefore gets this goal's API with no file of its
+own changed, which is item 9's game-repo clause and *Moddability*'s "a C# mod reaches exactly what the
+engine's own code reaches" seen from outside the engine.
+
+### 4. CI on the goal branch
+
+Run **[48217432584](https://github.com/tgg12321/economicon/actions/runs/48217432584)** on `e26f245`, the
+goal's last code commit, 2026-12-09T02:59:49Z to 03:05:04Z, **success** in all four jobs:
+
+| job | result |
+|---|---|
+| `check (windows-latest)` | success |
+| `check (ubuntu-latest)` | success |
+| `check (macos-latest)` | success |
+| `native-aot` | success |
+
+Each `check` job runs `-Full` **with `main`'s gate script** (`.github/workflows/ci.yml:23`), so the three OS
+jobs are the cross-machine proof of items 1, 2, 3 and 6: T8's and T13's fingerprint constants and T9's
+chi-squared statistics are the same on Windows x64, Linux x64 and macOS ARM64, judged by a gate this branch
+cannot have edited. `native-aot` publishes `econ` with NativeAOT and requires byte-identical `info --json`,
+`log.jsonl` and `metrics.json` from the native and the regular-runtime builds, so the goal's code is
+AOT-clean. The twelve earlier runs on this branch are linked in their own sessions' entries.
+
+**The branch's whole CI history, and the three reds in it.** 37 runs on this branch: **34 success, 3
+failure**, and every red is a timing flake on the Windows runner in a test this goal did not write, green
+again on the next run of the same code:
+
+| run | commit | job | what failed |
+|---|---|---|---|
+| [48182504426](https://github.com/tgg12321/economicon/actions/runs/48182504426) | `a5b5fc1` (docs) | `check (macos-latest)` **cancelled** | not a test failure; the other three jobs succeeded |
+| [48184035957](https://github.com/tgg12321/economicon/actions/runs/48184035957) | `653e3bf` (docs) | `check (windows-latest)` | `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`: the nested gate run it starts to prove the declared-API check goes green again exited 1 because two *other* fast tests overran the 1 s fast-test limit on the loaded runner (`ReadFrom_AnEntryOnAMachineWithNoProcessor_ThrowsNamingTheFile` 1.1 s, `DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles` 1.2 s) |
+| [48200777459](https://github.com/tgg12321/economicon/actions/runs/48200777459) | `8b204b3` | `check (windows-latest)` | `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`: `IOException`, `held.txt` "used by another process" - the Windows file-lock race the test itself is about |
+
+All three tests are older than this goal (`Economicon.Quality.Tests`, `Economicon.Cli.Tests` and
+`Economicon.Testing.Tests`, none of them touched by it), all three pass here and on the tip's run, and both
+reds are the shared runner's timing rather than a result: nothing about them differs by machine in the way
+items 1 to 6 are about. They are follow-ups below, not this goal's work to fix - but they are why the branch's
+run list is not 37 greens, and the owner should not read the two reds as this goal's code.
+
+This task's own commits are docs. Their run is linked below once it finishes; `finish-goal` checks the tip
+again before the pull request, as the workflow now says.
+
+### 5. Looked at it, not only at the gates
+
+- `econ info --json` on the Release build:
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+  - exit 0, and `Economicon.Core`, which now holds the IDs, the allocator and the streams, still reports tier L.
+- `src\Economicon.Cli\bin\Release\net10.0\econ.exe bench engine` (no `--record`), one run after the game's
+  gate had rebuilt the engine: **5 of 5 scenarios ok, exit 0**, every one at **0 bytes** with **0 hitches**,
+  and both of this goal's scenarios inside their budgets - `engine:rng-draws` median 2,385,000 ns (+1.6 % on
+  its baseline, budget 4.6 ms) folding to `0xD1E940238A00AE71`, `engine:entity-ids` median 7,400 ns (+1.4 %,
+  budget 14 µs) folding to `0x3E04D91D9703ECE4`. Both folds are the ones T14, T15 and T17 recorded, so the
+  passes did the work they did then.
+- `git status --porcelain benchmarks/` printed nothing after that run: no baseline was touched (the run had
+  no `--record`, and item 3 of T17 stays true).
+- The throwaway `tmp/t18/before` worktree was removed with `git worktree remove` after the pairs were read
+  (A2: the numbers are kept here, the throwaway is not).
+
+### 6. The goal's follow-ups, collected
+
+None of these is a *Done when* item and none was needed by this goal's own use (workflow doc, *Keep the goal
+the size it was approved at*); they are written down for whoever meets them next. The summary will carry them
+to the owner.
+
+**For `m1-world-schedule`** (the world and the schedule that will own these types)
+- `WorldSeed` has no `ToString`; whoever first logs a seed should add an invariant one with the three-culture
+  test `NamespacedId` has (T5).
+- A source keyed by the default `NamespacedId` draws from system key 0 and nothing refuses it: a guard would
+  be a branch in the engine's hottest path, so the place to refuse a system without an ID is where a system
+  is handed its sources (T5).
+- `RngDrawsLoad` and `EntityIdsLoad` fix their own seed and hold their own array because nothing hands them a
+  world yet; when a `World` owns a seed and a store, both scenarios should take them from it and the sums
+  their tests pin would move with them (T14, T15).
+
+**For `m1-entities`** (the storage that will read these IDs)
+- The allocator cannot say how many IDs are live or what its highest slot is, which a slot-indexed store will
+  want (T10, T11).
+- T10's ID-to-row and is-alive numbers are a prototype's loops, not real storage; re-measure them on the real
+  rows, where the 7.2x gap between a slot index and a hash lookup is the part that will not move (T10).
+- A narrower *stored* form of an entity ID (4 bytes instead of 8) can be derived from the 64-bit ID without
+  changing the allocator, if storing millions per component ever shows that cost (T10).
+- `Remove` pays a liveness check per call - 1,000 of `engine:entity-ids`' 2,000 calls - which a command buffer
+  applying known-live IDs would not need; the 3.7 ns a call measured here includes it (T15).
+- `engine:entity-ids` churns at the allocator's exact ceiling, so it never measures `GrowSlots` or a
+  never-used slot; a growing world is a different scenario shape and belongs with that child's numbers (T15).
+- `RandomSource.ForEntity(..., long entity, ...)` stays beside the `EntityId` overload (A10); narrow it if
+  nothing but a chunk ever needs a bare number (T11).
+
+**For `m1-jobs`**
+- Nothing in TestMod reaches `RandomSource.ForChunk`, because a chunk is a slice of a job's work; a mod's
+  chunk stream belongs in that child's own mod scenario (T16).
+
+**The quality suite and the checks**
+- `CultureSensitiveTextUse` scans only the ID's sources; the same hazard reaches any engine code that compares
+  text for identity, so widening it to every tier L source is a goal of its own (T3).
+- A *semantic* floating-point scan (every expression of floating-point type, not every line that spells one)
+  needs a Roslyn workspace package, so it is the owner's call (T13).
+- `CoreSources` walks `src/Economicon.Core` only; a fourth scan over another project would want its folder as
+  an argument (T13).
+- T1's *joint* neighbour screen - buckets of the pair (top bits of key i, top bits of key i+1), which scored
+  10,699,634.9 against a mix that passed all five of T9's one-dimensional cases - lives only in T1's record.
+  A later goal that changes the random function should bring it into the suite; this goal's protection against
+  that change is the fingerprint, which moves on any one bit (T9).
+- `squares64` has no published known-answer vectors; if the author's download is ever reachable, a
+  known-answer test against it would be a cheap extra check beside the fingerprint (T1).
+- Three fixtures fill a world by looping `Allocate` into an array; a fourth would earn a test helper (T12).
+- The fraction row of the fingerprint reads the generator's top 32 bits only, so a future 32-bit draw kind
+  wants a row of its own rather than leaning on it (T8).
+
+**Two flaky tests on the Windows CI runner** (both older than this goal, both red once on this branch and
+green on every other run; section 4 has the runs)
+- `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`
+  starts a nested gate run and asserts it exits 0, so **any** fast test overrunning the 1 s limit on a loaded
+  runner fails this test instead of its own. Two did (a baselines-file test at 1.1 s and a `diag --json` test
+  at 1.2 s). Whoever owns that gate test should make it judge only the symbol it changed, and the two fast
+  tests are near enough the limit to be worth a look.
+- `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` in `Economicon.Testing.Tests` races a real
+  Windows file lock; it wants a retry window longer than the runner's worst moment.
+
+**Smaller gaps, each with nothing in the repo reaching it**
+- No closed-span `long` draw (`[min, max]`), so `[0, long.MaxValue]` cannot be asked for (T6).
+- No `Fixed64` draw in a span other than `[0, 1)`; a caller multiplies by the width in one line (T7).
+- The range draw and the fraction draw have no bench scenario of their own: `engine:rng-draws` measures
+  `NextBits`, which goal.md's *Performance* table defines. The numbers they would report are in T6's and T7's
+  entries (+2.4 ns a range draw, 2.39 ms against 2.35 ms for a million fractions) (T6, T7).
+- `MetricSampler.CreateMeter`'s meter name is a pack name that nothing validates; it belongs with whatever
+  first gives a pack an identity (T4).
+- A `readonly RandomSource` field or an `in RandomSource` parameter would silently copy the struct and repeat
+  its draws; nothing in the repo does it, and an analyzer would be worth more than a comment (T5).
+- TestMod's sampling does not take part in `econ diag`; adding it would change a recorded baseline, which is
+  the owner's to re-record (T16).
+- A mod's bench suite still needs a throwaway host, because `econ bench` knows only the engine's scenarios
+  until the mod loader lands in M6 - the owner cannot repeat the mod baseline step with `econ` alone (T17,
+  and `m1-fixed-math`'s T19 before it).
+- Every baseline in `benchmarks/baselines.jsonl` is this one PC; another machine's run reports "the baseline
+  for this machine is missing" until the owner records one there (T17).
+
+### 7. The assumptions the owner reads at the end
+
+Eleven technical choices were taken under *Log and continue* and are written up in
+`work/m1-rng-ids/questions.md` as **A1 to A11**: how proof that needs the owner's PC is recorded (A1), that
+research prototypes keep their numbers and not their code (A2), one fingerprint row per piece (A3), the
+metric test whose uppercase name became a legal one (A4, A7), that a stream can be keyed by a plain number so
+streams could be built before entity IDs (A5, A10), the three-culture tests and the source scans that have
+teeth (A6), the spread tests' two-sided band (A8), a world stating how many entities it may hold (A9), and the
+one number `engine:rng-draws` reports to prove every draw ran (A11). **No question was parked for the owner:
+`questions.md` holds no `Q` entry**, so nothing in this goal is waiting on an answer.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 70.8s, and 71.1s / 71.2s in the pairs above
+  (69.8s at T17). Fast tier: GREEN in 8.1s / 8.2s.
+- `../tradegame-game`'s own `-Full` gate against this worktree: GREEN in 8.2s, exit 0, that repo's
+  `git status --porcelain` empty before and after, its engine dll byte-identical to this worktree's.
+- CI run [48217432584](https://github.com/tgg12321/economicon/actions/runs/48217432584) on `e26f245`: four
+  jobs, all success. The branch's 37 runs: 34 success, 3 failure, the three listed and explained in section 4.
+- `dotnet test --list-tests`: 3,568 test cases here against 3,345 at `83e1dc0`.
+- `econ bench engine`: 5 of 5 scenarios ok, exit 0, 0 bytes, 0 hitches, no baseline touched.
+
+### Follow-ups noticed
+
+- The guard scan's 1.2 s is proportional to the branch's diff against `main`, so a long-lived branch pays it
+  on every gate run, fast tier included. 37 commits cost 1.2 s here; nothing is wrong, but a branch an order
+  of magnitude longer would feel it, and the scan reads the diff once per run rather than caching it.
+- The full tier is bounded by one fixture: this goal added five million-draw chi-squared tests, a
+  million-key fingerprint and a million-cycle soak for +1.5 s, because the parallel fixtures hide behind
+  `Economicon.Core.Tests`' longest one. That also means the next goal's slow tests are free only until they
+  become the longest fixture, at which point the full tier jumps by whatever that fixture costs alone.
