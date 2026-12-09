@@ -24,8 +24,26 @@ public static class Program
     /// <paramref name="mods"/> are modules of the world <c>diag</c> runs, in any order.
     /// </summary>
     public static int Run(
-        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<IModule> mods)
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<IModule> mods) =>
+        Run(args, output, error, time, ModuleCatalog.OfTheEngine, mods);
+
+    /// <summary>
+    /// Runs one command line with the given clock and the modules a scenario may name
+    /// (<see cref="ModuleCatalog"/>). This is the one entry point every verb that runs a scenario goes
+    /// through: the <c>econ</c> binary hands in the engine's own catalog, and a test hands in one that adds a
+    /// mod's module or a module of its own, which is how a mod takes part until the mod loader exists (M6).
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog) =>
+        Run(args, output, error, time, catalog, mods: default);
+
+    private static int Run(
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, ModuleCatalog catalog,
+        ReadOnlySpan<IModule> mods)
     {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(catalog);
+
         switch (args)
         {
             case ["bench", .. var options]:
@@ -42,8 +60,10 @@ public static class Program
                 return ExitCode.UsageError;
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
+            case ["run", .. var options]:
+                return RunCommand.Run(options, output, error, time, catalog);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info");
+                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info, run");
                 return ExitCode.UsageError;
         }
     }

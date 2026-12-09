@@ -120,9 +120,11 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
     /// Why <paramref name="text"/> is not an ID, as a phrase to put after a subject of the caller's own
     /// (<c>Benchmark scenario 'x' must be named 'pack:name': it has no colon</c>), or null when it is one.
     /// Every name the engine or a mod gives a part follows this one rule, and each says what is wrong with
-    /// the name its own caller chose rather than only that it is wrong.
+    /// the name its own caller chose rather than only that it is wrong. External data names IDs as text - a
+    /// scenario file today, a replay, a save and a pack's defs later - and a refusal has to say which part of
+    /// the text is wrong, which is why this is public rather than a reason only the engine's own callers read.
     /// </summary>
-    internal static string? ReasonItIsNotAnId(string text)
+    public static string? ReasonItIsNotAnId(string text)
     {
         if (text.Length > MaxLength)
         {
