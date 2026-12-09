@@ -1,0 +1,169 @@
+{
+  "goal": "m4-platform-input",
+  "outcomes": [
+    "**Window.** Through the `App` instance, a public API in `Economicon.Platform` creates a window (title, size, hidden or shown), resizes it, reports its size in pixels and its display scale, reports a close request, and closes it. Tests on Windows x64, Linux x64 and macOS ARM64 in CI (hidden window, run the way the agents choose in *Agents decide*) show: create, resize to a new size and read it back, the pixel size equals the logical size times the display scale within one pixel, an injected close request is reported, close frees the window and a new window can be made afterwards. On the owner's PC a test opens a visible window that does not take focus from another application (he may be playing), resizes it and closes it within a few seconds; progress.md records the run and the display scale it read.",
+    "**Event pump and input state.** Each frame, the pump drains all pending events into that frame's input state: keys held, pressed this frame and released this frame; mouse position in the window (in the units the decision record names), movement, buttons held, pressed and released, and wheel; for each connected gamepad, its buttons (held, pressed, released) and axes. A press and release inside one frame are both seen (pressed and released this frame, not held). OS key-repeat events do not count as new presses. When the window loses focus every held key and mouse button reads released. A test per item.",
+    "**Gamepads come and go.** A gamepad added while running appears in the next frame's input state with an ID and its name; one removed reads as disconnected in the next frame and its buttons and axes as released and zero; a pad removed and added again is reported as added again; several pads are told apart. Devices SDL does not recognise as a gamepad are logged once and ignored. Tests through injection on all three CI systems.",
+    "**Test input injection.** A public, declared API injects a key down and up, mouse movement, a mouse button down and up, wheel motion, window focus lost and gained, a close request, a gamepad added and removed, and gamepad buttons and axes. Each injected event reaches the input state only through the pump, the same code path as a real event (the decision record shows how): a test shows an injected event is absent from every input state until the pump runs, and present in the first one after. Other children's tests and, later, the control API use it.",
+    "**Next frame.** For a key, a click and a gamepad button, a test injects the event between two frames and shows it in the input state of the first frame begun after it, never later. A test injecting from another thread while the pump runs shows each event lands in exactly one frame (that one or the next), never lost and never seen twice.",
+    "**Zero allocation and the budget.** The allocation test, written before the pump code, shows with the `Economicon.Testing` helper that a frame's pump and input-state update allocate exactly 0 bytes after warm-up, with a mixed burst of every injected event kind and a connected gamepad, with verbose input logging off and on (the log goes through `JsonLinesLogger`). `econ bench` has the `input-frame` scenario in *Performance*, in the presentation suite (named `<suite>:input-frame`; the suite name is the agents' choice and is not `engine`); on the owner's PC in Release it exits 0 within its budget at exactly 0 bytes, with a committed baseline for that PC. The numbers are in progress.md.",
+    "**Verbs that do not render start no SDL.** A test shows that `econ info --json` and `econ bench engine` neither load the SDL native library nor start SDL (the managed `Economicon.Platform` assembly may load for its metadata), while the `input-frame` run does both. `econ info --json` lists `Economicon.Platform` as a presentation assembly with no sim tier. An architecture test (created here if no earlier goal has) shows no headless project (`Economicon.Core`, `Economicon.Sim`, and each later headless project as it appears) and no tier L or A assembly references `Economicon.Platform`.",
+    "**Bindings are pack data** (waits on M3's packs and defs reaching `main`). A binding def maps a key, a mouse button, a gamepad button or a gamepad axis to an action ID (a `NamespacedId`, `pack:name`). Each frame, bound actions are resolved from the input state (pressed, held, released, axis value) and can be read by action ID. A binding def with an unknown key or button name, a bad action ID or a missing field fails to load with an error naming the pack, file and line; a test per case. Resolving actions stays within the frame's 0 bytes.",
+    "**A mod can rebind** (waits on M3's packs and defs reaching `main`). With a test data mod loaded after a base test pack, a test shows: one action rebound to another key, a new action bound to a gamepad button, a binding removed; the action state follows each change. The base pack and the data mod are plain test data with test action IDs; no engine file names the mod.",
+    "**Bound actions reach the sim as commands** (waits on M2's commands and loopback session reaching `main`). A game or mod maps an action ID to a command; pressing the bound key submits exactly one such command to the session for a scheduled tick (holding it submits no more), and the command's effect appears in the world at that tick through M2's loopback session. A test shows it with a test action and a test command. The architecture test shows `Economicon.Platform` references no type that writes sim state (the world, its stores); the glue reaches the sim only through the session's command submission.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs (with the window and input tests running, none skipped), the NativeAOT job (with the window and input code included, trim warnings as errors), and the hash comparison once `m1-ci-hash-compare` has added it."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Research and record how an injected event enters the pump, how hidden windows run on the build servers, which thread may pump on each OS, and whether the bindings allocate",
+      "acceptance": [
+        "progress.md holds the decision record for how an injected event enters the pump so that it takes the same code path as a real event, with at least two options (for example SDL's own event queue through `SDL_PushEvent`, SDL's virtual devices, or a seam of ours above SDL) and what each costs in fidelity, and with sources opened in this session. It says how a test will show an injected event is absent from every input state until the pump runs and present in the first one after, and which injection kinds (key, mouse, wheel, window focus and close, gamepad added, removed, buttons, axes) each option can reach.",
+        "progress.md holds the record of how a hidden window and injected keyboard, mouse and gamepad events behave under the video driver each CI runner can use (SDL's `offscreen` and `dummy` drivers; `m4-gpu-spike` already sets the hint `cocoa,offscreen` in `App`), per system: Windows x64, Linux x64 and macOS ARM64. For each it says whether a window can be created with no display, whether pushed events are delivered the same way, whether a virtual gamepad can be added, and what T2 checks on its first push. Sources opened in this session (SDL's own source or documentation), never from memory.",
+        "progress.md holds the record of which thread may call SDL's video and event functions on each OS (macOS's main-thread rule), what NUnit does today (worker threads, fixtures in parallel per `quality/TestAssemblyInfo.cs`), at least two options for satisfying the rule in tests, the choice, and what `m4-game-host` will have to do with it. It names the mechanism T2 builds so the window and pump tests run on every system with none skipped.",
+        "progress.md records whether `ppy.SDL3-CS`'s event retrieval and its string reads (device names, key names) allocate managed memory, read from the bindings' own source at the version `quality/Packages.props` pins on the `m4-gpu-spike` branch: which functions' signatures allocate per call, which do not, and the zero-allocation alternative for each. It names what the frame path must avoid so T2's allocation test can pass, and where a device or key name may be read once per device instead of per frame.",
+        "Nothing under `src/`, `tests/` or `quality/` changes and no package is added: this task writes progress.md alone. Every record names at least two options with the choice and why, and cites only sources opened in this session. The records say, for each of the four questions, which later task proves the choice with a test."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 2, 4 and 6; goal.md *Approach* 1 and the risks 'Allocations through the bindings', 'macOS main-thread rule', 'CI runners have no display' and 'Injection that skips the real path'. A research task of its own because goal.md's risks ask for it ('Context size. Plan each research step and its implementation as separate tasks') and because each of the four answers could stop the goal. It is the one task that can be worked before `m4-gpu-spike` is on `main`: it touches no code and needs no package. Read the spike's own records first (`work/m4-gpu-spike/progress.md` on `origin/goal/m4-gpu-spike`): it already found the offscreen video driver, the macOS Cocoa driver's main-thread rule and how its GPU fixtures are grouped. Check native Claude connectors first when researching a service (owner's global rule); none is expected to apply to SDL's own sources."
+    },
+    {
+      "id": "T2",
+      "title": "The window through `App`, the frame pump, injected window events, and the allocation test written first",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each, sources opened in this session): the public API shape and names for the window, the frame pump and the frame's input state, with no SDL type in any public signature; the window's logical size, its size in pixels and its display scale, and which of them the API reports; how the test fixtures satisfy the thread rule T1 found; and how the visible window on the owner's PC is shown without taking focus from another application.",
+        "An allocation test written before the pump code, shown red first with its output in progress.md, uses `Allocation.Measure` (`Economicon.Testing`) to show that one frame of the pump and the input-state update allocates exactly 0 bytes after warm-up with a hidden window and nothing pending. The byte count is in progress.md.",
+        "Tests with a small hidden window, passing on Windows x64, Linux x64 and macOS ARM64 in CI with none skipped, show: a window is created through the `App` instance with a title and a size, hidden or shown; it resizes to a new size and reads it back; its size in pixels equals its logical size times its display scale within one pixel; closing it frees it and a new window can be made afterwards.",
+        "Through the declared injection API, a close request, focus lost and focus gained reach the frame's state only through the pump: a test shows each is absent from every input state until the pump runs and present in the first state after it. The window reports the injected close request, and a second frame with nothing pending no longer reports it as newly requested.",
+        "On the owner's PC a test opens a visible window that does not take focus from another application, resizes it and closes it within a few seconds; progress.md records the run, the display scale it read and the window's size in pixels."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "notes": "Outcomes 1, 2 (the window's share), 4 and 6 (the allocation test first). Merge `origin/main` first (goal.md *Approach* 0): when `src/Economicon.Platform/App.cs` is there, clear `blocked_by` and work the task; while it is not, leave it blocked and say so in progress.md. Use the names `m4-gpu-spike` shipped (`App`, `PlatformException`); `App` starts SDL's video subsystem and refuses a second instance, so a window hangs off the one instance and no static of ours holds it (principle 4). The allocation test needs the helper's host conditions: `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the test project and the fixture `[NonParallelizable]` (`work/m1-measurement/progress.md`, T2 and T4). Open files, each with a one-line reason in progress.md: `src/Economicon.Platform/PublicAPI.Unshipped.txt`, the new test project's lines in `Economicon.slnx` if one is added. The owner games on this PC: hidden windows are small, the visible run is brief and never takes focus. Key, mouse and gamepad state are T3's and T4's; logging is T5's."
+    },
+    {
+      "id": "T3",
+      "title": "Keyboard and mouse state with their injection, and the next-frame, key-repeat and focus-loss rules",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each, sources opened in this session): key identity (physical scancode, layout key, or both) and what each means for a player rebinding on a non-US layout; mouse coordinates (pixels or logical units) and how the display scale applies; and the layout the input state uses to hold keys and buttons at zero bytes a frame.",
+        "Each frame the pump drains all pending events into that frame's input state: keys held, pressed this frame and released this frame; the mouse position in the window, its movement, its buttons held, pressed and released, and the wheel. A test per item. A press and a release inside one frame are both seen (pressed and released this frame, not held).",
+        "The declared injection API covers a key down and up, mouse movement, a mouse button down and up, and wheel motion; a test per kind shows the event is absent from every input state until the pump runs and present in the first state after it.",
+        "A test shows OS key-repeat events do not count as new presses (the key stays held, pressed only on the first frame), and a test shows that when the window loses focus every held key and mouse button reads released.",
+        "For a key and for a click, a test injects the event between two frames and shows it in the input state of the first frame begun after it and never later. A test injecting from another thread while the pump runs shows every event lands in exactly one frame (that one or the next), never lost and never seen twice. The allocation test still reads exactly 0 bytes with keys, mouse movement, buttons and wheel in the frame's burst."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "notes": "Outcomes 2, 4, 5 and 6. Merge `origin/main` first and clear `blocked_by` as T2's note says. goal.md *Rejected* rules out reading SDL's own keyboard and mouse state arrays: injected events would bypass them and a press and release inside one frame would be lost, so the state is built from the events the pump drains. The cross-thread test is the risk 'each event lands in exactly one frame': it needs the thread rule T1 recorded, and what it finds is what `m4-game-host` builds its threads on. Text entry, IME, clipboard and key-repeat as text are out (M5). Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
+    },
+    {
+      "id": "T4",
+      "title": "Gamepads added and removed while running, their buttons and axes, and several pads told apart",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each, sources opened in this session): the ID a gamepad keeps or gets again across removal and re-adding; the axis range and the dead zone, if any, and why it is passed in by whoever builds the host rather than baked in (goal.md *Moddability*); how an injected gamepad is made on each system (T1's choice); and where a pad's name is read, once per device and never per frame.",
+        "For each connected gamepad the frame's input state carries its buttons (held, pressed this frame, released this frame) and its axes. The declared injection API covers a gamepad added and removed and gamepad buttons and axes; a test per kind shows the event is absent from every input state until the pump runs and present in the first state after it. The tests pass on Windows x64, Linux x64 and macOS ARM64 in CI with none skipped.",
+        "Tests show: a gamepad added while running appears in the next frame's input state with an ID and its name; one removed reads as disconnected in the next frame with its buttons released and its axes zero; a pad removed and added again is reported as added again; several pads are told apart by ID.",
+        "A test shows a device SDL does not recognise as a gamepad is logged once and ignored: the state holds no pad for it and a second frame logs nothing more.",
+        "For a gamepad button, a test injects the event between two frames and shows it in the input state of the first frame begun after it and never later. The allocation test reads exactly 0 bytes a frame with a connected injected gamepad and pad events in the burst; the byte count is in progress.md."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "notes": "Outcomes 3, 4, 5 and 6. Merge `origin/main` first and clear `blocked_by` as T2's note says. The risk 'Virtual gamepads': if a runner cannot add a virtual pad, record it in progress.md and park it as an owner question only if it would weaken a check (goal.md *Owner decides*), never by skipping or making a test conditional. Rumble, haptics, sensors, touch and pen are out, and so are joysticks SDL does not map as gamepads (logged and ignored, which this task's fourth item is). A pad's name is a string from SDL: read it when the device arrives, keep it, and keep the frame at 0 bytes (T1's record of which bindings allocate). Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
+    },
+    {
+      "id": "T5",
+      "title": "The input state as JSON on demand, verbose key and mouse logging, and window and device events in the log with the frame number",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each, sources opened in this session): the JSON shape of a frame's input state and how it is written (source-generated `System.Text.Json` or by hand, as `econ`'s reports are); which log level window and gamepad device events use and which verbose level key and mouse events use; and how verbose input logging stays off by default and is turned on by whoever builds the host.",
+        "A frame's input state (keys, mouse, connected pads with their buttons and axes, and active actions once T7 lands) serializes to compact JSON on demand through the declared public API. A test reads the JSON back and checks each part against the state it was made from, and a test shows nothing serializes while frames run without being asked.",
+        "Window created, resized, display scale changed, focus gained and lost, close requested, and gamepad added and removed are in the structured log (`JsonLinesLog`, through the typed log calls `Economicon.Analyzers` generates) with the frame number. A test reads them back from the JSON lines and checks the frame number of each.",
+        "Key and mouse events are logged at a verbose level that is off by default: a test shows no key or mouse line at the default level, and the lines present with their keys, buttons, positions and frame numbers when it is on.",
+        "The allocation test shows exactly 0 bytes a frame with verbose input logging off and on, with a mixed burst of every injected event kind and a connected gamepad. Both byte counts are in progress.md."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "notes": "Outcome 6 (logging off and on) and goal.md *Visibility*. Merge `origin/main` first and clear `blocked_by` as T2's note says. The log's parameters allocate through `Microsoft.Extensions.Logging`'s own calls, so a per-frame line goes through the generated typed log method (design section 9; `src/Economicon.Core/LogMessageAttribute.cs`, `tests/Economicon.Quality.Tests/TypedLogCallTests.cs`): that is what keeps the verbose-on run at 0 bytes. Serializing the state is 'on demand, not per frame' (goal.md *Scope*), so the allocation test covers the frame without it. `m4-render-core`'s frame report and, later, the control API include this JSON; keep it a value the caller asks for, not a stream. Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
+    },
+    {
+      "id": "T6",
+      "title": "The presentation bench suite with `input-frame` and its baseline, SDL unloaded for verbs that do not render, the presentation listing in `econ info`, and the architecture test",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each, sources opened in this session, after `origin/main` is merged and checked for `m4-render-core`'s versions of these pieces, which are reused where they landed): the presentation suite's name (not `engine`, scenario names following the `pack:name` rule); the `input-frame` scenario's shape within goal.md *Performance* (at least a hidden window, one connected injected gamepad, and a mixed burst of at least 32 injected events of every kind a frame, injected outside the timed span); how `econ` keeps SDL unloaded for verbs that do not render; and how `econ info` marks a presentation assembly.",
+        "`econ bench <suite>` runs `<suite>:input-frame` and reports its median, 99th percentile, maximum and bytes a frame in `--json`, judged against the stored baseline for the machine as the `engine` suite's scenarios are. `econ bench engine` does not run it and its scenario list does not name it.",
+        "A test shows `econ info --json` and `econ bench engine` neither load SDL's native library nor start SDL (the managed `Economicon.Platform` assembly may load for its metadata), while the `input-frame` run does both: the test reads the process's loaded native modules. `econ info --json` lists `Economicon.Platform` as a presentation assembly with no sim tier.",
+        "An architecture test shows no headless project (`Economicon.Core`, `Economicon.Sim`, and each later headless project as it appears) and no tier L or A assembly references `Economicon.Platform`, directly or transitively. It is shown able to fail (a reference added by hand turns it red, the output in progress.md, the change reverted and never committed). `m4-gpu-spike`'s architecture test is extended rather than duplicated, and its line forbidding `Economicon.Cli` a reference to `Economicon.Platform` is changed with a one-line reason in progress.md: the CLI now runs the presentation suite.",
+        "On the owner's PC in Release, `dotnet run -c Release --project src/Economicon.Cli -- bench <suite> --json` exits 0 within the scenario's budget (median at most 0.1 ms) at exactly 0 bytes a frame, with the baseline for that PC committed to `benchmarks/baselines.jsonl` (an open file, reason in progress.md). The run's numbers, the commands and the time the full gate took before and after are in progress.md. A provisional budget may be tightened from these measurements and never loosened; one that cannot be met is parked as an owner question with the measurements."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m4-gpu-spike` reaching main",
+      "notes": "Outcomes 6 and 7, and goal.md *Visibility*. Merge `origin/main` first and clear `blocked_by` as T2's note says. These four pieces are shared with `m4-render-core`: whichever lane lands first builds them, so check `origin/main` before building and reuse what is there (goal.md *Dependencies*). The suite lives beside `EngineSuite` in `src/Economicon.Cli` (`EngineSuite.cs`, `BenchCommand.Run` already takes any suite's scenarios), so `Economicon.Cli` gains a reference to `Economicon.Platform`: that is the architecture-test line this task changes, and the dependency rule goal.md states does not forbid it. `econ info`'s listing goes through `EngineAssembly.Holding(typeof(...))` (`src/Economicon.Cli/EngineDescription.cs`), which loads the managed assembly and must not touch `App.SdlVersion` or anything else that calls SDL. Baselines: one lane at a time across all epics records one (the epic's rule), so wait for any other lane's baseline run. Open files with a reason in progress.md: `benchmarks/baselines.jsonl`, the architecture test's list."
+    },
+    {
+      "id": "T7",
+      "title": "Binding defs in packs and per-frame action state read by action ID",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each, sources opened in this session, read from what M3 actually shipped rather than what the epic expected): the binding def's shape, which is modder-facing and costly to change later; how a key, a mouse button, a gamepad button and a gamepad axis are named in data (the key identity T3 chose); how an action ID is carried (`NamespacedId`, `pack:name`, from `m1-rng-ids`); and how bindings are resolved each frame at zero bytes.",
+        "A binding def maps a key, a mouse button, a gamepad button or a gamepad axis to an action ID, loads through M3's def registry as the engine's own def type, and a test per kind shows the loaded binding.",
+        "Each frame, bound actions are resolved from the frame's input state and read by action ID: pressed this frame, held, released this frame, and the axis value. A test per kind, including an action bound to an axis reading its value and an action with no binding reading inactive.",
+        "A binding def with an unknown key or button name, a bad action ID, or a missing field fails to load with an error naming the pack, the file and the line; a test per case.",
+        "Resolving actions is inside the frame's 0 bytes: the allocation test, extended with a loaded test pack of bindings and actions resolved each frame, reads exactly 0 bytes, and `input-frame` includes action resolution. The byte count and the scenario's new numbers against its baseline are in progress.md."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-content-packs` and `m3-defs-binding` reaching main",
+      "notes": "Outcome 8. Merge `origin/main` first (goal.md *Approach* 0): when M3's packs and defs are there, clear `blocked_by` and work the task; while they are not, the task stays blocked with this reason, which is not an owner question. The folder names are the M3 epic's (`work/m3-content-data-mods/goal.md`, *Breakdown*: `m3-content-packs` for packs and the layered lookup, `m3-defs-binding` for the def registry, binding and the pack, file and line errors). If what M3 shipped differs from what the epic expected, follow what shipped and say so in the record. Which key does what is each game's design: the defs here are test data, and the engine names no binding of its own (goal.md *Out*). Hot reload of bindings is out. Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt`, and the def type's declared API wherever M3 wants it (reason in progress.md)."
+    },
+    {
+      "id": "T8",
+      "title": "A data mod rebinds an action, binds a new one to a gamepad button and removes a binding",
+      "acceptance": [
+        "A base test pack holds bindings for test action IDs and loads as the first content pack, through the same path a mod loads through. A test shows the action state those bindings give before any mod is loaded.",
+        "With a test data mod loaded after the base pack, a test shows one action rebound to another key: the old key no longer makes the action active and the new key does, in the first frame after the event.",
+        "The same mod binds a new action to a gamepad button, and a test shows that action active when the injected pad's button is pressed and inactive otherwise.",
+        "The same mod removes a binding, and a test shows the action reads inactive from then on, whatever key or button is pressed.",
+        "The base pack and the data mod are plain test data with test action IDs, under the test content path M3 uses; no engine file names the mod (a test or a search in the task shows it), and progress.md says where both live and which of M3's patching operations each change uses."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-inheritance-patching` reaching main",
+      "notes": "Outcome 9, and goal.md *Moddability* ('Proof: the Done when item A mod can rebind'). Merge `origin/main` first and clear `blocked_by` when the work is there, as T7's note says. Adding, patching and removing a def across packs in load order is the M3 epic's fourth child, `m3-inheritance-patching` (`work/m3-content-data-mods/goal.md`, *Breakdown*), not `m3-defs-binding`: that is why this task waits on a different child than T7. No mod loader until M6, so a C# mod would be handed in in-process; this task needs only data. Nothing creative: the test actions and keys are test data, not a game's bindings."
+    },
+    {
+      "id": "T9",
+      "title": "Bound actions reach the sim as commands through the loopback session",
+      "acceptance": [
+        "progress.md holds the decision record (at least two options each, sources opened in this session, read from what M2 actually shipped): where the action-to-command glue lives so that nothing in the headless stack references presentation (goal.md *Agents decide*), and how a game or a mod maps an action ID to a command type and payload.",
+        "A game or mod maps an action ID to a command; a test with a test action and a test command shows that pressing the bound key submits exactly one such command to the session for a scheduled tick, and that holding the key submits no more.",
+        "A test shows the command's effect in the world at that tick through M2's loopback session, and progress.md records the run: the action pressed, the command submitted, the tick it applied at and the world value it changed, read back as JSON through the CLI or the session's own query path.",
+        "The architecture test (T6) shows `Economicon.Platform` references no type that writes sim state (the world, its stores), and that the glue reaches the sim only through the session's command submission. It is shown able to fail, with the output in progress.md and the change reverted.",
+        "The frame path that submits a command allocates exactly 0 bytes (the allocation test extended with the glue and a bound action pressed every frame); the byte count is in progress.md."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m2-commands-events` and `m2-play-sessions` reaching main",
+      "notes": "Outcome 10. Merge `origin/main` first and clear `blocked_by` when the work is there, as T7's note says. The folder names are the M2 epic's (`work/m2-commands-persistence/goal.md`, *Breakdown*: `m2-commands-events` for command types, the queue by target tick and validation, `m2-play-sessions` for the loopback transport and the one-player session with next-tick application). Input reaches the sim only as commands and presentation never writes sim state (principle 5, design section 4.7); every world runs inside a session (principle 6). If what M2 shipped differs from what the epic expected, follow what shipped. The fifth item is this goal's own frame rule applied to the glue, not a new budget: a command submitted every frame may not allocate."
+    }
+  ]
+}
