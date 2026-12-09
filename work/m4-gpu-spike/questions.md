@@ -86,6 +86,18 @@ PC. (c) One `App` for the whole test assembly: the lifetime tests cannot share i
 **Chosen:** (a). Four lifetime tests are slow (they run in the full check and on CI); seven are fast.
 **To change it later:** Move attributes; no production code.
 
+## A8 (T3, 2026-12-09): Reading a picture back waits for the graphics card to finish drawing it
+**Question:** How are a target's pixels brought back to memory, in which format, and who owns the memory?
+**Options:** (a) Plain 8-bit RGBA, downloaded into one buffer made with the target, the read waiting on the
+fence of the commands that hold the copy, into a buffer the caller owns. (b) The same without waiting, the
+pixels arriving frames later: what a game wants while it draws, but a pixel check needs them now. (c) An sRGB
+or BGRA target: the bytes read back would not be the clear colour's own, or would need swapping for a picture
+file. (d) A new array per read: 14.7 MB allocated per frame at 2560×1440.
+**Chosen:** (a), recorded with sources in progress.md (T3). Every pixel comes back exact through Direct3D 12
+and Vulkan at 160×90 and 2560×1440, at 0 bytes per frame (`OffscreenTargetTests`).
+**To change it later:** `OffscreenTarget` is one file and the spike's own; `m4-render-core` shapes the public
+renderer and may replace it, choosing (b) for reads on the frame path and deciding linear or sRGB targets.
+
 ## Q1 (T1, 2026-12-09): May the engine's on-screen parts build on each other in a set order?
 **Decision:** Do you approve how the engine's on-screen parts depend on each other, with a new part that hosts the game?
 **Why it matters:** The design puts the on-screen parts side by side, so none may use another. Drawing needs the window layer. Work goes on under this order while you review; changing it later means moving code.

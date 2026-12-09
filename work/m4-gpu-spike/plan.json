@@ -59,7 +59,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 and 8 (first half); goal.md's risks 'Zero allocation through the bindings' (string marshalling, struct passing) and 'Device creation time'. No shader is needed for a clear. No PNG (that is `m4-pack-art`'s). The render types are internal to the spike's needs and cheap to replace: `m4-render-core` shapes the public renderer. A test that forces D3D12 or Vulkan by name cannot pass on all three CI systems and a conditional test is ruled out (goal.md *Rejected*), so the suite's tests take the backend SDL picks, and the Vulkan proof is a recorded run on the owner's PC (A2): forced from outside the tests, for example through SDL's own driver hint in the environment of the test run, if the sources confirm it works that way. The allocation test needs the helper's host conditions: `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the test project and the fixture apart (`work/m1-measurement/progress.md`, T2 and T4; `Allocation.Measure` refuses a host that collects in the background). The owner games on this PC: the full-size render runs briefly, only in the slow test. Open file: `src/Economicon.Render/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
     },

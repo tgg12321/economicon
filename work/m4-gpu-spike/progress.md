@@ -285,3 +285,116 @@ backend line under both drivers, and the failed CI logs of the first push.
 - `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (`ScratchFolderTests`, not this goal's
   code) failed once on the Windows runner (run 48290413136) with an `IOException` on a folder still in use.
   It did not repeat in run 48292095742. For the owner's list.
+
+## 2026-12-09: T3, clear an offscreen target and read it back
+
+`Economicon.Render` gains `OffscreenTarget` (create on an `App`, `Clear`, `ReadPixels`, `Dispose`), and `App`
+gains `GpuDevice` (the driver's name for the device) and an internal `Device` that only `Economicon.Render`
+sees. Every pixel of a cleared target comes back as the clear colour's own bytes through Direct3D 12 and
+through Vulkan, at 160×90 and at 2560×1440, and the clear-and-readback loop allocates 0 bytes per frame.
+
+### Decision: the colour target's format (T3, 2026-12-09)
+**Options:** (a) `R8G8B8A8_UNORM`: in SDL's list of formats every backend supports as a colour target; the
+bytes read back are red, green, blue, alpha in that order (what a PNG keeps, so `m4-pack-art` needs no swap),
+and a clear to `byte / 255` comes back as that byte with no curve in between. (b) `B8G8R8A8_UNORM`: also in the
+list, and the order swapchains usually have; a readback would have to swap red and blue for a picture file, and
+no swapchain exists in this child. (c) `R8G8B8A8_UNORM_SRGB`: also in the list; the GPU applies the sRGB curve
+on write, so a clear colour's bytes do not come back as given and the "known bytes" would be a table. Whether
+the renderer draws in linear light is `m4-render-core`'s, not the spike's.
+**Sources:** `include/SDL3/SDL_gpu.h` lines 718-772 (the guaranteed formats per usage) and 3255-3258 (a new
+texture's contents are undefined until written), fetched from
+https://raw.githubusercontent.com/libsdl-org/SDL/main/include/SDL3/SDL_gpu.h into `tmp/t3/sdl-src/` and read.
+Experiment (`tmp/t3/look`, Release, this PC): all 256 byte values through every channel come back exact on
+both backends.
+**Chosen:** (a).
+
+### Decision: the readback path (T3, 2026-12-09)
+**Options:** (a) A copy pass with `SDL_DownloadFromGPUTexture` into one download transfer buffer made with the
+target, submitted with `SDL_SubmitGPUCommandBufferAndAcquireFence`; wait on that fence
+(`SDL_WaitForGPUFences`), release it, map the buffer, copy to the caller's span, unmap. This is the path SDL's
+header describes ("submitting the command buffer with SDL_SubmitGPUCommandBufferAndAcquireFence() will return a
+fence handle that the app can poll or wait on ... Once the fence indicates that the command buffer is done
+processing, it is safe to read the downloaded data"). It waits for exactly the commands that hold the copy.
+(b) The same download, then `SDL_WaitForGPUIdle`: no fence to hold, but it waits for everything the device was
+given by anyone, which a renderer with other work in flight would pay for. (c) The same download with the
+fence polled over later frames (`SDL_QueryGPUFence`): no wait on the frame path, which is what a renderer wants
+for screenshots, but the pixels arrive frames later and the spike has to check them now.
+(d) A transfer buffer per read: creating GPU resources on the frame path, for nothing.
+**Sources:** `SDL_gpu.h` lines 96-103, 4516-4539 (`SDL_DownloadFromGPUTexture`: "not guaranteed to be copied
+until the command buffer fence is signaled"), 4915-5034 (the fence functions), 1452-1466 (rows are tightly
+packed when `pixels_per_row` is 0; Direct3D 12 on "older/integrated hardware" wants 256-byte rows and SDL then
+makes a temporary copy); `src/gpu/d3d12/SDL_gpu_d3d12.c` lines 6279-6427 (that realignment: skipped when the
+device has `UnrestrictedBufferTextureCopyPitchSupported`, else a temporary native buffer per download) and
+5875-5920 (download buffers are mapped on demand). Both from SDL's `main`, fetched into `tmp/t3/sdl-src/`. The
+bindings' signatures were read by reflection from the package's `SDL3-CS.dll`: every function used exists with
+the header's shape (`SDL_MapGPUTransferBuffer` returns `IntPtr`, `SDL_WaitForGPUFences` takes
+`SDL_GPUFence**`). **No binding gap met.**
+**Chosen:** (a). `ReadPixels` blocks until the GPU has finished, which is right for a pixel check and wrong for
+a game's frame path: `m4-render-core` takes (c) when it reads back while drawing. The small test target is
+160×90, whose 640-byte rows are not a multiple of 256, so a device that needs SDL's realignment goes through
+it; 2560-pixel rows (10,240 bytes) are aligned.
+
+### Decision: the spike's render types and their public API (T3, 2026-12-09)
+**Options:** (a) One sealed class, `OffscreenTarget(App, width, height)` with `Clear(red, green, blue, alpha)`
+in bytes, `ReadPixels(Span<byte>)` into the caller's buffer, `Width`, `Height`, `BytesPerPixel` and `Dispose`.
+The texture and the download buffer are private; the caller owns the pixel memory, so nothing is allocated
+per read. (b) Separate public `Texture`, `CommandBuffer` and `Readback` types mirroring SDL's: more surface
+than a clear needs, and `m4-render-core` shapes the real ones. (c) `ReadPixels()` returning a new `byte[]`:
+14.7 MB allocated per frame at 2560×1440. (d) A colour value type: nothing but `Clear` would use it yet.
+**Sources:** goal.md (*Out*: "the spike's types are the smallest that work"), the allocation test below.
+**Chosen:** (a). The device reaches `Economicon.Render` through `internal App.Device` and
+`InternalsVisibleTo` in `Economicon.Platform.csproj` (T2's record chose this; it comes now with its first
+user). `App.GpuDevice` reads `SDL_PROP_GPU_DEVICE_NAME_STRING` (all three backends set it:
+`SDL_gpu_d3d12.c:9603`, `SDL_gpu_vulkan.c:13375`, `SDL_gpu_metal.m:4693`; SDL calls every device property
+optional, so a missing one reads "unnamed"). SDL failures throw `PlatformException` with SDL's error text.
+A target used after `Dispose` throws `ObjectDisposedException`: without that check the test host crashed
+inside SDL ("Test host process crashed : Fatal error"), seen with the check removed by hand.
+
+### Evidence
+- Red first, against a target that did nothing: `ReadPixels_AfterAClear_GivesTheClearColourInEveryPixel(32,64,128,255):
+  Expected: 0 But was: 14400`, `..._OfA2560By1440Target...: Expected: 0 But was: 3686400`,
+  `Create_WithASizeOfZero_...: no exception thrown`, `ReadPixels_IntoABufferOfAnotherSize_...: no exception thrown`;
+  and `GpuDevice_OfTheApp_...: But was: <string.Empty>`.
+- **Direct3D 12** (SDL's pick on this PC):
+  `dotnet test tests/Economicon.Render.Tests --filter "FullyQualifiedName~OffscreenTargetTests" --logger "console;verbosity=detailed"`
+  gives `Passed: 9` of 9, with `GPU backend: direct3d12, device: NVIDIA GeForce RTX 3090`; the fast cases take
+  under 1 ms each, the allocation test 37 ms, the 2560×1440 slow test 41 ms.
+- **Vulkan, forced by name from outside the tests**: the same command with `SDL_GPU_DRIVER=vulkan` in the
+  environment of the test run (SDL fills its GPU driver hint from that variable, and `App` leaves it alone
+  when no driver is named: A6). `Passed: 9` of 9, with `GPU backend: vulkan, device: NVIDIA GeForce RTX 3090`;
+  the slow test 41 ms. SDL logs "Installed Vulkan doesn't implement the VK_EXT_headless_surface extension", as
+  in T2.
+- **Zero allocation**: `ClearAndReadPixels_FrameAfterFrame_AllocatesNothing` (8 warm-up frames, 64 measured,
+  `Allocation.Measure`) was green the first time the real loop ran: nothing needed tuning. Shown able to fail
+  with `GC.KeepAlive(new byte[16]);` put by hand into `Clear`: `Expected: 0 But was: 2560` (64 frames of 40
+  bytes), reverted and never committed.
+- Fast check: `GREEN in 9.5s` (build 4.5 s, fast tests 4.3 s, guard scan 0.6 s). All Platform tests, slow ones
+  included: `Passed: 12`.
+
+**Looked at** (`tmp/t3/look`, a throwaway program on the public API, Release): for both backends and both
+sizes it printed the backend, the device and, for five clear colours, the first and last pixel and whether
+every pixel was equal, e.g. `backend vulkan, device NVIDIA GeForce RTX 3090, target 2560x1440, 14745600 bytes`,
+`clear (200,100,50,25) -> first [200,100,50,25] last [200,100,50,25] every pixel equal: True`,
+`all 256 channel values come back exact: True`. Clear plus readback over 50 frames, the PC in use by other
+programs: 160×90 median 0.08 ms (D3D12) and 0.06 ms (Vulkan); 2560×1440 median 3.35 ms, max 6.68 ms (D3D12)
+and median 3.24 ms, max 4.36 ms (Vulkan). Evidence only, no budget (goal.md *Performance*); most of the
+full-size time is the wait and the 14.7 MB copy.
+
+**Notes for review, one reason each:**
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: `App.GpuDevice` declared (the device a run used must be
+  readable through the public API).
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: `OffscreenTarget` and its members declared.
+- `ProjectReferences_ReachedFromATestProject_IncludeWhatItsProjectReferencesInTurn` now expects
+  `Economicon.Testing` too: `Economicon.Render.Tests` references it for `Allocation.Measure`. What the test
+  proves (Platform is found through Render) is unchanged.
+- `tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj`: `ConcurrentGarbageCollection` false, the
+  host condition `Allocation.Measure` requires.
+
+**Follow-ups noticed:**
+- An `SDL_GPU_DRIVER` that is set but empty makes SDL refuse every backend ("SDL_HINT_GPU_DRIVER  unsupported!").
+  SDL's behaviour, seen from a shell loop; nothing in the repo sets it.
+- Disposing an `OffscreenTarget` after its `App` throws `ObjectDisposedException` from `Dispose`. The order is
+  documented on the type; `m4-render-core` decides who owns GPU resources.
+- `dotnet format --verify-no-changes` prints CS8618 for fields set in `[OneTimeSetUp]` (also in files from
+  before this goal); the build and the gate do not.
+- T4 can take its pixel check and timing loop from `tmp/t3/look/Program.cs`.
