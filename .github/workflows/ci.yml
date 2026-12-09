@@ -76,3 +76,13 @@ jobs:
       - name: Run the diag-load benchmark as a native binary
         run: |
           "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --allocation-only
+      # The byte format's generated writer and reader, in the native build. The same binary runs ticks of
+      # serialize-load, each of which throws unless every record it reads back equals the one it wrote, and
+      # prints the bytes of two fixed records: they must be the bytes of the golden file the regular build is
+      # tested against on all three systems. No pipe after the binary, so the step fails on its own exit code
+      # (a record read back wrong, or a byte allocated on the tick's thread), and the shell stops there.
+      - name: Run the byte format's generated code as a native binary
+        run: |
+          "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --serialize-load > "$RUNNER_TEMP/serialize-aot.txt"
+          cat "$RUNNER_TEMP/serialize-aot.txt"
+          cmp "$RUNNER_TEMP/serialize-aot.txt" tests/Economicon.Benchmarks.Tests/SerializeLoad.Sample.verified.txt
