@@ -1,3 +1,3 @@
-**Now:** Pictures match on every machine and three are kept to compare against; waiting on your one decision
-**Health:** stuck
-**Updated:** 2026-12-09T12:55:03Z
+**Now:** The speed check for making a big picture is in and passing; waiting on another part of the engine
+**Health:** slowed
+**Updated:** 2026-12-09T13:24:19Z

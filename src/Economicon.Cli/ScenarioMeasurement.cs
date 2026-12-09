@@ -25,7 +25,7 @@ public sealed record ScenarioMeasurement(
         // A thread's byte counter only ever rises, so nothing can make a reading too low: a pass within what
         // the scenario allows is proof that its ticks kept to it, and a scenario that allows nothing is this
         // same test at zero.
-        if (pass.AllocatedBytes <= (long)scenario.BytesAllowedPerTick * scenario.MeasuredTicks)
+        if (pass.AllocatedBytes <= ScenarioJudgement.BytesAllowedOf(scenario))
         {
             return pass;
         }

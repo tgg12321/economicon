@@ -750,3 +750,227 @@ queue after 30 minutes on one of them, which is a queue cancellation and not a r
 to T9 wait on `m1-table-stores-hashing` reaching `main`. status.md says `stuck`: the next session clears a
 task only when the owner answers Q1 or that child lands, which the orientation step checks by merging
 `origin/main`.
+
+## T6 — the `engine:field-image` bench scenario, its allocation test and its baseline (2026-12-09)
+
+Q1 was answered (option 1, the owner's overnight delegation), so this task was unblocked and is the owner's
+answer put into code.
+
+- `BenchmarkScenario.BytesAllowedPerTick` (Economicon.Core, public, init, default 0): the bytes a measured
+  tick of a scenario may allocate on its thread. Every scenario but one leaves it at 0, which is the bench's
+  zero-byte rule unchanged. Negative values are refused.
+- `ScenarioJudgement`: the zero-byte rule now reads a pass against `BytesAllowedOf(scenario)` — the allowance
+  times the measured ticks — rather than against literal zero. A scenario with no allowance takes the same
+  branch at zero and its failure line is word for word the one it was.
+- `ScenarioMeasurement.Of`: the confirming second pass is taken only where the first pass was **over** the
+  allowance. A thread's byte counter only rises, so a pass within the allowance is already proof it kept to
+  it; over it, a race and a real regression still have to be told apart. Without this, field-image would
+  have paid for two passes on every run of `econ bench` for ever, since it allocates by definition.
+- `FieldImageLoad` (Economicon.Cli): the scenario's tick. The grid, the rasterizer's pixel buffer, the
+  encoder's row buffer and the file are all made at setup; a tick rewinds the file, draws and writes. It
+  reaches the rasterizer and the encoder through Economicon.Core's public API alone, as a mod would.
+- `EngineSuite`: `engine:field-image`, sixth and last scenario of the suite.
+- `FieldImageAllocationTests` (Economicon.Core.Tests, fast tier) and `FieldImageLoadTests`,
+  `ScenarioJudgementTests`, `ScenarioMeasurementTests`, `BenchmarkScenarioTests` additions.
+
+### The scenario
+
+| | |
+|---|---|
+| Grid | 2,048 x 2,048 whole numbers, even steps from `long.MinValue` to `long.MaxValue` |
+| A tick | rewind the file, rasterize, filter the rows, deflate, write — one picture |
+| Warm-up / measured ticks | 5 / 101 |
+| Budget | median, 99th percentile and maximum each 500 ms |
+| Bytes allowed | 512 a tick, 51,712 over the pass |
+| Produced | the bytes the pass wrote: 2,347,158 (106 ticks x 22,143) |
+
+The grid rises in even steps across the whole of what a `long` holds, so each of the nine stops gets about as
+many cells as every other and a picture of it compresses as a real field's does — 22,143 bytes from
+12,584,960 filtered, the same 568-fold the spike measured. The tick counts are the millisecond scenarios' and
+for their reasons: an odd measured count puts the median on the middle tick, and 101 is the first odd count
+whose 99th percentile is not the slowest tick (`RankAtPercent`: the rank is below `count - 1` only for
+`count > 99`). Five warm-up ticks also buy the buffers — the first picture makes the 12 MiB of pixels and the
+12 MiB of filtered rows — so a measured tick draws into buffers that already exist.
+
+All three time budgets are the same number, which no other scenario does. A picture is a tool path between
+ticks of a world and never part of one, so its slowest run is not a hitch in anyone's frame and has no reason
+to be held looser than its median.
+
+### Decision: the time budget, settled on the measurements (T6, 2026-12-09)
+
+**Options:** keep T1's 500 ms (itself tightened from goal.md's provisional 1 s), or tighten it further from
+what the shipped scenario measures. goal.md allows tightening and forbids loosening.
+**Sources:** eight consecutive Release runs of `econ bench engine` on the owner's PC in this session, five of
+them the `--record` runs. The medians were 56.6, 57.2, 58.1, 82.2, 95.9, 96.9, 102.5 and 128.8 ms; the
+slowest tick of each run was 83.9, 95.2, 114.8, 191.1, 219.3, 225.3, 248.3 and 360.9 ms. The spike's quiet
+numbers were a median of 57.5 ms and a slowest run of 66.7 ms (T1).
+**Chosen: 500 ms stands, untightened.** The spread above is the machine, not the code: the owner's game was
+running throughout, and in those same eight runs four of the other five scenarios went over budgets that were
+set on a quieter machine, while field-image passed every time. Its worst tick under that load was 360.9 ms,
+inside 500 ms by 28 %. A budget tightened to, say, 250 ms would hold only when nobody is playing, and a
+budget that only holds on an idle PC is wrong (workflow doc). 500 ms is still 8.6x the quiet median, so a
+tenfold regression fails it.
+
+### Decision: how buffers are reused so a repeated picture allocates nothing but the compressor's scrap (T6, 2026-12-09)
+
+**Options:** open the file per picture (goal.md already rejected it: a file handle a picture cannot meet the
+rule); keep the file open and recreate it each tick with `SetLength(0)`; keep the file open and rewind it.
+**Sources:** measured in this session with `GC.GetAllocatedBytesForCurrentThread`, background collection off,
+3 warm-up then 10 measured pictures at 2,048 x 2,048 on the owner's PC: **2,800 bytes over 10 pictures, 280 a
+picture**, exactly the figure T2 measured on the shipped encoder. The live managed heap after a full
+collection was 59,137,840 B (56.4 MiB): the 32 MiB grid of 4.19M `long`s, the 12 MiB of pixels and the 12 MiB
+of filtered rows, two of them on the large object heap, and nothing per picture.
+**Chosen: keep the file open and rewind it** (`_file.Position = 0`). Every tick draws the same grid, so every
+picture is the same length and the file holds exactly one picture at the end of a pass however many ticks
+wrote it — which `RunTick_ASecondTick_LeavesOneWholePictureInTheFile` pins by comparing the file after one
+tick and after two. Truncating would be a second syscall a tick for nothing. The stream is flushed inside the
+tick, so a tick that left a part-written picture in the buffer cannot charge the next tick for the rest.
+
+### The numbers
+
+`dotnet build -c Release` then `dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine --json`,
+owner's PC (Ryzen 9 9950X3D, x64, windows, 16 logical processors, cores 16-31 under the agent job), while his
+game ran:
+
+| Run | median | 99th percentile | maximum | bytes | of allowed |
+|---|---|---|---|---|---|
+| record 1 | 96.9 ms | 238.9 ms | 248.3 ms | 28,280 | 51,712 |
+| record 2 | 102.5 ms | 179.4 ms | 191.1 ms | 28,280 | 51,712 |
+| record 3 | 56.6 ms | 86.6 ms | 95.2 ms | 28,280 | 51,712 |
+| record 4 | 58.1 ms | 81.4 ms | 83.9 ms | 28,280 | 51,712 |
+| record 5 | 57.2 ms | 102.7 ms | 114.8 ms | 28,280 | 51,712 |
+| judged 1 | 95.9 ms | 204.9 ms | 225.3 ms | 28,280 | 51,712 |
+| judged 2 | 128.8 ms | 282.8 ms | 313.5 ms | 28,280 | 51,712 |
+| judged 3 | 118.7 ms | 255.7 ms | 360.9 ms | 28,280 | 51,712 |
+| judged 4 | 82.2 ms | 205.1 ms | 219.3 ms | 28,280 | 51,712 |
+| judged 5 | 85.7 ms | 157.1 ms | 166.2 ms | 28,280 | 51,712 |
+| judged 6 | 55.3 ms | 96.0 ms | 125.3 ms | 28,280 | 51,712 |
+| **judged 7, the clean run** | **54.3 ms** | **89.2 ms** | **89.9 ms** | **28,280** | **51,712** |
+
+**28,280 bytes is 280 a tick over 101 measured ticks, to the byte, in all twelve runs.** That is the
+compressor's object graph and nothing else: it does not move with the picture, the run or the load. The
+scenario passed its budget and its allowance in every one of the twelve, from the quietest run to the one
+where the owner's game pushed its slowest tick to 360.9 ms.
+
+**The baseline**, recorded over the five `--record` runs (a baseline is the median of five, each a new
+process): `benchmarks/baselines.jsonl` gained exactly one line —
+`engine:field-image`, median 58,092,200 ns, 99th percentile 102,695,100 ns, maximum 114,790,400 ns, for
+`AMD Ryzen 9 9950X3D 16-Core Processor / x64 / windows / 16`. No other scenario's entry changed (`git diff
+--stat benchmarks/baselines.jsonl`: 1 insertion, 0 deletions), because `--record` never writes over a stored
+baseline and only stores a scenario whose own run held up.
+
+**The allocation test**, fast tier, `FieldImageAllocationTests`, 108 ms for all five:
+
+- `Render` of a 64 x 64 grid of whole numbers, 50 pictures after 4 warm-ups: **exactly 0 bytes**.
+- `Render` of a 64 x 64 `Fixed64` grid, same counts: **exactly 0 bytes** (the raw counts are read in place,
+  not copied).
+- render-and-encode into a reused stream, 16 x 16 and 64 x 64: **within 512 bytes a picture** at both sizes,
+  and **the same number of bytes at both** — sixteen times the pixels costs identically, which no cost per
+  pixel, per row or on the large object heap could do. That equality is what makes the owner's allowance safe
+  to grant, and it is recorded as A6 in questions.md.
+
+### What I looked at, not only the tests
+
+`econ bench engine --json` (above) carries the scenario with `"allocatedBytes": 28280`, `"bytesAllowed":
+51712`, `"passes": true` and `"produced": "2347158 bytes"`, and the text report prints
+`ok      engine:field-image: median ... hitches 0, bytes 28280 of 51712 allowed`. I also opened the picture
+the scenario writes: `tmp/t6` (git-ignored, throwaway) ran one tick of `FieldImageLoad`, copied the file out
+and I opened the 2,048 x 2,048 PNG, 22,143 bytes, with my image viewer. It is a smooth **top-to-bottom** wash
+over the whole ramp — dark purple along the top edge, through indigo, blue, teal and green, to bright yellow
+along the bottom — the bands perfectly horizontal and even, with no banding or reversal of lightness
+anywhere.
+
+Horizontal is right and worth saying, because I expected a diagonal before I looked. The values are
+row-major and rise in even steps, so one row of 2,048 cells covers 1/2,048 of the whole range: within a row
+the colour moves far less than one of the 256 levels the ramp can print, and the eye sees only the change
+from row to row. The top-left cell is `long.MinValue` and takes the first stop `#440154`, the bottom-right
+cell is `long.MaxValue` and takes the last `#FDE725`, which is T1's mapping and T3's orientation. It is the
+spike's `ramp-256x64.png` turned on its side, as a row-major grid of the same values should be.
+
+### A reader can see what was allowed
+
+The bench's line and its JSON carried only `bytes 28280`, which a reader (or an agent) would take for a
+broken zero-byte rule. The scenario's line now ends `of 51712 allowed` **where there is an allowance to say**
+and is unchanged for every other scenario, and `ScenarioReport` carries `bytesAllowed` in `--json`. The
+"not recorded" line's wording moved from "allocate nothing" to "within the bytes it is allowed", which is now
+what the rule says.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 7.5s` (build 2.2s, fast tests 4.3s, guard scan 1.0s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **`GREEN in 106.9s`** (build 11.7s, all tests 94.1s, guard
+  scan 1.0s). The full gate was `GREEN in 97.1s` (all tests 85.8s) at the end of T5, so this task costs the
+  full gate **about 8 seconds**, not the 49 the Debug pictures take: the test projects run beside each other,
+  so field-image's slow pass overlaps the other projects' tests rather than queueing behind them.
+- `../tradegame-game`, built against this worktree
+  (`$env:EngineRoot="C:/Users/Trenton/source/repos/economicon--m2-field-images/"; ./scripts/check.ps1 -Full`):
+  `GREEN in 6.0s`, with no file in that repo changed (`git status --porcelain` empty).
+- Slow tier, `tests/Economicon.Cli.Tests` (`EngineSuiteTests`, `ScenarioMeasurementTests`,
+  `FieldImageLoadTests`): `Passed! - Failed: 0, Passed: 39` in **1 m 20 s**. It was 2 m 41 s before the
+  second-pass change above: the whole-suite pass runs 106 pictures of 2,048 x 2,048, which cost about 463 ms
+  each in a Debug build (measured in `tmp/t6`), so taking one pass instead of two is 49 s of the gate.
+- Key tests: `Of_TicksThatAllocatedWithinTheScenariosAllowance_Passes`,
+  `Of_TicksThatAllocatedPastTheScenariosAllowance_FailsNamingTheAllowanceAndTheBytes`,
+  `Of_BytesWithinTheScenariosOwnAllowance_AreReportedWithoutASecondPass`,
+  `Scenarios_TheEnginesSuite_AllowFieldImageAloneAnyByteAtAll`,
+  `Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` (which now also pins
+  field-image's line and its 106 whole pictures),
+  `RenderAndWrite_SixteenTimesThePixels_CostsTheSameBytes`.
+
+**The whole-suite slow test checks field-image rather than a test of its own**, because it already runs the
+scenario's 106 ticks: `_fieldImage` is a fresh load per start, so the bytes it reports are that pass's alone
+and need no isolating, the way the other scenarios' sums do. A dedicated test would have been another 49 s of
+Debug pictures for nothing. The expected byte count is taken from one picture the test renders itself, not
+written down: a picture's compressed length is not promised between .NET versions or platforms, and this test
+runs on three.
+
+### The whole suite exits 0 once the machine is quiet
+
+`dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine --json` on the owner's PC,
+judged run 7:
+
+```
+6 scenarios: 6 passed, 0 failed.   exit code 0
+engine:field-image: median 54324600 ns, 99th percentile 89216900 ns, maximum 89884100 ns,
+                    hitches 0, bytes 28280 of 51712 allowed, produced 2347158 bytes
+```
+
+That is the acceptance criterion met: the scenario is listed with its numbers, well inside its 500 ms budget,
+inside the allowance the owner granted, against the baseline recorded above, and the verb exits 0.
+
+It took seven judged runs to get there, and that is worth recording. In judged runs 1 to 6 the verb exited 1
+on **other** scenarios: `engine:dmath`'s 99th percentile reached 20.6 to 37.7 ms against its 6.9 ms budget,
+`engine:rng-draws`' slowest tick 23.7 to 48.3 ms against 6.9 ms, `engine:diag-load`'s 3.1 to 20.2 ms against
+2 ms, `engine:entity-ids`' slowest tick 5.0 to 20.6 ms against 300 us. The owner's game was running; those
+four budgets were set on a quieter machine and this task changed neither them nor their baselines. Through
+all of it `engine:field-image` passed, which is the evidence that its 500 ms is the right figure and not one
+to tighten: under the load that put four older scenarios three to five times over budget, the new one still
+had 28 % of its budget to spare.
+
+### Notes for review
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: two lines,
+  `BenchmarkScenario.BytesAllowedPerTick.get/.init` — the owner's answer to Q1 needs the allowance to travel
+  with the scenario, as its budget does, rather than becoming a list of exceptions inside `econ bench`
+  (questions.md, A5). (The file also carries T2's, T3's and T4's reasons; the golden pictures listed beside
+  it are T5's and are unchanged here.)
+- `benchmarks/baselines.jsonl`: one new line for the new scenario, recorded over five Release runs. Writing a
+  first baseline for a new scenario is ordinary; no existing entry was written over or re-recorded.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: `Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget`
+  expects six scenario names instead of five, and the whole-suite slow test records a baseline for the new one
+  and asserts its line — the task adds a scenario to the suite those tests describe.
+
+### Follow-ups noticed (not tasks)
+
+- `Scenarios_TheOtherTwo_ProduceNothing` still reads as though the suite had three scenarios; its two
+  assertions are right and its name is stale. Wording, so not worth a round.
+- Four of the five older scenarios cannot hold their budgets while the owner's game runs (numbers above).
+  That is a question about those budgets, which are the owner's, not a defect of this goal.
+- `ScenarioComparison`'s line (the `--against <commit>` A/B mode) prints `bytes <worst>` without the
+  allowance beside it, where the plain verb's line now says `of <n> allowed`. The *verdict* is right there —
+  `JudgedRuns` reads the allowance through the same `WhatTheZeroByteRuleSays` — and the failure line names
+  both numbers when a run is over; only the passing line is terser than the plain verb's. A reader of an A/B
+  report of field-image would see a byte count with nothing to measure it against.
+- The engine on .NET 11 would let the allowance go back to 0: its `ZLibEncoder` is streamless and reusable
+  through `Reset()`. Named in Q1 as one of the owner's options; moving the target framework is well outside
+  this goal.

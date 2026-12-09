@@ -14,6 +14,7 @@ namespace Economicon.Cli;
 public sealed record ScenarioJudgement(
     string Scenario,
     ScenarioMeasurement Measurement,
+    long BytesAllowed,
     ScenarioBaseline? Baseline,
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline)
@@ -88,7 +89,8 @@ public sealed record ScenarioJudgement(
                 baseline.Percentile99Nanoseconds, Percentile99PercentOfBaseline);
         }
 
-        return new ScenarioJudgement(name, measurement, baseline, failures, againstTheBaseline);
+        return new ScenarioJudgement(
+            name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline);
     }
 
     /// <summary>
@@ -123,7 +125,7 @@ public sealed record ScenarioJudgement(
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(measurement);
 
-        var allowed = (long)scenario.BytesAllowedPerTick * scenario.MeasuredTicks;
+        var allowed = BytesAllowedOf(scenario);
         if (measurement.AllocatedBytes <= allowed)
         {
             return null;
@@ -135,6 +137,17 @@ public sealed record ScenarioJudgement(
             : $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, where "
                 + $"{scenario.MeasuredTicks} ticks allowed {scenario.BytesAllowedPerTick} bytes each, "
                 + $"which is {allowed}.";
+    }
+
+    /// <summary>
+    /// The bytes a whole pass of <paramref name="scenario"/> may allocate: its stated allowance over its
+    /// measured ticks, and zero for every scenario that states none, which is the bench's rule.
+    /// </summary>
+    internal static long BytesAllowedOf(BenchmarkScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+
+        return (long)scenario.BytesAllowedPerTick * scenario.MeasuredTicks;
     }
 
     private static void AddIfOverBudget(

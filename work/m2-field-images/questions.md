@@ -148,3 +148,49 @@ be opened and looked at, and the message says to rename it if it is right. That 
 were made: the test was run, the pictures were opened, and the files were renamed by hand.
 **To change it later:** the helper is one file (`tests/Economicon.Core.Tests/PngGolden.cs`); moving to copied
 content would be a test-project setting and a path change there, with no test change.
+
+## A5 (T6, 2026-12-09): The allowance is stated per tick on the scenario, not as a rule of the bench
+
+**Question:** The owner's answer to Q1 allows `engine:field-image` at most 512 bytes a measured tick. Where
+should that number live — on the scenario, or in `econ bench`'s own judging code?
+**Options:**
+- **An init property on `BenchmarkScenario`** (`BytesAllowedPerTick`, default 0): the budget already travels
+  with the scenario rather than living in the verb (`work/m1-measurement/goal.md`, *Moddability*: "Budgets are
+  handed in by whoever adds the scenario, not fixed inside the verb"), so the allowance travels the same way.
+  A mod's scenario can state one, and the verb holds no list of exceptions.
+- **A name the verb knows**: `econ bench` would carry `engine:field-image` in its own code and treat it
+  specially. No public API change, but the verb would hold a list of exceptions no mod could join, and the
+  exception would be invisible to whoever reads the scenario.
+- **Loosen the rule for everyone**: one allowance for the whole bench. Rejected outright: the owner's answer
+  says the rule stays in force for every other scenario.
+**Chosen:** the init property. Two lines of declared public API
+(`BenchmarkScenario.BytesAllowedPerTick.get/.init`), negative values refused, and it reads as part of the
+scenario beside its budget. Every other scenario of the suite leaves it at 0, which is the rule unchanged,
+and `EngineSuiteTests` pins that: field-image allows 512, the other five allow nothing.
+**To change it later:** the property and its two uses (`ScenarioJudgement.BytesAllowedOf` and
+`ScenarioMeasurement.Of`) go, plus the two `PublicAPI.Unshipped.txt` lines and the suite's one declaration.
+Moving the engine to .NET 11's streamless `ZLibEncoder` would let the allowance drop to 0 with no other
+change.
+
+## A6 (T6, 2026-12-09): The allocation test proves the scrap is fixed, since it cannot prove it is zero
+
+**Question:** The plan asks for a fast-tier allocation test showing a repeated render-and-encode allocates
+exactly 0 bytes after warm-up. Q1 established that it cannot: .NET 10's compressor allocates 280 bytes a
+picture. What should the test assert instead?
+**Options:**
+- **The two halves apart, and the scrap's shape**: the rasterize-and-filter step alone is held to exactly 0,
+  and the whole render-and-encode is held to the benchmark's own allowance (512 bytes a picture) *and* to
+  being the same number of bytes for a picture sixteen times the pixels. The second is what makes the
+  allowance safe: a cost per pixel, per row or on the large object heap could not come out equal at both
+  sizes.
+- **Only the allowance**: a ceiling and nothing else. A regression that allocated, say, 400 bytes a picture
+  for a bad reason would slip under it at every size.
+- **Pin 280 bytes exactly**: the tightest check, but it is the runtime's object graph and not ours, so a .NET
+  patch that added a field to `Deflater` would fail a test about our code.
+**Chosen:** the first. `FieldImageAllocationTests` holds `Render` to exactly 0 for both element types,
+holds render-and-encode to 512 bytes a picture at two sizes, and asserts the two sizes cost the *same* bytes.
+The exact 280 is recorded in progress.md and checked by `econ bench` against the 512 allowance, where a
+runtime change would read as what it is rather than as a broken test.
+**To change it later:** one assertion in `RenderAndWrite_SixteenTimesThePixels_CostsTheSameBytes` and the
+ceiling constant; once the engine is on a runtime with a reusable encoder, both tests become the plain zero
+the plan asked for.

@@ -113,7 +113,7 @@
         "T2",
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 5; outcome 6, and the part of outcome 10 that can be checked before the three lane-gated tasks. T1 marks this task blocked if its spike shows .NET's compressor cannot be driven without allocating per image: that exemption is the owner's (goal.md, *Owner decides*). Writing a new baseline for a new scenario is ordinary; re-recording an existing one is the owner's. The budget may be tightened from T1's measurements and never loosened."
     },
