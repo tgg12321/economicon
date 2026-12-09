@@ -594,3 +594,176 @@ needs it. **For T5:** with several callers, each is thread number 0 inside its o
 - `Dispose` called from inside a chunk waits forever. Nothing reaches it.
 
 Assumptions logged: questions.md A11 to A13.
+
+## T3: the ordered reduction, and many callers sharing one pool (2026-12-09)
+
+**What changed.** `ChunkReduction<TPartial>` and `JobScheduler.Reduce(reduction, count, chunkSize, initial)`:
+each chunk's partial is computed on whichever thread runs the chunk (`ReduceChunk`), kept in a slot of the
+reduction's own array (T1's record), and folded into `initial` first chunk to last by `Combine` on the calling
+thread. Several threads can now be inside one scheduler at once: a call's state moved out of the scheduler's
+fields into `ChunkCall` (internal), one per caller inside at the same moment, taken at the start of a call and
+given back at its end. The calling thread runs its own call's chunks; each worker takes its next chunk from
+the next call in progress. Files: `src/Economicon.Core/Jobs/ChunkReduction.cs`, `ChunkCall.cs`,
+`JobScheduler.cs`; tests `JobSchedulerReductionTests`, `JobSchedulerSharedPoolTests`, `CallerThreads`.
+
+**Evidence.** Fast check `GREEN in 12.9s`; 75 tests under `Economicon.Core.Tests.Jobs` (74 fast, 1 slow), all
+green; CI green on the reduction's push (`3f763a7`, three OS jobs and NativeAOT).
+
+| Acceptance | Tests |
+|------------|-------|
+| partials combined in chunk order on one thread; an order-sensitive fold over `long` gives the sequential fold's bits with 1, 2, 8, 32 threads | `JobSchedulerReductionTests.Reduce_WithACombineThatDependsOnTheOrder_GivesTheFoldOfTheChunksFirstToLast` (the first chunk is held back until a later one has finished, so a fold in finishing order would differ), `Reduce_CombinesOnTheCallingThreadOnceForEachChunkInChunkOrder` |
+| overflow in the combine throws as `DMath` does | `Reduce_WhenTheCombineOverflows_ThrowsTheOverflowDMathThrows` (the combine is `DMath.Add`), `Reduce_AfterACombineThatThrew_RunsTheSameReductionAgain` |
+| no public call combines in completion order | `PublicAPI.Unshipped.txt`: the only reduction call is `JobScheduler.Reduce`, and `Combine` is the one place partials meet |
+| 0 bytes on the caller and on every worker, 1 and 8 threads | `JobSchedulerAllocationTests.Reduce_AfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker` |
+| 2 and 8 callers at once each get the result they get alone | `JobSchedulerSharedPoolTests.CallersAtTheSameTime_EachGetExactlyTheResultTheyGetAlone` (a loop of chunk-stream draws and an order-sensitive reduction per caller, a seed each, 50 calls; in their first call the callers wait for each other inside a chunk, so the calls overlap) |
+| no caller waits forever while the others keep submitting | `Run_WhileAnotherCallersChunksHoldEveryWorker_IsFinishedByTheCallingThread` (the other call lets go only after this caller is through), `Run_WhileTheOtherCallersResubmitWithoutPause_EveryCallerFinishesItsCalls` (2 and 8 callers; ended by a count the test keeps, not a time) |
+| what share of the workers each caller gets | `Run_WithTwoCallsInProgress_DealsTheWorkersChunksToBothInTurn` |
+
+Red first. The reduction, against a version that ran the chunks and did not combine: "Expected:
+-1898557243513592429 But was: 12345"; "Expected: <System.OverflowException> But was: no exception thrown"; a
+second call on a running reduction got the nested-call message instead of "already running". The shared pool,
+against T2's one-call-at-a-time scheduler: "TimeoutException: Only 1 of the 2 threads that were to meet in a
+chunk arrived", "Caller 1 had not finished after 30 s" (8 callers), "Caller 0 had not finished after 30 s" (all
+workers held). Tests that passed the first time they ran, then seen on throwaway changes (each reverted):
+
+| Throwaway change | Test | Result |
+|------------------|------|--------|
+| a partials array made on every call | reduction allocation, 1 and 8 threads | red: 404,800 B on the caller |
+| one object allocated per chunk in the reduction's hand-over | reduction allocation | red: 1,200,000 B (1 thread); 158,424 B on the caller and 1,041,408 B on the workers (8) |
+| the partial cast through `object` | reduction allocation | **passed**: the compiler removes that box; not an allocation, so nothing to catch |
+| workers always look at the first call first | workers dealt in turn | red: "Expected: less than or equal to 7 But was: 62" |
+| the caller leaves its chunks to the workers | all workers held; callers at the same time (8); dealt in turn | red, all three (30 s give-ups) |
+| both of the above | resubmitting callers (2, 8) | **passed**: a later call is still served whenever the earlier ones have no chunk waiting |
+| only the first call in progress is ever served, callers leave chunks to workers | resubmitting callers | never finished: the callers behind the first never got through. The run then hung in `Dispose` (the broken workers wait for chunks nobody will take) and was stopped by hand, so no failure line was printed |
+
+The resubmitting-callers test also passes on T2's scheduler (its lock starves callers for up to 0.8 s, below, but
+not forever). It states the goal's sentence as written; the two tests beside it are the ones that fail on a
+scheduler without the floor.
+
+**What I looked at.** `econ` reaches the scheduler in T4, so again a throwaway program against the built
+`Economicon.Core` (`tmp/t3/probe/`, git-ignored; `dotnet build tmp/t3/probe/Probe.csproj -c Release -o
+tmp/t3/out-shared`). Processors allowed 16-31 (0xFFFF0000), BelowNormal, the other M1 lanes running.
+
+- `Probe.dll stress 28`: 1,677,202 calls from 2 to 32 callers on schedulers of 1 to 32 threads (7 mixes),
+  random counts and chunk sizes, pauses long enough for workers to block: every element of every loop covered
+  exactly once, every reduction equal to the fold one thread makes by hand, 0 failures.
+- `Probe.dll share` and `Probe.dll long`: the tables in the decision record below. With 1, 2 and 8 callers
+  every caller's last result was the one it gets alone on a scheduler of 1 thread, and the callers' own threads
+  allocated 0 bytes over their 200 timed calls each.
+
+### Decision: how the pool shares its workers between callers (T3, 2026-12-09)
+Design 4.5 asks for "per-world fairness: many worlds share the pool; a sweep of 32 worlds is a normal
+workload". A world's tick is a caller on a thread of its own. Three ways were built and measured: the first is
+T2's scheduler as it stood, the second a throwaway change to it (a numbered queue at the door, reverted), the
+third what is now committed.
+
+`share`: C callers each make the `jobs-load` reduction (1,000,000 elements, chunks of 1,024, the draw body) 200
+times without pause on one scheduler of 8 threads. Ranges over 3 passes.
+
+| | callers | per call median us | per call max us | all done in ms | fastest / slowest caller ms |
+|--|--:|--:|--:|--:|--:|
+| 1. take turns, whoever gets the lock (T2) | 1 | 426 to 452 | 454 to 713 | 86 to 93 | |
+| | 2 | 435 to 561 | 92,071 to 101,200 | 184 to 222 | 92 to 206 / 183 to 222 |
+| | 8 | 427 to 672 | 571,503 to 813,617 | 721 to 1145 | 89 to 272 / 721 to 1145 |
+| 2. take turns, first come first served | 1 | 425 to 445 | 492 to 663 | 88 to 93 | |
+| | 2 | 915 to 945 | 1063 to 1134 | 183 to 191 | 182 to 191 / 182 to 191 |
+| | 8 | 3789 to 6398 | 4488 to 9298 | 763 to 1280 | 760 to 1276 / 763 to 1280 |
+| 3. calls at once, workers dealt in turn | 1 | 425 to 560 | 456 to 838 | 85 to 112 | |
+| | 2 | 851 to 1024 | 1122 to 1329 | 179 to 202 | 178 to 195 / 179 to 202 |
+| | 8 | 3334 to 3552 | 3588 to 3655 | 666 to 677 | 567 to 644 / 666 to 677 |
+
+`long`: one caller makes calls of 16 long chunks (65,536 elements each) without pause while another makes
+2,000 short calls (64,000 elements, chunks of 1,024).
+
+| | short call median us | p99 us | max us | long calls made meanwhile |
+|--|--:|--:|--:|--:|
+| 1. take turns, whoever gets the lock | 30 | 33 to 41 | 51 to 105,852 | 436, 220, **1** |
+| 2. take turns, first come first served | 755 to 926 | 944 to 1303 | 977 to 1490 | 2100 |
+| 3. calls at once, workers dealt in turn | 34 to 88 | 215 to 218 | 240 to 418 | 148 to 288 |
+
+**Options:**
+1. *Take turns on one lock* (T2). One call owns every worker; who goes next is whoever takes the lock. Measured:
+   a caller that has just finished usually takes it again, so with 8 callers one caller made its 200 calls in 89
+   ms while another waited 0.57 to 0.81 s for a single call, and beside short calls the long caller got 1 call
+   in. Nothing promises a waiting caller a turn (`Lock.cs` says only that threads "may wait for the lock to be
+   exited or until a specified timeout").
+2. *Take turns, first come first served.* Fair by turns, and every caller waits for all the calls ahead of it:
+   8 callers wait 3.8 to 6.4 ms a call with a maximum of 4.5 to 9.3 ms, and a short call behind a long one
+   takes 755 us and up where it takes 30 us alone. While a caller waits, its own thread does nothing.
+3. *Several calls at once.* Each caller's thread runs its own call's chunks from the first moment; each worker
+   takes its next chunk from the next call that has one waiting. No caller waits for another's call to end.
+   Measured: the tightest per-call time with 8 callers (maximum 3.6 ms, fastest and slowest caller within 20 %),
+   the most calls a second (2365 to 2402 against 1250 to 2219), short calls beside long ones at 34 to 88 us, and
+   one caller alone as before. This is the shape oneTBB documents: "Each user thread that invokes any parallel
+   construction outside an explicit task_arena uses an implicit task arena representation object associated
+   with the calling thread", "The calling thread joins the task_arena if possible, and executes the functor",
+   with part of an arena's limit "reserved for application threads"; its page gives no rule for dividing
+   workers between arenas. .NET's `Parallel` shares pool threads between loops by time instead: a loop's
+   worker checks "if allowed loop time is exceeded, if so save current state and return", with timeouts "in
+   the range [100 ms, 100 + 50 * ProcessorCount ms)", far longer than a tick, and a clock `Economicon.Core`
+   may not read. rayon runs an outside caller's closure "in one of the ThreadPool's threads" and its workers
+   "have a preference for executing their own tasks; if however they run out of tasks, they will go try to
+   steal"; Unity's overview says only that it "uses work stealing". Per-thread queues with stealing are goal.md
+   *Out*.
+**Sources:** `Probe.dll share` and `long` in the three builds (`tmp/t3/out-turns`, `out-fifo`, `out-shared`),
+numbers above;
+https://oneapi-spec.uxlfoundation.org/specifications/oneapi/latest/elements/onetbb/source/task_scheduler/task_arena/task_arena_cls,
+https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Threading.Tasks.Parallel/src/System/Threading/Tasks/Parallel.cs,
+https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Threading.Tasks.Parallel/src/System/Threading/Tasks/TaskReplicator.cs,
+https://docs.rs/rayon/latest/rayon/struct.ThreadPool.html,
+https://docs.unity.com/en-us/engine/current/manual/scripting/programming-distribute-work-threads/job-system/overview,
+https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Threading/Lock.cs
+(all read 2026-12-09, through the session's page-fetching agent, which returned the quoted words).
+**Chosen:** option 3. What it means for design 4.5's "per-world fairness", stated so the gap is visible:
+
+- *What share each caller gets.* Its own thread, always, and an equal turn at the workers: the N - 1 workers
+  are dealt one chunk at a time to the calls that have chunks waiting, so with k calls in progress each gets
+  about 1/k of the workers' chunks, and at no moment is one call more than one chunk per worker ahead of
+  another (the test's bound: 7 with 8 threads). The share is counted in chunks, not in time.
+- *What this goal promises.* No caller waits for another caller's call, so none waits forever: a call ends
+  when its own thread has run every chunk no worker took and the chunks workers did take have ended. It is
+  never slower than the caller's thread alone, whatever the other callers submit.
+- *What it leaves for later.* Shares by time or by weight (a world with costlier chunks gets more worker
+  time than one with cheap chunks; no world can be given priority). A cap on running threads: with C callers
+  on a scheduler of N threads up to C + N - 1 threads run chunks (T1's record), so a host that drives 32
+  worlds from 32 threads decides itself how many to drive at once (`econ sweep`, M2). A caller that is waiting
+  for its last chunks sleeps; it does not help another caller's call. Work stealing between worlds stays Out.
+
+**To change it later:** `ChunkCall` and the worker loop in `JobScheduler`, both internal; no public member and
+no caller's code depends on how the workers are shared.
+
+**How it holds together** (for whoever changes it): a call's fields are written before its chunk count is
+published and read only by a thread that has taken a chunk, which keeps the call open (T2's rule, now per
+call). A `ChunkCall` is taken with one compare-and-swap on its caller field and given back after the last
+chunk; the array of calls only grows, when more callers are inside at once than ever before, and workers read
+it without a lock. A worker that is about to sleep counts itself before its last look at the calls, and a
+caller places its call and publishes its chunks before it reads that count. The refusal of a call from inside
+a chunk (T2) now asks whether the thread is a worker or is the caller of a call in progress; still no
+per-thread state. `Dispose` no longer waits at a call gate: a call another thread is making is finished by the
+workers while it has chunks to take and by its own thread in any case, then the workers end.
+
+**Reduction's public shape** (questions.md, A15): an abstract class with `ReduceChunk` and `Combine`, both
+protected (the scheduler reaches them through a private job inside the reduction), one type for the partial
+and the result, and the starting value handed in, which is also what a call over no elements returns. A
+reduction refuses a second call while one is running ("already running"): its partials would be folded into
+the wrong call.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `ChunkReduction<TPartial>` and
+`JobScheduler.Reduce` (granted by goal.md). `JobSchedulerAllocationTests` was restructured so the loop and the
+reduction share one measured body; the loop test's name and expectations are unchanged. `Rendezvous`'s
+give-up message was reworded because callers use it now as well as threads.
+
+**For T4.** `scheduler.Reduce(reduction, count, chunkSize, initial)` is the `jobs-load` call; the probe's
+`Draw` reduction is its body. **For T5.** With several callers each is thread number 0 inside its own call,
+so a trace needs a number per calling thread that is not the chunk's `ThreadNumber`. **For T8.** A job or a
+reduction holds one call's state (partials, per-thread storage): a system shared by two worlds needs one per
+world, handed out by the world's context, never a field of the system. The reduction says so when it is
+broken ("already running"); a plain `ChunkJob` does not.
+
+**Follow-ups (not this goal's).**
+- A `ChunkJob` run by two callers at once is not refused; only a reduction is.
+- No allocation test with several callers; the probe read 0 bytes on 2 and on 8 callers' threads.
+- T2's follow-ups stand (waking only as many workers as chunks; nesting across two schedulers; `Dispose`
+  from inside a worker's chunk).
+
+Assumptions logged: questions.md A14, A15.

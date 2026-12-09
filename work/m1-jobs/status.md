@@ -1,3 +1,3 @@
-**Now:** The core-splitting engine works and is tested; combining results across cores comes next
+**Now:** Combining results and sharing the cores between worlds both work; the speed test is next
 **Health:** on-track
-**Updated:** 2026-12-09T08:36:56Z
+**Updated:** 2026-12-09T09:15:36Z

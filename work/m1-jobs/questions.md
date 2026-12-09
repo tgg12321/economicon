@@ -128,3 +128,28 @@ process's thread count: moved in 25 of 30 repeats with another fixture running b
 thread-created events: about 60 lines of harness and the same blind spot. Numbers in progress.md, T2.
 **Chosen:** (a).
 **To change it later:** One test and its helper (`Rendezvous`).
+
+## A14 (T3, 2026-12-09): Worlds sharing the cores never wait for each other; helpers are dealt out in turn
+**Question:** How does one pool share its workers between several callers (worlds), and what does "per-world
+fairness" (design 4.5) mean in this goal?
+**Options:** (a) Several calls at once: each caller's own thread runs its own call, and each worker takes its
+next chunk from the next call in progress. 8 callers: at most 3.6 ms a call, fastest and slowest caller
+within 20 %, 2365 to 2402 calls a second. (b) Take turns on a lock (T2): one caller waited 0.57 to 0.81 s for
+a call while another made 200. (c) Take turns first come first served: fair, but 3.8 to 6.4 ms a call with 8
+callers and a short call waits 755 us behind a long one (30 us alone). Numbers and sources in progress.md, T3.
+**Chosen:** (a). Promised: no caller waits for another's call, so none waits forever, and calls in progress
+get equal turns at the workers, counted in chunks. Left for later: shares by time or weight, priorities, a
+cap on running threads (callers + workers can exceed the thread count), callers helping each other.
+**To change it later:** Two internal types (`ChunkCall`, the worker loop in `JobScheduler`); no public member
+and no caller's code.
+
+## A15 (T3, 2026-12-09): A combined result is written as a small reusable object with two steps
+**Question:** What is the public shape of the ordered reduction?
+**Options:** (a) An abstract class, made once and reused like a `ChunkJob`: `ReduceChunk` gives a chunk's
+partial, `Combine` folds the next partial into the running result on the calling thread; one type for both;
+the starting value is handed in and is what a call over no elements returns; a second call on an object that
+is still running is refused. (b) Two delegates and a state object: allocates when a lambda captures (T1's
+measurement, A7). (c) A separate result type and a "finish" step: nothing in the repo needs it.
+**Chosen:** (a), named `ChunkReduction<TPartial>` and `JobScheduler.Reduce`.
+**To change it later:** The public call and every reduction written against it (`jobs-load`, TestMod, later
+the systems); cheapest before T4 writes the first ones.
