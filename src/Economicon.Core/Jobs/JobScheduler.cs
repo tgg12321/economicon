@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Runtime.ExceptionServices;
-
 namespace Economicon.Core.Jobs;
 
 /// <summary>
@@ -11,44 +9,34 @@ namespace Economicon.Core.Jobs;
 /// the thread that calls it (work/m1-jobs/progress.md, T1).
 /// </summary>
 /// <remarks>
+/// <para>
 /// The host hands the thread count in; nothing here reads how many cores the machine has, and nothing a job
 /// computes may depend on the count, because where the chunks fall does not.
+/// </para>
+/// <para>
+/// Several threads may call one scheduler at the same time, as worlds sharing a pool do. A caller never
+/// waits for another caller's call: its own thread runs its own call's chunks, and the workers take chunks
+/// from the calls in progress in turn, one chunk at a time (progress.md, T3).
+/// </para>
 /// </remarks>
 public sealed class JobScheduler : IDisposable
 {
     // A thread with nothing to do looks again this many times before it blocks, which is 7 to 20 us: up to
     // 30 % faster than blocking at once when calls follow each other, and nothing spent while the pool is
     // idle. Counted in rounds and not in time, because nothing here reads a clock (progress.md, T1).
-    private const int SpinRounds = 64;
-    private const int SpinsPerRound = 8;
+    internal const int SpinRounds = 64;
+    internal const int SpinsPerRound = 8;
 
     private readonly Thread[] _workers;
 
-    // One call at a time: a second caller waits here for the first to finish.
-    private readonly Lock _callGate = new();
+    // One call for each caller that is inside Run at this moment. A caller takes a call nobody holds and
+    // gives it back at the end; one is added when more callers are inside at once than ever before, so not
+    // after warm-up. Workers read the array without a lock, and a call once in it stays.
+    private readonly Lock _callsGate = new();
+    private volatile ChunkCall[] _calls = [];
 
-    // Where workers sleep when there is no chunk to take, and where the caller sleeps until its last chunks,
-    // taken by workers, have ended.
+    // Where workers sleep when no call has a chunk to take.
     private readonly object _workGate = new();
-    private readonly object _doneGate = new();
-
-    // The call being run. Written by the caller before it publishes _unclaimed and read by a thread only
-    // after that thread has claimed a chunk: until the chunk ends the call cannot, so what it reads is that
-    // call's.
-    private ChunkJob? _job;
-    private int _count;
-    private int _chunkSize;
-    private int _chunkCount;
-
-    // Chunks no thread has taken yet, and chunks that have not run to their end.
-    private int _unclaimed;
-    private int _unfinished;
-
-    // The exception of the lowest-numbered chunk that has thrown in the call being run.
-    private readonly Lock _failureGate = new();
-    private Exception? _failure;
-    private int _failedChunk;
-
     private int _sleepers;
     private volatile bool _disposed;
 
@@ -94,26 +82,21 @@ public sealed class JobScheduler : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
         RefuseACallFromInsideAChunk();
-        lock (_callGate)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (count == 0)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (count == 0)
-            {
-                return;
-            }
-
-            _job = job;
-            _count = count;
-            _chunkSize = chunkSize;
-            _chunkCount = ChunkCount(count, chunkSize);
-            _unfinished = _chunkCount;
-            Interlocked.Exchange(ref _unclaimed, _chunkCount);
-            WakeSleepingWorkers();
-            RunChunks(threadNumber: 0);
-            WaitForTheLastChunks();
-            _job = null;
-            ThrowWhatAChunkThrew();
+            return;
         }
+
+        var call = TakeACall();
+        call.Start(job, count, chunkSize);
+        WakeSleepingWorkers();
+        while (call.TryRunAChunk(threadNumber: 0))
+        {
+            // The calling thread takes its own call's chunks until none is left to take.
+        }
+
+        call.Finish();
     }
 
     /// <summary>
@@ -132,21 +115,17 @@ public sealed class JobScheduler : IDisposable
     }
 
     /// <summary>Stops every worker and waits for it to end.</summary>
+    /// <remarks>
+    /// A call another thread is still making is finished first: by the workers while it has chunks to take,
+    /// and by its own thread in any case.
+    /// </remarks>
     public void Dispose()
     {
-        lock (_callGate)
+        // Under the workers' gate, so a worker that has just found no work cannot fall asleep past it.
+        lock (_workGate)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            // Under the workers' gate, so a worker that has just found no work cannot fall asleep past it.
-            lock (_workGate)
-            {
-                _disposed = true;
-                Monitor.PulseAll(_workGate);
-            }
+            _disposed = true;
+            Monitor.PulseAll(_workGate);
         }
 
         foreach (var worker in _workers)
@@ -158,11 +137,13 @@ public sealed class JobScheduler : IDisposable
     // Written so that no step can pass what an int holds, whatever the count.
     internal static int ChunkCount(int count, int chunkSize) => count == 0 ? 0 : ((count - 1) / chunkSize) + 1;
 
-    // A worker runs nothing but chunks, and the thread that holds the call gate is running its own call's
-    // chunks. A nested call would wait for threads that are waiting for the chunk it was made from.
+    // A worker runs nothing but chunks, and a thread that holds a call is running that call's chunks. A
+    // nested call would wait for threads that are waiting for the chunk it was made from. Known from what
+    // the scheduler already holds, so no thread carries a flag of its own (progress.md, T2).
     private void RefuseACallFromInsideAChunk()
     {
-        if (_callGate.IsHeldByCurrentThread || Array.IndexOf(_workers, Thread.CurrentThread) >= 0)
+        var thread = Thread.CurrentThread;
+        if (Array.IndexOf(_workers, thread) >= 0 || IsInsideACall(thread))
         {
             throw new InvalidOperationException(
                 "A parallel call was made from inside a chunk of the same scheduler. A chunk is already one "
@@ -171,20 +152,88 @@ public sealed class JobScheduler : IDisposable
         }
     }
 
-    private void WorkUntilDisposed(int threadNumber)
+    private bool IsInsideACall(Thread thread)
     {
-        while (WaitForWork())
+        foreach (var call in _calls)
         {
-            RunChunks(threadNumber);
+            if (call.IsMadeBy(thread))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private ChunkCall TakeACall()
+    {
+        var caller = Thread.CurrentThread;
+        foreach (var call in _calls)
+        {
+            if (call.TryReserveFor(caller))
+            {
+                return call;
+            }
+        }
+
+        lock (_callsGate)
+        {
+            var added = new ChunkCall();
+            added.TryReserveFor(caller);
+            _calls = [.. _calls, added];
+            return added;
         }
     }
 
-    // False once the scheduler is disposed.
+    private void WorkUntilDisposed(int threadNumber)
+    {
+        // Where this worker looks first for its next chunk: past the call it took the last one from, so the
+        // calls in progress take turns for the workers and none is left to its caller alone.
+        var nextCall = 0;
+        while (WaitForWork())
+        {
+            while (TryRunAChunkOfTheNextCall(ref nextCall, threadNumber))
+            {
+                // Until no call has a chunk to take.
+            }
+        }
+    }
+
+    private bool TryRunAChunkOfTheNextCall(ref int nextCall, int threadNumber)
+    {
+        var calls = _calls;
+        for (var tried = 0; tried < calls.Length; tried++)
+        {
+            var call = (nextCall + tried) % calls.Length;
+            if (calls[call].TryRunAChunk(threadNumber))
+            {
+                nextCall = call + 1;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool AnyCallHasAChunkToTake()
+    {
+        foreach (var call in _calls)
+        {
+            if (call.HasAChunkToTake)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // False once the scheduler is disposed and no call has a chunk left to take.
     private bool WaitForWork()
     {
         for (var round = 0; round < SpinRounds; round++)
         {
-            if (Volatile.Read(ref _unclaimed) > 0)
+            if (AnyCallHasAChunkToTake())
             {
                 return true;
             }
@@ -199,11 +248,12 @@ public sealed class JobScheduler : IDisposable
 
         lock (_workGate)
         {
-            // Counted before the last look at _unclaimed, and the caller publishes _unclaimed before it
-            // reads the count (both with a full barrier), so one of the two always sees the other: either
-            // this thread sees the work or the caller sees a sleeper to wake.
+            // Counted before the last look at the calls, and a caller puts its call where that look finds
+            // it and publishes its chunks before it reads the count (each step with a full barrier), so one
+            // of the two always sees the other: either this thread sees the work or the caller sees a
+            // sleeper to wake.
             Interlocked.Increment(ref _sleepers);
-            while (Volatile.Read(ref _unclaimed) == 0 && !_disposed)
+            while (!AnyCallHasAChunkToTake() && !_disposed)
             {
                 Monitor.Wait(_workGate);
             }
@@ -211,7 +261,7 @@ public sealed class JobScheduler : IDisposable
             Interlocked.Decrement(ref _sleepers);
         }
 
-        return !_disposed;
+        return AnyCallHasAChunkToTake() || !_disposed;
     }
 
     private void WakeSleepingWorkers()
@@ -221,101 +271,6 @@ public sealed class JobScheduler : IDisposable
             lock (_workGate)
             {
                 Monitor.PulseAll(_workGate);
-            }
-        }
-    }
-
-    private void RunChunks(int threadNumber)
-    {
-        while (TryClaimChunk(out var index))
-        {
-            var start = index * _chunkSize;
-
-            // Not start + size compared with the count: near the largest count that sum does not fit an int.
-            var end = _count - start < _chunkSize ? _count : start + _chunkSize;
-            try
-            {
-                _job!.RunChunk(new Chunk(index, start, end, threadNumber));
-            }
-            catch (Exception failure)
-            {
-                // Not swallowed: carried to the thread that made the call, which throws it. Left alone it
-                // would end the process from a worker, and skip the count below from any thread.
-                KeepTheLowestChunksFailure(index, failure);
-            }
-
-            if (Interlocked.Decrement(ref _unfinished) == 0)
-            {
-                lock (_doneGate)
-                {
-                    Monitor.PulseAll(_doneGate);
-                }
-            }
-        }
-    }
-
-    // Chunks are taken in index order, one compare-and-swap each. A thread that wins the swap holds a chunk
-    // of the call running at that moment, whichever call it saw when it first looked.
-    private bool TryClaimChunk(out int index)
-    {
-        var unclaimed = Volatile.Read(ref _unclaimed);
-        while (unclaimed > 0)
-        {
-            var found = Interlocked.CompareExchange(ref _unclaimed, unclaimed - 1, unclaimed);
-            if (found == unclaimed)
-            {
-                index = _chunkCount - unclaimed;
-                return true;
-            }
-
-            unclaimed = found;
-        }
-
-        index = 0;
-        return false;
-    }
-
-    private void KeepTheLowestChunksFailure(int index, Exception failure)
-    {
-        lock (_failureGate)
-        {
-            if (_failure is null || index < _failedChunk)
-            {
-                _failure = failure;
-                _failedChunk = index;
-            }
-        }
-    }
-
-    private void ThrowWhatAChunkThrew()
-    {
-        var failure = _failure;
-        if (failure is not null)
-        {
-            _failure = null;
-
-            // As the chunk threw it, with the chunk's own stack trace.
-            ExceptionDispatchInfo.Throw(failure);
-        }
-    }
-
-    private void WaitForTheLastChunks()
-    {
-        for (var round = 0; round < SpinRounds; round++)
-        {
-            if (Volatile.Read(ref _unfinished) == 0)
-            {
-                return;
-            }
-
-            Thread.SpinWait(SpinsPerRound);
-        }
-
-        lock (_doneGate)
-        {
-            while (Volatile.Read(ref _unfinished) != 0)
-            {
-                Monitor.Wait(_doneGate);
             }
         }
     }

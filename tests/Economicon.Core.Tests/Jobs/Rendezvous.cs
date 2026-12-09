@@ -43,7 +43,7 @@ internal sealed class Rendezvous(int threadCount)
             if (Environment.TickCount64 > giveUpAt)
             {
                 throw new TimeoutException(
-                    $"Only {Volatile.Read(ref _arrivals)} of the scheduler's {threadCount} threads ran a chunk.");
+                    $"Only {Volatile.Read(ref _arrivals)} of the {threadCount} threads that were to meet in a chunk arrived.");
             }
 
             Thread.Yield();
