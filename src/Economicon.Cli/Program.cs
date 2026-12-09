@@ -32,6 +32,7 @@ public static class Program
             case [] or ["info"]:
                 output.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
+                output.WriteLine($"Job threads by default: {JobThreads.Default} (the logical cores less one, at least one)");
                 return ExitCode.Ok;
             case ["info", "--json"]:
                 output.WriteLine(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
