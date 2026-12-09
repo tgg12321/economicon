@@ -245,3 +245,127 @@ rows, the bytes a record, the 0 bytes allocated); there is no engine code yet fo
 - `m2-snapshots`: fixed width is 2.3 times varint's size on this record before compression.
 - `tmp/t1-spike/` stays in this worktree, ignored by git, for T5 to time generator shapes beside; it may be
   deleted at any time.
+
+## T2: the reader and writer for the fixed-size kinds, the format exception, the first golden file (2026-12-09)
+
+`git merge origin/main` first: already up to date, and no golden helper on `main` (`git grep -il verified`
+finds only rules, a skill, the guard's list and a script), so the repo's own was built.
+
+**What changed.**
+- `src/Economicon.Core/ByteWriter.cs`: a sealed class owning a buffer that starts at 256 bytes (or the limit,
+  if smaller), doubles up to the caller's limit and is kept by `Clear`. Writes `Byte`, `SByte`, `Int16`,
+  `UInt16`, `Int32`, `UInt32`, `Int64`, `UInt64`, `Bool` (one byte, 0 or 1), `Fixed64` (its `Raw`, 8 bytes)
+  and `EntityId` (slot as `Int32`, then reuse counter as `UInt32`, 8 bytes), each through
+  `BinaryPrimitives.Write*LittleEndian`. A limit below 0 or above `Array.MaxLength` is an
+  `ArgumentOutOfRangeException` when the writer is made (T1's follow-up).
+- `src/Economicon.Core/ByteReader.cs`: a `ref struct` over a `ReadOnlySpan<byte>`; every read takes the name
+  of what it reads; `Remaining`; `ExpectEnd()`. `EntityId` is built through its internal constructor, so its
+  public API is as it was.
+- `src/Economicon.Core/ByteFormatException.cs` and `ByteFormatRefusal.cs`: the one exception, with `Offset`
+  and `What`, worded and thrown in one out-of-line place. Messages, as the tests assert them:
+  `At byte 4, reading Order.Tick (Int64): needs 8 bytes, 3 left.` ·
+  `At byte 1, reading Order.IsBuy (Bool): a bool byte must be 0 or 1, found 2.` ·
+  `At byte 0, reading Order.Buyer (EntityId): a slot cannot be negative, found -1.` ·
+  `At byte 4, expecting the end of input: 3 bytes left.` ·
+  `At byte 8, writing Int32: needs 4 bytes, the limit is 10.`
+- `src/Economicon.Testing/Golden.cs`: `Golden.Verify(actual, name)`, the golden helper (record below).
+- `tests/Economicon.Core.Tests/ByteFormat.FixedSizeKinds.verified.txt`: 42 values, every fixed-size kind
+  with its edges and one value whose bytes all differ.
+
+**Bound checks.** Every check compares a size with room left (`size > Remaining`, `size > _limit - _length`,
+`_buffer.Length > _limit / 2`); none adds a size to a position before it is known to fit.
+
+### Decision: the golden file format and where the helper lives (T2, 2026-12-09)
+**Options, format:**
+- **Text, one line a value: the kind, the value, its bytes in hex** (`Int32 -1: ff ff ff ff`). A reviewer can
+  check each line by hand and a diff shows which value changed; the failure names the line. Same bytes on
+  every system rests on `.gitattributes`' `* text=auto eol=lf`: git's page says of `eol` "This setting uses
+  the same line endings in the working directory as in the index when the file is checked out", that
+  `core.autocrlf` and `core.eol` are consulted only "If the `eol` attribute is unspecified for a file", and
+  that "Line endings are normalized to LF in the index every time the file is checked in". The helper writes
+  `\n` itself and compares the file's text exactly, so a file that did arrive with other line ends fails
+  loudly instead of being forgiven.
+- **A raw binary file** (`.verified.bin`; `.gitattributes` already marks `*.bin` binary, so no conversion
+  and no text diff). Byte-exact with nothing to normalise, but a change shows as "binary files differ": a
+  reviewer cannot tell which value moved or check one by hand, and the test could only report an offset.
+  Verify's own convention has both (`*.verified.txt text eol=lf working-tree-encoding=UTF-8`,
+  `*.verified.bin binary`); its text files carry a byte order mark, ours do not need one (ASCII only).
+**Options, how the helper finds the file:**
+- **Beside the test's source file, from `[CallerFilePath]`.** Verify's default does the same ("The full path
+  to the file that the test existed in at compile time"). Works wherever tests run from the checkout they
+  were built in: the gate and CI both do (`ci.yml` builds and tests in one job; no `PathMap` or
+  `ContinuousIntegrationBuild` is set). A received file lands beside the golden one, where it is looked at.
+- **Copied to the output folder by the project file and read from `AppContext.BaseDirectory`.** Survives
+  running tests from another place, which nothing here does; costs an item per test project and puts the
+  received file under `bin/`.
+**Sources (opened this session):** https://git-scm.com/docs/gitattributes (first 40k characters read; the
+`binary` macro's expansion came from the part the fetch summarised, so nothing rests on it beyond the
+repo's own `*.bin binary` line, which this format does not use) · https://github.com/VerifyTests/Verify ·
+https://github.com/VerifyTests/Verify/blob/main/docs/naming.md ·
+https://github.com/VerifyTests/Verify/blob/main/docs/build-server.md · this repo's `.gitattributes` and
+`.github/workflows/ci.yml`.
+**Chosen:** hex text in `<name>.verified.txt` beside the test's source file, found by `[CallerFilePath]`,
+compared exactly through `Economicon.Testing.Golden.Verify`. On a difference or a missing file it fails,
+names the first line that differs, and leaves what the test produced in `<name>.received.txt` (git-ignored);
+it never writes the golden file. It lives in `Economicon.Testing` because the generator's tests, TestMod's
+tests (T6, T9) and game repos need it too, and that project is the one every test project already shares.
+Verify is not used; only its file naming is followed, since `quality/protected-paths.txt` already matches
+`.verified.`.
+
+### Decision: how CsCheck is used (T2, 2026-12-09)
+`CsCheck` 5.0.2 was already in `quality/Packages.props`; `tests/Economicon.Core.Tests` now references it.
+From its README (https://github.com/AnthonyLloyd/CsCheck, first 40k characters) and the package's own
+`CsCheck.xml`: "The default sample size is 100 iterations. Set iter: to change this"; `Sample` runs "across
+multiple threads"; a failure prints `Set seed: "..." or -e CsCheck_Seed=... to reproduce`. Round trips run
+the default 100 cases with each kind's edges drawn half the time (`Gen.OneOf(edges, any)`); the one-byte-form
+property runs 5,000 cases a kind, because a one-byte kind's bad forms are single byte values.
+
+**Evidence.**
+- Fast check: `GREEN in 20.3s` at the end of the task (build, fast tests, guard scan ok). The new tests also
+  pass in Release, as CI builds them (57 in `Economicon.Core.Tests`, 5 in `Economicon.Testing.Tests`). CI's
+  runs of this task's three pushes were still queued when it ended; T4 records the first green one.
+- Round trips, CsCheck (`ByteFormatRoundTripTests`): `Byte_`, `SByte_`, `Int16_`, `UInt16_`, `Int32_`,
+  `UInt32_`, `Int64_`, `UInt64_`, `Fixed64_`, `EntityId_AnyValue_ReadsBackAsWritten`,
+  `Bool_EitherValue_ReadsBackAsWritten`, `WriteInt32_OfAKnownValue_PutsTheLowByteFirst`.
+- Refusals (`ByteReaderRefusalTests`, `ByteWriterTests`): a value of each of the 11 kinds cut short; a cut
+  inside a later value; bytes left over; a bool byte of 2, 0x80, 0xFF; a slot of -1 and `int.MinValue`; a
+  write past the limit, to the limit exactly, under a limit of 0, under a limit doubling steps over.
+- One byte form (`ByteFormatOneByteFormTests`): any bytes the reader accepts write back identical, per kind.
+- Golden (`ByteFormatGoldenTests`): the file; the sample read and written again is the same bytes; the
+  sample cut at every byte is refused in the value the cut falls in.
+- Allocation (`ByteFormatAllocationTests`): 0 bytes over 100,000 runs writing and reading every kind after
+  1,000 warm-up runs; a writer under a 64 MB limit allocates under 4 KB for one value.
+- **The golden test turning red on a one-byte change.** With `WriteBool(true)` changed to write 2:
+  `Line 32 is 'Bool true: 01' but the test produced 'Bool true: 02' in golden file
+  tests\Economicon.Core.Tests\ByteFormat.FixedSizeKinds.verified.txt.` Reverted; green again.
+- **Other tests seen red.** Before the refusals existed: `Expected: <ByteFormatException> But was:
+  <System.ArgumentOutOfRangeException>` (cut input, full writer) and `But was: null` (bool byte, negative
+  slot, bytes left over); a writer under a 64 MB limit allocated 67,108,920 B. By mutation afterwards: `Clear`
+  dropping the buffer gave 28,000,000 B where 0 was expected; `ReadBool` taking 2, and then 0x37, as true
+  failed the one-byte-form property (`Set seed: "9CmzG7UeJTYf"`, `"7-2obNZ9nkCg"`).
+- **A weak test found and fixed.** The first one-byte-form property (100 cases, 2 not among its chosen
+  bytes) passed with `ReadBool` taking 2 as true. It now runs 5,000 cases a kind with 2 among the chosen
+  bytes, and catches both mutations above.
+- **Looked at:** the golden file, all 42 lines by hand (low byte first, two's complement, `Fixed64.One` as
+  `00 00 00 00 01 00 00 00`, an ID as slot then reuse counter), and the refusal messages above as the tests
+  print them. There is no `econ` verb for this goal to show (goal.md, *Visibility*).
+
+**Notes for review, one reason each.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `ByteReader`, `ByteWriter` and
+  `ByteFormatException`, the public surface goal.md asks for.
+- `src/Economicon.Testing/PublicAPI.Unshipped.txt`: declares `Golden.Verify`, the golden helper.
+- `tests/Economicon.Core.Tests/ByteFormat.FixedSizeKinds.verified.txt`: the goal's first golden file, new.
+- Not listed by the gate: `tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj` references `CsCheck`
+  (pre-approved in `quality/Packages.props`, named by goal.md); `.gitignore` ignores `*.received.*`.
+
+**Decisions logged as assumptions:** A7 (golden files are text), A8 (the exception's public constructor),
+A9 (a writer's limit is checked when it is made).
+
+**Follow-ups noticed.**
+- T3: `ByteReader` has no public `Position`; the count and length kinds will need the offset internally
+  only, so add it to the public surface only if a caller needs it.
+- T5: time the real `ByteReader` and `ByteWriter` beside T1's prototype numbers; they take and reserve a
+  slice per value (`Take`, `Reserve`) where the prototype called `TryRead`/`TryWrite`.
+- T4: the fuzz record should say why 100 default cases are too few for single-byte rules (seen here).
+- `Golden.Verify` leaves a `.received.txt` behind after a failure until someone deletes it; it is ignored by
+  git and a passing run does not remove it.

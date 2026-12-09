@@ -67,3 +67,35 @@ check a struct with a path that works the member out (truncation only).
 **Chosen:** (a) and (a). Hand-written and mod code names its reads the same way generated code does.
 **To change it later:** The exception's base type is a public API change with no effect on bytes. Dropping
 the name argument touches every read call.
+
+## A7 (T2, 2026-12-09): Golden files are plain text you can read, one value and its bytes a line
+**Question:** What form do the committed golden files take, and how does a test find them?
+**Options:** (a) Text, one line a value with its bytes in hex, in `<name>.verified.txt` beside the test's
+source file; kept to the same bytes on every system by `.gitattributes`' `* text=auto eol=lf` and compared
+exactly. (b) A raw binary file: nothing to normalise, but a change cannot be read or checked by hand.
+Finding the file: (a) beside the source file through `[CallerFilePath]`; (b) copied to the output folder.
+Sources: progress.md, T2.
+**Chosen:** (a) and (a), through `Economicon.Testing.Golden.Verify`. A difference names the line and leaves
+what the test produced in a `.received.txt` file git ignores; the golden file is never written by a test.
+**To change it later:** Rewrite the helper and re-save every golden file in the new form; the bytes they
+freeze do not change.
+
+## A8 (T2, 2026-12-09): Mods can raise the same bad-file error the engine raises
+**Question:** Who can construct `ByteFormatException`?
+**Options:** (a) A public constructor taking the message, the offset and what was being read. (b) An
+internal constructor only, which the build refuses unless the three standard public exception constructors
+are added too (Roslynator RCS1194; its analyzer skips only a class with a primary constructor), and those
+would let anyone make one with no offset at all.
+**Chosen:** (a), as a primary constructor like the repo's other exception. A mod's hand-written reader can
+refuse a value with the same exception a loader already catches. The engine's own refusals are all worded
+in one place (`ByteFormatRefusal`).
+**To change it later:** A public API change; no bytes change.
+
+## A9 (T2, 2026-12-09): A writer's size limit is checked when it is made, not when memory runs out
+**Question:** What happens with a writer limit no buffer can reach, and how large is a writer's first buffer?
+**Options:** (a) Refuse a limit below 0 or above `Array.MaxLength` with `ArgumentOutOfRangeException` when
+the writer is made. (b) Accept any `int` and cap it silently. (c) Accept it and let growth fail with the
+runtime's out-of-memory error. First buffer: 256 bytes or the limit if smaller, doubling up to the limit.
+**Chosen:** (a): a limit is the caller's own code, not untrusted input, so a wrong one is a bug to show at
+once. A writer under a 64 MB limit allocates under 4 KB for its first value (tested).
+**To change it later:** One constructor check and one constant; no bytes change.
