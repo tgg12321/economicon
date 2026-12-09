@@ -488,6 +488,48 @@ of sections and no list of files, which is outcome 5's property one lane early.
 | No `continue-on-error` | `CiWorkflowTests.Workflows_LetNoStepOrJobFailWithoutFailingTheRun`, seen red with one such line added to `ci.yml` and green with it removed |
 | Runs on every push and pull request as `check` does | the same workflow, whose trigger is `on: push` / `pull_request` with no filters |
 
+### What CI showed
+
+**Three platforms and two build models wrote the same bytes, measured.** Run 48263987835 (the first with the
+wiring) produced three of the four trails - its Ubuntu leg lost its gate to Q1 below - and all three are
+**322,195 bytes with SHA-256 `CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD`**:
+
+| Trail | Produced by | Step's own time | Bytes |
+|---|---|---|---|
+| `trail-windows-x64` | the `check` leg on `windows-latest`, Release | **4.2 s** | 322,195 |
+| `trail-macos-arm64` | the `check` leg on `macos-latest` (ARM64), Release | **6.9 s** | 322,195 |
+| `trail-linux-x64-aot` | the published native `econ` in `native-aot` | **4.2 s** | 322,195 |
+| `trail-linux-x64` | the `check` leg on `ubuntu-latest`, Release | the gate failed first (Q1) | - |
+
+The owner's own PC writes the same file: `econ hash-trail engine` from the Release build in this worktree gave
+322,195 bytes and `CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD`, run in this session.
+
+That is x64 against ARM64, Windows against macOS, and the regular runtime against NativeAOT, all to the byte -
+the evidence design section 13 asks for and that nothing in this repo had before. Against the 60 s budget the
+worst platform used 11.5% of it. The comparing job itself took **10 s**.
+
+**The zip round trip changed nothing**, which is what the SHA-256 on both sides was added to show: the hash
+each producing step printed before its upload (`CCE136DF...`) is the hash the comparing job printed after
+downloading and extracting it. The documented behaviour (zip on upload, extract on download) is lossless for
+this file in practice, not only in principle.
+
+**The missing-file path fired in a real CI run**, not only in its test. With Ubuntu's trail absent the
+comparing job ran anyway (`if: ${{ !cancelled() }}`) and went red:
+
+```
+Trails in /home/runner/work/_temp/trails :
+  trail-linux-x64-aot.txt  322195 bytes  sha256 CCE136DF...
+  trail-macos-arm64.txt  322195 bytes  sha256 CCE136DF...
+  trail-windows-x64.txt  322195 bytes  sha256 CCE136DF...
+
+The hash trails do not agree:
+  Expected 4 trail files, 3 arrived: trail-linux-x64-aot.txt, trail-macos-arm64.txt, trail-windows-x64.txt
+  The reference trail trail-linux-x64.txt did not arrive, so there is nothing to compare against.
+```
+
+Three files agreeing is exactly the vacuous green goal.md's *Risks and unknowns* warns about, and the job
+refused it.
+
 ### The branch's CI was red before this task, and not from the trail
 
 Three runs went red while T3 was being recorded, each inside
