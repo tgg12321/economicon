@@ -1,3 +1,3 @@
-**Now:** A pack can bring the world things that are not steps of a tick; 6 of 10 steps done
+**Now:** The diagnostics run is a world now, and it is as fast as before; 7 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-09T09:13:37Z
+**Updated:** 2026-12-09T09:33:18Z

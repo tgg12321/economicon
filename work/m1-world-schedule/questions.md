@@ -100,3 +100,18 @@ would have to know which round his piece lands in.
 that needs two pieces to know about each other brings them both and connects them itself.
 **To change it later:** The loop that builds them would run more than once, and a piece would have to cope
 with being built while another is still arriving; nothing a pack has written would change.
+
+## A9 (T7, 2026-12-09): A pack joins the diagnostics run the same way it joins any world
+**Question:** The diagnostics run used to let a pack hand in a bit of code that ran at a fixed point of every
+step. Now that the run is a world, does that way of joining stay beside the new one, or does a pack join as a
+pack?
+**Options:** (a) A pack joins as a pack: it says what it brings and where its work goes in the step, the same
+as it would in a real game, and the run names each piece of work on every line and in every timing. The old
+way goes. One way in, and the diagnostics run is now a true small game rather than a thing of its own.
+(b) Keep both. A pack that only wants a line in the log writes two lines of code instead of ten, but the two
+ways work differently: the old one cannot say where in the step it runs and cannot be placed against the
+engine's own work, and anything the world learns to do later has to be taught to both.
+**Chosen:** (a). The goal already asks for the stand-in pack to place its work between two pieces of the
+engine's, which the old way cannot express, and the engine's own work now goes in the same way a pack's does.
+**To change it later:** The old way would come back as a small pack built around the handed-in code; nothing
+written against the new way would change.

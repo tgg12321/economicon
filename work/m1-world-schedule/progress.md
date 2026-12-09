@@ -1020,3 +1020,210 @@ symbol.
 - A part that itself throws a `WorldLoadException` has its message wrapped in a second one, so the text reads
   `Part '...' failed while it built: <the part's own load error>`. Honest, slightly doubled; nothing in the
   repo does it.
+
+## T7 `DiagLoad` and `econ diag` onto a `World`, and `diag-load` judged against main (2026-12-09)
+
+**What changed:** the `diag-load` scenario is now a module. `DiagModule` (new, public) registers ten systems
+`diag:system0` to `diag:system9` in `Update`, each running a tenth of `DiagLoad`'s work, and `DiagLoad` is
+internal: it has no `RunTick`, sets nothing on the log and samples no metrics. Three hosts build a world from
+that module - `econ diag` (`DiagRun`), the `engine:diag-load` scenario (`EngineSuite`) and the old benchmark
+program (`DiagLoadBenchmark`) - and the world sets each line's tick and system, times every system, opens a
+zone per system and closes the tick's metric samples. `DiagWorkload` is deleted: a mod takes part in
+`econ diag` as a module of its world (`Program.Run`'s `params ReadOnlySpan<IModule> mods`), in any order.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 9.7s` (build 4.2s, tests (fast) 4.0s,
+guard scan 1.4s). The tests that carry T7's criteria:
+
+| Criterion | Tests |
+|---|---|
+| the load's systems are systems of a world | `DiagLoadTests.Build_OfTheDiagModule_SchedulesItsTenSystemsInTheirIdOrder` (ten systems, each in `Update`, in ID order) |
+| the world sets the log's tick and system, not the load | `DiagLoadTests.Advance_OneTick_WritesAHundredLinesCarryingTheWorldsTickAndSystem`, `DiagCommandTests.Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage` |
+| the world samples the tick, not the load | `DiagLoadTests.Advance_OneTick_SamplesAThousandValuesAcrossAHundredSeries` (one sample for the tick), `DiagCommandTests.Diag_WritesTheWorkloadsSeriesWithASampleForEveryTick` |
+| the verb's log, metrics and trace keep their shape | the nine tests of `DiagCommandTests` and the five of `TestModTests` |
+| a mod takes part as a module | `DiagCommandTests.Diag_WithAModThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndItsOwnSystem`, `..._WithAModAfterOneThatNamedItsOwnSystem_WritesItsLinesWithItsOwnSystem`, `TestModTests`' five |
+| 0 bytes a tick of the `diag-load` world | `DiagLoadTests.Advance_AfterWarmUp_AllocatesNothing`: 100 warm-up then 100 measured ticks, **0 bytes**, 202,000 zones closed, 20,000 log lines written |
+| the whole pass through the verb | `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` (slow tier): 10,100 ticks, 0 bytes, exit 0 |
+
+**That each test catches the bug it is for.** `DiagLoadTests` was red on the build before `DiagModule` existed
+(`The type or namespace name 'Sim' does not exist in the namespace 'Economicon'`, then `'World' could not be
+found`). The assertions that passed as soon as they were written were run against mutations of the production
+code, one at a time, each put back afterwards:
+
+| Mutation of the production code | Result |
+|---|---|
+| the module registers its systems in `Publish` instead of `Update` | `Failed: 1` - `Build_OfTheDiagModule_SchedulesItsTenSystemsInTheirIdOrder` |
+| `DiagLoad.RunSystem` sets the log's system itself, as `RunTick` did | `Failed: 2` - `Advance_OneTick_WritesAHundredLinesCarryingTheWorldsTickAndSystem` and `Diag_WritesEveryLogLineAsOneJsonObjectWithWorldTickSystemLevelAndMessage` (the lines carried `system0`, not `diag:system0`) |
+| the tick's zone count forgets the world's zone per system | `Failed: 1` - the slow suite test, `Expected: 10100 But was: 10201` ticks run |
+| a step zone is named by building the system ID's text | `Failed: 2` - `Advance_OneTick_ClosesTheLoadsThousandZonesInsideOnePerSystem` and `Diag_WritesEveryZoneOfTheWorkloadAsAChromeTraceEvent` |
+
+### Decision: how a mod takes part in `econ diag` now the run is a world (T7, 2026-12-09)
+**Options:**
+- **Modules replace `DiagWorkload`.** A mod hands `Program.Run` an `IModule`; the world registers it in
+  dependency order beside the engine's `DiagModule` and runs its systems in the one order the phases and
+  constraints give. The mod's system is named, timed and reported like the engine's, and it can place itself
+  before or after any engine system by ID. `DiagWorkload` goes.
+- **`DiagWorkload` stays beside modules.** A mod that only wants a line in the log writes a lambda instead of
+  a module. But the delegate cannot say where in the tick it runs, cannot be ordered against the engine's
+  systems, gets no `SystemContext` and is not timed, and every later thing the tick learns (declared reads and
+  writes, components, chunk streams) would have to be taught to both paths.
+
+**Sources:** `work/m1-world-schedule/goal.md` *Done when*, "A mod can use it", which asks for TestMod's system
+to be placed after one engine system and before a second by ID - something a `DiagWorkload` cannot express;
+`.claude/rules/moddability.md`, "One path for the game and for mods" ("No built-in shortcut a mod can't use");
+`.claude/rules/code-quality.md`, "No interface, abstract base, factory or wrapper unless there are already two
+real implementations or callers that need it". No external source: this is the shape of this repo's own API,
+and the goal and the design doc (section 4.6, a module registers through `IModule.Register`) are the evidence.
+
+**Chosen:** modules replace `DiagWorkload`. The engine's own load goes in through the same door, which is what
+"the base game is the first mod" means here, and the one capability the delegate had that a module lacks
+(brevity) is three lines of a module. questions.md A9 records it for the owner.
+
+### Decision: the names of the load's systems and of the module that holds them (T7, 2026-12-09)
+**Options:**
+- **Pack `diag`, module `diag:load`, systems `diag:system0` to `diag:system9`, in `Update`, with no
+  constraints.** The pack is the one the load's metric series already use (`diag:system0.series0`) and its
+  meter's name, so everything the load brings is in one pack. The systems' IDs end in their number, so the
+  schedule's tie-break by ordinal ID gives 0 to 9 and the load declares no constraint of its own.
+- **Pack `engine`, module `engine:diag-load`, matching the benchmark scenario's name.** The scenario name and
+  the module ID would then be the same text, but the module's systems would be in a different pack from the
+  metric series they record on, and `engine` is the benchmark *suite*'s pack, not a module's.
+
+**Sources:** the series names and meter already in `src/Economicon.Cli/DiagLoad.cs:47` (`diag`);
+`.claude/rules/moddability.md`, "Stable, namespaced identity"; `src/Economicon.Sim/Schedule.cs`'s tie-break by
+ordinal `NamespacedId`, proved by `ScheduleFixture`.
+
+**Chosen:** the first. One pack for everything the load brings, and the run order needs no constraint to be
+the order a reader expects. A mod depending on the load names `diag:load` and orders itself against
+`diag:system<n>`, which is what T9 does.
+
+### Decision: the old benchmark program drives the same world (T7, 2026-12-09)
+**Options:**
+- **`DiagLoadBenchmark` builds a world from `DiagModule` and calls `Advance`.** The two programs then time the
+  same tick, which is the only reason the old program is still here: it is the cross-check on `econ bench`'s
+  number for this scenario.
+- **Keep a `DiagLoad.RunTick` for it.** The old program would go on timing a loop no host runs: its number
+  would exclude the log context, the per-system timing and the tick's metric sample, so the two programs'
+  numbers could not be compared and a regression in the world would not show in it.
+
+**Sources:** `benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs`'s own summary (it exists to time the
+scenario as its host runs it) and `tests/Economicon.Benchmarks.Tests/DiagLoadBenchmarkTests.cs`
+(`RuntimeSettings_AreTheOnesEconRunsWith`, which holds the two programs to the same runtime settings for
+exactly this reason). Measured on this PC in Release, same load as the bench runs below: the old program's
+median over 10,000 ticks was 59.2 and 59.3 us over two runs, against `econ bench engine`'s 58.2 us for the
+same scenario - the two agree to under 2 %, which is what makes the old program a cross-check at all.
+
+**Chosen:** the first. Removing the old benchmark program is out of scope for this goal (goal.md, *Out*), so
+while it is here it measures what the engine runs.
+
+### `DiagWorkload`'s replacement, and what T9 still moves
+`testmods/TestMod` still references `Economicon.Core` alone, so the module that puts its workshop in the
+world is `WorkshopModule`, a private class inside `tests/Economicon.Cli.Tests/TestModTests.cs`, with its
+system in `PreUpdate` and no constraints. T9 moves that declaration into TestMod with its `testmod:` module
+ID, its version, its dependency on `diag:load` and the constraints that place it between two of the load's
+systems, and deletes the shim. Everything else in T9's item is untouched here: TestMod's reference tests
+(`Economicon.Core` alone) still pass unchanged.
+
+### `econ diag` and `econ bench` on the owner's PC (T7, 2026-12-09)
+**What I looked at, not only tests.** `dotnet run -c Release --project src/Economicon.Cli -- diag --json
+--runs tmp/t7/runs` (git-ignored), then the three files it wrote:
+
+- `log.jsonl`: 1,000 lines, 100 a tick for ten ticks. Every line carries the tick the world set and the system
+  ID the world set: exactly ten distinct `system` values, `diag:system0` to `diag:system9`, 100 lines each.
+  The first line is `{"world":1,"tick":0,"system":"diag:system0",...,"message":"Step reached"}` and the last
+  `{"world":1,"tick":9,"system":"diag:system9",...,"message":"Step 90 of system9 done"}`.
+- `trace.json`: 10,100 zones - 1,000 of each of the ten step names (`system0` to `system9`, the load's own)
+  and 10 of each of the ten system IDs (`diag:system0` to `diag:system9`, one a tick, the world's). The
+  world's zone around a system holds that system's step zones: tick 0's `diag:system0` starts at
+  743485876590.1 us for 12195.1 us and the first `system0` step zone inside it starts at 743485876916.6 us.
+  (That tick is the cold one; the run's own test asserts the span exactly under a clock that steps once per
+  reading.)
+- `metrics.json`: ten samples, ticks 0 to 9, 100 series, `diag:system0.series0` at 10 a tick - the world took
+  one sample a tick and the host took none.
+
+**`econ bench engine`** (Release, `dotnet run -c Release --no-build --project src/Economicon.Cli -- bench
+engine`), on AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors, processors 16-31 (the agent job's
+mask). Load at the time: four other Claude sessions on the machine (the parallel lanes) and the CPU at 8-13 %
+over two one-second samples; the owner was not gaming. **Exit 0, 5 of 5 scenarios passed.**
+
+```
+ok      engine:diag-load: median 58200 ns, 99th percentile 61700 ns, maximum 107400 ns, hitches 0, bytes 0
+        engine:diag-load: the median of 58200 ns is -2.0 % against its baseline of 59400 ns.
+        engine:diag-load: the 99th percentile of 61700 ns is -7.2 % against its baseline of 66500 ns.
+```
+
+Against its absolute budget (goal.md, *Performance*): median 58.2 us against 200 us, 99th percentile 61.7 us
+against 400 us, maximum 107.4 us against 2 ms, at exactly 0 bytes. The two "against the baseline" lines above
+are **information only** and the stored baseline was **not re-recorded** (`--record` was not passed): the
+world's tick is 2 % *faster* than the median stored for the loop that preceded it, which is within the noise
+of this machine under load.
+
+**The old benchmark program** (`dotnet run -c Release --project benchmarks/Economicon.Benchmarks`), which CI
+runs with `--allocation-only`: `median 59.2 us, 99th percentile 62.4 us, maximum 168.9 us; allocated 0 B on
+the tick's thread, 0 B in the whole process` and `budget: ... met`, and `median 59.3 us, 99th percentile
+74.4 us, maximum 135.9 us` on the second run. Its very first run after the build read a maximum of 3283.9 us
+and said NOT MET: one descheduled tick on a machine running four other lanes, with the median (71.0 us) and
+the 99th percentile (96.4 us) inside their budgets and 0 bytes allocated either way. The two runs after it,
+with nothing else changed, met the whole budget. Nothing in CI judges that program's time
+(`.github/workflows/ci.yml:74` passes `--allocation-only`), and 0 bytes held in all three runs.
+
+**`econ bench engine --against d06abd0`** - `d06abd0` is the `main` commit this branch is based on
+(`git merge-base HEAD origin/main`), the commit that added the empty `Economicon.Sim` project. Paired runs,
+same load as above. **Exit 0, 5 of 5 passed.**
+
+```
+econ bench engine --against d06abd0b18223886a9e0b290a7b2ebb30f5167d4 ... 12 pairs, tolerance 5 %
+ok      engine:diag-load: ratio 1.006, interval 1.002 to 1.016 at 961 per mille, base median 51300 ns,
+        head median 51600 ns, 12 pairs; this build at worst: 99th percentile 57400 ns, maximum 165800 ns,
+        hitches 0, bytes 0
+```
+
+So everything the world does per tick of this scenario - ten clock readings, ten profiler zones, ten log
+context sets and the tick's metric sample - costs **0.6 %** of a `diag-load` tick, about 300 ns on 51.6 us,
+and the interval's upper end (1.016) is well inside the 5 % the comparison ships with. The other four
+scenarios are untouched code and came in at ratios 0.997 to 1.005.
+
+### What T7 left for the tasks after it
+- `DiagModule` is the engine module T9's TestMod depends on: `diag:load`, systems `diag:system0` to
+  `diag:system9` in `Update`, no constraints of their own, so a mod system placed after `diag:system0` and
+  before `diag:system1` lands between them.
+- `DiagWorld` (`tests/Economicon.Cli.Tests/DiagWorld.cs`) is what a test hands a world of that module: the
+  seed, the entity-ID bound and the per-tick zone count in one place. T8's and T9's tests build on it.
+- `EngineSuite.StartDiagLoad` keeps the measured ticks' per-system times (`TimedTickCapacity =
+  DiagLoadMeasuredTicks`), so once the 100 warm-up ticks have rolled through the ring it holds exactly the
+  10,000 ticks the report judges - which is what T8 reads for the per-system numbers in `--json`.
+- `econ bench engine --against d06abd0` is the command T8 and T10 re-run; `d06abd0` is the base commit.
+
+**Notes for review:**
+- `src/Economicon.Cli/Economicon.Cli.csproj` changed - it now references `Economicon.Sim`, because the verb
+  and the benchmark suite build a `World`.
+- The six tests the guard scan lists as removed or renamed, each because the API or the value it read changed:
+  `RunTick_OneTick_ClosesAThousandZones`, `RunTick_OneTick_SamplesAThousandValuesAcrossAHundredSeries` and
+  `RunTick_OneTick_WritesAHundredLinesHalfOfThemWithValues` are now `Advance_OneTick_...` and drive a world,
+  because `DiagLoad.RunTick` is gone (acceptance 1); `MetricsOfTheEnginesDiagLoad_AreNamesTheIdRuleAllows` is
+  now `MetricsAndSystemsOfTheEnginesDiagLoad_...` and reads the series off a built world rather than off a
+  `DiagLoad` the test constructed, and also checks the ten new system IDs against the ID rule;
+  `Diag_WithAWorkloadThatSetsNoLogContext_WritesItsLinesWithTheRunningTickAndNoSystem` and
+  `Diag_WithAWorkloadAfterOneThatNamedItsSystem_...` are now `Diag_WithAMod...` because a mod is a module and
+  the world names its system (so "no system" became "its own system"). None was loosened: each still fails on
+  the bug it was written for, and the second pair still catch a system name leaking from one system's lines to
+  the next's (the mutation table above).
+
+**Tests rewritten, with the reason:**
+- `DiagCommandTests`: the `system` field is now the system's ID (`diag:system0`), the trace holds 1,010 zones
+  a tick rather than 1,000 (the world opens one per system) and the tick's first two clock readings are the
+  world's, so the first step zone starts at 2 rather than 0. The test gained an assertion the old one could
+  not make: the world's zone around a system spans all 100 of that system's step zones.
+- `TestModTests`: the built-in workload's zone count per tick and the mod's two zones a tick (its own and the
+  world's around its system), and its first zone now starts at 2. Its series, its earnings and its log lines
+  are unchanged, which is the point of the item.
+- `DiagLoadTests`: all four tests now advance a world instead of calling `RunTick`, and the tick they read is
+  0 rather than 7 (the world numbers its own ticks).
+
+**Follow-ups:**
+- The load's step zones are still named `system0` to `system9` while the world's zone around each is named
+  `diag:system0` to `diag:system9`. Two names for one system in the trace: honest (one is the load's own
+  hundred steps, the other the system) but a reader has to be told. Renaming the step zones would change the
+  scenario's shape for no gain, so it earns no task.
+- `DiagRun` hands the world a seed of 1 and room for one entity ID, because nothing in the diag load draws or
+  spawns. When a later child gives `econ diag` something that does, those become real numbers the verb needs
+  options for.
