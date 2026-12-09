@@ -1443,3 +1443,125 @@ says nothing about order; the two-allocator check is what shows the sequence rep
 - The 24|8 layout's one real gain - 4 bytes wherever an ID is stored - belongs to whoever stores millions of
   IDs per component. If M2 or `m1-entities` finds that cost, a narrower *stored* form can be derived from the
   64-bit ID without changing the allocator, since the slot and generation are plain fields of it.
+
+## 2026-12-09 - T11: the entity ID type and the per-world allocator
+
+`EntityId` and `EntityIdAllocator` are public in `Economicon.Core`, built to the layout and reuse order T10
+measured and chose: a 64-bit ID with the storage slot in the low 32 bits and the slot's reuse counter in the
+high 32, freed slots handed out most-recently-freed first through a link in the free slot itself, and liveness
+read from the reuse counter's parity (odd while the slot is live, even while it is free), so is-alive is one
+array read and one compare and the default ID - slot 0, counter 0 - is one no allocator can hand out.
+
+What the type and the allocator hold:
+
+- `EntityId`: `Slot`, `Reuse`, `Parse`, `ToString`, equality and one total order (`CompareTo`, `<`, `<=`, `>`,
+  `>=`). Its 64 bits are internal (`Bits`), read only by `RandomSource`: an ID is made by an allocator, never
+  from bits a caller chose.
+- `EntityIdAllocator`: `Allocate`, `Remove`, `IsAlive`, `LiveCount`, the `AllocationsPerSlot` limit as a
+  public constant, and a constructor taking the world's maximum live IDs (questions.md A9). No static state:
+  two allocators in one process are two worlds and neither can see the other's slots.
+- `RandomSource.ForEntity(WorldSeed, NamespacedId, EntityId, long)`: the stream of one entity, the ID folded
+  in as the 64-bit number its slot and reuse counter make. The entity that takes a razed entity's slot draws
+  its own numbers, which the reuse counter in the high half is what buys.
+
+The limits' guards are in (`SlotNeverUsed` throws when every live ID the world may hold is alive,
+`ThrowSlotIsSpent` when a slot has been handed out `AllocationsPerSlot` times). Their tests - the million-cycle
+soak, reaching each limit, and the 0-bytes-a-tick proof - are T12's, which is why this task's tests do not
+reach them; a guard that wraps silently instead of throwing would be a determinism bug, so the guards were
+written with the code they protect rather than left for the next task.
+
+### Decision: how an entity ID reads as text, and how it keys a stream (T11, 2026-12-09)
+
+**Options:**
+- (a) `slot#reuse` in plain invariant digits (`1#3`), parsed back by splitting on the one mark. Readable in a
+  log or an exception message without a decoder, and the two halves - which slot a store would index, how
+  many times it has been handed out - are the two numbers a reader of a bug report needs. Costs a parse that
+  has to refuse anything but digits, which `NumberStyles.None` does in one call per half.
+- (b) The 16 hex digits of the ID's bits (`0000000300000001`), one token, trivially parsed. T10's prototype
+  printed this form, and reading it means splitting 16 characters by eye and knowing which half is which.
+- (c) A decimal of the whole 64-bit value (`12884901889`). One token and one parse, and neither half is
+  readable at all.
+- Keying a stream: (d) the ID's 64 bits as the lane number the fold already takes, or (e) the slot alone.
+
+**Sources:** none opened this session; this is a text form and a key, not a mechanism, and goal.md *Agents
+decide* grants both ("the `ToString` form of an entity ID", "how the key parts and the draw index are
+combined"). The evidence against (e) is the test `NextBits_OfTwoReusesOfOneSlot_AreDifferentNumbers`, which
+fails with it: both reuses of slot 0 drew 17243288677822053476.
+
+**Chosen:** (a) and (d). (a) because the visibility rule asks that an agent read state without a window, and
+every message an entity appears in - the allocator's own "Entity ID 1#1 is not alive" - then says which slot
+and which reuse without a tool; `#` is not a character `NamespacedId` allows, so an entity ID can never be
+mistaken for a `pack:name`. (d) because the reuse counter has to reach the draw: with (e) an entity built on a
+razed entity's slot would roll the razed entity's numbers, which is what the test above proves.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 15.7s (build 9.5s, fast tests 4.9s, guard scan 1.3s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 81.4s (build 8.9s, all tests 71.1s, guard scan
+  1.3s).
+- Tests added: `EntityIdAllocatorTests` (12) - `Allocate_OverAFixedScriptOfCalls_GivesTheIdsWrittenHere`
+  pins the seven IDs a fixed script hands out as text (`0#1 1#1 2#1 3#1 4#1 3#3 1#3`), which is what "the
+  same IDs in two runs" means on another machine and in another process;
+  `Allocate_OnTwoAllocatorsGivenTheSameCalls_GivesTheSameIds`;
+  `IsAlive_OfARemovedId_IsFalse`; `IsAlive_OfTheDefaultId_IsFalse`;
+  `Allocate_FromAFreshAllocator_DoesNotGiveTheDefaultId`;
+  `Allocate_OverManyReusesOfAFewSlots_NeverGivesTheDefaultId` (8 slots, 200 reuses each);
+  `Allocate_AfterARemoval_GivesTheSlotBackUnderANewId`; `LiveCount_AfterAllocationsAndRemovals_...`;
+  `Remove_OfAnIdRemovedAlready_Throws`; `Remove_OfAnIdFromAnotherWorld_Throws`;
+  `EntityIdAllocator_GivenNoLiveIdsAtAll_Throws`.
+- `EntityIdTests` (21 cases): `ToString_WhateverTheCulture_...` and `Parse_OfTheTextAnIdPrints_GivesAnEqualId`
+  under the invariant, `en-US` and `tr-TR` cultures; eleven `Parse_...` refusals, each naming the text it
+  refused; `CompareTo_OverIdsOfDifferentSlotsAndReuses_OrdersBySlotAndThenByReuse`, whose inputs put slot 10
+  after slot 3 so a text order cannot pass it; `CompareTo_TwoReusesOfOneSlot_PutsTheEarlierReuseFirst`;
+  `Equals_TheSameSlotWithDifferentReuseCounters_IsFalse`.
+- `RandomSourceTests` gained three: `NextBits_OfTwoEntityIdsAliveAtOnce_AreDifferentNumbers`,
+  `NextBits_OfTwoReusesOfOneSlot_AreDifferentNumbers`, and
+  `NextBits_OfAnEntityId_IsWhatTheNumberItsSlotAndReuseMakeGives`, which pins the keying against the entity
+  number those bits stand for - a number whose draws a second implementation of the fold already pinned in T5.
+
+**The tests were seen failing.** The types' first tests were red as missing types (CS0246). The tests written
+after the code were proved to have teeth by mutating the code under them and keeping the messages:
+
+| Mutation | What failed |
+|---|---|
+| `Remove` stops bumping the reuse counter and drops its is-alive guard | `IsAlive_OfARemovedId_IsFalse` (`Expected: False, But was: True`), `Allocate_OverAFixedScriptOfCalls_...` (`Expected: "3#3", But was: "3#2"`), `Allocate_AfterARemoval_...`, `Remove_OfAnIdRemovedAlready_Throws`, `Remove_OfAnIdFromAnotherWorld_Throws` - 5 failed |
+| `CompareTo` compares the ID's bits instead of slot then reuse | `CompareTo_OverIdsOfDifferentSlotsAndReuses_...`: `But was: < "1#1", "3#1", "10#1", "1#3", "2#3", "1#5" >` |
+| `Parse` takes `NumberStyles.Integer` instead of `None` | the three refusals of a slot with a sign or a space |
+| the stream keys by `entity.Slot` instead of the ID's bits | `NextBits_OfTwoReusesOfOneSlot_AreDifferentNumbers` (both drew 17243288677822053476), `NextBits_OfAnEntityId_...` |
+
+**Looked at, not only measured.** `tmp/t11/look` is a throwaway program against the public API alone
+(`dotnet run -c Release --project tmp/t11/look`), which printed:
+
+```
+script on allocator A: 0#1 1#1 2#1 3#1 4#1 3#3 1#3
+script on allocator B: 0#1 1#1 2#1 3#1 4#1 3#3 1#3
+A and B agree: True
+live count after the script: 5
+the ID removed (1#1) still alive: False
+the ID that took its slot (1#3) alive: True
+the default ID alive: False
+the default ID prints as: 0#0
+sorted: 0#1 1#1 1#3 2#1 3#1 3#3 4#1
+  0#1  slot 0 reuse 1  first draw 23DD75B878CDFD43
+  1#1  slot 1 reuse 1  first draw FBC384D5D2A4B4E2
+  2#1  slot 2 reuse 1  first draw C478E663D0233D22
+  3#1  slot 3 reuse 1  first draw CCE9F5B0CF30DAE9
+  4#1  slot 4 reuse 1  first draw 8EBD0F3530B7819A
+  3#3  slot 3 reuse 3  first draw D616CD2D29C621DF
+  1#3  slot 1 reuse 3  first draw 6B94D6E9E8CB5546
+a world of two, asked for a third: Entity ID allocator holds at most 2 live IDs at once, the maximum this
+world was made with, and that many are alive.
+removed twice: Entity ID 1#1 is not alive, so it cannot be removed: it was removed already, it was never
+allocated, or it belongs to another world. (Parameter 'id')
+```
+
+Two worlds in one process agree; the dead ID stays dead while the slot comes back two counters on; the sort is
+by slot and then by reuse, dead IDs among the live ones; every ID draws its own number, the two reuses of slot
+1 and of slot 3 included; and both guards say what the limit is in words a reader can act on.
+
+### Follow-ups noticed
+
+- `EntityIdAllocator` has no way to ask what its highest slot is, which T10 already noted `m1-entities` will
+  want for a slot-indexed store. Still nothing in this goal needs it.
+- `RandomSource.ForEntity(..., long entity, ...)` stays beside the `EntityId` overload (questions.md A10).
+  Whoever builds `m1-jobs` or `m1-entities` can narrow it if nothing but a chunk ever needs a bare number.

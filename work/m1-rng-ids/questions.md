@@ -130,3 +130,19 @@ no test can reach is not a check.
 because every caller here (the tests, the bench scenario, TestMod) has a size it means.
 **To change it later:** If the owner would rather the allocator grew without a stated bound, the argument
 goes and T12's live-limit test goes with it; no ID moves and the layout does not change.
+
+## A10 (T11, 2026-12-09): A stream can be keyed by an entity's ID or by a plain number, and both stay
+**Question:** Now that `EntityId` exists, should `RandomSource.ForEntity(WorldSeed, NamespacedId, long, long)`
+narrow to the ID type, as A5 said it could?
+**Options:** (a) Keep both: the `EntityId` overload is what a system and a mod hold in their hands and what
+T14's scenario and TestMod use, while the plain-number form is what T5's cross-machine constants and the
+quality and fingerprint tests are written against - they generate keys over number ranges, edges included
+(entity -1, `long.MaxValue`), which no allocator would ever hand out. (b) Narrow to `EntityId` and give the
+tests a way to make an ID from bits a caller chose, which would make the ID type forgeable through the public
+API for the sake of a test. (c) Narrow to `EntityId` and rewrite T5's, T8's and T9's generated keys as
+allocator output, which would stop them reaching the edges those tests exist to cover.
+**Chosen:** (a). Two static factories on one type, three lines of code, no state and nothing a caller can get
+wrong that the ID type would have caught; the fingerprint freezes both to the same numbers, since the ID
+overload folds in exactly the 64 bits its slot and reuse counter make.
+**To change it later:** Removing the plain-number form means moving the quality, fingerprint and cross-machine
+tests onto IDs made from chosen bits; no draw moves, because the ID overload keys by those same bits.
