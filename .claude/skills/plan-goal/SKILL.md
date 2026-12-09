@@ -43,8 +43,8 @@ Input: `work/$ARGUMENTS/goal.md`, written by the owner. Never edit goal.md.
 
 5. Create `work/$ARGUMENTS/progress.md` (`# Progress` plus a dated "Planned N tasks" entry) and
    `work/$ARGUMENTS/questions.md` (`# Questions for the owner`).
-6. Plan the risky parts first: anything under *Risks and unknowns* becomes an early task (a spike) that proves
-   or disproves it. A task that has to choose a mechanism starts with the research: its first acceptance
+6. Plan the risky parts first: anything under *Risks and unknowns* is proved or disproved early, inside the
+   first task that uses the answer, or as a spike of its own only when the risk could stop the goal (step 3). A task that has to choose a mechanism starts with the research: its first acceptance
    criterion is the decision record (workflow doc, *Decide with evidence*). Tasks touch owner-controlled files
    only where goal.md grants them (*Owner files this goal may change*); say which in the task.
 7. If something technical is still open, choose what the evidence supports, log it in questions.md as an

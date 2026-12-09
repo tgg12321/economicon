@@ -36,7 +36,9 @@ argument-hint: <goal-folder-name>
    Go on to step 5 when the adversary says SHIP, when its remaining findings are all recorded disagreements,
    or when this was the second round. After a second round that still found real problems, add no tasks: list
    the findings in the summary and give it the status "needs owner".
-5. Write `work/$ARGUMENTS/summary.md` for the owner. Under its `# ` title (the goal's plain *Name*) it starts
+5. First wait for CI on the branch head (`gh run watch`). If a job really failed, add a task for it and end
+   the session as in step 4 (after round 2: list it in the summary with the status "needs owner").
+   Then write `work/$ARGUMENTS/summary.md` for the owner. Under its `# ` title (the goal's plain *Name*) it starts
    with the owner layer, in plain words (workflow doc, *Write for the owner*):
 
    ```

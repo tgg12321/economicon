@@ -20,8 +20,9 @@ an unattended session stops them ten minutes later and their work is lost.
 - Read `goal.md`, `plan.json`, `progress.md` (latest entries first) and `questions.md` (owner answers unblock
   tasks: clear `blocked_by` for answered questions).
 - Run `pwsh -NoProfile -File scripts/check.ps1`. If red, making it green is the task. Check the branch's
-  latest finished CI run (`gh run list --branch goal/$ARGUMENTS --limit 3`): if a job failed (cancelled by
-  the hosted queue does not count), fixing it is the task.
+  CI (`gh run list --branch goal/$ARGUMENTS --limit 3`). Act only on a failed job (cancelled by the hosted
+  queue does not count) when no newer run is in progress or green. Reproduce it locally with the failing
+  test's filter; if it reproduces, fix it, push, and then go on to pick a task in this same session.
 
 ## 2. Pick
 - The first task with `passes: false`, `blocked_by: null`, and all `depends` passing. If none is left and some
