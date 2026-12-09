@@ -2901,3 +2901,73 @@ zero. The maximum ID in the same test holds the `(uint)` cast that keeps a negat
 No decision was needed: the task is the three probes the review wrote, with the guards they hold already
 shipped. No new follow-up noticed; the allocator's two terminal refusals (the live-ID ceiling and the spent
 slot) stay as the follow-ups round 1 recorded.
+
+## 2026-12-09 - Adversary round 2
+
+**Verdict: SHIP.** Round 2 re-checked round 1's findings only, as the finish-goal skill requires. The gate was
+green in the reviewer's own fresh worktree at the branch tip `edda5b1`: `GREEN in 78.5s` (build 10.8s, tests
+(all) 66.0s, guard scan 1.6s). **No finding survives, and round 2 found no new blocking problem in its scope.**
+
+### Round 1's blocking Finding 1 is closed, re-proved by the reviewer's own mutations
+
+The reviewer re-ran both mutations rather than reading T19's record, and each now turns the suite red:
+
+- **`IsAlive`'s parity half dropped** (`src/Economicon.Core/EntityIdAllocator.cs:132`,
+  `return reuse == id.Reuse && (reuse & 1) == 1;` -> `return reuse == id.Reuse;`): full gate **`RED in 73.3s`**,
+  red through **both** of the tests T19 claims, not one. `IsAlive_OfAnIdCarryingAFreeSlotsCounter_IsFalse`
+  fails `Expected: False But was: True`, and
+  `Remove_OfAnIdCarryingAFreeSlotsCounter_ThrowsAndLeavesTheAllocatorAlone` fails twice over:
+  `Expected: <System.ArgumentException> But was: null` **and** `allocator.LiveCount Expected: 0 But was: -1`.
+  The negative live count is round 1's corruption showing itself, so the test witnesses the consequence and
+  not only the refusal.
+- **the slot bound widened** (`EntityIdAllocator.cs:126`, `>=` -> `>`): `Failed: 1, Passed: 14, Total: 15` in
+  `EntityIdAllocatorTests`, the failure `IsAlive_OfASlotPastTheEnd_IsFalse` with `IndexOutOfRangeException`
+  inside `IsAlive`. The reviewer confirmed the test's allocator is exactly `FirstSlots` (16) with 16
+  allocations, so `_slotCount == _reuses.Length` and slot 16 is a genuine read off the end.
+
+The three tests are **not self-fulfilling**: all three feed IDs built by `EntityId.Parse` of literal strings
+(`"0#2"`, `"0#0"`, `"9#1"`, `"16#1"`, `"2147483647#4294967295"`), never a value the allocator handed them, and
+`EntityId.Parse`/`Slot`/`Reuse` confirm `"0#2"` is slot 0, reuse 2 - the even counter a slot carries after one
+allocate-and-remove. The reviewer's own extra mutation, **inverting** the parity test to `(reuse & 1) == 0`,
+fails 10 of 15, so the class is not narrowly tuned to the two reported mutations.
+
+**T19 changed no production behaviour.** `git diff 7178d1a..HEAD -- src/ benchmarks/ testmods/ quality/
+scripts/ .github/` is empty; `ec5d836` touches only the test file (+73) and three `work/m1-rng-ids` files, and
+`edda5b1` only status.md. `econ bench engine --json`: `"passed":5,"failed":0`, every scenario 0 bytes and 0
+hitches, `engine:entity-ids` folding `0x3E04D91D9703ECE4` and `engine:rng-draws` `0xD1E940238A00AE71` -
+both identical to the committed baselines and to round 1's numbers; `engine:entity-ids` median 7,300 ns
+against its 7,300 ns baseline, `engine:rng-draws` 2,368,800 ns against 2,346,900 ns (+0.9 %), both in budget.
+
+**CI at the code tip:** run [48226141002](https://github.com/tgg12321/economicon/actions/runs/48226141002) on
+`ec5d836` - `native-aot`, `check (windows-latest)`, `check (ubuntu-latest)` and `check (macos-latest)` all
+success. The branch tip `edda5b1` is a status.md-only commit, so those four jobs cover every line of code on
+the branch. The two earlier red runs are the two pre-existing flaky tests section 4 already records; both
+re-ran green.
+
+### Round 1's notes and follow-ups: each still where round 1 put it
+
+The reviewer checked all eight follow-up lines round 1 named against section 6 of T18 and found every one
+present, including the two round 1 added there (the allocator exposing no way to read back or restore its
+state, and the spent slot never being retired). The `m1-entities` line now names only the highest slot, as
+round 1 said it had been corrected. The `readonly`/`in RandomSource` copy hazard, `default(NamespacedId)`
+keying stream 0, `econ bench testmod` exiting 2, the `engine:entity-ids` maximum-against-median gap and
+`NamespacedId`'s length-before-character ordering are all still follow-ups; round 1's judgement that none
+blocks stands on the facts round 2 checked - none is a *Done when* item, none is reached by this goal's own
+use, and none changed in T19.
+
+### Round 2's own NOTES, and where each went
+
+Neither blocks (workflow doc: notes never block), and both are answered by this session's remaining steps:
+
+- summary.md was still empty when the reviewer looked, so the owner-facing text that carries the follow-ups
+  and the bench-command caveat had not been written or reviewed by anyone. It is written in this session,
+  right after this record, and it does name which `bench` command the owner runs.
+- No CI run exists for the docs-only tip `edda5b1`. The code is byte-identical to `ec5d836`, which is green
+  on all four jobs, and pushing this session's commits will produce a run of their own.
+
+### Risks the reviewer leaves on the record
+
+- Cross-machine identity still rests on CI's three OS jobs; the reviewer could run only Windows x64 locally.
+  The fingerprint constants make any drift red, so what CI does not cover is unproven rather than wrong.
+- The allocator's two terminal refusals (the live-ID ceiling with no default, A9, and the never-retired spent
+  slot) remain follow-ups: whichever caller first under-states `maximumLiveIds` meets an exception mid-tick.
