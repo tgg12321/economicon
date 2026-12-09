@@ -1,0 +1,169 @@
+{
+  "goal": "m2-field-images",
+  "outcomes": [
+    "**PNG encoder.** Our own encoder writes an image as a PNG to a stream the caller owns: signature, `IHDR`, one or more `IDAT` chunks compressed with .NET's built-in zlib/deflate, `IEND`. The CRC-32 is written by hand, unless the project the encoder lives in already references `System.IO.Hashing` when the task starts (then its `Crc32` is used and progress.md says so; no `PublicAPI.*.txt` line names a `System.IO.Hashing` type, as `m1-table-stores-hashing` decided). Either way, tests check it against published check values, including CRC-32 of `\"123456789\"` = `0xCBF43926` and the `IEND` chunk's CRC `AE 42 60 82`. A test-side reader built for these tests parses every file the tests write. It checks the signature, the chunk order, each chunk's length and CRC, and the `IHDR` fields, then inflates the `IDAT` data with .NET's decompressor, reverses the row filters and gets back exactly the pixels that went in. That covers 1 × 1, 3 × 2 (not square), 2,048 × 2,048, and a width whose row length is not a multiple of 4 or 8 bytes. Invalid dimensions (zero, negative, or a pixel count over the limit the decision record sets, which is at least 2,048 × 2,048) and a pixel buffer of the wrong length throw an exception naming the reason, with a test for each.",
+    "**Rasterizer and colour mapping.** A public rasterizer takes a width, a height and the values in row-major order (row 0 is the top of the image, x grows to the right) as `long` or as `Fixed64`, and gives an image plus a description of how it was drawn. Each pixel's colour is a pure function of the value, the minimum and the maximum, computed in integers only, using one documented data ramp (a fixed, read-only list of colour stops in source, chosen by the decision record, not a game look). That function is public on its own, so `m2-queries-watches` and `m2-control-api` tests can check pixels against it. A `Fixed64` grid maps by its raw values, exactly as a `long` grid would. The minimum maps to the first stop and the maximum to the last. Tests at the edges: every value equal (one documented colour, no division by zero); a grid holding `long.MinValue` and `long.MaxValue` (no overflow, both ends of the ramp hit); `Fixed64` minimum and maximum raw values; negative values; a single cell; a 3 × 2 grid with distinct values, which pins the orientation; and the value halfway between the minimum and maximum, which gets the colour the documentation gives for it. Wrong input (values length ≠ width × height, zero or negative dimensions) throws an exception naming the reason.",
+    "**Reported value range.** The description holds width, height, element type (`long` or `Fixed64`), minimum, maximum, the mapping's name and its colour stops. It serializes to JSON through System.Text.Json (source-generated or `Utf8JsonWriter`, no reflection), with `long` values written exactly (never through `double`) and `Fixed64` values in the culture-invariant ten-place text of `Fixed64.ToString()`. A test checks the JSON for one `long` grid and one `Fixed64` grid against expected text, under the invariant, `en-US` and `tr-TR` cultures. The colour mapping and the JSON fields are documented in the public API's XML docs, so `m2-queries-watches` and `m2-control-api` can point to them.",
+    "**Same pixels on every machine.** A test folds the pixel bytes of a fixed set of generated grids (edges above included, both element types) into one fingerprint compared with a constant in the test (the fold is written in the test or uses what the test project already references; no new package). CI runs it on Windows x64, Linux x64 and macOS ARM64, all green with the same constant. progress.md shows it turning red when one colour stop is changed. Tests compare decoded pixels and headers, never the compressed bytes, since the compressor's output is not promised across .NET versions (decision record).",
+    "**Golden pictures.** Two or three small PNG files are committed as goldens (at least one `long` grid and one `Fixed64` grid, the 3 × 2 orientation grid among them). A test re-renders each and checks that its decoded pixels and header equal the golden's. progress.md records that the agent opened each golden with its image viewer and what it saw, matching the mapping.",
+    "**Benchmark.** `EngineSuite` has the `engine:field-image` scenario of *Performance*. On the owner's PC in Release, `econ bench` runs it within its budget under the bench's zero-byte rule (exactly 0 bytes allocated on the tick's thread over the measured runs), against a committed baseline for that PC, and exits 0. An allocation test (`Allocation.Measure` from `Economicon.Testing`, fast tier) shows a repeated render-and-encode into reused buffers allocates exactly 0 bytes after warm-up. The numbers are in progress.md. If the spike shows .NET's built-in compressor cannot be driven without allocating per image, that is parked as a question (see *Owner decides*) with the measurements, and the other items go on.",
+    "**Grid shape on table stores** *(waits on `m1-table-stores-hashing`)*. Table store registration takes an optional width × height, a public API addition to M1's stores. It can be read back from the store through the public API. Width × height must equal the store's row count; a mismatch (or a zero or negative dimension) is refused at registration or at world build, whichever the shipped API allows, with an error naming the store's `pack:name`, the width, the height and the row count, with a test. The shape is registration data, not state. A test shows that a store's byte form and hash are the same with and without a shape. M1's fixed-input byte and hash constants are unchanged, and `engine:hash-load` still meets its budget against its stored baseline, which is not re-recorded.",
+    "**A grid store to a picture** *(waits on `m1-table-stores-hashing`)*. Given a world between ticks, a store's `pack:name` and a column of type `long` or `Fixed64`, one public call gives the image and its description, which also names the store and the column. A test fills a grid store and checks that pixel (x, y) is the colour of row `y × width + x` under the mapping. Clear errors, each with a test: an unknown store ID, a store that is not a table store, a table store with no grid shape, a column that does not exist, and a column of another element type. Each names the store and what is wrong. Making a picture writes nothing to the world: the store's hash count (M1's public count) does not move, and the world's hash trail is the same with and without it.",
+    "**A mod can use it** *(waits on `m1-table-stores-hashing`)*. `testmods/TestMod` registers its own grid table store (`testmod:...`, public API only) with a system that writes it. A test, run in-process, renders it by its `pack:name` and checks its pixels and description as above. A second test calls the rasterizer directly on a plain array from TestMod's code. No engine file names the mod.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job. Once `m1-determinism-analyzers` is on `main`, every project this child touches builds clean under its rules, with no suppression."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike the PNG layout, the compressor's allocations and the colour ramp, and write the decision records",
+      "acceptance": [
+        "progress.md holds the PNG decision record: colour type, bit depth, row filter, compression level, `IDAT` chunk size, the pixel-count limit (at least 2,048 x 2,048), the CRC-32 method under goal.md's rule (it says whether the project the encoder will live in references `System.IO.Hashing` when the task starts, and so whether the CRC is written by hand), and which design §3 project hosts the rasterizer, the encoder and the later grid-store call within the dependency rule. Every source is a link opened in this session (the PNG specification, the zlib/deflate format notes, .NET's compression API documentation).",
+        "progress.md holds the mapping decision record: the fixed, read-only list of colour stops, the integer-only function from (value, minimum, maximum) to a colour with its rounding rule, the one colour for the all-equal case, and the colour the halfway value gets. It cites how established data-plot tools build ramps as evidence (links opened in this session), never a copied look, and names the overflow method for `long.MinValue` to `long.MaxValue` (an unchecked subtraction cast to `ulong`, and `UInt128` scaling if the arithmetic needs it) with the numbers of a throwaway experiment that checks it.",
+        "progress.md holds measurements from the owner's PC in Release, taken by a throwaway program under git-ignored `tmp/`: for a 2,048 x 2,048 `long` grid, the encode time at each compression level considered, the peak managed memory, and the bytes allocated per image for each reusable path tried over .NET's zlib/deflate APIs. It names the path that reaches exactly 0 bytes per image after warm-up, or states that no path does.",
+        "The time budget is settled from those numbers: the record either confirms the provisional 1 s for median, 99th percentile and maximum or tightens it, and never loosens it. It also says whether the 2,048 x 2,048 round trip has to sit in the slow test tier to keep each fast test inside the gate's 1 s.",
+        "If no allocation-free compressor path exists, questions.md holds a question for the owner with the plain fields, the measurements and the options (goal.md, *Owner decides*), and T6 is marked blocked by it while every other task goes on; if one does exist, questions.md records the chosen path as an assumption."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 1, and the two risks that can stop the goal ('The zero-byte rule and .NET's compressor', 'Overflow in the mapping'). Kept as a task of its own because goal.md asks for it under *Risks and unknowns*, *Context size*: 'Plan the research spike and each implementation step as separate tasks.' No public surface is built here, so nothing but progress.md, questions.md and git-ignored `tmp/` changes. Placement today: `Economicon.Sim` is empty and `Economicon.Core` references no `System.IO.Hashing`, so a Core encoder means a hand-written CRC-32; the record decides it. Both projects are `<EconomiconSimTier>L`, so `.claude/rules/determinism.md` applies: integers and `Fixed64` only, no `System.Math`, culture-invariant formatting. `Economicon.Core` already writes JSON with `Utf8JsonWriter` (MetricJson.cs, ChromeTrace.cs), which is the no-reflection pattern T4 needs."
+    },
+    {
+      "id": "T2",
+      "title": "Write the CRC-32 and the PNG encoder, with the test-side PNG reader",
+      "acceptance": [
+        "The CRC-32 chosen in T1 is checked against published values: the CRC-32 of `\"123456789\"` is `0xCBF43926`, and the `IEND` chunk's CRC over its type and data is `AE 42 60 82`, with a test for each.",
+        "The encoder writes an image as a PNG to a stream the caller hands in: the 8-byte signature, `IHDR`, one or more `IDAT` chunks compressed with .NET's built-in zlib/deflate, then `IEND`. A test shows the encoder neither opens nor closes the stream and leaves it positioned after the last byte it wrote.",
+        "A test-side reader built for these tests parses every file the tests write: it checks the signature, the chunk order, each chunk's length and CRC and the `IHDR` fields, inflates the `IDAT` data with .NET's decompressor and reverses the row filters. Round-trip tests get back exactly the pixels that went in for 1 x 1, 3 x 2, 2,048 x 2,048, and a width whose row byte length is a multiple of neither 4 nor 8.",
+        "Invalid input throws an exception naming the reason, with a test for each: zero width, negative width, zero height, negative height, a pixel count over T1's limit, and a pixel buffer whose length is not the one the dimensions call for.",
+        "No test compares compressed bytes: every check is on decoded pixels, headers or chunk structure, because the compressor's output is not promised across .NET versions (T1's record)."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 2; outcome 1. Declares the encoder's new public members in the hosting project's `PublicAPI.Unshipped.txt` (an open path, so a one-line reason goes in progress.md). If T1's record puts the 2,048 x 2,048 round trip over the gate's 1 s for a fast test, mark it `[Category(\"Slow\")]`. The reader is test-only: the engine never reads PNG files (goal.md, *Out*)."
+    },
+    {
+      "id": "T3",
+      "title": "Rasterize a grid of `long` or `Fixed64` through the public per-value mapping",
+      "acceptance": [
+        "A public rasterizer takes a width, a height and the values in row-major order (row 0 is the top of the image, x grows to the right) as `long` or as `Fixed64`, and gives the pixels plus a description holding the width, the height, the element type, the minimum, the maximum, the mapping's name and its colour stops. The per-value mapping is public on its own: a pure function of the value, the minimum and the maximum, computed in integers only against T1's fixed, read-only ramp.",
+        "A 3 x 2 grid with distinct values pins the orientation and the ends of the ramp: pixel (x, y) is the mapping of the value at index `y * 3 + x`, the minimum gets the first stop's colour, the maximum the last, and the value halfway between the minimum and the maximum gets the colour T1's record documents for it.",
+        "Edge grids behave as T1's record says, with a test for each: every value equal (one documented colour, no division by zero); a grid holding `long.MinValue` and `long.MaxValue` (no overflow, both ends of the ramp hit); `Fixed64` minimum and maximum raw values; negative values; a single cell.",
+        "A `Fixed64` grid maps by its raw values exactly as a `long` grid would: a test renders a `Fixed64` grid and a `long` grid of the same raw values and gets identical pixels.",
+        "Wrong input throws an exception naming the reason, with a test for each: a values length that is not width x height, a zero or negative width, and a zero or negative height."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 3; outcome 2, and the description's fields of outcome 3 (its JSON is T4). Declares the new public members in the hosting project's `PublicAPI.Unshipped.txt`, with a reason in progress.md. The mapping must stay public and callable on its own: `m2-queries-watches` and `m2-control-api` check pixels against it. Tier L rules apply (no `System.Math`, no float), which the ramp arithmetic already needs."
+    },
+    {
+      "id": "T4",
+      "title": "Serialize the description to JSON without reflection, and document the mapping in the public API docs",
+      "acceptance": [
+        "The description serializes to JSON through System.Text.Json with no reflection (source-generated or `Utf8JsonWriter`, as `Economicon.Core` already writes JSON), carrying the width, the height, the element type (`long` or `Fixed64`), the minimum, the maximum, the mapping's name and its colour stops.",
+        "`long` values are written exactly and never through `double`: a test serializes a grid holding `long.MinValue` and `long.MaxValue` and checks the digits in the JSON.",
+        "`Fixed64` minimum and maximum appear as the culture-invariant ten-place text of `Fixed64.ToString()`.",
+        "A test checks the whole JSON of one `long` grid and one `Fixed64` grid against expected text under the invariant, `en-US` and `tr-TR` cultures, and gets the same text in all three.",
+        "XML docs on the public mapping, the description type and each JSON field state the ramp's stops, the all-equal colour and what each field means, so `m2-queries-watches` and `m2-control-api` can point to them; the build's documentation rules pass with no suppression."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 3; outcome 3. Declares the new public members in `PublicAPI.Unshipped.txt`, with a reason in progress.md. The field names are the agent's to choose (goal.md, *Agents decide*); once two later children point at these docs, renaming them costs those children a change, so pick them here and document them."
+    },
+    {
+      "id": "T5",
+      "title": "Fingerprint the pixels across machines and commit the golden pictures",
+      "acceptance": [
+        "A test folds the pixel bytes of a fixed set of generated grids - T3's edge grids included, both element types - into one fingerprint compared with a constant in the test. The fold is written in the test or uses what the test project already references; no new package.",
+        "progress.md names the generated set, how it is generated and the fingerprint constant, and shows the fingerprint turning red when one colour stop is changed, with both values.",
+        "Two or three small PNG files are committed as goldens, at least one `long` grid and one `Fixed64` grid, with the 3 x 2 orientation grid among them. A test re-renders each and asserts that its decoded pixels and `IHDR` fields equal the golden's, read through T2's reader; no test compares compressed bytes.",
+        "progress.md records that the agent opened each golden with its image viewer and what it saw, and that what it saw matches the colour mapping of T1's record.",
+        "CI on the goal branch runs the fingerprint test on Windows x64, Linux x64 and macOS ARM64, all green against the same constant; progress.md names the run."
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 4; outcomes 4 and 5. CI already runs the full gate on all three runners (`.github/workflows/ci.yml`), so no workflow change should be needed; if one is, `.github/` is an open path and the reason goes in progress.md. Name the goldens `*.verified.png` so the guard's open golden-file pattern covers any later intended re-record (`quality/protected-paths.txt`). The cross-machine check is the fingerprint alone: compressed bytes are not promised across .NET versions or platforms."
+    },
+    {
+      "id": "T6",
+      "title": "Add the `engine:field-image` bench scenario, its allocation test and its baseline",
+      "acceptance": [
+        "`EngineSuite` declares `engine:field-image`: a 2,048 x 2,048 plain `long` grid whose values span the whole ramp, rasterized and encoded into a file in a temporary folder the scenario opens at setup and rewinds each run, so one measured tick is one image. The warm-up and measured tick counts carry a comment giving the reason, as the suite's other scenarios do.",
+        "`dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` on the owner's PC lists `engine:field-image` with exactly 0 bytes allocated on the tick's thread and with median, 99th percentile and maximum each inside T1's budget, and exits 0. The numbers are in progress.md.",
+        "A baseline for the owner's PC is committed for the scenario in `benchmarks/baselines.jsonl` and `econ bench` compares against it and exits 0. No other scenario's baseline entry changes.",
+        "A fast-tier allocation test using `Allocation.Measure` from `Economicon.Testing` shows that a repeated render-and-encode into reused buffers allocates exactly 0 bytes after warm-up.",
+        "`pwsh scripts/check.ps1 -Full` is green here, and green in `../tradegame-game` built against this worktree with no file in that repo changed. progress.md gives the full gate's time before and after this goal's work so far."
+      ],
+      "depends": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "goal.md *Approach* 5; outcome 6, and the part of outcome 10 that can be checked before the three lane-gated tasks. T1 marks this task blocked if its spike shows .NET's compressor cannot be driven without allocating per image: that exemption is the owner's (goal.md, *Owner decides*). Writing a new baseline for a new scenario is ordinary; re-recording an existing one is the owner's. The budget may be tightened from T1's measurements and never loosened."
+    },
+    {
+      "id": "T7",
+      "title": "Take an optional grid shape at table store registration, without touching the byte form or hashes",
+      "acceptance": [
+        "Table store registration takes an optional width x height through the public API, and the shape can be read back from the store through the public API; a test registers a store with a shape and reads it, and a store registered without one reports that it has none.",
+        "Width x height must equal the store's row count: a mismatch, a zero dimension and a negative dimension are each refused at registration or at world build, whichever the shipped API allows, with an error naming the store's `pack:name`, the width, the height and the row count. A test for each.",
+        "The shape is registration data and not state: a test shows that a store's byte form and its hash are identical with and without a shape.",
+        "`m1-table-stores-hashing`'s fixed-input byte and hash constants are unchanged, and `engine:hash-load` still meets its budget against its stored baseline, which is not re-recorded; the measured numbers are in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": "waits on `m1-table-stores-hashing` reaching main",
+      "notes": "goal.md *Approach* 6; outcome 7. Starts by merging `origin/main`; use the names `m1-table-stores-hashing` shipped, not the ones goal.md guesses (goal.md, *Decisions already made*). If its registration call cannot take a shape without changing the byte form, add the shape beside it (a separate registration option, say) and record why in progress.md. Declares the new public members in `src/Economicon.Sim/PublicAPI.Unshipped.txt`, with a reason. Clearing this `blocked_by` is the orientation step's job once that child is on `main` (goal.md, *Clearing a wait*), not an owner question."
+    },
+    {
+      "id": "T8",
+      "title": "Render one column of a grid store to an image, with its errors",
+      "acceptance": [
+        "One public call takes a world between ticks, a store's `pack:name` and a column of type `long` or `Fixed64`, and gives the image and its description, which also names the store and the column.",
+        "A test fills a grid store and checks that pixel (x, y) is the colour of the value in row `y * width + x` under the public mapping.",
+        "Each wrong request throws an error naming the store and what is wrong, with a test for each: an unknown store ID, a store that is not a table store, a table store with no grid shape, a column that does not exist, and a column of another element type.",
+        "Making a picture writes nothing to the world: a test shows the store's hash count does not move and the world's hash trail is the same with and without the call."
+      ],
+      "depends": [
+        "T3",
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m1-table-stores-hashing` reaching main",
+      "notes": "goal.md *Approach* 7; outcome 8. Lives in `Economicon.Sim` or a project above it (the dependency rule), as T1's placement record says. Declares its new public members in that project's `PublicAPI.Unshipped.txt`, with a reason. This child adds no `econ` verb: `m2-queries-watches` and `m2-control-api` expose the call (goal.md, *Out*)."
+    },
+    {
+      "id": "T9",
+      "title": "Prove a mod reaches it: TestMod's own grid store and a direct rasterizer call, then the gates",
+      "acceptance": [
+        "`testmods/TestMod` registers its own grid table store under a `testmod:` ID through the public API alone, with a system of its own that writes it, and no engine file names the mod.",
+        "A test run in-process renders TestMod's store by its `pack:name` and checks its pixels and its description as T8's test does.",
+        "A second test calls the rasterizer directly on a plain array built by TestMod's own code.",
+        "`pwsh scripts/check.ps1 -Full` is green here and green in `../tradegame-game` built against this worktree with no file in that repo changed, and CI on the goal branch is green: the three OS jobs and the NativeAOT job. progress.md names the run.",
+        "Every project this child touches builds clean under `m1-determinism-analyzers`' rules with no suppression once that child is on `main` and merged in; while it is not, progress.md says so and the next session does the merge (goal.md, *Waiting on other lanes*)."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m1-table-stores-hashing` reaching main",
+      "notes": "goal.md *Approach* 8; outcomes 9 and 10. TestMod is the moddability proof the goal names: it uses the public API only, exactly as a C# mod would, and needs no registration beyond the store and its shape."
+    }
+  ]
+}
