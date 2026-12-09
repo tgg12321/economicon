@@ -190,4 +190,27 @@ public sealed partial class EngineSuite
     // measured figure without leaving room for a regression: anything that allocated per pixel, per row or
     // on the large object heap is thousands of times past it and still fails the scenario.
     private const int FieldImageBytesAllowedPerTick = 512;
+
+    // serialize-load's definition: a thousand command-sized records written and read back a tick
+    // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has
+    // that scenario's tick counts and for its reasons.
+    private const int SerializeLoadWarmUpTicks = 100;
+    private const int SerializeLoadMeasuredTicks = 10_001;
+
+    // The goal's provisional budget was a median of 100 us (work/m2-binary-format/goal.md, *Performance*).
+    // Five Release runs on the owner's PC measured a median of 14.5 us, 99th percentiles to 16.7 us and
+    // worst ticks to 67.5 us; five more with every core the run may use kept busy measured medians to
+    // 30.7 us and 99th percentiles to 55.6 us (progress.md, T8). 1.9x the quiet median, the multiplier the
+    // scenarios above were tightened by, is a budget the busy machine breaks, and the owner games on this
+    // PC, so the median is half the provisional instead: 1.6x the slowest median of any run. The 99th
+    // percentile is what the goal allowed the median: no tick in a hundred may cost more than that. The
+    // maximum, which the provisional did not name, is entity-ids' and for its reason: at this size the worst
+    // tick is the operating system taking the core away and not the work, so the two microsecond scenarios
+    // count a hitch at the same line. 2.5x the worst tick of the quiet runs would be 170 us, and a run beside
+    // other work on the PC, otherwise inside the budget, had a worst tick of 166.8 us. A provisional budget
+    // may be tightened and never loosened.
+    private static readonly TickBudget SerializeLoadBudget = new(
+        Median: TimeSpan.FromMicroseconds(50),
+        Percentile99: TimeSpan.FromMicroseconds(100),
+        Maximum: TimeSpan.FromMicroseconds(300));
 }

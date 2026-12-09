@@ -178,6 +178,6 @@ public class LogMessageGeneratorTests
         Assert.That(ReportedOverGrown(run), Is.Empty);
     }
 
-    private static string[] ReportedOverGrown(GeneratedByLogMessages.Run run) =>
+    private static string[] ReportedOverGrown(GeneratorRun run) =>
         [.. ReportedByRule.Over(EveryDeterminismRule.Instances, run.Grown).Select(found => found.ToString())];
 }

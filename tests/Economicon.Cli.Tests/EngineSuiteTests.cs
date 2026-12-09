@@ -23,6 +23,7 @@ public class EngineSuiteTests
     private const string ScheduleLoad = "engine:schedule-load";
     private const string HashLoadScenario = "engine:hash-load";
     private const string FieldImage = "engine:field-image";
+    private const string SerializeLoad = "engine:serialize-load";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -58,6 +59,11 @@ public class EngineSuiteTests
     // middle tick.
     private const int ScheduleLoadWarmUpTicks = 100;
     private const int ScheduleLoadMeasuredTicks = 10_001;
+
+    // serialize-load's definition. Its tick is microseconds, as entity-ids' is, so it has that scenario's
+    // tick counts and for its reasons.
+    private const int SerializeLoadWarmUpTicks = 100;
+    private const int SerializeLoadMeasuredTicks = 10_001;
 
     // Recorded from a run of the passes below; see the comments there.
     private const long SumOfAPassOfFixedMath = 824_874_976_176_532;
@@ -100,7 +106,11 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage }));
+            Is.EqualTo(new[]
+            {
+                DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
+                SerializeLoad,
+            }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -301,6 +311,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, HashLoadScenario, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, FieldImage, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, SerializeLoad, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
@@ -755,6 +766,97 @@ public class EngineSuiteTests
         var scenarios = engine.Scenarios();
 
         Assert.That(scenarios[7].BytesAllowedPerTick, Is.EqualTo(512));
-        Assert.That(scenarios.Take(7).Select(scenario => scenario.BytesAllowedPerTick), Is.All.Zero);
+        Assert.That(
+            scenarios.Where((_, index) => index != 7).Select(scenario => scenario.BytesAllowedPerTick),
+            Is.All.Zero);
     }
+
+    [Test]
+    public void Scenarios_SerializeLoadBeforeAPass_HasEntityIdsTickCountsAndNoRecordReadBack()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = SerializeLoadOf(engine);
+
+        Assert.That(scenario.Name, Is.EqualTo(SerializeLoad));
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(SerializeLoadWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(SerializeLoadMeasuredTicks));
+        Assert.That(scenario.Produced?.Invoke(), Is.EqualTo("0"));
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldSerializeLoadAtAThousandRecordsATickAndItsMeasuredBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = SerializeLoadOf(engine);
+
+        Assert.That(Cli.SerializeLoad.RecordsPerTick, Is.EqualTo(1_000));
+
+        // Tightened from the goal's provisional median of 100 us to half of it: ten Release runs on the
+        // owner's PC measured medians of 14.5 us on a quiet machine and up to 30.7 us with every core the run
+        // may use kept busy. The 99th percentile is held to what the goal allowed the median, and the
+        // maximum, which the provisional did not name, is entity-ids': the worst tick of a scenario this
+        // small is the operating system and not the work. A budget may be tightened and never loosened
+        // (work/m2-binary-format/goal.md, *Performance*; progress.md, T8).
+        Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMicroseconds(50),
+            Percentile99: TimeSpan.FromMicroseconds(100),
+            Maximum: TimeSpan.FromMicroseconds(300))));
+    }
+
+    // The verb handed this scenario alone, as the tests above are, and asked for JSON: the report an agent
+    // reads carries the scenario with its numbers and the baseline it was held beside
+    // (work/m2-binary-format/goal.md, *Visibility*).
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_RunsEveryTickOfSerializeLoad_AndReportsItsNumbersAndItsBaseline()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        // A baseline of three different numbers, none of them the nothing a standing clock measures: the
+        // baseline in the report is then this one and not the measurement printed twice.
+        BaselineFile.ReadFrom(path)
+            .Record(TestBench.Machine, SerializeLoad, new ScenarioBaseline(20_000, 30_000, 90_000));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [SerializeLoadOf(engine)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(SerializeLoad));
+        Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
+        Assert.That(scenario.GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
+        Assert.That(scenario.GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
+        Assert.That(scenario.GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+        Assert.That(scenario.GetProperty("hitches").GetInt32(), Is.Zero);
+
+        // Exactly 0 bytes over the 10,001 measured ticks, so 0 bytes a record.
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+        var baseline = scenario.GetProperty("baseline");
+        Assert.That(baseline.GetProperty("medianNanoseconds").GetInt64(), Is.EqualTo(20_000));
+        Assert.That(baseline.GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(30_000));
+        Assert.That(baseline.GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(90_000));
+
+        // Every record of the pass's 10,101 ticks was read back as it was written: a tick throws on the
+        // first one that is not. The report says how many, so a reader sees the whole pass ran.
+        Assert.That(engine.SerializeLoadRecordsReadBack, Is.EqualTo(10_101_000));
+        Assert.That(scenario.GetProperty("produced").GetString(), Is.EqualTo("10101000"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // By its name and not its place in the suite: a scenario another goal adds before it moves it, and the
+    // suite's order is held by the list of names in the first test above.
+    private static BenchmarkScenario SerializeLoadOf(EngineSuite engine) =>
+        engine.Scenarios().Single(scenario => string.Equals(scenario.Name, SerializeLoad, StringComparison.Ordinal));
 }

@@ -49,6 +49,7 @@ public sealed partial class EngineSuite : IDisposable
     private EntityIdsLoad? _entityIds;
     private HashLoad? _hashLoad;
     private FieldImageLoad? _fieldImage;
+    private SerializeLoad? _serializeLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -129,6 +130,13 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long FieldImageBytesWritten => _fieldImage?.BytesWritten ?? 0;
 
+    /// <summary>
+    /// How many records the latest pass of <c>serialize-load</c> read back as they were written; none until
+    /// it has run. A tick throws on the first record that is not, so the count says which ticks really ran
+    /// and that every read of every one of them was checked.
+    /// </summary>
+    public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -171,11 +179,18 @@ public sealed partial class EngineSuite : IDisposable
         },
         HashLoadScenario(),
         FieldImageScenario(),
+        SerializeLoadScenario(),
     ];
 
-    // Out of Scenarios(), as HashLoadCounts is, so the list of scenarios stays one screen: with field-image
-    // beside schedule-load and hash-load, the two written in place took the method past the length the build
-    // allows.
+    public void Dispose()
+    {
+        _diagLoadMetrics?.Dispose();
+        _scheduleLoadMetrics?.Dispose();
+        _fieldImage?.Dispose();
+    }
+
+    // The three newest scenarios are each made by a method of their own: written in place, the nine of them
+    // took Scenarios() past the length the build allows, and the next one added there costs one line.
     private BenchmarkScenario HashLoadScenario() =>
         new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
         {
@@ -201,12 +216,16 @@ public sealed partial class EngineSuite : IDisposable
             Produced = () => FormattableString.Invariant($"{FieldImageBytesWritten} bytes"),
         };
 
-    public void Dispose()
-    {
-        _diagLoadMetrics?.Dispose();
-        _scheduleLoadMetrics?.Dispose();
-        _fieldImage?.Dispose();
-    }
+    private BenchmarkScenario SerializeLoadScenario() =>
+        new(
+            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
+            StartSerializeLoad)
+        {
+            // The records the pass read back as they were written, a thousand a tick: the report then says
+            // which ticks really ran (work/m2-binary-format/goal.md, *Agents decide*, on whether a scenario
+            // reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
+        };
 
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
     // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
@@ -353,5 +372,15 @@ public sealed partial class EngineSuite : IDisposable
         _fieldImage = load;
 
         return _ => load.RunTick();
+    }
+
+    // A pass of its own for every start, as the seven above have: the records and the buffer a pass writes
+    // into are made in its own start, and the count read after a pass is that pass's alone.
+    private Action<long> StartSerializeLoad(TimeProvider time)
+    {
+        var load = new SerializeLoad();
+        _serializeLoad = load;
+
+        return load.RunTick;
     }
 }
