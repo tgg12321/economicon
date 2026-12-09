@@ -1198,3 +1198,218 @@ already; the host only has to compile, evaluate and fold. **For T8:** the refusa
 (`m3-rules-world`); a condition with a guarded division costs about half as much again as one without (4.0
 against 2.7 ms on this busy PC), which is not the budgeted scenario; `RuleFunctions` now relies on every
 overload of a name being one operation; `tmp/t5/` is left in place, git-ignored.
+
+## T6: a failing rule abandons its row (2026-12-09)
+
+**In one line:** an operation that has no result (a sum past the range, a division by zero, the root of a
+negative number) no longer throws out of `CompiledRule.Evaluate`. The row is marked in `failures`, the other
+rows keep their results, and `CompiledRule.FailureOf` reads the mark as what went wrong, which operation and
+where it is written. A failing evaluation allocates 0 bytes and costs what a succeeding one costs.
+
+**What changed**
+- `Economicon.Core`: 11 non-throwing forms (list below). The throwing forms are now built on them, so each
+  pair shares one piece of arithmetic; no existing Core test or fingerprint constant was touched.
+- `Economicon.Content/Rules`: `RuleFailureKind` (`None`, `Overflow`, `DivideByZero`, `OutOfDomain`),
+  `RuleFailure` (`Kind`, `Operation`, `Position`), `CompiledRule.FailureOf(int)`; `RuleStepFailures` (where a
+  step reports a row); `IRuleCheckedUnaryOperation` and `IRuleCheckedBinaryOperation` for the 13 operations
+  that can fail (the other 16 keep the plain interfaces and their loops have no failure branch).
+  `RuleBatch` computes every step for every row: the skip of unreached rows is gone, and so is
+  `RuleStep.CanFail`, which only the skip read.
+- Tests: `NonThrowingFormsTests` (Core), `CompiledRuleFailureTests` and one more allocation test (Content),
+  the reference evaluator and `RuleSamplesTests` (Cli) now compare failures.
+
+### Decision: the non-throwing forms in Core (T6, 2026-12-09)
+
+**Options:**
+- **A. The Try pattern: `bool TryX(operands, out result)` beside each form that throws.** The .NET design
+  guidelines: "CONSIDER the Try-Parse Pattern for members that might throw exceptions in common scenarios to
+  avoid performance problems related to exceptions", "DO use the prefix "Try" and Boolean return type for
+  methods implementing this pattern", "DO provide an exception-throwing member for each member using the
+  Try-Parse Pattern". The page does not say what the out value is on failure; here it is zero, always. A
+  `bool` does not say which failure it was, and two forms fail in more than one way (the `Fixed64` divide:
+  zero divisor or quotient past the range; `Pow`: negative base, zero to a negative power, result past the
+  range). The operands say which, and each form's summary states it. Rust's `checked_div` does the same: it
+  gives `None` both for a zero divisor and for `MIN / -1` (see the note on this source below).
+- **B. Each form returns a failure enum** (none, overflow, divide by zero, out of domain). The kind has one
+  source, but it needs a new public enum in Core for the sake of two members, and it is not the pattern a
+  C# author expects from a member named `Try...`.
+- **C. The wrapped result and a flag**, as GCC's `bool __builtin_add_overflow(a, b, *res)` ("If the stored
+  result is equal to the infinite precision result, the built-in functions return `false`, otherwise they
+  return `true`"; the result is "cast to the type the third pointer argument points to and stored there").
+  It fits add, subtract and multiply only: a domain failure has no wrapped result. T2's prototype was this
+  shape (`bool Add(long, long, out long)`), with the sense of the `bool` reversed.
+- **D. Tester-Doer** ("CONSIDER the Tester-Doer Pattern..."): `CanAdd(a, b)` and then `Add(a, b)`. For an
+  overflow the test is the computation, so every row would compute twice.
+- **E. No form in Core for the four that fail on a plain precondition** (`Abs`, `Clamp`, `Sqrt`, `Log`): the
+  evaluator tests the documented precondition and calls the form that throws. Seven members instead of
+  eleven, but the rule for when each fails is then written twice, in two assemblies, and an exception
+  leaves the evaluator the day they differ.
+
+**Sources (opened in this session):**
+- https://learn.microsoft.com/en-us/dotnet/standard/design-guidelines/exceptions-and-performance (read in
+  full; the quotes above are verbatim).
+- https://gcc.gnu.org/onlinedocs/gcc/Integer-Overflow-Builtins.html (read in full; verbatim).
+- https://doc.rust-lang.org/std/primitive.i64.html: the page was fetched, but it is long and the fetch
+  returned its method descriptions through a summary and not as verbatim text, so it is used only for the one
+  fact above (`checked_div` gives `None` in both cases) and no sentence is quoted from it.
+- In the repo: `src/Economicon.Core/DMath*.cs`, `Fixed64.Arithmetic.cs`, `Fixed64.Multiply.cs`,
+  `Fixed64.Divide.cs` (every throw site), T2's measurements above (*Failures without an exception*: a caught
+  exception is 1,664 ns and 648 bytes; a `bool`-returning form costs nothing on the path that succeeds), and
+  the two experiments below.
+
+**Chosen:** A. **The members added, all `public static`, each false with a result of zero exactly where its
+throwing form throws:**
+
+| Member | Its throwing form | Fails for |
+|---|---|---|
+| `DMath.TryAdd(long, long, out long)` | `DMath.Add` (and `Fixed64 +` on raw steps) | sum past the range |
+| `DMath.TrySubtract(long, long, out long)` | `DMath.Subtract` (and `Fixed64 -`, and unary `-` as 0 minus) | difference past the range |
+| `DMath.TryMultiply(long, long, out long)` | `DMath.Multiply` | product past the range |
+| `DMath.TryAbs(long, out long)` | `DMath.Abs` (both overloads, on raw steps) | the lowest value |
+| `DMath.TryClamp(long, long, long, out long)` | `DMath.Clamp` (both overloads, on raw steps) | minimum above maximum |
+| `Fixed64.TryMultiply(Fixed64, Fixed64, out Fixed64)` | `Fixed64 *` | product past the range |
+| `Fixed64.TryDivide(Fixed64, Fixed64, out Fixed64)` | `Fixed64 /` | zero divisor; quotient past the range |
+| `DMath.TrySqrt(Fixed64, out Fixed64)` | `DMath.Sqrt` | a negative value |
+| `DMath.TryExp(Fixed64, out Fixed64)` | `DMath.Exp` | result past the range |
+| `DMath.TryLog(Fixed64, out Fixed64)` | `DMath.Log` | zero or a negative value |
+| `DMath.TryPow(Fixed64, Fixed64, out Fixed64)` | `DMath.Pow` | negative base; zero to a negative power; result past the range |
+
+- **Why these eleven and no fewer:** one for each operation of the rules that can throw, counted by
+  arithmetic and not by type (A12: add, subtract, abs and clamp on a `Fixed64` are the same operation on its
+  raw steps, so there is no `Fixed64.TryAdd`). Nothing else in Core changed: no new type, no change to a
+  signature, a message or an exception.
+- **`long` division is not in Core.** There is no `DMath.Divide` to pair a non-throwing form with: the
+  rules' `/` on `long` is C#'s own operator (A5). `RuleBinaryOperations.DivideLong` tests the two operand
+  pairs for which that operator throws (a zero divisor; the lowest value by -1) before it divides.
+- **The throwing forms are built on the Try forms** (`if (!TryX(..., out var result)) Throw...; return
+  result;`) rather than the arithmetic being written twice, so a pair cannot give different bits. The throw
+  helpers that had one cause each became one per function where the function fails in several ways
+  (`ThrowDivideFailed`, `ThrowPowFailed`), choosing the exception from the operand as before.
+- **`engine:fixed-math` and `engine:dmath` did not move** (`dotnet run -c Release --project
+  src/Economicon.Cli -- bench engine --json`, this PC, 17:35Z and 17:40Z, PC 2 % busy after; baselines
+  1.355 ms and 4.236 ms, no baseline written):
+
+  | | before | after (3 runs) |
+  |---|---|---|
+  | `engine:fixed-math` median | 1.384 ms | 1.376, 1.378, 1.373 ms |
+  | `engine:dmath` median | 4.333 ms | 4.284, 4.441, 4.411 ms |
+
+  All six scenarios passed in all four runs, 0 bytes.
+
+### Decision: how the evaluator reports a failure (T6, 2026-12-09)
+
+**Options:** (a) T2's form, kept: one `int` a row in the caller's `failures`, 0 for a row whose result
+stands, else `((step + 1) << 2) | kind`; `CompiledRule.FailureOf` turns it into a `RuleFailure` from the
+rule's own step table. 4 bytes a row, written only on the rare path. (b) One failure for the whole call
+(the first failing row): the caller evaluates 100,000 rows a call and needs to know which rows have no
+result. (c) A `RuleFailure` a row in a span the caller owns: 40 bytes a row with three references in it,
+against 4. (d) Catching Core's exceptions: 1,664 ns and 648 bytes each (T2), and one failing row would stop
+the batch.
+**Sources:** T2's record and measurements; the experiment below.
+**Chosen:** (a).
+- **Which failure a row reports:** the first operation that failed in the order the rule is read (steps run
+  in that order and a row's mark is written once), and only an operation the row reaches: on a side of
+  `and`/`or` that stopping early skips, the operation is still computed but its failure is not recorded
+  (`RuleStepFailures.Report` reads the bracket's guard column).
+- **Every step is computed for every row**, also for rows that already failed or do not reach it. That is
+  safe because no operation can throw any more, for any operands (the `long` divide tests before it
+  divides), and it is what keeps the loops free of a branch on the data. A failed row's result means
+  nothing; it is the same nothing on every machine, because the Try forms leave zero.
+- **Naming a failure allocates nothing:** the operation names are an immutable table made once from the
+  enum (`Enum.ToString` on each call was not measured; a copy of the name per call was, as the mutation
+  below).
+- **Two kinds of operation, two loops.** Of the 13 operations that can fail, 12 implement
+  `IRuleChecked...Operation` (`RuleFailureKind Apply(..., out long result)`) and `clamp` has its own loop; the 16 that cannot keep `long
+  Apply(...)`, so their loops are the ones T5 measured, with no failure test in them.
+
+**Experiment: what a failing evaluation costs** (throwaway `tmp/t6/time/`, Release, tiered compilation off,
+server GC, inside the agent job (`Enter-AgentJob`: processors 16 to 31, BelowNormal), this PC, 17:50Z to
+17:51Z, PC 0 % busy before and 43 % after; T2's `rules-load` shape on T2's 100,000-row table, rules compiled
+from text by the real parser, checker and compiler, 256 rows a call, 5 warm-up and 101 measured ticks, 5
+passes; the last pass ran with the PC busier and is the high end of each range). Median ms a tick:
+
+| Variant | 5 passes | ns a pair | bytes |
+|---|---|---|---|
+| compiled, succeeding | 1.679, 1.679, 1.677, 1.702, 1.722 | 16.8 to 17.2 | 0 |
+| direct C# (Core's throwing forms) | 1.565, 1.558, 1.617, 1.614, 1.597 | 15.6 to 16.2 | 0 |
+| **compiled, the formula's last add overflows on every row** | 1.613, 1.640, 1.944, 1.716, 2.360 | 16.1 to 23.6 | 0 |
+| compiled, guarded-divide condition | 2.635, 2.686, 2.735, 2.762, 3.881 | 26.4 to 38.8 | 0 |
+| compiled, formula with a `Fixed64` divide | 2.438, 2.450, 2.741, 2.536, 3.594 | 24.4 to 35.9 | 0 |
+| direct C#, formula with a `Fixed64` divide | 2.416, 2.432, 2.556, 2.538, 3.215 | 24.2 to 32.2 | 0 |
+
+- **A failing evaluation costs what a succeeding one costs:** on the two quiet passes 1.613 and 1.640 ms
+  against 1.679 (it is not dearer; within 4 % either way), and 0 bytes. 10,600,000 rows failed over the 106
+  ticks of each pass, one mark each. T2's prototype had it 1.4 ns a pair dearer. Catching the exception
+  instead is 1,664 ns for each (T2), about 100 times a whole succeeding pair.
+- **The fold of the succeeding run is `21FE8D3646E90A14`**, the fold T2 and T5 recorded: the evaluator
+  built on the Try forms computes what the three earlier ones did.
+- The compiled rules are 4 to 8 % behind the hand-written code on a quiet PC and 44 % under the 3 ms
+  budget; T7 measures the budget properly with `econ bench`.
+- **T2's follow-up, closed:** T2 saw its copied `Fixed64` divide cost 7 ns a row in a loop and 1.5 ns in
+  the hand-written code. With the real divide the hand-written formula pays for it too (2.42 against 1.56
+  ms, 8.6 ns a row) and the compiled one pays the same (2.44 against 1.68). The cost is the 128-bit
+  division itself, not the loop.
+
+**Evidence**
+- Fast check: `GREEN in 41.9s` (build, fast tests, guard scan) before the last commit; the final line is
+  below.
+- `tests/Economicon.Core.Tests`: 3,172 tests green, of which 11 new
+  (`NonThrowingFormsTests.TryForm_OverTheEdgesAndASpread_AnswersAndFailsExactlyAsTheThrowingFormDoes`, one a
+  member: every way of filling its operands from 22 edge values (15 for `TryClamp`'s three), then 5,000
+  generated operand sets at every size, each held to the throwing form's answer or to false and zero where
+  that form throws). Red first: the tests did not compile (CS0117, no such member). Mutation: a failed
+  `TryAbs` leaving its operand behind fails with "(-9223372036854775808): failed with -9223372036854775808,
+  and the throwing form throws".
+- `tests/Economicon.Content.Tests`: 472 tests green (435 before, 38 new, 1 moved).
+  `CompiledRuleFailureTests.Evaluate_AnOperationThatFails_AbandonsTheRowNamingTheOperationAndItsPlace`: 23
+  cases, one for each operation and each way it fails, on both types (`+`, `-`, unary `-`, `*`, `/` by zero,
+  `/` past the range, `abs`, `clamp` on `long` and on `Fixed64`; `sqrt` of a negative; `exp` past the range;
+  `log` of zero and of a negative; `pow` of a negative base, of zero to a negative power, past the range),
+  each asserting the kind, the operation's name, pack, file, line and column, and that the row beside it
+  did not fail. Also: the rows round a failed row keep their results; two failures on one row report the
+  first (both orders); a side stopping early skips does not fail the row (3 rules); a failure before its
+  guard does; a reached side fails only the rows that reach it; a guard inside an unreached side; 300 rows
+  one at a time give the failures of one run; `FailureOf` refuses 0, a negative number, a number with no
+  kind and a step the rule does not have.
+  `CompiledRuleAllocationTests.Evaluate_RulesThatFailOnTheRowsTheyReachAfterWarmUp_AllocateNothing`: 600
+  rows, a formula that fails on every row and a condition that fails inside its bracket on four rows in
+  five, every failure read with `FailureOf`, `Allocation.Measure`, 0 bytes. Red first: 30 of the new tests
+  failed with Core's `DivideByZeroException` and `OverflowException` leaving `Evaluate`. Mutation: a copy
+  of the operation's name made per failure reads 132,480 bytes.
+- `tests/Economicon.Cli.Tests`: `RuleSamplesTests`, 4 green. The reference evaluator now reports, for a
+  row on which it throws, the exception's kind and the place of the operation whose own call threw; every
+  one of the 82,800 rows of the 10,000 samples is compared, result or failure, in one run and one row at a
+  time: 59,124 rows give the reference's bits and 23,676 fail with the reference's kind at the reference's
+  place (the same counts as T5). **Fingerprint `0x6B7EAA2172098DAB`** (was `0x7D5462AE5529C7D9`): a failed
+  row now folds as `(kind, 0)` where T5 folded `(1, 0)` for want of a kind. Red: the slow test failed on
+  the old constant with "the samples folded to 0x6B7EAA2172098DAB" and nothing else, which is to say no row
+  disagreed. Mutation: the `Fixed64` divide naming its two failures the wrong way round fails sample 3
+  `f0 / f1` in the fast tier ("gave [..., DivideByZero at column 4, ...]").
+- **Looked at** (throwaway `tmp/t6/show/`, the printer and `FailureOf` on real rules; `econ` has nothing
+  that shows a rule until T8 and T9): `stock * 1000 / demand + stock` over five rows prints `2510` for
+  (10, 4), `DivideByZero, DivideLong, base defs/sample.json:12:33` for a zero demand, and `Overflow,
+  MultiplyLong, ...:12:26` for the highest stock, each column the operator's own, and each operation the
+  name the printed steps carry. `open and stock / demand > 2` gives 0 with no failure where `open` is false
+  and demand is 0, a `DivideByZero` where `open` is true, and `Overflow` at `DivideLong` for the lowest
+  stock by -1.
+
+**Notes for review:**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares the 11 non-throwing forms above, the addition
+  goal.md grants in `Economicon.Core` (*Decisions already made*, "Use what shipped").
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares `RuleFailure`, `RuleFailureKind` and
+  `CompiledRule.FailureOf`, the failure the caller gets (goal.md item 5).
+- Test moved and rewritten: `CompiledRuleTests.Evaluate_AFailureTheRuleReachesBeforeItsGuard_IsNotGuarded`
+  expected `DivideByZeroException` "until T6"; it is now in `CompiledRuleFailureTests` under the same name
+  and expects the reported failure, because this task changes that behaviour (plan.json, T5's notes).
+- `RuleSamplesTests`' recorded fingerprint changed because what a failed row folds changed (above); the
+  two row counts did not.
+
+**For T7:** the NativeAOT host folds each row as `RuleSamples.Fold(fingerprint, (int)kind, result)` with
+`kind` from `FailureOf(code).Kind` and a result of 0 for a failed row, 0 and the result otherwise; the
+constant is `0x6B7EAA2172098DAB`. The one-bit mutation, the 8-thread test and `rules-load` are T7's.
+**For T8:** nothing changed in the compiler's inputs.
+
+**Follow-ups noticed (not tasks):** `FailureOf` trusts the number came from the same rule (one from another
+rule names a step of this one or is refused); `m3-rules-world` logs failures and may want the kind without
+the name, which `FailureOf` gives at no cost today; `Fixed64` has no `TryAdd`, `TrySubtract` or negate of
+its own because the rules do not need them; `tmp/t6/` is left in place, git-ignored.

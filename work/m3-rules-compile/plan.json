@@ -113,7 +113,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4, 5 and 6; goal.md *Approach* step 6, *Decisions already made* ('Use what shipped': this grant covers the non-throwing addition and nothing else in Core) and the risk 'Exceptions on the failure path'. Core throws `OverflowException`, `DivideByZeroException` and `ArgumentOutOfRangeException` from `Fixed64`'s operators and from `DMath` (`src/Economicon.Core/DMath*.cs`, `Fixed64.*.cs`); there is no `long` division in `DMath`, so that one is new and follows T1. Weakening the 0-byte rule for a failing evaluation is the owner's (goal.md *Owner decides*). `m1-fixed-math`'s baselines for `engine:fixed-math` and `engine:dmath` must not move: if the throwing forms are rebuilt on the non-throwing ones, run `econ bench engine` in Release and record that both stay inside their budgets."
     },

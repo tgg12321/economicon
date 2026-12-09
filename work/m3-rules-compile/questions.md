@@ -186,3 +186,34 @@ binary the NativeAOT job publishes. (b) In a test project: the published binary 
 `Economicon.Content`: test data in the engine's public API. (d) In `Economicon.Testing`: it carries NUnit.
 **Chosen:** (a). The reference evaluator stays in the tests.
 **To change it later:** three files move; the fingerprint constant does not change.
+
+## A14 (T6, 2026-12-09): The engine's maths gained 11 versions that report a failure instead of stopping
+**Question:** What is the smallest addition to `Economicon.Core` that lets the rule evaluator find an
+overflow, a division by zero or a value a function does not accept without an exception?
+**Options:** (a) A `bool TryX(operands, out result)` beside each throwing form the rules use (.NET's Try
+pattern), the throwing form built on it so the two cannot differ: `DMath.TryAdd`, `TrySubtract`,
+`TryMultiply`, `TryAbs`, `TryClamp`, `TrySqrt`, `TryExp`, `TryLog`, `TryPow`, `Fixed64.TryMultiply`,
+`Fixed64.TryDivide`. (b) Forms that return a failure enum: a new public type in Core for the two members
+that fail in more than one way. (c) Seven members, with the evaluator testing the plain preconditions of
+`Abs`, `Clamp`, `Sqrt` and `Log` itself: the rule for when each fails written twice. (d) A test-then-call
+pair: every row computed twice.
+**Chosen:** (a). A failed form leaves zero. `long` division stays C#'s own operator in the rules code, with
+its two failing operand pairs tested before it (A5). `engine:fixed-math` and `engine:dmath` did not move
+(progress.md, T6).
+**To change it later:** the 11 members are public API; removing or reshaping one means changing
+`RuleUnaryOperations` and `RuleBinaryOperations` (one line each) and whatever a module has come to call. The
+throwing forms' behaviour does not depend on the choice.
+
+## A15 (T6, 2026-12-09): A rule that cannot be worked out for a row skips that row only and says why
+**Question:** What does the caller of `CompiledRule.Evaluate` get for a row on which an operation fails?
+**Options:** (a) One number a row in the caller's `failures` (0 when the row's result stands), which
+`CompiledRule.FailureOf` reads as a `RuleFailure`: the kind (`Overflow`, `DivideByZero`, `OutOfDomain`, one
+for each exception the same call throws from code), the operation's name as the printed form has it, and
+its pack, file, line and column. (b) One failure for the whole call: the caller cannot tell which rows have
+no result. (c) A full `RuleFailure` a row: ten times the memory, written on the path that must stay fast.
+(d) An exception: 1,664 ns and 648 bytes each (T2).
+**Chosen:** (a). A row reports the first operation that failed in the order the rule is read, and never one
+on a side of `and`/`or` that stopping early skips. A failed row's result means nothing. What follows a
+failure (skip, log, a default) is the evaluating system's, in `m3-rules-world`.
+**To change it later:** `RuleStepFailures`, `FailureOf`, the fold of the generated rules' fingerprint and
+whatever `m3-rules-world` has bound; a new kind is one enum member and the operation that reports it.
