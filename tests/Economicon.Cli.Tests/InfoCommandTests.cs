@@ -26,13 +26,28 @@ public class InfoCommandTests
         const string Assemblies = """
             "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}
             """;
-        var expected = engine + Assemblies + output.NewLine;
+        var expected = engine + Assemblies + "\n";
         Assert.Multiple(() =>
         {
             Assert.That(exitCode, Is.Zero);
             Assert.That(output.ToString(), Is.EqualTo(expected));
             Assert.That(error.ToString(), Is.Empty);
         });
+    }
+
+    // The M0 gap this goal closes (work/m0-build-guarantees/summary.md): the line ended with the newline the
+    // platform chose, so Windows wrote two bytes where Linux wrote one and the output of two machines could
+    // not be compared. The writer here is set to the Windows newline and the line still ends in one byte, so
+    // nothing but this program decides those bytes.
+    [Test]
+    public void InfoJson_ThroughAWriterWhoseNewLineIsTheWindowsOne_EndsWithALineFeedAlone()
+    {
+        using var output = new StringWriter { NewLine = "\r\n" };
+        using var error = new StringWriter();
+
+        Program.Run(["info", "--json"], output, error);
+
+        Assert.That(output.ToString(), Does.EndWith("}\n").And.Not.Contain("\r"));
     }
 
     [Test]

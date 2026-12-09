@@ -11,6 +11,9 @@ public static class Program
 {
     private const string DefaultRunsFolder = "runs";
 
+    // What every line of output a machine compares ends with, whatever the platform's own newline is.
+    private const char LineFeed = '\n';
+
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
 
     /// <summary>Runs one command line, writing to the given streams, and returns its exit code.</summary>
@@ -34,7 +37,11 @@ public static class Program
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
                 return ExitCode.Ok;
             case ["info", "--json"]:
-                output.WriteLine(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
+                // The line ends with the one byte this program writes and not with the newline the writer or
+                // the platform would choose: CI compares this output between Windows, Linux, macOS and the
+                // native build byte for byte (work/m0-build-guarantees/summary.md).
+                output.Write(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
+                output.Write(LineFeed);
                 return ExitCode.Ok;
             case ["info", ..]:
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
