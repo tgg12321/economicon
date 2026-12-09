@@ -218,3 +218,12 @@ A6 the tree's shape and how it carries pack, path, line and column, A7 which par
 - A raw newline inside a string is reported as a control character in a string, not as an unclosed string.
   Both are accurate and both land on the right line; `Utf8JsonReader` says the same thing in its own words.
   T2's fault tests should expect the control-character kind for that input.
+
+## Nothing else workable yet (T1, 2026-12-09)
+
+T1 passes. Every remaining task (T2 to T10) still carries
+`blocked_by: "waits on the empty Economicon.Content project reaching main"`, and `origin/main` still has no
+`src/Economicon.Content` (checked at 80a2784 after a fetch), exactly as goal.md, *Approach* step 0 planned.
+So this session stops here rather than picking another task. The orchestrating session restarts the autopilot
+when the empty project lands; the agent that takes T2 clears the field and merges `origin/main` first.
+Health stays `on-track`: the wait was planned, not a setback, and nothing is blocked on the owner.
