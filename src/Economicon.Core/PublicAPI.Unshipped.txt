@@ -247,3 +247,5 @@ Economicon.Core.LogMessageAttribute
 Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
 Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
 Economicon.Core.LogMessageAttribute.Template.get -> string!
+Economicon.Core.ByteFormatAttribute
+Economicon.Core.ByteFormatAttribute.ByteFormatAttribute() -> void
