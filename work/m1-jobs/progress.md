@@ -776,3 +776,4 @@ chunks and has lost its processor; here it takes 5 to 25 ms. The two 8-caller ca
 `CallersAtTheSameTime_EachGetExactlyTheResultTheyGetAlone(8)`) are now in the slow tier, as T2's 1,000-call
 test is: they run in `check.ps1 -Full` and on CI, and the 2-caller cases of both stay in the fast tier. Nothing
 about what they assert changed.
+The push with them in the slow tier (`7e45ab9`) is green on the three OS jobs and NativeAOT.
