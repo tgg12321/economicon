@@ -175,6 +175,12 @@ public sealed class WorldBuilder
                 $"A world's archetype tables cannot start with {StartingEntityRows} rows."));
         }
 
+        if (StartingEntityCommands < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's command buffer cannot start with room for {StartingEntityCommands} spawns."));
+        }
+
         if (HashTickCapacity < 1)
         {
             throw new WorldLoadException(FormattableString.Invariant(

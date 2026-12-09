@@ -91,6 +91,49 @@ public class EntityAllocationTests
     }
 
     /// <summary>
+    /// The whole path of a tick's spawns and removals: a system records them through its context, and the
+    /// world's command buffer hands them to the allocator and the tables in its own phase. The buffer's
+    /// lists and the tables' staging rows are taken while the world warms up.
+    /// </summary>
+    [Test]
+    public void Advance_WithASystemThatSpawnsAndRemovesAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(timedTicks: 64);
+        var herd = new HerdModule();
+        var spawned = 0;
+        var world = host.Build([herd, new SystemsModule("b:churner",
+        [
+            new SystemDeclaration(new NamespacedId("b:churn"), SystemPhase.Update, new ContextSystem(
+                (in SystemContext context) =>
+                {
+                    // Every fourth row of every table goes, starting a row further on each tick, and as many
+                    // come: trees and mules in turn, so half land in another table than the one they left.
+                    foreach (var rows in herd.Placed)
+                    {
+                        for (var row = (int)(context.Tick % 4); row < rows.Ids.Length; row += 4)
+                        {
+                            context.Remove(rows.Ids[row]);
+                            context.Spawn(spawned++ % 2 == 0 ? herd.Trees : herd.Mules)
+                                .Set(herd.Place, new Place(context.Tick, row));
+                        }
+                    }
+                })),
+        ])]);
+        Spawn(world, herd, Trees);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick ran, entities came and went in every one, and as many are left.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(spawned, Is.GreaterThan(WarmUpRuns + MeasuredRuns));
+        Assert.That(world.Entities.LiveCount, Is.EqualTo(Trees));
+        Assert.That(
+            world.EntityTables.Ids(herd.Trees).Length + world.EntityTables.Ids(herd.Mules).Length, Is.EqualTo(Trees));
+    }
+
+    /// <summary>
     /// A system's query runs every tick over every table that has its components. The tables it matches
     /// are worked out when the world is built, and what it hands out are spans over the columns.
     /// </summary>

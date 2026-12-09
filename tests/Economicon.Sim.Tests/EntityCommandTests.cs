@@ -107,6 +107,145 @@ public class EntityCommandTests
         Assert.That(seen[1], Is.EqualTo(new Sight(Tick: 1, Ages: [10, 30], Live: 2, Found: false)));
     }
 
+    // Where the world applies the buffer in its own phase: before any step a part added there, so a step
+    // runs on the changed world (work/m1-entities/progress.md, T4).
+    [Test]
+    public void Advance_WithAPartsStepInTheEnginesPhase_RunsTheStepAfterTheSpawnsAndRemovalsAreApplied()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var seen = new List<Sight>();
+        var felled = new EntityId[1];
+        var step = Looking(herd, SystemPhase.ApplyStructuralChanges, seen, felled);
+        var world = host.Build(
+        [
+            herd, SowingAtTickZero(herd), FellingAtTickZero(felled),
+            new RegisteringModule("a:onlooker", builder => builder.AddPart(new StepPart(step))),
+        ]);
+        felled[0] = SpawnTrees(world, herd, 10, 20, 30)[1];
+
+        world.Advance();
+
+        // The sown tree is on the slot the felled one left, so it is visited where that one was.
+        Assert.That(seen, Is.EqualTo(new[] { new Sight(Tick: 0, Ages: [10, SownAge, 30], Live: 3, Found: false) }));
+    }
+
+    // The world has one allocator, and every entity's ID comes from it and goes back to it: after any tick
+    // its live IDs are exactly the rows of the tables.
+    [Test]
+    public void Advance_WithASystemThatSpawnsAndRemovesEveryTick_KeepsTheAllocatorsLiveIdsTheRowsOfTheTables()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var world = host.Build([herd, new SystemsModule("b:churner", [System("b:churn", SystemPhase.Update,
+            (in SystemContext context) =>
+            {
+                context.Spawn(herd.Trees);
+                context.Spawn(herd.Mules);
+                foreach (var rows in herd.Aged)
+                {
+                    context.Remove(rows.Ids[0]);
+                    break;
+                }
+            })])]);
+
+        var afterEachTick = new List<(int LiveIds, int Rows, bool EveryRowIsALiveId)>();
+        for (var tick = 0; tick < 5; tick++)
+        {
+            world.Advance();
+            afterEachTick.Add((world.Entities.LiveCount, LiveCount(herd.Placed), EveryRowIsALiveId(world, herd.Placed)));
+        }
+
+        // Two spawned a tick, and from the second tick on the first row of the first table removed.
+        Assert.That(afterEachTick, Is.EqualTo(new[] { (2, 2, true), (3, 3, true), (4, 4, true), (5, 5, true), (6, 6, true) }));
+        Assert.That(world.Tick, Is.EqualTo(5));
+    }
+
+    // Starting small costs growth, never a lost command: the buffer doubles when a tick records more.
+    [TestCase(0)]
+    [TestCase(1)]
+    public void Advance_WithMoreCommandsInATickThanTheBufferStartedWith_AppliesEveryOne(int startingEntityCommands)
+    {
+        const int Removed = 20;
+        const int Spawned = 40;
+        using var host = new WorldHost(startingEntityCommands: startingEntityCommands);
+        var herd = new HerdModule();
+        var old = Array.Empty<EntityId>();
+        var world = host.Build([herd, new SystemsModule("b:churner", [System("b:churn", SystemPhase.Update,
+            (in SystemContext context) =>
+            {
+                foreach (var entity in old)
+                {
+                    context.Remove(entity);
+                }
+
+                for (var i = 0; i < Spawned; i++)
+                {
+                    context.Spawn(herd.Trees).Set(herd.Age, 100 + i);
+                }
+            })])]);
+        old = SpawnTrees(world, herd, [.. Enumerable.Range(1, Removed).Select(age => (long)age)]);
+
+        world.Advance();
+
+        Assert.That(AgesVisited(herd), Is.EquivalentTo(Enumerable.Range(100, Spawned)));
+        Assert.That(world.Entities.LiveCount, Is.EqualTo(Spawned));
+    }
+
+    [Test]
+    public void Build_WithANegativeNumberOfStartingEntityCommands_FailsNamingTheNumber()
+    {
+        using var host = new WorldHost(startingEntityCommands: -3);
+        var builder = host.Builder([]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(failure.Message, Does.Contain("-3"));
+    }
+
+    [Test]
+    public void Spawn_OfAnArchetypeOfAnotherWorld_FailsSayingSo()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        host.Build([herd]);
+        var stale = herd.Trees;
+        var world = host.Build([herd, new SystemsModule("b:sower", [System("b:sow", SystemPhase.Update,
+            (in SystemContext context) => context.Spawn(stale))])]);
+
+        var failure = Assert.Throws<ArgumentException>(world.Advance);
+
+        Assert.That(failure.Message, Does.Contain("another world"));
+    }
+
+    [Test]
+    public void Set_OfAComponentOfAnotherWorld_FailsNamingTheComponent()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        host.Build([herd]);
+        var stale = herd.Age;
+        var world = host.Build([herd, new SystemsModule("b:sower", [System("b:sow", SystemPhase.Update,
+            (in SystemContext context) => context.Spawn(herd.Trees).Set(stale, SownAge))])]);
+
+        var failure = Assert.Throws<ArgumentException>(world.Advance);
+
+        Assert.That(failure.Message, Does.Contain("'a:age'").And.Contain("another world"));
+    }
+
+    [Test]
+    public void Set_OfAComponentTheArchetypeLacks_FailsNamingTheComponent()
+    {
+        using var host = new WorldHost();
+        var herd = new HerdModule();
+        var world = host.Build([herd, new SystemsModule("b:sower", [System("b:sow", SystemPhase.Update,
+            (in SystemContext context) => context.Spawn(herd.Stones).Set(herd.Age, SownAge))])]);
+
+        var failure = Assert.Throws<ArgumentException>(world.Advance);
+
+        Assert.That(failure.Message, Does.Contain("'a:age'").And.Contain("archetype"));
+    }
+
     /// <summary>A module whose one Update system records, in tick 0 alone, the spawn of a tree of <see cref="SownAge"/>.</summary>
     private static SystemsModule SowingAtTickZero(HerdModule herd) =>
         new("b:sower", [System("b:sow", SystemPhase.Update, (in SystemContext context) =>
@@ -132,12 +271,31 @@ public class EntityCommandTests
     /// entities each tick. Its ID sorts before the recording systems', so in their phase it runs first.
     /// </summary>
     private static SystemsModule Onlooker(HerdModule herd, SystemPhase phase, List<Sight> seen, EntityId[]? sought = null) =>
-        new("a:onlooker", [System("a:look", phase, (in SystemContext context) =>
+        new("a:onlooker", [Looking(herd, phase, seen, sought)]);
+
+    private static SystemDeclaration Looking(HerdModule herd, SystemPhase phase, List<Sight> seen, EntityId[]? sought) =>
+        System("a:look", phase, (in SystemContext context) =>
             seen.Add(new Sight(
                 context.Tick,
                 AgesVisited(herd),
                 LiveCount(herd.Placed),
-                sought is not null && HasAnAge(herd, sought[0]))))]);
+                sought is not null && HasAnAge(herd, sought[0]))));
+
+    private static bool EveryRowIsALiveId(World world, EntityQuery everything)
+    {
+        foreach (var rows in everything)
+        {
+            foreach (var id in rows.Ids)
+            {
+                if (!world.Entities.IsAlive(id))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
 
     private static SystemDeclaration System(string id, SystemPhase phase, ContextSystem.Act act) =>
         new(new NamespacedId(id), phase, new ContextSystem(act));
