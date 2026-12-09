@@ -661,3 +661,176 @@ Follow-ups noticed (not tasks):
   `default(EntityId)`.
 - T7: a query and `Read(rows)`/`Write(rows)` are where declared access to a component is checked, once per
   table, not per row.
+
+## T4 (2026-12-09): command buffers, applied where the engine's own phase begins
+
+A system records a spawn (`context.Spawn(archetype)`, then `Set(component, value)` on the `NewEntity` it gets
+back) and a removal (`context.Remove(entity)`) through its `SystemContext`. Nothing changes until the world
+applies the buffer where `ApplyStructuralChanges` begins: its one `EntityIdAllocator` takes the removed IDs
+back and hands out the new ones, and the tables take the batch (T2's `EntityTables.Apply`). New in
+`src/Economicon.Sim`: `NewEntity` (public), `EntityCommands` (internal, the world's buffer),
+`SystemContext.Spawn` and `Remove`, `WorldBuilder.StartingEntityCommands`, `Schedule.StructuralChangesAt`.
+
+### Decision: the command buffer calls a system reaches through its context (T4, 2026-12-09)
+**The question.** How does a system say "spawn one of these with these values" and "remove that one", and
+what does it hold for an entity that does not exist yet?
+**Options:**
+- (a) **Two calls on the context and a handle that only takes values.** `context.Spawn(archetype)` gives a
+  `NewEntity`; `Set(component, value)` on it writes the staged row (T2's staging); `context.Remove(id)`. The
+  handle is a `ref struct`: it cannot be put in a field, so it cannot outlive the system's run and write a
+  staged row that has since been handed to another spawn. It carries no ID. This is Unity's recording shape
+  without its placeholder ("they return `Entity` values with negative indices that represent placeholder
+  entities that don't exist yet"; "There is no way to determine which "real" entity corresponds to a given
+  temporary entity").
+- (b) **The same, with a placeholder ID** the system may store in other components, rewritten to the real ID
+  at apply (Unity: "valid references to temporary entities created earlier in the buffer will be
+  automatically replaced"). It needs the engine to know which fields of which components hold IDs and to
+  patch them at apply. Nothing in this goal stores the ID of an entity spawned in the same tick.
+- (c) **The real ID at once**, reserved when the command is recorded (flecs: "Creating a staged entity
+  allocates its identifier immediately."). The system can use the ID straight away, but the allocator then
+  changes before `ApplyStructuralChanges` (its live count and `IsAlive` would show an entity no query has),
+  and the IDs handed out would follow the order code happened to record in, which is what the design's sort
+  exists to prevent once systems record from worker threads (`m1-jobs`).
+- (d) **A public buffer object** (`context.Commands.Spawn(...)`), as Unity's `EntityCommandBuffer` and Bevy's
+  `Commands` are: one more public type for the same two calls. The buffer stays internal, so per-thread
+  buffers can come later without a public change.
+**Sources** (fetched in this session through the fetch agent; quoted lines are the ones it gave as verbatim):
+- Unity Entities 1.3, https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffers.html:
+  "they don't fully exist until the command buffer is played back, but they can still be used in subsequent
+  commands within the same command buffer", and the two "temporary entity" quotes above.
+- Unity Entities 1.3, https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffer-automatic-playback.html:
+  the "negative indices" quote above.
+- Bevy, https://docs.rs/bevy_ecs/latest/bevy_ecs/system/struct.Commands.html: `spawn` "Spawns a new Entity
+  with the given components and returns the entity's corresponding EntityCommands."; "all queued commands are
+  automatically applied in sequence when the `ApplyDeferred` system runs". (The page does not say when the ID
+  is reserved, so nothing is claimed about that.)
+- flecs, https://www.flecs.dev/flecs/Manual.html: the quote in (c), and "The queued changes become visible
+  when the stage is merged."
+**Chosen:** (a), on the context itself rather than (d). The context is what every system already has, the
+calls can name the system and the tick in their errors (T5), and T7 checks declared access in the same two
+places. Recorded in questions.md as A10. What is refused when recorded, each with a test: an archetype
+registered for another world (`Spawn_OfAnArchetypeOfAnotherWorld_FailsSayingSo`), a value for a component
+of another world (`Set_OfAComponentOfAnotherWorld_FailsNamingTheComponent`) and a value for a component the
+archetype does not have (`Set_OfAComponentTheArchetypeLacks_FailsNamingTheComponent`). A component given no
+value starts at zero (T2).
+
+### Decision: how a spawn takes its place in the sort, and when its ID is handed out (T4, 2026-12-09)
+**The question.** The design sorts commands by (system order, entity ID, sequence). A removal has an entity
+ID. A spawn has none until the allocator hands one out.
+**Options:**
+- (a) **IDs handed out at apply, a system's spawns after its removals.** The order is: systems in schedule
+  order; within a system its removals in ascending entity ID (two of one entity by sequence), then its spawns
+  in the order it recorded them, each handed its ID as it is applied. A spawn sorts as if its entity ID were
+  above every real one. A system that replaces entities therefore reuses the slots it just freed: it never
+  needs room above the world's maximum (with every ID alive, spawning before removing would fail in the
+  allocator, which throws when `MaximumLiveEntityIds` are alive), and T1 measured this order as the cheap one
+  for the tables (1 table: 249 to 279 µs a tick "removals first" against 576 to 612 µs "spawns first",
+  because a spawn on the slot a removal just freed moves no row).
+- (b) **IDs handed out at apply, a system's spawns before its removals** (as if a spawn had the default ID,
+  which sorts first): needs the headroom and pays the dearer merge, for no gain.
+- (c) **IDs reserved when recorded**, so a spawn sorts by its real ID: option (c) of the decision above,
+  rejected there.
+**Sources:** Unity playback, https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffer-playback.html:
+"Use the sort keys to sort the commands on playback, before Unity performs the commands."; "If the recorded
+sort keys are independent from the scheduling, then the sorting makes the playback order deterministic."
+T1's measurements (this file, T1, the layout table); `EntityIdAllocator.Allocate` (`SlotNeverUsed` throws at
+the maximum).
+**Chosen:** (a). **What T4 built of it:** IDs are handed out at apply, after the removals. T4 applies the
+commands in the order they were recorded (every removal, then every spawn), which is (a) for one system
+that records its removals in ascending order. The sort itself (schedule order across systems, ascending
+removals, a system's spawns after its own removals rather than after every system's) is T5's, each rule
+test first, as the plan splits it.
+
+### Decision: where in the tick the world applies the buffer (T4, 2026-12-09)
+**The question.** A module's system cannot take `ApplyStructuralChanges`, but a part's engine step can
+(`WorldPartBuilder.AddStep`; questions.md, A5). Does such a step run before or after the spawns and removals
+are applied?
+**Options:**
+- (a) **Where the phase begins:** after the last system of the phases before it, before any step in it. A
+  step in the engine's phase and every `Publish` system run on the changed world. A part that keeps
+  something in step with the tables (an index, `m1-jobs`' chunks) does it in a step there.
+- (b) **Where the phase ends:** after its steps, before the first `Publish` system. A step would see the
+  world as the tick found it and could record commands applied in the same tick, but nothing could react
+  to the new shape before `Publish`, and "in the phase that applies the changes, they are not applied yet"
+  is a rule nobody would guess.
+- (c) **As a step of its own in the schedule** (an engine system with an ID, ordered by before/after
+  constraints, timed and profiled like any system). The cleanest to see, but every world would gain a system:
+  `SystemCount`, the run order and the per-system reports of every existing world, test, bench scenario and
+  the sibling game repo would change, which this goal may not do to `tradegame-game`.
+**Sources:** Unity, https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffer-automatic-playback.html:
+its built-in playback systems "update at the beginning and end of the standard system groups" (fixed
+points, not per system). Bevy, https://docs.rs/bevy_ecs/latest/bevy_ecs/schedule/struct.ApplyDeferred.html:
+applied "between systems with dependencies if the dependency has deferred buffers", with the note
+"Modifying a Schedule may change the order buffers are applied." flecs,
+https://www.flecs.dev/flecs/Systems.html: "During a sync point enqueued commands are ran, which ensures that
+systems after a sync point can see all mutations from before a sync point." A fixed point is the one that
+does not move when a mod adds a system.
+**Chosen:** (a), in `World.Advance`: the systems before the phase run, the buffer is applied, the rest run.
+A world with no step and no `Publish` system applies at the end of the tick, before the hashes are taken.
+Test: `Advance_WithAPartsStepInTheEnginesPhase_RunsTheStepAfterTheSpawnsAndRemovalsAreApplied`.
+- **Timing:** the two runs of systems each take their own first clock reading, so the time the apply takes
+  is in no system's time (one more clock reading a tick). No test shows this: the fake clock moves only when
+  it is read, and nothing of a test's runs inside the apply. T9's report is where it is seen (the tick's
+  time against the sum of its systems').
+- **A command recorded after the apply** (by a step of the engine's phase or a `Publish` system) stays in
+  the buffer and is applied in the next tick, as built. T5's record decides whether that stands or is refused.
+
+### Decision: what a full buffer does (T4, 2026-12-09)
+**Options:** (a) it grows: the host passes a starting size (`WorldBuilder.StartingEntityCommands`, default
+16, room for that many spawns and that many removals), and the lists double when a tick records more, as the
+tables (`StartingEntityRows`) and the allocator do. Unity's buffer does the same ("You don't specify a size
+because the buffer will grow as needed.", https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-entity-command-buffer-use.html).
+(b) a hard limit that fails naming the system and the capacity: a mod's system would fail on a number the
+host chose, in the middle of a tick.
+**Chosen:** (a). Growth happens while a world warms up; a tick that records no more than an earlier one
+allocates nothing. A negative starting size is a load error naming the number. The tables' own scratch
+(staging rows, the batch lists, the merge plan) grows the same way on first use, as T2 built it. Tests:
+`Advance_WithMoreCommandsInATickThanTheBufferStartedWith_AppliesEveryOne` (starting at 0 and at 1, 20
+removals and 40 spawns in one tick), `Build_WithANegativeNumberOfStartingEntityCommands_FailsNamingTheNumber`.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 33.7s` (build, fast tests, guard scan); 292 tests in
+  `Economicon.Sim.Tests`.
+- Acceptance 1 (records, assumption): the four decisions above; questions.md A10, A11, A12.
+- Acceptance 2 (nothing changes until the phase): `Spawn_RecordedInUpdate_IsNotSeenByAPostUpdateSystemOfTheSameTick`,
+  `Spawn_RecordedInUpdate_IsSeenWithItsValuesByAPublishSystemOfTheSameTick`,
+  `Spawn_RecordedInOneTick_IsSeenByASystemOfEveryPhaseOfTheNextTick` (five phases), and the same three for
+  `Remove_...` (a query, a lookup by ID and the count of live entities in each).
+- Acceptance 3 (one allocator): `Advance_WithASystemThatSpawnsAndRemovesEveryTick_KeepsTheAllocatorsLiveIdsTheRowsOfTheTables`
+  (after each of five ticks `World.Entities.LiveCount` equals the rows of all tables and every row's ID is
+  alive in it). `new EntityIdAllocator(` appears once in `src/Economicon.Sim` (`World.cs`). The cover for "no
+  system runs in `ApplyStructuralChanges`" is the existing
+  `WorldBuilderSystemErrorTests.Build_WithAModulesSystemInTheEnginesPhase_FailsNamingTheSystemAndItsModule`
+  (questions.md, A5), green.
+- Acceptance 4 (0 bytes, capacity): `Advance_WithASystemThatSpawnsAndRemovesAfterWarmUp_AllocatesNothing`
+  (2,000 measured ticks, a quarter of 32 entities replaced each tick, half into another table), and the two
+  capacity tests above. `PublicAPI.Unshipped.txt` declares the new members.
+- Seen failing: the "is seen" tests failed first on a world that recorded and never applied ("Expected:
+  <tick 1: ages [10, 30], 2 live, found False> But was: <tick 1: ages [10, 20, 30], 3 live, found True>",
+  12 cases), and the negative starting size on "Expected: <Economicon.Sim.WorldLoadException> But was:
+  <System.OverflowException ...>". The rest passed on the first run of the code they guard, so each was seen
+  red by breaking it, eight breakages in turn: applying after every system (both "is not seen" tests),
+  applying after the engine-phase steps (the part's step test), not telling the allocator of removals
+  ("Expected: (3, 3, True) But was: (4, 3, True)"), a removal list that does not grow, a spawn list that
+  does not grow, no world check on the archetype, none on the component ("Expected:
+  <System.ArgumentException> But was: null"), and a new ID array per apply ("Expected: 0 But was: 304000").
+- Looked at: nothing of this task reaches the `econ` CLI yet (T9 adds the scenario), so what was looked at
+  is real ticks through the test host: what a system of each phase saw of the world tick by tick (the
+  `Sight` lines in the failure messages above, before and after), and the live count after each of five
+  ticks of spawns and removals (2, 3, 4, 5, 6).
+- CI: run 48395524622 (T3's last commit) is green; the runs of this task's two code commits were still in
+  the hosted queue or cancelled by a newer push when this was written.
+
+Notes for review, with reasons:
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the new public members of this task (`NewEntity` and its
+  `Set<T>`, `SystemContext.Spawn` and `Remove`, `WorldBuilder.StartingEntityCommands`).
+
+Follow-ups noticed (not tasks):
+- For T5: the sort (see the second decision); an entity that is not alive is refused today by the allocator
+  at apply, with an error naming the ID alone; a tick with more spawns than `MaximumLiveEntityIds` has room
+  for fails in the allocator half-way through the apply, with the allocator ahead of the tables; a system
+  that throws after recording leaves its commands in the buffer.
+- A system cannot learn the ID of an entity it spawns until a later system or tick sees it in a query
+  (option (b) of the first decision is the way to add that).
+- `default(SystemContext).Spawn` is a null reference: a context only ever comes from the world.
+- The apply could open a profiler zone of its own so a profile shows it; nothing reads one yet.

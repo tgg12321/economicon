@@ -116,3 +116,38 @@ gives back an empty value: a silent wrong answer.
 **Chosen:** (a), which is what T2 built. Nothing in this goal keeps an ID that may have gone (systems reach
 entities through a query, which hands out only live ones), so (b) is a follow-up, to be added beside (a).
 **To change it later:** Adding the reporting call changes no existing code.
+
+## A10 (T4, 2026-12-09): Game code asks for a new thing and sets its data; its ID comes when the step applies it
+**Question:** What do game and mod systems call to spawn and remove entities, and what do they hold for an
+entity that does not exist yet?
+**Options:** (a) `context.Spawn(archetype)` gives a `NewEntity` that only takes starting values
+(`Set(component, value)`) and cannot be kept past the system's run; `context.Remove(id)`. The entity gets
+its `EntityId` when the world applies the tick's changes, so a system cannot store the ID of an entity it
+spawned in the same tick. (b) The same with a placeholder ID the engine patches into other components at
+apply, as Unity does: needs the engine to know which fields hold IDs. (c) The real ID at once, as flecs
+does: the IDs would then follow the order code recorded in, which stops being the same on every machine
+once systems record from several threads. Sources: progress.md, T4.
+**Chosen:** (a). It joins A7's and A8's shape. A system's new entities take their IDs after that system's
+removals, so replacing entities reuses the slots just freed.
+**To change it later:** (b) can be added on top without changing these calls. Moving to (c), or renaming
+`Spawn`, `Remove`, `NewEntity` or `Set`, would touch every system that spawns or removes, so it is cheapest
+before games are written against them.
+
+## A11 (T4, 2026-12-09): Things are added and removed at the start of the engine's own moment in each step
+**Question:** A part's engine step may run in `ApplyStructuralChanges` (A5). Does it run before or after
+the spawns and removals are applied?
+**Options:** (a) The world applies them where the phase begins, so a step there and every `Publish` system
+see the changed world. (b) Where the phase ends: a step would see the unchanged world. (c) As a scheduled
+engine system of its own: every existing world would gain a system in its run order and reports.
+**Chosen:** (a). A command recorded after that point waits for the next tick as built; T5 decides whether
+that stands.
+**To change it later:** One place in `World.Advance` and one test; any part's step written to react to
+the changed world would have to move.
+
+## A12 (T4, 2026-12-09): The list of pending adds and removals grows when it fills; it never refuses one
+**Question:** What does a full command buffer do?
+**Options:** (a) It doubles; the host passes the starting size (`WorldBuilder.StartingEntityCommands`), so
+a host that knows its churn keeps the growing out of play. (b) A hard limit that fails the tick naming the
+system and the capacity.
+**Chosen:** (a), as the tables and the allocator already do.
+**To change it later:** A limit could be added as a second setting without changing any call.
