@@ -280,7 +280,7 @@ public class DiagCommandTests
 
         Program.Run(["frobnicate"], output, error);
 
-        Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, info" + error.NewLine));
+        Assert.That(error.ToString(), Is.EqualTo("Unknown command 'frobnicate'. Commands: bench, diag, hash-trail, info" + error.NewLine));
     }
 
     private static int RunDiag(RunsFolder runs, out string output)

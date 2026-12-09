@@ -41,8 +41,10 @@ public static class Program
                 return ExitCode.UsageError;
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
+            case ["hash-trail", .. var options]:
+                return HashTrailCommand.Run(options, output, error);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info");
+                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, hash-trail, info");
                 return ExitCode.UsageError;
         }
     }
