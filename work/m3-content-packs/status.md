@@ -1,3 +1,3 @@
-**Now:** In final review before it comes to you
-**Health:** on-track
-**Updated:** 2026-12-09T18:50:00Z
+**Now:** Fixing one speed check that the final review's own measurements made fail
+**Health:** slowed
+**Updated:** 2026-12-09T20:05:00Z

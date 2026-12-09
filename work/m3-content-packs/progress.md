@@ -2285,3 +2285,204 @@ runs before this one never gave a runner, ran and passed. The only commit after 
 `finish-goal`'s own confirmation is the one run still to come.
 
 T10 is done. Every task of the goal passes.
+
+## Adversary round 1 (finish, 2026-12-09)
+
+**Verdict: SHIP.** The `adversary` agent reviewed the whole goal at head `f62a407` in its own worktree and
+could not break a *Done when* item, find a wrong answer on an input the goal's own use reaches, break the
+speed budget on a quiet PC, make two runs differ, find a mod-unreachable path, or find a crossed guardrail.
+Its own `check.ps1 -Full` at that commit was green in 267.1 s (`build 40.9s`, `tests (all) 221.0s`,
+`guard scan 5.1s`), with the two `PublicAPI.Unshipped.txt` files as the only notes for review.
+
+**No blocking findings.** What it probed and what held:
+
+- Hostile archives through `econ content validate --json`: a byte-patched entry name really holding `\`, an
+  absolute entry name, `../escape.json`, two entries differing only in case, a duplicate entry name, a
+  truncated archive and a zip with no manifest - each one content error naming the pack and path, exit 1,
+  none crashing. Hostile entry *reads* through `ZipPack.Open` directly: an unsupported compression method
+  gives `archive-corrupt`, a header declaring 0xFFFFFF00 bytes gives the 400 bytes that actually arrive, the
+  encrypted bit reads as the bytes it holds, and a 200 MB zero entry is stopped in 3.2 ms as
+  `compresses-too-well`.
+- Ordering against an independent reference over 8,000 random dependency graphs: for the 4,000 with circles
+  the `dependency-cycle` errors' ID sets equal a transitive-closure reference's strongly-connected groups
+  exactly; for the 4,000 without, the load order equals the lexicographically smallest topological order
+  exactly. Player order over 2,000 random orders of six packs: the `player-order-breaks-dependency` faults
+  equal exactly the dependency pairs the order inverts (1,790 orders had one), and a clean order is
+  reproduced.
+- Seventeen mutations killed by the suite, including first-pack-wins in the lookup, ordering run after
+  reading faulted, CRLF counted as two lines, each of the four archive limits neutered, link detection
+  neutered, UTF-8 validation skipped, the fault sort reversed, both listing sorts skipped, the `..` check
+  neutered, the reserved pack ID check neutered, the game-version check neutered and the pack-ID length left
+  unchecked. One surviving mutant (`<` to `<=` in `PackOrder.PlayerOrder.cs:80`) is equivalent: the equal
+  case needs a self-dependency, which `InOneCircle` already suppresses. No test owed.
+- A deliberate break of the string scanner made `ContentReaderFuzzTests` fail with
+  `Set seed: "1yJZjivUOw01" ... (2 shrinks, 4,552 skipped, 20,000 total)`, so the goal's seed requirement is
+  real rather than nominal.
+- Scaling over 200 / 600 / 1,200 folder packs (Debug): medians 31.8 / 96.9 / 173.4 ms and 1.1 / 3.3 / 6.7 MB,
+  linear in pack count, allocation per pack flat at ~5.6 KB. The same set with its sources reversed loads
+  identically, and five runs of three missing sources sharing a folder name report in one order every time.
+- Moddability: a folder pack and a zip pack the adversary wrote by hand both load through `PackSet.Open`
+  with no engine change, its own mod's `data/shared.json` overrides the base pack's with both overridden
+  packs listed, and `TestPackNamesTests` holds.
+- Guardrails: no file under `.claude/`, `scripts/`, `docs/`, `quality/`, `.github/` or `CLAUDE.md` in the
+  diff; no new suppression, `NoWarn`, `Ignore`, `Explicit` or `Inconclusive`; the only pre-existing tests
+  touched are the verb-list assertions and two added `MayAllocate` tests; the `engine:pack-order` baseline is
+  a new line for a new scenario, not a re-recorded one.
+
+### What its notes became
+
+Eight notes, none of which a *Done when* item or the goal's own use depends on, so all eight are follow-ups
+rather than tasks (workflow doc, *Keep the goal the size it was approved at*). Two of them are follow-ups
+this goal had already recorded (`econ bench` cannot be asked for one scenario, T10; the pack-order baseline
+against a loaded PC, T10 continued). The six new ones:
+
+- The per-pack file listing (`ContentLookup.Files`) is not printable from `econ content`: an agent can ask
+  about one path with `content file --path` but cannot list what a pack contributes. goal.md's *Visibility*
+  section does not ask for it; `m3-defs-binding` will likely want it.
+- `econ content file --path ../etc/passwd <pack>` prints `{"found":false,"pack":null}` and drops the
+  `path-not-inside-pack` error `ContentLookup.Find` produced, so an agent cannot tell "no pack has it" from
+  "that is not a pack path" (`src/Economicon.Cli/ContentCommand.cs:103`). A2's own rule - a fault is an
+  answer, not a crash - is kept either way; this is a sharper answer, not a missing one.
+- `GameVersionRange.TryRead("(1.0.0,1.0.1)")` is accepted although no version can satisfy it, while the doc
+  comment says such a range is refused (`GameVersionRange.cs:52`). The range still excludes every running
+  version, so a pack carrying it gets the `game-version-excludes-game` fault it should; only the earlier,
+  sharper refusal is missing.
+- A member name written as an escape is not matched against its plain spelling, so `{ "a": 1, "a": 2 }`
+  reads with no `repeated-key` fault; it surfaces one stage later as an unknown field rather than as a
+  silently overridden value, so no value is ever silently lost.
+- `--skip` pages the pack list and the fault list together (A32), so a reader with 200 packs and 3 faults
+  cannot page the packs without skipping the faults too. Already recorded as a T8 follow-up.
+- `ZipPack` is not usable from more than one thread: 64 parallel `Read` calls on one pack gave
+  `archive-corrupt` errors and threw `IOException` 19 times. Nothing in the repo reads a pack concurrently,
+  so it is outside this goal's reach, but `m3-defs-binding` or `m3-hot-reload` reading files in parallel
+  would meet it. Worth one line of API documentation or a lock in whichever goal first reads in parallel.
+
+One risk it raises that this goal cannot close: file names outside ASCII are exercised nowhere, and macOS
+stores names NFD-decomposed, so the same pack could list different paths there. goal.md lists it under
+*Risks and unknowns* and CI's three OS jobs only carry ASCII names. It is a follow-up for whichever goal
+first ships a pack with such a name.
+
+### The gates at the finish
+
+`check.ps1 -Full` at `f62a407`: green in the adversary's worktree (267.1 s). The first run in this worktree
+was red on one test, `BaseBuildCacheTests.Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures`,
+which runs `econ bench engine` under a 30 s timeout (`PassTimeout`, `BaseBuildCacheTests.cs:28`) - it timed
+out while a second full gate was running on the same PC. Re-run alone, all seven `BaseBuildCacheTests` pass
+in 2 m 9 s. Timing `econ bench engine --json` three times on the PC as it is now gave 24.3 s, 38.5 s and
+9.1 s: the suite's own time, not this goal's work, is what sits near that 30 s timeout, and it is a
+pre-existing test of the bench host rather than anything this goal added - but the `engine:pack-order`
+scenario is new work inside that suite, so the headroom is thinner than before. Recorded as a follow-up for
+`m1-measurement`'s owner: either that test asks for one scenario once `econ bench` can, or its timeout is
+read against the suite's measured time.
+
+A bench pass taken while the PC was in that state failed all seven scenarios, the pre-existing ones
+included (`engine:diag-load`'s maximum 10.8 ms against a 2 ms budget, `engine:pack-order`'s median 98.4 ms
+against 50 ms). goal.md *Performance* is explicit that a miss measured while other lanes run is re-measured
+once the PC is quieter before it counts, so the PC was left to go quiet and it was measured again. What that
+found is the next entry, and it is why this session adds a task instead of writing a summary.
+
+## The bench does not hold at the finish: `engine:pack-order` measures 60 to 120 ms (finish, 2026-12-09)
+
+**`econ bench engine` exits 1 at head `f62a407` on the owner's PC, so the goal's *Benchmark* item is not met
+as it stands.** `engine:pack-order`'s median is 60 to 120 ms against the 50 ms budget and 2.7 to 5 times the
+22,673,000 ns baseline this goal committed for this machine a few hours earlier. The other six scenarios pass
+in every one of those passes, within 5 % of their own baselines.
+
+Eleven passes, each a new process, `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine
+--json`. The witness is `engine:fixed-math` read against its 1,355,100 ns baseline for this machine, the same
+witness and the same +10 % rule T10 used to decide a pass was quiet:
+
+| Pass | pack-order median | 99th percentile | hitches | witness | witness within +10 % |
+|------|-------------------|-----------------|---------|---------|----------------------|
+| 1 | 62.89 ms | 76.03 ms | 0 | 1.4207 ms (+4.8 %) | yes |
+| 2 | 120.63 ms | 1386.69 ms | - | 1.4308 ms (+5.6 %) | yes |
+| 3 | 93.34 ms | 353.61 ms | - | 2.0480 ms (+51.1 %) | no |
+| 4 | 83.29 ms | 563.22 ms | - | 2.1484 ms (+58.5 %) | no |
+| 5 | 85.48 ms | 108.76 ms | - | 2.0821 ms (+53.7 %) | no |
+| 6 | 66.73 ms | 74.23 ms | - | 1.4826 ms (+9.4 %) | yes |
+| 7 | 105.51 ms | 6320.39 ms | 10 | 2.1120 ms (+55.9 %) | no |
+| 8 | 72.50 ms | 77.62 ms | 0 | 1.6980 ms (+25.3 %) | no |
+| 9 | 60.44 ms | 73.85 ms | 0 | 1.4193 ms (+4.7 %) | yes |
+| 10 | 83.28 ms | 129.87 ms | 0 | 1.4353 ms (+5.9 %) | yes |
+| 11 | 61.36 ms | 74.42 ms | 0 | 1.4300 ms (+5.5 %) | yes |
+
+Six of the eleven have a witness inside the tolerance that T10 called quiet, and those six read **60.44,
+61.36, 62.89, 66.73, 83.28 and 120.63 ms**. The lowest of them is 20 % over the budget and 2.7 times the
+committed baseline. Nothing here is a single unlucky tick: the medians, not the tails, are what miss.
+
+The machine while those were taken: processor load 4 to 16 %, no other `dotnet` process running (the
+other lanes' gates had finished), physical disk 94 to 99 % idle with a queue length of 0, 8.4 GB of 31.1 GB
+free with 4.2 GB of standby cache. The owner's Steam, Discord, Chrome, a QEMU guest and a `javaw` holding
+4 GB were idle beside it, which is the ordinary state the workflow doc says a check must hold in. The bench
+reports `allowedProcessors: 16-31 (mask 0xFFFF0000)`, the half `scripts/agent-job.ps1` leaves to agents, the
+same as T10's passes.
+
+### What was ruled out
+
+- **The code.** `git diff 7c1c10c..HEAD -- src/` is the merge of `m1-ci-hash-compare` alone: a new
+  `hash-trail` verb, `TrailRow`, `HashTrail` in Core and 25 lines in `Program.cs`. Nothing under
+  `Economicon.Content`, nothing in `PackOrderLoad`, `EngineSuite.PackOrder` or the bench host. The measured
+  work is byte for byte what measured 22.0 to 26.6 ms, and every pass still reports the same
+  24,179,736 bytes and the same 5,200 packs ordered, so the loop is doing the same work.
+- **A cold cache warming up.** Eleven back-to-back passes do not converge on the old number; the three
+  lowest came 1st, 9th and 11th.
+- **The temporary folder's size.** `%TEMP%` holds 138,326 entries (45,188 of them
+  `Microsoft.NET.Workload_*.log` files that every `dotnet` call writes), and enumerating it takes over two
+  minutes, which is a real finding of its own. It is not this one: a pass run with `TMP` and `TEMP` pointed at
+  a new empty folder measured 61.40 ms, inside the spread of the rest. Only two stale
+  `economicon-bench-pack-order-*` roots were left behind, so the scenario's own cleanup is working.
+- **The disk, memory and the processor budget**, by the counters above.
+- **Windows Defender real-time protection** is on, as it was for T10's passes.
+
+### What is not ruled out
+
+Why the same binary doing the same work costs 2.7 times what it cost this afternoon on this machine. The
+passes that are clean by the witness are 60 to 67 ms where the afternoon's twenty quiet passes were 22.0 to
+26.6 ms, and the witness only proves a 1.4 ms arithmetic loop got a core - it says nothing about the
+file-system metadata path, which is where a load of 200 folder packs spends its time (Q1's context: ~1,000
+file-system calls a tick). A plausible reading is that the two halves of this CPU are not interchangeable for
+this scenario and the owner's idle games now sit where they did not before, but that is a guess, and a guess
+is not a measurement.
+
+This is the task below. It is a *Done when* item that does not hold, so it is a task rather than a follow-up
+(finish-goal step 3). Whether the budget itself should change stays the owner's (goal.md, *Owner decides*):
+the task is to find where the time goes and make the item hold, and to park a question with the numbers if
+what it finds is that the work honestly costs more than 50 ms on this PC in its ordinary state.
+
+### The adversary's own reading of the same scenario
+
+Round 1 measured 40.1 ms with other agent sessions on the PC and 165 ms while a build ran, and called the
+margin thin and `againstTheBaseline` noisy for this scenario (its note 7 and risk 3). It did not call it a
+finding because it could not break the budget *on a quiet PC*. The eleven passes above are that quiet PC, and
+they do break it. Taken together with the afternoon's 22 passes the scenario has now measured 22, 40, 60 and
+165 ms on one machine in one day, which is the shape of a measurement that is not yet understood.
+
+### Follow-ups noticed at the finish (not tasks)
+
+- `%TEMP%` on the owner's PC holds 138,326 entries, 45,188 of them `Microsoft.NET.Workload_*.log` files that
+  every `dotnet` call leaves behind. Enumerating that folder takes over two minutes, which is enough to make
+  any test that writes there look slow. It is nobody's goal and the owner may simply want it emptied; it is
+  not the cause of the bench miss (a pass with `TMP`/`TEMP` pointed at an empty folder measured the same).
+- Two tests in `tests/Economicon.Quality.Tests` run a child `econ` under a 30 s timeout
+  (`BaseBuildCacheTests.cs:28`, `Command.cs`): `Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures`
+  runs a whole `bench engine` pass, and `HashTrail_WrittenByTwoProcesses_IsTheSameBytes` a `hash-trail` pass.
+  Each failed one of this session's three full gates, on different runs and never on a quiet machine, while
+  `econ bench engine` itself was timed at 9.1 s, 24.3 s and 38.5 s on the same PC. They belong to
+  `m1-measurement` and `m1-ci-hash-compare`; either they ask for the one scenario they need once `econ bench`
+  can be asked for one, or their timeout is read against the suite's measured time rather than a flat 30 s.
+
+### The three full gates of this session
+
+| Run | Result | What failed |
+|-----|--------|-------------|
+| 1, two gates on the PC at once | RED in 288.5 s | `BaseBuildCacheTests.Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures`, its 30 s child-process timeout |
+| 2, other lanes still finishing | RED in 276.0 s | `HashTrail_WrittenByTwoProcesses_IsTheSameBytes`, the same 30 s timeout on a different child |
+| 3, the PC quiet | **GREEN in 167.5 s** | - (`build 3.9s`, `tests (all) 160.5s`, `guard scan 3.1s`) |
+
+The adversary's own `-Full` at the same commit, in its own worktree, was green in 267.1 s. All seven
+`BaseBuildCacheTests` pass in 2 m 9 s when run alone. Both red runs were the timeouts above and neither was a
+failure of this goal's code; the gate at `f62a407` is green. Notes for review in all three: the two
+`PublicAPI.Unshipped.txt` files, with their reasons under T4, T7 and T8.
+
+T13 is the one task left: the bench item does not hold, so no summary is written this session (finish-goal,
+step 4).
