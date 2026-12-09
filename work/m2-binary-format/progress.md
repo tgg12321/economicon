@@ -1904,3 +1904,17 @@ notice: "Due to capacity constraints, jobs targeting macOS arm64 runners may exp
 `compare-trails` then failed on the count alone ("Expected 4 trail files, 3 arrived"); the three that arrived
 (Linux, Linux native, Windows) are the same bytes, sha256 `2B960EDE...`. Nothing of the code failed. Re-running
 a job is outside the `gh` commands an agent has, so the push of this record starts the run again.
+
+**CI on the head, second run.** https://github.com/tgg12321/economicon/actions/runs/48387795900 on `500718b`
+(the merge `b9a9b5e` plus its record; no code differs) is green in all five jobs `ci.yml` has:
+`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails`
+(the four machines' hash trails the same bytes).
+
+**T11 passes.** Every acceptance item holds: the merge keeps both sides; `econ bench engine` lists
+`schedule-load`, `hash-load` and `serialize-load` with budgets and tick counts unchanged; the baselines file
+differs from main's by the one `engine:serialize-load` line; `EngineSuite.cs` is 350 lines and
+`EngineSuite.Budgets.cs` 182; the full check is green here and in `../tradegame-game`; the Release run exits
+0 with `serialize-load` at 16.1 / 27.9 / 62.4 us and 0 bytes; CI is green on the head. `origin/main` was
+still at `f706ea8` when this was written. Every task now passes; the next session is `finish-goal`, which
+runs no adversary (both rounds are used; see the entry before this task's) and whose push of this record
+starts one more CI run to wait for.

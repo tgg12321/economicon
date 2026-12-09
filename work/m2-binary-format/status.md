@@ -1,3 +1,3 @@
-**Now:** Newest landed work is merged in and checks out here; waiting on the Mac build server
-**Health:** slowed
-**Updated:** 2026-12-09T19:35:54Z
+**Now:** All eleven steps are done and every build server is green; the final hand-over is next
+**Health:** on-track
+**Updated:** 2026-12-09T19:48:20Z
