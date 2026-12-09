@@ -44,7 +44,7 @@
         "T1"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 1, 5 (reader target) and 12; goal.md, *Approach* step 2. Tier L rules apply to everything here: no `double`, no `System.Math`, no `Console`, no `Task.Run`, no enumeration of `Dictionary` or `HashSet`, no culture-dependent parsing. The content error type is the one every later M3 child adds kinds to, so keep its shape small and its kind names plain (goal.md, *Agents decide*); this goal only fills in the stage (a) kinds. CsCheck is already in `quality/Packages.props` (version 5.0.2): the test project references it, no package line is added. The owner file granted here is `src/Economicon.Content/PublicAPI.*.txt`. The fuzz target belongs in the slow tier if it costs the fast gate more than seconds (goal.md, *Performance*). Merge `origin/main` first (goal.md, *Approach* step 0)."
     },
     {
@@ -61,7 +61,7 @@
         "T2"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Part of outcome 4 (the folder half) and the base every later task reads files through; goal.md, *Approach* step 3, and the risks 'Different machines, different file systems' and 'Link tests on every machine'. The pack source this task builds is what T4's manifests, T5's zip packs and T6's lookup all sit on, so keep its surface to what a pack needs: list the files, open one, say it is not there. Windows needs rights for a symbolic link that a CI runner or a busy PC may not have, so goal.md suggests a junction on Windows and a symbolic link elsewhere; a test that cannot create one must still fail the attempt, never skip. Public parts in `src/Economicon.Content/PublicAPI.Unshipped.txt`. Merge `origin/main` first."
     },
     {
@@ -78,7 +78,7 @@
         "T3"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcome 3, part of outcome 5; goal.md, *Approach* step 3, and the risk 'The pack ID `engine`' (the engine already names its own systems and scenarios `engine:...`, and `BenchmarkScenario` checks a scenario name through `NamespacedId.ReasonItIsNotAnId`). That reason method is `internal` today (`src/Economicon.Core/NamespacedId.cs`); expose only what a pack part needs, not the whole rule. Binding the manifest straight to a record with `JsonSerializer` is already rejected (goal.md, *Approach*): its errors give JSON paths, not lines, and lose whether a field was written. A manifest that cannot be read leaves the pack with no known ID, which is why T8 runs reading before ordering. Owner files granted: `src/Economicon.Core/PublicAPI.*.txt` and `src/Economicon.Content/PublicAPI.*.txt`. Merge `origin/main` first."
     },
     {
@@ -95,7 +95,7 @@
         "T4"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcome 4 (the archive half and the folder-versus-zip equality), part of outcome 5; goal.md, *Approach* step 4, and the risks 'Untrusted archives' and 'Line ends in test files'. Extracting an archive to disk is already rejected (goal.md, *Approach*): a path risk and slower. `System.IO.Compression` is part of .NET, so no package line is added. The equality test is what proves the two pack kinds are one thing to every later task, so compare the manifest, the ordered list and the bytes, not just the list. Merge `origin/main` first."
     },
     {
@@ -111,7 +111,7 @@
         "T5"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcome 6; goal.md, *Approach* step 5. The two answers are different on purpose: def loading reads every pack's files (defs override by ID in `m3-inheritance-patching`, not by path), while every other file is overridden by path. Load order itself arrives in T7; until then a test hands the lookup a list in the order it wants. Nothing here runs in a tick, so it may allocate (goal.md, *Performance*), but it is read 20,000 times by `m3-defs-binding`, which is why the record carries its time at 200 packs. Merge `origin/main` first."
     },
     {
@@ -128,7 +128,7 @@
         "T4"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcome 7; goal.md, *Approach* step 6. The running game version is passed in by the caller: the engine has no game version of its own (goal.md, *Decisions already made*). The 720-order test is the determinism proof for this task, so the ordering may never read a `Dictionary` or `HashSet` in enumeration order (tier L forbids it anyway). Dependencies name packs by ID only unless T4's record decided otherwise. Out of scope: optional dependencies, load-before rules, incompatibility declarations, and finding packs in user folders. Merge `origin/main` first."
     },
     {
@@ -146,7 +146,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 8 and 10; goal.md, *Approach* step 7. The CLI's verbs are matched in `src/Economicon.Cli/Program.cs` (`bench`, `info`, `diag` today) and its JSON context is `src/Economicon.Cli/EconJsonContext.cs`; exit codes live in `src/Economicon.Cli/ExitCode.cs` and follow design section 9. No `--limit`/`--page` convention exists in the CLI yet, so this task sets one; keep it plain enough for `m3-defs-binding` to reuse for stages (b) to (d). The test pack sets live in `tests/Economicon.Content.Tests`, are synthetic and have no game meaning: the sample base pack belongs to `m3-defs-binding` and the sample data mod to `m3-inheritance-patching`, so the lanes do not collide. Merge `origin/main` first."
     },
     {
@@ -163,7 +163,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcome 9, and the goal's *Moddability* proof: this is the item that shows principle 3 holds, so it is written against the public API from the outside, as `testmods/TestMod` is for benchmarks - no `InternalsVisibleTo`, no internal helper. Loading code from a pack that carries code and assembly hashes are M6, so 'no code is loaded' is the whole behaviour here. The architecture tests live in `tests/Economicon.Quality.Tests`. Merge `origin/main` first."
     },
     {
@@ -180,7 +180,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on the empty `Economicon.Content` project reaching main",
+      "blocked_by": null,
       "notes": "Outcomes 11, 12 and 13; goal.md, *Approach* step 8. The budget is one number and a scenario needs three (`TickBudget`: median, 99th percentile, maximum), so the other two are set from the measurement as `m1-fixed-math` and `m1-rng-ids` set theirs, with the reasoning in `EngineSuite.cs` beside them. Declaring a baseline is a settings-and-golden change the work needs, with its one-line reason in progress.md; re-recording an existing baseline is the owner's (goal.md, *Owner decides*). The owner's PC is shared with other lanes, so say what ran beside each measurement (`scripts/agent-job.ps1` keeps agents off the game's cores). `finish-goal` confirms the full gate and CI once more at the end; this task is where the numbers and the merge are recorded."
     }
   ]
