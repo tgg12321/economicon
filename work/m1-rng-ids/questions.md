@@ -99,3 +99,18 @@ says so. No expectation was loosened: the test is stricter about the legal name 
 a name JSON must escape were ever accepted.
 **To change it later:** If the owner wants the name to match what it proves, the rename is one line here and
 one in `quality/approved-exceptions.txt`.
+
+## A8 (T9, 2026-12-08): The spread tests refuse a result too even for chance as well as one too lumpy
+**Question:** goal.md asks each chi-squared case to stay below the 99.9th percentile of its distribution. Is
+one end of the distribution the whole check?
+**Options:** (a) The upper end alone, as goal.md words it. Measured here, that leaves most of the check
+toothless: with the mixing rounds replaced by a plain bijection of the counter - no mixing at all - the
+statistic for neighbouring entity numbers, ticks and seeds came out at 0.1, 0.0 and 0.2, far *below* the 255 a
+random function scores, so three of the four directions goal.md names would have stayed green. A spread that
+even is the sign of draws that are a relabelling of the key rather than independent of it. (b) Both ends: the
+0.1th percentile (190.867) as well as the 99.9th (330.520). Every input is fixed in the test file and no draw
+comes from the clock, so each statistic is a constant that comes out the same on every machine and in every
+run - a two-sided band cannot fail by chance, and all five directions turn red on the lost mix.
+**Chosen:** (b). The band is stricter than goal.md asks and no test's expectation was loosened to get it.
+**To change it later:** dropping the lower bound is one constant and one line in the assertion; the measured
+statistics and the five directions stay as they are.

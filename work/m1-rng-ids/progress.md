@@ -1104,3 +1104,137 @@ through the `econ`-less throwaway programs in T6 and T7, whose output those entr
 - A refusal threshold one *too low* in the range draw still moves no row, as T6 found. If a cheap way to reach
   it ever appears (a span whose width makes `2^64 mod width` equal `width - 1` and a key whose first word
   lands on 0), it belongs in `RandomSourceRangeTests` rather than here.
+
+## 2026-12-08 - T9: the quality tests, a chi-squared over a million draws in five directions
+
+One new file, `tests/Economicon.Core.Tests/RandomQualityTests.cs`; no engine code changed. Five
+`[Category("Slow")]` cases, each counting 1,000,000 draws into the 256 equal buckets their top byte names and
+comparing Pearson's chi-squared statistic with both ends of the band a uniform spread stays inside: one
+stream's successive draws, the first draw of a million neighbouring entity numbers, of a million neighbouring
+ticks, of a million neighbouring seeds, and one chunk stream's successive fractions below one. Every input is
+written in the file - a seed of pi's first hexadecimal digits, `engine:rng-draws` as the drawing system, entity
+and chunk 1,234, tick 7 - and nothing comes from the clock, so each statistic is a constant that is the same on
+every machine and in every run.
+
+### Decision: what "passes" means - which number, and whether one end of the distribution is the whole check (T9, 2026-12-08)
+
+**Question.** goal.md asks each case to stay below the 99.9th percentile of the chi-squared distribution with
+255 degrees of freedom (256 buckets, less the one degree the total takes). What is that number, and is the
+upper end the whole check?
+
+**Options for the number.**
+
+1. **Wilson-Hilferty's approximation, 330.554** - what the T1 spike screened the candidates with. Cheap and
+   good to 0.01%, but 0.03 *above* the true percentile, so a test using it is very slightly more permissive
+   than the goal's words.
+2. **The exact quantile, 330.5197436340055** - no printed table reaches 255 degrees of freedom (the NIST
+   handbook's goes to 100), so it has to be computed. Computed here two independent ways, which agree to every
+   digit: a series-and-continued-fraction regularized incomplete gamma, and the recurrence from the error
+   function that only half-integer orders allow (255 degrees of freedom puts the order at 127.5, so this route
+   exists here and is genuinely different arithmetic). Both routes reproduce the two published percentiles the
+   NIST table does carry: 29.588 at 10 degrees of freedom and 149.449 at 100.
+
+**Options for the ends.** (a) The upper end alone, as goal.md words it. (b) Both ends - the 0.1th percentile
+as well, 190.86704891420487, computed the same two ways (they agree to ten digits).
+
+**Sources** (opened in this session)
+
+- NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.6.7.4, "Critical Values of the Chi-Square
+  Distribution", <https://www.itl.nist.gov/div898/handbook/eda/section3/eda3674.htm>: the 0.999 column gives
+  29.588 at 10 degrees of freedom and 149.449 at 100, and the table stops at 100.
+- The experiment that computed the two percentiles, `tmp/t9/quantile.py` (throwaway, questions.md A2), run
+  with `python -I tmp/t9/quantile.py`:
+  `a 330.5197436340055 / b 330.5197436340055` and `0.001 a 190.86704891420487 / b 190.86704891432015`, with
+  `wilson-hilferty 330.55400449614086` and the two table checks above printed beside them.
+- Bernard Widynski, "Squares: A Fast Counter-Based RNG", arXiv:2004.06278, read in this session from the text
+  T1 extracted with `pdftotext -layout` (`tmp/t1/squares.txt`, of <https://arxiv.org/pdf/2004.06278>). Its
+  section 4, on the chosen function's own published statistical tests: "For squares, we ran 300 BigCrush tests
+  using random keys. We also ran inter-stream correlation tests, subset of counter space tests, counter tests
+  with increments other than one, bits-reversed tests, and a basic uniformity test, all with no failures.
+  Additionally, we subjected squares to the PractRand test. We ran 300 PractRand tests with random keys to 256
+  gigabytes and 25 PractRand tests with random keys to 32 terabytes, all with no failures." Section 4 also
+  records the "key counter" mode test John Salmon suggested - the counter held fixed while only the key changes
+  - as passing "even with counter set to zero". Section 5, on the 64-bit output this engine draws: "This 64-bit
+  version was subjected to the same tests as the 32-bit version. 25 PractRand tests were run to 32 terabytes
+  with no failures."
+
+**Chosen: the exact percentiles, and both ends of them.** The number is the one the goal names rather than an
+approximation of it, and it is a constant in the test with its two computations recorded above. Both ends,
+because the upper end alone leaves most of this check toothless: with the mixing rounds replaced by a plain
+bijection of the counter - no mixing at all - the entity, tick and seed directions score 0.1, 0.0 and 0.2,
+which is *far below* the 255 a random function averages and sails under a one-sided limit. A spread that even
+means the draws are a relabelling of the key rather than independent of it. Nothing is risked by the lower
+bound: with every input fixed, no statistic here is a matter of chance at run time, so a two-sided band cannot
+fail by luck (questions.md, A8).
+
+### What each direction measured
+
+The band is 190.9 to 330.5; a uniform spread averages 255 (the degrees of freedom).
+
+| Direction | chi-squared | |
+|-----------|-------------|-|
+| one stream's successive draws | 257.2 | pass |
+| the first draw of neighbouring entity numbers (0 to 999,999) | 244.9 | pass |
+| the first draw of neighbouring ticks (0 to 999,999) | 245.3 | pass |
+| the first draw of neighbouring seeds (0 to 999,999) | 236.8 | pass |
+| one chunk stream's successive fractions below one | 225.2 | pass |
+
+All five sit within 30 of the 255 a uniform spread averages, and Release prints the same five numbers as Debug.
+They are close to but not the same as T1's screen of the prototype (235.1, 262.5, 234.1, 254.5): the inputs are
+not the same - T1 drew from seed 0 with its own system key, where these name a system by its real ID and seed
+the world with pi's digits.
+
+**Why the fractions are drawn from a chunk's stream.** A fraction is the top 32 bits of the word, so bucketing
+it by its own span is bucketing that word by its top byte - the bits case over again, to the digit, when both
+read the same stream (measured: 257.2 for both before the input changed). Drawing the fractions along a chunk's
+stream instead keeps the row independent and puts the chunk half of the key under a uniformity check, which no
+other case here covers.
+
+### The cases turning red
+
+Two mutations of `Squares` in `src/Economicon.Core/RandomSource.cs`, each reverted straight after
+(`tmp/t9/RandomSource.cs.bak` held the real file):
+
+1. **The mixing rounds gone, a bijection of the counter in their place**
+   (`=> BitOperations.RotateLeft(unchecked(counter * SquaresKey), 32)`). All five cases red, every one of them
+   through the *lower* bound: 0.4, 0.1, 0.0, 0.2, 0.4. The report on the first one read
+   `one stream's successive draws: chi-squared 0.4, outside 190.9 to 330.5, where a uniform spread stays, over
+   1000000 draws in 256 buckets. The buckets furthest off:` followed by
+   `bucket 40: 3911 draws against 3906, first from draw 275 of the stream` and four more. This is the mutation
+   that settled the two-sided band: with the upper end alone, all five would have passed.
+2. **The counter neither mixed nor multiplied** (`=> BitOperations.RotateLeft(unchecked(counter + SquaresKey),
+   32)`), which leaves a stream's top byte standing still for 2^24 draws at a time. The successive-draw case
+   red through the *upper* bound at 255,000,000.0, its report naming
+   `bucket 104: 1000000 draws against 3906, first from draw 0 of the stream` and then
+   `bucket 0: 0 draws against 3906, nothing landed there`; the fraction case the same; the three neighbour
+   directions red through the lower bound again (0.1, 0.1, 0.7).
+
+So a failure here prints the statistic, the band, the five buckets furthest from their expected count and the
+input that first landed in each - enough to tell a lost mix from a lumpy one without opening the test.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 67.7s` (build 5.3s, all tests 61.5s, guard scan
+  0.9s), against T8's 73.0s for the same gate on the same machine - the five new cases cost 0.1s, which is
+  inside the noise of a PC the owner also games on.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 6.5s` (build 1.8s, fast tests 3.9s, guard scan 0.8s).
+  The new cases are slow-tier, so the fast tier is where T8 left it (3.9s against 4.4s).
+- `dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~RandomQualityTests"`: 5 passed, 101 ms
+  in Debug; the same five statistics in Release.
+- `python -I tmp/t9/quantile.py`: the two percentiles, by two routes each, and the two NIST table checks.
+
+**Looked at, not only tested.** What this task adds is a test, so what there was to look at is the numbers it
+prints and whether they move. Both are above: the five statistics, printed on a pass as well as a failure
+(`TestContext.Out`, so `dotnet test --logger "console;verbosity=detailed"` shows how far each direction sits
+from its limits), and the two mutations with the rows they turned red and the reports they printed.
+
+### Follow-ups noticed
+
+- A one-dimensional spread test is a floor, not a discriminator between strong mixes: T1 measured one
+  xorshift-multiply round passing all four directions of this very screen while its *joint* neighbour screen
+  (buckets of the pair (top 4 bits for key i, top 4 bits for key i+1)) scored 10,699,634.9. The joint screen is
+  the one with teeth against a weak-but-not-absent mix, and it lives only in T1's record and its throwaway
+  prototype. A later goal that changes the random function should bring it into the suite beside these five
+  cases; this goal's own protection against that change is T8's fingerprint, which moves on any one bit.
+- The band's lower end only fires on a statistic far below chance. A mix that is uniform in one dimension but
+  correlated between neighbours sits inside the band in every direction, which is the same point as above.
