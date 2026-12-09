@@ -442,7 +442,9 @@ reused) and `Chunk` (index, start, end, thread number, handed over by `in`). Fil
 1.5 s in one fast check while the other lanes held the processors at 100 %, over the fast tier's second. It
 makes 8 threads meet 1,000 times, so its time follows how long a thread waits for a processor; it is run with
 `dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~Run_AThousandMoreCalls"` and by
-`check.ps1 -Full`. CI on the two earlier pushes of this task green on the three OS jobs and NativeAOT.
+`check.ps1 -Full`. CI: the push that still had that test in the fast tier (`e20bf94`) was red on Linux and
+macOS for that one reason (2.6 to 4.2 s on the runners, inside the gate tests that run a fast check); the
+push with it in the slow tier (`c597bda`) is green on the three OS jobs and NativeAOT.
 
 | Acceptance | Tests |
 |------------|-------|
