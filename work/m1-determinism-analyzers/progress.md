@@ -543,6 +543,14 @@ this session, quoted above.
 **Chosen:** warm every rule along the shapes the tests use. T3, T4 and T5 each add their rule to
 `tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs` as they land.
 
+- CI on the goal branch after the fix, all four jobs green:
+  `https://github.com/tgg12321/economicon/actions/runs/48256874023` (commit `9fcc789`, the branch's state at
+  the end of this session): `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and
+  `native-aot` all `success`. The run before the fix,
+  `https://github.com/tgg12321/economicon/actions/runs/48256006072` (commit `e9d65bb`), was green too, which
+  is what makes the 1.1 s a loaded-machine flake rather than a steady failure - and why the warm-up was
+  widened rather than the test moved or the limit touched.
+
 **Follow-ups noticed.**
 - `System.Runtime.InteropServices.NFloat` is a floating-point type the rule does not name. Nothing in the repo
   or a game could reach it without interop, which tier L has no business doing, so it is a note rather than a
