@@ -339,3 +339,86 @@ zone; the sort; the part path and the four things the lanes need; `ApplyStructur
 phase). Two of them are also assumptions the owner reads at the end, because they have a consequence he would
 care about: A5 (a zone per system) and A6 (the per-system time ring and its memory).
 **Follow-ups:** the two under *Follow-ups noticed* above.
+
+## T2 modules: their IDs, versions, dependency order and the load errors (2026-12-09)
+
+**What changed:** `Economicon.Sim` has `IModule`, `ModuleVersion`, `ModuleBuilder`, `World`, `WorldBuilder`,
+`WorldLoadException` and the internal `ModuleOrder`. `WorldBuilder.Build()` puts the modules in one order and
+calls each one's `Register` once, or throws a `WorldLoadException` and returns no world.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 7.4s` (build 3.0s, tests (fast) 3.9s,
+guard scan 0.5s), 18 tests in `tests/Economicon.Sim.Tests`. The ones that carry T2's criteria:
+`Build_WithModulesInAnyOrder_RegistersInDependencyOrderThenById` (six test cases, one per order of the three
+modules), `Build_WithThreeModules_CallsEachModulesRegisterExactlyOnce`,
+`Build_WhenAModuleRegisters_TheBuilderNamesThatModule`, `Build_WithModules_ReturnsAWorld`,
+`Build_WithADependencyNoModuleProvides_FailsNamingBothModuleIds`,
+`Build_WithADependencyCycle_FailsListingTheCycleInOrder`,
+`Build_WithTwoModulesOfTheSameId_FailsNamingThatId`,
+`Build_WhenAModulesRegisterThrows_FailsNamingThatModuleAndKeepsTheCause`,
+`Build_WhenAModuleIsMissingItsDependency_RegistersNoModule`,
+`Build_WithANullModuleInTheList_FailsSayingWhereItIs`, `WorldBuilder_WithNoModuleListAtAll_Throws`,
+`ToString_OfAVersion_IsItsThreeNumbersDotSeparated`.
+
+**That the order test catches the bug it is for:** with `LowestReady` scanning the ID-ordered array from the
+end instead of the front - the one line that implements "lower ID first" - all six of its cases fail
+(`Failed: 6, Passed: 3`). The scan direction was put back before the commit.
+
+**What I looked at, not only tests:** a throwaway program under git-ignored `tmp/t2/` (not committed,
+questions.md A2) built worlds from real module objects and printed what a host would see:
+
+```
+three modules, handed in reverse: engine depends on core, mod depends on engine
+  registered engine:core1 v1.4.0
+  registered engine:core2 v1.4.0
+  registered testmod:shop v1.4.0
+  built a world
+a mod whose dependency nobody provides
+  WorldLoadException: Module 'testmod:shop' depends on module 'engine:absent', which is not among the modules the world is built from.
+a cycle of three
+  WorldLoadException: Modules form a dependency cycle: 'a:one' depends on 'a:three' depends on 'a:two' depends on 'a:one'.
+two modules with the same ID
+  WorldLoadException: Two modules have the module ID 'engine:core'.
+a module that throws while registering
+  WorldLoadException: Module 'testmod:bad' failed while it registered: no anvil in the workshop
+```
+
+Reading that output changed one thing: the last message carried only the module's ID, so a host printing
+`Message` alone lost what the module had complained about. The cause's own words are now in the message as
+well as in `InnerException`, with the test assertion to match.
+
+### Decision: how the modules are put in order (T2, 2026-12-09)
+**Options:** Kahn's algorithm taking the lowest `NamespacedId` among the ready modules, with the ready module
+found by scanning an ID-sorted array; or the same with in-degrees and a reverse-edge table kept up to date as
+modules are emitted.
+**Sources:** T1's sort record above (Wikipedia, *Topological sorting*: "Depending on the order that nodes n are
+removed from set S, a different solution is created", and the lexicographic tie-break as the component of
+Coffman-Graham), opened in that session; the measurement here is that the module count is tens, not hundreds.
+**Chosen:** the scan. Modules sorted by ID once, dependencies resolved to indices by binary search over that
+array, and "the lowest ready ID" is then "the first index whose dependencies have all registered" - no
+`Dictionary` or `HashSet` anywhere, which is the shape the determinism rule and the analyzer lane ask for.
+In-degree bookkeeping buys an asymptotic win that a tens-of-modules load pass cannot notice, at the price of a
+reverse-edge table. T3's system sort has hundreds of systems per world and will choose again on its own
+numbers.
+**To change it later:** one private method; the order it produces is fixed by the tests, not by the algorithm.
+
+### Decision: a module's failure is always wrapped (T2, 2026-12-09)
+`Register` runs inside a `try` that catches every exception and rethrows it as a `WorldLoadException` naming
+the module and repeating the cause's message, with the original as `InnerException`. No exception type is let
+through unwrapped, including `WorldLoadException` itself: a load error raised inside a module's registration is
+that module's, and T6's parts need the same rule. One `catch (Exception)` at the load boundary is what the
+code-quality rule allows for a host boundary, and the moddability rule asks for exactly this (a bad mod fails
+loudly at load, naming its pack).
+
+### What T2 left for the tasks after it
+- `ModuleBuilder` carries only `Module`, the ID of the module registering. `AddSystem` arrives in T3 and
+  `AddPart` in T6, and the world's log, metric sampler and profiler in T4 - each with the test that needs it,
+  as the vertical slices the plan chose (questions.md, A4).
+- `World` has no members yet: T2's criteria need it only as what `Build` returns and does not return on a load
+  error. T3 gives it the tick and the run order.
+
+**Notes for review:** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed - it declares the six public types
+T2 adds (`IModule`, `ModuleVersion`, `ModuleBuilder`, `World`, `WorldBuilder`, `WorldLoadException`) and their
+members, which the analyzer requires of every public symbol.
+
+**Follow-ups:** none new. `ModuleVersion` has no comparison operators, because nothing compares two versions
+until version ranges arrive (goal.md, *Out*).
