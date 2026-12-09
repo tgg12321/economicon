@@ -40,8 +40,14 @@ public class ZipPackFuzzTests
         RatioCountsPastBytes = 512,
     };
 
-    // A case on this machine takes under a millisecond, so a second is a thousand times the work and cannot
-    // be reached by a busy PC - only by a reader that has stopped making progress.
+    // A case on this machine takes under a millisecond, so a second is a thousand times the work. Unlike the
+    // reader's and the manifest's fuzz targets, which time one call over bytes already in memory, a case here
+    // opens and reads a file that was just written, so the time it takes is the file system's as much as the
+    // reader's: on the hosted Windows runner two of 10,000 cases took 2.4 s and 8.3 s while the same seed
+    // read every case in under a millisecond here (progress.md, T10). A case over the limit is therefore read
+    // a second time and only a second slow read is a failure: a stall - a virus scanner reaching a new
+    // archive, the runner's disk taken away - does not repeat on bytes already read, where a reader doing too
+    // much work on them is slow every time.
     private static readonly TimeSpan PerCase = TimeSpan.FromSeconds(1);
 
     // The whole sample takes about a minute on the owner's PC, nearly all of it in the file system: each
@@ -111,7 +117,36 @@ public class ZipPackFuzzTests
         }
 
         var took = Stopwatch.GetElapsedTime(started);
-        Assert.That(took, Is.LessThan(PerCase), $"reading an archive took {took} on {Shown(source)}");
+        if (took >= PerCase)
+        {
+            // The same bytes once more, with nothing but the reader's own work in the timing: a machine that
+            // stalled on the first read is not stalled on the second, so only a case slow both times is the
+            // reader taking too long on it (PerCase).
+            var again = ReadAgainForTheTime(holder);
+            Assert.That(
+                again,
+                Is.LessThan(PerCase),
+                $"reading an archive took {took} and then {again} on {Shown(source)}");
+        }
+    }
+
+    // One more open and read of the archive already on disk, timed and otherwise thrown away: what the first
+    // read of a slow case is read against. Every file is read, as the checks on a pack do, so the second
+    // timing covers the same work as the first.
+    private static TimeSpan ReadAgainForTheTime(TestFolder holder)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var opened = ZipPack.Open(Pack, holder.PathOf(Archive), Limits);
+        using var pack = opened.Pack;
+        if (pack is not null)
+        {
+            foreach (var path in pack.Files)
+            {
+                _ = pack.Read(path);
+            }
+        }
+
+        return Stopwatch.GetElapsedTime(started);
     }
 
     private static void CheckWhatItRead(ContentPack pack, byte[] source)

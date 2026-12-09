@@ -654,3 +654,53 @@ would land near 30-35 ms: real margin, another session's work, and it touches th
 50 ms and leave the scenario failing its own budget about half the time: `econ bench engine` exits 1 on those
 runs, which is the one check in the suite a reader would learn to ignore.
 **Answer:** Option (b), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"). Loosening a budget stays the owner's, so keep 50 ms and remove the measured waste: open each pack once (open under its folder name, read the manifest, then name the open pack by the ID it declares instead of opening it again), keeping every later fault named by the declared ID as T8 requires. Add this as a new task before T10, then re-measure; record the baseline from that measurement. If the median still sits over 50 ms after that, park it again with the new numbers.
+
+## A39 (T10, 2026-12-09): The worst reading of 200 mods must now stay under a seventh of a second
+**Question:** The goal named one number for the loading scenario, a median of 50 ms, and a scenario's budget
+holds three (`TickBudget`: median, 99th percentile, maximum). T10 set the other two to 300 ms from the
+measurement it had then, when a pass still allocated 300 MB. T11 and T12 took the second open of every pack
+and the chunk buffer per read out of the load, which halved both the time and its spread (progress.md, T11,
+T12). What should the three numbers be now, given a budget may be tightened and never loosened (goal.md,
+*Performance*)?
+**Options:** (a) Keep the median at 50 ms and bring the 99th percentile and the maximum down to 150 ms: 2.3x
+the slowest tick of the 22 quiet passes measured (64.4 ms), which is the same rule the 300 ms came from
+applied to the new measurement. For the median, the convention the other scenarios' budgets use - 1.9x the
+slowest median measured, as `m1-fixed-math` and `m1-rng-ids` took theirs - gives 65 ms from the slowest quiet
+median of 34.0 ms, which is looser than the goal's own 50 ms, so 50 ms is the tighter of the two and stands.
+(b) Tighten all three harder: median 50 ms, tail 2x the slowest quiet tick, about 130 ms. A little more sensitive, but the tail is Windows taking the disk away rather than the work growing,
+and the maximum is also what counts a hitch, so a number the owner's own game trips would report hitches that
+are nothing of the sort. (c) Leave all three where T10 put them. Nothing to change, but the tail budget would
+be twelve times the typical reading and a reading could get five times slower before anything went red.
+**Chosen:** (a). Of the 22 quiet passes measured in this session twenty have medians of 22.0 to 26.6 ms and
+the slowest tick is 64.4 ms; 150 ms is the rule that set the old number, read against the new measurement, and it
+halves the room a regression has to hide in without putting the engine's own disk tail inside the budget. The
+median was left at the goal's approved number because the convention would have loosened it, which is not
+allowed and is not wanted. The 99th percentile and the maximum are the same tick over 21 measured ticks
+(A38), so they are one number.
+**To change it later:** One `TickBudget` in `EngineSuite.PackOrder.cs` and the three constants that pin it in
+`EngineSuiteTests.cs`. Tightening it further needs no baseline change; the baseline is read against the
+tolerance, not the budget.
+
+## A40 (T10, 2026-12-09): A mod archive that reads slowly once is read again before it counts as too slow
+**Question:** The archive fuzz target gives each case one second to be read, as a watchdog against a reader
+that stops making progress on hostile bytes. On the hosted Windows runner two of its 10,000 cases took 2.4 s
+and 8.3 s, on inputs of 115 and 65 bytes, and the full check went red
+(`ZipPackFuzzTests.Open_AnyBytesAtAll_GivesAPackWithinTheLimitsOrOneContentError`, CI run 48352892423). The
+same seed reads every case in under a millisecond here, so the bytes are not pathological: the machine
+stalled. A case here, unlike the reader's and the manifest's targets, writes an archive and opens it again,
+so its time is the file system's as much as the reader's. How should the watchdog tell one from the other?
+**Options:** (a) Read a case that went over the limit a second time and fail only when the second read is
+also over it. A stall - a virus scanner reaching a newly written archive, the runner's disk taken away - does
+not repeat on bytes already read, where a reader doing too much work on them is slow every time. The one
+second stays, and the cost is one extra read of about two cases in 10,000. (b) Raise the limit to 30 s, above
+any stall seen and still a twentieth of the whole-run watchdog. One constant, but it is a check loosened
+thirtyfold to pass on a busy machine, and it would no longer catch a case that took five seconds of real
+work. (c) Leave it at one second. Nothing to change, and the Windows job goes red whenever the runner stalls
+on one of 10,000 archive writes - a check that only holds on an idle machine.
+**Chosen:** (a). It is the only one of the three that makes the watchdog measure what it is for. The evidence
+that the stall is the machine's: the printed seed (`CsCheck_Seed=6S8-rHYOc8l3`) reads all 10,000 cases in 48 s
+here with no case near the limit; the Linux and macOS jobs of the same run passed; and the two targets that
+time one call over bytes already in memory, and so cannot be stalled by a file system, keep the one second
+unchanged. The check still bites: with an artificial 1.1 s spin in both reads it fails and names both
+timings ("took 00:00:01.17 and then 00:00:01.10"), a throwaway probe removed once it had answered (A2).
+**To change it later:** One `if` and one helper in `ZipPackFuzzTests`; the other two targets are untouched.
