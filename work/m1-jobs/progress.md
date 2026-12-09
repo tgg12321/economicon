@@ -1315,3 +1315,217 @@ The docs-only push before it (`b09aca5`) was red on Windows alone:
 `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (the quality tests' scratch folder) threw the
 same `IOException` T5 noted, now twice in this goal's Windows runs. Nothing of this goal's is in it; a
 follow-up for whoever owns that test: its wait for the folder to be released is too short for a hosted runner.
+
+## T7: the diagnostics cost model (2026-12-09)
+
+**What changed.**
+- `Profiler.Capturing` (a settable `bool`, off on a new profiler). While it is off `OpenZone`, with or without
+  a chunk, returns a zone that holds no ring: one check, no time read, nothing recorded, 0 bytes, and closing
+  it does nothing. While it is on, zones are recorded as before. A zone belongs to the capture it was opened
+  in: opened while off it records nothing even if the capture starts before it closes, opened while on it is
+  recorded whole even if the capture stops first. Arguments are checked either way.
+- `new JsonLinesLog(output, world, minimumLevel, linesPerTick)`: at most that many lines are written while the
+  log's `Tick` stays the same, from every logger and thread together (a log is one world's). The lines past it
+  are not written but counted, and when `Tick` moves on (or the log is disposed) a tick that dropped any gets
+  one line of the log's own:
+  `{"world":7,"tick":5,"system":"","level":"warn","category":"economicon.log","message":"Lines dropped over the limit of 3 a tick: 2"}`.
+  `LinesWritten` and `LinesDropped` are the totals. The three-argument constructor has no limit.
+- `new MetricSampler(capacity, ticksPerSample)`: values still go through the `Meter` instruments into their
+  series' field, and a sample is taken at the end of every `ticksPerSample`-th tick the sampler is told of.
+  `Sample(tick)` is now `EndTick(tick)`; the one-argument constructor samples every tick.
+- `econ diag`, `diag-load` (the suite's and the standalone program's) and TestMod's benchmark switch the
+  capture on, and their logs have a limit of 200 lines a tick, twice the built-in load's 100
+  (`DiagLoad.LinesPerTick`). `EngineSuite.DiagLoadLinesWritten` and `DiagLoadLinesDropped` say what a pass's
+  log did.
+
+**Evidence.** Fast check `GREEN in 21.2s` after the last code change, and `GREEN in 47.0s` at the end with
+the PC a quarter busy. The run between them was red on its time limit alone:
+`JobSchedulerLifetimeTests.Run_AfterDispose_Throws(8)` (T2's, untouched here) took 1.1 s against the fast
+tier's second while the whole check took 49 s; nothing but these notes had changed since the green run, and
+the rerun passed. It is the case T5's follow-up describes (8-thread scheduler tests near the limit on a busy
+PC). With their slow cases: `Economicon.Core.Tests` 3,274 passed;
+`Economicon.Cli.Tests` diag, TestMod, TestMod bench and engine suite tests 60 passed;
+`Economicon.Benchmarks.Tests` 23 passed.
+
+| Acceptance | Tests |
+|------------|-------|
+| capture off: nothing recorded, no time read, 0 bytes; on: as before | `ProfilerTests.OpenZone_WhileNotCapturing_RecordsNothingAndReadsNoTime` (a `FakeTime` that counts its reads), `OpenZone_WhileNotCapturing_AllocatesNothing`, `Capturing_OfANewProfiler_IsOff`, `OpenZone_OpenedBeforeTheCaptureWasSwitchedOn_RecordsNothingWhenItCloses`, `OpenZone_ClosedAfterTheCaptureWasSwitchedOff_IsRecordedWhole`, `OpenZone_WhileNotCapturingWithNoName_ThrowsNamingName`, `ChunkZoneTests.OpenZone_InsideAChunkWhileNotCapturing_RecordsNothingOnAnyThreadAndReadsNoTime` (8 threads); every older profiler test, with the capture on |
+| the log's limit: at, below and above; one count line for each tick that dropped any | `LogRateLimitTests.Write_NoMoreLinesInATickThanTheLimit_WritesEveryLineAndNoCount` (below, at), `Write_MoreLinesInATickThanTheLimit_WritesTheFirstOfThemAndTheCountOfTheRestWhenTheTickMovesOn` (the exact lines), `Write_OverTheLimitInSomeTicks_WritesOneCountLineForEachTickThatDroppedAny` (three ticks, the last one's count written on dispose), `Write_ThroughALoggerWithAContextOfItsOwn_CountsAgainstTheSameLimit`, `Write_BelowTheEnabledLevel_DoesNotCountAgainstTheLimit`, `Tick_SetToTheTickItAlreadyIs_StartsNoNewCount`, `Log_GeneratedMethodOverTheLimit_IsDroppedAndCountedToo`, `Write_ToALogMadeWithNoLimit_WritesEveryLine`, `Constructor_LimitNotPositive_ThrowsNamingTheLimit`, `Write_FromChunksOnEightThreadsOverTheLimit_WritesExactlyTheLimitAndCountsTheRest`, `Write_OverTheLimitEveryTickAfterWarmUp_AllocatesNothing` |
+| N = 10 over 30 ticks: exactly 3 samples, the right values, none between; 0 bytes a tick | `MetricSamplerTests.EndTick_ThirtyTicksOfASamplerThatPublishesEveryTen_HoldsThreeSamplesEachOfItsTenTicksAndNoneBetween` (a counter and a gauge, the sample count read after every tick), `EndTick_TicksNumberedFromAnywhere_PublishesAtEveryTenthTickItWasToldOf`, `AddRecordAndEndTick_OfASamplerThatPublishesEveryTenTicksAfterWarmUp_AllocateNothing`, `Constructor_TicksPerSampleNotPositive_ThrowsNamingIt` |
+| `econ diag` still writes a log, metrics and a trace | `DiagCommandTests` and `TestModTests`, unchanged (they pass with the capture on and the limit in place); looked at below |
+| TestMod follows the switch, the interval and the limit through the public API | `WorkshopTests.RunTick_WithAProfilerThatIsNotCapturing_RecordsNoZoneAndStillCountsItsWidgets`, `RunTick_WithASamplerThatPublishesEveryTenTicks_GivesItsWidgetsOneSampleForEveryTen`, `RunTick_MoreTimesInATickThanItsLogsLimit_HasItsLinesPastTheLimitDroppedAndCounted`; TestMod's code did not change |
+| `diag-load`: the same zones and lines, none dropped | `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` (slow: 10,100 ticks through the verb, 10,100,000 zones, 1,010,000 lines written, 0 dropped), `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` (fast: the same per tick with the suite's limit) |
+
+Red first, against stubs that did nothing: the capture tests ("Expected: 0 But was: 2" time reads, 64 zones
+from chunks, 22,000 zones in the allocation run); the limit tests (5 lines for a limit of 3, 64 for 40 from
+eight threads, no count line, "(0, 0)" for the totals); the interval tests (8 samples held where 3 were
+expected, "(1251, 12510)" for "(1243, 123850)"). The suite's test was red with a limit of 50 lines a tick,
+below the load's 100. TestMod's three tests needed no new code, so each was seen red on a throwaway change
+to the engine, reverted (the switch ignored, the interval ignored, the limit ignored: 3 of 3 failed).
+
+**`diag-load`** (owner's PC, Ryzen 9 9950X3D, Release, `econ bench engine --json`, processors 16-31; stored
+baseline 59.4 / 66.5 / 186.0 us, not re-recorded; median / 99th percentile / maximum, all 0 bytes). The
+build before this task (`f2b11fe`, exported to git-ignored `tmp/t7/before/`) and this one, run in turn:
+
+| pair | before | after |
+|------|--------|-------|
+| 5 | 59.9 / 64.8 / 126.7 us, exit 0 | 61.6 / 92.7 / 1110.1 us, exit 0 |
+| 6 | 59.1 / 63.2 / 148.8 us, exit 0 | 60.2 / 64.7 / 293.1 us, exit 0 |
+| 7 | 61.5 / 86.1 / 349.8 us, exit 0 | 60.5 / 64.6 / 124.1 us, exit 0 |
+| 8 | 58.8 / 62.4 / 105.9 us, exit 0 | 60.4 / 65.2 / 143.8 us, exit 0 |
+
+In those eight runs all seven scenarios passed. Pairs 1 to 4, ten minutes earlier, ran while the PC was busy
+(22 % of the machine; a virtual machine, a browser and the other lanes) and are not a pass or a miss of
+either build: every one of the eight exited 1, with one to four of the *other* scenarios failing in each
+(`fixed-math` at a 99th percentile of 5.2 ms against a baseline of 1.4 ms, which has no diagnostics in it).
+`diag-load` in them: before 62.2 / 98.0 / 325.6, 67.9 / 209.8 / 56,763, 61.4 / 102.5 / 18,540,
+60.9 / 64.7 / 118.4; after 65.5 / 108.5 / 2,953.5, 82.2 / 483.2 / 26,017, 79.9 / 98.5 / 1,470.2,
+86.9 / 145.4 / 16,200. Three more runs of this build before them: 62.0 / 133.5 / 8,023, 73.8 / 238.8 / 34,838,
+66.4 / 111.3 / 7,571, each exit 1. Because those medians read higher after than before, the standalone
+program (`benchmarks/Economicon.Benchmarks`, `diag-load` alone) was run in turn eight times each: before
+58.9 to 61.0 us (99th percentile 62.8 to 64.8), after 59.1 to 61.3 us (62.9 to 66.0), every run "0 B on the
+tick's thread, 0 B in the whole process". So the tick costs the same, to within 0.3 us, with the switch, the
+limit and the interval in place.
+
+**What each part saves** (a probe under `tmp/t7/probe/`, Release, the same `diag-load` tick, 20,000 ticks,
+three passes; every row 0 bytes):
+
+| | median | 99th percentile |
+|---|---:|---:|
+| capture on, limit 200 (none dropped), a sample every tick: what `diag-load` runs | 59.8 to 60.4 us | 75.5 to 79.6 us |
+| capture off | 21.0 to 21.5 us | 35.3 to 36.4 us |
+| capture on, limit 10 (90 of 100 lines dropped and counted) | 49.7 to 51.2 us | 59.5 to 67.9 us |
+| capture on, a sample every 10 ticks | 59.6 to 60.1 us | 76.4 to 81.9 us |
+| capture off, limit 10, a sample every 10 ticks | 11.2 to 11.3 us | 19.9 to 20.4 us |
+
+A recorded zone costs 39 ns more than one that is not recorded; a dropped line costs 0.11 us less than a
+written one; sampling 100 series every tick is 0.2 us, so the interval is about memory and report size more than
+time.
+
+**What I looked at.** `econ diag --json --threads 4` (Release), twice: exit 0; `log.jsonl` 1,000 lines,
+108,500 bytes, the same bytes in both runs and the same count and size as before this task, no line of the
+log's own (nothing dropped), ticks 0 to 9; `metrics.json` ticks 0 to 9 and 100 series (`diag:system0.series0`
+is ten 10s); `trace.json` 10,640 events on `tid` 1 to 4. The probe's last column above: zones 0 with the
+capture off, 210,000 lines written and 1,890,000 dropped at a limit of 10, 2,100 samples at an interval of
+10.
+
+### Decision: the form of the zone capture switch (T7, 2026-12-09)
+**Options:**
+1. *A settable flag on the profiler, read when a zone opens; the zone remembers the answer.* Tracy does this:
+   `ScopedZone`'s constructor sets `m_active( is_active && GetProfiler().IsConnected() )` under
+   `TRACY_ON_DEMAND`, returns at `if( !m_active ) return;`, and its destructor checks `if( !m_active ) return;`
+   before `MemWrite( &item->zoneEnd.time, Profiler::GetTime() );`. Unreal's trace channels are the same idea
+   per channel ("if the required channels are not enabled then the event will not be emitted to the trace
+   stream"; `Trace.Enable`/`Trace.Disable` at run time).
+2. *A capture object*: `using (profiler.StartCapture())`. A second public type, and a capture that outlives a
+   scope (a hitch capture, a dev tool's start and stop buttons) does not fit a `using`.
+3. *No profiler at all when nothing captures* (a null the callers check, or a second do-nothing profiler
+   type): every system branches on it, or the engine grows an interface for two implementations.
+4. *Compiled out* (Unity: "Methods ProfilerMarker.Begin and ProfilerMarker.End are marked with
+   ConditionalAttribute ... zero overhead in non-Development (Release) builds"): the design keeps that for
+   retail builds, and no retail build kind exists yet (goal.md, *Out*).
+
+**Sources** (each opened in this session through the page-fetching agent, which returned the quoted words):
+https://raw.githubusercontent.com/wolfpld/tracy/master/public/client/TracyScoped.hpp ;
+https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-reference-in-unreal-engine-5 ;
+https://docs.unity3d.com/ScriptReference/Unity.Profiling.ProfilerMarker.html (it answered from
+docs.unity.com); the probe above (a zone costs 39 ns less when it is not recorded).
+**Chosen:** option 1, `Profiler.Capturing`, one flag for all of a profiler's threads, off until the host
+switches it on (design 9: "Zones record only while a capture is on (one flag check otherwise)"). It is a
+plain field set between parallel calls, as a job's `LogContext` is; the scheduler publishing the call is what
+a worker reads it behind. Unlike Tracy, a zone opened in a capture is recorded even if the capture stops
+before it closes: its start and duration are both true, and dropping it would lose the longest zones of the
+capture's last tick.
+
+### Decision: the unit of the log's limit, and what is kept (T7, 2026-12-09)
+**Options:**
+1. *Lines per tick for the whole log, the first N kept.* A log is one world's, so this is the goal's "per
+   world per tick". journald: once "more messages than specified in `RateLimitBurst=` are logged by a
+   service", "all further messages within the interval are dropped until the interval is over" and "A message
+   about the number of dropped messages is generated"; it is "applied per-service, so that two services which
+   log do not interfere with each other's limits". The Linux kernel's `___ratelimit` ("not more than
+   @rs->burst callbacks" "in every @rs->interval") reports `"%s: %d callbacks suppressed\n"` once the interval
+   has passed. Both keep the first lines of an interval and report a count; here the interval is the tick.
+2. *Lines per second.* `Economicon.Core` reads no wall clock, and what a log holds would then depend on how
+   fast the machine ran: `econ diag`'s log is the same bytes on every run today.
+3. *Bytes per tick.* Bounds the buffer more exactly, but a modder cannot count bytes, and one long line could
+   use a tick's whole allowance.
+4. *A limit for each call site or category*, as Abseil's `LOG_EVERY_N` and `LOG_FIRST_N` have ("Each of these
+   maintains a per-statement state object in static storage"): static state per call site, which tier L
+   bans, and a hundred call sites under their own limits still add up to no limit for the tick.
+
+**Sources:** https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html ;
+https://raw.githubusercontent.com/torvalds/linux/master/lib/ratelimit.c ;
+https://abseil.io/docs/cpp/guides/logging (each opened in this session through the page-fetching agent); the
+probe above (a dropped line saves 0.11 us of a written line's cost).
+**Chosen:** option 1. The tick is the log's own `Tick`, which the thread the log belongs to sets: moving it
+on starts the next tick's count and writes the count of the tick before, so the count line sits in the file
+before the next tick's lines and carries the tick that dropped them. Setting the same tick again changes
+nothing (`econ diag` sets it before every workload). A job's lines carry its context's tick and count
+against the tick the log is in. Lines below the minimum level are not lines; the count line itself is
+written whatever the minimum level and is not counted. Which lines are the first N when several threads
+write is whichever threads came first: a log is not a result (goal.md, *Decisions already made*).
+
+### Decision: the shape of published metrics, and whether they keep the `Meter` instruments (T7, 2026-12-09)
+**Options** (a spike under `tmp/t7/spike/`, Release, `diag-load`'s shape: 1,000 values a tick across 100
+series, half counters and half gauges, 20,000 ticks, three passes, the same numbers each pass):
+
+| | a tick | allocated |
+|---|---:|---:|
+| `Counter<long>.Add` and `Gauge<long>.Record`, the listener's callback adding into a field of the series (today) | 3.2 us | 0 B |
+| a field of the series written directly (an engine type of our own, no `Meter`) | 0.8 us | 0 B |
+| observable instruments reading the author's own field, read every tick | 4.8 to 5.0 us | 10,320 B a read |
+| the same, read every 10 ticks | 0.7 us | 10,320 B a read |
+
+1. *Keep the instruments for registering and for recording*: 3.2 ns a change, no allocation. The .NET
+   guidance gives the same order ("typically just a few nanoseconds" for a `MeterListener`; "tens to
+   hundreds of nanoseconds when measurements are being collected by a high-performance collection library").
+   What a change does is add to one field; nothing is published until the tick that samples.
+2. *Our own counter and gauge types.* 2.4 ns a change less (2.4 us of `diag-load`'s 60), for an API of our own
+   that every mod learns in place of the one .NET documents, and a departure from design 9 ("`System.
+   Diagnostics.Metrics` instruments registered by modules").
+3. *Observable instruments*, which is where the .NET guidance sends the hottest paths ("using Add would
+   create more than one million calls per second per thread, using ObservableCounter may offer more
+   opportunity for optimization ... a callback that will read the current total from a variable the code
+   maintains"). Each read allocated 103 bytes an instrument here, in a tick, so it cannot be used on a tick
+   path at all.
+
+**Sources:** the spike; https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-instrumentation ;
+https://learn.microsoft.com/en-us/dotnet/core/diagnostics/metrics-collection (both opened in this session
+through the page-fetching agent).
+**Chosen:** option 1. The sampler is handed N (`ticksPerSample`) and counts the ticks it is told have ended
+(`EndTick`); at every N-th it takes one sample for each series, carrying that tick's number: a counter's is
+what the N ticks added, a gauge's the last value. It counts calls and does not read the tick's number, so a
+world loaded at tick 1,234 gets its first sample ten ticks later, each sample covering ten whole ticks. A
+system with a loop hot enough to feel 3 ns a change keeps a local total and calls `Add` once, which the
+instrument's own API already allows.
+
+**Notes for review.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `Profiler.Capturing`, the four-argument
+  `JsonLinesLog` constructor, `JsonLinesLog.LinesWritten` and `LinesDropped`, the two-argument
+  `MetricSampler` constructor, and `MetricSampler.EndTick` in place of `Sample` (granted by goal.md).
+- Five tests of `MetricSamplerTests` are renamed `Sample_...` to `EndTick_...` with the method they test;
+  their bodies and expectations are unchanged apart from the call's name. No test was removed.
+- Tests and callers that record zones construct their profiler with `{ Capturing = true }`, because a new
+  profiler no longer records (`ProfilerTests`, `ChromeTraceTests`, `ChunkZoneTests`,
+  `ChunkDiagnosticsAllocationTests`, `DiagLoadTests`, `WorkshopTests`, `ScenarioMeasurementTests`). No
+  expectation changed.
+- `DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing` builds its log with the suite's limit and also
+  asserts the log's own counts; `EngineSuiteTests`' `diag-load` test gained two assertions.
+
+**For T8 to T10.** A world hands its systems a profiler (capture off unless the host asks), a sampler made
+with the metrics interval and a log made with the rate limit, and calls `metrics.EndTick(tick)` and sets
+`log.Tick` once a tick; its systems' jobs log through loggers made with the system's `LogContext`. The
+8-world measurement's three variants are: no call made, `Capturing` off, `Capturing` on.
+
+**Follow-ups (not this goal's unless a later task needs them).**
+- A run that ends between two samples leaves its last ticks' values unpublished (25 ticks at N = 10 give two
+  samples). A call that publishes what is pending, for the end of a run, would close it.
+- Every level counts against the limit, so a tick that has used its lines drops an error as it drops a
+  note. Letting errors through, or a share kept for them, is a choice for whoever feels it first.
+- A dropped line that carries an exception still pays for the exception's text, made before the log is held.
+- `econ diag --json` does not print the lines its log dropped; the log's own line in `log.jsonl` says it.
+- `Zone`'s ring is now optional, so `default(Zone).Dispose()` does nothing where it used to throw (one of
+  the M0 follow-ups goal.md lists as out of scope; it came with the switch).
+
+Assumptions logged: questions.md A27 to A30.

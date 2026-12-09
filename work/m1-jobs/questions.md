@@ -273,3 +273,47 @@ flushed, as an unflushed log always did). A failure of the stream is thrown by t
 failing stream end the process from the writer thread: nothing can catch it or test it.
 **Chosen:** (a).
 **To change it later:** One public member (`JsonLinesLog.Dispose`) and the callers that dispose a log.
+
+## A27 (T7, 2026-12-09): The engine's fine-grained timings are off until someone switches a capture on
+**Question:** What form does the zone capture switch take, and is a new profiler capturing?
+**Options:** (a) A settable flag on the profiler, `Capturing`, off on a new profiler; a zone remembers
+whether it was opened in a capture. One check for a zone that is not recorded (39 ns less than a recorded one; a
+`diag-load` tick falls from 60 to 21 us with it off). (b) The same flag, on by default:
+nothing existing changes, but a game that forgets to switch it off pays 39 ns a zone forever, and the design
+says zones record only while a capture is on. (c) A capture object or a do-nothing profiler: more API for the
+same check. Sources and numbers in progress.md, T7.
+**Chosen:** (a). The code that wants zones (`econ diag`, `diag-load`, the tests) switches the capture on.
+**To change it later:** One property's default; the callers that set it would drop the line.
+
+## A28 (T7, 2026-12-09): The log's limit is a number of lines per tick; the first lines are kept
+**Question:** What is the unit of the rate limit, what is dropped, and how is the count reported?
+**Options:** (a) Lines per tick for the whole log (one world's), the first N written and the rest counted;
+when the tick moves on, one line of the log's own says how many were dropped in the tick before. Every level
+counts, and lines from jobs count with the rest. (b) Lines per second: the engine reads no wall clock, and a
+log's contents would depend on the machine's speed. (c) Bytes per tick: exact for the buffer, hard for a
+modder to reason about. (d) A limit per call site or category: per-call-site state, and no bound on the tick
+as a whole. Sources in progress.md, T7.
+**Chosen:** (a). A log made without a limit (the three-argument constructor) writes everything, for tools.
+**To change it later:** `JsonLinesLog.AdmitLine` and `CloseTick`; an exemption for errors would be a few
+lines there and one test.
+
+## A29 (T7, 2026-12-09): Game statistics keep the standard counters; a reading is stored every few ticks
+**Question:** What do published metrics look like, and do they keep the `Meter` instruments?
+**Options:** (a) Keep the instruments for registering and recording (3.2 ns a change, 0 bytes: the value is
+added to one field); the sampler is handed N and takes one sample for each series at every N-th tick: a
+counter's is what the N ticks added, a gauge's the last value. (b) Engine types of our own with a field
+written directly: 0.8 ns a change, a second metrics API for every mod and a departure from the design. (c)
+Observable instruments read every N ticks: each read allocated 103 bytes an instrument, so not on a tick
+path. Numbers and sources in progress.md, T7.
+**Chosen:** (a).
+**To change it later:** (b) would replace `MetricSampler.CreateMeter` and every caller's instruments.
+
+## A30 (T7, 2026-12-09): The call that closes a tick's statistics is renamed to say what it does
+**Question:** With an interval, `Sample(tick)` no longer takes a sample on most calls; keep the name?
+**Options:** (a) Rename it `EndTick(tick)`: the world calls it once a tick and the sampler decides whether
+this tick publishes. It counts the calls and does not read the tick's number. (b) Keep `Sample` and have the
+caller count ticks: N would then live in every caller and not in the sampler it was handed to. (c) Keep the
+name with the new meaning: a method called `Sample` that usually does not.
+**Chosen:** (a). Five tests were renamed with it; nothing outside this repo calls it (the game repo built
+against the engine uses none of the diagnostics types).
+**To change it later:** A rename.
