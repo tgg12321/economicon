@@ -128,7 +128,7 @@ public class EngineSuiteTests
         Assert.That(scenarios[3].MeasuredTicks, Is.EqualTo(RngDrawsMeasuredTicks));
         Assert.That(RngDrawsLoad.EntitiesPerTick, Is.EqualTo(1_000_000));
 
-        // Tightened from the goal's provisional median of 6.9 ms to 1.9x the slowest median of four Release
+        // Tightened from the goal's provisional median of 6.9 ms to 1.9x the slowest median of five Release
         // runs on the owner's PC, and the 99th percentile to 2.5x the worst, as fixed-math's budget is; the
         // slowest tick keeps the whole frame. A budget may be tightened and never loosened (goal.md,
         // *Performance*; progress.md, T14).

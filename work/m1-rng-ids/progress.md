@@ -1871,3 +1871,106 @@ come back - most-recently-freed first, as T10 chose, and the same twelve IDs in 
 - `RandomAndIdSources`' declarations match by substring, so a new `EntityIdSpan` or `EntityIdRange` is
   scanned along with `EntityId`. That is the safe direction - a new type beside an ID gets the ban rather
   than escaping it - and the mutation above is what it looks like when it happens.
+
+## 2026-12-09 - T14: `engine:rng-draws`, a million fresh streams and draws a tick
+
+`EngineSuite` now declares a fourth scenario, `engine:rng-draws`: one tick derives a fresh stream for each of
+1,000,000 entities - one system (`engine:rng-draws` itself), one tick, the entity's own ID - takes one 64-bit
+draw from each and folds them into a sum read after the pass. The loop is `RngDrawsLoad`
+(`src/Economicon.Cli/RngDrawsLoad.cs`), which reaches the streams, the IDs and the allocator through
+`Economicon.Core`'s public API alone, as `FixedMathLoad` does.
+
+### Decision: what a tick of `rng-draws` draws for (T14, 2026-12-09)
+
+**Options:**
+
+- **(a) The IDs an allocator handed out, held in an array the tick reads, keyed through
+  `RandomSource.ForEntity(EntityId, ...)`.** This is what a system walking a slot-indexed store does: the IDs
+  come from memory, and the 64 bits the fold uses are the slot and the reuse counter the allocator gave
+  (T10's layout). Measured below at a median of 2.322 ms a tick outside the bench host, of which 0.568 ms is
+  the array read and the fold with the draw taken out.
+- **(b) Lane numbers generated inline (0 to 999,999), keyed through the plain-number overload.** T1's
+  prototype shape, measured there at 1.122 ms a tick. Nothing is read from memory, so the number is the
+  function's cost alone.
+
+**Sources:** the measurements below, run in this session on the owner's PC; goal.md's *Performance* table,
+which defines the scenario as "1,000,000 entity IDs, one system ID, one tick, one 64-bit draw from each
+entity's stream"; T10's record for what an ID's 64 bits are.
+
+**Chosen: (a).** goal.md names entity IDs, and the shape M1's later children will actually run is a system
+reading IDs out of a store, not counting from zero: a scenario that leaves the 8 MB of IDs out would report a
+draw cost that no tick of a real world ever sees. The cost of the choice is known rather than hidden, because
+the same loop with the draw removed is measured beside it (0.568 ms of the 2.322 ms), which is the number
+T17's report sets a draw's own cost against: about 1.75 ns a fresh stream and draw, against T1's 1.12 ns for
+the same function with no array to read.
+
+### The budget
+
+| | median | 99th percentile | slowest tick | bytes |
+|-|--------|-----------------|--------------|-------|
+| five Release runs through `econ bench` | 2.3978 / 2.4169 / 2.4243 / 2.4263 / 2.4457 ms | to 2.5238 ms | to 2.5932 ms | 0 |
+| the budget now declared | 4.6 ms | 6.3 ms | 6.9 ms | 0 |
+| goal.md's provisional | 6.9 ms | - | - | 0 |
+
+Tightened by the convention the two `m1-fixed-math` scenarios set: the median at 1.9x the slowest median
+measured (1.88x here), the 99th percentile at 2.5x the worst measured, and the slowest tick at the 6.9 ms
+frame, because a million draws may not cost a whole frame however loaded the machine. The owner games on this
+PC while agents work, and gaming load moved `fixed-math`'s 99th percentile 1.9x (work/m1-fixed-math/progress.md,
+T6), so the margin is there on purpose. A provisional budget may be tightened and never loosened (goal.md,
+*Performance*).
+
+The 2.4 ms median is 2.9x under the frame: a million fresh streams and draws cost a third of one frame at
+144 fps, which is the *You'll get* line "a million random numbers within the time of one frame".
+
+### Evidence
+
+- `dotnet run -c Release --project src/Economicon.Cli -- bench engine` (five runs, the owner's PC, AMD Ryzen
+  9 9950X3D, Windows 11, 16 of 32 logical processors under the agent job's affinity mask 0xFFFF0000):
+  `FAILED  engine:rng-draws: median 2445700 ns, 99th percentile 2491500 ns, maximum 2562900 ns, hitches 0,
+  bytes 0`, then medians 2426300, 2424300, 2416900 and 2397800 ns. The one failure on every run is the
+  missing baseline for this machine - "the baseline for this machine is missing, so nothing says whether it
+  got slower" - which T17 records; the scenario is inside its budget and at zero bytes on all five.
+- `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`: the row reads
+  `"scenario": "engine:rng-draws", "medianNanoseconds": 2397800, "percentile99Nanoseconds": 2459600,
+  "maximumNanoseconds": 2568200, "hitches": 0, "allocatedBytes": 0, "baseline": null,
+  "produced": "0xD1E940238A00AE71"`. That is what was looked at for this task: the scenario is visible from
+  the CLI with its times, its zero bytes and the fold of its pass, with no window and no test run.
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 11.9s. `-Full`: GREEN in 79.6s (83.5s at T13), so the
+  new tests cost nothing measurable.
+- `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~EngineSuiteTests|FullyQualifiedName~RngDrawsLoadTests"`:
+  18 passed.
+- The scenario's own tick allocates nothing at its own size: the suite's pass test asserts `bytes 0` on a
+  pass of 106 million-draw ticks measured by the bench host
+  (`Bench_TheEnginesSuite_RunsEveryTickOfRngDraws_AndReportsItWithNoByteAllocated`), and
+  `RunTick_AfterWarmUp_AllocatesNothing` measures the loop directly with `Economicon.Testing.Allocation`.
+  The pass's million IDs are made in the scenario's start, which is setup and not a tick.
+
+**Three implementations agree on what a tick folds.** `tmp/t14/reference.py` computes a tick's sum from
+squares64's listing, T1's fold and T10's ID layout rather than from `RngDrawsLoad.cs`, and lands on
+`0xBE13922EA0E00EE4` for a thousand entities and `0x040DC15DDA0D72FD` for the scenario's million - the
+constants `RngDrawsLoadTests` pins. `tmp/t14/look` replays the pass through the public API without
+`RngDrawsLoad` (`dotnet run -c Release --project tmp/t14/look`) and reaches the pass sum the suite's test
+pins:
+
+```
+the pass's 106 ticks fold to 0xD1E940238A00AE71  15125691344883854961
+  tick 0 alone:      0x040DC15DDA0D72FD
+  ticks 0 and 1:     0x65B41F9B07A45A31
+  a tick with the draws:    median 2.322 ms, 99th 2.358 ms, max 2.376 ms
+  the same loop, no draws:  median 0.568 ms, 99th 0.605 ms, max 0.609 ms
+```
+
+The pass sum is what says the host ran 106 ticks numbered 0 to 105 and no tick twice: the sum is keyed by the
+tick, so a skipped, repeated or misnumbered tick reaches another number. The report prints the same number
+(`produced 0xD1E940238A00AE71`), so a reader of a report on another machine can compare it without running a
+test - which is A11.
+
+### Follow-ups noticed
+
+- The scenario's tick is 2.3 ms of which 0.57 ms is reading 8 MB of entity IDs, so a future store that keeps
+  IDs in the same cache lines as the rows it draws for would measure faster here than this scenario does.
+  Worth remembering when `m1-entities` reports its own numbers: this is a draw-cost scenario, not a
+  store-iteration one.
+- `RngDrawsLoad` fixes its own seed (1) because nothing hands it a world yet. When `m1-world-schedule` brings
+  the `World` that owns a seed, the scenario should take its seed from one; the sums pinned in the tests would
+  then move with it.

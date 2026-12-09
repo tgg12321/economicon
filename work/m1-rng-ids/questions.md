@@ -146,3 +146,16 @@ wrong that the ID type would have caught; the fingerprint freezes both to the sa
 overload folds in exactly the 64 bits its slot and reuse counter make.
 **To change it later:** Removing the plain-number form means moving the quality, fingerprint and cross-machine
 tests onto IDs made from chosen bits; no draw moves, because the ID overload keys by those same bits.
+
+## A11 (T14, 2026-12-09): The speed test for draws reports the one number that says every draw really ran
+**Question:** Should `engine:rng-draws` report the sum its draws fold into, the way `engine:fixed-math`
+reports the sum of its products, or report times alone the way `engine:dmath` does?
+**Options:** (a) report it, as 16 hex digits - the report then names which pass ran, and the same number comes
+out of a run on Windows, Linux or a Mac, so a difference between two machines can be seen from a report alone
+without running the test suite; (b) report nothing, as `dmath` does, on the grounds that a fold of random bits
+is not a value anyone reads. goal.md leaves this to agents ("whether the scenarios report extra numbers").
+**Chosen:** (a). The sum is already computed, reading it costs nothing, and it is the one number that proves
+no tick of the pass was skipped. It is printed invariantly (`0xD1E940238A00AE71`) and carried in the
+`--json` report's `produced` field, which is where an agent looks without a window.
+**To change it later:** Dropping it means dropping one assertion from the suite's pass test; no measurement
+and no budget moves.

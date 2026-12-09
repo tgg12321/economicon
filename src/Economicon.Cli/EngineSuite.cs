@@ -83,8 +83,8 @@ public sealed class EngineSuite : IDisposable
     private const int RngDrawsMeasuredTicks = 101;
 
     // The goal's provisional budget was a median of 6.9 ms, the whole frame at 144 fps
-    // (work/m1-rng-ids/goal.md, *Performance*). Four Release runs of the scenario on the owner's PC measured
-    // medians of 2.417 to 2.446 ms, 99th percentiles to 2.524 ms and a slowest tick of 2.593 ms
+    // (work/m1-rng-ids/goal.md, *Performance*). Five Release runs of the scenario on the owner's PC measured
+    // medians of 2.398 to 2.446 ms, 99th percentiles to 2.524 ms and a slowest tick of 2.593 ms
     // (work/m1-rng-ids/progress.md, T14), so the median is tightened to 1.9x the slowest median measured and
     // the 99th percentile to 2.5x the worst, as fixed-math's budget is, which leaves room for the owner's own
     // game beside the run. The slowest tick keeps the frame: a million draws may not cost a whole frame,
