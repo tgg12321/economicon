@@ -1,3 +1,3 @@
-**Now:** Every picture now carries its scale in writing; checking pictures match on every machine next
-**Health:** slowed
-**Updated:** 2026-12-09T11:58:23Z
+**Now:** Pictures match on every machine and three are kept to compare against; waiting on your one decision
+**Health:** stuck
+**Updated:** 2026-12-09T12:12:12Z

@@ -611,3 +611,109 @@ gives them the whole ramp. `FieldImageDescription` points at `FieldImageJson.Wri
 `"stops":[]`, which is honest and which nothing in the engine produces; only the fully default description is
 refused. `HexOf` allocates a 7-character string a stop, nine a call - the JSON path runs between ticks and
 is not the bench's path (the bench scenario is rasterize and encode), so it is not on the zero-byte path.
+
+## T5 — the cross-machine fingerprint and the golden pictures (2026-12-09)
+
+Nothing in `src/` changed: this task is two checks over what T2, T3 and T4 built.
+
+- `FieldGrids` (test-only): the grids both checks are taken over, built in one place so the fingerprint and
+  the goldens can never drift apart. Every value is a function of integers alone — a run of numbers, the
+  square of the distance from the centre, a diagonal of `Fixed64` raw counts, or SplitMix64's mixer over a
+  counter, the generator `Fixed64FingerprintTests` already uses — so the same grid comes out on every machine
+  and any one cell can be worked out without replaying the cells before it.
+- `FieldImageFingerprintTests`: the fixed set below, each grid rendered and folded, with a constant a grid and
+  one over the whole set.
+- `FieldImageGoldenTests` and `PngGolden`: three committed pictures, re-rendered and compared against the
+  files through T2's reader. Header fields and decoded pixels only; no test compares compressed bytes.
+
+**The set the fingerprint is taken over**, in the order it is folded. Between them: both element types, every
+edge of the mapping, a row length that is a multiple of neither 4 nor 8, a single row, a single column, a
+single cell, and two smooth fields a person can look at.
+
+| Grid | Size | Type | How its values are made | Fingerprint |
+|---|---|---|---|---|
+| a single cell | 1 x 1 | long | `0` | `0x0217_66B2_215B_E18E` |
+| the orientation grid | 3 x 2 | long | `8, 1, 2, 3, 4, 0`, shared with `FieldRasterizerTests` | `0x5BDB_B8B7_CC4E_152D` |
+| a cell on every stop | 3 x 3 | long | `0` to `8`, one cell per stop | `0xEECA_5D95_D668_0C1C` |
+| every value equal | 4 x 4 | long | `7` in every cell | `0xC22A_CAB0_A44F_A97D` |
+| the whole whole-number range | 3 x 3 | long | both ends, a step inside each, zero and a step either side, both signs of 2⁶² | `0x6D76_8ECF_5D88_B25F` |
+| negative values in a fifteen-byte row | 5 x 3 | long | `-100` counting up, 15 of them | `0xBE02_B985_A6FB_821D` |
+| one row | 7 x 1 | long | generated, counter base 1,000 | `0x228A_3D19_C9FF_D974` |
+| one column | 1 x 7 | long | generated, counter base 2,000 | `0xD6BE_4C93_5F1E_6910` |
+| a sweep over every magnitude | 256 x 64 | long | generated, counter base 3,000 | `0x6DFE_CA77_D0E1_2F43` |
+| a bowl | 97 x 61 | long | the square of the distance from the centre | `0xEFAC_6743_6134_31D6` |
+| the Fixed64 orientation grid | 3 x 2 | Fixed64 | the same raws as the long orientation grid | `0xA280_1170_9218_EA32` |
+| the whole Fixed64 range | 2 x 2 | Fixed64 | `Fixed64.MinValue`, `-1`, `0`, `Fixed64.MaxValue` as raws | `0x8019_AE9E_8B56_E5D1` |
+| a Fixed64 diagonal | 64 x 48 | Fixed64 | an eighth of a whole number a cell right, a sixteenth a cell down | `0x2448_9C8C_FE65_7765` |
+| Fixed64 values around one | 8 x 6 | Fixed64 | generated within 2⁻¹⁶ of one, both signs, counter base 40,000 | `0x6E13_3DDF_D020_931E` |
+
+**The whole set folds to `0xFF73_933A_B838_277C`**, which is the one number the three CI runners have to
+agree on. The fold is FNV-1a 64, written in the test, as `Fixed64FingerprintTests` folds: each grid's size,
+element type and the two ends of its range, then every pixel byte; then the fourteen grid fingerprints folded
+in order. The description is folded in as well as the pixels, because the same pixels under a different
+stated range mean a different picture to whoever reads it. The generated grids take two mixed words a cell
+from counter bases far apart, so no two grids can share a value by accident.
+
+**The fingerprint turning red.** With one colour stop changed by one — the middle stop `#21918C` written
+`new(33, 144, 140)` instead of `new(33, 145, 140)` in `FieldRamp` — the whole set folds to
+`0xDA11_B87B_C72E_AD74` instead of `0xFF73_933A_B838_277C`, and 10 of the 16 tests go red: the whole-set row
+and nine of the fourteen grid rows (the orientation grid, every stop, the whole whole-number range, the
+negative row, the sweep, the bowl, both Fixed64 orientation grids and the whole Fixed64 range). The five that
+stay green are the ones whose cells never land near the middle of the ramp: the single cell, the all-equal
+grid, the two seven-cell generated grids and the Fixed64 grid around one. The three golden tests go red at
+the same time, naming the first byte that differs (`bowl.verified.png`, byte 52 of 17,751).
+
+**A guard on the set itself.** `TheSet_IsTheSpreadTheFingerprintsAreTakenOver` would catch a set that had
+quietly collapsed and so said nothing about any machine: both element types are drawn, every one of the nine
+stops is landed on exactly by some cell, 488 of the ramp's 2,041 colours appear (the floor is 250), and
+exactly two grids have no spread at all (the single cell and the all-equal grid).
+
+**The goldens**, in `tests/Economicon.Core.Tests/goldens/`, 3.7 KB in all:
+
+- `orientation.verified.png` (3 x 2, long, 85 bytes) — the orientation grid, the one the goal asks to be
+  among them.
+- `bowl.verified.png` (97 x 61, long, 3,145 bytes) — odd in both dimensions, so its row of 291 bytes is a
+  multiple of neither 4 nor 8.
+- `fixed64-diagonal.verified.png` (64 x 48, Fixed64, 561 bytes).
+
+**What I looked at.** I opened all three with my image viewer.
+
+- `bowl.verified.png`: a dark purple pool in the middle, blue then teal rings around it, and green through
+  bright yellow at the edges and corners. That is the mapping: the centre cell is the minimum (distance zero)
+  and takes the first stop `#440154`, the corners are the maximum and take the last `#FDE725`, and the
+  lightness rises all the way out with no band standing out.
+- `fixed64-diagonal.verified.png`: a smooth diagonal wash, dark purple in the top-left corner through blue and
+  teal to bright yellow in the bottom-right. The lowest raw count is at the top-left and the highest at the
+  bottom-right, which is what a value rising to the right and downwards should look like.
+- `orientation.verified.png` is six pixels, too small to read by eye, so `tmp/t5/look` (git-ignored,
+  throwaway) drew the same six values at 40 pixels a cell and I opened that: top row bright yellow, then
+  purple-blue, then blue; bottom row blue-teal, teal, dark purple. The highest value is in the top-left
+  corner and the lowest in the bottom-right, so row 0 is the top of the image and x grows to the right. It
+  matches what T3 saw and the colours T1's record gives.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 22.0s` (build 14.5s — a cold one; the warm
+runs were 8-9s — fast tests 5.0s, guard scan 2.4s), 19 new tests, all fast tier: the 14 grid rows, the
+whole-set row, the spread guard and the three goldens. The fingerprint tests take 63 ms together and the
+golden tests 28 ms.
+
+**The tests were checked by breaking the code**, beyond the colour-stop change above. Reporting a `Fixed64`
+grid's element type as `Whole` failed exactly the four `Fixed64` rows and the whole-set row and left the ten
+whole-number rows and all three goldens green: proof that the description is folded in and not only the
+pixels, since those four grids' pixels did not move. Writing each pixel blue first failed all three golden
+tests.
+
+**Notes for review.** `tests/Economicon.Core.Tests/goldens/*.verified.png`: the three golden pictures this
+task commits, recorded by hand from what the shipped rasterizer and encoder drew, after I opened each one.
+(`src/Economicon.Core/PublicAPI.Unshipped.txt` is listed too; it is unchanged by this task and carries T2's,
+T3's and T4's reasons.)
+
+**Decisions:** A4 in questions.md — a golden is found beside the test source at compile time
+(`[CallerFilePath]`, as Verify resolves its own files) and is never recorded automatically: a missing or
+differing golden fails and writes `<name>.received.png` beside it (git-ignored) for a person to look at.
+`.gitignore` gained that one pattern.
+
+**Follow-ups noticed (not tasks):** `PngGolden` compares the header fields T2's reader exposes and the
+pixels; it does not look at how many `IDAT` chunks a golden holds, which is the encoder's business and is
+already covered by `PngEncoderTests`. The received file is written with the encoder under test, which is
+right for looking at a picture by eye but means a broken encoder could write a file no viewer opens; the
+failure message gives the first differing byte either way.

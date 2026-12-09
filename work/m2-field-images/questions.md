@@ -121,3 +121,25 @@ reversed scale and not a value outside one.
 **To change it later:** two early returns become throws, and `FieldRamp`'s XML docs and the two tests
 `ColourOf_AValueBelowTheMinimum_IsTheFirstStop` and `ColourOf_AValueAboveTheMaximum_IsTheLastStop` change
 with them. Nothing in the engine calls it with a value outside the range, so no caller would move.
+
+## A4 (T5, 2026-12-09): A golden picture is found beside the test that checks it, and never recorded silently
+
+**Question:** The repo has no golden-file helper yet (`.claude/rules/tests.md` asks for "our own small helper",
+and Verify is not used). How should a test find the committed PNG, and what should it do when the file is
+missing or the picture differs?
+**Options:**
+- **The file's own path at compile time** (`[CallerFilePath]` on a helper in the test project, as Verify
+  itself resolves its files): the golden sits beside the test source in
+  `tests/Economicon.Core.Tests/goldens/`, and a failure names the path in the checkout the owner would open.
+  Nothing is copied, so no build setting changes. CI compiles on the runner, so the path is that checkout's.
+- **Copy the goldens to the build output** (`<Content CopyToOutputDirectory>` in the test project): no
+  compile-time path, but a failure names a file under `bin/` rather than the one in the checkout, and a stale
+  copy can pass after the source file has changed.
+- **Record the golden when it is missing** (the usual snapshot-tool behaviour): convenient, but a golden
+  deleted by accident would then be written again and the test would go green on whatever the code now does.
+**Chosen:** the compile-time path, and never record automatically. A missing golden fails, and a differing
+picture fails; both write what was rendered beside the golden as `<name>.received.png` (git-ignored) so it can
+be opened and looked at, and the message says to rename it if it is right. That is how these three goldens
+were made: the test was run, the pictures were opened, and the files were renamed by hand.
+**To change it later:** the helper is one file (`tests/Economicon.Core.Tests/PngGolden.cs`); moving to copied
+content would be a test-project setting and a path change there, with no test change.

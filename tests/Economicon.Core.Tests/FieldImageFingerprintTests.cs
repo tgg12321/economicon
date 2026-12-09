@@ -100,7 +100,7 @@ public class FieldImageFingerprintTests
             // its two smooth fields, or whose generated grids had collapsed, would fall through it.
             Assert.That(colours.Distinct().Count(), Is.GreaterThan(250), "distinct colours in the set");
             Assert.That(
-                Set.Count(grid => Describe(grid).Minimum == Describe(grid).Maximum),
+                Set.Count(NoSpread),
                 Is.EqualTo(2),
                 "grids with no spread at all: the single cell and the all-equal grid");
         });
@@ -108,7 +108,7 @@ public class FieldImageFingerprintTests
 
     private static FieldColour[] PixelsOf(Grid grid)
     {
-        var pixels = Render(new FieldRasterizer(), grid).Pixels.ToArray();
+        var pixels = Render(grid).Pixels.ToArray();
         var colours = new FieldColour[pixels.Length / 3];
         for (var index = 0; index < colours.Length; index++)
         {
@@ -118,12 +118,23 @@ public class FieldImageFingerprintTests
         return colours;
     }
 
-    private static FieldImageDescription Describe(Grid grid) => Render(new FieldRasterizer(), grid).Description;
+    // A grid drawn over a range of no width at all: the ramp's first stop everywhere, and the one case the
+    // mapping cannot divide by.
+    private static bool NoSpread(Grid grid)
+    {
+        var description = Render(grid).Description;
 
-    private static FieldImage Render(FieldRasterizer rasterizer, Grid grid) =>
-        grid.ElementType == FieldElementType.Fixed64
+        return description.Minimum == description.Maximum;
+    }
+
+    private static FieldImage Render(Grid grid)
+    {
+        var rasterizer = new FieldRasterizer();
+
+        return grid.ElementType == FieldElementType.Fixed64
             ? rasterizer.Render(grid.Width, grid.Height, Array.ConvertAll(grid.Raws, Fixed64.FromRaw))
             : rasterizer.Render(grid.Width, grid.Height, grid.Raws);
+    }
 
     /// <summary>
     /// One grid's fingerprint: its size, its element type and the two ends of the range it was drawn over,
@@ -132,7 +143,7 @@ public class FieldImageFingerprintTests
     /// </summary>
     private static ulong FingerprintOf(Grid grid)
     {
-        var image = Render(new FieldRasterizer(), grid);
+        var image = Render(grid);
         var description = image.Description;
 
         var fingerprint = Fold(OffsetBasis, (ulong)description.Width);
