@@ -2486,3 +2486,197 @@ failure of this goal's code; the gate at `f62a407` is green. Notes for review in
 
 T13 is the one task left: the bench item does not hold, so no summary is written this session (finish-goal,
 step 4).
+
+## T13: the 200-pack load's time is a virus scanner opening files the scenario wrote a second ago (2026-12-09)
+
+**The step that grew is reading the manifest files, and what grew inside it is the cost of one `CreateFile`
+on a file written moments earlier: 128 to 140 µs where a file that has been on this disk for hours opens in
+21 to 31 µs on the same cores in the same minute.** Ordering is 0.17 ms of a 58 ms tick. Nothing about the
+code, the processors, the disk or the temporary folder is involved, and the stored 22,673,000 ns baseline
+cannot be reproduced on this PC today. The budget question therefore goes to the owner as Q2; this task is
+parked on it.
+
+### Where the tick's time goes, step by step
+
+Release, each step run once to warm and then 11 times, median reported, PC quiet (processor load 4 to 7 %,
+no `dotnet` build running), processors 16-31, the same method Q1's context used. Throwaway probe under
+`tmp/t13/probe` (questions.md, A2); its source and the commands are recorded at the end of this entry.
+
+| Step | Median | Q1's reading (T10, loaded PC) |
+|------|--------|-------------------------------|
+| `Directory.Exists` on the 200 pack folders | 4.43 ms | - |
+| enumerate each pack folder, reading each entry's attributes | 7.15 ms | - |
+| enumerate each pack folder, asking each entry for its link target | 12.86 ms | - |
+| read the 200 manifest files and nothing else | **36.53 ms** | **10.9 ms** |
+| `FolderPack.Open` x200 (exists, enumerate, the path checks) | 14.62 ms | 22.6 ms |
+| `FolderPack.Open` + `PackManifest.ReadFrom` x200 | 57.91 ms | 46.6 ms |
+| `PackOrder.Of` over the 200 manifests, no file system at all | **0.17 ms** | "nothing heavy" |
+| `PackSet.Open`, the whole tick | 58.00 ms | 118.1 ms (loaded) |
+
+Reading the manifests is the step that grew: 10.9 ms to 36.5 ms, 3.35x, +25.6 ms. Opening the packs did not
+grow (22.6 ms to 14.6 ms, and Q1's was taken on a loaded PC). Ordering, the thing the scenario is named
+after, is three parts in a thousand of the tick.
+
+### What one file-system call costs on this PC
+
+The same process, the same cores, within the same minute, 200 calls per row, two runs an hour apart:
+
+| Call | Run 1 | Run 2 |
+|------|-------|-------|
+| `File.GetAttributes` on a `.cs` file of this repo, on the disk for hours | 16.1 µs | 17.2 µs |
+| `File.GetAttributes` on a manifest written a moment ago | 16.0 µs | 19.6 µs |
+| `FileStream` open+close of a `.cs` file of this repo | **18.5 µs** | **31.4 µs** |
+| `FileStream` open+close of a json file written a moment ago, same repo folder | **90.0 µs** | **139.6 µs** |
+| `FileStream` open+close of the scenario's own manifest, written a moment ago | 111.2 µs | 127.7 µs |
+| the same two rows again, later in the same process | 19.8 / 96.7 µs | 21.1 / 138.4 µs |
+
+Four things this pins down:
+
+- **It is the open, not the metadata.** Asking for a file's attributes costs the same 16 to 20 µs whether the
+  file is old or new. Opening it costs 5x more when it is new. Both resolve the same full path, so it is not
+  path resolution either.
+- **It is not where the file is.** The old and the new file in rows 3 and 4 are in the same folder tree of this
+  repo. Pointing `TMP`/`TEMP` elsewhere was already ruled out at the finish, and this says why that could not
+  have helped.
+- **It is not the file's content.** Opening one single new file 200 times measured 160.9 µs a call, the same
+  as opening 200 different new ones; and reading the whole file (`File.ReadAllBytes`, 192.2 µs) costs barely
+  more than opening and closing it without reading a byte (128.8 µs). The bytes are 150 of them and the disk is 94 to 99 % idle.
+- **It does not age off while a pass could wait for it.** The 200 packs left alone for 180 s read 66.24 ms
+  (and 66.22 ms on the next 21 ticks); read continuously for 236 s, about 2,500 opens of each manifest, they
+  read 50.5 to 66 ms throughout with no trend (the median of the 152 samples' medians is 61.52 ms; three
+  samples caught a stall, the worst 175.60 ms), while the settled-file floor measured inside every one of
+  those samples stayed at a median of 27.8 µs, 21.9 to 34.7 µs in 90 % of them and over 50 µs in three. So
+  the scenario cannot warm its own packs into the fast state, and neither can a fixture that outlives a pass.
+
+### The arithmetic that closes the gap between 23 ms and 58 ms
+
+The tick makes three file-system calls per pack: one `Directory.Exists`, one folder enumeration (which asks
+each of the two entries for its link target), one open-and-read of `pack.json`. At the just-written price
+that is 22 + 64 + 182 µs a pack, 53.6 ms for 200, plus about 4 ms of parsing: **58 ms, which is what step 8
+measures.** Put the settled open price of 25 µs in place of 182 and the manifest read falls from 36.5 ms to
+about 5 ms and the enumeration's link-target opens fall with it: **about 22 to 23 ms, which is what the
+stored baseline says (22,673,000 ns).** One number, the cost of opening a file this machine wrote a second
+ago, accounts for the whole band this scenario has measured in a day: 22, 40, 60 and 165 ms.
+
+### The processor half, ruled out but not by the comparison the task asked for
+
+The task asked for a pass on processors 16-31 against one with no affinity set. **That comparison could not
+be run and remains the owner's to run**: `scripts/agent-job.ps1` confines every agent process to 16-31 with a
+Windows job limit a child cannot widen, and when this session tried to set a child's affinity to all 32
+processors auto mode refused it as undermining that confinement, correctly. What was measured instead settles
+the question more directly:
+
+- **The same cores give both numbers.** Every one of the 152 convergence samples above measured, right after
+  its 21 ticks and on the same cores in the same process, the cost of opening 200 settled files: a median of
+  27.8 µs while the tick read 50.5 to 66 ms. No property of a CPU half can make one core cost 28 µs and
+  180 µs for the same call on the same kind of file.
+- **Idle cores waking slowly is ruled out the other way round.** With six busy spinners on those cores the
+  open cost got *worse*, not better: 157 to 276 µs against 128 to 192 µs on the quiet machine. The band the
+  scenario has measured runs the opposite way to machine load (22 ms with other lanes running, 60 ms quiet),
+  which is explained by the scanner's queue, not by core wake-up.
+- **The compute witness was inside its tolerance in all five passes below** (+2.6 % to +8.3 % against its
+  1,355,100 ns baseline), as it was in six of the finish's eleven.
+
+For the baselines of every other scenario this means nothing changes: they tick over arithmetic and memory,
+make no file-system call, and all six read within 5 % of their stored numbers in all five passes.
+
+### Five passes on the owner's PC in its ordinary state
+
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`, five new processes back to
+back. The PC: his Steam, Discord, Chrome, a QEMU guest and a `javaw` holding 4 GB idle, processor load 6.7 %,
+no other lane's gate running, no `dotnet` build. Three stale `economicon-bench-pack-order-*` roots in `%TEMP%`
+were removed first (two left by the finish's killed passes, one by this session's).
+
+| Pass | pack-order median | 99th percentile | hitches | witness | witness drift | against baseline | exit |
+|------|-------------------|-----------------|---------|---------|---------------|------------------|------|
+| 1 | 57.60 ms | 65.48 ms | 0 | 1.4681 ms | +8.3 % | +154.0 % | 1 |
+| 2 | 63.60 ms | 67.44 ms | 0 | 1.4018 ms | +3.4 % | +180.5 % | 1 |
+| 3 | 56.26 ms | 64.52 ms | 0 | 1.4031 ms | +3.5 % | +148.1 % | 1 |
+| 4 | 58.85 ms | 68.04 ms | 0 | 1.3908 ms | +2.6 % | +159.6 % | 1 |
+| 5 | 56.29 ms | 65.38 ms | 0 | 1.4019 ms | +3.5 % | +148.3 % | 1 |
+
+The median of the five medians is 57.60 ms against the 50 ms budget. Only the median misses: the 99th
+percentile and the maximum are the same tick (A38) at 64.5 to 68.0 ms inside their 150 ms budget, no pass
+reported a hitch, every pass ordered 5,200 packs over its 26 ticks and allocated the same 24,179,736 bytes
+doing it (so the work is byte for byte the work the baseline was recorded over), and the other six scenarios
+passed in all five. **`econ bench engine` exits 1 five times out of five on a quiet PC, so the goal's *Benchmark* item does
+not hold, and the stored baseline cannot be reproduced on this machine today.**
+
+### Decision: whether this task may fix it, and why it goes to the owner (T13, 2026-12-09)
+
+**Options:** (a) Park it. The measured cost is a virus scanner's charge for opening files the scenario wrote a
+second earlier; taking the charge out means either a one-time machine setting only an administrator can make,
+or a looser promise and a new stored number - and loosening a budget, re-recording a baseline and changing a
+security setting on his PC are all his (goal.md, *Owner decides*; workflow doc, *Stop for the owner*).
+(b) Make the load cheaper and hold 50 ms with it. Two avoidable calls per pack were measured and come to about
+10 ms of the 58 (the follow-ups below), which leaves a median near 48 ms: over the line on about half the
+readings, so it would not make the item hold, and a faster load makes the committed baseline wrong, which only
+he may re-record. (c) Measure the packs after they settle. Proved impossible above: 180 s of waiting and 2,500
+opens of each file do not reach the fast state.
+**Sources:** the measurements in this entry; `src/Economicon.Content/FolderPack.cs:28` (the `Directory.Exists`)
+and `:101` (the link-target question per entry); `src/Economicon.Content/Economicon.Content.csproj:4`
+(`EconomiconSimTier` L, so `Parallel` and `Task.Run` are banned in the content assembly and reading the 200
+manifests on several threads - the one change that would cut a latency-bound cost by much - is not available
+without the owner changing the determinism rules).
+**Chosen:** (a), with the two cheaper-load findings written down as follow-ups and offered to him as one of
+the choices in Q2. The task is parked on Q2; nothing in `src/` changed.
+
+### Telling the two states apart later
+
+Two recorded commands, both run and their readings above:
+
+1. **The scenario itself.** `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`:
+   `engine:pack-order`'s median near 23 ms is the fast state, 56 to 64 ms the slow one, and
+   `engine:fixed-math` within +10 % of its baseline says the machine was quiet enough for the reading to mean
+   something.
+2. **Why, without a build and without an administrator.** This reads what one open costs for a file written a
+   moment ago against one that has been on the disk for hours; in the slow state the ratio is about 1.5 to 2x
+   through PowerShell (which adds 20 to 35 µs of its own per call and so flattens the 5x the .NET probe
+   reads), and in the fast state the two numbers should be the same:
+
+```powershell
+$folder = Join-Path $env:TEMP ("open-cost-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $folder | Out-Null
+$fresh = 1..200 | ForEach-Object { $p = Join-Path $folder "f$_.json"; Set-Content -LiteralPath $p -Value '{"id":"a.b"}' -NoNewline; $p }
+$settled = Get-ChildItem -Path src -Recurse -Filter *.cs | Select-Object -First 200 -ExpandProperty FullName
+function Measure-Opens($paths) {
+    $ms = (Measure-Command { foreach ($p in $paths) { [IO.File]::OpenRead($p).Dispose() } }).TotalMilliseconds
+    [math]::Round($ms * 1000 / $paths.Count, 1)
+}
+$a = Measure-Opens $fresh
+$b = Measure-Opens $settled
+Remove-Item -LiteralPath $folder -Recurse -Force -Confirm:$false
+"written a moment ago: $a us/open   on the disk for hours: $b us/open   ratio $([math]::Round($a / $b, 1))x"
+```
+
+   Three runs this session: 105.4/53.4 (2x), 58.4/38.4 (1.5x), 60.9/39.8 (1.5x). The .NET probe, which has no
+   interpreter in the way, read 127.7/31.4 and 139.6/21.1 µs over the same minutes.
+
+The step-by-step probe of the first table is throwaway code under git-ignored `tmp/t13/` and is not committed
+(A2). It is a console project referencing `src/Economicon.Cli` (for `PackOrderLoad`, which writes the same 200
+packs the scenario measures) that times each step above over 11 repeats; rebuilding it from this entry's table
+is a quarter of an hour.
+
+### Follow-ups noticed (not tasks)
+
+- `FolderPack.Gather` asks every entry it enumerates for its `LinkTarget`
+  (`src/Economicon.Content/FolderPack.cs:101`), and on Windows that opens the file again to look for a reparse
+  point. The identical check without the second open is the `ReparsePoint` attribute of the entry the
+  enumeration already handed over, asking for the link target only when that bit is set. Measured over the
+  same 400 entries: 12.86 ms with the link-target question, 7.15 ms with the attribute - about **5.7 ms of
+  every tick**, a quarter of the tick in the fast state. Not done here: it makes the load faster than the
+  committed baseline, and re-recording a baseline is the owner's.
+- `FolderPack.Open` calls `Directory.Exists(root)` and then enumerates the same folder
+  (`src/Economicon.Content/FolderPack.cs:28`), so it asks the file system a question the enumeration answers:
+  **4.43 ms of every tick**. Removing it has to keep the `PackNotFound` fault without using an exception for
+  control flow. Left for the same reason as above.
+- Reading the 200 manifests is latency-bound, not processor-bound, so several threads would cut it by most of
+  its cost - and `Economicon.Content` is tier L, where `Parallel` and `Task.Run` are banned
+  (`.claude/rules/determinism.md`). If loading 200+ packs ever has to be fast on a machine with a scanner in
+  the path, that is the design question to open, and it is the owner's.
+- CI run 48387245003 on this branch is red on one job only: `check (ubuntu-latest)`, on
+  `HashTrail_WrittenByTwoProcesses_IsTheSameBytes` hitting the 30 s child-process timeout already written up
+  at the finish, on a hosted runner. `compare-trails` failed only because that job is the one that uploads
+  `trail-linux-x64.txt` (3 of 4 trails arrived, and the three that did are the same bytes).
+  `check (windows-latest)`, `check (macos-latest)` and `native-aot` all passed. The goal branch's own code is
+  not what either failure is about; the timeout belongs to `m1-ci-hash-compare`.

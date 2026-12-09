@@ -704,3 +704,52 @@ time one call over bytes already in memory, and so cannot be stalled by a file s
 unchanged. The check still bites: with an artificial 1.1 s spin in both reads it fails and names both
 timings ("took 00:00:01.17 and then 00:00:01.10"), a throwaway probe removed once it had answered (A2).
 **To change it later:** One `if` and one helper in `ZipPackFuzzTests`; the other two targets are untouched.
+
+## Q2 (T13, 2026-12-09): Reading 200 mods is three times slower when the files were just written
+**Decision:** Should the mod-reading speed check measure the engine, or your virus scanner as well?
+**Why it matters:** The check reports red on every reading today, and most of what it measures is your virus
+scanner looking at files the check itself wrote a second earlier.
+**Choices:**
+- **Let the scanner skip the check's own folder** (recommended): you allow one folder once, and the reading
+  measures the engine again, about a fiftieth of a second, the time you approved.
+- **Take the measured time**: the promise becomes about a seventh of a second, so it holds either way, and
+  the check stops noticing the reading getting twice as slow.
+- **Make the reading cheaper first**: two wasted questions per mod come out, worth about a sixth of the
+  reading, and you choose again; it still lands over the line while the scanner is there.
+- **Leave the check failing**: nothing is built, and the reading reports red nearly every time, which is the
+  one check in the set a reader would learn to ignore.
+**Recommendation:** Mods sit on a disk for weeks before a game reads them, so the extra cost the check pays
+is one no player pays. Letting the scanner skip that one folder makes the number mean the engine again.
+**Question:** `engine:pack-order` measures 56 to 64 ms against its 50 ms median budget in five passes out of
+five on a quiet PC, and 2.5x its committed 22,673,000 ns baseline, while the other six scenarios and the
+compute witness are all within tolerance (progress.md, T13). The cause is measured and is not the engine:
+one `CreateFile` on a file this machine wrote a second earlier costs 128 to 140 µs where the same call on a
+file that has been on the disk for hours costs 21 to 31 µs, on the same cores in the same minute, and the
+tick makes 200 of them. Reading the manifests is the only step that grew (10.9 ms to 36.5 ms); ordering, what
+the scenario is named after, is 0.17 ms of 58 ms. So: take the scanner out of the path for the scenario's own
+folder, take the measured time as the budget, cut the load's avoidable calls first, or leave the check red?
+**Context:** The full measurement, the five passes with their witnesses, what was ruled out (the code, the
+processor half, the disk, memory, the temporary folder, cold caches, waiting for the files to settle) and the
+two recorded commands that tell the two states apart are in progress.md under T13. The scenario writes its
+200 packs in its start and measures 26 ticks over them within two seconds, so every tick it measures reads
+files seconds old; 180 s of waiting and about 2,500 opens of each file do not reach the fast state, so the
+scenario cannot warm its way out of this and neither can a fixture that outlives a pass.
+**Options:** (a) A path exclusion on this PC for `%TEMP%\economicon-bench-pack-order-*`, the folder only ever
+holding files `PackOrderLoad` wrote itself. It needs an administrator, which this session does not have, so
+it could not be verified here; what predicts it is the 5x contrast above, measured twice an hour apart. The
+budget stays at the 50 ms the owner approved, the committed baseline stays, nothing in `src/` changes, and
+the check goes back to measuring the engine's load. The cost: one folder of this machine that the scanner no
+longer watches, holding nothing but generated manifests, and a number that no longer includes a charge a
+player's own mod folder would not pay either. (b) Loosen the median budget to about 150 ms and re-record the
+baseline from the five passes. Costs nothing and holds in both states, but it is a budget loosened threefold
+(goal.md, *Performance*, allows only tightening, which is why this is his), and a doubling of the engine's
+own load would then hide inside it. (c) Take the two avoidable calls out of the load first: the
+`Directory.Exists` the enumeration already answers (4.43 ms a tick) and the per-entry link-target question
+that opens every file a second time where the `ReparsePoint` attribute already on the entry says the same
+thing (5.7 ms a tick). About 10 ms of the 58, measured, and a real improvement worth doing whatever else is
+chosen - but it leaves the median near 48 ms, over the line on about half the readings, and it makes the
+committed baseline wrong, which only he may re-record. Reading the manifests on several threads, the one
+change that would cut a latency-bound cost by much, is barred: `Economicon.Content` is tier L and
+`Parallel` and `Task.Run` are banned there. (d) Leave the scenario failing its budget: `econ bench engine`
+exits 1 on every pass, which is the outcome Q1 already rejected for this same scenario.
+**Answer:** _(owner)_

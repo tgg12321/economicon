@@ -1,3 +1,3 @@
-**Now:** Fixing one speed check that the final review's own measurements made fail
-**Health:** slowed
-**Updated:** 2026-12-09T20:05:00Z
+**Now:** The slow reading is explained; one choice about the speed promise is waiting for you
+**Health:** stuck
+**Updated:** 2026-12-09T20:07:57Z
