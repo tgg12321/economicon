@@ -44,7 +44,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4, 5 and 7; goal.md *Approach* step 2 and the risks 'Speed of an interpreted flat form' and 'Exceptions on the failure path'. About 30 ns for some 20 nodes is roughly 1.5 ns a node with every operation overflow-checked, so this is the risk that could stop the goal and it is measured before the compiler exists. The prototype is throwaway code under git-ignored `tmp/t2/` (A2), outside tier L so it can copy a `Fixed64` operation into a non-throwing form for timing; nothing in `src/` changes. Depends on T1 only for what `and`/`or` and `long` division do, which decide whether the form needs jumps. Run it inside the agent job as earlier goals did and judge a miss as goal.md says: re-measure once the PC is quieter before it counts. `m1-fixed-math`'s numbers are the floor: a checked `Fixed64` multiply-and-add is about 1.3 ns (`src/Economicon.Cli/EngineSuite.cs`)."
     },

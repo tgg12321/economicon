@@ -82,3 +82,25 @@ third convention.
 divides `Fixed64` values and uses `round`.
 **To change it later:** one operation in the evaluator and in the non-throwing Core addition (T6), the
 fingerprint constant (T7), and any content rule that relied on the remainder being dropped.
+
+## A6 (T2, 2026-12-09): Rules are worked out for many rows at a time, a step at a time, not row by row
+**Question:** What flat form does a rule compile to, and how is it evaluated, so that 100,000 formula-and-
+condition pairs fit in 3 ms at 0 bytes with every operation overflow-checked and no runtime code generation?
+**Options:** (a) Postfix steps on a value stack, one row at a time: 31 to 57 ns a pair in a Release prototype
+on the owner's PC, against the 30 the budget allows; misses even with unchecked indexing. (b) Steps that name
+their operand slots, one row at a time (the form Lua 5.0 moved to): 32 to 59 ns a pair; misses. (c) The same
+steps, each run over a batch of 256 rows before the next step starts (the "vectorized" execution of
+MonetDB/X100 and DuckDB): 10 ns a pair on a quiet PC, the cost of the same rules written by hand in C#, and
+14 to 26 ns with the PC up to 75 % busy; safe code, 0 bytes, no data-dependent branch. `and`/`or` need no
+jump: both sides are evaluated, and a side that can fail is bracketed so its failure counts only for the rows
+stopping early would have reached, which gives T1's semantics row for row (checked against (b) in the spike).
+A failing row is marked in a failures column: 1.4 ns more than a succeeding one, against 1,664 ns and 648
+bytes for catching Core's exception.
+**Chosen:** (c). It is the only form that meets the budget. The consequences: the evaluate call takes a run of
+rows, the value-access interface hands out a column of a value for a run of rows (64-bit values: a `Fixed64`'s
+raw steps, a `long`, a `bool` as 0 or 1), the caller owns a scratch buffer sized from the rule, and a caller
+with one row at a time pays 125 to 320 ns a pair. The measurements, sources and the measured evaluator are in
+progress.md, *T2: the speed spike*.
+**To change it later:** T5's compiler output and evaluator and the value-access interface (and whatever
+`m3-rules-world` has bound to it by then); the parser, the type checker, the rule syntax and the non-throwing
+Core forms do not depend on it. Adding a one-row path beside it later changes nothing that exists.

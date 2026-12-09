@@ -1,3 +1,3 @@
-**Now:** How rules are written is chosen; a speed trial comes next, before the rules are built
+**Now:** Speed trial done: rules fit well inside their time allowance; the reader for rule text is next
 **Health:** on-track
-**Updated:** 2026-12-09T15:43:49Z
+**Updated:** 2026-12-09T16:10:19Z

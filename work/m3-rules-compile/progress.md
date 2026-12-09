@@ -275,3 +275,490 @@ Tokens:
 
 **Follow-ups noticed (not tasks):** a long rule cannot be wrapped over several lines of its file (Cataclysm:
 DDA allows an array of strings for this); nested def fields (`self.a.b`) are not in the set.
+
+## T2: the speed spike (2026-12-09)
+
+No code in `src/` or `tests/`. A throwaway console project in git-ignored `tmp/t2/spike/` (A2) hand-built the
+`rules-load` shape in three flat forms and timed them in Release against Economicon.Core's Release build, with
+econ's runtime settings (tiered compilation off, server GC), inside the agent job (`. scripts/agent-job.ps1;
+Enter-AgentJob`: the 16 processors of the CCD without the 3D V-Cache, BelowNormal priority). The fast check was
+green before (`GREEN in 9.8s`) and after (`GREEN in 12.0s`).
+
+**Result in one line:** interpreting one row at a time misses the budget (31 ns a formula-and-condition pair
+at its best, against 30); running each step over a batch of rows meets it at about 10 ns a pair on a quiet
+table and 14 to 26 ns with the PC up to 75 % busy, at 0 bytes. The batch form is chosen (A6).
+
+### Decision: the flat compiled form and its evaluator (T2, 2026-12-09)
+
+**Options:**
+
+- **A. Postfix steps on a value stack.** A step is an opcode and at most one operand (a constant, a value
+  slot, a jump target); operands are implicit on the stack. `and`/`or` are a jump that leaves the deciding
+  value on the stack, as Crafting Interpreters compiles them ("`OP_JUMP_IF_FALSE` leaves the value on top of
+  the stack. When the left-hand side of the `and` is falsey, that value sticks around to become the result").
+  Simplest to compile ("Stack-based bytecode is marvelously simple"). The two rules are 32 steps.
+- **B. Steps that name their operand slots (three-address), one row at a time.** A frame holds the rule's
+  constants, the values it refers to (read once, up front) and the intermediate results; a step is an opcode,
+  a target slot and up to three operand slots. Lua 5.0 moved from A to this: it "avoids several 'push' and
+  'pop' instructions" and "reduces the total number of instructions per function", at the price of "code size
+  and decoding overhead"; its `sum` loop went from 1.23 s to 0.54 s (44 %). The two rules are 16 steps.
+- **C. B's steps, each run over a batch of rows before the next step starts.** A slot is a column, one value a
+  row; a step is dispatched once a batch and its work is a plain loop over arrays. This is the "vectorized"
+  execution of column databases: MonetDB/X100 found that tuple-at-a-time execution "causes both high
+  interpretation overhead, and hides opportunities for CPU parallelism from the compiler" (one MySQL addition
+  cost 49 cycles where a loop costs 3), and that "all values between 128 and 8K actually work well" for the
+  batch size, with a batch of 1 as slow as tuple-at-a-time; DuckDB: "queries are still interpreted, but a
+  large batch of values (a 'vector') are processed in one operation", fixed at 2048.
+  - No jump is needed for `and`/`or`: nothing a step computes has an effect, so evaluating both sides gives
+    the value stopping early gives. Only a *failure* on a side that stopping early would not have reached
+    must not count. The compiler brackets a right side that can fail with `OnlyWhereTrue`/`OnlyWhereFalse`
+    ... `EndOnly`, which record for which rows a failure counts; a right side that cannot fail (comparisons,
+    references, literals, `min`, `max`, `not`) needs no bracket. T1's semantics (left to right, the first
+    failure in that order, `when` first) are unchanged; the spike checks this row for row against form B on a
+    zero divisor, an overflowing quotient and ordinary rows.
+  - A failing row is marked in a failures column and the batch carries on, so a failure costs no exception
+    and no branch out of the loop.
+- **Not measured, ruled out by the rules:** a tree of delegates or closures (a delegate call per node,
+  `.claude/rules/performance.md`); runtime code generation (goal.md).
+
+Against the constraints:
+
+| | A stack | B slots, one row | C slots, a batch |
+|---|---|---|---|
+| 0 bytes per evaluation | yes (stack on the thread's stack) | yes (frame on the thread's stack) | yes (scratch columns the caller owns, made at setup) |
+| No runtime code generation, NativeAOT | a `switch` | a `switch` | a `switch` once a batch, generic over a struct value source |
+| Tier L | integer steps | integer steps | integer steps; a row's result does not depend on the batch size (folds below are equal for 1, 16, 64, 256, 1024) |
+| Immutable, shared between threads | steps and constants arrays | the same | the same; the scratch is per caller |
+| Each step printable beside its source | flat array, a position per step | the same, fewer steps | the same |
+| Budget: 30 ns a pair (a run's median) | **miss**, 31 to 57 | **miss**, 32 to 59 | **met**, 10 to 22 |
+| Unpredictable data | every jump and `clamp` is a data-dependent branch | the same | no data-dependent branch on the success path |
+| Safe code | needs unchecked indexing to reach 31 ns | the same | plain spans, no `unsafe` |
+| One row alone | 31+ ns a pair | 31+ ns a pair | 125 to 320 ns a pair (batch of 1) |
+
+**Sources (opened in this session):**
+- https://www.lua.org/doc/jucs05.pdf (Ierusalimschy, de Figueiredo, Celes, *The Implementation of Lua 5.0*,
+  section 7 and figure 10; text extracted from the PDF with a script in `tmp/t2/tools/`)
+- https://craftinginterpreters.com/a-virtual-machine.html (the dispatch loop, the design note on
+  register-based bytecode) and https://craftinginterpreters.com/jumping-back-and-forth.html (`and`/`or`)
+- https://www.cidrdb.org/cidr2005/papers/P19.pdf (Boncz, Zukowski, Nes, *MonetDB/X100: Hyper-Pipelining Query
+  Execution*; the introduction, the analysis of MySQL's expression code and the vector-size experiment of
+  figure 10; text extracted the same way)
+- https://duckdb.org/why_duckdb and https://duckdb.org/docs/2.0/internals/vector.html
+- In the repo: `src/Economicon.Core/Fixed64.Arithmetic.cs`, `Fixed64.Multiply.cs`, `Fixed64.Divide.cs`,
+  `DMath.cs` (the checked operations the non-throwing copies were made from), `src/Economicon.Cli/
+  ScenarioMeasurement.cs` (how a tick is timed), `FixedMathLoad.cs`, `EngineSuite.cs`.
+- Shi, Gregg, Beatty, Ertl, *Virtual Machine Showdown: Stack Versus Registers* was fetched but its text could
+  not be extracted (an embedded font with its own encoding), so it is not used as evidence.
+- The experiment below.
+
+**Chosen:** C, at 256 rows a batch. It is the only form that meets the budget, it does so in safe code with
+room to spare, and its speed does not depend on the data being predictable. What it costs: the evaluate call
+takes a run of rows and columns instead of one row (so the value-access interface is column-shaped, see
+below), the caller owns a scratch buffer, and a caller with one row at a time pays 125 to 320 ns a pair. A
+consumer whose rows are scattered gathers their values into columns first; that is `m3-rules-world`'s to bind.
+
+### What was measured
+
+Each tick evaluates, for each of 100,000 rows, the condition and then the formula, and folds both results and
+both failure codes into one sum. 5 warm-up ticks and 101 measured ticks, each measured tick timed on its own
+with `Stopwatch.GetTimestamp` and the bytes from `GC.GetAllocatedBytesForCurrentThread` across the 101, as
+`ScenarioMeasurement` does; median and 99th percentile by nearest rank. Every variant ran once in each pass, the
+passes one after another, so load on the PC falls on all of them. "ns a pair" is the median divided by 100,000.
+
+- **Formula** (`Fixed64`, 16 nodes): `clamp(a * (1.0 + b) - c * d, 0.0, e) + max(f, 0.5)`
+- **Condition** (`bool`, 4 terms, 14 nodes): `n > 0 and a < e and (not closed or m >= n)`
+- Synthetic names with no game meaning. Three literals, nine references, two function calls, `+ - *`, three
+  comparisons, `and`, `or`, `not`. No `Fixed64` divide: one costs more than the rest of the formula (below).
+- **Values:** nine columns of `long` (a `Fixed64` as its raw steps, a `bool` as 0 or 1), one element a row, from
+  one SplitMix64 stream seeded with 1 (state += 0x9E3779B97F4A7C15, then the two xor-shift-multiplies by
+  0xBF58476D1CE4E5B9 and 0x94D049BB133111EB, then `^ >> 31`), drawn row by row in this order: `a = x >> 25`
+  ([0, 128)), `b = x >> 32` ([0, 1)), `c = x >> 25`, `d = x >> 32`, `e = x >> 24` ([0, 256)),
+  `f = (long)x >> 31` ([-1, 1)), `m = x % 1000`, `n = x % 1000 - 250`, `closed = x & 1`. Nothing in either rule
+  can fail on them. The failing table sets `c = 0` and `f = Fixed64.MaxValue` (and draws nothing for them), so
+  the formula's last add overflows on every row.
+- **Table size:** 4,096 rows walked round and round (295 KB, stays in the cache), and 100,000 rows (7.2 MB, one
+  row an evaluation). A tick starts at row `tick * 7919 mod rows`.
+- **Fold:** `fold += raw + holds + conditionFailure + formulaFailure`, unchecked, a failed row's result folded
+  as 0. Every variant of the same rules and table gives the same fold (4,096 rows: `21C7FED165DC5519`; 100,000
+  rows: `21FE8D3646E90A14`), which is the check that the forms compute the same thing.
+- **Variants:** "direct C#" is the two rules written by hand over `Fixed64`'s operators and `DMath`, the floor.
+  A and B "tight" reach steps, frame and stack through refs with no bounds checks and no zeroed locals; the
+  plain A and B are safe spans. C is safe spans throughout. Values are read through a generic struct (`Read(slot)`
+  for A and B, `Column(slot, firstRow, count)` for C), so no call is virtual, except where a row says
+  "interface call".
+
+**Run 1: 4,096 rows, 3 passes, about 15:55Z, PC 18 to 32 % busy** (sampled just before; this run was read
+from the console and not saved to a file). Median of the passes (lowest .. highest pass), ms a tick:
+
+| Variant | median ms | worst p99 | slowest tick | ns a pair | bytes |
+|---|---|---|---|---|---|
+| direct C# | 1.007 (1.007 .. 1.017) | 1.822 | 2.017 | 10.07 | 0 |
+| A stack | 3.899 (3.846 .. 4.081) | 6.188 | 6.774 | 38.99 | 0 |
+| A stack, tight | 3.126 (3.083 .. 4.915) | 5.181 | 5.367 | 31.25 | 0 |
+| A stack, values behind an interface call | 5.619 (5.398 .. 5.699) | 9.649 | 9.656 | 56.19 | 0 |
+| B slots | 4.409 (3.694 .. 4.713) | 6.312 | 7.411 | 44.09 | 0 |
+| B slots, tight | 3.197 (3.061 .. 4.264) | 10.150 | 11.343 | 31.97 | 0 |
+| B slots, tight, condition compiled without jumps | 2.784 (2.765 .. 3.513) | 4.553 | 4.577 | 27.84 | 0 |
+| B slots, row-major values | 4.366 (3.667 .. 4.397) | 5.872 | 5.899 | 43.66 | 0 |
+| B slots, values behind an interface call | 5.938 (5.347 .. 5.992) | 8.984 | 9.460 | 59.38 | 0 |
+| C batch of 64 | 1.181 (1.168 .. 1.195) | 1.543 | 1.835 | 11.81 | 0 |
+| **C batch of 256** | **1.025 (1.002 .. 1.026)** | 1.840 | 1.880 | **10.25** | **0** |
+| C batch of 1024 | 0.951 (0.941 .. 0.959) | 1.607 | 1.613 | 9.51 | 0 |
+| B slots, tight, formula fails at its last step | 3.011 (2.998 .. 3.113) | 4.190 | 4.208 | 30.11 | 0 |
+| C batch of 256, formula fails at its last step | 1.168 (1.165 .. 1.205) | 2.653 | 2.729 | 11.68 | 0 |
+| B slots, tight, guarded-divide condition | 3.714 (3.697 .. 3.744) | 4.808 | 5.153 | 37.14 | 0 |
+| C batch of 256, guarded-divide condition | 1.786 (1.730 .. 1.825) | 2.680 | 2.690 | 17.86 | 0 |
+| direct C#, formula with a divide | 1.162 (1.159 .. 1.319) | 2.512 | 3.506 | 11.62 | 0 |
+| B slots, tight, formula with a divide | 4.358 (4.340 .. 4.446) | 5.709 | 5.810 | 43.58 | 0 |
+| C batch of 256, formula with a divide | 1.734 (1.726 .. 1.750) | 2.547 | 2.558 | 17.34 | 0 |
+| B slots over Core's throwing operators, succeeding | 4.752 (4.183 .. 6.196) | 7.065 | 7.067 | 47.52 | 0 |
+| The same, formula throws at its last step and is caught (1,000 a tick, 21 ticks) | 1.664 (1.634 .. 2.425) | 3.920 | 3.920 | 1,664 | 13,608,000 |
+
+**Runs 2 to 5: 5 passes each, the PC busier** (other lanes' builds and test hosts on the same 16 processors;
+`javaw`, `qemu-system-x86_64`, Discord and Teams beside them). The full output with every pass is in
+git-ignored `tmp/t2/results-*.txt`. Median ms a tick (lowest .. highest pass) | slowest tick:
+
+| Run, rows, PC busy before / after | direct C# | A stack, tight | B slots, tight | C batch of 256 | C batch of 1024 |
+|---|---|---|---|---|---|
+| 2, 100,000 rows, 15:58Z, 5-26 % / 11-45 % | 2.546 (1.920 .. 2.985) \| 35.3 | 5.258 (3.143 .. 5.854) \| 37.0 | 5.319 (3.293 .. 5.995) \| 73.5 | 2.099 (1.426 .. 2.276) \| 5.1 | 2.094 (1.370 .. 2.244) \| 7.9 |
+| 3, 4,096 rows, 16:00Z, 11-30 % / 62-81 % | 1.051 (1.016 .. 2.155) \| 19.3 | 3.533 (3.348 .. 5.585) \| 9.2 | 4.368 (3.105 .. 5.015) \| 38.0 | 1.677 (1.145 .. 1.907) \| 6.9 | 1.558 (0.970 .. 1.801) \| 14.2 |
+| 4, 4,096 rows, 16:03Z, 54-71 % / 68-76 % | 2.091 (1.016 .. 2.198) \| 9.5 | 3.986 (3.355 .. 6.593) \| 46.8 | 3.943 (3.083 .. 5.460) \| 85.1 | 1.065 (0.984 .. 1.867) \| 10.0 | 0.970 (0.944 .. 1.712) \| 10.6 |
+| 5, 100,000 rows, 16:05Z, 66-75 % / 41-66 % | 3.096 (2.659 .. 3.197) \| 28.0 | 5.734 (5.134 .. 6.062) \| 31.7 | 5.853 (5.375 .. 5.864) \| 24.1 | 2.220 (1.642 .. 2.605) \| 35.4 | 2.189 (1.515 .. 2.394) \| 29.0 |
+
+Every variant allocated 0 bytes in every pass of every run, except the caught exception.
+
+Also from runs 2 to 5: a batch of 1 is 12.5 to 31.8 ms a tick (125 to 318 ns a pair) and a batch of 16 is 1.76
+to 4.09 ms, so the batch form must be handed rows in runs; in run 5, on 100,000 rows with the PC 41 to 75 %
+busy, C with the formula failing on every row was 2.475 ms (2.235 .. 2.587), C with a `Fixed64` divide in the
+formula 3.475 ms (3.257 .. 3.691) and the guarded-divide condition 3.307 ms (3.061 .. 3.581), where direct C#
+with the divide was 4.158 ms.
+
+**What the numbers say**
+
+- **Budget.** C at 256 rows a batch, 0 bytes: 0.98 to 1.91 ms on the 4,096-row table (36 to 67 % under 3 ms)
+  and 1.43 to 2.61 ms on the 100,000-row table (13 to 52 % under) across all 23 passes, the slowest of them
+  with the PC about 70 % busy, when the hand-written C# itself took 2.66 to 3.20 ms. On the quietest run it is
+  66 % under. The slowest tick on a quiet PC is 1.9 ms; under load it reaches 35 ms for every variant, the
+  hand-written one included, which is the PC and not the form. No question is parked.
+- **A and B miss.** Their best passes are 3.06 to 3.36 ms and they were never under 3 ms as a run's median; a
+  condition compiled without jumps gets B to 2.78 ms on a quiet small table only. Not re-measured on a quieter
+  PC: their best single passes already miss, and C does not depend on it.
+- **Where the time goes.** Hand-written C# is 10 ns a pair; one row at a time adds about 21 ns for 16 to 32
+  dispatches and their operand loads, and its jumps on random data mispredict. C dispatches 16 steps per 256
+  rows and has no data-dependent branch, so it matches the hand-written code and beats it under load.
+- **Batch size.** 64, 256 and 1024 are within 20 % of each other; 256 is taken (2 KB a slot, so the 16 slots
+  of a rule this size are 32 KB of scratch). T5 may change the number; nothing depends on it but speed.
+- **A value source behind an interface call** costs 15 to 17 ns a pair one row at a time (about a dozen calls). C
+  asks for a column once a step and a batch, so its form matters little; it stays a generic struct so the
+  call is inlined, as NativeAOT also specialises it.
+- **Table size.** The 100,000-row table costs about 0.4 ms a tick over the small one on a quiet pass (7.2 MB
+  read a tick). `rules-load` should use 100,000 rows, one a evaluation: it is the size the goal names and the
+  harder case, and it is still inside the budget.
+- **A `Fixed64` divide** adds about 7 ns a row in C's loop (1.5 ns in the hand-written code, where it overlaps
+  other work). The scenario's formula has none. Follow-up for T6: look at why when it builds the real
+  non-throwing divide.
+
+**Failures without an exception**
+
+- The measured path has overflow-checked operations in non-throwing form in every variant but "direct C#":
+  two `Fixed64` multiplies, two adds, a subtract and `clamp`'s bounds check, each a copy of Core's arithmetic
+  whose throw is replaced by `return false` (`bool Add(long, long, out long)`, `bool MultiplyFixed(...)`,
+  `FailureKind DivideFixed(...)`). The folds equal the hand-written code's, so they give Core's bits.
+- **How a failure is reported.** One row at a time: the evaluate call returns an `int`, 0 for success, else
+  `((step + 1) << 2) | kind` (kind: overflow, divide by zero, domain), and the result through `out`. In C: a
+  `Span<int> failures` beside `Span<long> results`, one entry a row, the same code; a failed row's result
+  means nothing. The step index is what names the operation and the source position, through the compiled
+  rule's per-step table (T5's printer uses the same table).
+- **Cost of a failing evaluation against a succeeding one** (run 1; the formula fails at its last step on
+  every row, the worst case): C 11.68 ns a pair against 10.25, so about 1.4 ns more for a failing formula
+  (one call that writes the row's failure). B tight 30.11 against 31.97: no dearer, it returns early. 0 bytes
+  either way.
+- **Catching Core's exception, the rejected way:** 1,664 ns for each failing evaluation (1,664 to 2,695 as a run's
+  median) and 648 bytes each (13,608,000 bytes over 21 ticks of 1,000). That is 160 times a whole succeeding
+  pair and it allocates on every failure, so 100,000 failing rules a tick would be 166 ms and 65 MB. On the
+  success path the throwing operators cost what the non-throwing ones do (47.5 against 44.1 ns, inside the
+  noise), so the non-throwing forms lose nothing.
+
+### What the later tasks build from
+
+The prototype is not committed. This is what was measured, in full for the chosen form.
+
+A step, the rule and the frame (T5 names them properly):
+
+```csharp
+// Target is the slot a step writes. Frame slots are numbered: the rule's constants, then the values it
+// refers to, then intermediate results. The last step is Return and its A is the result's slot.
+public readonly record struct Step(Op Op, ushort Target, ushort A, ushort B = 0, ushort C = 0);
+
+public sealed class Rule(Step[] steps, long[] constants, int[] values)   // values: the value slot of each reference
+```
+
+The formula, frame `1.0, 0.0, 0.5` in 0..2, `a b c d e f` in 3..8, results from 9; and the condition, frame
+`0` in 0, `n a e closed m` in 1..5, results from 6 (no bracket: neither side of its `and`/`or` can fail):
+
+```
+AddFixed 9 <- 0, 4          GreaterLong 6 <- 1, 0
+MultiplyFixed 10 <- 3, 9    LessFixed 7 <- 2, 3
+MultiplyFixed 11 <- 5, 6    And 6 <- 6, 7
+SubtractFixed 12 <- 10, 11  Not 7 <- 4
+ClampFixed 13 <- 12, 1, 7   GreaterOrEqualLong 8 <- 5, 1
+MaxFixed 14 <- 8, 2         Or 7 <- 7, 8
+AddFixed 15 <- 13, 14       And 6 <- 6, 7
+Return 15                   Return 6
+```
+
+The bracket, on `d == 0.0 or c / d > 3.0` (constants `0.0, 3.0` in 0..1, `d c` in 2..3):
+
+```
+EqualFixed 4 <- 2, 0
+OnlyWhereFalse 4            a failure from here to EndOnly counts only for rows where slot 4 is false
+DivideFixed 5 <- 3, 2
+GreaterFixed 5 <- 5, 1
+EndOnly
+Or 4 <- 4, 5
+Return 4
+```
+
+The evaluator (safe code; `batchRows` was 256):
+
+```csharp
+public interface IColumns { ReadOnlySpan<long> Column(int slot, int firstRow, int count); }
+
+// scratch: a column for every constant, intermediate result and nested bracket, made once by the caller.
+public static void Evaluate<TColumns>(
+    Rule rule, ref TColumns values, int firstRow, int count, int batchRows,
+    Span<long> scratch, Span<long> results, Span<int> failures)
+    where TColumns : IColumns
+{
+    failures[..count].Clear();
+    var constants = rule.Constants;
+    for (var constant = 0; constant < constants.Length; constant++)
+    {
+        scratch.Slice(constant * batchRows, batchRows).Fill(constants[constant]);
+    }
+
+    for (var done = 0; done < count; done += batchRows)
+    {
+        var rows = Math.Min(batchRows, count - done);
+        new Batch<TColumns>(rule, ref values, firstRow + done, batchRows, scratch,
+            results.Slice(done, rows), failures.Slice(done, rows)).Run();
+    }
+}
+
+// In Batch<TColumns> (a ref struct holding the arguments above; _read is rule.Values.Length,
+// _constants is rule.Constants.Length, _guardBase is the frame's slot count minus _read):
+public void Run()
+{
+    var steps = _rule.Steps;
+    var rows = _results.Length;
+    var guards = 0;
+    ReadOnlySpan<long> counted = default;          // empty: a failure counts for every row
+    for (var index = 0; index < steps.Length; index++)
+    {
+        var step = steps[index];
+        switch (step.Op)
+        {
+            case Op.AddFixed:
+                AddFixed(In(step.A), In(step.B), Out(step.Target), _failures, counted, index);
+                break;
+            // SubtractFixed, MultiplyFixed, DivideFixed: the same call shape.
+            case Op.ClampFixed:
+                ClampFixed(In(step.A), In(step.B), In(step.C), Out(step.Target), _failures, counted, index);
+                break;
+            case Op.MaxFixed:
+                MaxFixed(In(step.A), In(step.B), Out(step.Target));
+                break;
+            // Greater, GreaterOrEqual, Less (Greater with the operands swapped), Equal, Not, And, Or: the same.
+            case Op.OnlyWhereTrue:
+            case Op.OnlyWhereFalse:
+            {
+                var guard = _scratch.Slice((_guardBase + guards) * _batchRows, rows);
+                Guard(In(step.A), step.Op == Op.OnlyWhereTrue ? 1 : 0, counted, guard);
+                counted = guard;
+                guards++;
+                break;
+            }
+
+            case Op.EndOnly:
+                guards--;
+                counted = guards == 0 ? default : _scratch.Slice((_guardBase + guards - 1) * _batchRows, rows);
+                break;
+            default:                                // Return
+                if (step.A != _resultSlot || _resultSlot < _constants + _read)
+                {
+                    In(step.A).CopyTo(_results);    // the rule is one constant or one reference
+                }
+
+                return;
+        }
+    }
+}
+
+// The scratch holds the constants' columns and the intermediate results'; a value is read in place, and
+// the step that makes the result writes straight into the caller's results.
+private readonly ReadOnlySpan<long> In(int slot)
+{
+    var rows = _results.Length;
+    if (slot < _constants)
+    {
+        return _scratch.Slice(slot * _batchRows, rows);
+    }
+
+    return slot < _constants + _read
+        ? _values.Column(_rule.Values[slot - _constants], _firstRow, rows)
+        : Out(slot);
+}
+
+private readonly Span<long> Out(int slot) =>
+    slot == _resultSlot ? _results : _scratch.Slice((slot - _read) * _batchRows, _results.Length);
+
+private static void AddFixed(
+    ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target, Span<int> failures,
+    ReadOnlySpan<long> counted, int step)
+{
+    for (var row = 0; row < target.Length; row++)
+    {
+        if (!NoThrow.Add(left[row], right[row], out target[row]))
+        {
+            Fail(failures, counted, row, step, FailureKind.Overflow);
+        }
+    }
+}
+
+private static void ClampFixed(
+    ReadOnlySpan<long> value, ReadOnlySpan<long> minimum, ReadOnlySpan<long> maximum, Span<long> target,
+    Span<int> failures, ReadOnlySpan<long> counted, int step)
+{
+    for (var row = 0; row < target.Length; row++)
+    {
+        var low = minimum[row];
+        var high = maximum[row];
+        if (low > high)
+        {
+            Fail(failures, counted, row, step, FailureKind.Domain);
+        }
+
+        var clamped = value[row];
+        clamped = clamped < low ? low : clamped;
+        target[row] = clamped > high ? high : clamped;
+    }
+}
+
+private static void Greater(ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target)
+{
+    for (var row = 0; row < target.Length; row++)
+    {
+        target[row] = left[row] > right[row] ? 1 : 0;
+    }
+}
+
+private static void Guard(ReadOnlySpan<long> value, long wanted, ReadOnlySpan<long> outer, Span<long> guard)
+{
+    for (var row = 0; row < guard.Length; row++)
+    {
+        guard[row] = value[row] == wanted && (outer.IsEmpty || outer[row] != 0) ? 1 : 0;
+    }
+}
+
+// Steps run in evaluation order, so the first failure a row records is the one stopping early would have
+// met first, and a failure in a row the bracket leaves out is one stopping early would never have reached.
+[MethodImpl(MethodImplOptions.NoInlining)]
+private static void Fail(Span<int> failures, ReadOnlySpan<long> counted, int row, int step, FailureKind kind)
+{
+    if (failures[row] == 0 && (counted.IsEmpty || counted[row] != 0))
+    {
+        failures[row] = ((step + 1) << 2) | (int)kind;
+    }
+}
+
+// The non-throwing forms: Core's arithmetic with the throw replaced by the return.
+[MethodImpl(MethodImplOptions.AggressiveInlining)]
+public static bool Add(long left, long right, out long sum)
+{
+    sum = unchecked(left + right);
+    return ((left ^ sum) & (right ^ sum)) >= 0;
+}
+
+[MethodImpl(MethodImplOptions.AggressiveInlining)]
+public static bool MultiplyFixed(long left, long right, out long raw)
+{
+    var product = (UInt128)(ulong)left * (ulong)right;
+    var high = unchecked((long)(ulong)(product >> 64) - ((left >> 63) & right) - ((right >> 63) & left));
+    var low = (ulong)product;
+    var rounded = low + (1UL << 31);
+    if (rounded < low)
+    {
+        high++;
+    }
+
+    raw = (high << 32) | (long)(rounded >> 32);
+    if ((uint)rounded == 0 && (raw & 1) != 0)
+    {
+        raw--;
+    }
+
+    return high == (int)high;
+}
+```
+
+The measured tick (scratch, `_raws`, `_holds` and the two failures arrays are made once, `batchRows` long):
+
+```csharp
+public void RunTick(long tick)
+{
+    var row = (int)((ulong)tick * 7919 % (ulong)rows);
+    var fold = Fold;
+    var remaining = evaluations;                    // 100,000
+    while (remaining > 0)
+    {
+        var count = Math.Min(Math.Min(batchRows, remaining), rows - row);
+        Evaluate(condition, ref _values, row, count, batchRows, _scratch, _holds, _conditionFailures);
+        Evaluate(formula, ref _values, row, count, batchRows, _scratch, _raws, _formulaFailures);
+        for (var index = 0; index < count; index++)
+        {
+            var conditionFailure = _conditionFailures[index];
+            var formulaFailure = _formulaFailures[index];
+            var holds = conditionFailure == 0 ? _holds[index] : 0;
+            var raw = formulaFailure == 0 ? _raws[index] : 0;
+            fold = unchecked(fold + (ulong)raw + (ulong)holds + (uint)conditionFailure + (uint)formulaFailure);
+        }
+
+        row += count;
+        if (row == rows)
+        {
+            row = 0;
+        }
+
+        remaining -= count;
+    }
+
+    Fold = fold;
+}
+```
+
+What this hands on:
+- **T5** builds form C: typed opcodes from the checker (`AddFixed`, `AddLong`, ...), one loop method an
+  opcode, slots numbered constants / values / results, the bracket where a right side of `and`/`or` can fail
+  (and a jump nowhere). The value-access interface is `Column(slot, firstRow, count)` over 64-bit values; a
+  caller-owned scratch sized from the rule. A rule that is a single literal or reference is the `Return`
+  copy. It should also check a row's result is the same at batch sizes 1 and 256.
+- **T6** replaces the copied arithmetic with the Core addition (`bool`-returning forms fit the loops as they
+  are) and keeps the per-row failures column; the 0-byte failing path is already shown.
+- **T7** builds `rules-load` from the definition above at 100,000 rows and 256 a batch, 5 warm-up and 101
+  measured ticks, and tightens the budget from its own five runs. The spike's medians on that table are 1.43 ms
+  (quiet) to 2.61 ms (PC 70 % busy); its 99th percentile and slowest tick on a busy PC are the PC's.
+
+**Evidence:** the tables above; the equal folds across forms, batch sizes and the hand-written code; the
+start-up self-check of the bracket (zero divisor: true, no failure; overflowing quotient: failure in both
+forms; ordinary rows equal). Fast check after: `GREEN in 12.0s` (build, fast tests, guard scan).
+Looked at: the spike's own output, every pass of every run (`tmp/t2/results-*.txt`); there is nothing for the
+`econ` CLI to show until T3's parser.
+
+**Decisions:** the flat form and evaluator (above; questions.md A6). The scenario's table is 100,000 rows.
+
+**Notes for review:** none; nothing outside `work/m3-rules-compile/` changed.
+
+**Follow-ups noticed (not tasks):** why the copied `Fixed64` divide costs 7 ns a row in a loop (T6 looks when
+it builds the real one); a one-row-at-a-time evaluate path, should a consumer ever need many scattered single
+evaluations a tick (125 to 320 ns a pair through a batch of 1 today); `tmp/t2/` is left in place, git-ignored,
+and can be deleted at any time.
