@@ -1804,3 +1804,44 @@ Re-running a cancelled job needs `gh run rerun`, which is outside the agent's `g
 push (`c6c485b`, an empty commit, as `08c2dcc` was for T7). The queue cancelled the second macOS leg too, so a
 third push would only join the same backlog. The goal is handed over on the green run above; the owner can
 re-run the head's macOS leg from the Actions page if he wants the head's own four files.
+
+## 2026-12-09 - The Windows gate and the timer that fired late
+
+**The change, in one line:** `ScratchFolderTests` is now `[NonParallelizable]`, because its hold is released
+by a thread-pool timer and the fixtures running beside it can keep that timer from firing inside the one
+second `Dispose` waits; nothing the test asserts, and no time in it, is changed.
+
+Runs 48342145848 and 48342161508 on `7f2e96c` both failed `check (windows-latest)` on
+`Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` with `IOException: The process cannot access
+the file 'held.txt'` - the file the test itself holds open, still open after the whole window. It failed
+inside *Check (full)*, before any trail step ran, so the trail steps this goal added to `ci.yml` are not in it.
+
+- **Cause.** The test releases its hold from a `System.Threading.Timer` due at 200 ms; the callback needs a
+  thread-pool thread. On Windows a redirected `Process` stream is a synchronous pipe (`new FileStream(
+  parentOutputPipeHandle, FileAccess.Read, 4096, false)`), so each `ReadToEndAsync` in `Command.RunAsync`
+  sits on a pool thread for the program's whole life: two per program, and the three fixtures that ran beside
+  this one in three local runs (`BaseBuildCacheTests`, `PublicApiGateTests`, `RepoCopyTests`) all run
+  programs. On Unix the stream is an `AnonymousPipeClientStream`, the likely reason Linux and macOS stay green
+  (read in the source, not measured here). The pool starts with one thread per processor and adds one only
+  after 500 ms without a dequeue - or, at 80 % CPU and over, after `NumThreadsGoal` x 1000 ms
+  (`SufficientDelaySinceLastDequeue`), which is a hosted runner in the middle of four builds.
+- **Sources (opened this session):** `dotnet/runtime` `release/10.0`:
+  `src/libraries/System.Diagnostics.Process/src/System/Diagnostics/Process.Windows.cs` (line 641),
+  `.../Process.Unix.cs` (`OpenStream`),
+  `src/libraries/System.Private.CoreLib/src/System/Threading/PortableThreadPool.GateThread.cs` (lines 15-16,
+  209-223) and `PortableThreadPool.cs` (`CpuUtilizationLow = 80`).
+- **Measured, owner's PC, .NET 10.0.404, `DOTNET_PROCESSOR_COUNT=4`.** A scratch program: a 200 ms timer fired
+  at 211 ms with no program being read and at 1005 to 1532 ms with two or three; with the same reads on
+  threads of their own, 204-218 ms. In the real `Economicon.Quality.Tests` host (Release, a probe making 200 ms
+  timers all through the run, not committed): 14 of 1337 timers fired at 856 ms or later and 9 after 1000 ms
+  (worst 1213 ms), spread from 2 s to 212 s into the run. Set apart, the fixture ran alone in the run's first
+  1.3 s, where the probe's timers fired at 203-214 ms, and the test took 235 ms.
+- **Why not main.** Main runs the same test beside fewer fixtures (this goal adds three that run programs) and
+  a smaller build, so it is the same race with other odds, not a different behaviour; it is not ruled out there.
+- **Options weighed.** Reading each stream on a thread of its own in `Command.RunAsync` removes the Windows
+  half, but async test bodies still run on the pool: with it, timers were still up to 933 ms late. Releasing
+  the hold from a thread of its own needs a timed wait, which is `Thread.Sleep` (banned) or a wait made to
+  look like something else. Setting the fixture apart is one attribute, already this repo's way for a fixture
+  that cannot share the host, and leaves the test's two assertions and its 200 ms as they were.
+- **Follow-up, not done:** `Command.RunAsync` holds two pool threads per running program on Windows, which
+  slows every await in the test host. Worth a task if Windows test time becomes a problem.
