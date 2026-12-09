@@ -212,3 +212,39 @@ Economicon.Core.Jobs.JobScheduler.Reduce<TPartial>(Economicon.Core.Jobs.ChunkRed
 Economicon.Core.Jobs.JobScheduler.Dispose() -> void
 Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
 Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
+Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.get -> System.Func<long>?
+Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.init -> void
+Economicon.Core.BenchmarkScenario.MedianLimit.get -> Economicon.Core.MedianLimit?
+Economicon.Core.BenchmarkScenario.MedianLimit.init -> void
+Economicon.Core.BenchmarkScenario.ParallelWork.get -> Economicon.Core.ParallelWork?
+Economicon.Core.BenchmarkScenario.ParallelWork.init -> void
+Economicon.Core.MedianLimit
+Economicon.Core.MedianLimit.<Clone>$() -> Economicon.Core.MedianLimit!
+Economicon.Core.MedianLimit.Deconstruct(out string! OfScenario, out int Percent) -> void
+Economicon.Core.MedianLimit.Equals(Economicon.Core.MedianLimit? other) -> bool
+Economicon.Core.MedianLimit.MedianLimit(string! OfScenario, int Percent) -> void
+Economicon.Core.MedianLimit.OfScenario.get -> string!
+Economicon.Core.MedianLimit.OfScenario.init -> void
+Economicon.Core.MedianLimit.Percent.get -> int
+Economicon.Core.MedianLimit.Percent.init -> void
+Economicon.Core.ParallelWork
+Economicon.Core.ParallelWork.ChunkCount.get -> int
+Economicon.Core.ParallelWork.ChunkCount.init -> void
+Economicon.Core.ParallelWork.ChunkSize.get -> int
+Economicon.Core.ParallelWork.ChunkSize.init -> void
+Economicon.Core.ParallelWork.Deconstruct(out int ThreadCount, out int ChunkSize, out int ChunkCount) -> void
+Economicon.Core.ParallelWork.Equals(Economicon.Core.ParallelWork other) -> bool
+Economicon.Core.ParallelWork.ParallelWork() -> void
+Economicon.Core.ParallelWork.ParallelWork(int ThreadCount, int ChunkSize, int ChunkCount) -> void
+Economicon.Core.ParallelWork.ThreadCount.get -> int
+Economicon.Core.ParallelWork.ThreadCount.init -> void
+override Economicon.Core.MedianLimit.Equals(object? obj) -> bool
+override Economicon.Core.MedianLimit.GetHashCode() -> int
+override Economicon.Core.MedianLimit.ToString() -> string!
+override Economicon.Core.ParallelWork.GetHashCode() -> int
+static Economicon.Core.MedianLimit.operator !=(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
+static Economicon.Core.MedianLimit.operator ==(Economicon.Core.MedianLimit? left, Economicon.Core.MedianLimit? right) -> bool
+static Economicon.Core.ParallelWork.operator !=(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
+static Economicon.Core.ParallelWork.operator ==(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
+~override Economicon.Core.ParallelWork.Equals(object obj) -> bool
+~override Economicon.Core.ParallelWork.ToString() -> string

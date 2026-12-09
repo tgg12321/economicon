@@ -33,6 +33,12 @@ public sealed record ScenarioJudgement(
     public bool Passes => Failures.Count == 0;
 
     /// <summary>
+    /// What the scenario's limit on its median was read against in this pass; none when it declares no limit,
+    /// or the scenario the limit names had not run.
+    /// </summary>
+    public MedianLimitReading? MedianLimit { get; init; }
+
+    /// <summary>
     /// Whether the pass is within the scenario's own budget and allocated nothing, and the only thing wrong
     /// with it is that this machine has no baseline for the scenario yet: what a run must be before its times
     /// may be stored towards one (<see cref="BaselineRecording"/>). A missing baseline is one failure, so it
@@ -43,10 +49,13 @@ public sealed record ScenarioJudgement(
     /// <summary>
     /// Judges one pass of <paramref name="scenario"/> against its own budget and the zero-byte rule, and reads
     /// it against <paramref name="baseline"/>, which is none when this machine has no baseline for the
-    /// scenario yet.
+    /// scenario yet. A scenario that limits its median to a share of another's is read against
+    /// <paramref name="limitedBy"/>, what that other scenario measured earlier in the same pass, which is
+    /// none when it had not run.
     /// </summary>
     public static ScenarioJudgement Of(
-        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline)
+        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
+        ScenarioMeasurement? limitedBy = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(measurement);
@@ -61,10 +70,12 @@ public sealed record ScenarioJudgement(
             failures.Add($"{name}: {brokenBudget}");
         }
 
-        if (WhatTheZeroByteRuleSays(measurement) is { } allocated)
+        if (WhatTheZeroByteRuleSays(scenario, measurement) is { } allocated)
         {
             failures.Add($"{name}: {allocated}");
         }
+
+        var medianLimit = ReadItsMedianLimit(scenario, measurement, limitedBy, failures);
 
         var againstTheBaseline = new List<string>();
         if (baseline is null)
@@ -88,7 +99,42 @@ public sealed record ScenarioJudgement(
                 baseline.Percentile99Nanoseconds, Percentile99PercentOfBaseline);
         }
 
-        return new ScenarioJudgement(name, measurement, baseline, failures, againstTheBaseline);
+        return new ScenarioJudgement(name, measurement, baseline, failures, againstTheBaseline)
+        {
+            MedianLimit = medianLimit,
+        };
+    }
+
+    // A limit on the median as a share of another scenario's is a budget like the scenario's own three, so
+    // going over it fails the scenario. A limit with nothing to be read against fails it too: a limit that
+    // was quietly not checked would read as one that held.
+    private static MedianLimitReading? ReadItsMedianLimit(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioMeasurement? limitedBy,
+        List<string> failures)
+    {
+        if (scenario.MedianLimit is not { } limit)
+        {
+            return null;
+        }
+
+        if (limitedBy is null)
+        {
+            failures.Add(
+                $"{scenario.Name}: its median is limited to {limit.Percent} % of {limit.OfScenario}'s, which "
+                + "did not run before it in this pass, so nothing says whether it is within the limit.");
+            return null;
+        }
+
+        // Whole nanoseconds times a whole percent, so a median exactly at the limit is exactly at it and not
+        // a rounded double. Through 128 bits because a time times a percent can pass 64.
+        if ((Int128)measurement.MedianNanoseconds * 100 > (Int128)limitedBy.MedianNanoseconds * limit.Percent)
+        {
+            failures.Add(
+                $"{scenario.Name}: the median of {measurement.MedianNanoseconds} ns is over its limit of "
+                + $"{limit.Percent} % of {limit.OfScenario}'s median of {limitedBy.MedianNanoseconds} ns.");
+        }
+
+        return MedianLimitReading.Of(limit, measurement.MedianNanoseconds, limitedBy.MedianNanoseconds);
     }
 
     /// <summary>
@@ -112,13 +158,22 @@ public sealed record ScenarioJudgement(
     /// <summary>
     /// What the zero-byte rule makes of one pass: the line saying how much the measured ticks allocated, and
     /// nothing where they allocated nothing. Exact: zero bytes on the tick's thread, no tolerance (goal.md,
-    /// *Decisions already made*).
+    /// *Decisions already made*). The bytes of a scenario that counts its other threads' are the sum over
+    /// all of them (<see cref="BenchmarkScenario.AllocatedOnOtherThreads"/>), and the line says so: whoever
+    /// reads it should not look for them on the tick's thread alone.
     /// </summary>
-    internal static string? WhatTheZeroByteRuleSays(ScenarioMeasurement measurement) =>
-        measurement.AllocatedBytes == 0
-            ? null
-            : $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
-                + "where the budget is zero.";
+    internal static string? WhatTheZeroByteRuleSays(BenchmarkScenario scenario, ScenarioMeasurement measurement)
+    {
+        if (measurement.AllocatedBytes == 0)
+        {
+            return null;
+        }
+
+        var where = scenario.AllocatedOnOtherThreads is null
+            ? "on the tick's thread"
+            : "on the tick's thread and the threads the scenario counts itself";
+        return $"the measured ticks allocated {measurement.AllocatedBytes} bytes {where}, where the budget is zero.";
+    }
 
     private static void AddIfOverBudget(
         List<string> failures, string time, long nanoseconds, TimeSpan budget)

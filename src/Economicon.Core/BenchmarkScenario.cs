@@ -62,6 +62,27 @@ public sealed class BenchmarkScenario
     /// </summary>
     public Func<string>? Produced { get; init; }
 
+    /// <summary>
+    /// The bytes the latest pass's ticks have allocated so far on threads other than the one that runs them.
+    /// A thread's count can be read by that thread alone, so a scenario whose tick hands work to a job
+    /// scheduler counts its workers' bytes itself. <c>econ bench</c> reads this before and after the measured
+    /// ticks and holds the difference, with the tick thread's own bytes, to the zero-byte rule. None when the
+    /// tick runs on its own thread alone, which is the default.
+    /// </summary>
+    public Func<long>? AllocatedOnOtherThreads { get; init; }
+
+    /// <summary>
+    /// The parallel work the scenario's tick does, for the report to carry beside its times. None when the
+    /// scenario says nothing about it, which is the default.
+    /// </summary>
+    public ParallelWork? ParallelWork { get; init; }
+
+    /// <summary>
+    /// A limit on the scenario's median as a share of another scenario's, measured earlier in the same pass.
+    /// None when the scenario's own budget is its only limit, which is the default.
+    /// </summary>
+    public MedianLimit? MedianLimit { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

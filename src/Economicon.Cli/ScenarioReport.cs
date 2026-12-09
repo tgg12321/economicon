@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Cli;
 
 /// <summary>
@@ -24,6 +26,18 @@ internal sealed record ScenarioReport(
     string? Produced)
 {
     /// <summary>
+    /// The parallel work the scenario says its tick does: the thread count, the chunk size and the chunk
+    /// count. None when it says nothing about it.
+    /// </summary>
+    public ParallelWork? ParallelWork { get; init; }
+
+    /// <summary>
+    /// What the scenario's limit on its median was read against: the other scenario, its median, the ratio
+    /// of the two and the most it may be. None when the scenario declares no such limit.
+    /// </summary>
+    public MedianLimitReading? MedianLimit { get; init; }
+
+    /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
     /// </summary>
@@ -43,7 +57,10 @@ internal sealed record ScenarioReport(
             judgement.Failures,
             judgement.AgainstTheBaseline,
             recorded,
-            produced);
+            produced)
+        {
+            MedianLimit = judgement.MedianLimit,
+        };
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -74,6 +91,13 @@ internal sealed record ScenarioReport(
         foreach (var difference in AgainstTheBaseline)
         {
             output.WriteLine(ReasonIndent + difference);
+        }
+
+        // The median as a share of the scenario its limit names, whether or not it is within the limit: the
+        // ratio is what a reader of a parallel scenario came for.
+        if (MedianLimit is { } limit)
+        {
+            output.WriteLine(ReasonIndent + limit.LineFor(Scenario, MedianNanoseconds));
         }
 
         // What the pass made, where the scenario says: it is about this run rather than about a baseline, and
