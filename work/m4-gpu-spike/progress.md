@@ -1626,3 +1626,26 @@ review" entry beyond the ones round 1 accounted for.
 `src/` changed since).
 
 **Next:** wait for CI on the branch head, then the summary and the pull request.
+
+## 2026-12-09: Finish, CI on the head and the summary
+
+- **CI on the head `e0b62ab`** (run https://github.com/tgg12321/economicon/actions/runs/48338956933): `check
+  (windows-latest)`, `check (ubuntu-latest)` and `native-aot` success. `check (macos-latest)` sat in GitHub's
+  queue from 15:38:54Z to 17:10:00Z and was then cancelled by the hosted queue with 0 steps run: "The job was
+  not acquired by Runner of type hosted even after multiple attempts", under the notice "Due to capacity
+  constraints, jobs targeting macOS arm64 runners may experience longer queue times". The run for `2bb2a9e`
+  (48337108885) ended the same way at the same moment. Not a failure of the work: nothing ran.
+- **What is green on all four jobs:** `45fb9d4`, the last commit that changes anything CI builds (run
+  48334637756), and `10b42e1` (run 48336067267). `git diff --stat 45fb9d4..e0b62ab` lists `plan.json`,
+  `progress.md` and `status.md` under `work/m4-gpu-spike/` and nothing else.
+- **The re-run is the owner's.** `finish-goal` says to re-run a job the hosted queue cancelled; `gh run rerun
+  48338956933 --failed` was refused by the guard ("outside the allowed set (PR create/view, run status); needs
+  the owner") and was not tried another way. The finishing commit's push starts a new run on the new head in
+  the ordinary way; that run is waited for before the pull request is opened, and the summary's *Before you
+  merge* tells the owner to re-run the Mac check if the queue drops it again.
+- **Full gate time today** (184.6 s here, 187.2 s in the adversary's worktree, against 105.7 s at T10): the PC
+  was at 57 % CPU from other programs, sampled over six seconds with nothing of this goal's running. The only
+  change since the 105 s runs is one test of 0.4 s.
+- A background `gh run watch` started for the head's run was stopped by the session at its 90-minute limit;
+  the run was followed with foreground waits instead, and nothing was lost.
+- The summary (`summary.md`) follows; the render smoke program is kept (A9), so nothing is deleted at finish.
