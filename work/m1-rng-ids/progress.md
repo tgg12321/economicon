@@ -1565,3 +1565,136 @@ by slot and then by reuse, dead IDs among the live ones; every ID draws its own 
   want for a slot-indexed store. Still nothing in this goal needs it.
 - `RandomSource.ForEntity(..., long entity, ...)` stays beside the `EntityId` overload (questions.md A10).
   Whoever builds `m1-jobs` or `m1-entities` can narrow it if nothing but a chunk ever needs a bare number.
+
+---
+
+## 2026-12-09 - T12: the allocator's two ceilings, its million-cycle soak and its zero bytes
+
+No engine code changed: T11 wrote the two guards beside the code they protect, because a guard that wraps
+silently instead of throwing is a determinism bug and not something to leave for the next task. This task is
+the proof - three new fixtures, 275 lines of test and nothing else:
+
+- `EntityIdAllocatorSoakTests` (2 cases, 91 ms in Release): a world of 64 slots razed and replaced 1,000,000
+  times, once with one entity going at a time (the slot just freed handed straight back) and once with the
+  whole population going at once (the free list driven to its full depth before any of it is reused). The
+  allocator is made with exactly 64 slots, so a million allocations out of it *are* a million reuses: storage
+  reuse is forced by the bound, not hoped for, and the test still checks that the highest slot handed out
+  stayed under 64.
+- `EntityIdAllocatorLimitTests` (4 cases, one of them slow): the live-ID ceiling in a world of 11 and in one
+  of 20 - either side of the 16 slots an allocator starts with, so the larger one reaches its ceiling through
+  the growth that doubles the slot arrays up to the bound - and the per-slot ceiling by spending one slot's
+  every allocation.
+- `EntityIdAllocatorAllocationTests`: a world of 1,000 entities razing and replacing one of them 100,000
+  times after 1,000 warm-up runs, measured with `Economicon.Testing.Allocation`.
+
+### Decision: how the soak proves "no removed ID ever reads as alive again" (T12, 2026-12-09)
+
+The first version of the soak asked the allocator, the moment each ID was razed, whether it still read as
+alive, and asked again about all 1,000,000 of them at the end. **The first of those two checks cannot catch
+the bug it was written for, and the measurement below is what showed it.**
+
+**Options:**
+- (a) **Ask the allocator about each razed ID right after it is razed.** Catches a slot handed to two living
+  entities at once. Measured against the realistic failure - the reuse counter narrowed to 8 bits, which is
+  the width bitsquid's published layout carries - it **stayed green**: when an ID comes round a second time
+  the earlier copy of it is *alive* at that moment, and the only ID this check ever asks about is the one
+  just razed, which never is.
+- (b) **Ask the allocator about all 1,000,000 razed IDs once the cycles are done.** Caught the 8-bit counter
+  (`0#19, 1#19, 2#19, ...` read as alive), but it is a check of the final state only: an ID reissued early in
+  the run and razed again before the end reads as dead by then, and both copies of it are gone from view.
+- (c) **Check every ID the allocator hands out against every ID it has handed out before**, with a set of the
+  million-and-sixty-four IDs. Catches a reissue at the moment it happens, whatever the state at the end, and
+  the message names the ID rather than a symptom: `IDs the allocator handed out a second time: < 0#1, 1#1,
+  2#1, 3#1, 4#1 >`. Costs one hash insert per cycle, which is the whole reason the case still runs in 91 ms.
+
+**Sources:** none opened; this is how a test is written, not a mechanism. The evidence is the mutation run
+above: (a) green and (c) red against the same 8-bit counter.
+
+**Chosen:** (c) and (b) together, and (a) dropped. (c) is the property the goal item states - no removed ID
+ever reaching a living entity again - and (b) is kept beside it because it is the one that reads the
+allocator's own answer rather than a record the test kept, so between them a reissue is caught whether the
+bug is in what `Allocate` hands out or in what `IsAlive` says about it.
+
+**To change it later:** nothing outside this fixture. If a future layout makes the ID set too large to hold,
+the check becomes a sorted sweep of the razed array instead, which costs time but no memory.
+
+### The two ceilings, and why 11 seconds of the gate buys them
+
+| Ceiling | Reached by | What it threw |
+|---|---|---|
+| Live IDs at once | filling a world of 11, and of 20, and asking for one more | `Entity ID allocator holds at most 11 live IDs at once, the maximum this world was made with, and that many are alive.` |
+| Allocations of one slot | 2,147,483,647 allocate-and-remove cycles on a one-slot allocator, 11 s in Release | `Entity ID allocator hands one slot out at most 2147483647 times, and slot 0 has had that many; no further ID can be made from it.` |
+
+The per-slot case is the expensive one, and the only honest way to reach it: the alternative is a way for a
+test to push the counter forward that production code would carry for nobody, which the tests rule forbids
+("do not special-case test inputs in production code"). T10 chose most-recently-freed-first reuse partly so
+that this ceiling *is* reachable at all - with a minimum-free threshold a slot only comes back once a lap of
+the free queue, and no test could ever get there. The case is `[Category("Slow")]`, so it costs the TDD loop
+nothing, and the full gate grew by 2.8 s, not 11, because NUnit runs it beside the other fixtures.
+
+Its assertion on the last ID's reuse counter (`last.Reuse` is `(2 x AllocationsPerSlot) - 1` = 4,294,967,293)
+is what says the ceiling was met at the counter's end rather than early: a guard one allocation too early
+still throws, and only that assertion notices.
+
+### The cases turning red
+
+Every case here was written against code that already worked, so each was proved to have teeth by mutating
+the allocator under it and keeping the message:
+
+| Mutation | What failed |
+|---|---|
+| the live-ID guard in `SlotNeverUsed` deleted | `Allocate_WhenEveryIdTheWorldMayHoldIsAlive_ThrowsNamingTheLimit(11)` and `(20)`: `Expected: <System.InvalidOperationException> But was: <System.IndexOutOfRangeException>` |
+| `LastCounterOfASpentSlot` one too high (the guard fires one allocation late) | `Allocate_WhenOneSlotHasBeenHandedOutItsLastTime_ThrowsNamingTheLimit`: `Expected: <System.InvalidOperationException> But was: null` |
+| `LastCounterOfASpentSlot` one cycle too low (the guard fires one allocation early) | the same case: the refusal came out of `SpendTheOnlySlot` itself, before the counter reached its end |
+| the reuse counter masked to 8 bits (`& 0xFF` on both bumps), the width bitsquid's layout carries | `Allocate_OverAMillionCyclesThroughOneWorldsSlots_NeverGivesARazedIdAgain(1)` and `(64)`: `IDs the allocator handed out a second time: < 0#1, 1#1, 2#1, 3#1, 4#1 >` and `razed IDs that read as alive once the million cycles were done: < 0#19, 1#19, 2#19, 3#19, 4#19 >` |
+| `Remove` building its refusal message before it knows it needs one | `AllocateAndRemove_AfterWarmUpAllocateNothing`: `Expected: 0 But was: 69888320` - 699 bytes a raze, which is a string per entity per tick |
+
+The last one is the plausible bug the allocation case exists for: an eager interpolated string in a guard is
+invisible in a code review and is 70 MB of garbage over 100,000 removals.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 10.4s (build 3.9s, fast tests 5.2s, guard scan 1.3s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 84.2s (build 10.7s, all tests 72.1s, guard scan
+  1.4s), against 81.4s at T11: the slow per-slot case added 2.8s of wall clock.
+- `dotnet test tests/Economicon.Core.Tests -c Release --filter "FullyQualifiedName~EntityIdAllocatorSoakTests"`:
+  2 passed in 91 ms.
+
+**Looked at, not only measured.** `tmp/t12/look` is a throwaway against the public API alone
+(`dotnet run -c Release --project tmp/t12/look`), which printed:
+
+```
+the per-slot ceiling the allocator publishes: 2147483647
+a world of 11, asked for one more: Entity ID allocator holds at most 11 live IDs at once, the maximum this
+world was made with, and that many are alive.
+  live count after the refusal: 11
+a world of 20, asked for one more: Entity ID allocator holds at most 20 live IDs at once, the maximum this
+world was made with, and that many are alive.
+  live count after the refusal: 20
+after 1000000 cycles through 64 slots:
+  live count: 64, highest slot: 63, highest reuse counter: 31251
+  the first ID razed (0#1) alive: False
+  the ID now in its slot (0#31251) alive: True
+  a raze and a replacement: 7.17 ns
+  1,000 of each, the entity-ids tick: 7.17 us
+a slot spent in 14.0 s, asked once more: Entity ID allocator hands one slot out at most 2147483647 times, and
+slot 0 has had that many; no further ID can be made from it.
+```
+
+What that says beyond the tests: a refused allocation leaves the world exactly as it was (the live count is
+still at its bound, so the guard throws before it touches anything); after a million cycles the 64 slots are
+still the only 64 slots, their counters at 31,251, the first ID ever razed still dead and the ID that now
+holds its slot alive; and both ceilings say what they are in words a reader can act on. The timing line is a
+cross-check on T10's spike rather than a budget: 7.17 ns a raze-and-replace here (this loop also tracks the
+highest slot and counter, which T10's did not) against T10's 3.6 ns, so the `entity-ids` tick of 1,000 of
+each lands at 7.2 us against T10's 5.2-5.4 us. Both are far inside the 25 us T10 recommends and the 100 us
+goal.md provisionally set; T15 sets the budget from a real `econ bench` run.
+
+### Follow-ups noticed
+
+- Three fixtures now fill a world by looping `Allocate` into an array. The loops differ (one takes the bound
+  as a parameter, one records into a set), so nothing was shared; if a fourth appears, a test helper earns
+  its place.
+- The per-slot ceiling is reachable only because one slot can come back every cycle. If a later goal adds
+  bitsquid's minimum-free threshold to the reuse order, that case has to become something else - which is
+  one more reason T10's record argues the threshold's value cannot be justified by this engine's own use.
