@@ -24,7 +24,7 @@
         "A `git grep` recorded in progress.md shows the parser names no `float`, `double`, `decimal` or `System.Math` anywhere; `pwsh scripts/check.ps1` is green, each new fast test is under the gate's 1 s with anything slower in the slow tier, and the declared public API file records the parser if it is public, with the one-line reason in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (*Exact numbers*), goal.md *Approach* step 1 and the risk \"Exact rounding of long digit strings\". First because it needs neither `Economicon.Content` nor `m3-content-packs`, and because the 300 ms budget stands on it. The parser's home is assumption A1 in questions.md (`Economicon.Core` beside `Fixed64`, goal.md's own default), so this task can start before anything else lands; if the research says otherwise, record the change as a decision. The only owner file this task may touch is `src/Economicon.Core/PublicAPI.Unshipped.txt`."
     },
