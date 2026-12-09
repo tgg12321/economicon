@@ -373,3 +373,30 @@ cannot fall out of macOS's gate unseen. Shown on this PC with a GPU driver name 
 and the three tests are red without the filter and green with it (progress.md, T8).
 **To change it later:** Delete the filter file, the `include` entry and the `env` line in `ci.yml`,
 `GateSolution` and its tests. `m4-sample-ci` is where the answer ends the hold-out at the latest.
+
+## A13 (T9, 2026-12-09): Compiled shaders are kept in the repo; only a PC that has the tool rebuilds them
+**Question:** Question 2's answer grants building SDL_shadercross here and prefers committing compiled
+shaders. How does the build compile them, where do the compiled forms live, and what do CI runners need?
+**Options:** (a) A target in `Economicon.Render.csproj` runs `shadercross` on every `Shaders/*.hlsl` where the
+`Shadercross` property or environment variable gives the tool's path; the DXIL, SPIR-V and Metal forms are
+committed under `Shaders/Compiled/` and embedded in the assembly, so a machine without the tool builds with
+them as they are. (b) Nothing committed: every machine that builds the engine needs the tool, and macOS cannot
+make DXIL (Microsoft publishes no DXC binary for it). (c) A script under `scripts/`: a process file. (d) No
+build step, only a documented command.
+**Chosen:** (a), recorded with sources, versions, hashes and the build commands in progress.md (T9). The tool
+builds from source in 31 s with what is inside Visual Studio; compiling twice gives the same bytes.
+**To change it later:** The target and the `EmbeddedResource` line in the project file, and
+`CompiledShader.Load`. Nothing on a machine without the tool checks that the committed forms still match the
+HLSL; `m4-meshes-materials` owns the engine's shader list and is where that check belongs.
+
+## A14 (T9, 2026-12-09): The first textured square sits in the middle of the picture, at a fixed size
+**Question:** What is the smallest textured quad that still proves SDL_gpu's drawing path from C#?
+**Options:** (a) `TexturedQuad`: a pipeline, a nearest sampler, a texture from pixels given in code and four
+corners in a vertex buffer, always the middle of its target, a quarter in from each edge. (b) No vertex
+buffer, corners computed in the shader: less code, but vertex buffers and the pipeline's vertex layout are
+what every sprite will use and where a mistyped binding would show. (c) A placement the caller gives: a camera
+in all but name, which is `m4-render-core`'s.
+**Chosen:** (a), proven on every pixel under each texel and around the quad, through Direct3D 12 and Vulkan
+(`TexturedQuadTests`), at 0 bytes per frame.
+**To change it later:** `TexturedQuad` is one file and the spike's own; `m4-render-core` replaces it with the
+public renderer's sprites.

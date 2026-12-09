@@ -1,3 +1,3 @@
-**Now:** All three build servers draw and pass; next is the first shader and textured square
+**Now:** The first textured square draws correctly here; next is trying it on all three systems
 **Health:** on-track
-**Updated:** 2026-12-09T14:00:44Z
+**Updated:** 2026-12-09T14:16:52Z

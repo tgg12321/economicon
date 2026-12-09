@@ -157,7 +157,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 9 (first half) and outcome 8 (the quad's loop); goal.md *Approach* 6 and the risk 'SDL_shadercross may have no ready-made Windows build'. Blocked from planning on Q2, which T1 parks; the session that finds Q2 answered clears `blocked_by`. Granted already: SDL_shadercross as a build tool from its official source (libsdl-org). Not granted until answered: its compilers, any third-party repackaging, anything installed on the PC or a runner. Use exactly what the answer grants; anything further is a new question. Shaders are never compiled at run time (design §10; goal.md *Rejected*). Test art is generated, never creative content. Metal's compiled form cannot be run on this PC: it is proven in CI on macOS (T10); here it must exist and load by backend. If the build step needs a settings file (`Directory.Build.*`, a `.targets` under `quality/`), that is an open file with a reason in progress.md; a script under `scripts/` is a process file and the owner's. Open file: `src/Economicon.Render/PublicAPI.Unshipped.txt`. Bindings gaps found here go to the keep-or-switch record (T10)."
     },

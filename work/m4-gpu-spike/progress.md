@@ -1085,3 +1085,168 @@ in each job's log.
 - The two tests seen failing now and then on the Windows runner (T4, T5) did not show in these three runs.
 
 **What is left:** T9 (the shader and the quad; question 2 is answered, option 1) and T10.
+
+## 2026-12-09: T9, one HLSL shader pair compiled for three backends, and a textured quad
+
+`Economicon.Render` gains its first shader pair (`Shaders/TexturedQuad.vert.hlsl`, `.frag.hlsl`), compiled by
+SDL_shadercross to DXIL, SPIR-V and Metal's source and carried inside the assembly; `CompiledShader.Load`
+gives the form a backend takes; `TexturedQuad` (a pipeline, a nearest sampler, a texture made from pixels in
+code and a vertex buffer of four corners) and `OffscreenTarget.DrawQuadAndReadFrame`. The quad's pixels are
+right under every texel and around it through Direct3D 12 and through Vulkan, at 0 bytes per frame. Question
+2 was answered with option 1, and nothing beyond it was used. **No binding gap met**: every SDL_gpu function
+and struct the quad needs is in the package with the header's shape (read by reflection from `SDL3-CS.dll`).
+
+### Decision: how SDL_shadercross and its compilers are obtained, on this PC and in CI (T9, 2026-12-09)
+**Options, native Windows:** (a) Build SDL_shadercross and SPIRV-Cross from their official sources with the
+CMake, Ninja and MSVC inside Visual Studio, against Microsoft's DXC release binaries and SDL's own development
+kit (the owner's answer, option 1). Measured: both builds and installs in 31 s, nothing installed, everything
+under `tmp/t9/`. (b) `SDLSHADERCROSS_VENDORED=ON`, DXC built from source too: an LLVM-sized build, and not
+what was answered. (c) libsdl-org's CI artifacts: not granted.
+**Options, CI:** (a) No runner gets the tool: the compiled forms are committed and CI builds with them (the
+answer's stated preference). (b) Each job builds the tool as above before the gate: minutes per job on three
+systems, and macOS has no DXC binary from Microsoft, so DXIL could not be made there at all.
+**Sources (opened in this session):** libsdl-org/SDL_shadercross at commit `44d743a` (2026-12-02), cloned
+into `tmp/t9/shadercross-src`: `README.txt`, `CMakeLists.txt` (lines 40-55 the options, 145-164 the
+non-vendored path: `find_package(spirv_cross_c_shared)` and `DirectXShaderCompiler_ROOT` fixed to
+`external/DirectXShaderCompiler-binaries`), `cmake/FindDirectXShaderCompiler.cmake` (the folder layout it
+wants: `windows/inc`, `windows/bin/x64`, `windows/lib/x64`),
+`build-scripts/download-prebuilt-DirectXShaderCompiler.cmake` (the pinned URL and SHA-256), `src/cli.c` (lines
+43-58 the options; 427-463: source, destination and stage are read from the file names `.hlsl`,
+`.dxil`/`.spv`/`.msl`, `.vert`/`.frag`), `src/SDL_shadercross.c` line 1637 ("Metal doesn't allow a "main"
+entrypoint ... main -> main0 on MSL"). https://github.com/libsdl-org/SDL/releases/latest (redirects to
+`release-3.4.22`).
+**Chosen:** (a) and (a). What was obtained, all under the git-ignored `tmp/t9/`:
+
+| Piece | From | Version |
+|-------|------|---------|
+| SDL_shadercross | `git clone https://github.com/libsdl-org/SDL_shadercross` | commit `44d743a8035bb1fb888ffd86c3b1ec30d4ddb2a6` |
+| SPIRV-Cross | its submodule alone (`git submodule update --init --depth 1 external/SPIRV-Cross`) | commit `f11ba9f0b21ba8fc15153d50a2a1ae31ab1cf8f7` |
+| DXC | Microsoft's `dxc_2026_02_20.zip` (v1.9.2602), the copy T1 downloaded | SHA-256 `a1e89031421cf3c1fca6627766ab3020ca4f962ac7e2caa7fab2b33a8436151e`, equal to shadercross's pin |
+| SDL3 development kit | https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-VC.zip | SHA-256 `8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b` |
+
+The commands (`tmp/t9/build.cmd`, run from a plain shell inside `tmp\t9`; `%T9%` is that folder, `%VS%`
+Visual Studio's):
+```
+unzip dxc_2026_02_20.zip -d shadercross-src/external/DirectXShaderCompiler-binaries/windows
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+set PATH=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%
+cmake -S shadercross-src\external\SPIRV-Cross -B build-spirv-cross -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPIRV_CROSS_SHARED=ON -DSPIRV_CROSS_STATIC=ON -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF -DCMAKE_INSTALL_PREFIX=%T9%prefix
+cmake --build build-spirv-cross -j 8 && cmake --install build-spirv-cross
+cmake -S shadercross-src -B build-shadercross -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDLSHADERCROSS_VENDORED=OFF -DSDLSHADERCROSS_DXC=ON -DSDLSHADERCROSS_INSTALL=ON -DCMAKE_PREFIX_PATH=%T9%prefix;%T9%sdl-devel\SDL3-3.4.22 -DCMAKE_INSTALL_PREFIX=%T9%prefix
+cmake --build build-shadercross -j 8 && cmake --install build-shadercross
+```
+`exit 0 in 31s`. The tool is then one folder, `tmp/t9/tool/`: `shadercross.exe`, `SDL3_shadercross.dll`,
+`spirv-cross-c-shared.dll` (from `prefix/bin`), `SDL3.dll` (the kit's `lib/x64`), `dxcompiler.dll` and
+`dxil.dll` (the zip's `bin/x64`). None of it ships in a game or is referenced by any project. The kit is SDL
+3.4.22 and the package's runtime is 3.5.0: the kit serves only the tool.
+
+### Decision: how the build compiles the shaders, and whether the compiled forms are committed (T9, 2026-12-09)
+**Options:** (a) A target in `Economicon.Render.csproj`, `CompileShaders`, before the build: for every
+`Shaders/*.hlsl` it runs `shadercross <file> -o Shaders/Compiled/<name>.{dxil,spv,msl}`, only where the
+property `Shadercross` (or an environment variable of that name) gives the tool's path, and only when a source
+is newer than its outputs. The six compiled files are committed and embedded in the assembly, so a machine
+without the tool (every CI runner, a fresh clone) builds with them as they are. (b) The same target with
+nothing committed: every machine that builds the engine needs the tool, macOS cannot make DXIL, and game
+makers building against the engine's source would need it too. (c) A script under `scripts/` that compiles
+them: a process file, the owner's. (d) No build step, a command in a document: "at build time" (goal.md) would
+not hold, and a changed shader would wait on someone remembering.
+**Sources:** the owner's answer to question 2 ("Prefer committing compiled shaders so no CI runner needs the
+tools"); design §10 (precompiled per platform); `src/cli.c` as above. Experiments on this PC: the six files
+compiled twice (by hand, then by the target) are byte for byte equal (`sha256sum`, `SAME-AS-FIRST-COMPILE`),
+and after touching both sources the target recompiled all six and `git status` stayed clean, so recompiling
+never dirties the tree. A second build prints `Skipping target "CompileShaders" because all output files are
+up-to-date`. A shader that does not compile fails the build with DXC's message
+(`EXEC : error : Failed to compile DXIL from HLSL: ... hlsl.hlsl:11:1: error: unknown type name 'oops'`).
+**Chosen:** (a). **How shaders get compiled:**
+- **Native Windows:** `dotnet build src/Economicon.Render -p:Shadercross=<path to tmp/t9/tool/shadercross.exe>`
+  (or `Shadercross` set in the environment of any build or gate run), then commit the changed files under
+  `Shaders/Compiled/`. The tool takes the stage and both formats from the file names, so a new shader is a
+  new `Name.vert.hlsl` or `Name.frag.hlsl` and nothing else.
+- **CI:** not compiled there. The three systems build with the committed forms; no runner has the tool.
+
+`.gitattributes` marks `*.dxil` and `*.spv` binary; Metal's form is text and checks out with LF everywhere.
+
+### Decision: how a compiled shader reaches the device (T9, 2026-12-09)
+**Options:** (a) Embedded in `Economicon.Render` under its file name; `CompiledShader.Load(shader, gpuBackend)`
+(public) returns the bytes, and an internal table (`ShaderForm`) maps SDL's backend name to the file
+extension, SDL's shader format and the entry point (`main`; `main0` for Metal). (b) Loose files beside the
+assembly: a second thing to copy for every host, test and NativeAOT publish, for six small files. (c) Asking
+the device for its formats (`SDL_GetGPUShaderFormats`) with no table: Metal's entry point still needs one.
+**Sources:** `SDL_gpu.h` (SDL's `main`, the copy in `tmp/t3/sdl-src/`, read again in this session) lines
+3056-3099 (HLSL register spaces: a fragment shader's textures and samplers in `space2`) and 3222-3228
+(Direct3D 12 vertex inputs are `TEXCOORD0`, `TEXCOORD1`, ...); `SDL_gpu_metal.m` lines 850-880 (Metal's source
+is taken by pointer and length, the entry point by name, `main0` when none is given).
+**Chosen:** (a). `Load` is public because the test of "a backend with no compiled form" cannot be reached with
+a real device (every backend SDL has is compiled for) and tests go through the public surface; it throws
+`NotSupportedException` naming the shader and the backend. The engine's shader list, and shaders a mod can
+reach, are `m4-meshes-materials`'s (goal.md *Out*; the spike has no mod item).
+
+### Decision: the quad's types (T9, 2026-12-09)
+**Options:** (a) `TexturedQuad(App, textureWidth, textureHeight, texturePixels)`: four corners in a vertex
+buffer (position and texture coordinate, a triangle strip), at a fixed place, the middle of whatever target
+it is drawn to, a quarter in from each edge; `OffscreenTarget.DrawQuadAndReadFrame(colour, quad, pixels)`
+clears, draws, downloads and returns the frame's three stamps as `ClearAndReadFrame` does (T10 measures
+`quad-spike` with them). (b) No vertex buffer, corners from the vertex's number in the shader: less code, but
+vertex buffers, their upload and the pipeline's vertex layout are what every sprite and mesh will use, and
+they are the structs most likely to be mistyped in the bindings. (c) A placement given by the caller or a
+uniform: a camera in all but name, which is `m4-render-core`'s.
+**Sources:** goal.md (*Out*: "the spike's types are the smallest that work"; risk "SDL_gpu from C# is lightly
+trodden"); the pixel tests below.
+**Chosen:** (a). In a 64 by 32 target with a 4 by 2 texture every texel is a block of 8 by 8 pixels and no
+pixel's centre lies on an edge, so every pixel has one right colour on any GPU.
+
+### Evidence
+- Red first: the eight `CompiledShaderTests` against a `Load` that only threw; then 13 of 19
+  `TexturedQuadTests` against a quad that drew nothing (`..._UnderEachTexel_...(0,0): Expected: 0 But was: 64`
+  for each of the eight texels, the allocation test, the disposed quad, the three creation checks).
+- **Direct3D 12** (SDL's pick): `dotnet test tests/Economicon.Render.Tests --filter
+  "FullyQualifiedName~TexturedQuadTests|FullyQualifiedName~OffscreenTargetTests|FullyQualifiedName~CompiledShaderTests"
+  --logger "console;verbosity=detailed"` gives `Total tests: 44`, `Passed: 44`, with
+  `GPU backend: direct3d12, device: NVIDIA GeForce RTX 3090`.
+- **Vulkan, forced by name from outside the tests** (`SDL_GPU_DRIVER=vulkan` in the run's environment, as in
+  T3): the same command, `Passed: 44`, with `GPU backend: vulkan, device: NVIDIA GeForce RTX 3090`.
+- The pixel tests: `DrawQuadAndReadFrame_UnderEachTexel_GivesThatTexelsColourInEveryPixel` (eight cases, one
+  per texel, every pixel of its block) and `..._OutsideTheQuad_GivesTheClearColourInEveryPixel` (the four
+  bands around the quad, after another colour). Each takes under 10 ms.
+- **Zero allocation**: `DrawQuadAndReadFrame_FrameAfterFrame_AllocatesNothing` (4 warm-up frames, 16
+  measured) was green the first time the real loop ran. Shown able to fail with `GC.KeepAlive(new byte[16]);`
+  put by hand into `TexturedQuad.Draw`: `Expected: 0 But was: 640` (16 frames of 40 bytes), reverted and never
+  committed.
+- The compiled forms: `CompiledShaderTests.Load_OfAShaderForABackend_GivesTheFormThatBackendTakes` (six cases:
+  each form begins as its kind does, `DXBC`, SPIR-V's magic number, `#include <metal_stdlib>`) and
+  `Load_WhereNoCompiledFormExists_ThrowsNamingTheBackendAndTheShader` (a backend none is compiled for, and a
+  shader that does not exist). Sizes: vertex 3072 (DXIL), 620 (SPIR-V), 496 bytes (Metal); fragment 3660, 756,
+  450.
+- Fast check: `GREEN in 29.7s` (build 18.0 s, fast tests 9.4 s, guard scan 2.3 s; other lanes were building).
+
+**Looked at** (`tmp/t9/look`, a throwaway program on the public API, Release, both backends by name): the
+64 by 32 picture printed one character per pixel shows the quad in columns 16 to 47 and rows 8 to 23, the
+four texels of the upper row as `0 1 2 3` and of the lower as `a b c d`, each a block of 8 by 8, the same
+through Direct3D 12 and Vulkan; `pixel (16,8) = [40,40,255,255], (47,23) = [190,140,255,255]`. At 2560×1440:
+`wrong pixels 0 of 3686400` on both. Start to GPU finished over 50 frames, the PC in use: median 3.55 ms, max
+5.79 ms (Direct3D 12); median 2.48 ms, max 44.95 ms (Vulkan, one slow frame). Evidence only; `quad-spike` is
+measured by the smoke program in T10.
+
+**Notes for review, one reason each:**
+- `src/Economicon.Render/PublicAPI.Unshipped.txt`: `CompiledShader`, `TexturedQuad` and
+  `OffscreenTarget.DrawQuadAndReadFrame` declared.
+- `src/Economicon.Render/Economicon.Render.csproj` (not listed by the gate): the `CompileShaders` target and
+  the embedded compiled shaders, as decided above.
+- `.gitattributes`: `*.dxil` and `*.spv` are binary, so git never rewrites their bytes.
+- `tests/Economicon.Render.Tests/Pixels.cs`: gains a count over one block of a picture; the existing count is
+  unchanged.
+
+**Follow-ups noticed:**
+- Metal's compiled form exists and loads by backend, and has never been run: T10 draws the quad on macOS from
+  the smoke program. The tool's default Metal language version (1.2.0, `--msl-version`) is untried there.
+- Nothing checks that the committed compiled forms still match the HLSL beside them on a machine without the
+  tool. One pair, compiled once, is this goal's whole use; `m4-meshes-materials` owns the engine shader list
+  and is where a check (for example a hash of each source kept with its compiled forms) belongs.
+- The tool lives under the git-ignored `tmp/t9/`, so a new worktree rebuilds it with the commands above
+  (31 s). A script for that would be a process file, the owner's to add.
+- A quad made on one `App` and drawn after that `App` is disposed throws `ObjectDisposedException`, as a
+  target does; `m4-render-core` decides who owns GPU resources.
+- The guard hook reads `gh api` as outside its set, so SDL's latest release was found from the public
+  releases page with no sign-in.
+
+**What is left:** T10.
