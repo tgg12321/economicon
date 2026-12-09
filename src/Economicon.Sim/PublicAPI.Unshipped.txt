@@ -95,3 +95,5 @@ override Economicon.Sim.ModuleVersion.ToString() -> string!
 static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 ~override Economicon.Sim.ModuleVersion.Equals(object obj) -> bool
+Economicon.Sim.WorldSystemTimes
+static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!

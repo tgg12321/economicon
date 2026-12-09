@@ -122,6 +122,21 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
+    // schedule-load's definition: the two hundred systems that do nothing of ScheduleLoadModule (goal.md,
+    // *Performance*). A tick is tens of microseconds rather than milliseconds, so the tick counts are
+    // diag-load's and entity-ids' order of magnitude and not fixed-math's: thousands of samples steady a
+    // median the clock can barely resolve one tick of. An odd measured count puts the median on the middle
+    // tick rather than the lower of two.
+    private const int ScheduleLoadWarmUpTicks = 100;
+    private const int ScheduleLoadMeasuredTicks = 10_001;
+
+    // The epic's provisional budget, set without a measurement (goal.md, *Performance*). What the owner's PC
+    // measured, and whether this can be tightened, is in work/m1-world-schedule/progress.md, T8.
+    private static readonly TickBudget ScheduleLoadBudget = new(
+        Median: TimeSpan.FromMicroseconds(50),
+        Percentile99: TimeSpan.FromMicroseconds(100),
+        Maximum: TimeSpan.FromMilliseconds(1));
+
     private const long WorldId = 1;
 
     // Nothing in the load draws, so any seed does; a fixed one keeps a pass the same from one run to the next.
@@ -132,6 +147,10 @@ public sealed class EngineSuite : IDisposable
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
+    private World? _diagLoadWorld;
+    private Profiler? _scheduleLoadProfiler;
+    private MetricSampler? _scheduleLoadMetrics;
+    private World? _scheduleLoadWorld;
     private FixedMathLoad? _fixedMath;
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
@@ -142,6 +161,13 @@ public sealed class EngineSuite : IDisposable
     /// tick of its world opens; none until it has run.
     /// </summary>
     public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagModule.ZonesPerTick;
+
+    /// <summary>
+    /// The ticks the latest pass of <c>schedule-load</c> ran, warm-up and measured, counted by the zone its
+    /// world opens around each of its systems; none until it has run.
+    /// </summary>
+    public long ScheduleLoadTicksRun =>
+        (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
 
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
@@ -181,7 +207,12 @@ public sealed class EngineSuite : IDisposable
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
-        new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad),
+        new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad)
+        {
+            // What each of the load's ten systems took, which the report turns into that system's median,
+            // 99th percentile and maximum (goal.md, *Done when*, "Each system's time").
+            Systems = () => SystemTimesOf(_diagLoadWorld),
+        },
         new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath)
         {
             // The sum of the pass's products, as the decimal text a Fixed64 prints in: the report then says
@@ -204,9 +235,25 @@ public sealed class EngineSuite : IDisposable
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
         },
+        new($"{Name}:schedule-load", ScheduleLoadWarmUpTicks, ScheduleLoadMeasuredTicks, ScheduleLoadBudget,
+            StartScheduleLoad)
+        {
+            // What each of the two hundred systems took: this scenario is the world's per-system cost and
+            // nothing else, so the systems are the whole of what it has to say.
+            Systems = () => SystemTimesOf(_scheduleLoadWorld),
+        },
     ];
 
-    public void Dispose() => _diagLoadMetrics?.Dispose();
+    public void Dispose()
+    {
+        _diagLoadMetrics?.Dispose();
+        _scheduleLoadMetrics?.Dispose();
+    }
+
+    // What a world scenario's latest pass took per system, and nothing before it has run. Every world
+    // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
+    private static ScenarioSystemTimes[] SystemTimesOf(World? world) =>
+        world is null ? [] : WorldSystemTimes.Of(world);
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -236,8 +283,38 @@ public sealed class EngineSuite : IDisposable
         _diagLoadMetrics?.Dispose();
         _diagLoadProfiler = profiler;
         _diagLoadMetrics = metrics;
+        _diagLoadWorld = world;
 
         // The world numbers its own ticks from 0, as the pass does, so the tick it is handed is its own.
+        return _ => world.Advance();
+    }
+
+    // A world of the engine's schedule-load module alone: two hundred systems that do nothing, so the pass
+    // measures what the world costs per system - the log context, a zone, a clock reading and the tick's
+    // metric sample - and nothing of a system's own work. It keeps the measured ticks' times, as diag-load's
+    // does, so once the warm-up has rolled through the ring holds exactly the ticks the report judges.
+    private Action<long> StartScheduleLoad(TimeProvider time)
+    {
+        var profiler = new Profiler(time, RingCapacity);
+        var metrics = new MetricSampler(RingCapacity);
+        var world = new WorldBuilder([new ScheduleLoadModule()])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = time,
+            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = ScheduleLoadMeasuredTicks,
+        }.Build();
+
+        // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is
+        // disposed, so the pass before this one goes now and the last one goes on dispose.
+        _scheduleLoadMetrics?.Dispose();
+        _scheduleLoadProfiler = profiler;
+        _scheduleLoadMetrics = metrics;
+        _scheduleLoadWorld = world;
+
         return _ => world.Advance();
     }
 
