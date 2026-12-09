@@ -168,3 +168,48 @@ module's stores are visible to it, so a shared ID is not caught and the world ow
 under one ID fail the world's load, naming the ID and both modules.
 **To change it later:** The callers of `AddTableStore` (the tests now; TestMod and game modules later) and
 two unshipped public members. No bytes or hashes change.
+
+## A15 (T6, 2026-12-09): A step lists the data it reads and the data it changes; changing covers reading
+**Question:** How does a system declare the stores it reads and writes, and does a write imply a read?
+**Options:** (progress.md, T6, the first decision record) (a) two lists of store IDs on
+`SystemDeclaration`, `Reads` and `Writes`, beside `After` and `Before`; an ID no module registered fails
+the world's load, naming the system, its module and the store. (b) Worked out from the system's parameter
+types, as Bevy does: needs reflection or a generator, and `Run(in SystemContext)` has one fixed shape.
+(c) Attributes on the system's fields, as Unity's jobs have: reflection again. (d) No declaration, access
+asked for at each use: nothing is known before a system runs, so no mark from declared writes. For the
+levels: read, write and read-write (flecs) or read and write-that-may-read (Unity).
+**Chosen:** (a), with two levels: a store named in `Writes` may be read too.
+**To change it later:** Every `SystemDeclaration` that names stores (the tests now; TestMod and game
+modules later) and four unshipped public members. A write-only level can be added without changing these.
+
+## A16 (T6, 2026-12-09): Every world checks its steps' data use unless whoever builds it turns that off
+**Question:** How is the access check on in Debug builds and every test run and off in `econ bench`'s
+Release runs, given that tests and `econ bench` run the same Release-compiled `Economicon.Sim`?
+**Options:** (progress.md, T6, the second decision record) (a) `WorldBuilder.ChecksStoreAccess`, on unless
+the host says off; `EngineSuite` builds its worlds with it off. Off, a store access costs one comparison
+with nothing. (b) A compile switch in `Economicon.Sim`: ruled out by goal.md. (c) A process-wide switch
+set for test projects: static state the sim would read, off wherever nobody set it, and one process could
+not hold a checking world beside one that does not. (d) A property every host must state: forgetting is a
+build error, but a host that states "off" in a test gets no check, and every existing host changes.
+**Chosen:** (a). A host that forgets pays a little speed; no host loses the check by forgetting. `econ
+bench` measures only Release builds, so the worlds it measures never check; `World.ChecksStoreAccess`
+says which a world is.
+**To change it later:** One builder property, one world property and `EngineSuite`'s constant.
+
+## A17 (T6, 2026-12-09): World data changes only inside a step that said it would; anyone may look
+**Question:** Is a write that reaches a store outside the run of the system granted it made impossible, or
+caught, and what may a host do with a world's store between two ticks?
+**Options:** (progress.md, T6, the third decision record) (a) Both, by route: a span cannot outlive the
+system's run (the compiler refuses a span in a field, a lambda, an array, a box or across an await);
+asking a store for write access outside a granted run (another system, a host between ticks) throws in a
+checking world; and the stores a system declared to write are marked written when its run ends, so
+nothing it did during the run leaves an old hash. A host may read between ticks. (b) Check every value
+written: a check per element in the hot loop, and no column as a span. (c) Hash every store at every
+hash tick: gives up the skip the design asks for. (d) Hand out a copy and commit it when the run ends: a
+32 MB copy per tick on `hash-load`'s shape.
+**Chosen:** (a). A module fills its stores while it registers, before the world owns them; after that a
+write comes from a system. With the check off the store's own write call still marks it; only a host that
+takes a write span and uses it after a later hash is unseen, and the same code throws under the check.
+Unsafe code that keeps a raw pointer is outside both.
+**To change it later:** Letting a host write between ticks is one condition in `SystemStoreAccess` and one
+test.

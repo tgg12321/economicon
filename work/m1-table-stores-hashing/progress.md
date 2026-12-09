@@ -881,3 +881,270 @@ kind of store through the interface, and a module already has its table from `Ad
   report fields (T7, T8), which are the first callers.
 - A module that keeps its `ModuleBuilder` and calls it after `Register` returned could add a system or a
   store to a list the world no longer reads; true of `AddSystem` before this task as well.
+
+## T6: declared reads and writes, the access check, written marks (2026-12-09)
+
+**What changed.**
+- `SystemDeclaration.Reads` and `SystemDeclaration.Writes`: two lists of store IDs beside `After` and
+  `Before`, empty by default. A store named in `Writes` may be read too. An ID no module registered fails
+  the world's load: `System 'a:posting' of module 'a:bank' declares that it reads store 'a:absent', which
+  no module registered.` A part's step is a `SystemDeclaration` too, so it declares the same way.
+- `WorldBuilder.ChecksStoreAccess` (init, on unless the host says off) and `World.ChecksStoreAccess`.
+- `StoreAccessException` (public, sealed, message only, like `WorldLoadException`). In a checking world:
+  - `System 'a:posting' reads store 'a:vault' without declaring it: ...` (`Read`, `WriteBytes` and `Hash`
+    all count as reading);
+  - `System 'a:posting' writes store 'a:ledger', which it declared only to read.`;
+  - `System 'a:posting' writes store 'a:ledger' without declaring it: ...`;
+  - `Something writes store 'a:ledger' while no system is running: a world's store is written only by a
+    system that declared the write, during its own run.` A read while no system runs is allowed.
+- `SystemStoreAccess` (new, internal), one per world, built last in `WorldBuilder.Build`: for each system
+  in run order, the stores it declared to read and to write, resolved once. `World.Advance` calls
+  `Grant(order)` before a system's run and `Revoke(order)` after it, in a `finally`, so a world whose
+  system threw can still be read by its host. `Revoke` marks every store the system declared to write as
+  written, with the check on or off. With the check on, `Grant` sets what the running system declared on
+  each of its stores (`TableStore.Declared`: none, read or write) and `Revoke` clears it.
+- `TableStore`: `Read`, `Write`, `WriteBytes` and `Hash` begin with `_check?.Reading(...)` or
+  `_check?.Writing(...)`. `_check` is set only when a checking world takes the store, so a store outside
+  a world, or in a world that does not check, pays one comparison with nothing per access.
+- `WorldStores` and `StoreRegistration` hold `TableStore`, not `IStateStore`: the grant and the mark are
+  internal members of the one kind of store there is. `World.GetStore` still returns `IStateStore`.
+- `Schedule.RegistrationAt(order)`: each system's registration in run order, read at world build only.
+- `EngineSuite` builds both its worlds (`diag-load`, `schedule-load`) with `ChecksStoreAccess = false`,
+  and says so through `DiagLoadChecksStoreAccess` and `ScheduleLoadChecksStoreAccess` (nothing until the
+  scenario has started).
+- Tests' `LedgerModule` now declares the write its system makes (`Writes = [_store]`); without it every
+  T5 test of a world with a ledger fails under the check, which is the check working.
+
+**Evidence.**
+- Fast check: `GREEN in 16.5s`. The new tests also pass in a Release test run: `dotnet test
+  tests/Economicon.Sim.Tests -c Release --filter ...WorldStoreAccessTests|WorldAllocationTests|
+  WorldStoreTests` gave `Passed: 26`, and `Scenarios_ThatRunAWorld...` in `Economicon.Cli.Tests -c
+  Release` `Passed: 1`. No test sets the configuration, so the check is on in both.
+- `WorldStoreAccessTests` (17 cases, fast). Red first against stubs with no behaviour: 13 failed, the
+  access cases with `Expected: <Economicon.Sim.StoreAccessException> But was: null`, the load cases with
+  `Expected: <Economicon.Sim.WorldLoadException> But was: null`, the marks with `Expected: 2 But was: 1`
+  and the span case with `Expected: 16732940041360321071 But was: 4785925187445472867` (an old hash).
+  - `Advance_WhenASystemReadsAStoreItDidNotDeclare_FailsNamingTheSystemTheStoreAndTheRead` (three cases:
+    a column, the bytes, the hash).
+  - `Advance_WhenASystemWritesAStoreItDeclaredOnlyToRead_FailsNamingTheSystemTheStoreAndTheWrite`.
+  - `Advance_WhenASystemWritesAStoreOnlyAnotherSystemDeclared_FailsNamingTheSystemTheStoreAndTheWrite`:
+    the store is granted to one system, which runs and writes; a second system holding the same store
+    writes after it and is refused; the first write stands and the host can read it. This test stayed
+    red on its own after the rest went green, and passed once `Revoke` moved into a `finally`.
+  - `Advance_WhenASystemReadsAndWritesOnlyWhatItDeclared_RunsAndAWriteLetsItReadToo`.
+  - `Write_ToAWorldsStoreWhileNoSystemIsRunning_FailsNamingTheStoreAndThatNoSystemRuns`.
+  - `Advance_OfAWorldBuiltNotToCheck_LetsAnUndeclaredWriteThroughAndTheStoreIsHashedAgain`.
+  - `Hash_AfterASystemThatDeclaredTheStoreToWriteRan_HashesTheStoreAgain` (check on and off): the system
+    never asks for a column, so the mark is the declaration's alone.
+  - `Hash_OfAStoreNoSystemDeclaredToWrite_IsNotHashedAgainHoweverManyTicksReadIt` (on and off).
+  - `Hash_AfterASystemHashedItsStoreAndThenWroteThroughTheSpanItHeld_IsTheHashOfWhatItWrote` (on and off).
+  - `Build_WithASystemDeclaringAStoreNoModuleRegistered_FailsNamingTheSystemItsModuleAndTheStore` (a read
+    and a write).
+  - `ChecksStoreAccess_OfAWorldWhoseHostSaidNothingAboutIt_IsOn`.
+- `WorldAllocationTests.Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing` now runs with
+  the check on and with it off: 0 bytes over 10,000 ticks both ways.
+- `EngineSuiteTests.Scenarios_ThatRunAWorld_BuildItNotToCheckStoreAccess`. Red first: `Expected: False
+  But was: True`.
+- **Speed** (owner's PC, Ryzen 9 9950X3D, Release, agent cores 16-31, other lanes running).
+  - `dotnet run -c Release --project src/Economicon.Cli -- bench engine`: `7 scenarios: 7 passed, 0
+    failed.` `engine:schedule-load: median 12200 ns, 99th percentile 14500 ns, maximum 114400 ns, hitches
+    0, bytes 0` (budget 22 / 35 / 1000 us; baseline 11500 / 13700). `engine:hash-load: median 1634100 ns,
+    99th percentile 1782200 ns, maximum 1819100 ns, hitches 0, bytes 0`, `produced 0xDB34E59C3CEE6BE5`,
+    `counted unwrittenStoreHashCount 0`.
+  - The same with `--json`, minutes later: 6 passed, 1 failed. The failure was `engine:fixed-math` (99th
+    percentile 7.73 ms over 3.5 ms, 2 hitches), a scenario this task does not touch, on a run where
+    `dmath` and `rng-draws` were 40 to 50 % over their baselines' 99th percentiles too: the PC was busy.
+    `schedule-load` passed at 12600 / 14800 / 18500 ns and `hash-load` at 1680000 / 1794000 / 2075700
+    ns, both at 0 bytes. By the epic's rule a miss on a busy PC is measured again before it counts; the
+    run above and the paired run below both pass `fixed-math`.
+  - `dotnet run -c Release --project src/Economicon.Cli -- bench engine --against 4ad7bb5` (this build
+    against the commit before the task, 12 pairs a scenario): `7 scenarios: 7 passed, 0 failed.`
+    `engine:schedule-load: ratio 1.037, interval 1.008 to 1.092 at 961 per mille, base median 10800 ns,
+    head median 11200 ns`. `engine:hash-load: ratio 1.002, interval 0.884 to 1.091, base median 1705500
+    ns, head median 1708900 ns`. `engine:diag-load: ratio 1.002`. All at 0 bytes.
+  - So the grant, the revoke and the `finally` cost a world about 2 ns per system per tick with the
+    check off (400 ns over 200 systems), and a store access costs nothing measurable. `schedule-load` is
+    at half its budget; its baseline is not re-recorded. T8 holds it to the budget once the trail is in.
+- **Looked at, not only tests:** a throwaway console under git-ignored `tmp/t6/Look/`, public API only:
+  ```
+  a system that declared what it touches, before any tick (checks store access: True)
+    a:ledger: first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+    a:vault: first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+  after 3 ticks (checks store access: True)
+    a:ledger: first value 3, hash 0xE338D3BC9CE3118D, hashed 2 time(s)
+    a:vault: first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+  reads a store it did not declare: StoreAccessException: System 'a:posting' reads store 'a:vault' without declaring it: a system names every store it reads or writes when it is declared.
+  writes a store it declared only to read: StoreAccessException: System 'a:posting' writes store 'a:ledger', which it declared only to read.
+  writes a store it never declared: StoreAccessException: System 'a:posting' writes store 'a:ledger' without declaring it: a system names every store it reads or writes when it is declared.
+  a host writes between two ticks: StoreAccessException: Something writes store 'a:ledger' while no system is running: a world's store is written only by a system that declared the write, during its own run.
+  a host reads between two ticks: ran
+  declares a store nobody registered: WorldLoadException: System 'a:posting' of module 'a:bank' declares that it reads store 'a:absent', which no module registered.
+  a world built not to check, whose system declared nothing, before any tick (checks store access: False)
+    a:ledger: first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+    a:vault: first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+  after 1 tick (checks store access: False)
+    a:ledger: first value 1, hash 0xA16516D01F47E8A9, hashed 2 time(s)
+    a:vault: first value 0, hash 0x426B0599DF483E63, hashed 1 time(s)
+  ```
+  The store only read stays at one hash through three ticks; the written one is hashed once more when
+  asked. `econ` shows a world's stores from T8 on.
+
+**Notes for review.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: nine added lines, the members this task adds
+  (`StoreAccessException` and its constructor, `SystemDeclaration.Reads` and `Writes`,
+  `World.ChecksStoreAccess`, `WorldBuilder.ChecksStoreAccess`).
+- `WorldAllocationTests.Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing` became two
+  cases (check on, check off); nothing it asserted was removed.
+- No settings, golden or baseline file changed.
+
+### Decision: how a system declares the stores it reads and writes (T6, 2026-12-09)
+**Question.** How does a system say which stores it reads and writes, so the world can check it, mark
+stores from the declared writes, and later tell which systems could run side by side? Does a write imply
+a read?
+
+**Options.**
+- (a) **Two lists of store IDs on `SystemDeclaration`** (`Reads`, `Writes`), the shape `After` and
+  `Before` already have: a mod names a store by its `pack:name` ID, the world resolves the IDs once at
+  build, and an ID no module registered is a load error naming the pack. flecs declares access per term
+  the same explicit way: "Access modifiers specify which components of a query can be read and/or
+  written."
+- (b) **Worked out from the system's parameter types**, as Bevy does: a system is a function whose
+  signature is the declaration (`mut query: Query<(&Player, &mut Score)>, mut round: ResMut<Round>`),
+  and "if a system mutably accesses data, no other system that reads or writes that data can be run at
+  the same time." Here a system is `Run(in SystemContext)`, one fixed shape (design 4.4), and reading a
+  signature at load is reflection (principle 8) or a source generator this goal does not have.
+- (c) **Attributes on the system's fields**, as Unity's jobs have: "By default, when a job has access to
+  a NativeContainer instance, it has both read and write access", narrowed with `[ReadOnly]public
+  NativeArray<int> input;`. Reading attributes is reflection again.
+- (d) **No declaration; access asked for at each use** (`context.Write(store)`): nothing is known before
+  a system runs, so there are no declared writes to mark from (design 6) and nothing to schedule by.
+- Levels of access. flecs has three: In "Component is readonly", Out "Component is write only", InOut
+  "Component can be read/written". Unity has two: read-write by default, read-only when marked; in
+  Unity Entities a read-write reference reads as well ("`RefRW<T>.ValueRW`, `RefRW<T>.ValueRO`, and
+  `RefRO<T>.ValueRO` all return a reference to the component").
+
+**Sources** (opened in this session): flecs queries, https://www.flecs.dev/flecs/Queries.html (the
+access modifier table; the row for `None` did not load and is not cited); Bevy systems,
+https://docs.rs/bevy_ecs/latest/bevy_ecs/system/index.html (its `ResMut` page returned 404 and is not
+cited); Unity's NativeContainer page,
+https://docs.unity.com/en-us/engine/current/manual/scripting/programming-distribute-work-threads/job-system/thread-safe-types/native-container;
+Unity Entities `SystemAPI.Query`,
+https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-systemapi-query.html.
+
+**Chosen:** (a), with two levels: a store in `Reads` may be read, a store in `Writes` may be read and
+written. A write-only level buys nothing here: a write already conflicts with every other access in any
+later side-by-side schedule, the written mark is the same, and a system that adds to a column reads it.
+It can be added later without changing these two lists. A store may be named in both; it is then the
+system's to write.
+
+### Decision: how the access check is switched on and off (T6, 2026-12-09)
+**Question.** The check must run in Debug builds and in every test run, whatever the configuration, and
+be off in `econ bench`'s Release runs at no more than one check per store access and no allocation.
+Tests and `econ bench` run the same Release-compiled `Economicon.Sim`. Where does the switch live?
+
+**Options.**
+- (a) **A property of the world, set by whoever builds it, on by default:**
+  `WorldBuilder.ChecksStoreAccess { get; init; } = true`. A world that checks hands each of its stores
+  the check; a store that was handed none compares one field with nothing per access. A host turns it
+  off for the runs players get; `EngineSuite` does for the worlds `econ bench` measures.
+- (b) **A compile switch in `Economicon.Sim`** (`#if DEBUG`, or `[Conditional("DEBUG")]`: "a call to
+  the method should not be compiled into Microsoft intermediate language (MSIL) unless" the symbol is
+  defined). Zero cost when off, but the Release tests of the full gate would run with no check, which
+  goal.md rules out.
+- (c) **A process-wide switch** (an `AppContext` switch set for test projects through the shared test
+  settings). "Because AppContext is a static class, it is available on a per-application domain basis":
+  static state the sim would read, against the rule that everything belongs to a world; off wherever
+  nobody set it, so a forgotten setting silently loses the check; and one process could not hold a
+  checking world beside one that does not, which T7's allocation test (check on and off) needs.
+- (d) **A property every host must state** (`required`, as the builder's other properties are):
+  forgetting becomes a build error, but nothing stops a test from stating "off", and every existing
+  host and test changes for it.
+
+**Sources** (opened in this session): `ConditionalAttribute`,
+https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.conditionalattribute; `AppContext`,
+https://learn.microsoft.com/en-us/dotnet/api/system.appcontext. Measurements: the speed section above
+(`schedule-load` ratio 1.037 and `hash-load` ratio 1.002 against the commit before, check off, 0 bytes;
+the allocation test at 0 bytes with the check on and off).
+
+**Chosen:** (a). A host that forgets pays a little speed and never loses the check; the switch is world
+state, so two worlds in one process can differ. How each clause of goal.md is met:
+- *Every test run, whatever the configuration:* no test host states the property, so every test's world
+  checks, in Debug and in Release (shown by the Release test run above). Turning it off in a test is the
+  owner's (goal.md); the tests that do are the ones this goal asks for (the check-off cases here and
+  T7's allocation test).
+- *Debug builds:* every world checks unless its host says off, in any configuration. The one host that
+  says off is `EngineSuite`, and `econ bench` refuses to measure a Debug build at all.
+- *Off in `econ bench`'s Release runs, budgets measured with it off:* `EngineSuite` builds its worlds
+  with it off, always, shown by `Scenarios_ThatRunAWorld_BuildItNotToCheckStoreAccess`. `hash-load`
+  uses stores outside a world, which no check is ever handed to.
+- *Cost when off:* per store access, `_check?.` (one comparison); per system per tick, a `Grant` that
+  returns at once and a `Revoke` that marks the declared writes. Measured: about 2 ns per system.
+
+### Decision: a write outside the run of the system that was granted it (T6, 2026-12-09)
+**Question.** Inside a world, is a write that reaches a store outside the run of the system granted it
+made impossible, or caught?
+
+**Options.**
+- (a) **Both, by route.** The compiler makes a kept span impossible; the check catches a write asked for
+  outside a granted run; and the mark from the declared write, set when the run ends, covers whatever a
+  system did with its span during its run.
+- (b) **Check every value written** (a write call per value, or a span wrapper that asks the store at
+  each element): a check per element in the hot loop, and no column handed out as a span (goal.md,
+  item 1).
+- (c) **Hash every store at every hash tick, no skip:** nothing can be stale, but it gives up the skip
+  design 6 asks for; 32 MB costs about 0.55 ms to hash (T1).
+- (d) **Hand out a copy and commit it when the run ends:** a 32 MB copy a tick on `hash-load`'s shape
+  (T1 measured a copy at more than the hash itself).
+
+**Sources** (opened in this session): ref struct types,
+https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/ref-struct ("You can't
+declare a `ref struct` as the type of a field in a class or a non-`ref struct`."; "You can't capture a
+`ref struct` variable in a lambda expression or a local function."; "a `ref struct` type can't be
+converted to the interface type because that requires a boxing conversion."); `Span<T>`,
+https://learn.microsoft.com/en-us/dotnet/api/system.span-1 ("The Span<T> type is a ref struct that is
+allocated on the stack rather than on the managed heap."); the compiler's ref struct errors,
+https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/ref-struct-errors.
+The experiment: `tmp/t6/SpanKept/Program.cs`, six ways a system could try to keep its write span, each
+built alone against this branch's `Economicon.Sim`. The compiler error each one gets:
+
+| The attempt | The compiler's answer |
+|-------------|-----------------------|
+| A `Span<long>` field on the system class | `error CS8345: Field or auto-implemented property cannot be of type 'Span<long>' unless it is an instance member of a ref struct.` |
+| Captured by a lambda the system keeps | `error CS8175: Cannot use ref local 'column' inside an anonymous method, lambda expression, or query expression` |
+| An element of an array on the heap | `error CS0611: Array elements cannot be of type 'Span<long>'` |
+| Boxed into an `object` field | `error CS0029: Cannot implicitly convert type 'System.Span<long>' to 'object'` |
+| The system itself a `ref struct`, so a span may be its field | `error CS1503: Argument 3: cannot convert from 'IsARefStruct' to 'Economicon.Sim.ISystem'` (a `SystemDeclaration` cannot take it) |
+| Held across an `await` | `error CS4007: Instance of type 'System.Span<long>' cannot be preserved across 'await' or 'yield' boundary.` |
+
+**Chosen:** (a). Route by route:
+- **A span kept past the system's run: impossible.** A span lives on the stack of the `Run` call that
+  took it; the table above is every way to move it off, and none compiles.
+- **Write access asked for outside a granted run: caught**, in every checking world. Another system that
+  holds the same store and did not declare it, and a host between two ticks, both get a
+  `StoreAccessException` at the `Write` call (the two tests named above). A host method that wants to
+  hold a span across `Advance` has to take it between ticks first, which is that same refused call.
+- **Anything during the run: marked.** The world marks a system's declared writes when its run ends, not
+  when a column is handed out, so a system that asks for a hash in the middle of its run and then writes
+  through the span it already held still gets the store hashed again (the span test above).
+- **With the check off** (the runs players get): the store's own write call still marks it (T1), so an
+  undeclared or between-ticks write is hashed all the same. What is left unseen is one pattern, a host
+  method that takes a write span between ticks and writes through it after a later hash; the same code
+  throws in any checking run.
+- **Not covered: unsafe code.** Engine projects allow unsafe blocks (`quality/Economicon.props:9`), and a
+  raw pointer taken from a span can be kept in a field. Writing through it after the run is outside what
+  the compiler or the check sees. Nothing in the repo does it.
+- **A host may read between ticks**, and may not write: a module fills its stores while it registers,
+  before the world owns them; after that, state changes inside a tick, by a system that declared it.
+
+**Follow-ups noticed.**
+- `m1-entities` brings a second kind of store: `WorldStores`, `StoreRegistration` and
+  `SystemStoreAccess` hold `TableStore` today, and that lane gives the grant and the mark a seam both
+  kinds share (and decides how component access is declared).
+- A rule against unsafe code that keeps a pointer into a store, for mods (`m1-determinism-analyzers`, or
+  M6 with the mod loader).
+- `Grant` and `Revoke` cost about 2 ns per system when a system declared nothing; skipping both calls
+  for such a system is a small change if a budget ever needs it.
+- `benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs` (the old BenchmarkDotNet program) still builds
+  its world with the check on; its world has no stores and no budget is judged by it.
+- `econ bench --json` does not say whether a scenario's world checks; T8 adds the world's fields to the
+  report and could carry it.

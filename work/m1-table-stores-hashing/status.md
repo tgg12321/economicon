@@ -1,3 +1,3 @@
-**Now:** Packs can now add their own world data; next, each step says what data it reads and changes
+**Now:** Each step now says what data it reads and changes, and is checked; next, the fingerprint trail
 **Health:** on-track
-**Updated:** 2026-12-09T16:08:23Z
+**Updated:** 2026-12-09T16:28:40Z
