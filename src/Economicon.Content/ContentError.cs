@@ -36,6 +36,8 @@ public sealed record ContentError
         "invalid-utf8",
         "nesting-too-deep",
         "repeated-key",
+        "pack-not-found",
+        "file-not-in-pack",
     ];
 
     // Indexed by ContentStage, for the same reason.

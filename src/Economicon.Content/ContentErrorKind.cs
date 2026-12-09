@@ -64,4 +64,10 @@ public enum ContentErrorKind
 
     /// <summary>One object names the same member twice, so which value was meant is not knowable.</summary>
     RepeatedKey = 18,
+
+    /// <summary>There is no folder or archive for the pack to read.</summary>
+    PackNotFound = 19,
+
+    /// <summary>The pack holds no file at the path that was asked for.</summary>
+    FileNotInPack = 20,
 }

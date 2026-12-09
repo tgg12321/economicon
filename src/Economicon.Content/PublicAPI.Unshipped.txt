@@ -17,6 +17,7 @@ Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ControlCharacterInString = 14 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.EmptyDocument = 1 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ExpectedMemberName = 4 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FileNotInPack = 20 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidEscape = 12 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidUtf8 = 16 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MalformedNumber = 15 -> Economicon.Content.ContentErrorKind
@@ -25,6 +26,7 @@ Economicon.Content.ContentErrorKind.MissingComma = 7 -> Economicon.Content.Conte
 Economicon.Content.ContentErrorKind.MissingValue = 6 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.NestingTooDeep = 17 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.None = 0 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PackNotFound = 19 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RepeatedKey = 18 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.StrayCharacter = 3 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.TwoTopLevelValues = 2 -> Economicon.Content.ContentErrorKind
@@ -86,6 +88,30 @@ Economicon.Content.ContentValueKind.Number = 5 -> Economicon.Content.ContentValu
 Economicon.Content.ContentValueKind.Record = 1 -> Economicon.Content.ContentValueKind
 Economicon.Content.ContentValueKind.Text = 4 -> Economicon.Content.ContentValueKind
 Economicon.Content.ContentValueKind.True = 6 -> Economicon.Content.ContentValueKind
+Economicon.Content.FolderPack
+Economicon.Content.FolderPack.Files.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Content.FolderPack.Pack.get -> string!
+Economicon.Content.FolderPack.Read(string! path) -> Economicon.Content.PackFileResult
+Economicon.Content.PackFileResult
+Economicon.Content.PackFileResult.Bytes.get -> System.ReadOnlyMemory<byte>
+Economicon.Content.PackFileResult.Bytes.init -> void
+Economicon.Content.PackFileResult.Deconstruct(out System.ReadOnlyMemory<byte> Bytes, out Economicon.Content.ContentError? Error) -> void
+Economicon.Content.PackFileResult.Equals(Economicon.Content.PackFileResult other) -> bool
+Economicon.Content.PackFileResult.Error.get -> Economicon.Content.ContentError?
+Economicon.Content.PackFileResult.Error.init -> void
+Economicon.Content.PackFileResult.Ok.get -> bool
+Economicon.Content.PackFileResult.PackFileResult() -> void
+Economicon.Content.PackFileResult.PackFileResult(System.ReadOnlyMemory<byte> Bytes, Economicon.Content.ContentError? Error) -> void
+Economicon.Content.PackOpenResult
+Economicon.Content.PackOpenResult.Deconstruct(out Economicon.Content.FolderPack? Pack, out Economicon.Content.ContentError? Error) -> void
+Economicon.Content.PackOpenResult.Equals(Economicon.Content.PackOpenResult other) -> bool
+Economicon.Content.PackOpenResult.Error.get -> Economicon.Content.ContentError?
+Economicon.Content.PackOpenResult.Error.init -> void
+Economicon.Content.PackOpenResult.Ok.get -> bool
+Economicon.Content.PackOpenResult.Pack.get -> Economicon.Content.FolderPack?
+Economicon.Content.PackOpenResult.Pack.init -> void
+Economicon.Content.PackOpenResult.PackOpenResult() -> void
+Economicon.Content.PackOpenResult.PackOpenResult(Economicon.Content.FolderPack? Pack, Economicon.Content.ContentError? Error) -> void
 override Economicon.Content.ContentError.Equals(object? obj) -> bool
 override Economicon.Content.ContentError.GetHashCode() -> int
 override Economicon.Content.ContentError.ToString() -> string!
@@ -94,6 +120,8 @@ override Economicon.Content.ContentLocation.ToString() -> string!
 override Economicon.Content.ContentReadResult.GetHashCode() -> int
 override Economicon.Content.ContentValue.GetHashCode() -> int
 override Economicon.Content.ContentValue.ToString() -> string!
+override Economicon.Content.PackFileResult.GetHashCode() -> int
+override Economicon.Content.PackOpenResult.GetHashCode() -> int
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentErrorKind kind) -> string!
 static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentStage stage) -> string!
 static Economicon.Content.ContentError.operator !=(Economicon.Content.ContentError? left, Economicon.Content.ContentError? right) -> bool
@@ -105,7 +133,16 @@ static Economicon.Content.ContentReadResult.operator !=(Economicon.Content.Conte
 static Economicon.Content.ContentReadResult.operator ==(Economicon.Content.ContentReadResult left, Economicon.Content.ContentReadResult right) -> bool
 static Economicon.Content.ContentValue.operator !=(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
 static Economicon.Content.ContentValue.operator ==(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
+static Economicon.Content.FolderPack.Open(string! pack, string! root) -> Economicon.Content.PackOpenResult
+static Economicon.Content.PackFileResult.operator !=(Economicon.Content.PackFileResult left, Economicon.Content.PackFileResult right) -> bool
+static Economicon.Content.PackFileResult.operator ==(Economicon.Content.PackFileResult left, Economicon.Content.PackFileResult right) -> bool
+static Economicon.Content.PackOpenResult.operator !=(Economicon.Content.PackOpenResult left, Economicon.Content.PackOpenResult right) -> bool
+static Economicon.Content.PackOpenResult.operator ==(Economicon.Content.PackOpenResult left, Economicon.Content.PackOpenResult right) -> bool
 ~override Economicon.Content.ContentLocation.Equals(object obj) -> bool
 ~override Economicon.Content.ContentReadResult.Equals(object obj) -> bool
 ~override Economicon.Content.ContentReadResult.ToString() -> string
 ~override Economicon.Content.ContentValue.Equals(object obj) -> bool
+~override Economicon.Content.PackFileResult.Equals(object obj) -> bool
+~override Economicon.Content.PackFileResult.ToString() -> string
+~override Economicon.Content.PackOpenResult.Equals(object obj) -> bool
+~override Economicon.Content.PackOpenResult.ToString() -> string
