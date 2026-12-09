@@ -3,6 +3,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Economicon.Core;
+using Economicon.Core.Tests;
 using NUnit.Framework;
 
 namespace Economicon.Cli.Tests;
@@ -132,6 +133,27 @@ public class EngineTrailTests
         Assert.That(values.Where(value => !AValueOfTheTrail.IsMatch(value)), Is.Empty);
     }
 
+    // What the trail is for: a CI log that says what moved. One operation's results taken one step off, and
+    // the lines that differ are that operation's and name it, so the first differing line of the comparison
+    // points at it and nothing else has to be read.
+    [Test]
+    public void Section_WithOneOperationsResultsMoved_DiffersOnlyInLinesNamingThatOperation()
+    {
+        const string Moved = "multiply";
+        var rows = NumberRows.Fixed64Operations();
+
+        var before = LinesWrittenBy(rows);
+        var after = LinesWrittenBy(OneStepOff(rows, Moved));
+
+        var differing = before.Zip(after).Where(pair => !string.Equals(pair.First, pair.Second, StringComparison.Ordinal));
+        Assert.Multiple(() =>
+        {
+            Assert.That(after, Has.Length.EqualTo(before.Length));
+            Assert.That(differing.Select(pair => OperationOf(pair.Second)).Distinct(StringComparer.Ordinal), Is.EqualTo(new[] { Moved }));
+            Assert.That(FoldLinesDifferingBetween(before, after), Is.EqualTo(new[] { Moved }));
+        });
+    }
+
     [Test]
     public void Trail_WrittenTwiceInOneProcess_IsTheSameBytes()
     {
@@ -141,6 +163,42 @@ public class EngineTrailTests
         Assert.That(second, Is.EqualTo(first).And.Not.Empty);
     }
 
+    // A machine's culture decides what a decimal point and the digits of a number look like, and the runners
+    // CI uses are not all set to one culture. Every value the trail writes has to be the invariant one's.
+    [TestCase("en-US")]
+    [TestCase("de-DE")]
+    [TestCase("tr-TR")]
+    public void Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne(string culture)
+    {
+        byte[] underTheInvariantCulture;
+        using (new WhileTheCultureIs(WhileTheCultureIs.Invariant))
+        {
+            underTheInvariantCulture = BytesOfTheTrail();
+        }
+
+        using var _ = new WhileTheCultureIs(culture);
+
+        Assert.That(BytesOfTheTrail(), Is.EqualTo(underTheInvariantCulture).And.Not.Empty);
+    }
+
+    // The three cases above cannot fail while the build runs with invariant globalization: every named
+    // culture formats as the invariant one does (work/m1-rng-ids/questions.md, A6). This is the case with
+    // teeth - a culture whose decimal separator and signs really differ, which is what a value formatted
+    // through the current culture would show.
+    [Test]
+    public void Trail_UnderACultureWhoseNumbersReadDifferently_IsTheSameBytesAsUnderTheInvariantOne()
+    {
+        byte[] underTheInvariantCulture;
+        using (new WhileTheCultureIs(WhileTheCultureIs.Invariant))
+        {
+            underTheInvariantCulture = BytesOfTheTrail();
+        }
+
+        using var _ = new WhileTheCultureIs(WhileTheCultureIs.WhereNumbersReadDifferently());
+
+        Assert.That(BytesOfTheTrail(), Is.EqualTo(underTheInvariantCulture).And.Not.Empty);
+    }
+
     // The test goal.md asks to run in the Windows CI job, where a line ending is the one the platform would
     // have chosen: over the reduced set, so the fast tier carries it on every push.
     [Test]
@@ -148,6 +206,36 @@ public class EngineTrailTests
     {
         Assert.That(BytesOfTheTrail(), Has.None.EqualTo((byte)'\r'));
     }
+
+    /// <summary>
+    /// The same rows with <paramref name="operation"/>'s results one step off: its last character flipped
+    /// between '0' and '1', which changes every result it gives and leaves its failures the failures they
+    /// were.
+    /// </summary>
+    private static TrailRow[] OneStepOff(TrailRow[] rows, string operation) =>
+        rows.Select(row => string.Equals(row.Name, operation, StringComparison.Ordinal)
+                ? row with { Run = (left, right, third) => LastCharacterFlipped(row.Run(left, right, third)) }
+                : row)
+            .ToArray();
+
+    private static string LastCharacterFlipped(string value) =>
+        string.Concat(value.AsSpan(0, value.Length - 1), value[^1] == '0' ? "1" : "0");
+
+    private static string[] LinesWrittenBy(TrailRow[] rows)
+    {
+        using var output = new MemoryStream();
+        HashTrail.Write(output, EngineTrail.SectionOf("fixed64", rows, ReducedInputs, SampleLines));
+
+        return Encoding.UTF8.GetString(output.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>The operations whose fold line - the one word covering every input - is not what it was.</summary>
+    private static string[] FoldLinesDifferingBetween(string[] before, string[] after) =>
+        before.Zip(after)
+            .Where(pair => string.Equals(pair.First.Split(' ')[2], "fold", StringComparison.Ordinal))
+            .Where(pair => !string.Equals(pair.First, pair.Second, StringComparison.Ordinal))
+            .Select(pair => OperationOf(pair.Second))
+            .ToArray();
 
     private static TestCaseData Case(string section, string[] rowsOrFailures) =>
         new TestCaseData(section, rowsOrFailures).SetArgDisplayNames(section);

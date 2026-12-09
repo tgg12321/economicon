@@ -21,5 +21,24 @@ internal sealed class WhileTheCultureIs : IDisposable
     public WhileTheCultureIs(string name) =>
         CultureInfo.CurrentCulture = name.Length == 0 ? CultureInfo.InvariantCulture : new CultureInfo(name);
 
+    public WhileTheCultureIs(CultureInfo culture) => CultureInfo.CurrentCulture = culture;
+
+    /// <summary>
+    /// A culture whose numbers read nothing like the invariant one's. Under <c>InvariantGlobalization</c>
+    /// every named culture formats as the invariant one does (A6 above), so a test that has to show a value
+    /// is formatted invariantly - and not merely that two invariant formatters agree - needs a culture whose
+    /// separators and signs really differ. These are the ones a formatter reading the current culture would
+    /// use.
+    /// </summary>
+    public static CultureInfo WhereNumbersReadDifferently()
+    {
+        var culture = new CultureInfo("de-DE");
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NegativeSign = "!";
+        culture.NumberFormat.PositiveSign = "^";
+
+        return culture;
+    }
+
     public void Dispose() => CultureInfo.CurrentCulture = _was;
 }
