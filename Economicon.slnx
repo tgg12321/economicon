@@ -10,6 +10,9 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/SampleBasePack/SampleBasePack.csproj" />
+  </Folder>
   <Folder Name="/testmods/">
     <Project Path="testmods/TestMod/TestMod.csproj" />
   </Folder>

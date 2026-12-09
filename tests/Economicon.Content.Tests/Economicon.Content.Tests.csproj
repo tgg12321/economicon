@@ -9,5 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <!-- The sample base pack: its def types and its def files are what these tests read, through the same
+         public registry a mod's pack goes through. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>
