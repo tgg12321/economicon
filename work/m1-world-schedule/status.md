@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with a speed test of a world with 200 parts
+**Now:** Measured the world's step cost on a 200-part trial; 1 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-09T07:40:30Z
+**Updated:** 2026-12-09T07:56:30Z

@@ -44,3 +44,32 @@ task would then be the only one with no runnable proof of its own, and the 12-sy
 tasks.
 **Chosen:** (a). Every task stays a vertical slice, which the `plan-goal` skill asks for.
 **To change it later:** Nothing to redo; the split is in the tasks, not in the shipped code.
+
+## A5 (T1, 2026-12-09): Every part of the world is timed twice, so the timeline shows where a tick went
+**Question:** The world must time each part of the tick with raw clock readings of its own. Should each part
+also be wrapped in a profiler zone, which the timeline view and the trace file read, when that means reading
+the clock twice more per part?
+**Options:** (a) Time each part and open a zone for it. Measured on the owner's PC with 200 parts that do
+nothing: 10.8 microseconds a step quiet, 13.6 under load, against a limit of 50. The zone is what makes the
+parts show up in the timeline and the trace without running a speed test. (b) Time each part only: 3.7
+microseconds a step, and nothing in the timeline says which part took the time until a later goal adds a
+switch that turns the timeline off.
+**Chosen:** (a). It stays nearly four times inside the limit, and an agent can see where a step's time went
+without a measuring run. A later goal adds a switch that turns the timeline off, and with it off the zone
+reads no clock at all, so the cost disappears from measuring runs.
+**To change it later:** Delete one line of the world's step and the two tests that read a part's zone.
+
+## A6 (T1, 2026-12-09): The world keeps each part's recent times in a fixed block, sized by whoever builds it
+**Question:** Each part's time is kept for a stretch of past steps so the speed report can give its middle,
+near-worst and worst times. Where do those numbers live, and who sizes the memory?
+**Options:** (a) One block of memory the world allocates once when it is built, holding the last N steps for
+every part, with N passed in by whoever builds the world - the same way the log, the metrics and the timeline
+are already sized. The speed test asks for as many steps as it measures: 15 MB for 200 parts over 10,001
+steps. A game would ask for a few hundred steps and a few hundred kilobytes. (b) Keep only the latest step
+(1.6 KB) and make whoever wants a history copy the numbers out between steps. Measured at the same speed, but
+the speed test would then be copying numbers inside the very step it is timing, so its reported times would
+include work no game does.
+**Chosen:** (a). Nothing is allocated while the game runs either way, and the reported times stay the world's
+own.
+**To change it later:** The memory is one array and one way of reading it back; the report would read the
+numbers from somewhere else instead.

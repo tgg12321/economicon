@@ -49,3 +49,293 @@ changes a value, order or API of - `TestModTests`, `DiagCommandTests`, `DiagLoad
 `InfoCommandTests` (T7 to T9). No process file is touched.
 
 The plan-level assumptions are in questions.md (A1 to A4). No question is parked for the owner.
+
+## T1 spike: the registration surface, the part path, and what per-system timing costs (2026-12-09)
+
+The prototype lived in git-ignored `tmp/t1/` and is not committed (questions.md, A2). It is a throwaway world of
+200 systems that do nothing, with the real `JsonLinesLog`, `MetricSampler` and `Profiler` from
+`Economicon.Core`, run as `econ bench` runs a scenario (`ScenarioMeasurement.PassOf`: 100 warm-up ticks, then
+10,001 measured ticks each timed alone with `TimeProvider.System`, nanoseconds taken through `Int128`, nearest
+rank percentiles).
+
+### Decision: how a system is declared (T1, 2026-12-09)
+**Options:**
+- **An interface, `ISystem.Run(in SystemContext ctx)`.** Design section 4.4 names this shape outright ("A
+  **system** is a stateless class with `Run(in SystemContext ctx)`"). One interface call per system per tick.
+  Unity's Entities package takes the type-based road further still: a system is a type, and its place in the
+  order comes from attributes on it - `UpdateInGroup`, `UpdateBefore`, `UpdateAfter` ("You can use the
+  following attributes on a system to determine its update order"), with types found for you during "default
+  world initialization" unless marked `DisableAutoCreation`
+  (https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-update-order.html). The attribute
+  half is not for us (principle 8 and NativeAOT rule out scanning; the epic puts reflection out of scope), but
+  the type-per-system half is what this option is.
+- **A delegate carried by the declaration**, `delegate void SystemRun(in SystemContext ctx)`. Bevy's systems
+  are plain functions registered on the app (`add_systems`), and ordering is `.before(...)`/`.after(...)` on
+  the registration rather than on a type
+  (https://docs.rs/bevy_ecs/latest/src/bevy_ecs/schedule/schedule.rs.html,
+  https://docs.rs/bevy_app/latest/bevy_app/trait.Plugin.html). flecs' systems are callbacks given a phase at
+  declaration (`ECS_SYSTEM(world, Move, EcsOnUpdate, ...)`,
+  https://www.flecs.dev/flecs/Systems.html). The attraction was avoiding 200 types for `schedule-load`.
+**Sources:** the three pages above, opened this session, and the prototype in `tmp/t1/`.
+**Chosen:** the interface. The reason the delegate looked necessary turned out not to exist: 200 systems are
+200 *instances*, not 200 types - the prototype registers one `EmptySystem` class 200 times with 200 IDs, and
+`DiagLoad`'s ten systems are ten instances of one class holding their own instruments. An interface call and a
+delegate call cost the same here (the prototype's floor is 1.5 to 3.0 ns per system for the call, the context
+struct and the log context together, which is the whole per-system cost before any clock is read), so nothing
+was bought. The interface matches design section 4.4 exactly, so no departure from the design doc is needed,
+and it keeps a system a thing with a name and a constructor that the module hands its instruments to.
+`SystemContext` is a 48-byte readonly struct passed `in`.
+
+### Decision: how `Register` reaches the world's log, sampler and profiler (T1, 2026-12-09)
+**Options:**
+- **Properties on `ModuleBuilder`** (`Log`, `Metrics`, `Profiler`), beside `Module` (the ID being registered)
+  and the two add methods. One type for a module to learn.
+- **An object `ModuleBuilder` exposes** (`builder.Services.Log`), so the same bundle can later be handed to a
+  part's build and to `SystemContext` unchanged.
+**Sources:** Bevy's `Plugin::build(&self, app: &mut App)` hands the plugin one object, the app itself, and
+everything a plugin needs comes off it ("Configures the App to which this plugin is added",
+https://docs.rs/bevy_app/latest/bevy_app/trait.Plugin.html); flecs' module import hands the world
+(https://www.flecs.dev/flecs/Quickstart.html).
+**Chosen:** properties on `ModuleBuilder`. One object, as both prior arts do it, and no second type whose only
+job is to be passed on; the code-quality rule rules out the wrapper until two callers need it. A module that
+creates a part hands it whichever of the three it needs, so a part needs no bundle of its own.
+
+### Decision: how a module's version is written (T1, 2026-12-09)
+**Options:**
+- **`readonly record struct ModuleVersion(int Major, int Minor, int Patch)`** with an invariant
+  `ToString()` of `1.2.3`.
+- **`System.Version`.** A BCL class, already comparable, culture-free text.
+**Sources:** no external source was needed or opened for this one; the evidence is in this repo, read this
+session. `System.Version` leaves `Build` and `Revision` at -1 when unset, so `new Version(1, 2)` prints `1.2`
+and `new Version(1, 2, 0)` prints `1.2.0`: the module list with versions is part of M3's content fingerprint
+(design section 4.6), and two spellings of one version would hash differently. It is also a class, so a
+module's version could be null.
+**Chosen:** `ModuleVersion`, three numbers that always print one way. No comparison operators: version ranges
+on dependencies are out of scope (goal.md, *Out*), so nothing compares two versions yet.
+
+### Decision: how the world numbers its ticks (T1, 2026-12-09)
+**Options:** `Advance()` with the world holding the number (design section 4.1 gives the world its clock), or
+`Advance(long tick)` with the caller numbering them, as `BenchmarkScenario`'s `Action<long>` and
+`DiagLoad.RunTick(long)` do today.
+**Sources:** design section 4.1 and 4.2, and `src/Economicon.Cli/ScenarioMeasurement.cs:48` (the bench hands
+the tick number), read this session.
+**Chosen:** `World.Advance()` takes nothing. `World.Tick` is the number of the tick `Advance` will run next: it
+starts at 0, so after N advances it is N, and it is also how many ticks the world has run. A caller that
+numbers ticks itself could hand in a number that disagrees with the log's and the metrics' - exactly the
+confusion this child is removing from `DiagLoad.RunTick`. The bench scenario ignores the number it is handed
+and calls `Advance()`.
+
+### Decision: the exception type load errors use (T1, 2026-12-09)
+**Options:** `InvalidOperationException` per error; `ArgumentException` naming the modules parameter; or one
+public `WorldLoadException` in `Economicon.Sim`.
+**Sources:** `.claude/rules/moddability.md` ("Validate at load and report the pack, file and line. A bad mod
+fails loudly at load") and `.claude/rules/visibility.md` ("Errors say where"), read this session; Bevy keeps a
+dedicated `ScheduleBuildError` for exactly this set of failures, with variants for each
+(https://docs.rs/bevy_ecs/latest/bevy_ecs/schedule/enum.ScheduleBuildError.html).
+**Chosen:** one public sealed `WorldLoadException`, thrown by `WorldBuilder.Build` and nothing else. Every
+load error is one type a host can catch at its load boundary and print, and a test asserts the type and reads
+the message. One type rather than Bevy's variant per failure: the message carries the IDs, and nothing in the
+engine branches on which load error it was. An error a module's `Register` or a part's `Build` raised is
+wrapped in one, naming that module's ID, with the original as `InnerException`.
+
+### Decision: how per-system times are stored, and whether a system also opens a profiler zone (T1, 2026-12-09)
+**Options and measurements** (the prototype; medians over 10,001 measured ticks, 200 systems, Release, AMD
+Ryzen 9 9950X3D, Windows 11; `TimeProvider.System.TimestampFrequency` is 10,000,000 Hz, so one clock unit is
+100 ns). Every variant allocated **exactly 0 bytes** over the measured ticks.
+
+| Variant | median | 99th | per system | memory for 10,001 ticks |
+|---------|--------|------|-----------|--------------------------|
+| the call and the context struct alone | 0.3 us | 0.3 us | 1.5 ns | - |
+| and the log's tick and system set per system | 0.5 us | 0.6 us | 2.5 ns | 1.6 KB of ID text |
+| flat tick-major ring, two timestamps per system | 7.0 us | 10.1 us | 35.0 ns | 15 MB |
+| flat tick-major ring, one timestamp per boundary | 3.7 us | 5.5 us | 18.5 ns | 15 MB |
+| array per system, two timestamps per system | 6.9 us | 7.9 us | 34.5 ns | 15 MB |
+| array per system, one timestamp per boundary | 3.6 us | 7.2 us | 18.0 ns | 15 MB |
+| latest tick only, one timestamp per boundary | 3.6 us | 7.1 us | 18.0 ns | 1.6 KB |
+| flat ring, one timestamp per boundary, **and a profiler zone per system** | 10.8 us | 15.0 us | 54.0 ns | 15 MB |
+
+Three runs earlier in the session, with 7 other build and test processes running and the machine at 26 to 36 %
+CPU, gave the same ordering and about a quarter more: flat rolling 4.6 us, flat pair 8.5 to 8.8 us, zone
+13.4 to 13.6 us. The table above was taken with the machine at 3 to 4 % CPU and no other build running.
+
+What the numbers say:
+- **The clock is the whole cost.** `TimeProvider.System.GetTimestamp()` is 18 to 19 ns a call on this machine
+  (`(3.7 us - 0.5 us) / 201` and `(7.0 us - 0.5 us) / 400` agree). Where the times are *put* is free: flat
+  ring, array per system and a single latest-tick array are within 0.1 us of each other, which is under 0.5 ns
+  a system.
+- **One timestamp per boundary halves it.** Taking a timestamp before the first system and one after each
+  system is 201 clock reads a tick instead of 400, and costs 3.7 us instead of 7.0 us. A system's span then
+  also carries the log context set for it, which is work done for that system.
+- **A profiler zone per system costs 7.1 us more** (10.8 vs 3.7), 36 ns a system: a zone reads the clock twice
+  more and writes a record.
+- **The clock's resolution is 100 ns**, so a system that does nothing reads 0 on 80 to 82 % of ticks and one
+  clock unit (100 ns) on the rest. Per-system times are honest numbers at the resolution the host's clock has,
+  and `econ bench`'s per-system medians for `schedule-load` will be 0: that is the clock, not a bug. T8's test
+  of the numbers uses a fake `TimeProvider`, which has whatever resolution the test gives it.
+
+**Chosen:**
+- **One timestamp per boundary** (systems + 1 a tick), into **one flat tick-major ring** of
+  `capacity * systemCount` longs, written sequentially within a tick. Flat over an array per system because
+  cost is equal and one array is one allocation and one bounds check on an array the loop holds in a local;
+  `WorldBuilder` refuses a capacity whose product with the system count overflows an `int`, with a load error
+  that says both numbers. The capacity is passed in by whoever builds the world, as `Profiler`'s and
+  `MetricSampler`'s ring capacities already are; `econ bench` passes its scenario's measured tick count, and a
+  ring of that size holds exactly the measured ticks once the warm-up has rolled through it. Raw timestamps go
+  in: `World.TimestampFrequency` turns them into nanoseconds, as `Profiler` does it.
+- Latest-tick-only was rejected even though it ties on cost and needs 1.6 KB instead of 15 MB: the bench would
+  have to harvest 200 values between every pair of ticks, and the only place it can do that is inside the tick
+  `ScenarioMeasurement` times, so the scenario's reported median would carry bench bookkeeping a game never
+  pays.
+- **Each system also opens a profiler zone**, named by its ID's text. It costs 7.1 us of a 50 us budget here
+  and buys the thing the visibility rule asks for: `econ diag`'s trace shows where a tick's time went without
+  a bench run. `m1-jobs` adds a capture switch, after which a zone with capture off reads no clock, so this
+  cost goes away in a bench run. Per-system *timing* never runs through zones, as goal.md requires.
+- **The text of each system's ID is held from world build**: the world keeps a `string[]` indexed by run
+  order, filled once from `NamespacedId.ToString()` (which returns the ID's own stored text, so nothing is
+  built), and `log.System = _names[i]` is a reference store. Measured at 1 ns a system, 0 bytes. No `ToString`
+  runs per tick, which is what the 0-byte item needs.
+
+**Margin against the provisional budget** (median <= 50 us, 99th <= 100 us, maximum <= 1 ms): the chosen shape
+is 10.8 us median and 15.0 us 99th percentile quiet, 13.6 us median under load - **3.7x under the median
+budget** and 6.7x under the 99th percentile. It can be tightened, and T8 will do it from the real scenario's
+numbers rather than the prototype's (the prototype has no sort, no phases and no constraints, though none of
+those costs anything per tick). On the measurements here the median lands near 25 us by this repo's rule of
+1.9x the slowest median measured; T8 decides.
+
+### Decision: the sort of before/after constraints (T1, 2026-12-09, extended in T3)
+Recorded here because the sources were open in this session and three sibling lanes build against the answer;
+T3 extends it with what was built.
+**Options:**
+- **Kahn (1962), choosing the lowest ID among the ready systems.** Wikipedia's account: "First, find a list of
+  "start nodes" that have no incoming edges and insert them into a set S", then repeatedly "remove a node n
+  from S", and - the sentence this choice turns on - "Depending on the order that nodes n are removed from set
+  S, a different solution is created." Taking the lowest `NamespacedId` each time therefore fixes one order
+  out of the many a DAG allows. Tie-breaking a Kahn sort this way is established: "A variation of Kahn's
+  algorithm that breaks ties lexicographically forms a key component of the Coffman-Graham algorithm". A cycle
+  is what is left over: "if graph has edges then return error (graph has at least one cycle)".
+  (https://en.wikipedia.org/wiki/Topological_sorting)
+- **Depth-first search (Tarjan 1976), same page**: "An alternative algorithm for topological sorting is based
+  on depth-first search", linear time, "stop (graph has at least one cycle)". It gives *a* valid order, but
+  the order depends on which node the walk starts from and in what order each node's edges are visited, so the
+  lowest-ID rule has to be imposed twice (on the roots and on every edge list) and the result still is not the
+  lexicographically smallest order. It also reports the cycle as the stack it stopped on rather than as a
+  list.
+**What the prior art does, and why neither is enough here:**
+- Bevy sorts topologically and is open that the result is arbitrary: a test in its own schedule source says
+  "Without a shuffler, schedule building is totally deterministic (but arbitrary)", and an unordered pair of
+  conflicting systems is allowed by default, reported only when ambiguity detection is switched on
+  ("Suppress warnings and errors that would result from systems in these sets having ambiguities (conflicting
+  access but indeterminate order)"); its build errors are `HierarchySort`, `DependencySort` and
+  `FlatDependencySort`, each wrapping a toposort error
+  (https://docs.rs/bevy_ecs/latest/src/bevy_ecs/schedule/schedule.rs.html,
+  https://docs.rs/bevy_ecs/latest/bevy_ecs/schedule/enum.ScheduleBuildError.html). Arbitrary-but-stable is not
+  enough for us: the same order must come out whichever order the modules were handed in.
+- flecs orders systems within a phase by entity id "to ensure deterministic order", which "generally means
+  that systems will be ran in the order they are declared", and warns that even that is not guaranteed:
+  "when an application deletes entities before creating a system, the system can receive a recycled id"
+  (https://www.flecs.dev/flecs/Systems.html). That is ordering by registration order, which goal.md rejects
+  for the reason flecs' own caveat shows: it depends on what happened before the system was declared.
+- Unity documents neither a tie-break nor what a cycle does; its constraints "only apply relative to direct
+  children of the same system group", and a constraint naming a system elsewhere is not said to be an error
+  (https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-update-order.html). This child
+  takes the opposite choice deliberately: a constraint naming an ID no module registered is a load error
+  (goal.md, *Agents decide*).
+**Chosen:** Kahn with the lowest `NamespacedId` first, run per phase over arrays held in ID order - systems
+sorted by ID once, constraints resolved to indices by binary search over that array, in-degrees and the ready
+set as `int[]`, and the ready set scanned for its lowest index rather than kept in a heap (a phase holds tens
+of systems, and a scan over an array in ID order is the shape `.claude/rules/determinism.md` asks for: no
+`Dictionary` enumeration anywhere in the sort). This is the only one of the three options that gives one
+order whatever order the modules and their systems arrived in, which is the *Done when* item. The cycle is
+what is left when the ready set empties with systems remaining, and the message lists it in order by walking
+the remaining constraint edges from the lowest remaining ID.
+
+### Decision: the public path a later child adds a new kind of part through (T1, 2026-12-09)
+`m1-table-stores-hashing`, `m1-entities` and `m1-jobs` build against this, so it is settled here. The path is
+three public types in `Economicon.Sim`:
+
+```
+public interface IWorldPart { NamespacedId Id { get; } void Build(WorldPartBuilder builder); }
+public sealed class WorldPartBuilder { ReadOnlySpan<RegisteredSystem> Systems { get; } void AddStep(SystemDeclaration step); }
+public readonly struct RegisteredSystem { NamespacedId Id; SystemPhase Phase; NamespacedId Module; }
+```
+
+and one method on `ModuleBuilder`: `AddPart(IWorldPart part)`. A module creates the part itself, so it can
+hand the part object straight to the systems it registers; `WorldBuilder` calls every part's `Build` after
+every module's `Register` has run in dependency order and before the schedule is sorted, in the order the
+parts were added. A part reports a load error by throwing; `WorldBuilder` wraps it in a `WorldLoadException`
+naming the module that added the part, and returns no `World`.
+
+What the four things the parallel lanes need get, and whether each needs a member added to a core type:
+
+| What a later child needs | How it gets it | Edits `World`, `WorldBuilder`, `ModuleBuilder` or `SystemContext`? |
+|---|---|---|
+| (a) **per-system declarations** - declared reads and writes (`m1-table-stores-hashing`), components (`m1-entities`) | The part collects them in its own files, keyed by system ID: the module calls its own `part.Reads(systemId, storeId)` at `Register`, and `Build` validates every system ID it was given against `WorldPartBuilder.Systems`, which carries each registered system's ID, phase and module. The declaration is typed in that child's own code; nothing goes in a bag of `object` on `SystemDeclaration`. | **No** |
+| (b) **engine steps at fixed points of the tick**, ordered against that phase's systems - hashing and the hash trail in `Publish`, command buffers in `ApplyStructuralChanges`, metrics every N ticks for `m1-jobs` | `WorldPartBuilder.AddStep(SystemDeclaration)`. A step *is* a system to the schedule: same ID, phase and before/after constraints, same sort, same timing, same zone. The one difference is that a step may take `ApplyStructuralChanges`, which a module's system may not. | **No** |
+| (c) **services on `SystemContext`** - store access, the command buffer, the per-entity log scope, the scheduler, chunk size and chunk streams | The system captures the part object at `Register` (the module creates both and passes one to the other), so a tick reaches a store or a scheduler through a field, not through a lookup. `SystemContext` keeps tick, seed and system ID and nothing else. | **No** for anything a system can capture at registration, which is all four lanes need. A later child may still add a member with a reason in its own progress.md - `m1-jobs`' scheduler is the likely one if a system must reach it without having been handed it. |
+| (d) **world-level settings handed to `WorldBuilder`** - the hash interval, the trail capacity, the access-check switch, the pool, the metrics interval, the log rate limit | The host configures the module that adds the part, and the module constructs the part with the numbers: `new HashingModule(interval: 60, trailCapacity: 256)`. The host is the composition root that builds the module list, so it already decides these; this is how Bevy's plugins carry their settings (https://docs.rs/bevy_app/latest/bevy_app/trait.Plugin.html). `WorldBuilder` itself takes only what every world has: the seed, the `TimeProvider`, the log, the metric sampler, the profiler, the entity-ID capacity and the per-system time ring capacity. | **No** for a setting one part uses. **Yes, with a reason**, for something genuinely shared between worlds - `m1-jobs`' worker pool is one world-level thing a module cannot own, so that lane will add a `WorldBuilder` member and say why. |
+
+**Sources:** Bevy's `Plugin` trait and its plugin-carries-its-settings shape
+(https://docs.rs/bevy_app/latest/bevy_app/trait.Plugin.html); flecs' module import
+(https://www.flecs.dev/flecs/Quickstart.html); Unity's system groups and the way a constraint there silently
+does nothing across a group boundary
+(https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/systems-update-order.html).
+**Chosen** for the reasons in the table: a part is an object its module owns, built in a second pass, that can
+add steps and reach the registered systems. The alternative considered and rejected was a generic bag on
+`SystemDeclaration` (`Declare(object)`) for (a): it makes every per-system declaration untyped at the seam and
+pushes a `switch` over types into each part, where keying by system ID inside the part costs nothing and stays
+typed.
+
+### The public names this surface uses (T1, 2026-12-09)
+So the table-store, entity and job lanes build against one written answer. All in `Economicon.Sim`:
+
+- `IModule`: `NamespacedId Id`, `ModuleVersion Version`, `IReadOnlyList<NamespacedId> DependsOn`,
+  `void Register(ModuleBuilder builder)`. Dependencies come off an instance field set in the module's
+  constructor, never a `static readonly` array (the determinism rule bans mutable statics, and an array field
+  is mutable content).
+- `ModuleVersion`: `readonly record struct ModuleVersion(int Major, int Minor, int Patch)`, invariant
+  `ToString()` of `1.2.3`.
+- `ModuleBuilder` (sealed class): `NamespacedId Module`, `JsonLinesLog Log`, `MetricSampler Metrics`,
+  `Profiler Profiler`, `void AddSystem(SystemDeclaration system)`, `void AddPart(IWorldPart part)`.
+- `ISystem`: `void Run(in SystemContext ctx)`.
+- `SystemContext` (readonly struct, passed `in`): `long Tick`, `WorldSeed Seed`, `NamespacedId System`.
+- `SystemDeclaration` (sealed class): constructed from `(NamespacedId id, SystemPhase phase, ISystem system)`,
+  with `IReadOnlyList<NamespacedId> After` and `Before` as `init` properties defaulting to empty, the idiom
+  `BenchmarkScenario.Produced` already uses.
+- `SystemPhase` (enum, in run order so the phase order is the numeric order): `ApplyCommands`, `PreUpdate`,
+  `Update`, `PostUpdate`, `ApplyStructuralChanges`, `Publish`. An enum and not a registry because the six are
+  fixed by design section 4.4; they are not content a mod adds.
+- `IWorldPart`, `WorldPartBuilder`, `RegisteredSystem`: as above.
+- `WorldBuilder` (sealed class): takes the modules and the world's own things, `World Build()`.
+- `World` (sealed class): `long Tick`, `WorldSeed Seed`, `EntityIdAllocator Entities`, `JsonLinesLog Log`,
+  `MetricSampler Metrics`, `Profiler Profiler`, `void Advance()`, and the schedule and times read back by
+  run order - `int SystemCount`, `NamespacedId GetSystem(int order)`, `SystemPhase GetPhase(int order)`,
+  `long TimestampFrequency`, `int TimeCount`, `long GetTime(int order, int sample)`.
+- `WorldLoadException` (sealed): every load error.
+
+### Decision: `ApplyStructuralChanges` is the engine's phase (T1, 2026-12-09)
+One line, as goal.md asks: design section 4.4 has structural changes "applied at the phase boundary", so the
+phase belongs to the engine and `m1-entities` applies its command buffers there as an engine step (b). A
+module registering a system in it is a load error naming the system and its module.
+
+### Follow-ups noticed
+- The clock's 100 ns resolution means a per-system median of 0 for anything under about 100 ns. If per-system
+  numbers ever need finer grain, the world would have to time groups of systems rather than each one, or the
+  report would have to carry a count of ticks over the resolution instead of a median. Nothing in M1 needs it.
+- `tests/Economicon.Sim.Tests` is in the solution with one test and no reference to `Economicon.Testing`; T5's
+  allocation test needs that reference added.
+
+### T1 done (2026-12-09)
+**What changed:** `work/m1-world-schedule/progress.md` (the records above) and `questions.md` (A5, A6). No
+source file: T1 is the spike, and its prototype is throwaway code under git-ignored `tmp/t1/` that is not
+committed (questions.md, A2).
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 6.1s` (build 1.8s, tests (fast) 3.8s,
+guard scan 0.4s), with no "Notes for review" line, because nothing in the repo changed but these two goal
+files. **What I looked at, not only tests:** the prototype's own output, four runs of it, printed above as the
+variant table and the per-system granularity lines; the ticks-run and first-stored-time columns of each run
+confirm every variant really ran 10,101 ticks and wrote into its store.
+**Decisions:** the nine records above (how a system is declared; how `Register` reaches the world's services;
+the module version; tick numbering; the load-error exception type; per-system time storage and the profiler
+zone; the sort; the part path and the four things the lanes need; `ApplyStructuralChanges` as the engine's
+phase). Two of them are also assumptions the owner reads at the end, because they have a consequence he would
+care about: A5 (a zone per system) and A6 (the per-system time ring and its memory).
+**Follow-ups:** the two under *Follow-ups noticed* above.

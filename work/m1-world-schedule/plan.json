@@ -23,7 +23,7 @@
         "The prototype is throwaway code under git-ignored `tmp/t1/` and is not committed; the record states the exception type load errors use and the public type and member names chosen, so the table-store, entity and job lanes build against one written answer."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
