@@ -1,3 +1,3 @@
-**Now:** A blank picture is drawn and checked on your PC; next is trying it on the build servers
+**Now:** Tried on the build servers: Windows and Mac draw, Linux needs a driver; your answers are needed
 **Health:** slowed
-**Updated:** 2026-12-09T11:46:41Z
+**Updated:** 2026-12-09T12:15:30Z

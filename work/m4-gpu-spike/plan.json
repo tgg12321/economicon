@@ -76,7 +76,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6, and goal.md *Visibility* (the report; the frame-timing fields come with T7). goal.md *Approach* 4: the CI attempt runs as early as possible, because whether runners can render is the largest unknown. The clear and readback reach CI through the existing `check` job's test run, which is main's `scripts/check.ps1 -Full` run from a detached worktree of `origin/main` (`.github/workflows/ci.yml:23-27`); the artifact needs its own step that runs whatever the test run's result (for example running the program there, or uploading a report a test wrote: the record chooses). The report must exist even when SDL cannot create a device, since SDL's error is the evidence. Open file: `.github/workflows/ci.yml`, with a one-line reason in progress.md. A new project goes into `Economicon.slnx`; if it is a library plus a program, keep the testable part where a test project can reach it without `Economicon.Cli` or the benchmarks referencing it. Wait for the CI run with `gh run watch` or `gh run list --branch goal/m4-gpu-spike` (read-only `gh` is allowed); a queue that will not start within the session is recorded and picked up by the next session's orient step. A red system is expected and is not this task's to fix: T8 applies the owner's answer. This task passes when the attempt is made and recorded, red systems included."
     },

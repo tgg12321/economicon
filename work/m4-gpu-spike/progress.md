@@ -398,3 +398,152 @@ full-size time is the wait and the 14.7 MB copy.
 - `dotnet format --verify-no-changes` prints CS8618 for fields set in `[OneTimeSetUp]` (also in files from
   before this goal); the build and the gate do not.
 - T4 can take its pixel check and timing loop from `tmp/t3/look/Program.cs`.
+
+## 2026-12-09: T4, the spike program with its report, and the first attempt on three systems
+
+`src/Economicon.RenderSmoke` is the spike program: it clears an offscreen target (2560×1440 unless `--size`
+says otherwise), reads it back, checks every pixel, runs the same as a frame loop, and writes a JSON report
+whose path it prints. CI runs it in each system's `check` job after the gate, whatever the gate said, and
+uploads the report. `App` gains `SdlVersion`. **Result on the three systems: Windows renders with nothing
+installed (software Direct3D 12), macOS renders through Metal from the program's main thread but not from the
+tests' worker threads, Linux has no GPU backend.** Run it:
+`dotnet run -c Release --project src/Economicon.RenderSmoke -- [--size 2560x1440] [--gpu-driver vulkan] [--report <file>]`.
+
+### Decision: where the spike program lives and whether it is kept (T4, 2026-12-09)
+**Options:** (a) Its own program, `src/Economicon.RenderSmoke`, with `tests/Economicon.RenderSmoke.Tests`, kept
+after the goal as a render smoke program. (b) The same, deleted at finish. (c) A verb of `econ`: goal.md rules
+it out (`Economicon.Cli` references no presentation project here). (d) In `benchmarks/Economicon.Benchmarks`:
+that project is headless by the architecture test and judges a time; this judges none.
+**Sources:** goal.md (*Agents decide*, *Out*); this task's CI run 48296989254, which showed what only a program
+can do: on macOS the same clear and readback fails in every NUnit test ("No supported SDL_GPU backend found!",
+worker threads) and passes in the program (main thread, Metal). `PresentationArchitectureTests` (12 cases
+green): `Economicon.Cli` and the benchmarks reach no presentation project, and nothing references the program
+but its own tests.
+**Chosen:** (a) (A9). It is the only GPU check that owns a main thread, and the presentation program T5
+publishes with NativeAOT. It is one library-free program: `SmokeRun.On(App, width, height)` is the testable
+part (a fast fixture hands it a shared `App`), `SmokeRun.OnItsOwnApp` and `Program.Run` the whole. To remove it
+later: two projects, two solution lines, two CI steps.
+
+### Decision: the report's format and how a frame's allocation is counted (T4, 2026-12-09)
+**Options, format:** (a) One JSON object written with source-generated `System.Text.Json` (`SmokeJsonContext`),
+indented, camelCase, as `econ` writes its JSON (`EconJsonContext`): `sdlVersion`, `gpuBackend`, `gpuDevice`,
+`targetWidth`, `targetHeight`, `pixelChecks` (each `name`, `pixels`, `wrongPixels`, `passed`), `warmUpFrames`,
+`measuredFrames`, `allocatedBytesPerFrame`, `error`. A run SDL stopped still writes it, with SDL's text in
+`error` and nulls for what was never known. (b) JSON by hand with `Utf8JsonWriter`: no generated code, more
+lines, and escaping of SDL's error text to get right. (c) Reflection-based `JsonSerializer`: not AOT-compatible
+(principle 8; the build's trim analyzer refuses it).
+**Options, allocation:** (a) `GC.GetAllocatedBytesForCurrentThread()` around the measured frames, in a program
+whose project sets `ConcurrentGarbageCollection` false (the condition `Allocation.Measure` insists on;
+`work/m1-measurement/progress.md`, T2). (b) `Allocation.Measure` itself: `Economicon.Testing` references NUnit
+and reads NUnit's worker state, which would go into a program published with NativeAOT (T5) for no gain.
+**Sources:** `src/Economicon.Cli/EconJsonContext.cs`, `src/Economicon.Testing/Allocation.cs`,
+`benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs` (the same thread count, the same way). Experiment
+(`tmp/t4/frames`, Release, this PC, 160×90, bytes and time read per frame): over 10,000 frames only frame 0
+allocated (384 bytes, once), on direct3d12 and on vulkan; median 0.083 ms and 0.059 ms a frame.
+**Chosen:** format (a), allocation (a). Exit codes follow `econ` (design section 9): 0; 1 a wrong pixel or an
+allocating frame; 2 usage; 3 SDL's failure, its text in the report and on standard error. The report is also
+printed, so a build server's log shows it without the artifact being opened. `App.SdlVersion` is static and
+holds nothing (it asks SDL each time), so a report of why SDL could not start still says which SDL it was.
+
+### Decision: the CI step layout (T4, 2026-12-09)
+**Options:** (a) Two steps in the `check` job after the gate, both `if: ${{ !cancelled() }}`: run the program
+(`dotnet run --project src/Economicon.RenderSmoke -c Release -- --report "$env:RUNNER_TEMP/render-smoke/report.json"`),
+then `actions/upload-artifact@v7` with the name `render-smoke-report-${{ matrix.os }}`. The program's exit code
+fails its step on a system that cannot render. (b) Upload a report a test wrote: on macOS no test can create a
+device, so the main thread would never be tried, and the workflow would have to find a file a test hid.
+(c) A job of its own per system: a second checkout and SDK set-up, and goal.md asks for the artifact "from
+each of the three OS jobs". (d) `if: always()`: GitHub's page warns against it and names `!cancelled()` as
+"the recommended alternative".
+**Sources (opened in this session):** https://raw.githubusercontent.com/actions/upload-artifact/main/README.md
+(usage examples are `@v7`; "Artifact names must be unique since each created artifact is idempotent so multiple
+jobs cannot modify the same artifact", hence the matrix value in the name; no files found "will succeed but
+print out a warning") and https://docs.github.com/en/actions/reference/workflows-and-actions/expressions
+("A default status check of `success()` is applied unless you include one of these functions").
+**Chosen:** (a). Seen working in run 48296989254: the step ran after a red gate on all three systems and the
+upload step succeeded on all three, Linux included, where the report holds SDL's error.
+
+### The three systems (CI run 48296989254, commit 67e1689)
+https://github.com/tgg12321/economicon/actions/runs/48296989254. `native-aot`: green.
+
+| System (image) | The program, on its main thread | Pixel checks | The NUnit tests, on worker threads |
+|----------------|--------------------------------|--------------|------------------------------------|
+| Windows x64 (`windows-2025-vs2026` 20261129.326.1) | `direct3d12`, "Microsoft Basic Render Driver" (Windows' software renderer), exit 0 | 3 of 3 at 2560×1440, 0 wrong pixels, 0 bytes per frame | A windowless device works there. The job was red for time only: see below |
+| Linux x64 (`ubuntu-26.04`) | no device: "SDL could not create a GPU device: No supported SDL_GPU backend found!", step failed | none ran | the same error in every GPU fixture's set-up |
+| macOS ARM64 (`macos-26-arm64`) | `metal`, "Apple Paravirtual device", exit 0 | 3 of 3 at 2560×1440, 0 wrong pixels, 0 bytes per frame | no device: "No supported SDL_GPU backend found!" (Cocoa, which Metal needs, exists on the main thread only) |
+
+- The report artifact: the upload step succeeded on all three (`render-smoke-report-windows-latest`,
+  `-ubuntu-latest`, `-macos-latest`). The guard refuses `gh run download`, so the artifacts were not opened
+  here; the same JSON is in each job's log.
+- **Windows was red since T3's push (runs 48294650495, 48294950446, 48296746204) for a reason that is ours, not
+  a missing driver.** On the software device a frame is slow: inside the gate's own nested fast runs
+  (`PublicApiGateTests`, three cases) `ClearAndReadPixels_FrameAfterFrame_AllocatesNothing` "took 1.1s",
+  "1.3s", "1.4s" and `On_ASmallTarget_ReportsEveryPixelOfEachCheckRightAndNoBytesAllocatedPerFrame` "took
+  1.0s; fast tests must take <= 1s". Both ran 8 warm-up and 64 measured frames, so a frame took 14 to 19 ms
+  there (0.08 ms on this PC). Fixed in commit 3ae2cc2: both loops are 4 warm-up and 16 measured frames. The
+  assertion is unchanged (exactly 0 bytes), and the experiment above shows what the shorter loop gives up:
+  nothing seen in 10,000 frames. The limit itself was not touched.
+- **After the fix (run 48298494005, commit 3ae2cc2,
+  https://github.com/tgg12321/economicon/actions/runs/48298494005):** no test is over its time on Windows any
+  more, and the program again exits 0 there (`direct3d12`, "Microsoft Basic Render Driver"). The Windows job
+  is still red in that run for one test that is not this goal's and not a GPU test:
+  `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (`ScratchFolderTests`), an `IOException` on
+  a folder still in use. It is the failure T2 saw once in run 48290413136, now twice in this branch's eleven
+  runs; it passed 6 of 6 times here (`dotnet test tests/Economicon.Quality.Tests --filter
+  "FullyQualifiedName~ScratchFolderTests"`). Linux and macOS are as in the table. `native-aot`: green.
+- Linux and macOS stay red, as goal.md says, until question 3 is answered: nothing is skipped, filtered or
+  made conditional. Their results are in question 3 as evidence. **What macOS adds to that question:** no
+  driver is missing there. The runner renders; the test suite cannot, because NUnit runs tests off the main
+  thread. So for macOS "holding the GPU tests out" would leave the program's step as the check that it draws.
+
+### On this PC (Release, 2560×1440, RTX 3090)
+- `src/Economicon.RenderSmoke/bin/Release/net10.0/Economicon.RenderSmoke.exe --report tmp/t4/d3d12.json`:
+  exit 0, `"gpuBackend": "direct3d12"`, `"gpuDevice": "NVIDIA GeForce RTX 3090"`, three checks with
+  `"wrongPixels": 0` (3,686,400 pixels each), `"allocatedBytesPerFrame": 0`, `"error": null`; 0.8 s in all.
+- The same with `--gpu-driver vulkan --report tmp/t4/vulkan.json`: exit 0, `"gpuBackend": "vulkan"`, the same
+  device, three checks with `"wrongPixels": 0`, `"allocatedBytesPerFrame": 0`; 0.4 s in all. SDL logs
+  "Installed Vulkan doesn't implement the VK_EXT_headless_surface extension", as in T2 and T3.
+- `--gpu-driver no-such-driver --size 160x90`: exit 3, standard error and the report's `error` read "SDL could
+  not create a GPU device: SDL_HINT_GPU_DRIVER no-such-driver unsupported!", `gpuBackend` null, no checks.
+- `--size huge`: exit 2, "Usage: Economicon.RenderSmoke [--size <width>x<height>] [--gpu-driver <name>]
+  [--report <file>]. Got: --size huge". With no arguments the report goes to `runs/render-smoke/report.json`.
+
+### Evidence
+- Red first: `SdlVersion_OfTheSdlInUse_IsItsVersionNumberAndItsRevision: Expected: String matching
+  "^3\.\d+\.\d+ \(.+\)$" and containing "SDL-3.5.0-ea7a2da" But was: <string.Empty>`. The program's 20 tests
+  were red against stubs: the pure ones and `Program.Run` on `NotSupportedException` (the analyzers refuse an
+  empty stub or `NotImplementedException`), `On_ASmallTarget_...` on its assertions (no checks, no backend).
+- `dotnet test tests/Economicon.RenderSmoke.Tests`: `Passed: 20` (direct3d12), and `Passed: 20` with
+  `SDL_GPU_DRIVER=vulkan` in the environment (the report in the test output reads `"gpuBackend":"vulkan"`).
+  `On_ASmallTarget_...` 28 and 43 ms; the one test that creates a device itself,
+  `Run_OnASmallTarget_ExitsZero_AndWritesTheReportWhosePathItPrints`, is slow (A7), 482 ms.
+  `Economicon.Platform.Tests`: `Passed: 13`. `Economicon.Render.Tests`: `Passed: 10`.
+- What each new test catches: a report that leaves out or misnames a field; a check that compares fewer than
+  four bytes of a pixel (`OfOneColour_WithOneChannelOfOnePixelOff_...`, one case per channel); an exit code of 0
+  for a wrong pixel, for an allocation under one byte a frame, or for a run SDL stopped; a report that is not
+  written, or whose path is not printed, when SDL fails; a size of zero, a negative size or a missing value
+  taken as a run.
+- Fast check: `GREEN in 23.7s` (build 15.1 s, fast tests 7.5 s, guard scan 1.0 s; the PC was busy).
+
+**Looked at:** the program's printed report through both backends and on its failure paths (above), the three
+CI job logs (`gh run view 48296989254 --job <id> --log`: each system's report as the program printed it, and
+the gate's failure lines), and the reports the tests wrote to their output.
+
+**Notes for review, one reason each:**
+- `.github/workflows/ci.yml`: the two steps that run the program and upload its report from each system.
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: `App.SdlVersion` declared (the report names the SDL).
+- `ClearAndReadPixels_FrameAfterFrame_AllocatesNothing` (T3's test) now runs 4+16 frames, not 8+64: it broke
+  the fast tier's 1 s on the Windows runner's software GPU; the assertion is the same.
+
+**Follow-ups noticed:**
+- `PixelCheck.OfOneColour` repeats the test helper `Pixels.CountOtherThan` in `Economicon.Render.Tests`; a
+  program cannot reference a test project. `m4-render-core` may give both one home.
+- A size whose byte count passes `int.MaxValue` (over about 23,000 pixels a side) ends the program with an
+  `OverflowException`, not a usage error. Nothing in the repo asks for one.
+- The program's step exits 1 in the log where the program returned 3 (`pwsh` reports a failed native command
+  as 1). The report and standard error carry the reason.
+- **For the owner's list, now seen twice:** `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`
+  fails now and then on the Windows runner (runs 48290413136 and 48298494005) and not on this PC. It is another
+  goal's test, so it is not changed here, but this goal's last item needs a green Windows job: if it shows
+  again at finish, re-run the job once and record both results.
+- T5: the program references no NUnit and no `Economicon.Testing`, so the publish has only the engine's
+  projects and the SDL bindings to judge. T7 adds the frame-timing fields to `SmokeReport`.

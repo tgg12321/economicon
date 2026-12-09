@@ -98,6 +98,20 @@ and Vulkan at 160×90 and 2560×1440, at 0 bytes per frame (`OffscreenTargetTest
 **To change it later:** `OffscreenTarget` is one file and the spike's own; `m4-render-core` shapes the public
 renderer and may replace it, choosing (b) for reads on the frame path and deciding linear or sRGB targets.
 
+## A9 (T4, 2026-12-09): The small test program is kept, as the check that a system can draw at all
+**Question:** Where does the spike program live, is it kept after the goal, and how does a build server run it?
+**Options:** (a) A program of its own, `src/Economicon.RenderSmoke` with `tests/Economicon.RenderSmoke.Tests`,
+kept after the goal as a render smoke program: CI runs it in each system's job after the gate, whatever the
+gate said, and uploads its report. (b) The same, deleted at finish: CI would lose the only GPU check that runs
+on a main thread (macOS creates a device nowhere else) and the only presentation program the `native-aot` job
+can publish. (c) A verb of `econ`: ruled out, `Economicon.Cli` may not reference presentation in this child.
+(d) Under `benchmarks/`: it judges no time, and `Economicon.Benchmarks` must stay headless.
+**Chosen:** (a), recorded with sources in progress.md (T4). Its exit codes follow `econ`'s: 0, 1 a wrong pixel
+or an allocating frame, 2 usage, 3 SDL's failure, whose text is in the report and on standard error.
+**To change it later:** Delete the two projects, their two solution lines and the two steps in CI's `check`
+job. `m4-render-core` replaces `OffscreenTarget`, so it rewrites or removes the program's one use of it;
+`m4-sample-ci` may replace the program with the sample's render.
+
 ## Q1 (T1, 2026-12-09): May the engine's on-screen parts build on each other in a set order?
 **Decision:** Do you approve how the engine's on-screen parts depend on each other, with a new part that hosts the game?
 **Why it matters:** The design puts the on-screen parts side by side, so none may use another. Drawing needs the window layer. Work goes on under this order while you review; changing it later means moving code.
@@ -200,12 +214,12 @@ Not verified: the `shadercross` command line (T9 reads it), and whether `LICENSE
 
 ## Q3 (T1, 2026-12-09): What may the build servers use to draw, and what if one cannot?
 **Decision:** May build servers draw in software where they have no graphics card, and what if one still cannot draw?
-**Why it matters:** The build servers have no graphics card. Until each one can draw, its check stays red and this goal cannot be handed over. Holding a system out leaves drawing unchecked there for now.
+**Why it matters:** Tried now: Windows draws as it is. Linux cannot draw without a driver. The Mac draws from a small test program but not from the automatic tests. Until all three are settled the goal waits.
 **Choices:**
-- **Add the Linux driver; hold out what still fails** (recommended): Linux installs a free open-source driver on each run. A system that still cannot draw leaves the drawing tests out until the three-system sample check is built.
-- **Add the Linux driver; never hold a system out**: Same driver, but a system that cannot draw stays red and this goal waits until a way is found, which may mean paid build servers.
-- **Hold drawing tests out of every build server**: Nothing is installed. Drawing is checked only on your PC until the sample check, so Linux and Mac problems show up later.
-**Recommendation:** The driver is free and installs in seconds each run. Holding out only what still fails keeps the most checking without making the goal wait on servers we do not control.
+- **Add the Linux driver; hold out what still fails** (recommended): Linux installs a free open-source driver on each run. The Mac keeps the small drawing program; its drawing tests wait for the three-system sample check.
+- **Add the Linux driver; never hold a system out**: Same driver, but the Mac stays red and this goal waits until its drawing tests can start there, which needs another way of running tests.
+- **Hold drawing tests out of every build server**: Nothing is installed. Windows and the Mac are still checked by the small drawing program; Linux drawing stays unchecked until the sample check.
+**Recommendation:** The driver is free and installs in seconds each run. The Mac already draws; only its tests cannot start there, so holding those out loses little and the goal does not wait.
 **Question:** What may be installed or configured on each CI runner so SDL_gpu can create a device, and for a
 runner that cannot render with that, are its GPU tests held out of CI (at the latest until `m4-sample-ci`)?
 **Context:** Read in this session, before any GPU test has run in CI (T4 adds the results below).
@@ -277,5 +291,27 @@ First results, from T2's pushes (creating the GPU device only; no drawing yet, T
   macOS as above ("No supported SDL_GPU backend found!").
 Runs: https://github.com/tgg12321/economicon/actions/runs/48288290683, `.../48289766501`, `.../48290413136`,
 `.../48292095742`.
+
+**The attempt itself (T4, run https://github.com/tgg12321/economicon/actions/runs/48296989254):** the clear and
+readback at 2560×1440, by the render smoke program on its own main thread (a step after the gate) and by the
+NUnit tests inside the gate, on worker threads. Each system's report is an artifact of the run and is printed
+in its job's log.
+- **Windows x64** (`windows-2025-vs2026`): renders with nothing installed. Backend `direct3d12`, device
+  "Microsoft Basic Render Driver" (WARP); every pixel right, 0 bytes per frame; a windowless device works on
+  worker threads too. Its job was red only because two of our own fast tests ran 72 frames, which took 1.0 to
+  1.4 s on the software device against the 1 s limit; they now run 20 (commit 3ae2cc2), and run 48298494005
+  shows no test over its time. That run's Windows job is red for one unrelated, intermittent file-locking
+  test (`Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`). Nothing to grant.
+- **Linux x64** (`ubuntu-26.04`): cannot render. The program and every GPU test stop at "SDL could not create
+  a GPU device: No supported SDL_GPU backend found!". This is the system the driver in option 1 is for.
+- **macOS ARM64** (`macos-26-arm64`): **the runner renders.** From the program's main thread: backend `metal`,
+  device "Apple Paravirtual device", every pixel right, 0 bytes per frame. From the tests: "No supported
+  SDL_GPU backend found!", in every GPU fixture, because Metal needs SDL's Cocoa video driver and Cocoa exists
+  only on the process's main thread, where NUnit runs no test. No driver is missing and none can be granted.
+- **What that means for the options.** Under option 1, Linux gets the driver and its tests run; on macOS the
+  GPU test projects are held out of the gate ((a) or (b) above) and the program's step stays as the check that
+  macOS draws, pixels included. Under option 2, macOS stays red until its tests can run on a main thread,
+  which NUnit does not offer (a test host of our own would be new work, or MoltenVK a new package). Under
+  option 3 the program's step still checks Windows and macOS, and Linux draws nowhere in CI.
 
 **Answer:** _(owner)_
