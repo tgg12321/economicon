@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Content</RootNamespace>
+    <EconomiconSimTier>L</EconomiconSimTier>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Content are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Content sits on the foundation alone (design section 3): Economicon.Core for its tier stamp, and the
+         numbers and IDs that defs are made of. -->
+    <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+  </ItemGroup>
+</Project>
