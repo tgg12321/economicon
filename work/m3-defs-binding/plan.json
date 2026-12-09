@@ -1,0 +1,165 @@
+{
+  "goal": "m3-defs-binding",
+  "outcomes": [
+    "**Exact numbers.** A culture-invariant parser turns decimal text into `Fixed64` and into `long` exactly, never through `float`, `double`, `decimal` or `System.Math` (`git grep` in the summary shows it). Tests: `0.1` gives the nearest Q32.32 value (raw 429,496,730) and is not an error; a value exactly halfway between two neighbouring `Fixed64` values rounds to the even one, for positive and negative values, both when the lower neighbour is even and when the upper one is; a digit string of at least 100 digits rounds exactly, including one whose only nonzero digit past the halfway point is its last; `Fixed64.MinValue`, `MaxValue` and `Epsilon` parse back from their `ToString()` form; parsing `ToString()` of at least 100,000 generated values (edges included) gives back the same value under the invariant, `en-US`, `de-DE` and `tr-TR` cultures; text that would round outside the `Fixed64` range is out of range; `long` accepts `long.MinValue` and `long.MaxValue`, rejects one past each as out of range, and rejects a fraction (`1.5`). Every text the grammar in *Agents decide* refuses is rejected naming the reason, one test per reason. A test folds the parsed raw values of a fixed set of at least 100,000 generated texts into one value compared with a constant; CI's three OS jobs (Windows x64, Linux x64, macOS ARM64) are green with the same constant. The decision record names the algorithm and its source.",
+    "**Def-type registry.** A public registry in `Economicon.Content` takes a def type's type ID (a `NamespacedId`, from `m1-rng-ids`) and its record type. It is an instance handed to the loader, with no static mutable state. A test each: registering a type ID twice throws an exception naming it; a record with a field of a C# type the binder does not support fails at registration naming the def type, the field and the C# type; a record with a field whose name is one of the reserved names fails at registration naming both. Supported field kinds: `long`, `Fixed64`, `bool`, text, a reference to another def by `pack:name`, lists of these, and nested records made of these. The loader learns def types only from the registry; the sample types, `TestMod`'s type and any engine type all register through the same public call, and there is no other (a test or `git grep` in the summary shows it). *Waits* on the `Economicon.Content` project.",
+    "**Binding keeps positions.** One def's position tree binds to an immutable instance of its registered record type through System.Text.Json source generation, with no reflection: `Economicon.Content` builds with the AOT and trim analysis every project has (`IsAotCompatible`, warnings as errors), and the NativeAOT job publishes `econ`, which reaches the binder through `econ content validate`. The position (pack, file, line) of every bound field's value can be read back from the result. A test binds a tree assembled in code from values of two files and reads each field's own file and line back, which is the shape `m3-inheritance-patching`'s merged trees take. Comments and trailing commas are accepted (a test). Field names match case-sensitively. *Waits* on `m3-content-packs` (the tree).",
+    "**Precise field errors.** For each stage-(b) fault kind of the epic: JSON syntax error; unknown field; wrong value type (including `null`, and text that breaks the `NamespacedId` rule in a reference field or a def's own ID); missing required field; malformed number or number out of range (including a `long` with a fraction and a `Fixed64` that rounds outside its range), a test pack set seeded with exactly that one fault makes `econ content validate --json` exit 1 and report it exactly once, at its line (for a missing field, the line where the def that lacks it starts), with pack, file, line, stage, kind and the IDs involved (def type, the def's ID when it has one, the field path), and nothing else. One pack set with every one of these kinds, one per file, reports all of them in one run. The same packs without the faults exit 0 with no errors. No follow-on errors: a file with a syntax error reports only that error and the pack's other files are still checked; a field of the wrong type is not also reported missing; one def with two different faults reports both. Faults outside the epic's kinds are boundary errors, each with pack, file, line and a plain message and one test, not counted as new kinds: a field written twice in one def (both lines named), a def ID declared twice in one pack (both lines named), a def naming a type nobody registered, a reserved field name (`parent`, the patch operation) used before the feature that owns it lands, and every limit in *Agents decide* being passed. *Waits* on `m3-content-packs` (the tree and the verb).",
+    "**Stages.** Validation runs in the epic's stages; this goal adds stage (b) after `m3-content-packs`' stage (a) and the place where stages (c) and (d) attach. With a stand-in later stage in a test: a pack set with one stage-(a) fault and one stage-(b) fault reports only the stage-(a) one; a stage-(b) fault keeps the stand-in stage from running; with no faults it runs. Errors come out in one fixed order (stage, pack load order, file path by ordinal order, line, field path by ordinal order), the same in two runs and under the `tr-TR` culture. The verb's error list is bounded with a total and paging, in the form `m3-content-packs` shipped. *Waits* on `m3-content-packs`.",
+    "**Untrusted files.** Fuzz tests (CsCheck) over at least 10,000 generated and mutated def files and at least 100,000 number texts: never an unhandled exception or a stack overflow, and no single input takes more than 1 s; every failure is a reported error with pack, file and line (a number text alone: a rejection naming the reason). Deep nesting, long lists, long text and long digit strings hit the limits in *Agents decide* and are reported naming the limit. The number-parser half starts at once; the def-file half *waits* on `m3-content-packs`.",
+    "**Sample base pack.** A synthetic base pack under `samples/` (design §12), IDs like `sample:thing-001`, no game names, meaning or numbers, with a manifest in `m3-content-packs`' format. Its def types are registered by sample code through the public registry, never by an engine-only path, and together cover every supported field kind: references, lists and nested records included. Its def files can be written once the def file layout is decided; its manifest and loading it with zero errors through the same call a mod's pack uses *wait* on `m3-content-packs`. Later M3 children extend it.",
+    "**A mod can use it.** `testmods/TestMod` declares its own def type and registers it through the public registry, referencing only the public API of `Economicon.Core` and `Economicon.Content`. A pack of its defs (`testmod:` IDs) loads and validates exactly like a sample type: a test of TestMod's code checks one bound value of each field kind it uses, and one seeded fault per stage-(b) kind in its files gives the same error, with pack, file and line, as the same fault in a sample type's file. For binding, TestMod writes exactly what an engine type writes (its record type and whatever the registration takes, such as a source-generation declaration), nothing more. No engine file names TestMod. *Waits* on `m3-content-packs`.",
+    "**Benchmark.** `econ bench` has the `content-read` scenario in *Performance*; on the owner's PC in Release it exits 0 within its budget and has a committed baseline for that PC. The numbers are in progress.md. *Waits* on `m3-content-packs`.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Parse decimal text to `Fixed64` and `long` exactly, nearest and ties to even",
+      "acceptance": [
+        "progress.md holds the decision record for the number algorithm and the grammar: at least two real exact decimal-to-binary methods compared against this goal's constraints (integer-only arithmetic, ties to even over at least 100 digits, AOT, readability) with the sources opened in this session; the grammar chosen (whether exponent forms are accepted, evaluated exactly or refused as malformed; whether a `long` written `5.0` is accepted); where the parser lives and whether it is public; and a measured number for parsing 200,000 numbers of the `content-read` shape, so a method that would sink the 300 ms budget is caught here.",
+        "A culture-invariant parse of decimal text to `Fixed64`: `0.1` gives the nearest Q32.32 value (raw 429,496,730) and is not an error; a value exactly halfway between two neighbouring `Fixed64` values rounds to the even one, for positive and negative values, both when the lower neighbour is even and when the upper one is; a digit string of at least 100 digits rounds exactly, including one whose only nonzero digit past the halfway point is its last; text that would round outside the `Fixed64` range is out of range.",
+        "`Fixed64.MinValue`, `MaxValue` and `Epsilon` parse back from their `ToString()` form, and parsing `ToString()` of at least 100,000 generated values, edges included, gives back the same value under the invariant, `en-US`, `de-DE` and `tr-TR` cultures.",
+        "A culture-invariant parse to `long` accepts `long.MinValue` and `long.MaxValue`, rejects one past each as out of range, and rejects a fraction (`1.5`).",
+        "A `git grep` recorded in progress.md shows the parser names no `float`, `double`, `decimal` or `System.Math` anywhere; `pwsh scripts/check.ps1` is green, each new fast test is under the gate's 1 s with anything slower in the slow tier, and the declared public API file records the parser if it is public, with the one-line reason in progress.md."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1 (*Exact numbers*), goal.md *Approach* step 1 and the risk \"Exact rounding of long digit strings\". First because it needs neither `Economicon.Content` nor `m3-content-packs`, and because the 300 ms budget stands on it. The parser's home is assumption A1 in questions.md (`Economicon.Core` beside `Fixed64`, goal.md's own default), so this task can start before anything else lands; if the research says otherwise, record the change as a decision. The only owner file this task may touch is `src/Economicon.Core/PublicAPI.Unshipped.txt`."
+    },
+    {
+      "id": "T2",
+      "title": "Refuse every malformed number by name, and pin the parser with a cross-machine constant",
+      "acceptance": [
+        "Every text the grammar chosen in T1 refuses is rejected naming the reason, one test per reason, and progress.md lists the reasons against the grammar record so the list is complete.",
+        "A CsCheck fuzz test over at least 100,000 generated and mutated number texts: never an unhandled exception and never a stack overflow, no single input takes more than 1 s, and every failure is a rejection naming the reason; a failing case prints the seed that reproduces it.",
+        "The digit-count limit is enforced and named in its rejection, allows at least 100 digits, and is recorded in progress.md with the reason for the number chosen.",
+        "A test folds the parsed raw values of a fixed set of at least 100,000 generated texts, edges included, into one value compared with a committed constant; progress.md gives the constant and how the set is generated, and the test needs no file or clock so it runs the same everywhere.",
+        "The branch is pushed and progress.md links the CI run on it showing Windows x64, Linux x64 and macOS ARM64 green with that same constant and the NativeAOT job green; the fuzz and round-trip runs sit in the slow tier if they exceed the fast gate's 1 s, and progress.md states the fast gate's wall time before and after."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 1 (*Exact numbers*) and the number-text half of outcome 6 (*Untrusted files*); goal.md *Approach* step 2. The cross-machine constant is the cheapest proof that the parser is integer-only in fact and not just by inspection. Comparing the constant between the JIT and NativeAOT builds is out of scope (goal.md *Out*): the NativeAOT job only has to be green."
+    },
+    {
+      "id": "T3",
+      "title": "Spike the binding approach on a stand-in tree; settle the def file layout and reserved names",
+      "acceptance": [
+        "progress.md holds the binding decision record: at least two ways to use System.Text.Json's source generation compared (for example its generated type metadata driving a binder over the tree, and its generated deserializer fed from the tree with each error mapped back to a position), each judged on keeping the pack, file and line of every bound value, on catching unknown, duplicate and missing fields, on building under `IsAotCompatible` with AOT and trim warnings as errors, on what a mod writes for its own type beyond what an engine type writes, and on a measured time for the `content-read` shape; sources opened in this session.",
+        "The chosen option is proved on a stand-in tree built over System.Text.Json's own reader, standing in for `m3-content-packs`' tree: a def binds to an immutable record with no reflection, each bound field's position reads back, a wrong-typed required field is not also reported missing, and one fault does not stop the remaining fields of the def from being checked.",
+        "questions.md records as assumptions, and progress.md as decisions, the def file layout modders write (one or many defs per file, how a def names its type and its ID), the field naming convention with case-sensitive matching, the reserved field names (`parent` and the patch operation names), and that a field written twice, a def ID declared twice in one pack, an unregistered def type and a `null` where a value is wanted are errors.",
+        "progress.md records what the spike settles for the registry's public surface: how a record declares required and optional fields and defaults, how positions are stored beside a bound record, the exception types, and whether text values are interned; the spike's code is either carried into what T4 ships or deleted, leaving nothing unused, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3 (*Binding keeps positions*) and the risks \"Positions through System.Text.Json's source generation\", \"What a mod writes\" and \"Follow-on errors\". A task of its own, not folded into T4, because goal.md *Risks* says to plan the spikes and their implementations separately and because the registry's public surface cannot be fixed before it. If no way of using System.Text.Json's source generation keeps every position, a binder generator of our own is a departure from the design: park that as an owner question with the two options measured and mark T4 to T9 blocked on it (goal.md *Rejected* and *Owner decides*). Depends on T1 only for the parser the binder calls on number fields."
+    },
+    {
+      "id": "T4",
+      "title": "The public def-type registry, the sample def types and the sample pack's def files",
+      "acceptance": [
+        "A public registry in `Economicon.Content` takes a def type's type ID (a `NamespacedId`) and its record type, is an instance handed to the loader with no static mutable state, and supports fields of `long`, `Fixed64`, `bool`, text, a reference to another def by `pack:name`, lists of these and nested records made of these.",
+        "Registration errors, a test each: registering a type ID twice throws an exception naming it; a record with a field of a C# type the binder does not support fails at registration naming the def type, the field and the C# type; a record with a field whose name is one of the reserved names fails at registration naming both.",
+        "The registry's one public call is the only way the loader learns a def type, for the sample types, for `TestMod`'s type and for every engine type alike, shown by a test and by a `git grep` recorded in progress.md.",
+        "A synthetic base pack under `samples/` holds def files in the layout T3 settled, with IDs like `sample:thing-001` and no game names, meaning or numbers; its def types are registered by sample code through the public registry and together cover every supported field kind, references, lists and nested records included.",
+        "`Economicon.Content` and the new sample project build under `IsAotCompatible` with AOT and trim warnings as errors, `src/Economicon.Content/PublicAPI.Unshipped.txt` declares the new surface with the reason in progress.md, `Economicon.slnx` lists the sample project, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 2 (*Def-type registry*) and the def-file half of outcome 7 (*Sample base pack*); goal.md *Approach* step 4. Not blocked: the empty `Economicon.Content` project is already on `main`. The sample pack's manifest and loading it wait for T5, so this task writes its def files and its registration code only. Where the sample pack and its def types live under `samples/` is this task's to decide (goal.md *Agents decide*); `Economicon.slnx` is not a protected path, so adding the project needs no owner."
+    },
+    {
+      "id": "T5",
+      "title": "Bind the real position tree to typed records and load the sample base pack",
+      "acceptance": [
+        "`origin/main` is merged first, and progress.md names what of `m3-content-packs`' shipped surface the binder takes (the tree type, the position it carries and the lookup the defs are read from) in place of the stand-in of T3.",
+        "One def's position tree binds to an immutable instance of its registered record type through System.Text.Json source generation with no reflection; `Economicon.Content` builds with `IsAotCompatible` and AOT and trim warnings as errors, and the NativeAOT job publishes `econ`, which reaches the binder through `econ content validate`.",
+        "The pack, file and line of every bound field's value reads back from the result; a test binds a tree assembled in code from the values of two files and reads each field's own file and line back, which is the shape `m3-inheritance-patching`'s merged trees take.",
+        "Comments and trailing commas in a def file are accepted, and field names match case-sensitively, with a test each.",
+        "The sample base pack gets a manifest in `m3-content-packs`' format and loads with zero errors through the same public call a mod's pack uses; a test checks one bound value of each supported field kind, references, lists and nested records included, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "notes": "Outcome 3 (*Binding keeps positions*) and the rest of outcome 7 (*Sample base pack*); goal.md *Approach* step 5 and the risk \"The tree is not on `main` yet\". Blocked until `m3-content-packs` is on `main`: follow what it ships, not the names guessed in goal.md. A reference field holds the target's `NamespacedId` and its position, unresolved; resolving is `m3-defs-database`'s (goal.md *Out*)."
+    },
+    {
+      "id": "T6",
+      "title": "Stage (b) in `econ content validate`: the field fault kinds, the stage pipeline and one fixed order",
+      "acceptance": [
+        "For each stage-(b) fault kind - JSON syntax error; unknown field; wrong value type (including `null`, and text that breaks the `NamespacedId` rule in a reference field or a def's own ID); missing required field; malformed number or number out of range (including a `long` with a fraction and a `Fixed64` that rounds outside its range) - a test pack set seeded with exactly that one fault makes `econ content validate --json` exit 1 and report it exactly once, at its line (for a missing field, the line where the def that lacks it starts), with pack, file, line, stage, kind and the IDs involved (def type, the def's ID when it has one, the field path), and nothing else.",
+        "One pack set with every one of these kinds, one per file, reports all of them in one run, and the same packs without the faults exit 0 with no errors.",
+        "No follow-on errors: a file with a syntax error reports only that error and the pack's other files are still checked; a field of the wrong type is not also reported missing; one def with two different faults reports both.",
+        "Stage (b) runs after `m3-content-packs`' stage (a) and later stages attach after it: with a stand-in later stage in a test, a pack set with one stage-(a) fault and one stage-(b) fault reports only the stage-(a) one, a stage-(b) fault keeps the stand-in stage from running, and with no faults it runs.",
+        "Errors come out in one fixed order (stage, pack load order, file path by ordinal order, line, field path by ordinal order), the same in two runs and under the `tr-TR` culture, and the verb's error list is bounded with a total and paging in the form `m3-content-packs` shipped; progress.md holds the fault-kind names chosen, the decision record for how the verb is handed def types that are not the engine's own before M6, and the verb's JSON on a seeded pack set and on the sample base pack."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "notes": "Outcome 4 (*Precise field errors*), outcome 5 (*Stages*) and outcome 10's visibility; goal.md *Approach* step 6. Blocked with T5. The boundary errors and the limits are T7's, so this task carries only the epic's five stage-(b) kinds and the pipeline. Whether a column is reported besides the line is this task's to decide (goal.md *Agents decide*). If the sample types cannot reach the command line without an engine file naming a sample assembly, keep the in-process tests, record it as an assumption and say in progress.md which command shows the owner the verb's output (goal.md *Risks*, \"Def types the CLI knows\")."
+    },
+    {
+      "id": "T7",
+      "title": "Boundary errors, the binder's limits and the def-file fuzz half",
+      "acceptance": [
+        "Each boundary fault gives an error with pack, file, line and a plain message, with one test each and none counted as a new fault kind: a field written twice in one def (both lines named); a def ID declared twice in one pack (both lines named); a def naming a type nobody registered; a reserved field name (`parent`, the patch operation) used before the feature that owns it lands.",
+        "The limits are enforced while binding and passing each one is reported as a boundary error naming the limit, with a test each; progress.md records nesting depth, list length, text length and digit count with the reason for each number, and the digit limit allows at least 100 digits.",
+        "A CsCheck fuzz test over at least 10,000 generated and mutated def files: never an unhandled exception and never a stack overflow, no single input takes more than 1 s, every failure is a reported error with pack, file and line, and deep nesting, long lists, long text and long digit strings are reported naming the limit; a failing case prints the seed that reproduces it.",
+        "The fuzz runs sit in the slow tier if they exceed the fast gate's 1 s per test, progress.md states the full gate's time before and after, and progress.md links the CI run on the pushed branch showing the three OS jobs and the NativeAOT job green."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "notes": "The boundary half of outcome 4 (*Precise field errors*) and the def-file half of outcome 6 (*Untrusted files*); goal.md *Approach* step 7 and the risk \"Untrusted files\". Blocked with T5. The limits land with the fuzz tests that prove them, as the workflow doc's boundary rule asks: handle what the repo uses and fail with a clear message naming the limit on anything else."
+    },
+    {
+      "id": "T8",
+      "title": "TestMod's own def type, loaded and checked exactly like a sample type",
+      "acceptance": [
+        "`testmods/TestMod` declares its own def type and registers it through the public registry, referencing only the public API of `Economicon.Core` and `Economicon.Content`, and `TestMod.csproj` gains nothing but the `Economicon.Content` reference.",
+        "For binding, TestMod writes exactly what an engine type writes - its record type and whatever the registration takes, such as a source-generation declaration - and nothing more; progress.md sets its declaration beside a sample type's line by line to show it.",
+        "A pack of TestMod's defs (`testmod:` IDs) loads and validates exactly like a sample type's pack, and a test of TestMod's code checks one bound value of each field kind it uses.",
+        "One seeded fault per stage-(b) kind in TestMod's files gives the same error, with pack, file and line, as the same fault in a sample type's file, shown by a test that compares the two.",
+        "No engine file names TestMod or the sample module, shown by a `git grep` recorded in progress.md, and `pwsh scripts/check.ps1` is green."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "notes": "Outcome 8 (*A mod can use it*) and goal.md *Moddability*; *Approach* step 8. Blocked with T5. This is the proof of the moddability ethos for the whole goal: anything TestMod needs beyond what an engine type writes is a failure of the item, not a note (goal.md *Risks*, \"What a mod writes\"). Registering a def type through `IModule` is `m3-world-content`'s (goal.md *Out*)."
+    },
+    {
+      "id": "T9",
+      "title": "The `content-read` benchmark scenario, its baseline and the gates",
+      "acceptance": [
+        "`econ bench` has the `content-read` scenario of goal.md *Performance*: 20,000 defs of 4 types in one pack, 10 fields and 2 references each, read, bound and validated on one thread, its content generated deterministically with the generation not measured; progress.md records how it is generated.",
+        "On the owner's PC in Release the scenario exits 0 within its budget (median at most 300 ms) against a committed baseline for that PC, and progress.md holds the median, 99th percentile and maximum with the machine and the `econ bench --json` output; a miss is re-measured once the PC is quieter before it counts, and a miss that stands is parked as an owner question with the measurements rather than loosened.",
+        "`src/**/PublicAPI.*.txt` declares any member the scenario needs, with the reason in progress.md, and `pwsh scripts/check.ps1 -Full` is green here.",
+        "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file in that repo changed, recorded in progress.md, and progress.md links the CI run on the pushed branch with the three OS jobs and the NativeAOT job green."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "notes": "Outcome 9 (*Benchmark*) and outcome 10 (*Gates*); goal.md *Approach* step 8 and the risk \"Busy PC\". Blocked with T5. The scenario name follows the engine suite's convention (`EngineSuite.Name` is the pack part of every scenario name). `finish-goal` confirms `-Full` and CI once more at the end, so this task does not re-run them for their own sake; the `../tradegame-game` check is here because no later step runs it. Loosening the budget and re-recording a baseline are the owner's (goal.md *Owner decides*)."
+    }
+  ]
+}
