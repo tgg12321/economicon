@@ -734,3 +734,60 @@ T2's and T4's, with their reasons in those entries.
 - `AllocatorScript`'s script never reaches the allocator's two refusals (a full world, a spent slot) on
   purpose, as `RandomFingerprintTests`' script does not: `EntityIdAllocatorLimitTests` covers them. If a later
   trail wanted them as outcomes, the script would need a step kind that asks for what the allocator refuses.
+
+### The green run that closes T5
+
+Run **48279993394** on `goal/m1-ci-hash-compare` at commit `892a453`:
+https://github.com/tgg12321/economicon/actions/runs/48279993394 - **all five jobs green**, with the trail now
+carrying the random and ID sections:
+
+| Job | Result | Producing step's own time | Budget |
+|---|---|---|---|
+| `check (ubuntu-latest)` | success | **6 s** | 60 s |
+| `check (windows-latest)` | success | **6 s** | 60 s |
+| `check (macos-latest)` (ARM64) | success | **12 s** | 60 s |
+| `native-aot` (published native `econ`) | success | **5 s** | 60 s |
+| `compare-trails` | success | - (job duration **9 s**) | none |
+
+The slowest platform used 20% of the 60 s budget, up from 13.2% at T4 - the three new sections cost macOS
+about 4 s. The comparison:
+
+```
+Trails in /home/runner/work/_temp/trails :
+  trail-linux-x64-aot.txt  410715 bytes  sha256 6210FEB7EC8C6C582024D113BC4824D4B1CBFE15E8D866C09B918535AD582FC6
+  trail-linux-x64.txt      410715 bytes  sha256 6210FEB7EC8C6C582024D113BC4824D4B1CBFE15E8D866C09B918535AD582FC6
+  trail-macos-arm64.txt    410715 bytes  sha256 6210FEB7EC8C6C582024D113BC4824D4B1CBFE15E8D866C09B918535AD582FC6
+  trail-windows-x64.txt    410715 bytes  sha256 6210FEB7EC8C6C582024D113BC4824D4B1CBFE15E8D866C09B918535AD582FC6
+All 4 trails are the same bytes.
+```
+
+The same 410,715 bytes and the same SHA-256 the Release build writes in this worktree. So the random draws,
+the ID keys and the allocator's IDs come out the same on Windows x64, Linux x64, macOS ARM64 and the
+NativeAOT publish - the two things `m1-rng-ids` built, now compared across machines rather than each machine
+against a constant.
+
+**The run before it was red on Q1, and the comparison refused the vacuous green again.** Run 48278145710 (the
+code commit) lost the macOS leg to
+`PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+whose nested fast gate measured `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile` at 1.3 s against the 1 s
+limit - another lane's test, the fourth platform this flake has appeared on, and the same cause parked as
+**Q1**. Its three arrived trails were all 410,715 bytes with SHA-256 `6210FEB7...`, and the comparing job
+still went red:
+
+```
+Expected 4 trail files, 3 arrived: trail-linux-x64-aot.txt, trail-linux-x64.txt, trail-windows-x64.txt
+```
+
+**The new sections cost the fast tier nothing.** The fixture writes the reduced trail once (T4's change), and
+the slowest fast test of `EngineTrailTests` in Release is 22 ms (`Trail_HoldsNoCarriageReturn`); the three new
+fast tests are 21, 9 and 6 ms. So nothing here adds to Q1's contention.
+
+I read the whole of T5's diff in this session. The three new files write their lines through the `HashTrail`
+they are handed, so no `TextWriter` and no platform newline reaches them; every number goes out as hex or an
+invariant decimal count; the allocator's section allocates one `EntityId[256]` and one allocator per run and
+nothing per step, which is not a tick path but costs nothing either way; and `TrailInputs.StepAt` starts past
+the bound stream's words, so no word of the input set serves two purposes. The one thing I changed after
+first green was where two constants and `StepAt` sit in `TrailInputs` (they had orphaned the edge table's
+comment); the trail's SHA-256 was the same before and after, which is how I know the tidy moved no byte.
+
+T5 passes.
