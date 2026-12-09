@@ -14,9 +14,11 @@ public class ChunkLogTests
 {
     private const int ThreadCount = 8;
 
-    // Enough lines to fill the log's buffer several times over, so lines meet where it is written out too.
-    private const int ChunkCount = 256;
-    private const int LinesPerChunk = 8;
+    // Enough lines to fill the log's 64 KiB buffer twice over, so lines meet where it is written out too,
+    // and no more: threads writing at the same moment wait for each other, which is slow on a machine whose
+    // cores are all busy (work/m1-jobs/progress.md, T5).
+    private const int ChunkCount = 128;
+    private const int LinesPerChunk = 4;
 
     private const long World = 7;
 

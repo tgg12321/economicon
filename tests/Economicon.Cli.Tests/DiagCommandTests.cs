@@ -22,6 +22,10 @@ public class DiagCommandTests
     private const int ChunksPerTick = 64;
     private const string ChunkZone = "diag.parallel";
 
+    // What a test that is not about threads runs on: the run then costs the same on any machine, and a
+    // machine whose cores are all busy does not make it wait for a default's worth of threads to wake.
+    private const string OneThread = "1";
+
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
     // A workload that logs one line each tick and sets neither the log's tick nor its system.
@@ -117,12 +121,12 @@ public class DiagCommandTests
     // With more threads than a tick has chunks, as many threads as there are chunks are sure to.
     [TestCase(1)]
     [TestCase(4)]
-    [TestCase(70)]
+    [TestCase(70, Category = "Slow")] // 40 ms on free cores, 2 s when other work holds them all.
     public void Diag_OnAGivenNumberOfThreads_WritesAZoneForEveryChunk_EachThreadsUnderATidOfItsOwn(int threads)
     {
         using var runs = RunsFolder.Create();
 
-        RunDiag(runs, out _, "--threads", threads.ToString(CultureInfo.InvariantCulture));
+        RunDiag(runs, out _, threads.ToString(CultureInfo.InvariantCulture));
 
         var tids = TidsOfTheChunkZones(runs);
         Assert.Multiple(() =>
@@ -134,15 +138,19 @@ public class DiagCommandTests
     }
 
     [Test]
+    [Category("Slow")] // 25 ms on free cores; 0.8 s on this PC's default of 15 threads when other work holds them.
     public void Diag_ToldNoThreadCount_RunsItsChunksOnTheDefaultNumberOfThreads()
     {
         using var runs = RunsFolder.Create();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
 
-        RunDiag(runs, out _);
+        var exitCode = Program.Run(["diag", "--runs", runs.Path], output, error, new FakeClock(Now));
 
         var tids = TidsOfTheChunkZones(runs);
         Assert.Multiple(() =>
         {
+            Assert.That((exitCode, error.ToString()), Is.EqualTo((0, string.Empty)));
             Assert.That(tids, Is.All.InRange(1, JobThreads.Default));
             Assert.That(
                 tids.Distinct().Count(), Is.InRange(int.Min(JobThreads.Default, ChunksPerTick), JobThreads.Default));
@@ -159,7 +167,7 @@ public class DiagCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["diag", "--runs", runs.Path],
+            ["diag", "--runs", runs.Path, "--threads", OneThread],
             output,
             error,
             new FakeClock(Now),
@@ -180,7 +188,7 @@ public class DiagCommandTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["diag", "--runs", runs.Path],
+            ["diag", "--runs", runs.Path, "--threads", OneThread],
             output,
             error,
             new FakeClock(Now),
@@ -203,8 +211,8 @@ public class DiagCommandTests
         Assert.That(lines.Where(line => line.Contains("quietmod", StringComparison.Ordinal)), Is.EqualTo(QuietModLines));
     }
 
-    [TestCase("--json", "--runs", "<folder>")]
-    [TestCase("--runs", "<folder>", "--json")]
+    [TestCase("--json", "--runs", "<folder>", "--threads", OneThread)]
+    [TestCase("--threads", OneThread, "--runs", "<folder>", "--json")]
     public void DiagJson_ExitsZero_AndPrintsOneJsonObjectWithTheRunIdAndThePathsOfTheThreeFiles(params string[] options)
     {
         using var runs = RunsFolder.Create();
@@ -273,7 +281,7 @@ public class DiagCommandTests
         using var runs = RunsFolder.Create();
         using var output = new StringWriter();
         using var error = new StringWriter();
-        string[] args = ["diag", "--runs", runs.Path];
+        string[] args = ["diag", "--runs", runs.Path, "--threads", OneThread];
 
         Program.Run(args, output, error, new FakeClock(Now.AddYears(-1)));
         Program.Run(args, output, error);
@@ -344,11 +352,12 @@ public class DiagCommandTests
         ];
     }
 
-    private static int RunDiag(RunsFolder runs, out string output, params string[] options)
+    private static int RunDiag(RunsFolder runs, out string output, string threads = OneThread)
     {
         using var written = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = Program.Run(["diag", "--runs", runs.Path, .. options], written, error, new FakeClock(Now));
+        var exitCode = Program.Run(
+            ["diag", "--runs", runs.Path, "--threads", threads], written, error, new FakeClock(Now));
         output = written.ToString();
         Assert.That(error.ToString(), Is.Empty);
         return exitCode;

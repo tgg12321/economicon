@@ -151,7 +151,8 @@ public class TestModTests
         using var error = new StringWriter();
 
         var exitCode = Program.Run(
-            ["diag", "--runs", runs.Path],
+            // One thread: nothing here is about threads, and the run then costs the same on any machine.
+            ["diag", "--runs", runs.Path, "--threads", "1"],
             output,
             error,
             new FakeClock(Now),

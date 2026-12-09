@@ -10,14 +10,17 @@ namespace Economicon.Core;
 /// stream is written when the buffer is full and on <see cref="Flush"/>.
 /// </summary>
 /// <remarks>
-/// Any thread may write a line: a line is written whole under the log's lock, so lines from chunks on several
+/// Any thread may write a line: a line is written whole while its thread holds the log, so lines from chunks on several
 /// threads never run into each other. Their order between threads is whichever thread came first; nothing
 /// reads a log back into a result, so that order is not part of one (work/m1-jobs/progress.md, T5).
 /// </remarks>
 public sealed class JsonLinesLog
 {
-    // Held for one whole line, and for writing the buffer out.
-    private readonly Lock _gate = new();
+    // Held for one whole line, and for writing the buffer out. Entered through Monitor and not as a
+    // System.Threading.Lock: a thread's first wait on a Lock allocates (432 bytes, then 152 for each further
+    // thread), which would land on a worker in the middle of a tick; a wait on a monitor allocates nothing,
+    // and a line costs 4 ns either way while nobody else is writing (work/m1-jobs/progress.md, T5).
+    private readonly object _gate = new();
     private readonly LineBuffer _lines;
 
     // The context of the thread the log belongs to: what Tick and System set, and what a logger made without
@@ -72,9 +75,14 @@ public sealed class JsonLinesLog
     /// <summary>Writes the lines still in the buffer to the stream.</summary>
     public void Flush()
     {
-        lock (_gate)
+        Monitor.Enter(_gate);
+        try
         {
             _lines.Flush();
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
         }
     }
 
@@ -85,7 +93,8 @@ public sealed class JsonLinesLog
     {
         // Made into text before the lock is taken: it is the one step of a line that can take long.
         var exceptionText = exception?.ToString();
-        lock (_gate)
+        Monitor.Enter(_gate);
+        try
         {
             BeginLine(level, category, context);
             _lines.WriteText(message);
@@ -96,6 +105,10 @@ public sealed class JsonLinesLog
             }
 
             EndLine();
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
         }
     }
 
@@ -110,7 +123,8 @@ public sealed class JsonLinesLog
                 $"Log template '{template}' has {holes} holes and was given {values.Length} values.", nameof(values));
         }
 
-        lock (_gate)
+        Monitor.Enter(_gate);
+        try
         {
             BeginLine(level, category, context);
             var rest = template.AsSpan();
@@ -123,6 +137,10 @@ public sealed class JsonLinesLog
 
             _lines.WriteText(rest);
             EndLine();
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
         }
     }
 
