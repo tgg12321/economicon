@@ -30,9 +30,25 @@ internal static class DiagWorld
     // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
     private const int MaximumLiveEntityIds = 1;
 
+    /// <summary>The ID of the diag module: what a mod names to depend on it.</summary>
+    internal static NamespacedId Module { get; } = new DiagModule().Id;
+
     internal static World Of(
         TimeProvider time, Profiler profiler, MetricSampler metrics, JsonLinesLog log, int timedTicks = 1) =>
-        new WorldBuilder([new DiagModule()])
+        Of([new DiagModule()], time, profiler, metrics, log, timedTicks);
+
+    /// <summary>
+    /// A world of <paramref name="modules"/> with the same seed, entity bound and clock the verb's world has,
+    /// for a test that adds a mod's module beside the engine's.
+    /// </summary>
+    internal static World Of(
+        IReadOnlyList<IModule> modules,
+        TimeProvider time,
+        Profiler profiler,
+        MetricSampler metrics,
+        JsonLinesLog log,
+        int timedTicks = 1) =>
+        new WorldBuilder(modules)
         {
             Seed = new WorldSeed(Seed),
             Time = time,
