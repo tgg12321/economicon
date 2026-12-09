@@ -15,9 +15,10 @@ namespace Economicon.Cli;
 public static class IdKeys
 {
     /// <summary>
-    /// The list <c>RandomFingerprintTests</c> folds: the names the engine and the test mod give parts, two
-    /// names a character apart, a pack and a name of one character, every character class the rule allows,
-    /// and both ways to reach the 128-character limit.
+    /// The list <c>RandomFingerprintTests</c> folds, with the trail's own ID where that list names a mod's
+    /// system, since no engine file names a mod: the names the engine gives parts, two names a character
+    /// apart, a pack and a name of one character, every character class the rule allows, and both ways to
+    /// reach the 128-character limit.
     /// </summary>
     private static readonly string[] Ids =
     [
@@ -30,7 +31,7 @@ public static class IdKeys
         "diag:system0.series0",
         "diag:system9.series9",
         "my_pack-2.0:some.name_1-x",
-        "testmod:pricing",
+        "engine:hash-trail",
         "0:0",
         new string('z', 64) + ":" + new string('z', 63),
         "pack:" + new string('a', 123),
