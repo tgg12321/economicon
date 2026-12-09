@@ -6,7 +6,9 @@
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The one engine assembly a mod sees, and only its public API. -->
+    <!-- The two engine assemblies a mod sees, and only their public API: Core's numbers, IDs and
+         instruments, and Sim's modules, systems and world. -->
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
+    <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
   </ItemGroup>
 </Project>

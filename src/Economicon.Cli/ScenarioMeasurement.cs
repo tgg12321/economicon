@@ -75,8 +75,13 @@ public sealed record ScenarioMeasurement(
             allocatedBytes);
     }
 
+    /// <summary>
+    /// A span of the clock's own units in whole nanoseconds: the same span reads the same on a clock of any
+    /// frequency, with nothing rounded through a double. A system's times are turned by this too
+    /// (<see cref="SystemReport"/>), so every time in a report comes from one rule.
+    /// </summary>
     // Through 128 bits: a tick of ten seconds on a nanosecond clock already overflows 64 in the product.
-    private static long Nanoseconds(long timestamps, long frequency) =>
+    internal static long Nanoseconds(long timestamps, long frequency) =>
         (long)((Int128)timestamps * NanosecondsPerSecond / frequency);
 
     /// <summary>
