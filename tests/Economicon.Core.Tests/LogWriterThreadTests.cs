@@ -101,7 +101,8 @@ public class LogWriterThreadTests
     [Test]
     public void Write_MoreThanTheBuffersHoldWhileTheStreamIsHeld_WaitsForTheWriterAndEveryLineArrives()
     {
-        const int Lines = 10_000;
+        // Twice what the log's buffers hold, at about a hundred bytes a line.
+        const int Lines = 20_000;
         using var output = new HeldStream();
         using var log = new JsonLinesLog(output, world: 7, LogLevel.Information);
         var logger = log.CreateLogger("testmod.trade");

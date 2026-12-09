@@ -19,10 +19,12 @@ internal sealed class LogStreamWriter : IDisposable
     // M0 measured this size: a write to the stream per line or per tick costs more than the lines themselves.
     internal const int BufferBytes = 64 * 1024;
 
-    // One being filled and three waiting for the stream or being written to it. With two, a tick at
-    // diag-load's pace waited for a file now and then; with four it never did, and eight and sixteen were
-    // no better (progress.md, T6).
-    private const int Buffers = 4;
+    // One being filled and fifteen waiting for the stream or being written to it: 1 MiB a log. On free cores
+    // four are enough for a tick at diag-load's pace never to wait for a file. The rest are for the moments
+    // the machine gives this thread no core: with other work on every processor, 800,000 ticks waited for the
+    // writer 351 times with four buffers, 37 times with sixteen and once with sixty-four, which would be
+    // 4 MiB for every world (progress.md, T6).
+    private const int Buffers = 16;
 
     private readonly Stream _output;
     private readonly Thread _thread;

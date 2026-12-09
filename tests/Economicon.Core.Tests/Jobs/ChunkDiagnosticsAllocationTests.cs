@@ -88,7 +88,8 @@ public class ChunkDiagnosticsAllocationTests
     public void Write_WhileEveryBufferIsFull_AllocatesNothingOnTheThreadThatWaits()
     {
         const int WarmUpLines = 1_000;
-        const int MeasuredLines = 10_000;
+        // Twice what the log's buffers hold, so the thread is certain to find them all full.
+        const int MeasuredLines = 20_000;
         using var output = new HeldStream();
         using var log = new JsonLinesLog(output, world: 7, LogLevel.Information);
         var logger = log.CreateLogger("testmod.pricing", new LogContext { Tick = 42, System = "pricing" });
