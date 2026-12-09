@@ -1561,3 +1561,71 @@ quoted in *Adversary round 1* above.
 - A member whose declared type holds floating point reports again where its body hands one back
   (`public Spot Place() => default;` is two reports). Each is true and the fix removes both, as T2's record
   already says of a member whose declared type is floating point itself.
+
+## 2026-12-09: T9 — the generator refuses a log method whose enclosing type is not partial
+
+**What changed.** `LogMethod.WhereItSitsOrWhatItTakes` now reads the types around a log method from the
+declaration rather than from the symbol, and checks each one for `partial` beside the check it already did for
+genericity. `ECON0111` names the type that lacks it: *the type 'Bench' around it is not partial, so mark every
+type around a log method partial*.
+
+**The bug, measured both ways.** Only the type immediately around a partial method has to be partial, so a
+log method in a partial type nested inside a non-partial one compiles. `LogMethod.Header` repeats each
+enclosing declaration verbatim, so the generated part declared the non-partial enclosing type a second time.
+Measured this session by building `Economicon.Core` with such a declaration added, once with the new check
+removed and once with it in place (probe file, since removed):
+
+- before: `error CS0101: The namespace 'Economicon.Core' already contains a definition for 'ZzProbeBench'`, at
+  `obj/Debug/net10.0/.../Economicon.Core.ZzProbeBench.ZzProbeLog.LogMessages.g.cs(6,21)` — a file the author
+  never wrote, with no word about logging;
+- after: `error ECON0111: Log method 'Idle' cannot be written: the type 'ZzProbeBench' around it is not
+  partial, so mark every type around a log method partial. ...`, at `src/Economicon.Core/ZzProbe.cs(12,38)` —
+  the author's own line. `CS8795` (the partial method has no implementation) stands beside it, as it does
+  behind every other refusal, and points at the same line.
+
+**Where the check belongs.** Beside the generic-enclosing-type check and not in `Header`, because `Header` is
+the writer: by the time it runs the generator has already decided to write a file, and the acceptance for T6
+asks for a clear message *instead of* generating something wrong. Reading the enclosing types from the
+declaration rather than from the symbol is what makes the refusal and the writer agree — `Header` repeats that
+same declaration, so whatever it cannot carry is exactly what is refused here, and nothing else. The symbol
+walk it replaces found the same types (every declaration of a partial type carries `partial`, and all of them
+carry the same type parameters), so the generic refusals are unchanged; their tests pass untouched.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 43.0s` (build 23.9s, tests (fast) 17.1s,
+guard scan 1.9s), no note added by this change. `dotnet test tests/Economicon.Analyzers.Tests`: 267 passed.
+New: `Generate_AnEnclosingTypeThatIsNotPartial_SaysSo` and
+`Generate_AnEnclosingTypeDeeperUpThatIsNotPartial_SaysSo` (one `ECON0111` naming the type, nothing written, no
+`CS0101`), and `Generate_AMethodTwoPartialTypesDeep_WritesAnImplementationThatCompiles` for the allowed shape
+more than one level deep. Untouched and passing: `Generate_AMethodInsideAnotherType_...`,
+`Generate_AMethodInNoNamespace_...`, `Generate_AMethodOnAGenericType_SaysSo`,
+`Generate_AGenericMethod_SaysSo`, the byte-identical test and the zero-byte test.
+
+**Looked at, not only tested.** The two real builds of `Economicon.Core` quoted above: the error an author
+actually gets, with its file, line and column, before and after.
+
+**Gate wall time.** The fast gate was `GREEN in 13.1s` at the start of this session and `GREEN in 43.0s` after,
+both on the owner's PC — but the second ran while the machine was loaded (build 23.9s against 3.4s incremental
+at the start). This change adds no analyzer work: it is one syntax check inside a generator that already walked
+those ancestors to write the header.
+
+### A fast test over the gate's limit on macos-latest, fixed in this session
+
+CI run 48287158365 (the push before this session) failed on macos-latest in the full check:
+`Over_ARecordStructWithAStringField_IsNotReported: took 1.6s; fast tests must take <= 1s`, inside the nested
+gate that `PublicApiGateTests` runs. Cause: it is the first test to compile a `record`, and the compiler writes
+a record's `Equals`, `GetHashCode`, `ToString`, `Deconstruct` and copy constructor the first time it meets one —
+a cost `CompilerWarmUp`'s own comment says is paid by whichever test meets a construct first. Measured this
+session on the owner's PC, with every other warm-up already run (probe file, since removed): a plain struct
+2 ms, the first record declaration **72 ms**, the next one **1 ms**. A `readonly record struct` is now in
+`CompilerWarmUp.BreaksEveryRule`, and the same first record measures **3 ms**. Nothing about a rule changed and
+no test expectation moved.
+
+A separate fast-gate RED earlier in this session was machine load, not this branch: the same tree re-ran
+`GREEN in 43.0s` with no change, and the first run's build alone took 81.6s against 23.9s. The slowest fast
+test on an idle owner's PC is 0.247 s, so the limit has roughly fourfold headroom there; under about fourfold
+load it tips over. That is the gate script's own threshold, which agents may not loosen.
+
+**Follow-ups noticed.**
+- `CompilerWarmUp` has to grow a construct every time a test uses a C# shape no earlier test did, and nothing
+  tells an author that except a CI failure on the slowest runner. A test that asserted the warm-up source
+  covers every construct the suite compiles would catch it here instead.

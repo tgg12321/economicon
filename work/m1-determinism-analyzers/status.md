@@ -1,3 +1,3 @@
-**Now:** The fraction check now sees fractions hidden inside other values; one review fix left
+**Now:** All the work is built and passing; the goal is ready for its final review
 **Health:** on-track
-**Updated:** 2026-12-09T11:25:27Z
+**Updated:** 2026-12-09T11:40:00Z
