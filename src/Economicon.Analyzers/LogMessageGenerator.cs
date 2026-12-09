@@ -39,7 +39,9 @@ public sealed class LogMessageGenerator : IIncrementalGenerator
         // project with no log method pays nothing (Roslyn, docs/features/incremental-generators.md).
         var methods = context.SyntaxProvider.ForAttributeWithMetadataName(
             Attribute,
-            static (node, _) => node is MethodDeclarationSyntax,
+            // A local function can carry a method attribute too, and it is let through here so that it is
+            // refused with a message rather than passed over in silence.
+            static (node, _) => node is MethodDeclarationSyntax or LocalFunctionStatementSyntax,
             static (found, _) => LogMethod.Read(found));
 
         // Collected rather than written one at a time so that every log method of one type lands in one file:
@@ -82,13 +84,14 @@ public sealed class LogMessageGenerator : IIncrementalGenerator
             depth++;
         }
 
-        foreach (var method in methods)
+        for (var written = 0; written < methods.Length; written++)
         {
-            AppendMethod(source, method, depth);
-            if (method != methods[methods.Length - 1])
+            if (written > 0)
             {
                 source.AppendLine();
             }
+
+            AppendMethod(source, methods[written], depth);
         }
 
         for (; depth > 0; depth--)

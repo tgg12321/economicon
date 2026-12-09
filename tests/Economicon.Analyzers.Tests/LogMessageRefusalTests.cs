@@ -300,6 +300,75 @@ public class LogMessageRefusalTests
         Assert.That(run.Reported.Single(), Is.EqualTo("ECON0112"));
     }
 
+    [Test]
+    public void Generate_AnAttributedLocalFunction_SaysSo()
+    {
+        const string Local = """
+            using Economicon.Core;
+            using Microsoft.Extensions.Logging;
+
+            internal static class Log
+            {
+                internal static void Run(JsonLinesLogger logger)
+                {
+                    [LogMessage(LogLevel.Information, "Idle")]
+                    static void Idle(JsonLinesLogger logger)
+                    {
+                    }
+
+                    Idle(logger);
+                }
+            }
+            """;
+
+        var run = GeneratedByLogMessages.Over(Local);
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0111"));
+        Assert.That(run.Messages, Does.Contain("it is not a method of a type"));
+    }
+
+    [Test]
+    public void Generate_AnExtensionMethod_SaysSo()
+    {
+        const string Extension = """
+            using Economicon.Core;
+            using Microsoft.Extensions.Logging;
+
+            internal static partial class Log
+            {
+                [LogMessage(LogLevel.Information, "Idle")]
+                internal static partial void Idle(this JsonLinesLogger logger);
+            }
+            """;
+
+        var run = GeneratedByLogMessages.Over(Extension);
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0111"));
+        Assert.That(run.Messages, Does.Contain("extension method"));
+    }
+
+    // Everything an editor hands a generator while a line is being typed: the attribute's arguments do not
+    // bind yet, so reading them would throw and the build would blame the generator for the half-written line.
+    [Test]
+    public void Generate_AnAttributeWithNoArgumentsYet_SaysSoRatherThanThrowing()
+    {
+        const string HalfWritten = """
+            using Economicon.Core;
+            using Microsoft.Extensions.Logging;
+
+            internal static partial class Log
+            {
+                [LogMessage]
+                internal static partial void Idle(JsonLinesLogger logger);
+            }
+            """;
+
+        var run = GeneratedByLogMessages.Over(HalfWritten);
+
+        Assert.That(run.Reported.Single(), Is.EqualTo("ECON0111"));
+        Assert.That(run.Messages, Does.Contain("no level and message"));
+    }
+
     private static string Declaring(string parameters, string template) =>
         $$"""
         using Economicon.Core;

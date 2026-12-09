@@ -66,9 +66,15 @@ internal sealed class LogMethod(
     public static (LogMethod? Writes, ImmutableArray<LogMessageRefusal> Refuses) Read(
         GeneratorAttributeSyntaxContext found)
     {
-        var method = (IMethodSymbol)found.TargetSymbol;
-        var node = (MethodDeclarationSyntax)found.TargetNode;
         var compilation = found.SemanticModel.Compilation;
+        if (found.TargetSymbol is not IMethodSymbol method
+            || found.TargetNode is not MethodDeclarationSyntax node)
+        {
+            return Refusing(LogMessageRefusal.OfADeclaration(
+                found.TargetSymbol.Name,
+                found.TargetNode.GetLocation(),
+                "it is not a method of a type"));
+        }
 
         var cannotWrite = WhyItCannotBeWritten(method, node, compilation);
         if (cannotWrite is not null)
@@ -97,6 +103,15 @@ internal sealed class LogMethod(
         var attribute = found.Attributes[0];
         var at = attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation()
             ?? node.Identifier.GetLocation();
+
+        // Half-written source reaches a generator on every keystroke in an editor, and an attribute whose
+        // arguments do not bind yet arrives with none: reading them would throw and the build would blame
+        // the generator rather than the line being typed.
+        if (attribute.ConstructorArguments.Length != 2)
+        {
+            return Refusing(LogMessageRefusal.OfADeclaration(
+                method.Name, at, "its attribute gives no level and message"));
+        }
 
         var level = EnumMemberName.Of(attribute.ConstructorArguments[0]);
         if (level is null || string.Equals(level, NoLevel, StringComparison.Ordinal))
@@ -196,6 +211,11 @@ internal sealed class LogMethod(
         if (!method.ReturnsVoid)
         {
             return "it does not return void";
+        }
+
+        if (method.IsExtensionMethod)
+        {
+            return "it is an extension method";
         }
 
         return method.IsGenericMethod ? "it is generic" : WhereItSitsOrWhatItTakes(method, compilation);
