@@ -48,3 +48,40 @@ merges, finds nothing and marks it, at the cost of that session.
 **Chosen:** (a). This is a wait on another lane, not on the owner: status stays `on-track` while T1 to T4
 are workable and becomes `slowed`, not `stuck`, if only waiting tasks are left.
 **To change it later:** Nothing to redo; `blocked_by` is cleared by the next session's orientation.
+
+## A5 (T1, 2026-12-09): World data is fingerprinted as it sits in memory, with no copy made first
+**Question:** Which bytes does a table store write and hash: design §6's form (a header, then each
+column's block as it is in memory) or an encoded form?
+**Options:** Measured on `hash-load`'s shape on the owner's PC (progress.md, T1, the decision record):
+(a) design §6's form fed to the hash in place, median 1.56 to 1.74 ms a tick; (b) the same bytes copied to
+one buffer first, 3.91 to 4.39 ms; (c) every value encoded little-endian one by one, 5.13 to 6.08 ms;
+(d) the same row by row, 6.54 to 7.57 ms; (e) varints, 7.35 to 7.78 ms. The budget is 6.9 ms. (a), (b) and
+(c) give the same bytes and the same hash on a little-endian machine.
+**Chosen:** (a), the design's form, so nothing was parked. The header holds a form version, the column
+count, the row count and one type code per column, padded to a multiple of 8; the store's ID is not in
+the bytes; a big-endian machine fails loudly instead of writing other bytes; the hash is xxHash3 with
+seed 0.
+**To change it later:** Every recorded hash, every fixed constant in the tests and, from M2 on, every
+save and replay changes with the form. The version field in the header is what makes a later form
+possible without misreading this one.
+
+## A6 (T1, 2026-12-09): Table columns hold whole numbers or fixed-point numbers, nothing else yet
+**Question:** Which element types may a table column have? goal.md asks for a fixed list holding at
+least `long` and `Fixed64`.
+**Options:** (a) exactly `long` and `Fixed64`, the two the repo uses: both are 8 bytes with no padding
+and the same bytes on every supported machine. (b) Also `int`, `EntityId` and other IDs now: nothing in
+this goal uses them, and each needs its own rule for padding its block.
+**Chosen:** (a). Any other type throws when the table is created, naming the type and the store (T2).
+**To change it later:** Adding a type adds a type code and changes no existing table's bytes or hash.
+
+## A7 (T1, 2026-12-09): A store counts as changed whenever a caller is handed a column to write to
+**Question:** How does a store know it was written since its last hash, so an unwritten store is not
+hashed again?
+**Options:** (a) each call that hands out write access to a column marks the store, and read calls hand
+out read-only access and mark nothing: one flag per column handed out. (b) A set call per value: a check
+per value in the hot loop. (c) Only the world's declared writes: a store used outside a world would never
+be hashed again. (d) Always hash and compare: the cost the skip is there to avoid.
+**Chosen:** (a), with the world's declared writes added on top in T6. Outside a world, a caller must take
+the write span again after asking for the hash; a write through a span taken before the hash is not seen.
+Inside a world that case is T6's to prevent or catch.
+**To change it later:** The table store's write calls and T4's tests; no bytes or hashes change.

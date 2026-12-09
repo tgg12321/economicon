@@ -21,7 +21,7 @@
         "The record says how each of a store's own write calls marks it written, and what a caller using a store outside a world must do about a write that outlives the call that granted it (a span kept after its write was over); how such a write is prevented or caught inside a world is left to T6."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

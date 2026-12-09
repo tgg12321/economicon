@@ -44,3 +44,222 @@ No task needs a process file.
 
 Lanes at planning time: `origin/main` has the empty `Economicon.Sim` (d06abd0), so T1 can start.
 `origin/goal/m1-world-schedule` holds only its goal.md so far.
+
+## T1: the hashing spike and the byte form (2026-12-09)
+
+**What changed.** `origin/main` was already merged (the empty `Economicon.Sim` is there, d06abd0).
+`System.IO.Hashing` 10.0.15 is in `quality/Packages.props` and referenced by `Economicon.Sim` alone.
+`Economicon.Sim` has its first public type, `StateHash.Of(ReadOnlySpan<byte>)`: xxHash3, 64 bits, seed 0.
+`econ` references `Economicon.Sim`, and `EngineSuite` has a first `engine:hash-load` (`HashLoad`): every tick
+it writes every cell of 1,000,000 rows × 4 columns × 8 bytes (one 32 MB block for now) and hashes them
+through `StateHash.Of`. Its `Produced` text is the last tick's hash as `0x` and 16 hex digits. No baseline
+is recorded for this first version (questions.md, A2); T4 gives the scenario its final shape, budget and
+baseline.
+
+**Evidence.**
+- Fast check: `GREEN in 16.4s`.
+- Tests, each seen red first against a stub (`Expected: 3244421341483603138 But was: 0` for the empty
+  input; `Expected: 4802910498390149376 But was: 1` for the load's first tick; `Expected: String containing
+  "produced 0x7C00E362237A29D5"` for the report):
+  - `StateHashTests.Of_APublishedInput_IsXxHash3In64BitsWithSeedZero`: four of xxHash3's published seed-0
+    values (the empty input, `Z`, `fCiJ`, `uOnyD2tQQ7v`), read in this session from the package's own test
+    table (dotnet/runtime, `XxHash3Tests.cs`).
+  - `StateHashTests.Of_AnInputPastTheShortPaths_IsTheSameNumberOnEveryMachine`, `Of_OneByteChanged_IsAnotherHash`,
+    `Of_AfterWarmUp_AllocatesNothing` (exactly 0 bytes over 100 calls on 4,096 bytes).
+  - `HashLoadTests`: the hash after ticks 0 and 1 at 1,000 rows and at the scenario's million (slow), the
+    constructor's refusal of no rows, and `RunTick_AfterWarmUp_AllocatesNothing` (exactly 0 bytes).
+  - `EngineSuiteTests`: the scenario list with `engine:hash-load` sixth,
+    `Scenarios_TheEnginesSuite_HoldHashLoadAtAMillionRowsOfFourColumnsAndTheFramesBudget`,
+    `Scenarios_HashLoadBeforeAPass_ProducesTheLastHashAsSixteenHexDigits`, and (slow)
+    `Bench_TheEnginesSuite_RunsEveryTickOfHashLoad_AndReportsItWithNoByteAllocated`: 106 ticks, 0 bytes, the
+    last tick's hash `0x7C00E362237A29D5`.
+  - The hash constants of the load were computed outside the loop under test: a scratch program
+    (git-ignored `tmp/t1/ByteForms`) lays each cell out as eight little-endian bytes with
+    `BinaryPrimitives` and hands them to the package.
+- Looked at it: `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json` (Release, the
+  owner's PC, Ryzen 9 9950X3D, agent cores 16-31, other lanes running). `engine:hash-load`: median
+  1,630,200 ns, 99th percentile 1,929,000 ns, maximum 1,957,800 ns, 0 hitches, `allocatedBytes` 0,
+  `produced` `0x7C00E362237A29D5` (the reference's number), against the provisional 6.9 ms median. The
+  verb exits 1 for it for one reason only, as planned (A2): "the baseline for this machine is missing". The
+  five scenarios with baselines pass.
+- CI on the pushed commit 8e46e47, green on all four jobs (Windows x64, Linux x64, macOS ARM64 and
+  NativeAOT): https://github.com/tgg12321/economicon/actions/runs/48255600534. The three OS jobs ran the
+  full check, so the fixed hash constants above (xxHash3's published values, the 4,096-byte input, the
+  load's ticks at 1,000 and 1,000,000 rows and the pass's last hash) are the same on the three machines.
+  The NativeAOT job publishes `econ` with trim and AOT warnings as errors, and that publish reaches the
+  hashing code only through `engine:hash-load`: `EngineSuite` → `HashLoad.RunTick` → `StateHash.Of` →
+  `XxHash3.HashToUInt64`. The trimmer keeps code something reaches, so the job passing is the proof that
+  `System.IO.Hashing` passes the build games ship as (item 8).
+
+**Settings and declared files changed, with reasons** (the gate's "Notes for review"):
+- `quality/Packages.props`: adds `System.IO.Hashing` 10.0.15, the package the owner granted for xxHash3
+  (goal.md, *Decisions already made*). 10.0.15 is the runtime the pinned SDK brings on this PC
+  (`dotnet --list-runtimes`: Microsoft.NETCore.App 10.0.15) and the logging package's version.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `StateHash` and `StateHash.Of`, the task's new
+  public API. Neither line names a `System.IO.Hashing` type.
+- `src/Economicon.Sim/Economicon.Sim.csproj`: the package reference. `src/Economicon.Cli/Economicon.Cli.csproj`:
+  the reference to `Economicon.Sim`, so the NativeAOT publish of `econ` holds the hashing code.
+- `tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj`: references `Economicon.Testing` and switches
+  background collection off, as every project with an allocation test does.
+- `EngineSuiteTests.Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget` expects the new scenario
+  name in the list, and the whole-suite slow test gives it a baseline in its own temporary file: the task
+  adds a scenario.
+- `econ info --json` is unchanged. Its assembly list is two anchors in `EngineDescription`
+  (`Economicon.Core` and `econ`); referencing `Economicon.Sim` does not add to it, so the NativeAOT job's
+  byte-for-byte comparison is untouched.
+
+### Decision: the byte form of a table store, and how it is hashed (T1, 2026-12-09)
+
+**The question.** Which bytes does a table store write, so that the same values give the same bytes on
+every machine, the hash of a million-row store fits the tick, and M2's snapshots can reuse the bytes as
+they are?
+
+**Options, each measured** on `hash-load`'s shape (1,000,000 rows × 4 `long` columns, every row written
+and the form hashed each tick; 5 warm-up and 101 measured ticks; Release, TieredCompilation off, server GC,
+as `econ` runs; the owner's PC, Ryzen 9 9950X3D, agent cores, other lanes running; three passes, lowest to
+highest median). Budget: median ≤ 6.9 ms.
+
+| Option | Median (ms) | 99th pct (ms) | Max (ms) | Bytes/tick |
+|--------|-------------|---------------|----------|------------|
+| Write only, no hash (the floor) | 0.917 - 1.256 | 0.951 - 1.683 | 1.005 - 1.762 | 0 |
+| **A. Design §6: a small header, then each column's block as it is in memory, fed to the hash in place (no copy)** | **1.559 - 1.740** | 1.660 - 2.374 | 1.804 - 2.736 | 0 |
+| A1. The same bytes, copied into one 32 MB buffer first, hashed in one call | 3.911 - 4.394 | 5.023 - 6.070 | 5.414 - 12.055 | 0 |
+| B. Every value encoded little-endian one by one into a buffer, column by column, hashed in one call | 5.128 - 6.084 | 6.905 - 8.414 | 7.463 - 8.900 | 0 |
+| C. Every value encoded little-endian, row by row (row 0's four values, row 1's, ...) | 6.539 - 7.569 | 8.146 - 13.508 | 8.439 - 19.496 | 0 |
+| D. Every value as a zigzag varint (the compact form protobuf-style formats use), column by column | 7.350 - 7.777 | 8.547 - 10.544 | 8.873 - 11.594 | 0 |
+| Hash only, 32 MB in one call | 0.536 - 0.554 | | | 0 |
+| Hash only, 32 MB as four blocks fed in turn | 0.627 - 0.839 | | | 0 |
+
+What the numbers say:
+- A, A1 and B gave the **same hash** (`0x4DC91BFBD74DCEED`) in every pass. So on a little-endian machine
+  the in-memory blocks are exactly the bytes an explicit little-endian encoder writes, and feeding the hash
+  the header and the four blocks in turn gives exactly the hash of the concatenated bytes. C and D are
+  other bytes and other hashes.
+- Only A leaves the tick room: about 0.6 ms of hashing on top of 0.9 to 1.3 ms of writing. A copy (A1)
+  costs more than the hash itself and needs a second 32 MB. B is within 15 % of the budget on a busy PC
+  with nothing else in the tick, and C and D are over it.
+- Every option allocates 0 bytes per tick; the difference is time and the scratch buffer (32 MB for A1, B
+  and C, up to 40 MB for D, none for A).
+
+**Sources** (all opened in this session):
+- xxHash3 in the package: https://learn.microsoft.com/en-us/dotnet/api/system.io.hashing.xxhash3?view=net-10.0-pp
+  ("an implementation of the XXH3 hash algorithm for generating a 64-bit hash"; `XxHash3()`,
+  `XxHash3(Int64)`, `Append(ReadOnlySpan<Byte>)`, `GetCurrentHashAsUInt64()`, `Reset()`, static
+  `HashToUInt64(ReadOnlySpan<Byte>, Int64)`).
+- The package: https://www.nuget.org/packages/System.IO.Hashing (MIT; net10.0, "No dependencies"; 10.0.x
+  up to 10.0.16). `dotnet package search` listed 10.0.0 to 10.0.16.
+- Its source: https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.IO.Hashing/src/System/IO/Hashing/XxHash3.cs
+  and .../XxHashShared.cs. Input words are read little-endian whatever the host
+  (`BitConverter.IsLittleEndian ? Unsafe.ReadUnaligned<ulong>(data) : BinaryPrimitives.ReverseEndianness(...)`);
+  `Append` copies a short tail into a 256-byte buffer inside the hasher's own state and consumes whole
+  stripes straight from the caller's span, with no heap allocation; the loop is `Vector256`, then
+  `Vector128`, then scalar; a seed other than 0 derives a custom secret on every one-shot call.
+- The algorithm: https://raw.githubusercontent.com/Cyan4973/xxHash/dev/doc/xxhash_spec.md ("it reads it
+  using little-endian convention"; "a given variant shall produce exactly the same output, irrespective of
+  the cpu / os used"; "The default seed is 0") and https://raw.githubusercontent.com/Cyan4973/xxHash/dev/README.md
+  ("produces identical hashes on all platforms, including little- and big-endian systems"; XXH3 59.4 GB/s
+  with AVX2 against XXH64's 19.4 GB/s on an i7-9700K, the same order as the 32 MB in 0.55 ms measured here).
+- Published values used as test constants: https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.IO.Hashing/tests/XxHash3Tests.cs
+  (seed 0: `""` → `0x2d06800538d394c2`, `"Z"` → `0x2753d05a8f320003`, `"fCiJ"` → `0x4d5538d13e22c840`,
+  `"uOnyD2tQQ7v"` → `0xaf35b06df6c0deb4`).
+- Raw bytes of a span: https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.memorymarshal.asbytes
+  ("`T` cannot contain managed object references"; "a raw binary projection over the original span,
+  including over any private instance fields").
+- Struct layout and blittable types: https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.structlayoutattribute
+  ("compilers apply the Sequential layout value to structures by default") and
+  https://learn.microsoft.com/en-us/dotnet/standard/native-interop/best-practices (blittable: "byte, sbyte,
+  short, ushort, int, uint, long, ulong, single, double, nint, nuint"; "NOT blittable: bool"; "SOMETIMES
+  blittable: char").
+- Byte order of the host: https://learn.microsoft.com/en-us/dotnet/api/system.bitconverter.islittleendian.
+- Prior art for "little-endian, fixed width, aligned, readable in place": https://capnproto.org/encoding.html
+  ("Integers: Encoded in little-endian format"; "Primitive types must always be aligned to a multiple of
+  their size") and https://flatbuffers.dev/internals/ ("Each scalar is also always represented in
+  little-endian format, as this corresponds to all commonly used CPUs today"; big-endian machines work "but
+  will be slightly slower because of additional byte-swap intrinsics").
+- Hashing state to compare machines: https://gafferongames.com/post/deterministic_lockstep/ ("you could
+  take a checksum of your entire physics state at the end of each frame and it would be identical").
+
+**Chosen: A, design §6's form.** The evidence points at the design's own form, so nothing is parked. It is
+the only option that leaves the tick room, it needs no scratch memory, and on every supported machine its
+bytes are exactly what the portable encoder (B) writes.
+
+**The form, version 1** (frozen by T3's fixed-input tests; all integers little-endian):
+
+| Offset | Size | Field |
+|--------|------|-------|
+| 0 | 4 | Form version, unsigned, `1` |
+| 4 | 4 | Column count `C`, unsigned |
+| 8 | 8 | Row count `R`, unsigned |
+| 16 | `C` | One element type code per column, in column order: `1` = `long`, `2` = `Fixed64` |
+| 16 + `C` | 0 to 7 | Zero bytes, up to the next multiple of 8 |
+| then | `R` × 8 each | Column 0's values in row order, then column 1's, and so on: each value's 8 bytes as they are in memory |
+
+- **Row count and column layout are part of it** (the count, and each column's type in order), so a table
+  with another row count, another number of columns, or a `long` column where a `Fixed64` was, writes other
+  bytes and gets another hash even when the values agree.
+- **A version is in it.** The form outlives this goal (saves, replays), and a version is what lets a later
+  form (column names, a new store kind) be told apart from this one instead of misread.
+- **Alignment.** The header is padded to a multiple of 8, so every column block starts at an offset that is
+  a multiple of 8 and a reader can copy or map a block straight into an array. Both listed types are 8
+  bytes, so no block needs padding of its own. A later, smaller type would pad its block to a multiple of 8
+  with zero bytes; that is a rule for whoever adds one, and changes no table that exists.
+- **Nothing else is in it**: not the store's ID (the trail and a snapshot key the bytes by ID), no spare
+  capacity (a table's arrays are exactly `R` long), no written mark, no hash count. Two tables that reach
+  the same values by different write histories write the same bytes.
+- **Byte order: little-endian, with a loud failure elsewhere.** Every supported target (x64, ARM64) is
+  little-endian, so the blocks are copied as they are. On a big-endian host (`BitConverter.IsLittleEndian`
+  false) writing the form throws, naming the reason, instead of writing other bytes; the check is a JIT
+  constant and costs nothing. T3 places it and says where.
+- **The hash** is xxHash3, 64 bits, **seed 0**, over exactly these bytes, fed in pieces (the header, then
+  each column block in place), which the measurements show equals the one-call hash of the concatenated
+  bytes. Seed 0 is the algorithm's default: any xxHash3 tool reproduces a store's hash from its bytes with
+  no parameter to pass, and the one-call path does not derive a secret per call. Finding a desync is not a
+  security job, so a secret seed buys nothing. The hasher that takes pieces is one object made at setup
+  (per store or per world, T3's choice), never a static: the world owns its state.
+- **Column element types: `long` and `Fixed64`.** Why each one's bytes are the same on every machine:
+  - `long` is a 64-bit two's-complement integer on every .NET target, 8 bytes with no padding; only the
+    byte order could differ, and that is the big-endian failure above.
+  - `Fixed64` is a struct with exactly one instance field, the `long` behind `Raw`
+    (`src/Economicon.Core/Fixed64.cs:18`; the other five files of the partial type add none), so it is that
+    `long`'s 8 bytes and nothing else, and holds no reference.
+  - Left out on purpose: `float` and `double` (tier L), `bool` and `char` (not always blittable, and a
+    `bool` byte has more than one "true"), `nint` (its size varies), and any struct with more than one
+    field (padding). `int`, `EntityId` and other IDs are follow-ups for the goal that first needs them;
+    adding a type adds a code and changes no existing table's bytes or hash.
+  - The three-OS fixed-input tests of T3 are the check on all of this.
+- **How M2's snapshots reuse it.** A snapshot writes, for each store, the store's ID and then exactly the
+  bytes the store writes through the store interface, so the hash in the trail is the hash of that block
+  of the snapshot and a snapshot can be checked against a trail by hashing its blocks. Loading reads the
+  header, refuses a version, column count, type code or row count that does not match the table the
+  modules registered, and copies each block back into its column array. Compression and chunking sit
+  outside, over these bytes. Nothing in the form is a pointer, a capacity or a machine-sized number.
+
+**How a store knows it was written** (for T2 and T4; item 3):
+- Options: (a) each call that hands out write access to a column sets a written mark on the store, and
+  read calls hand out read-only spans and set nothing; (b) a set call per value that marks each time: a
+  check per element in the hot loop, and no column handed out as a span (item 1); (c) no mark in the store,
+  only the world's declared writes: item 3 asks for the store's own write calls to do it, and a store used
+  outside a world would never be hashed again; (d) always hash and compare: that is the cost the skip
+  exists to avoid (0.55 ms per 32 MB, measured above).
+- Chosen: (a). Every one of a store's own write calls sets the mark before it returns; asking for the hash
+  hashes only when the mark is set or the store was never hashed, counts that hash, and clears the mark.
+  The cost is one flag set per column handed out, never per value. Inside a world T6 adds the marks from
+  declared writes (design §6).
+- **The rule for a caller outside a world.** A write span is good until the next request for the store's
+  hash. A caller that wants to write after asking for the hash takes the span again from the write call; a
+  write through a span taken before the hash is not seen, and the store returns its old hash. A span
+  cannot be kept in a field or on the heap (the compiler refuses), so this can only happen within one
+  method that holds a span across a hash request. How such a write is prevented or caught inside a world
+  is T6's.
+
+**What T2 and T3 take from this.** T2: the type list and codes, exact-length arrays, write calls that mark
+and read calls that do not. T3: the form above byte for byte, the piecewise hash with seed 0, and where the
+big-endian check sits. `StateHash.Of` is the one-call hash this task needed; T3 either grows `StateHash`
+the piecewise path or removes `Of` once nothing calls it (it is unshipped API).
+
+**Follow-ups noticed.**
+- `econ info --json` does not list `Economicon.Sim`; adding an anchor changes the bytes the NativeAOT job
+  compares and two tests, and `m1-world-schedule` may add it too.
+- `SimAssemblyStampTests` still loads the assembly by name because "the project defines no type yet"; it
+  could reach it through `StateHash` now.
+- Column types beyond `long` and `Fixed64` (`int`, `EntityId`), each with its own code.
