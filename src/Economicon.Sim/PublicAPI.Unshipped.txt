@@ -29,6 +29,7 @@ Economicon.Sim.InvariantFailure.Invariant.get -> Economicon.Core.NamespacedId
 Economicon.Sim.InvariantFailure.InvariantFailure() -> void
 Economicon.Sim.InvariantFailure.Message.get -> string!
 Economicon.Sim.InvariantFailure.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantFailure.Source.get -> Economicon.Core.NamespacedId
 Economicon.Sim.InvariantFailure.Tick.get -> long
 Economicon.Sim.InvariantThrewException
 Economicon.Sim.InvariantThrewException.Invariant.get -> Economicon.Core.NamespacedId
@@ -129,6 +130,7 @@ Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Si
 Economicon.Sim.WorldSystemTimes
 override Economicon.Sim.ModuleVersion.GetHashCode() -> int
 override Economicon.Sim.ModuleVersion.ToString() -> string!
+static Economicon.Sim.InvariantFailure.Overflow.get -> Economicon.Core.NamespacedId
 static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
 static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!

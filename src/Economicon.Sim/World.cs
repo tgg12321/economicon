@@ -139,33 +139,19 @@ public sealed class World
     /// invariants before that sample.
     /// </summary>
     /// <exception cref="InvariantFailedException">
-    /// This tick broke rules its modules gave the world. The tick is not finished: the world's
+    /// This tick broke rules its modules gave the world, or, while the world is checking its rules, a system
+    /// or an invariant could not hold one of its numbers. The tick is not finished: the world's
     /// <see cref="Tick"/> still names it.
+    /// </exception>
+    /// <exception cref="OverflowException">
+    /// A system could not hold one of its numbers and the world checks no rules, so there was no rule to
+    /// report it as broken. It never wraps either way (docs/design, section 5).
     /// </exception>
     /// <exception cref="InvariantThrewException">An invariant threw instead of reporting a broken rule.</exception>
     public void Advance()
     {
         var tick = Tick;
-        var slot = _nextTimedTick * _schedule.Count;
-
-        // One reading before the first system and one after each: a system's time is the span between the two
-        // readings around it, so a tick reads the clock once per system instead of twice.
-        var boundary = _time.GetTimestamp();
-        for (var order = 0; order < _schedule.Count; order++)
-        {
-            var name = _schedule.NameAt(order);
-            Log.Tick = tick;
-            Log.System = name;
-            var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
-            using (Profiler.OpenZone(name))
-            {
-                _schedule.SystemAt(order).Run(in context);
-            }
-
-            var closed = _time.GetTimestamp();
-            _times[slot + order] = closed - boundary;
-            boundary = closed;
-        }
+        RunSystems(tick, _nextTimedTick * _schedule.Count);
 
         // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
         Log.System = "";
@@ -182,6 +168,43 @@ public sealed class World
         Metrics.Sample(tick);
         _nextTimedTick = _nextTimedTick + 1 == TimedTickCapacity ? 0 : _nextTimedTick + 1;
         Tick = tick + 1;
+    }
+
+    // Every system of the tick in run order, each timed and logged under its own ID, writing its time into
+    // the tick's run of the ring at slot.
+    private void RunSystems(long tick, int slot)
+    {
+        // One reading before the first system and one after each: a system's time is the span between the two
+        // readings around it, so a tick reads the clock once per system instead of twice.
+        var boundary = _time.GetTimestamp();
+        for (var order = 0; order < _schedule.Count; order++)
+        {
+            var name = _schedule.NameAt(order);
+            Log.Tick = tick;
+            Log.System = name;
+            var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
+
+            // The tick's boundary with a module's own code, where a number it could not hold becomes the
+            // engine's own rule broken rather than an engine error. The filter is what keeps a world that
+            // checks no rules paying nothing: with checks off the handler never runs, so the overflow leaves
+            // Advance as it did before this goal (work/m2-invariants-bundles/progress.md, T1).
+            try
+            {
+                using (Profiler.OpenZone(name))
+                {
+                    _schedule.SystemAt(order).Run(in context);
+                }
+            }
+            catch (OverflowException overflowed) when (CheckInterval > 0)
+            {
+                throw InvariantFailedException.OverflowedIn(
+                    _schedule.IdAt(order), _schedule.ModuleAt(order), tick, overflowed);
+            }
+
+            var closed = _time.GetTimestamp();
+            _times[slot + order] = closed - boundary;
+            boundary = closed;
+        }
     }
 
     private int InRunOrder(int order)

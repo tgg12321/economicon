@@ -63,7 +63,9 @@ internal sealed class Invariants
     /// <summary>
     /// Checks every invariant once, in check order, and reports every rule they found broken together.
     /// </summary>
-    /// <exception cref="InvariantFailedException">At least one invariant reported a broken rule.</exception>
+    /// <exception cref="InvariantFailedException">
+    /// At least one invariant reported a broken rule, or an invariant could not hold one of its numbers.
+    /// </exception>
     /// <exception cref="InvariantThrewException">An invariant threw instead of reporting.</exception>
     internal void Check(long tick)
     {
@@ -77,6 +79,13 @@ internal sealed class Invariants
             try
             {
                 _checks[order].Check(in context);
+            }
+            catch (OverflowException overflowed)
+            {
+                // A number the invariant could not hold is the engine's own rule broken, reported against
+                // the invariant that was running rather than against the last system of the tick.
+                throw InvariantFailedException.OverflowedChecking(
+                    _ids[order], _modules[order], tick, overflowed);
             }
             catch (Exception cause)
             {
