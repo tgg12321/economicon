@@ -1200,3 +1200,119 @@ red on every push since T6; it is the two stale pass timeouts that were failing,
   the suite was one scenario and is the second timing failure this suite's growth has caused (T5 had the
   other). A check that compares the suite's declared tick counts with the timeouts that run it would catch the
   next one; the declared budgets are too generous to bound it directly, so it would need a measured figure.
+
+## T8 (2026-12-09): One column of a grid store draws as a picture
+
+### Decision: where the call lives, what it takes, and how the description names the store (T8, 2026-12-09)
+
+**Options:**
+
+1. *A static call in `Economicon.Sim` taking the rasterizer, the world, the store's `pack:name` and the
+   column* - `GridStoreImage.Of(rasterizer, world, store, column)`. The caller keeps the rasterizer, so the
+   large pixel buffer is reused across pictures (T6's allowance depends on it), and the call is exactly what
+   `m2-queries-watches` and `m2-control-api` will have in hand: a world and the two names out of a request.
+2. *A method on `TableStore`* - `table.Draw(rasterizer, column)`. The store knows its own shape and columns,
+   so no new internal accessor is needed, but the caller has to find and cast the store itself, and the two
+   errors that matter most to whoever typed the request (no store of that ID, a store that is not a table)
+   would be its own problem rather than an error naming what is wrong.
+3. *A method on `World`* - `world.Draw(rasterizer, store, column)`. The same surface as option 1, but it puts
+   a tool path that runs between ticks on the type whose other members are the tick, and `World` is already
+   the widest type in the project.
+
+**Sources:** the shipped surface in this worktree - `src/Economicon.Sim/World.cs:88` (`GetStore`, which
+throws naming the store), `src/Economicon.Sim/TableStore.cs` (`Shape`, `Read<T>`, and the private column
+check), `src/Economicon.Core/FieldRasterizer.cs` (one rasterizer draws any number of images and keeps the
+buffer of the largest), and T1's placement record above ("T8's grid-store call goes in `Economicon.Sim`").
+No external source: this is a choice about a surface that exists only here.
+
+**Chosen:** option 1. The description grows by two fields rather than a second description type: a
+`NamespacedId Store` and an `int Column` on `FieldImageDescription`, which the rasterizer leaves at their
+defaults for a plain grid and which `FieldImageJson` writes as `store` and `column` **before** `width` only
+when a store is named. One description type and one JSON writer serve both callers, and a reader is told what
+the picture is of before what it looks like. `FieldImage`'s constructor became public so the Sim call can
+hand on the picture it was just given with the two fields filled in; the pixels stay the rasterizer's.
+
+### What changed
+
+- `src/Economicon.Sim/GridStoreImage.cs` (new): the public `Of(rasterizer, world, store, column)`, an
+  internal `Of(rasterizer, IStateStore, column)` it delegates to, and an internal
+  `DrawableTypeOf(store, column, columnType)`.
+- `TableStore`: an internal `ColumnTypeAt(int)` - the range check `Column<T>` already made, now with the
+  column's type as its answer, so the picture can pick which read to make before it makes one. `Column<T>`
+  calls it; no message or behaviour changed.
+- `src/Economicon.Sim/Economicon.Sim.csproj`: `InternalsVisibleTo("Economicon.Sim.Tests")` (see A8).
+- `Economicon.Core`: `FieldImageDescription.Store` and `.Column`, a public `FieldImage` constructor, and the
+  two new JSON fields with their documentation.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 13.4s` (build 4.6s, fast tests 7.1s, guard scan 1.6s).
+- `tests/Economicon.Sim.Tests/GridStoreImageTests.cs`, 13 tests, all green:
+  `Of_AColumnOfWholeNumbers_ColoursThePixelAtXAndYByTheCellInRowYTimesWidthPlusX` (pixel (x, y) is the public
+  mapping's colour of row `y * width + x`), `Of_AColumn_DescribesTheGridAndNamesTheStoreAndTheColumn`,
+  `Of_AColumnOfFixed64_DrawsItsRawValuesAndSaysSo` (the same picture as the whole-number column of the same
+  numbers), `Of_AStoreNoModuleRegistered_ThrowsNamingTheStore`,
+  `Of_ATableStoreWithNoGridShape_ThrowsNamingTheStore`,
+  `Of_AColumnTheStoreHasNot_ThrowsNamingTheStoreAndTheColumn` (columns 7 and -1),
+  `Of_AStoreThatIsNotATableStore_ThrowsNamingTheStore`,
+  `DrawableTypeOf_AColumnOfNeitherLongNorFixed64_ThrowsNamingTheStoreTheColumnAndTheType`,
+  `DrawableTypeOf_AColumnTheRampCanDraw_IsItsElementType` (long and Fixed64),
+  `Of_AColumn_HashesTheStoreNoFurther` and
+  `Of_AColumn_LeavesTheTrailAndTheFinalHashAsIfNoPictureHadBeenDrawn`.
+- `tests/Economicon.Core.Tests`: `Write_ADescriptionOfAStoresColumn_NamesTheStoreAndTheColumnBeforeTheSize`
+  (the whole JSON text) and `Constructor_GivenPixelsAndADescription_HoldsBoth`. The three existing full-text
+  JSON tests are unchanged and still pass: a plain grid's JSON has neither field.
+- The whole `Economicon.Sim.Tests` project: 240 passed, 0 failed. `TableStoreByteFormTests` and
+  `WorldHashTrailTests` are untouched, so M1's fixed-input bytes and `0x9B5BFBB9D00BCE89` still hold.
+
+### What I looked at, not only the tests
+
+A throwaway console program under git-ignored `tmp/t8/look/`, public API only, as a mod would: a module
+registering `look:terrain` (192 x 128, a `long` column and a `Fixed64` one) with a system that shapes a bowl
+and a ridge, plus `look:plain`, a 4-row table with no shape. It drew both columns, wrote each as a PNG and
+printed its JSON:
+
+```
+heights.png  {"store":"look:terrain","column":0,"width":192,"height":128,"elementType":"long",
+              "minimum":-12121,"maximum":1000,"mapping":"viridis-9","stops":[...]}
+slopes.png   {"store":"look:terrain","column":1,"width":192,"height":128,"elementType":"Fixed64",
+              "minimum":0.0000000000,"maximum":0.9947916667,"mapping":"viridis-9","stops":[...]}
+hash count before 1, after 1; trail the same: True
+```
+
+Opened with my image viewer: **heights.png** is a bright yellow bowl in the middle fading through green, teal
+and blue to dark purple at the corners - the highest cells at the centre take the last stop and the lowest
+the first, as the ramp documents - with a narrow brighter stripe down the left edge, which is the ridge the
+program adds in the first eight columns. **slopes.png** is a left-to-right ramp from dark purple to bright
+yellow with no vertical variation, which is `x / width` and pins the orientation: x grows to the right, and
+row 0 is the top. Both agree with T1's mapping record.
+
+The four wrong requests, as whoever typed them would read them:
+
+```
+unknown store   : ArgumentException: The world has no store 'look:absent'.
+no grid shape   : ArgumentException: Table store 'look:plain' has no grid shape, so its 4 rows are no grid:
+                  a store is registered with a width and a height to be drawn.
+column 7 of 2   : ArgumentOutOfRangeException: Table store 'look:terrain' has no column 7: it has 2.
+column -1       : ArgumentOutOfRangeException: Table store 'look:terrain' has no column -1: it has 2.
+```
+
+### Notes for review
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: five lines for `FieldImageDescription.Store` and `.Column`
+  and the public `FieldImage` constructor - the description has to name the store and the column (goal.md,
+  outcome 8), and the constructor is what lets the Sim call add them to the picture it was handed.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: two lines for `GridStoreImage` and its one public method,
+  which is this task's whole purpose.
+- The older notes stand with their earlier reasons (T2 to T7: the renamed suite test, Core's and Sim's
+  earlier API lines, the three goldens).
+
+### Follow-ups noticed (not tasks)
+
+- **`World.GetStore`'s `ParamName` is `id`, not the caller's `store`.** The unknown-store error that reaches a
+  caller of `GridStoreImage.Of` therefore names the parameter of the call it came from rather than the one
+  the caller passed. The message names the store, which is what matters to a reader; aligning the two would
+  be a rename in `World`.
+- **No allocation test for the grid-store path.** T6's covers rasterize-and-encode, and this call adds only
+  a span read and a struct copy on top of it. A picture is drawn between ticks and never in one, so no
+  allocation budget reaches it.

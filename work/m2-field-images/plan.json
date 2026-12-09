@@ -144,7 +144,7 @@
         "T3",
         "T7"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 7; outcome 8. Lives in `Economicon.Sim` or a project above it (the dependency rule), as T1's placement record says. Declares its new public members in that project's `PublicAPI.Unshipped.txt`, with a reason. This child adds no `econ` verb: `m2-queries-watches` and `m2-control-api` expose the call (goal.md, *Out*)."
     },

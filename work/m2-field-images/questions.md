@@ -213,3 +213,29 @@ this goal's picture scenario joined the suite. Should the 30-second limit move?
 in progress.md, T7, "The repo was red at orientation". The suite measured a second when the limit was written
 and 16.4 seconds now.
 **To change it later:** one constant in one test file, and the comment beside it.
+
+## A8 (T8, 2026-12-09): Two errors no world can cause are checked through the engine's own view of them
+
+**Question:** The picture call must refuse a store that is not a table store and a column of an element type
+the ramp cannot draw, each with a test. No world can present either: every store a module registers is a
+`TableStore`, and a `TableStore` column holds `long` or `Fixed64` and nothing else. How should the two
+guards be tested?
+
+**Options:**
+- **`InternalsVisibleTo("Economicon.Sim.Tests")`** and two internal seams: an internal
+  `GridStoreImage.Of(FieldRasterizer, IStateStore, int)` that the public call delegates to, and an internal
+  `DrawableTypeOf(store, column, columnType)`. The test passes its own `IStateStore` and `typeof(int)` and
+  pins both messages. `Economicon.Core` already does exactly this for `Crc32` (A1), so the mechanism and its
+  limits are settled in this repo.
+- **Make both seams public**: a second public overload taking `IStateStore` and a public type-to-element-type
+  helper, neither of which any caller needs. The engine would then have to keep them.
+- **Leave the guards untested**: the public call would still throw, but nothing would hold the message, and
+  the day a third kind of store or column arrives the message is what an agent reads instead of code.
+
+**Chosen:** the first. The public surface stays the single call goal.md asks for, both guards have a test
+that would fail if their message stopped naming the store, and the tests say in a comment that no world
+reaches them. Note that the `IStateStore` seam is not dead weight: it is where the cast happens, so the
+public call is three lines.
+
+**To change it later:** making either seam public is one line each in `PublicAPI.Unshipped.txt` and no test
+change; removing the attribute would mean deleting two tests and accepting the guards are unpinned.
