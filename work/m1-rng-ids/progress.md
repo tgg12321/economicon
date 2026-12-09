@@ -1826,6 +1826,8 @@ measurement. That gap is the whole reason the test scans the code with comments 
   https://github.com/tgg12321/economicon/actions/runs/48208355565 - `check (windows-latest)`,
   `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot`. The row's constant
   `0x442D6ECBAAD2EA86` is the same on Windows x64, Linux x64 and macOS ARM64.
+- CI on `975129d` (the ban on numbers the engine cannot repeat): all four jobs green -
+  https://github.com/tgg12321/economicon/actions/runs/48209008377
 - `dotnet test tests/Economicon.Core.Tests -c Release --filter "FullyQualifiedName~RandomFingerprintTests"`:
   8 passed in 486 ms.
 - `dotnet test tests/Economicon.Quality.Tests -c Release --filter "FullyQualifiedName~FloatingPoint|FullyQualifiedName~OrdinalText"`:
