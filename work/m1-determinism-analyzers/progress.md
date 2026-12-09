@@ -38,14 +38,54 @@ packages, T1), `quality/Economicon.props` (the reference that reaches every tier
 
 ## 2026-12-08: T1 — the analyzer project reaches every tier build; the rules themselves are parked on Q1
 
-**What changed.** `src/Economicon.Analyzers` (netstandard2.0) and `tests/Economicon.Analyzers.Tests` exist,
-are in `Economicon.slnx`, and build under the shared settings. `quality/Packages.props` gains
-`Microsoft.CodeAnalysis.CSharp` 5.0.0 and nothing else; `quality/Economicon.props` gains one `ItemGroup` that
-hands the analyzer assembly to the compiler of every project these settings reach, and nothing else. Neither
-added line names an analysis setting, so the guard scan passes. The analyzer assembly ships the tier reader
-every rule needs (`SimTierOfAssembly`) with its tests.
+**What changed.** Nothing in the end: the branch is back where it started, with this record and two parked
+questions. The spike was built, measured, found wanting by CI, and reverted (commit "revert the analyzer
+wiring: CI shows a consumer must not build it"). What it settled is below, and it settles most of T1's
+research; what it did not settle is the one acceptance criterion the next session has to design against.
 
-**What is not done.** The `async` rule itself. It was written, measured working, and then taken back out: the
+The form that was tried: `src/Economicon.Analyzers` (netstandard2.0) and `tests/Economicon.Analyzers.Tests`
+in `Economicon.slnx`; `quality/Packages.props` plus `Microsoft.CodeAnalysis.CSharp` 5.0.0 and nothing else;
+`quality/Economicon.props` plus one `ItemGroup` giving every project a `ProjectReference` to the analyzer
+project with `OutputItemType="Analyzer"` and `ReferenceOutputAssembly="false"`. Locally that was green
+everywhere, including the full gate in `../tradegame-game`. On CI it is not sound, and the record below says
+why.
+
+**What is not done.** Two things, one of them for the owner.
+
+**1. The wiring itself needs a different shape (an agent decision, for the next session).** A
+`ProjectReference` from every project makes every build of every project build the analyzer project into the
+engine's own `src/Economicon.Analyzers/bin` and `obj`. The test suite builds scratch projects from several
+NUnit fixtures at once, in separate `dotnet build` processes, and the gate's own tests copy the repo into
+throwaway worktrees and build there. CI run 48234041176 shows both consequences:
+- `check (windows-latest)`: `BannedCallTests` failed because the fixture build hit
+  `error MSB4018: The "GenerateDepsFile" task failed unexpectedly. System.IO.IOException: The process cannot
+  access the file '...\src\Economicon.Analyzers\bin\Debug\netstandard2.0\Economicon.Analyzers.deps.json'
+  because it is being used by another process.` Two parallel fixture builds built the analyzer project at the
+  same time. It is cold for them because the full gate builds Release while a fixture build defaults to Debug.
+- `check (windows-latest)`: two `PassBaselinesTests` fixtures failed in setup, unable to remove their
+  throwaway worktree: `git exited 255 ... error: failed to delete '...\building-<32 hex>': Filename too
+  long`. `src/Economicon.Analyzers/obj/Debug/netstandard2.0/...` inside a temp worktree path crosses the
+  Windows path limit.
+- `check (ubuntu-latest)`: `PublicApiGateTests`, which runs a nested `check.ps1` inside a repo copy, failed
+  because in that copy `Of_ACompilationStampedWithATier("L")` took 1.7 s against the 1 s fast-tier limit. On
+  this PC the same test is 201 ms after the warm-up fixture. The warm-up is not enough on a cold or loaded
+  machine, which is the machine the workflow doc says to design for.
+- `native-aot` and `check (macos-latest)` passed. Reproduced locally: clearing the analyzer's Debug output and
+  running four fixture-building fixtures in parallel passed here (8 tests, 7 s), so the race is
+  timing-dependent, which makes it a flaky gate rather than a safe one.
+
+So a consumer must not build the analyzer project; it has to be handed a built assembly, the way
+`FixtureProject` already hands scratch projects `Economicon.Core.dll` rather than a project reference. What
+that costs is build ordering: nothing then guarantees the assembly exists before the first project that needs
+it, and a missing file given to `-analyzer:` is a hard compile error rather than a silent skip. Shapes for the
+next session to measure, none of them tried yet: an `<Analyzer Include="...">` pointing at a
+configuration-independent output path that the solution build fills, with the ordering problem solved
+explicitly; a `ProjectReference` whose output path is configuration-independent so one warm build serves every
+consumer; or per-consumer `AdditionalProperties` so no two consumers share an output folder (which lengthens
+paths and compiles the analyzer once per project, so it has to be measured against the gate's time). Whichever
+is chosen, the three CI failures above are its acceptance test, and `-Full` has to be run on CI, not only here.
+
+**2. The `async` rule itself. It was written, measured working, and then taken back out: the
 guard scan rejects the one call Roslyn requires of every analyzer. See Q1 in questions.md. T1 keeps
 `passes: false` with `blocked_by: Q1`, and every other task depends on T1, so the goal is stuck until Q1 is
 answered.
@@ -78,14 +118,32 @@ sentence without a trailing period, or several with one.
   (`IDE0051`, `IDE0060`), so the report is load-bearing by construction.
 
 **Gates.**
-- Fast gate before the analyzers: `GREEN in 6.6s` (build 1.9s, tests 4.3s, guard 0.5s). After:
-  `GREEN in 7.2s` (build 2.1s, tests 4.5s, guard 0.5s) — about 0.6 s, which the workflow doc counts as
-  seconds, not minutes.
+- Fast gate before the analyzers: `GREEN in 6.6s` (build 1.9s, tests 4.3s, guard 0.5s). With the reverted
+  wiring in place: `GREEN in 7.0s` (build 2.1s, tests 4.3s, guard 0.6s) — about 0.4 s, which the workflow doc
+  counts as seconds, not minutes. The number is kept because whatever wiring replaces it should not cost
+  more; it is not a measurement of what is on the branch now, which is the 6.6 s figure.
 - `../tradegame-game` with `EngineRoot` pointing at this worktree, `check.ps1 -Full`: `GREEN in 9.1s`
   (build 7.1s, tests 1.8s, guard 0.2s), `git status --porcelain` empty in that repo afterwards, and
   `src/Economicon.Analyzers/bin/Release/netstandard2.0/Economicon.Analyzers.dll` in this worktree afterwards,
   so the game's Release build really did build and load this worktree's analyzer assembly.
-- CI on the goal branch: run 48232927966 on commit `fb19d3c` (link at the end of this entry).
+- CI on the goal branch, `https://github.com/tgg12321/economicon/actions/runs/48232927966` (commit `fb19d3c`):
+  `check (ubuntu-latest)` green, `native-aot` red with
+  `error NETSDK1207: Ahead-of-time compilation is not supported for the target framework.` against
+  `src/Economicon.Analyzers`. Cause: MSBuild hands a global property down the whole project graph, and NuGet's
+  restore walk passes it on whatever a reference asks to undefine, so `dotnet publish -p:PublishAot=true`
+  asked a netstandard2.0 assembly to be compiled ahead of time. `UndefineProperties` on the reference does
+  not help, because restore ignores it (`NuGet.targets:526`, the `MSBuild` task in
+  `_GenerateRestoreGraphProjectEntry` takes `Properties` and no `RemoveProperties`); with `--no-restore` the
+  same publish succeeds. The fix that works, measured: the analyzer project declares those properties local
+  (`TreatAsLocalProperty="PublishAot;PublishTrimmed;PublishSingleFile;PublishReadyToRun"`) and answers them
+  false itself. After it, `https://github.com/tgg12321/economicon/actions/runs/48234041176` (commit
+  `9a95000`) has `native-aot` and `check (macos-latest)` green, and locally
+  `dotnet publish src/Economicon.Cli -c Release -r win-x64 -p:PublishAot=true` produces a native `econ.exe`
+  that prints `{"name":"Economicon.Core","tier":"L"}`, and the benchmark publishes and runs natively with
+  `diag-load` at median 55.1 us, 99th percentile 57.8 us, maximum 118.2 us, 0 B allocated, budget met. This
+  fix belongs in whatever wiring replaces the reverted one.
+- The same run 48234041176 is what shows the wiring unsound: `check (windows-latest)` and
+  `check (ubuntu-latest)` red, for the three reasons under *What is not done*.
 
 ### Decision: how does `Economicon.Analyzers` build under the shared settings, and what target framework? (T1, 2026-12-08)
 **Options:**
@@ -127,12 +185,19 @@ Roslyn in its output folder.
   because then "a project with no tier gets none of the six" would be true only by never running them.
 **Sources:** `https://learn.microsoft.com/en-us/visualstudio/msbuild/common-msbuild-project-items#projectreference`
 (read this session) for `OutputItemType` and `ReferenceOutputAssembly`; the measurements above.
-**Chosen:** the `ProjectReference` form, conditioned on
-`!$(MSBuildProjectName.StartsWith('Economicon.Analyzers'))`. That one condition keeps the assembly from
-carrying its own rules and keeps its test project, which references it as a library, from naming the same
-project twice as a `ProjectReference`. Measured: an assembly passed to the compiler with `-analyzer:` that
-contains no analyzer type is silent (no CS8033 or anything else), which is why the wiring could be landed
-green ahead of the rules.
+**Chosen:** nothing yet — this is the one decision the spike did not reach, and the next session owns it.
+The `ProjectReference` form was chosen, built and reverted: see *What is not done*, item 1, for the three CI
+failures that rule it out and for the shapes left to measure. What the attempt did settle and the next
+session should keep:
+- The condition `!$(MSBuildProjectName.StartsWith('Economicon.Analyzers'))` keeps the assembly from carrying
+  its own rules and keeps its test project, which references it as a library, from naming the same project
+  twice as a `ProjectReference`.
+- An assembly passed to the compiler with `-analyzer:` that contains no analyzer type is silent (no CS8033 or
+  anything else), measured — so the wiring can be landed and tested before the rules exist.
+- `$(MSBuildThisFileDirectory)` resolves inside whichever engine checkout a repo imports, proven by the
+  `tradegame-game` run above building this worktree's analyzer assembly in Release.
+- Whatever hands the assembly over, the publishing properties have to be dealt with as under *Gates*, or a
+  native publish of a game fails.
 
 ### Decision: how does a rule learn the project's tier? (T1, 2026-12-08)
 **Options:**

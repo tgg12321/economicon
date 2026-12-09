@@ -82,8 +82,10 @@ method name and flags enum both contain the literal `GeneratedCode`. How should 
 
 ## Q2 (T1, 2026-12-08): Should every build stop printing two warnings about the new checks project?
 **Decision:** Let the shared build settings skip one setting for the checks project, to clear two warnings?
-**Why it matters:** Every build, yours and a game's, now prints two warnings saying a setting does not apply
-to the checks project. Nothing fails and nothing is slower, but your builds are no longer warning-free.
+**Why it matters:** As soon as the checks project is part of the build, every build, yours and a game's,
+prints two warnings saying a setting does not apply to it. Nothing fails and nothing is slower, but your
+builds stop being warning-free. It is not happening on the branch today, because the first attempt at the
+groundwork was taken back out; it will the moment it goes back in.
 **Choices:**
 - **Skip the setting for that one project** (recommended): three lines in the shared settings, and every
   build goes back to no warnings. The setting still applies to everything that ships in a game.
@@ -95,9 +97,10 @@ build tool and never ships, so the warning has nothing to tell you and can only 
 that setting is unsupported, so every build emits `warning NETSDK1210` twice. Should the shared settings not
 set it for that project?
 **Context:**
-- Measured this session: the repo was at `0 Warning(s)` before this goal. `dotnet build Economicon.slnx` now
-  reports `2 Warning(s)`, both `NETSDK1210`, and so does `dotnet build` in `../tradegame-game` against this
-  worktree, because every project's build builds the analyzer project as a dependency.
+- Measured this session: the repo is at `0 Warning(s)` today. With the analyzer project in the build,
+  `dotnet build Economicon.slnx` reported `2 Warning(s)`, both `NETSDK1210`, and so did `dotnet build` in
+  `../tradegame-game` against this worktree. The attempt was reverted for an unrelated reason (progress.md,
+  T1), so the warnings are gone with it and will return with the project.
 - The warning is correct and has no effect: ahead-of-time analysis cannot run on netstandard2.0, and the
   analyzer assembly runs inside the compiler and never ships in a game.
 - Everything that passes the build guards was tried and measured: multi-targeting `netstandard2.0;net10.0`
@@ -113,7 +116,7 @@ set it for that project?
 
 - It is parked rather than done because the build guards reject any added line naming `IsAotCompatible` even
   in a granted file (`scripts/check.ps1:161`), and because it is outside what goal.md grants that file for
-  (the analyzer reference). Nothing is blocked by it: T1's wiring is green with the warnings.
+  (the analyzer reference). Nothing is blocked by it: the warnings never fail a gate.
 **Options:**
 - (a) Add the three lines above to `quality/Economicon.props`, with the exception recorded in
   `quality/approved-exceptions.txt` for the one added line that names the setting. Narrowest change, keeps
