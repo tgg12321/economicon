@@ -262,3 +262,6 @@ Economicon.Core.LogContext.Tick.get -> long
 Economicon.Core.LogContext.Tick.set -> void
 Economicon.Core.Profiler.Capturing.get -> bool
 Economicon.Core.Profiler.Capturing.set -> void
+Economicon.Core.JsonLinesLog.JsonLinesLog(System.IO.Stream! output, long world, Microsoft.Extensions.Logging.LogLevel minimumLevel, int linesPerTick) -> void
+Economicon.Core.JsonLinesLog.LinesDropped.get -> long
+Economicon.Core.JsonLinesLog.LinesWritten.get -> long

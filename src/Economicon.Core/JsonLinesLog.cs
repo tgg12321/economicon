@@ -9,6 +9,8 @@ namespace Economicon.Core;
 /// carrying the log's world and the tick and system of its logger's context at that moment, never a time. The
 /// stream is written by a thread of the log's own, when a buffer is full and on <see cref="Flush"/>: a thread
 /// that logs does not wait for the stream unless the stream has fallen behind by all the log's buffers hold.
+/// A log made with a limit writes that many lines in a tick and no more: the rest are counted, and each tick
+/// that dropped any gets one line of the log's own saying how many.
 /// </summary>
 /// <remarks>
 /// Any thread may write a line: a line is written whole while its thread holds the log, so lines from chunks on several
@@ -17,6 +19,11 @@ namespace Economicon.Core;
 /// </remarks>
 public sealed class JsonLinesLog : IDisposable
 {
+    // No tick reaches this many lines, so a log made without a limit never drops one.
+    private const int NoLimit = int.MaxValue;
+
+    private const string OwnCategory = "economicon.log";
+
     // Held for one whole line, and for handing the buffer over. Entered through Monitor and not as a
     // System.Threading.Lock: a thread's first wait on a Lock allocates (432 bytes, then 152 for each further
     // thread), which would land on a worker in the middle of a tick; a wait on a monitor allocates nothing,
@@ -32,25 +39,67 @@ public sealed class JsonLinesLog : IDisposable
     private readonly long _world;
     private readonly LogLevel _minimumLevel;
 
+    // The lines of the tick in progress, written and dropped. A tick is the log's own Tick: a job's lines
+    // carry the tick of its context and count against the tick the log is in, which a world keeps the same.
+    private readonly int _linesPerTick;
+    private int _linesThisTick;
+    private long _droppedThisTick;
+
+    /// <summary>A log with no limit on its lines: for a host's own lines, not a tick's.</summary>
     public JsonLinesLog(Stream output, long world, LogLevel minimumLevel)
+        : this(output, world, minimumLevel, NoLimit)
+    {
+    }
+
+    /// <summary>
+    /// A log that writes at most <paramref name="linesPerTick"/> lines while <see cref="Tick"/> stays the
+    /// same, from every logger and thread together, so a tick's logging costs no more than that many lines
+    /// however much a system or a mod has to say. The lines over the limit are dropped and counted.
+    /// </summary>
+    public JsonLinesLog(Stream output, long world, LogLevel minimumLevel, int linesPerTick)
     {
         ArgumentNullException.ThrowIfNull(output);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(linesPerTick);
 
         _writer = new LogStreamWriter(output);
         _lines = new LineBuffer(_writer);
         _world = world;
         _minimumLevel = minimumLevel;
+        _linesPerTick = linesPerTick;
     }
+
+    /// <summary>Lines written since the log was made, not counting its own lines about dropped ones.</summary>
+    public long LinesWritten { get; private set; }
+
+    /// <summary>Lines dropped since the log was made because their tick was over the limit.</summary>
+    public long LinesDropped { get; private set; }
 
     /// <summary>
     /// The tick carried from now on by the lines of the loggers <see cref="CreateLogger(string)"/> made. Set
     /// and written by the thread the log belongs to; a chunk on another thread writes through a logger with
-    /// a context of its job's (<see cref="CreateLogger(string, LogContext)"/>).
+    /// a context of its job's (<see cref="CreateLogger(string, LogContext)"/>). Moving it on to another tick
+    /// starts that tick's count of lines, and writes how many lines the tick before it dropped, if any.
     /// </summary>
     public long Tick
     {
         get => _own.Tick;
-        set => _own.Tick = value;
+        set
+        {
+            if (value != _own.Tick)
+            {
+                Monitor.Enter(_gate);
+                try
+                {
+                    CloseTick();
+                }
+                finally
+                {
+                    Monitor.Exit(_gate);
+                }
+            }
+
+            _own.Tick = value;
+        }
     }
 
     /// <summary>The system carried from now on by the lines of the same loggers.</summary>
@@ -96,13 +145,21 @@ public sealed class JsonLinesLog : IDisposable
     /// <summary>Writes every line to the stream and ends the thread that writes it. The stream stays the host's.</summary>
     public void Dispose()
     {
-        // Under the gate, so no line is half written and none starts after it: the flush takes them all.
-        Monitor.Enter(_gate);
-        _disposed = true;
-        Monitor.Exit(_gate);
-
         try
         {
+            // Under the gate, so no line is half written and none starts after it: the flush takes them all,
+            // the last tick's count of dropped lines among them.
+            Monitor.Enter(_gate);
+            try
+            {
+                CloseTick();
+            }
+            finally
+            {
+                _disposed = true;
+                Monitor.Exit(_gate);
+            }
+
             Flush();
         }
         finally
@@ -121,7 +178,12 @@ public sealed class JsonLinesLog : IDisposable
         Monitor.Enter(_gate);
         try
         {
-            BeginLine(level, category, context);
+            if (!AdmitLine())
+            {
+                return;
+            }
+
+            BeginLine(level, category, context.Tick, context.System);
             _lines.WriteText(message);
             if (exceptionText is not null)
             {
@@ -151,7 +213,12 @@ public sealed class JsonLinesLog : IDisposable
         Monitor.Enter(_gate);
         try
         {
-            BeginLine(level, category, context);
+            if (!AdmitLine())
+            {
+                return;
+            }
+
+            BeginLine(level, category, context.Tick, context.System);
             var rest = template.AsSpan();
             foreach (var value in values)
             {
@@ -169,15 +236,48 @@ public sealed class JsonLinesLog : IDisposable
         }
     }
 
-    private void BeginLine(LogLevel level, string category, LogContext context)
+    // Called with the gate held, before a line's first byte: whether the tick has room for one more line.
+    private bool AdmitLine()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_linesThisTick == _linesPerTick)
+        {
+            _droppedThisTick++;
+            LinesDropped++;
+            return false;
+        }
+
+        _linesThisTick++;
+        LinesWritten++;
+        return true;
+    }
+
+    // Called with the gate held, when the tick moves on and when the log is closed. The line is the log's
+    // own: it carries the tick that dropped the lines and no system, and no level filters it out.
+    private void CloseTick()
+    {
+        if (_droppedThisTick > 0)
+        {
+            BeginLine(LogLevel.Warning, OwnCategory, _own.Tick, system: "");
+            _lines.WriteRaw("Lines dropped over the limit of "u8);
+            _lines.WriteNumber(_linesPerTick);
+            _lines.WriteRaw(" a tick: "u8);
+            _lines.WriteNumber(_droppedThisTick);
+            EndLine();
+        }
+
+        _linesThisTick = 0;
+        _droppedThisTick = 0;
+    }
+
+    private void BeginLine(LogLevel level, string category, long tick, string system)
+    {
         _lines.WriteRaw("{\"world\":"u8);
         _lines.WriteNumber(_world);
         _lines.WriteRaw(",\"tick\":"u8);
-        _lines.WriteNumber(context.Tick);
+        _lines.WriteNumber(tick);
         _lines.WriteRaw(",\"system\":\""u8);
-        _lines.WriteText(context.System);
+        _lines.WriteText(system);
         _lines.WriteRaw("\",\"level\":\""u8);
         _lines.WriteRaw(LevelText(level));
         _lines.WriteRaw("\",\"category\":\""u8);
