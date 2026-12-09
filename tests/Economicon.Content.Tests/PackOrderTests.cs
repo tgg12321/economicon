@@ -24,6 +24,10 @@ public class PackOrderTests
     private static readonly string[] TheOneSixPackOrder = ["base mmm nnn yankee zulu aaa"];
     private static readonly string[] ModNeedsMissing = ["mod", "missing"];
     private static readonly string[] TheCircle = ["one", "three", "two"];
+    private static readonly ImmutableArray<string> PlayersOwnOrder = ["zulu", "aaa", "mmm"];
+    private static readonly string[] BaseThenMod = ["base", "mod"];
+    private static readonly string[] ModNeedsBase = ["mod", "base"];
+    private static readonly ContentErrorKind[] TheCircleAlone = [ContentErrorKind.DependencyCycle];
 
     private static readonly ContentErrorKind[] TheTwoRootFaults =
         [ContentErrorKind.MissingDependency, ContentErrorKind.DependencyCycle];
@@ -160,6 +164,82 @@ public class PackOrderTests
         Assert.That(Kinds(order), Is.EqualTo(TheTwoRootFaults));
         Assert.That(order.Errors.SelectMany(each => each.Ids), Has.No.Member("after"));
         Assert.That(order.Errors.SelectMany(each => each.Ids), Has.No.Member("further"));
+    }
+
+    [Test]
+    public void Of_APlayerOrder_LoadsThePacksInItInPlaceOfTheIdTieBreak()
+    {
+        var order = PackOrder.Of([Manifest("aaa"), Manifest("mmm"), Manifest("zulu")], null, PlayersOwnOrder);
+
+        Assert.That(Ids(order), Is.EqualTo(PlayersOwnOrder));
+        Assert.That(order.Packs.Select(each => each.Reason), Is.All.EqualTo(PackOrderReason.PlayerOrder));
+    }
+
+    [Test]
+    public void Of_APlayerOrderThatKeepsEveryDependency_IsTakenAsItIs()
+    {
+        var order = PackOrder.Of([Manifest("mod", "base"), Manifest("base")], null, ["base", "mod"]);
+
+        Assert.That(Ids(order), Is.EqualTo(BaseThenMod));
+    }
+
+    [Test]
+    public void Of_APlayerOrderPuttingAPackBeforeOneItDependsOn_NamesBothAndTheLineThatAsksForIt()
+    {
+        var order = PackOrder.Of([Manifest("mod", "base"), Manifest("base")], null, ["mod", "base"]);
+
+        var fault = order.Errors.Single();
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.PlayerOrderBreaksDependency));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Ordering));
+        Assert.That(fault.Where.Line, Is.EqualTo(FirstDependencyLine));
+        Assert.That(fault.Ids, Is.EqualTo(ModNeedsBase));
+    }
+
+    [Test]
+    public void Of_APlayerOrderOverPacksInACircle_ReportsTheCircleAndNotTheOrderItForced()
+    {
+        var order = PackOrder.Of(
+            [Manifest("one", "two"), Manifest("two", "one")],
+            null,
+            ["one", "two"]);
+
+        Assert.That(Kinds(order), Is.EqualTo(TheCircleAlone));
+    }
+
+    [Test]
+    public void Of_APlayerOrderNamingAPackThatIsNotThere_IsRefusedAsTheCallersMistake()
+    {
+        var refused = Assert.Throws<ArgumentException>(() =>
+            PackOrder.Of([Manifest("base")], null, ["base", "ghost"]));
+
+        Assert.That(refused!.Message, Does.Contain("ghost"));
+    }
+
+    [Test]
+    public void Of_APlayerOrderLeavingAPackOut_IsRefusedAsTheCallersMistake()
+    {
+        var refused = Assert.Throws<ArgumentException>(() =>
+            PackOrder.Of([Manifest("base"), Manifest("mod")], null, ["base"]));
+
+        Assert.That(refused!.Message, Does.Contain("mod"));
+    }
+
+    [Test]
+    public void Of_APlayerOrderNamingOnePackTwice_IsRefusedAsTheCallersMistake()
+    {
+        var refused = Assert.Throws<ArgumentException>(() =>
+            PackOrder.Of([Manifest("base"), Manifest("mod")], null, ["base", "mod", "mod"]));
+
+        Assert.That(refused!.Message, Does.Contain("mod"));
+    }
+
+    [Test]
+    public void Of_TwoPacksClaimingOneId_IsRefusedBecauseReadingShouldHaveStoppedThem()
+    {
+        var refused = Assert.Throws<ArgumentException>(() =>
+            PackOrder.Of([Manifest("same"), Manifest("same")]));
+
+        Assert.That(refused!.Message, Does.Contain("same"));
     }
 
     private static ImmutableArray<ContentErrorKind> Kinds(PackOrder order) =>

@@ -42,17 +42,46 @@ public sealed partial class PackOrder
     /// it is <see langword="null"/> no pack's compatible game versions are checked, and the caller reports
     /// that check as not run.
     /// </param>
-    public static PackOrder Of(ImmutableArray<PackManifest> manifests, PackVersion? game = null)
+    /// <param name="playerOrder">
+    /// The order the player chose, as pack IDs, which replaces the ID tie-break. It must name every pack
+    /// exactly once: a player order naming a pack that is not there, leaving one out or naming one twice is
+    /// the caller's own mistake, not a fault of any pack, and is refused. Leave it empty to order by ID.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="manifests"/> claims one pack ID twice, or <paramref name="playerOrder"/> does not
+    /// name every pack exactly once.
+    /// </exception>
+    public static PackOrder Of(
+        ImmutableArray<PackManifest> manifests,
+        PackVersion? game = null,
+        ImmutableArray<string> playerOrder = default)
     {
         var packs = (manifests.IsDefault ? [] : manifests)
             .Sort(static (left, right) => string.CompareOrdinal(left.Id, right.Id));
         var placeOf = PlaceOf(packs);
+        var chosen = playerOrder.IsDefault ? [] : playerOrder;
+        if (!chosen.IsEmpty)
+        {
+            Refuse(packs, placeOf, chosen);
+        }
+
         var faults = ImmutableArray.CreateBuilder<ContentError>();
         Faults(packs, placeOf, game, faults);
-        CircleFaults(packs, placeOf, faults);
-        return faults.Count > 0
-            ? new PackOrder([], Sorted(faults))
-            : new PackOrder(Ordered(packs, placeOf), []);
+        var circles = Circles(packs, placeOf);
+        CircleFaults(packs, circles, faults);
+        if (!chosen.IsEmpty)
+        {
+            PlayerOrderFaults(packs, placeOf, circles, chosen, faults);
+        }
+
+        if (faults.Count > 0)
+        {
+            return new PackOrder([], Sorted(faults));
+        }
+
+        return chosen.IsEmpty
+            ? new PackOrder(Ordered(packs, placeOf), [])
+            : new PackOrder(AsChosen(packs, placeOf, chosen), []);
     }
 
     /// <summary>
@@ -123,17 +152,17 @@ public sealed partial class PackOrder
     /// </summary>
     private static void CircleFaults(
         ImmutableArray<PackManifest> packs,
-        Dictionary<string, int> placeOf,
+        ImmutableArray<ImmutableArray<int>> circles,
         ImmutableArray<ContentError>.Builder faults)
     {
-        foreach (var circle in Circles(packs, placeOf))
+        foreach (var circle in circles)
         {
             var first = packs[circle[0]];
             var ids = circle.Select(place => packs[place].Id).ToImmutableArray();
             faults.Add(new ContentError(
                 ContentErrorKind.DependencyCycle,
                 ContentStage.Ordering,
-                ClosingEntry(first, circle, placeOf),
+                ClosingEntry(first, circle, packs),
                 $"these packs depend on each other in a circle, so none of them can load first: " +
                 $"{string.Join(", ", ids)}")
             {
@@ -146,13 +175,16 @@ public sealed partial class PackOrder
     private static ContentLocation ClosingEntry(
         PackManifest pack,
         ImmutableArray<int> circle,
-        Dictionary<string, int> placeOf)
+        ImmutableArray<PackManifest> packs)
     {
         foreach (var dependency in pack.Dependencies)
         {
-            if (placeOf.TryGetValue(dependency.Id, out var place) && circle.Contains(place))
+            foreach (var place in circle)
             {
-                return dependency.Where;
+                if (string.Equals(packs[place].Id, dependency.Id, StringComparison.Ordinal))
+                {
+                    return dependency.Where;
+                }
             }
         }
 
