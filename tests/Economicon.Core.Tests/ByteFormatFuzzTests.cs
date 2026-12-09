@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.Globalization;
 using CsCheck;
 using Economicon.Testing;
@@ -34,6 +35,9 @@ public class ByteFormatFuzzTests
     // busy the machine is.
     private static readonly TimeSpan CaseTimeLimit = TimeSpan.FromSeconds(10);
 
+    // How often the test looks at how long the case in hand has been running.
+    private static readonly TimeSpan TimeBetweenLooks = TimeSpan.FromMilliseconds(100);
+
     [TestCaseSource(typeof(FuzzedRead), nameof(FuzzedRead.All))]
     public void Read_OfRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(FuzzedRead read) =>
         AssertEveryCaseIsRefusedOrReadWithinItsBounds(read, FastCases);
@@ -46,13 +50,34 @@ public class ByteFormatFuzzTests
     private static void AssertEveryCaseIsRefusedOrReadWithinItsBounds(FuzzedRead read, int cases)
     {
         var readWhole = 0;
+        CaseInHand? inHand = null;
 
-        // One thread: a case's allocation is counted on the thread that runs it, with no other case beside it.
-        FuzzInputs.Of(read).Sample(
-            input => readWhole += IsReadWholeWithinItsBounds(read, input) ? 1 : 0,
-            iter: cases,
-            threads: 1,
-            print: Hex);
+        // The whole sample on one thread of its own. One thread, because a case's allocation is counted on
+        // the thread that runs it, with no other case beside it. Its own, and not one borrowed for each case,
+        // because a read that never returns must stop that thread and not the test, and because on a busy
+        // machine a thread handed over ten thousand times is ten thousand waits for a turn.
+        var sampling = Task.Factory.StartNew(
+            () => FuzzInputs.Of(read).Sample(
+                input =>
+                {
+                    Volatile.Write(ref inHand, new CaseInHand(input, Stopwatch.GetTimestamp()));
+                    readWhole += IsReadWholeWithinItsMemory(read, input) ? 1 : 0;
+                    Volatile.Write(ref inHand, null);
+                },
+                iter: cases,
+                threads: 1,
+                print: Hex),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+
+        while (Task.WaitAny([sampling], TimeBetweenLooks) < 0)
+        {
+            AssertIsWithinItsTime(read, Volatile.Read(ref inHand));
+        }
+
+        // Whatever failed a case comes out here, with the input and the seed.
+        sampling.GetAwaiter().GetResult();
 
         // Refusing at the first length proves little about what comes after it, so a share of the inputs must
         // be read to their end: about one in eight of a record's are, and one in twenty is far enough under
@@ -60,41 +85,30 @@ public class ByteFormatFuzzTests
         Assert.That(readWhole, Is.GreaterThan(cases / 20));
     }
 
-    // Whether the input was read whole rather than refused. A case fails the sample by throwing, which is
-    // how the sample reports it beside the input and its seed: whatever the read threw that is not the format
-    // exception leaves through here as it is, and a case over its time or its memory says which and by how
-    // much. Thrown, not asserted: an assertion would be recorded again for every smaller input the sample
-    // tries on the way to the simplest one.
-    private static bool IsReadWholeWithinItsBounds(FuzzedRead read, byte[] input)
+    // The sample cannot report a case that never ends, so the test does, with the input to run it again.
+    private static void AssertIsWithinItsTime(FuzzedRead read, CaseInHand? inHand)
     {
-        // On another thread, so a read that never returns fails its case instead of stopping the run.
-        var reading = Task.Run(() => ReadTwice(read, input));
-        if (Task.WaitAny([reading], CaseTimeLimit) < 0)
+        if (inHand is not null && Stopwatch.GetElapsedTime(inHand.StartedAt) > CaseTimeLimit)
         {
-            throw new AssertionException(string.Create(
+            Assert.Fail(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Reading {read.Name} from {input.Length} bytes did not end within {CaseTimeLimit.TotalSeconds} s."));
+                $"Reading {read.Name} did not end within {CaseTimeLimit.TotalSeconds} s. Its input: {Hex(inHand.Input)}"));
         }
-
-        var (allocated, readWhole) = reading.GetAwaiter().GetResult();
-        var bound = BytesAllocatedWhateverTheInput + (BytesAllocatedPerInputByte * input.Length);
-        if (allocated > bound)
-        {
-            throw new AssertionException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"Reading {read.Name} from {input.Length} bytes allocated {allocated} B, over its bound of {bound} B."));
-        }
-
-        return readWhole;
     }
 
-    // Once to warm up, so the first refusal's one-off work is not counted against its input, and once measured.
-    private static (long Allocated, bool ReadWhole) ReadTwice(FuzzedRead read, byte[] input)
+    // Whether the input was read whole rather than refused. A case fails the sample by throwing, which is
+    // how the sample reports it beside the input and its seed: whatever the read threw that is not the format
+    // exception leaves through here as it is, and a case over its memory says by how much. Thrown, not
+    // asserted: an assertion would be recorded again for every smaller input the sample tries on the way to
+    // the simplest one.
+    private static bool IsReadWholeWithinItsMemory(FuzzedRead read, byte[] input)
     {
         // Whatever is read is written again in as many bytes, so the writer has room for all of it.
         var copy = new ByteWriter(input.Length);
         var readWhole = false;
 
+        // Once to warm up, so a first refusal's one-off work is not counted against its input, and once
+        // measured.
         var allocated = Allocation.Measure(
             warmUpRuns: 1,
             measuredRuns: 1,
@@ -113,9 +127,20 @@ public class ByteFormatFuzzTests
                 }
             });
 
-        return (allocated, readWhole);
+        var bound = BytesAllocatedWhateverTheInput + (BytesAllocatedPerInputByte * input.Length);
+        if (allocated > bound)
+        {
+            throw new AssertionException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Reading {read.Name} from {input.Length} bytes allocated {allocated} B, over its bound of {bound} B."));
+        }
+
+        return readWhole;
     }
 
     private static string Hex(byte[] bytes) =>
         string.Create(CultureInfo.InvariantCulture, $"{bytes.Length} bytes: {Convert.ToHexString(bytes)}");
+
+    // The input being read now and when its read began.
+    private sealed record CaseInHand(byte[] Input, long StartedAt);
 }

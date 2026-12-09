@@ -620,10 +620,15 @@ pushes are green.
 - **Time each case and fail a slow one.** A read that never returns never reaches the comparison.
 - **A limit on the whole test** (the gate's `--blame-hang-timeout`, an NUnit timeout). It ends the run but
   names neither the case nor its input.
-- **Each case on another thread, awaited for 10 s** (`Task.Run`, `Task.WaitAny`). A read that does not end
-  fails its own case, with its bytes and seed. A case costs about 10 µs this way (100,000 record cases in
-  1 to 2 s), so 10 s is a hang and not a slow machine. A read that hung stays blocked on its thread until
-  the test process ends.
+- **Each case handed to another thread and awaited for 10 s** (`Task.Run`, `Task.WaitAny`). Built first, and
+  it failed on CI: run 48276902969, macOS, `Read_OfRandomAndDamagedBytes_...(UInt16): took 2.0s; fast tests
+  must take <= 1s`, inside a test that runs the gate on a copy of the repo while other tests build. 500
+  hand-overs are 500 waits for a turn on a busy machine (4 ms each there; about 20 µs on this PC). A check
+  that only holds on an idle machine is wrong (workflow doc).
+- **The whole sample on one thread of its own, and the test thread looking every 100 ms at how long the
+  case in hand has run** (`TaskCreationOptions.LongRunning`, so not a thread the pool may be slow to give).
+  No hand-over per case: 100,000 record cases take about 1 s, 500 take 5 ms. A read that does not end fails
+  the test after 10 s with its input printed; it stays blocked on its thread until the test process ends.
 
 **Options, the allocation bound:** measured per case with `Allocation.Measure(1, 1, ...)` on the thread that
 reads, one warm-up read so a first refusal's one-off work is not charged to its input; the sample runs on one
@@ -647,15 +652,16 @@ in the NuGet cache, opened this session; the README is the project's own, https:
   replay is filtered to one test.
 - Why 100 cases are too few here (T2's follow-up): a rule on one value of one byte is drawn in 100 random
   bytes about one run in three (1 - (255/256)^100 = 32%). The planted hang on the bool byte 0x37 was found
-  at 500 cases; at 100,000 it cannot be missed.
+  at 500 cases in one run and missed in the next (a bool's first byte is random in about one input in four);
+  at 100,000 it cannot be missed.
 
-**Chosen:** one random array to three damaged encodings; 500 cases a read fast, 100,000 slow; 10 s a case;
-4,096 B + 4 B a byte. A failure prints the seed, the shrunk input as hex (`5 bytes: 339B00D685`) and what
+**Chosen:** one random array to three damaged encodings; 500 cases a read fast, 100,000 slow; 10 s a case,
+watched from the test thread; 4,096 B + 4 B a byte. A failure prints the seed, the shrunk input as hex (`5 bytes: 339B00D685`) and what
 went wrong, which is enough to make a fixed-input test of it.
 
 **Evidence.**
-- Fast check: `GREEN in 13.0s` (build, fast tests, guard scan ok). The 18 fast fuzz tests take 1 to 30 ms
-  each; all 36 pass in Debug and in Release (about 9 s for the slow 18 together).
+- Fast check: `GREEN` at the end of the task (build, fast tests, guard scan ok). The 18 fast fuzz tests take
+  at most 5 ms each on this PC; all 36 pass in Debug and in Release (5.5 s for the slow 18 together).
 - **No defect found.** Over the runs of this task (more than 8 million cases, the statistics runs included)
   no case threw anything but the format exception, overran its time or its memory. So no fixed-input test
   was added.
@@ -665,8 +671,8 @@ went wrong, which is enough to make a fixed-input test of it.
   - A buffer sized by the claimed length before the limit check: `Text`, `Block`, `NamespacedId`, `Record`
     fail with `5 bytes: 339B00D685 ----> Reading Block from 5 bytes allocated 2098352 B, over its bound of
     4116 B.`
-  - `ReadBool` never returning for the byte 0x37: `24 bytes: 37DBBE... ----> Reading Bool from 24 bytes did
-    not end within 10 s.` The test took 10 s and failed; the run did not hang.
+  - `ReadBool` never returning for the byte 0x37: `Reading Bool did not end within 10 s. Its input: 73
+    bytes: 3775E63C...` The test took 10 s and failed; the run did not hang.
   - `ReadCount` multiplying the count by the element size, wrapping: `8 bytes: 000000606AB36500 ---->
     Reading CountOfInt64s from 8 bytes allocated 12884903144 B, over its bound of 4128 B.` Only the list read
     catches this one: under the default limit of 65,536 a count times eight cannot wrap, and with one-byte
@@ -676,6 +682,9 @@ went wrong, which is enough to make a fixed-input test of it.
 - **A first version that reported badly.** The bounds were NUnit assertions inside the sample; a failure was
   recorded again for each smaller input CsCheck tried ("Multiple failures or warnings in test: 1) ... 7)").
   A case now throws once, and the report is the seed, the input and one reason.
+- **A first version that was red on CI** (the hand-over per case, above): run 48276902969 failed in
+  `check (macos-latest)` only; Windows, Linux and the native build were green. Fixed by the one-thread
+  sample, and the three mutations above were run again against it (same reports).
 - **Golden files on three systems.** https://github.com/tgg12321/economicon/actions/runs/48273805972 (commit
   `4d52c39`, both golden files as committed): `check (windows-latest)`, `check (ubuntu-latest)` and
   `check (macos-latest)` are green, each with `[ok  ] tests (all)` (a failed, skipped or missing test makes

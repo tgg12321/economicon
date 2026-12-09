@@ -151,8 +151,8 @@ bytes copies them. (b) A new array every time, even for a caller that only hashe
 **Options:** Inputs: (a) random bytes alone, none of which got past the length of a text, block, list or ID
 in 20,000 tries; (b) one random input to three made from what the writer gives, with a length set to an edge
 value, a bit flipped, the end cut off, bytes added or bytes lost: about a third get past the first length.
-Time: (a) a limit on the whole run, which names no input; (b) each input read on its own thread and given
-10 s. Memory: 4 KB plus 4 bytes for each byte of input; the most measured was 3.1 KB. Numbers: progress.md, T4.
+Time: (a) a limit on the whole run, which names no input; (b) the test watches the input being read and
+fails if one takes over 10 s. Memory: 4 KB plus 4 bytes for each byte of input; the most measured was 3.1 KB. Numbers: progress.md, T4.
 **Chosen:** (b) and (b), for each of 17 kinds of read and a record of all of them. A failure prints the
 input and the seed that makes it again. No defect was found in over 8 million inputs.
 **To change it later:** Constants in one test file; nothing else depends on them.
