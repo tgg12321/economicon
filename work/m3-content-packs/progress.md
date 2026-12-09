@@ -523,3 +523,136 @@ The two runs before it earned their failures, and both were the OS-only branches
   limit is a fault of reading one file, which is what the acceptance asks for; if a later stage wants to
   refuse such a pack up front it would need the walk to look at lengths, and those are exactly the numbers
   design section 8 says not to trust.
+
+## T4 - Pack manifests, the public pack-part check in Core, and the manifest fuzz target (2026-12-09)
+
+A pack now declares itself in one `pack.json`, read through T2's position-keeping reader and reached through
+T3's folder pack. `PackManifest.ReadFrom(pack)` gives either the manifest or the one fault that stopped it;
+`PackManifest.Read(pack, bytes)` is the same thing for bytes already in hand, which is what T5's zip packs
+will call and what the fuzz target drives. A manifest gives `Id`, `Version`, `GameVersions`, `Dependencies`
+and `CarriesCode`, and keeps three places a later fault needs to point at: `Where` (the manifest itself),
+`IdWhere` and `GameVersionsWhere`, with every dependency carrying its own line in `PackDependency.Where`.
+Two new value types came with it: `PackVersion` (three numbers, comparable) and `GameVersionRange` (NuGet's
+bracket notation, with `Allows(version)`).
+
+`NamespacedId.ReasonItIsNotAPackId` is the public check of a pack part alone, in Core, shared with
+`NamespacedId`'s own rule: the character test is literally the same method, called with no colon to skip, so
+there is one rule in one place. `NamespacedId`'s behaviour and its tests are untouched - the new
+`MaxPackIdLength` of 48 bounds the pack ID a *manifest* declares, not the pack part of an ID, so a pack ID
+the manifest accepts can always stand before a colon while a name still has 79 characters.
+
+Nine fault kinds joined the content error type, all in stage *reading*: `manifest-missing`, `unknown-field`,
+`wrong-field-type`, `missing-field`, `malformed-pack-id`, `malformed-version`, `malformed-game-versions`,
+`reserved-pack-id` and `duplicate-pack-id`. A manifest that is not valid JSON needs no kind of its own: the
+reader's own fault comes straight back with its line.
+
+### Decision: what a manifest is called, what it holds and how its versions are written (T4, 2026-12-09)
+
+**Options:**
+
+- **Follow Factorio's `info.json`**, the largest mod ecosystem with a manifest of this shape: `name`,
+  `version` as three numbers, `factorio_version` pinning one major version, and `dependencies` as strings
+  carrying a prefix and an optional comparison operator and version. Everything this goal needs exists there,
+  and two of its choices are measured by a decade of mods: a three-number version with no pre-release, and a
+  dependency named by ID. Two do not fit: a field named after one game, and a compatibility field that can
+  name only one major version, when a game on this engine versions itself and a pack may well span two.
+- **Follow Minecraft's `pack.mcmeta`**: a `pack` object with integer `min_format` and `max_format`. It has no
+  ID, no version and no dependency field at all, so it settles none of what load order needs, and a format
+  number tells a modder nothing about which game a pack is for.
+- **Semver's version core with NuGet's range notation**, in a file named for what it describes: `pack.json`
+  with `id`, `version`, `gameVersions`, `dependencies` and `carriesCode`. The version grammar and the range
+  table are both published and exact, and the range can say every shape of compatibility a game needs
+  (one version, from a version on, up to a version, between two, or any).
+
+**Sources** (every page opened in this session):
+
+- semver.org/spec/v2.0.0.html - the BNF for a valid version. The version core is major, minor and patch
+  separated by dots; a numeric identifier is a single `0`, or a non-zero digit followed by any digits, which
+  is the clause that forbids `01`. Clause 2: the parts "MUST NOT contain leading zeroes". Clause 11:
+  "Major, minor, and patch versions are always compared numerically", and "Build metadata MUST be ignored
+  when determining version precedence". The FAQ says `v1.2.3` is not a semantic version.
+- learn.microsoft.com/en-us/nuget/concepts/package-versioning - the *Version ranges* table:
+  `[1.0,)` is `x >= 1.0`, `(1.0,)` is `x > 1.0`, `[1.0]` is `x == 1.0`, `(,1.0]` is `x <= 1.0`,
+  `[1.0,2.0)` is `1.0 <= x < 2.0`, and `(1.0)` is listed as **invalid**. A bare `1.0` means minimum
+  inclusive. Its *Best Practice* section: "Avoid specifying an upper bound to version ranges to packages you
+  don't own unless you know of a compatibility problem." Its divergence section records that NuGet accepts a
+  fourth part, accepts `1` and `1.0` as `1.0.0`, and compares pre-release text without case.
+- lua-api.factorio.com/latest/auxiliary/mod-structure.html (the wiki tutorial redirects here) - `info.json`
+  is "The only mandatory file". `version` is "number.number.number", each part 0 to 65535, with "no inherent
+  semantic meaning". `factorio_version` is "number.number" and "Mods can only be compatible with one major
+  version, not multiple"; a third number makes the portal reject the mod. A dependency is
+  `<prefix> internal-mod-name <equality-operator> <version>` with the operators `<, <=, =, >= or >`.
+  On names: "The game accepts anything as a mod name, however the mod portal restricts mod names to only
+  consist of alphanumeric characters, dashes and underscores", and the portal "only accepts mods with names
+  that are longer than 3 characters and shorter than 50 characters".
+- minecraft.wiki/w/Pack.mcmeta - `pack.mcmeta` holds `pack.description`, `pack.pack_format` and, since
+  1.21.9, `pack.min_format` and `pack.max_format`. No name, ID, version or dependency field.
+
+**Chosen:** the third. The file is `pack.json`; `id`, `version` and `gameVersions` are required and
+`dependencies` and `carriesCode` default. A version is semver's core alone - no pre-release, no build
+metadata, each part at most nine digits so reading one cannot overflow - because nothing here orders packs by
+version and build metadata that "MUST be ignored" would let two different texts compare equal, which the
+later content fingerprint could not live with. A range is NuGet's bracket notation with two deliberate
+departures: a bare version is refused (NuGet reads `1.0` as a minimum, a modder means that version, and the
+gap between those readings is too wide to guess), and a range no version could match is refused where it is
+written rather than at every game that loads the pack. Factorio's two measured choices are kept - three
+numbers, and a dependency by ID alone - and the two that are tied to one game are not. The six choices are
+written up for the owner as questions.md A15 to A20.
+
+**What was looked at, not only tested** (throwaway probe under `tmp/t4/probe`, questions.md A2; the `econ
+content validate` this will be seen through is T8's). It built real folder packs, read each manifest through
+the public API and printed the manifest and the JSON form of every fault:
+
+- The whole manifest: `id tradegame`, `version 1.4.2`, `gameVersions [1.0.0,2.0.0) (line 4)`,
+  `carriesCode True`, `idWhere testpack/pack.json:2:9`, `needs base (line 5)`, `needs other.pack (line 5)`.
+  Asked which games it runs on: 0.9.9 no, 1.0.0 yes, 1.9.9 yes, 2.0.0 no - the half-open bracket doing
+  exactly what it says.
+- Each fault printed with its pack, file, line, column, stage, kind, message and IDs, for example
+  `testpack/pack.json:3:3: unknown-field: a pack's 'pack.json' has no field called 'autor'` and
+  `{"stage":"reading","kind":"unknown-field","pack":"testpack","path":"pack.json","line":3,"column":3,...,"ids":["autor"]}`.
+  The reserved ID, the malformed range, a malformed dependency on its own line (line 5 of 7, not the line of
+  the `dependencies` field), a missing required field (at the manifest's own line 1), a manifest that is not
+  valid JSON (the reader's `missing-comma` at line 3), a folder with no manifest, and two packs claiming one
+  ID (with `also` naming `secondpack/pack.json:1:9`) all printed as goal.md describes.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `[ok] build`, `[ok] tests (fast)`,
+`[ok] guard scan`, `GREEN in 46.4s`. 198 fast tests in `Economicon.Content.Tests` and 76 `NamespacedId` tests
+in `Economicon.Core.Tests`, all passing. Key tests: `NamespacedIdPackIdTests.ReasonItIsNotAPackId_*` (the
+shared rule, including `_AgreesWithWhatAnIdAccepts` and `MaxPackIdLength_LeavesRoomForANameWithinAnId`),
+`PackVersionTests` (`_NotMajorMinorPatch_IsRefused` over 18 spellings, `CompareTo_*`),
+`GameVersionRangeTests` (`Allows_*` over 25 range-and-version pairs,
+`_NotARangeOrARangeNoVersionCouldMatch_IsRefused` over 18, `ToString_TheTextARangeWasReadFrom_*`),
+`PackManifestTests` (one test per fault kind goal.md lists, plus
+`Read_AWholeManifest_GivesEachFieldTheLineItWasWrittenOn`, `Read_DependenciesOneToALine_GivesEachItsOwnLine`,
+`Read_SeveralFaults_ReportsTheFirstOneInTheFile`, `DuplicateIdFault_TwoPacksClaimingOneId_NamesBothSources`),
+and `PackManifestFuzzTests.Read_AnyBytesAtAll_GivesASoundManifestOrOneContentError` in the slow tier.
+
+**The fuzz target's own measurement.** It runs 10,000 cases with a one-second per-case limit and a two-minute
+watchdog over the whole sample, the same shape as T2's reader target. Its first generator (noise, the
+manifest alphabet, truncations of a valid manifest, and byte edits of one) reached a manifest the reader
+*accepted* in only **36 of 10,000 cases**, which left every check on a manifest it kept almost untested. A
+fifth generator was added that assembles a manifest from drawn field values - sound values beside the edge of
+each rule, each field on its own line, the three required fields always written - and the accepted share rose
+to **550 of 10,000**, measured here. The test now asserts at least 100 accepted, so a generator that rots
+into noise fails rather than passes quietly. Every accepted manifest is checked to be sound all through: its
+ID passes the Core check and is not the reserved one, its version and range read back from their own text,
+and every field it kept names a line above zero.
+
+**Notes for review, with reasons:**
+
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` : changed - declares the two members this task adds to Core,
+  `MaxPackIdLength` and `ReasonItIsNotAPackId`, which goal.md grants under *Owner files this goal may change*
+  and T4's own note asks for by name.
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` : changed - declares the manifest, its two value types,
+  the dependency and result records and the nine new fault kinds, granted the same way.
+
+**Follow-ups noticed** (not tasks; goal.md, *Keep the goal the size it was approved at*):
+
+- `NamespacedId`'s character message reports the offending index 0-based ("'B' at 0 is not allowed") while
+  every line and column the content error carries is 1-based. Changing it would change `NamespacedId`'s own
+  behaviour, which T4's acceptance says to leave alone.
+- A manifest may list the same dependency twice; nothing refuses it. T7's ordering will simply see the pack
+  named twice, which changes no order.
+- Nothing requires a pack's declared `id` to match the folder or archive it was read from. The manifest is
+  the one place a pack's ID is written, and T8 opens a folder under a label only so that a fault found before
+  the manifest is read has something to name.

@@ -77,7 +77,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 3, part of outcome 5; goal.md, *Approach* step 3, and the risk 'The pack ID `engine`' (the engine already names its own systems and scenarios `engine:...`, and `BenchmarkScenario` checks a scenario name through `NamespacedId.ReasonItIsNotAnId`). That reason method is `internal` today (`src/Economicon.Core/NamespacedId.cs`); expose only what a pack part needs, not the whole rule. Binding the manifest straight to a record with `JsonSerializer` is already rejected (goal.md, *Approach*): its errors give JSON paths, not lines, and lose whether a field was written. A manifest that cannot be read leaves the pack with no known ID, which is why T8 runs reading before ordering. Owner files granted: `src/Economicon.Core/PublicAPI.*.txt` and `src/Economicon.Content/PublicAPI.*.txt`. Merge `origin/main` first."
     },

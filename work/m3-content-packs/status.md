@@ -1,3 +1,3 @@
-**Now:** Reading a pack folder works and keeps out of everything around it; 3 of 10 steps done
+**Now:** A pack now says what it is and what it needs, with errors naming the line; 4 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-09T12:02:00Z
+**Updated:** 2026-12-09T12:34:44Z

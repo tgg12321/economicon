@@ -217,3 +217,109 @@ all.
 **To change it later:** Two constants and their tests. Raising the file limit would need a measurement of what
 a pack file that size costs to read; raising the path limit would need long paths switched on, which is not
 something the engine can ask of a player's Windows.
+
+## A15 (T4, 2026-12-09): A pack says what it is in one file called pack.json
+**Question:** What is the manifest's file name, and what are its fields called?
+**Options:** (a) `pack.json`, with the fields `id`, `version`, `gameVersions`, `dependencies` and
+`carriesCode`. The name says what the file describes in the engine's own word for it, and the fields are the
+five things goal.md asks a manifest to give, each named after the thing it holds. (b) Factorio's `info.json`
+with its field names (`name`, `version`, `factorio_version`, `dependencies`): read in this session at
+lua-api.factorio.com/latest/auxiliary/mod-structure.html. `info` says nothing about what the file is for;
+`name` is this engine's word for the other half of an ID, so a field called `name` holding a pack ID would
+read wrong beside every `pack:name` in the engine; and a field named after one game cannot be in an engine
+many games are built on. (c) Minecraft's `pack.mcmeta` (minecraft.wiki/w/Pack.mcmeta, read in this session),
+which has no ID, no version and no dependencies at all - it declares compatibility as a format number - so it
+settles none of what this goal needs.
+**Chosen:** (a). `id`, `version` and `gameVersions` are required; `dependencies` (none) and `carriesCode`
+(false) have defaults. Multi-word field names are camelCase, which is the shape of every multi-word key the
+engine already writes in its own JSON output. `gameVersions` is required rather than defaulted: a pack that
+said nothing would be taken to work with every version of the game, which is exactly how a mod breaks
+silently after an update, so a pack has to say.
+**To change it later:** A pack already written would have to be renamed or its fields re-spelled, so this is
+the costliest of T4's choices to reverse once packs exist outside the repo. Nothing in the repo depends on the
+spelling beyond one constant each.
+
+## A16 (T4, 2026-12-09): A version is three numbers, and nothing else
+**Question:** What may a pack's version look like?
+**Options:** (a) Semantic Versioning's version core and nothing more: `major.minor.patch`, three
+non-negative numbers, no leading zeroes, no `v`, no pre-release and no build metadata. The grammar is read in
+this session from semver.org/spec/v2.0.0.html (the `version core` production is major, minor and patch
+separated by dots, and a numeric identifier is either a single zero or a non-zero digit followed by any
+digits, which is what forbids `01`). (b) Whole semver, pre-release and build metadata included. Its clause 11
+orders pre-release identifiers by a rule of its own, and nothing in this engine orders packs by version -
+load order follows dependencies and pack ID. Worse, the same clause says build metadata "MUST be ignored when
+determining version precedence", so two packs could carry versions whose texts differ and which compare
+equal, and the content fingerprint that a later child builds from the pack list would not know which it had.
+(c) NuGet's version, which allows a fourth part, allows `1` and `1.0` to mean `1.0.0`, and compares
+pre-release text without case (learn.microsoft.com/en-us/nuget/concepts/package-versioning, read in this
+session): several spellings of one version, which is the opposite of what a fingerprint needs.
+**Chosen:** (a), with each part at most nine digits so reading one can never overflow. One version has
+exactly one spelling, and two versions that compare equal are the same text.
+**To change it later:** Accepting more would refuse nothing that is accepted today, so a pack already written
+stays valid; the comparison would have to grow the pre-release rule, and the fingerprint would need to say
+what it does with metadata it must ignore.
+
+## A17 (T4, 2026-12-09): A pack names the packs it needs, not which versions of them
+**Question:** Does a dependency carry a version range, or only a pack ID?
+**Options:** (a) A pack ID alone, which is goal.md's own default. Nothing in M3 resolves a version: the packs
+are the ones the player has, there is no place to fetch another from, and the load order this goal builds
+needs only to know which pack comes first. (b) Factorio's dependency syntax, which does carry one (an
+optional-dependency prefix, one of five comparison operators and a version, read in this session at
+lua-api.factorio.com/latest/auxiliary/mod-structure.html). It is a real design and it is the thing to copy if
+ranges are ever wanted, but every part of it needs something this goal does not have - a pack source to
+resolve against, and the optional and incompatible declarations goal.md puts out of scope.
+**Chosen:** (a). A dependency is a pack ID in a list. NuGet's own guidance points the same way for the case
+where you cannot see the other side: "Avoid specifying an upper bound to version ranges to packages you don't
+own unless you know of a compatibility problem."
+**To change it later:** Adding a range is additive the way Factorio's bare mod name is still valid beside one
+carrying an operator: every pack already written keeps working, and the load order gains a check it does not
+have today.
+
+## A18 (T4, 2026-12-09): A pack says which game versions it works with using brackets
+**Question:** How is a range of compatible game versions written?
+**Options:** (a) NuGet's bracket notation, read in this session from
+learn.microsoft.com/en-us/nuget/concepts/package-versioning: `[1.0.0,2.0.0]` includes both ends,
+`(1.0.0,2.0.0)` excludes both, `[1.0.0,2.0.0)` mixes them, `[1.2.0,)` and `(,2.0.0]` leave one end open,
+`[1.2.3]` pins one version and `(,)` allows every version. One small grammar, and inclusive or exclusive is
+never a guess. (b) Factorio's single `factorio_version`, which the same page says can name only one major
+version ("Mods can only be compatible with one major version, not multiple") and which rejects a third
+number. A game on this engine versions itself, so a pack that works across two of its major versions must be
+able to say so. (c) Minecraft's format numbers in `min_format` and `max_format`
+(minecraft.wiki/w/Pack.mcmeta): two fields, and a format number is not a game version, so a modder cannot
+tell from a pack which game it is for.
+**Chosen:** (a). Two departures from NuGet's table, both deliberate: a bare version is refused, because
+NuGet reads `1.0` as "at least 1.0" while a modder writing it almost certainly means that one version, and
+the two readings are far apart; and a range no version at all could match (`[2.0.0,1.0.0]`, `[1.0.0,1.0.0)`)
+is refused where it is written, so a pack cannot be declared today and refused by every game that loads it.
+**To change it later:** Accepting the bare form would refuse nothing accepted today. Changing what a bracket
+means would change which games every pack already written runs on, which is not a change that can be made.
+
+## A19 (T4, 2026-12-09): A pack ID may be 48 characters, which leaves 79 for a name
+**Question:** How long may a pack ID be, given that it has to leave room for a name inside an ID?
+**Options:** (a) 48, so an ID's 128 characters hold a 48-character pack, the colon and a 79-character name.
+Forty-eight is past every mod name the largest mod ecosystem's own portal accepts: Factorio's game takes 100
+characters but its portal "only accepts mods with names that are longer than 3 characters and shorter than 50
+characters" (lua-api.factorio.com/latest/auxiliary/mod-structure.html, read in this session), which is the
+practical ceiling for a mod anyone shares. (b) Half of 128, which would give the name less room than the
+pack, when a name is the part that gets long: a def name may well be `recipe.iron_plate.smelting` under a
+pack called `tradegame`. (c) No limit of its own beyond the ID's 128, which would let a pack claim so much of
+an ID that its own defs could not be named.
+**Chosen:** (a) 48, as a limit on the pack ID a manifest declares. The character rule itself is the one
+`NamespacedId` already applies to that part of an ID, shared now rather than written twice; only the length
+is tighter, so a pack ID the manifest accepts can always stand before the colon of a real ID.
+**To change it later:** One constant and two tests. Raising it would refuse nothing already written; lowering
+it would refuse packs that exist.
+
+## A20 (T4, 2026-12-09): No pack may call itself the engine
+**Question:** May a content pack use the pack ID `engine`?
+**Options:** (a) No, refused where the manifest declares it, as its own fault kind. The engine already names
+its own systems, metrics and benchmark scenarios `engine:...` and checks each of those names through the very
+same rule, so once defs exist a pack with this ID could declare a def whose whole ID is one of them, and the
+`econ` tool's output would show two different things under one name. (b) Yes, and sort it out later, which
+means a pack already shipped with that ID and every name under it - the one case where this cannot be fixed
+without breaking someone's pack. (c) Keep a longer list of reserved IDs now, which guesses at names nothing
+has yet claimed.
+**Chosen:** (a), one reserved ID and no more. It costs a pack author nothing - any other ID will do - and it
+is the only one of these three that stays available later.
+**To change it later:** Allowing it would refuse nothing already written. Adding another reserved ID later
+would break a pack that had claimed it, which is the whole reason for doing this now.
