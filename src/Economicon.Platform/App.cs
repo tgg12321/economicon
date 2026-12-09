@@ -113,7 +113,7 @@ public sealed unsafe class App : IDisposable
     }
 
     // SDL's window and event functions belong to the thread that started its video subsystem (T1's decision
-    // record). The caller's name is the compiler's, so a frame that pumps costs nothing to check.
+    // record). Nothing but an integer comparison when the thread is right, so a frame that pumps pays nothing.
     internal void RequireOwningThread(string call)
     {
         if (Environment.CurrentManagedThreadId != _owningThread)
@@ -129,8 +129,9 @@ public sealed unsafe class App : IDisposable
     // SDL's offscreen video driver is enough, and unlike the system's it needs no display (a build server has
     // none). macOS is the exception: Metal draws only through the Cocoa driver (METAL_PrepareDriver), which
     // exists only there and only on the main thread, so it is tried first. A driver the caller names wins
-    // over the environment, the way a named GPU driver does; with no name, a driver in SDL's SDL_VIDEODRIVER
-    // environment variable still wins over the two below.
+    // over the environment, the way a named GPU driver does; with no name, a driver in SDL's SDL_VIDEO_DRIVER
+    // environment variable still wins over the two below (measured: that variable set to windows puts a
+    // window on screen on the owner's PC, where this default would have given the offscreen driver).
     private void StartVideo(string? videoDriver)
     {
         if (videoDriver is not null)

@@ -32,3 +32,37 @@ different child than T7's, because patching across packs is what the mod test ne
 `m2-commands-events` and `m2-play-sessions`. goal.md asks for the epics' own folder names in blocked reasons.
 **To change it later:** edit the `blocked_by` text of the three tasks. If what those children ship differs
 from what the epics expect, the tasks follow what shipped (goal.md *Risks and unknowns*).
+
+## A3 (T2, 2026-12-09): The window and input tests live in a test project of their own
+**Question:** Where do the window, pump and input tests live, when the existing platform test project is
+left out of the macOS build server's gate?
+**Options:** (a) A second test project for them, `tests/Economicon.Platform.WindowAndInput.Tests`, which
+creates no GPU device and is in the macOS filter. The repo already has two projects split off for a host
+condition of their own (`Economicon.Cli.UnoptimisedBuild.Tests`,
+`Economicon.Testing.BackgroundCollection.Tests`), and this one needs two: no GPU device, and background
+collection off for the allocation test. Nothing existing moves. (b) Move the two GPU-device fixtures out of
+`Economicon.Platform.Tests` instead and keep the plain name for the window and input tests. The better name in
+the end, but it renames thirteen passing tests, which the gate lists for review, and costs this task's time
+for nothing the owner can see. (c) Put them in `Economicon.Platform.Tests` and add that project to the macOS
+filter: its GPU-device fixtures would then fail there, which is why the filter exists.
+**Chosen:** (a). `CLAUDE.md`'s layout line says one test project per source project; this is the third
+exception to it, each for a host the test has to run in rather than for a source project. The window and input
+tests have to run on all three build servers with none skipped (goal.md *Done when*), which is only possible
+in a project the macOS gate checks.
+**To change it later:** the files move to `tests/Economicon.Platform.Tests` once something else moves that
+project's GPU-device fixtures out; the solution, the macOS filter and the namespace change with them.
+
+## A4 (T2, 2026-12-09): The window-on-screen test runs everywhere and asserts what the display allows
+**Question:** How does the one test that needs a display run on three build servers that have none?
+**Options:** (a) Run it everywhere and let it assert, against the video driver in use, whether the keyboard
+was taken: SDL hands a shown window the keyboard itself where the driver has no window manager
+(`SDL_video.c:3462-3468`), so the build servers assert that, and a PC with a display asserts the opposite -
+nothing is skipped and every system checks something true. (b) Mark it `[Explicit]` and have the owner run it
+by name. Measured and rejected: the gate counts a test that did not run as a failure
+(`scripts/check.ps1:119`), so the repo went red. (c) Leave the window on screen untested and trust the hidden
+window. Then the parts only a real display exercises - the system's own video driver, a real display scale,
+showing a window without stealing the keyboard - would never run at all.
+**Chosen:** (a), with the owner's run naming the system's driver in SDL's own environment variable. The run on
+this PC is in progress.md.
+**To change it later:** the test would be split in two, one for each kind of driver, if a system is ever found
+where the rule above does not hold.

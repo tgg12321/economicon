@@ -42,7 +42,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 (the window's share), 4 and 6 (the allocation test first). Merge `origin/main` first (goal.md *Approach* 0): when `src/Economicon.Platform/App.cs` is there, clear `blocked_by` and work the task; while it is not, leave it blocked and say so in progress.md. Use the names `m4-gpu-spike` shipped (`App`, `PlatformException`); `App` starts SDL's video subsystem and refuses a second instance, so a window hangs off the one instance and no static of ours holds it (principle 4). The allocation test needs the helper's host conditions: `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>` in the test project and the fixture `[NonParallelizable]` (`work/m1-measurement/progress.md`, T2 and T4). Open files, each with a one-line reason in progress.md: `src/Economicon.Platform/PublicAPI.Unshipped.txt`, the new test project's lines in `Economicon.slnx` if one is added. The owner games on this PC: hidden windows are small, the visible run is brief and never takes focus. Key, mouse and gamepad state are T3's and T4's; logging is T5's."
     },

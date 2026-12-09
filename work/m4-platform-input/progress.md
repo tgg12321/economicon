@@ -327,3 +327,223 @@ T1 passes. Every other task is blocked and none can be started:
 
 No owner question is parked: these are waits on sibling goals, not decisions (goal.md *Approach* 0). The
 autopilot should be restarted on this goal once `m4-gpu-spike` is merged.
+
+## 2026-12-09: T2, the window, the frame pump, injected window events and the allocation test
+
+`m4-gpu-spike` is on `main` and merged here (`git ls-tree origin/main src/Economicon.Platform/` has `App.cs`),
+so `blocked_by` was cleared on T2 to T6 before this session. What this task added: an `App` that starts SDL
+without a GPU device and can be told which video driver to use, a `Window`, an `EventPump` that produces one
+`InputState` a frame, and `InjectedInput` for window events, with a test project of their own that needs no
+GPU device and so runs on all three build servers.
+
+### Decision: the public API's shape and names for the window, the pump and the frame's input state (T2, 2026-12-09)
+**Options:**
+- (a) **Four small types, each with one job: `Window`, `EventPump`, `InputState`, `InjectedInput`, all hanging
+  off the one `App`.** The pump keeps one `InputState` and rewrites it every frame, and `EventPump.Input`
+  hands that same instance back. The repo's own precedent for a resource created through the App is a
+  constructor that takes it (`new OffscreenTarget(app, width, height)`,
+  `src/Economicon.Render/OffscreenTarget.cs:30`), so `new Window(app, title, width, height)` follows what is
+  already there rather than adding an `app.CreateWindow` style beside it. Costs: a reader has to know
+  `EventPump.Input` is one state rewritten, not a state per frame (it is said in the summary on the
+  property), and a caller who keeps a reference across frames reads the later frame.
+- (b) **One type that is pump and state at once** (`InputPump.IsKeyHeld(...)`, `InputPump.NextFrame()`). One
+  type fewer, and no way to hold a stale state. But T5 has to write "the frame's input state" as JSON and
+  `m4-render-core`'s frame report has to carry it, and goal.md speaks of "that frame's input state"
+  throughout: a state that is not a thing of its own cannot be handed to either. Rejected.
+- (c) **A state per frame, returned from the pump** (`InputState state = pump.NextFrame()`). The nicest to
+  reason about - a frame's state can never change under the reader - and it is what the first draft did. It
+  allocated 24 bytes a frame, which the allocation test caught (below); 24 bytes a frame is 3.5 KB a second at
+  144 fps, a collection every few minutes, and design section 9 allows none. Rejected on that measurement.
+**Sources:** `src/Economicon.Render/OffscreenTarget.cs:30-42` and `src/Economicon.Render/TexturedQuad.cs:35`
+(the constructor-takes-the-App pattern the spike shipped); `src/Economicon.Testing/Allocation.cs:24-47` (what
+the allocation helper counts); the red and green runs of the allocation test quoted under *The allocation test
+came first*; `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs:48-54` with
+`PresentationAssembly.cs:13-25` (the test that already holds a presentation assembly's declared public API to
+naming no SDL type - it passes, so no SDL type is in any new signature).
+**Chosen:** (a). Names: `Window` (`Width`, `Height`, `WidthInPixels`, `HeightInPixels`, `DisplayScale`,
+`Visible`, `Focusable`, `Resize`, `Dispose`), `EventPump` (`Input`, `NextFrame`), `InputState`
+(`WindowCloseRequested`, `WindowFocused`; keys, mouse and pads join it in T3 and T4), `InjectedInput`
+(`RequestClose`, `LoseFocus`, `GainFocus`; the rest in T3 and T4). No SDL type appears in any of them: the
+window's handle and id are internal, and the event a frame drains never leaves the assembly.
+**What a close request and focus look like in the state:** the close request is true in the frame that read it
+and false in the next frame with nothing waiting, because a request is an event and not a condition; focus is
+a condition and carries over until a focus event changes it. A host that means to quit remembers the request
+itself - one line - and that is cheaper than the engine guessing when to forget it.
+**One window:** window events are applied whichever window they name, because a goal with one window at a time
+(goal.md *Out*) has nothing to tell apart. A second window would make the pump filter by
+`SDL_WindowEvent.windowID`, which `InjectedInput` already fills.
+
+### Decision: the window's logical size, its size in pixels and its display scale (T2, 2026-12-09)
+**Options:**
+- (a) **Report all three, logical units as the size a caller gives and reads back.** `SDL_GetWindowSize`,
+  `SDL_GetWindowSizeInPixels` and `SDL_GetWindowDisplayScale` are three calls that allocate nothing (T1's
+  signature record), so three properties cost a frame nothing, and each has a reader: a game lays its interface
+  out in logical units, `m4-render-core`'s swapchain and every pixel it draws want the pixel size, and the
+  scale is what tells a view how large to draw text. `Resize` takes logical units, the same units the
+  constructor does, so a caller never mixes the two.
+- (b) **Report pixels only**, and let a caller multiply. Smaller, and it is what a renderer wants - but then a
+  window created at 640 by 360 on a display scaled to 150% reads back 960 by 540, which no caller asked for,
+  and the *Done when* item's "the pixel size equals the logical size times the display scale" could not be
+  stated at all. Rejected.
+**Sources:** the signatures and their zero-allocation measurements in T1's bindings record above;
+`tmp/t1/sdl/SDL_video.c:3347-3363` (SDL falls back to logical size times the display mode's pixel density where
+a driver reports neither, which is what the offscreen driver does) and `:832`, `:890` (both forced to 1.0 when
+a driver leaves them unset); the runs below.
+**Chosen:** (a).
+**Measured.** Offscreen driver, this PC: a 320 by 180 window reads 320x180 logical, 320x180 pixels, display
+scale 1 - so on every build server the "within one pixel" relation holds trivially, exactly as T1 predicted.
+On the owner's PC through the system's own driver (`SDL_VIDEO_DRIVER=windows`): a 640 by 360 window read
+640x360 logical, 640x360 pixels, display scale 1, and after a resize 960x540 logical and 960x540 pixels. His
+display runs at 100%, so the scale is 1 there too and a scale other than 1 is still unexercised anywhere; that
+is a follow-up below, not something this goal can measure without changing his display settings.
+
+### Decision: how the test fixtures satisfy SDL's thread rule (T2, 2026-12-09)
+T1 chose "the `App` is owned by the thread that creates it, and the fixtures are `[NonParallelizable]`"; this
+task built the mechanism and found what it costs a fixture.
+**Options:**
+- (a) **Each fixture creates and disposes its own `App` in `[OneTimeSetUp]`/`[OneTimeTearDown]`, and every
+  fixture that touches SDL is `[NonParallelizable]`.** T1 measured that NUnit runs every non-parallelizable
+  fixture on one worker thread, in order, with that fixture's set-up and tear-down on the same thread, so the
+  App is created and used on one thread throughout and SDL is started and shut down once per fixture. Costs
+  nothing worth counting now that no GPU device is created: the whole project's 32 tests run in 2 s, and an
+  `App` without a device is created in about 30 ms against the 0.3 to 17 s a device took
+  (`work/m4-gpu-spike/progress.md`, T2).
+- (b) **One `App` for the whole assembly**, in a `[SetUpFixture]`. Fewer SDL starts, but then no test can
+  check what happens when SDL cannot start, or when a driver is named, because a driver is chosen when the
+  video subsystem starts; `AppVideoDriverTests` needs an App of its own per case.
+**Sources:** T1's `tmp/t1/nunitthreads` result quoted above; `quality/TestAssemblyInfo.cs` (the repo runs
+fixtures in parallel by default); `tests/Economicon.Platform.Tests/AppTests.cs:11-18` (the fixture pattern the
+spike shipped, followed here); `src/Economicon.Testing/Allocation.cs:68-80` (the allocation helper refuses a
+fixture NUnit may run beside others, so `[NonParallelizable]` is required there anyway); the runs below.
+**Chosen:** (a). Five fixtures, each `[NonParallelizable]` with an App of its own. The mechanism is
+`App.RequireOwningThread`, which every window, pump and injection-setup call passes through: it compares
+`Environment.CurrentManagedThreadId` against the thread the App was created on and throws naming both. The
+check is an integer comparison, so a frame that pumps pays nothing for it, and `WindowThreadTests` shows a
+create, a size read and a resize from another thread all failing.
+**Why the tests needed a project of their own:** the macOS build server creates no GPU device off a program's
+main thread, so its gate runs a solution filter that leaves out every test project that needs one
+(`.github/macos-gate.slnf`, `tests/Economicon.Quality.Tests/GateSolutionTests.cs:18-32`), and
+`tests/Economicon.Platform.Tests` is one of them. Window and input tests have to run on all three servers with
+none skipped, so they went into `tests/Economicon.Platform.WindowAndInput.Tests`, which creates no device and
+is in the macOS filter; it also has `<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>`, which
+`Allocation.Measure` requires of its host. See questions.md A3.
+
+### Decision: how the visible window is shown without taking the keyboard (T2, 2026-12-09)
+**Options:**
+- (a) **Create the window unfocusable** (`SDL_WINDOW_NOT_FOCUSABLE`, a `focusable` parameter on `Window`) and
+  set `SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN` to 0 in the test. Measured on the owner's PC under the system's own
+  driver: the window opened, was resized and closed, and the pump never saw a focus event - the keyboard stayed
+  where it was. It is also a real capability a host needs, not a test fixture: a window shown beside another
+  application is exactly what it is for.
+- (b) **The hint alone.** It is what the system's driver reads when it shows a window, but it is global state
+  with no owner, and a shipped game cannot ask for a window that never takes focus without it. Kept as well
+  as (a), not instead of it.
+- (c) **Run the visible window as an `[Explicit]` test** the owner runs by name, as goal.md's *How the owner
+  will check it* suggests. Measured and rejected: `scripts/check.ps1` reads the TRX and counts any outcome that
+  is not Passed or Failed as a problem (`scripts/check.ps1:119`), and an `[Explicit]` test is reported
+  `NotExecuted`, so the gate went red - `AWindowShownOnScreen_OpensResizesAndClosesWithoutTakingTheKeyboard:
+  NotExecuted (tests must pass, not be skipped or inconclusive)`. The same applies to `[Ignore]` and
+  `[Platform]`.
+**Sources:** `tmp/t1/sdl/SDL_video.c:3462-3468` (where a driver has no `ShowWindow` of its own, SDL gives the
+shown window the mouse and keyboard focus itself, whatever its flags say - which is the offscreen driver's
+case and so every build server's); `:2226` and `:2366` (`SDL_WINDOW_NOT_FOCUSABLE` is a creation flag);
+`scripts/check.ps1:112-121` (what the gate does with a test that did not run); the three runs quoted under
+*Evidence*.
+**Chosen:** (a) and (b), in one test that runs everywhere and skips nothing. The test asks for a visible,
+unfocusable window and then asserts whether the keyboard was taken **against what the driver in use can do**:
+under the offscreen driver SDL takes it (there is no window manager to ask), under a real driver it must not.
+So the build servers assert offscreen's documented behaviour and the owner's PC asserts the thing that matters
+to him, with no branch in the test body and nothing skipped. The owner's run names the driver in SDL's own
+environment variable: `SDL_VIDEO_DRIVER=windows dotnet test tests/Economicon.Platform.WindowAndInput.Tests
+--filter "FullyQualifiedName~AWindowShownOnScreen"`.
+**Why `App` took a `videoDriver` parameter:** the App the spike shipped always asks for `cocoa,offscreen`,
+which draws nowhere; a window a person looks at needs the system's driver. The parameter is tested on all
+three servers against `dummy`, a driver every system has and that is not the App's own default
+(`AppVideoDriverTests`), so the non-default path is not left to the owner's PC alone.
+
+### The allocation test came first
+Written before the pump, against the API as designed, and red twice: first because no `EventPump` existed, then
+- with the simplest pump that compiles, one `InputState` per frame - with a number:
+
+```
+Assert.That(allocated, Is.Zero)
+  Expected: 0
+  But was:  24576
+```
+
+24,576 bytes over 1,024 measured frames is 24 bytes a frame, the one input state that draft made per frame.
+The pump now keeps one state and rewrites it, and the same test reads **0 bytes** over 64 warm-up and 1,024
+measured frames with a hidden window and nothing waiting. A second test injects three window events a frame
+into the same 1,024 frames and also reads **0 bytes**, with the last frame's state asserted so that a run which
+drained nothing cannot pass. Both are fast-tier (36 ms together).
+
+### Evidence
+- Fast check: `GREEN in 84.4s` (build 28.0 s, fast tests 50.7 s, guard scan 5.4 s) at the end of the session,
+  and green at every commit before it. The whole new test project: `Passed! - Failed: 0, Passed: 32,
+  Skipped: 0, Total: 32, Duration: 2 s`, slow tests included.
+- The tests that prove each acceptance item: `WindowTests` (created with a title and a size, hidden,
+  resized and read back, pixel size against logical size times display scale, display scale above zero,
+  disposed and another made, argument checks), `WindowThreadTests` (create, read and resize from another
+  thread), `AppWithoutAGpuDeviceTests` (SDL's video subsystem up with no GPU backend or device),
+  `AppVideoDriverTests` (a named driver, and one SDL does not have), `InjectedWindowEventTests` (each of the
+  close request, focus lost and focus gained absent from every input state until the pump runs and present in
+  the first one after; the close request gone in the next frame; focus held; injection from another thread),
+  `EventPumpAllocationTests` (0 bytes with nothing waiting and with events waiting),
+  `VisibleWindowTests` (the window on screen).
+- Looked at, not only tested: the visible-window run on this PC through the system's own driver put a real
+  window up, and the test printed what it read - `video driver: windows, 2787321 frames in 0.5 s, keyboard
+  focus: False`, `640x360 logical, 640x360 pixels, display scale 1`, `resized: 960x540 logical, 960x540
+  pixels`. The same test under the offscreen driver printed `video driver: offscreen, 3285424 frames in 0.5 s,
+  keyboard focus: True`. The frame counts are the empty pump run uncapped: about 0.18 microseconds a frame
+  against the 0.1 ms budget, before the state update T3 and T4 add.
+- CI on the goal branch: see the run recorded at the end of this entry.
+
+### What the build servers found that this PC could not (T2, 2026-12-09)
+The first full CI run of the task, 48381462346, was red on macOS ARM64 and told us something no Windows run
+could: **every window creation failed there** with `SDL could not create a 320 by 180 window titled
+"Economicon allocation test": Could not initialize OpenGL / GLES library`, and because the first fixture's
+set-up threw, its tear-down never disposed its `App`, so every later fixture failed with "SDL is already
+running in this process".
+
+The cause is in SDL, not in the test: a window created with no graphics flag is given its platform's default
+graphics context, and on macOS that is OpenGL whenever the video driver can make a GL context
+(`tmp/t1/sdl/SDL_video.c:290-296`, applied at `:2513`). The offscreen driver can, through EGL - but the macOS
+build server has no OpenGL or EGL library to load, so `SDL_GL_LoadLibrary` failed and took the window with it.
+On Windows and Linux `SDL_DefaultGraphicsBackends` returns nothing, which is why this PC never saw it.
+
+The fix says outright what the engine wants: the window is created with `SDL_CreateWindowWithProperties` and
+`SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN` set (`SDL_video.c:2417`, `:2513`), which is the
+truth of it - the engine draws through SDL's GPU device and never wants a context of SDL's own making. The
+property is read only for that decision and for a field on the window, nothing else
+(`grep external_graphics_context` over SDL's video sources). Creating the window through properties also puts
+the title, size, hidden and focusable in one place instead of a flag word.
+
+Measured again on this PC after the change: the hidden-window tests and both allocation tests unchanged (0
+bytes), and the window on screen through the system's own driver still opens, resizes, closes and never takes
+the keyboard - `video driver: windows, 235450 frames in 0.5 s, keyboard focus: False`, `640x360 logical,
+640x360 pixels, display scale 1`, `resized: 960x540 logical, 960x540 pixels`. The frame count fell from
+2,787,321 to 235,450 for the same half second, which is 2.1 microseconds a frame: a real window with no
+graphics context of SDL's making keeps asking to be painted, and every pump answers. Still about a fiftieth of
+the 0.1 ms budget, and `m4-render-core` will satisfy those paint requests by drawing.
+
+The Windows x64 job of the same run was red for something this task did not touch:
+`ReleaseBuild_WithTheEngineRootInTheGamesOwnProps_ShipsTheEngineBesideTheGame: System.TimeoutException : git
+add --all was stopped after 00:01:00`, the hosted-runner starvation `.github/workflows/ci.yml` already warns
+about for tests that start their own builds. Linux x64 and the NativeAOT job were green. The next run is the
+one this entry records as the task's evidence.
+
+### Reasons for the two "Notes for review" lines this task added
+- `.github/macos-gate.slnf`: the new test project creates no GPU device, so the macOS gate must check it;
+  without the line the window and input tests would not run there at all.
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares the window, the pump, the frame's input state
+  and injection, and changes `App`'s constructor and the two GPU properties (now nullable, because an App
+  without a device has no backend and no device name).
+
+### Follow-ups noticed
+- A display scale other than 1 is exercised nowhere: the build servers' offscreen driver forces 1, and the
+  owner's display runs at 100%. The relation between logical size, pixel size and scale is asserted on both,
+  but a scaled display would be the real test; whoever has one runs the visible-window test there.
+- `Economicon.Render`'s `TexturedQuad` now reads the backend through `App.DeviceBackend`, which throws where
+  there is no device, rather than through the public `GpuBackend`, which is nullable. Nothing else in the
+  engine reads it.
+- A second window would need the pump to filter window events by window id; `InjectedInput` already fills it.

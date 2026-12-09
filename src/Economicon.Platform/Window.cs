@@ -32,16 +32,8 @@ public sealed unsafe class Window : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         app.RequireOwningThread(nameof(Window));
 
-        var flags = (visible ? NoFlag : SDL_WindowFlags.SDL_WINDOW_HIDDEN)
-            | (focusable ? NoFlag : SDL_WindowFlags.SDL_WINDOW_NOT_FOCUSABLE);
-
         _app = app;
-        _window = SDL_CreateWindow(title, width, height, flags);
-        if (_window is null)
-        {
-            throw new PlatformException(
-                $"SDL could not create a {width} by {height} window titled \"{title}\": {SDL_GetError()}");
-        }
+        _window = Create(title, width, height, visible, focusable);
     }
 
     /// <summary>Its width in logical units: what a caller asked for, until something resizes it.</summary>
@@ -112,6 +104,36 @@ public sealed unsafe class Window : IDisposable
             _app.RequireOwningThread(nameof(Window));
             SDL_DestroyWindow(_window);
             _window = null;
+        }
+    }
+
+    private static SDL_Window* Create(string title, int width, int height, bool visible, bool focusable)
+    {
+        var wanted = SDL_CreateProperties();
+        try
+        {
+            SDL_SetStringProperty(wanted, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
+            SDL_SetNumberProperty(wanted, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width);
+            SDL_SetNumberProperty(wanted, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height);
+            SDL_SetBooleanProperty(wanted, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, !visible);
+            SDL_SetBooleanProperty(wanted, SDL_PROP_WINDOW_CREATE_FOCUSABLE_BOOLEAN, focusable);
+
+            // Said outright, because a window that says nothing gets its platform's default graphics context:
+            // on macOS that is OpenGL (SDL_video.c:290-296 and :2513), which SDL then loads a library for.
+            // The engine draws through SDL's GPU device and never wants a context of SDL's making, and the
+            // macOS build server has no OpenGL library to load at all - every window failed there without
+            // this line (run 48381462346).
+            SDL_SetBooleanProperty(wanted, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
+
+            var window = SDL_CreateWindowWithProperties(wanted);
+            return window is not null
+                ? window
+                : throw new PlatformException(
+                    $"SDL could not create a {width} by {height} window titled \"{title}\": {SDL_GetError()}");
+        }
+        finally
+        {
+            SDL_DestroyProperties(wanted);
         }
     }
 

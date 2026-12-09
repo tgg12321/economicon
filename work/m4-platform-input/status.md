@@ -1,3 +1,3 @@
-**Now:** Research done; the rest waits for the graphics groundwork to be merged in
-**Health:** stuck
-**Updated:** 2026-12-09T16:52:00Z
+**Now:** A window opens, resizes and closes on its own; the keyboard and mouse come next
+**Health:** on-track
+**Updated:** 2026-12-09T19:06:54Z
