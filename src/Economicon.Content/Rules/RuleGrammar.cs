@@ -245,7 +245,7 @@ internal sealed class RuleGrammar
         Accept();
         var inner = ParseChain(Chain.Or);
         _depth--;
-        return inner is not null && TryAcceptClosing(open.Start) ? inner : null;
+        return inner is not null && TryAcceptClosing(open.Start, "an operator or ')'") ? inner : null;
     }
 
     private RuleCall? ParseCall(RuleToken function)
@@ -276,12 +276,12 @@ internal sealed class RuleGrammar
         }
 
         _depth--;
-        return TryAcceptClosing(open.Start)
+        return TryAcceptClosing(open.Start, "an operator, ',' or ')'")
             ? new RuleCall(PositionAt(function.Start), TextOf(function), arguments.ToImmutable())
             : null;
     }
 
-    private bool TryAcceptClosing(int openStart)
+    private bool TryAcceptClosing(int openStart, string expected)
     {
         if (_next.Kind == RuleTokenKind.RightParenthesis)
         {
@@ -295,7 +295,7 @@ internal sealed class RuleGrammar
         }
         else
         {
-            FailAtUnexpectedToken("an operator or ')'");
+            FailAtUnexpectedToken(expected);
         }
 
         return false;
