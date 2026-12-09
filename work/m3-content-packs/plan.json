@@ -230,7 +230,7 @@
         "T12"
       ],
       "passes": false,
-      "blocked_by": "Q2",
+      "blocked_by": null,
       "notes": "Added by finish-goal, adversary round 1, 2026-12-09. The *Done when* item 'Benchmark' says `econ bench` exits 0 within its budget on the owner's PC; at head `f62a407` it exits 1 because `engine:pack-order`'s median is 60 to 120 ms against 50 ms. The code is not the cause: `git diff 7c1c10c..HEAD -- src/` is the `m1-ci-hash-compare` merge alone and touches nothing under `Economicon.Content` or the bench host, and every pass still reports the same 24,179,736 bytes and 5,200 packs ordered. Already ruled out in progress.md: a cold cache warming (11 back-to-back passes do not converge), the 138,326-entry `%TEMP%` folder (a pass with `TMP`/`TEMP` pointed at an empty folder read 61.40 ms), the disk (94-99 % idle, queue 0), memory (8.4 GB free, 4.2 GB standby) and Defender (on in both states). The adversary measured 40.1 ms with other sessions running and 165 ms during a build, so the scenario has read 22, 40, 60 and 165 ms on one machine in one day. Do not loosen the budget or re-record the baseline to get green (goal.md, *Owner decides*; the workflow doc's *Stop for the owner*): park a question if that is where the evidence leads. Q1's context has the step-by-step breakdown method to repeat."
     }
   ]
