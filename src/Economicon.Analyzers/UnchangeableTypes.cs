@@ -72,9 +72,9 @@ internal sealed class UnchangeableTypes
             return false;
         }
 
-        if (IsDocumentedImmutable(type))
+        if (IsOneOfTheFamilies(type))
         {
-            return false;
+            return !IsDocumentedImmutable(type, walked);
         }
 
         return !type.IsValueType || AFieldCanChange(type, walked);
@@ -102,7 +102,14 @@ internal sealed class UnchangeableTypes
         return false;
     }
 
-    private bool IsDocumentedImmutable(ITypeSymbol type) =>
+    // A documented-immutable collection promises only that it will not change itself: what it holds can
+    // still change under it, so an ImmutableArray of dictionaries is as much shared state as a dictionary.
+    private bool IsDocumentedImmutable(ITypeSymbol type, HashSet<ITypeSymbol> walked) =>
+        IsOneOfTheFamilies(type)
+        && type is INamedTypeSymbol family
+        && !family.TypeArguments.Any(held => CanChange(held, walked));
+
+    private bool IsOneOfTheFamilies(ITypeSymbol type) =>
         (type is INamedTypeSymbol { ContainingType: null } named
             && Array.IndexOf(ImmutableFamilies, named.ContainingNamespace.ToDisplayString()) >= 0)
         || (_searchValues is not null

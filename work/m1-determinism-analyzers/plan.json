@@ -89,7 +89,7 @@
         "T3",
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 3. Last of the six because its boundary is the one most likely to touch existing code, and because the combined all-six build test can only land once every rule exists. If `main` has moved (goal.md *Risks*, `m1-rng-ids`), merge it in first: its code must build clean under the six too."
     },

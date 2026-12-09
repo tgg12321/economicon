@@ -177,6 +177,32 @@ public class MutableStaticStateAnalyzerTests
         }
         """;
 
+    private const string AnImmutableArrayOfSomethingThatChanges = """
+        using System.Collections.Generic;
+        using System.Collections.Immutable;
+
+        namespace Scratch;
+
+        public static class Ledger
+        {
+            private static readonly ImmutableArray<Dictionary<long, long>> Books = [];
+
+            public static int Count() => Books.Length;
+        }
+        """;
+
+    private const string AStaticAbstractProperty = """
+        namespace Scratch;
+
+        public interface IScale<TSelf>
+            where TSelf : IScale<TSelf>
+        {
+            static abstract TSelf One { get; }
+
+            static abstract long Steps { get; }
+        }
+        """;
+
     [TestCase("L")]
     [TestCase("A")]
     public void Over_AStaticFieldThatCanBeReassignedInASimAssembly_IsReported(string tier)
@@ -378,6 +404,32 @@ public class MutableStaticStateAnalyzerTests
     public void Over_AStaticCallback_IsNotReported()
     {
         var reported = ReportedByRule.IdsOver(new MutableStaticStateAnalyzer(), AStaticCallback, tier: "L");
+
+        Assert.That(reported, Is.Empty);
+    }
+
+    // The promise an immutable collection makes is about itself: the objects it holds can still change, and
+    // a static holding them is as much shared state as the collection would have been.
+    [Test]
+    public void Over_AnImmutableArrayOfSomethingThatChanges_IsReported()
+    {
+        var reported = ReportedByRule.Over(
+            new MutableStaticStateAnalyzer(), AnImmutableArrayOfSomethingThatChanges, tier: "L");
+
+        Assert.That(
+            reported.Single().GetMessage(),
+            Does.StartWith(
+                "'Books' is a static field of ImmutableArray<Dictionary<long, long>>, which can change "
+                + "after it is created, which a tier L simulation assembly must not have:"));
+    }
+
+    // A static abstract member is a contract a type must meet, not state: nothing is stored by the
+    // declaration, which is how generic maths interfaces are written.
+    [Test]
+    public void Over_AStaticAbstractProperty_IsNotReported()
+    {
+        var reported = ReportedByRule.IdsOver(
+            new MutableStaticStateAnalyzer(), AStaticAbstractProperty, tier: "L");
 
         Assert.That(reported, Is.Empty);
     }

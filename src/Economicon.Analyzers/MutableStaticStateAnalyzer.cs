@@ -30,6 +30,11 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
         + "A table that never changes can be a const, a readonly field of a value type, or an immutable "
         + "collection such as ImmutableArray or FrozenDictionary.";
 
+    private const string ASubscriberListGrows =
+        "a static is shared by every world in the process and outlives a run, and a subscriber list is "
+        + "replaced every time something subscribes. " + TheWorldHoldsIt
+        + "Systems hear what happened through the world, not through a static subscriber list.";
+
     private const string OnePerThread =
         "each thread gets its own copy, so what a tick computes can depend on which thread did the work. "
         + TheWorldHoldsIt + "Scratch space a thread needs is handed to the work as an argument.";
@@ -115,9 +120,11 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
 
         public void ReportProperty(SyntaxNodeAnalysisContext context)
         {
+            // A static abstract member is a contract a type must meet rather than state of its own, which
+            // is how the framework's generic maths interfaces are written.
             var declaration = (PropertyDeclarationSyntax)context.Node;
             if (context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken)
-                is not IPropertySymbol { IsStatic: true } property)
+                is not IPropertySymbol { IsStatic: true, IsAbstract: false } property)
             {
                 return;
             }
@@ -146,7 +153,7 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
                     name.GetLocation(),
                     $"'{name.ValueText}' is a static event",
                     tier,
-                    SharedByEveryWorld));
+                    ASubscriberListGrows));
             }
         }
 
@@ -210,7 +217,9 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
     };
 
     private static bool IsStatic(SyntaxNode node) =>
-        node is MemberDeclarationSyntax member && member.Modifiers.Any(SyntaxKind.StaticKeyword);
+        node is MemberDeclarationSyntax member
+        && member.Modifiers.Any(SyntaxKind.StaticKeyword)
+        && !member.Modifiers.Any(SyntaxKind.AbstractKeyword);
 
     // A property is computed when it answers with an expression or a body of its own rather than with a
     // field the compiler gave it.

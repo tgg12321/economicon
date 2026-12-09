@@ -917,3 +917,176 @@ measurements above.
   `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`,
   so the rule loads into the compiler on all three OSes, the full gate passes there — no existing slow test
   broke under the new build error — and the native build still passes.
+
+## 2026-12-09: T5 — the mutable-statics rule, and one build that shows all six IDs
+
+**What changed.** `ECON0102` (`src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs`, with
+`UnchangeableTypes.cs` for whether a value of a type can still change after it is created) reports simulation
+code that keeps state in a static, in tier L and tier A alike. Five static lookup tables in
+`Economicon.Core`'s `DMath` became `ImmutableArray<ulong>`/`ImmutableArray<long>` rather than passing by a
+boundary (the decision record below says why); nothing else in `Economicon.Core`, `Economicon.Sim` or
+`testmods/TestMod` had to change. `main` was merged in first (its new empty `Economicon.Sim`, tier L, builds
+clean under all six rules), which the task's own notes asked for.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 20.3s` (build 12.8s, fast tests 6.2s, guard scan 1.2s)
+  and `GREEN in 8.5s` on a warm build, against T4's `GREEN in 8.7s`: the sixth rule costs the gate nothing a
+  run-to-run difference does not cover. 198 fast tests in `Economicon.Analyzers.Tests`, under 400 ms in total.
+- `ECON0102`, 33 fast tests (`MutableStaticStateAnalyzerTests`), each form reported in tier L and tier A and
+  none of them in a project with no tier: a static field that can be reassigned, a `[ThreadStatic]` field, a
+  static `Dictionary`, a static array, a static property with a setter, a static get-only property over a
+  `Dictionary`, a static event, and an `ImmutableArray` of dictionaries, whose elements can change under the
+  promise the collection makes about itself. Reported nothing: a `const` number and a `const` string, a
+  `static readonly` of a readonly struct, the same table as an `ImmutableArray` of numbers, a
+  `SearchValues<char>`, a computed static property, a get-only static property over a readonly struct, a
+  `static readonly` delegate, and a `static abstract` property of an interface.
+- Slow tier, through the shared build settings (`EveryDeterminismRuleBuildTests`, 2 tests, 4 s): one tier L
+  fixture that breaks all six rules fails with all six IDs in its build output, and the same source in a
+  project with no tier builds clean (exit 0). This is also `ECON0102`'s own real-build proof, which is what
+  goal.md's *Done when* item 2 allows ("one project may break all six").
+- `dotnet build Economicon.slnx`: `0 Warning(s) 0 Error(s)`, Debug and Release, with no `#pragma`,
+  `SuppressMessage`, `NoWarn`, lowered severity or new approved exception anywhere.
+- Looked at in a real build rather than only in tests (the owner's check 2, with this task's rule): a probe
+  file in `Economicon.Core` holding one of each form, then `dotnet build src/Economicon.Core`, gives six
+  errors, each pointing at the name rather than at the statement —
+  `error ECON0102: '_settled' is a static field that can be reassigned, which a tier L simulation assembly
+  must not have: a static is shared by every world in the process and outlives a run, so what a tick computes
+  can depend on what ran before it. State belongs to a world: hold it there and pass it in. A table that
+  never changes can be a const, a readonly field of a value type, or an immutable collection such as
+  ImmutableArray or FrozenDictionary.`, and the same for `'_perThread' is a [ThreadStatic] field` (whose
+  message ends "Scratch space a thread needs is handed to the work as an argument."),
+  `'Cache' is a static field of Dictionary<long, long>, which can change after it is created`,
+  `'Table' is a static field of long[], whose elements can be changed through it`,
+  `'Tally' is a static property with a setter` and `'Settling' is a static event` (whose message ends
+  "Systems hear what happened through the world, not through a static subscriber list."). The probe file was
+  removed again.
+- `econ bench engine` in Release on the owner's PC (AMD Ryzen 9 9950X3D, 16 logical processors allowed,
+  mask 0xFFFF0000), after the table change, no baseline re-recorded: exit 0, `5 scenarios: 5 passed, 0 failed`,
+  `engine:dmath` median 4,351,300 ns, 99th percentile 4,426,800 ns, maximum 4,428,400 ns, 0 hitches, 0 bytes,
+  against its budget of 6.9 ms / 6.9 ms / 13.8 ms. That median is +2.7 % on the stored baseline while
+  `engine:fixed-math`, which this task did not touch, is +3.5 % on its own in the same run, so the tables cost
+  nothing the machine's own drift does not: the two tables `Exp` reads and the three `Log` reads are indexed
+  exactly as before, one reference behind an `ImmutableArray`'s indexer. Two earlier runs in the same session
+  failed on a maximum (`engine:diag-load` 4.9 ms once, `engine:dmath` 21.3 ms once, each with the median
+  within 5 % of its baseline) while Steam, Chrome and a QEMU virtual machine were running; a different
+  scenario each time, and both medians unmoved, so those are the owner's PC under load, not this change.
+  Worth knowing for T7, whose `diag-load` number has to be taken on a quiet machine (it was 59,400 ns in the
+  clean run, the baseline to the hundred nanoseconds).
+
+**Notes for review, with their reasons.**
+- `src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs:60-61` (`ConfigureGeneratedCodeAnalysis`): the call
+  `RS1025` requires of every analyzer, with the flags that ask for the opposite of switching analysis off —
+  source a tool wrote is held to the rule too, which is exactly what made the logging package's own generated
+  static a finding to decide (below). Same reason as the other five rules' (Q1, answered 2026-12-09).
+
+### Decision: what counts as mutable static state, and where is the boundary? (T5, 2026-12-09)
+**What the rule reports**, each form chosen because it is a way a run's later answer can depend on an earlier
+one:
+- a **static field that is not `readonly`** and not `const`: it can be assigned at any time from anywhere in
+  the assembly;
+- a **`[ThreadStatic]` field**, whatever its type: "A static field marked with ThreadStaticAttribute is not
+  shared between threads. Each executing thread has a separate instance of the field", so the answer depends
+  on which thread did the work — and, as the same page warns, an initializer on one "occurs only once, when
+  the class constructor executes, and therefore affects only one thread";
+- a **`static readonly` field whose type can still change** after it is created, which is the subtle one.
+  `readonly` fixes the reference and nothing more: "the modifier doesn't prevent the instance data of the
+  field from being modified through the read-only field", while "a field that is a `readonly` value type is
+  immutable" because a value type carries its data itself (C# reference, `readonly`). So a struct is judged by
+  the fields it carries, recursively — `Fixed64` (a `long`), `NamespacedId` (strings), `TickBudget`
+  (`TimeSpan`s) all pass, a struct holding an array does not — and a class only by what its own documentation
+  promises;
+- a **static property with a setter**, and a **get-only static property the compiler gives a field of its
+  own**, judged by its type exactly as a field is. A property that computes its answer (`=> default`, or an
+  accessor with a body) holds nothing and is not reported;
+- a **static event**: its subscriber list is replaced every time something subscribes. A field-like event's
+  backing field is implicit, so it is reported at the declaration rather than through the field rule.
+**What stays allowed:** `const`; a `static readonly` of a primitive, a string or an enum; a `static readonly`
+of a struct whose fields are themselves unchangeable; the immutable and frozen collection families
+(`ImmutableArray<T>` "can't be changed once it's created", the frozen collections are "immutable, read-only");
+`SearchValues<T>` ("an immutable, read-only set of values"), which is what `LineBuffer` and `LogTemplate`
+already hold; and a **delegate**, because combining delegates returns "a new delegate with an invocation list
+that concatenates the invocation lists" (`Delegate.Combine`) rather than changing either — which is what the
+logging package's own generator writes into every assembly that declares a `[LoggerMessage]` method, including
+`testmods/TestMod`. A class the rule cannot take as unchangeable is reported, not waved through: a build check
+cannot see inside a class another assembly compiled, and only the type's own documented promise can stand in
+for that. The namespace families count for their top-level types only, so `ImmutableDictionary.Builder`, which
+exists to be changed, is still a finding.
+**Where the boundary ends** (workflow doc: handle what the repo uses, fail clearly on the rest):
+- a `static readonly` of a class the rule has no promise for is a finding with the type named, which is the
+  clear failure rather than a silent pass. A game that wants one has to make it a value, an immutable
+  collection, or world state;
+- a delegate that closes over something mutable (`static readonly Func<long> Next = MakeCounter();`, whose
+  closure holds a counter) is past the rule's sight: the call site names a delegate type and nothing else.
+  Where the captured thing is itself a static, that static is reported where it is declared; a closure over a
+  local is review's business, as design section 5 always said;
+- a write into the elements of a `static readonly` array is not a separate finding, because the array itself
+  is already one: there is no allowed static array to write into;
+- a `static abstract` property or event of an interface is not a finding: it is a contract a type must meet
+  rather than state, which is how the framework's generic maths interfaces are written, and the implementing
+  type's own member is judged where it is declared;
+- an immutable collection is unchangeable only when what it holds is too: `ImmutableArray<long>` passes and
+  `ImmutableArray<Dictionary<long, long>>` is reported, because the family's promise is about the collection
+  and not about the objects in it;
+- `const` is never a finding, including a `const string`, because a constant is copied into every use at
+  compile time.
+**Sources:** `https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/readonly`,
+`https://learn.microsoft.com/en-us/dotnet/api/system.threadstaticattribute`,
+`https://learn.microsoft.com/en-us/dotnet/api/system.collections.immutable.immutablearray-1`,
+`https://learn.microsoft.com/en-us/dotnet/api/system.buffers.searchvalues-1` and
+`https://learn.microsoft.com/en-us/dotnet/api/system.delegate.combine` (all read this session; CA2105, the old
+FxCop rule on read-only array fields, is gone from the docs — its URL is a 404 — so the C# reference's own
+words on `readonly` stand in its place). `.claude/rules/determinism.md` ("No static mutable state, no
+`[ThreadStatic]`, no lazily initialized caches that change behavior. All state belongs to a `World`; many
+worlds run in one process") and `docs/design/2026-12-04-engine-design.md` section 5. In the repo:
+`src/Economicon.Core/DMath.Exp.cs:205,229`, `src/Economicon.Core/DMath.Log.cs:161,193,224`,
+`src/Economicon.Core/LineBuffer.cs:19`, `src/Economicon.Core/LogTemplate.cs:13-14`,
+`src/Economicon.Core/Fixed64.cs:20`, `testmods/TestMod/WidgetPricing.cs:32`,
+`testmods/TestMod/WidgetSampling.cs:72`, `testmods/TestMod/SamplingBenchmark.cs:28,38,65`,
+`testmods/TestMod/Workshop.cs:59` (the `[LoggerMessage]` method whose generated static the delegate decision
+turns on), all read this session.
+
+### Decision: DMath's five lookup tables become ImmutableArray, rather than the rule allowing a private array (T5, 2026-12-09)
+**The problem.** `DMath`'s `Exp` and `Log` read five constant tables from `private static readonly ulong[]` /
+`long[]` fields. They are the one place in the repo the rule touched, and the acceptance criterion allows
+either answer: pass them by a boundary, or change them and say why.
+**Options:**
+- **Hold each table in an `ImmutableArray<T>`** (chosen): the framework's own answer for a constant table that
+  "can't be changed once it's created", one line per table, indexed exactly as before (`Table[i]`, and
+  `reciprocals[^1]` still binds through `Length`). Measured: `engine:dmath` median 4,351,300 ns against the
+  stored baseline's 4,235,800 ns, +2.7 %, in a run where untouched `engine:fixed-math` was +3.5 % on its own
+  baseline; 0 bytes and 0 hitches; every `DMath` test (1,252 in `Economicon.Core.Tests`, accuracy, allocation
+  and fingerprint among them) passes unchanged, so the tables' values and the answers they give are
+  bit-for-bit what they were.
+- **Allow a `private static readonly` array the compilation never writes**, and report element writes and
+  escapes instead. Rejected: it needs the whole compilation walked to decide one declaration (a write can be
+  in any file of a partial type), it reports at compilation end rather than while an author types, and it
+  cannot see a write through an alias (`var table = Table; table[0] = 1;`) or through a call that takes the
+  array — so it would be a more complicated rule with holes where this one has none. It would also tell a mod
+  author "your table is fine until you hand it to anything", which is not a rule anyone can hold in their
+  head.
+- **`static ReadOnlySpan<T>` properties**, the usual trick for a constant table. Rejected on a measurement
+  already in the repo: the compiler lays a span of constants out in the assembly for single-byte types only,
+  so a span of `ulong` hands out a fresh array on every call — 144 bytes a call across `Exp`'s two tables,
+  which `m1-fixed-math`'s allocation test caught, and the reason these were fields in the first place
+  (`src/Economicon.Core/DMath.Exp.cs:197-204`). A per-tick zero-byte path cannot take that.
+**Chosen:** the first. It makes the engine's own constant tables provably constant rather than constant by
+convention, costs nothing measurable per tick, and keeps the rule a per-declaration one that an editor can
+report while the author types.
+**Sources:** the measurements above (`econ bench engine`, three runs this session; `dotnet test
+tests/Economicon.Core.Tests --filter DMath`), the `ImmutableArray<T>` page above, and the allocation
+measurement recorded in `src/Economicon.Core/DMath.Exp.cs:197-204` and `DMath.Log.cs:154-160` by
+`m1-fixed-math`.
+
+**Follow-ups noticed.**
+- The rule reports a `static readonly` of any class it has no immutability promise for. If a later goal meets
+  a real case (a game holding a deeply immutable configuration object), the narrower boundary to add is a
+  structural check for a source type whose every instance field is `readonly` of an unchangeable type —
+  deliberately not built now, because no code in the repo needs it and a metadata class hides its fields.
+- `.claude/rules/determinism.md` says "no lazily initialized caches that change behavior". A `Lazy<T>` static
+  is reported by `ECON0102` as a class with no promise, which is the right answer for the wrong reason; a
+  rule that named `Lazy<T>` in its message would read better. One line, and the rule file is the owner's
+  (goal.md *Out*).
+- `tests/Economicon.Quality.Tests/FloatingPointUse.cs` and `NoFloatingPointInFixedMathTests`,
+  `CultureSensitiveTextUse.cs` and `SystemRandomUse.cs` check by reading file text what three of the six
+  rules now check through the compiler. All six rules exist now, so the question T2 and T3 left — whether
+  those text checks should go — can be answered at finish, in one place.
