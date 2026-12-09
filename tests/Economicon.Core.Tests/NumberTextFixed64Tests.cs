@@ -9,8 +9,9 @@ namespace Economicon.Core.Tests;
 
 /// <summary>
 /// Reading the decimal text a content file holds into a <see cref="Fixed64"/>: the value nearest the text,
-/// an exact half to the even step, and out of range when the nearest step is not one a <see cref="Fixed64"/>
-/// holds. A modder writes <c>0.1</c> and every machine must arrive at the same step.
+/// an exact half to the even step. A modder writes <c>0.1</c> and every machine must arrive at the same step.
+/// The texts a step field refuses, a value outside its range among them, are in
+/// <see cref="NumberTextRefusalTests"/> with every other refusal.
 /// </summary>
 public class NumberTextFixed64Tests
 {
@@ -112,18 +113,6 @@ public class NumberTextFixed64Tests
     {
         Assert.That(NumberText.TryParseFixed64(JustPastATieAHundredDigitsLong, out var value, out _), Is.True);
         Assert.That(value.Raw, Is.EqualTo(1L));
-    }
-
-    [TestCase("2147483648", TestName = "the first whole number past the range")]
-    [TestCase("-2147483649", TestName = "the first whole number below the range")]
-    [TestCase("2147483647.99999999999", TestName = "a text whose nearest step is one past the range")]
-    [TestCase("-2147483648.0000000003", TestName = "a text whose nearest step is one below the range")]
-    public void TryParseFixed64_TextWhoseNearestStepIsOutsideTheRange_IsOutOfRange(string text)
-    {
-        var read = NumberText.TryParseFixed64(text, out _, out var fault);
-
-        Assert.That(read, Is.False);
-        Assert.That(fault, Is.EqualTo(NumberTextFault.OutOfRange));
     }
 
     [Test]
