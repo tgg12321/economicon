@@ -91,7 +91,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 5; goal.md's *Approach* step 4. The ID sections are in on purpose (goal.md, *Decisions already made*): the `core-load` state `m1-acceptance` hashes is keyed by them, and a string hash such as `NamespacedId.Key` is a known way for two platforms to drift. The fixed `Ids` list and the allocator script `RandomFingerprintTests` already uses are the starting point; reusing them is fine, changing that file is not. `RandomSource.ForEntity` has two overloads (a `long` entity and an `EntityId`) and `ForChunk` one - the draw kinds are `NextBits`, `NextLong(minimum, maximum)` and `NextFraction`. This task is the proof of outcome 5, so the whole point is that the comparing job's diff is empty: if it is not, the one input is in the wrong place, and the design is what to fix, not the diff."
     },

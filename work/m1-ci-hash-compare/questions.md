@@ -292,3 +292,66 @@ test. `scripts/` is the owner's, so neither the limit nor the way the gate is ca
 - *Leave it.* Every red push needs a re-run by hand, and each fast test added brings the next one closer.
 
 **Answer:** _(owner)_
+
+## A11 (T5, 2026-12-09): The span the random draws take is the pair itself, so both ends are on the line
+
+**Question:** Where does the span the `NextLong` rows draw from come from - a shaped span of its own, as
+`RandomFingerprintTests` builds one, or the pair the input already gives?
+
+**Options:**
+- *A shaped span, as `RandomFingerprintTests.ShapedSpan` builds one.* It reaches the cases Lemire's bounded
+  draw treats differently on purpose (a span of one value, the whole span a long holds, a width whose refusal
+  threshold sends the draw back for another word, a power of two), and it never refuses. Two costs: the span
+  takes words of its own, which the line does not carry, so a reader of a differing line cannot reproduce it
+  without running the generator; and the row then never reaches the one failure the draw's contract has, which
+  goal.md asks the trail to write as an outcome.
+- *The pair itself, read as a low and a high end.* Both ends are on the line, so the line is self-contained -
+  the property T1's record chose the full line form for ("the inputs belong on the line"). About half the
+  pairs name a span whose maximum is not above its minimum, which the row writes as `refused`. The widths the
+  other half reach come from the same shape table, which spreads over every magnitude and includes both ends
+  of a long, so the whole-range and near-2^63 widths are in the set.
+
+**Chosen:** the pair itself. Measured over the written trail: 640 results and 128 refusals in the sample lines
+of the six draw rows, so both outcomes are in every row's sample. `RandomFingerprintTests` keeps its shaped
+span and its two coverage tests over a million keys unchanged, so nothing is lost: that test is what proves
+the span space is covered, and this trail is what proves two machines agree.
+
+**To change it later:** one method in `RandomRows`, plus a second word stream in `TrailInputs` if the span
+should stop reusing the pair. Every fold line of the section moves, and so does the trail's bytes, which is a
+new file for CI to compare and nothing else.
+
+## A12 (T5, 2026-12-09): The allocator's two actions are folded apart, as the number rows are
+
+**Question:** Does the allocator's section fold one word over the whole script, as `RandomFingerprintTests`
+does, or one per action?
+
+**Options:**
+- *One fold over the whole script.* What the existing fingerprint test does, and one line.
+- *One fold per action, with its own count.* Two lines. A step that changed from an allocation to a removal
+  moves both counts, and an ID that moved moves one fold, so the first differing line says which of the two
+  went wrong. It also keeps the row convention every other section follows: an operation's name, then its own
+  fold line over its own results.
+
+**Chosen:** one per action. The written trail has `allocate fold 125033` and `remove fold 124967`, which sum
+to the script's 250,000 steps - so the counts are themselves evidence that two machines walked the same path,
+before either fold is read.
+
+**To change it later:** two lines in `AllocatorScript` become one. The section's bytes move.
+
+## A13 (T5, 2026-12-09): The second way to ask for an entity's draws gets no row of its own
+
+**Question:** T1 left a follow-up open: should the `EntityId` overload of `RandomSource.ForEntity` get three
+rows beside the `long` one?
+
+**Options:**
+- *No rows.* goal.md's *Done when* names "every `RandomSource` draw kind from `ForEntity` and `ForChunk`
+  streams", which the six rows cover. The overload is one line that hands its ID's bits to the `long` one, so
+  its rows would be derivable from rows already in the trail.
+- *Three more rows.* About 27 KB of the 1 MB bound, which is the bound `m1-acceptance` has to fit its own
+  section inside: the trail is 0.392 MB now, and this would leave that lane 27 KB less.
+
+**Chosen:** no rows. T1's follow-up said "worth doing in T5 if it is free", and it is not free: it spends a
+bound another lane needs on results that are a cast away from results already written. The cast it would
+cover is better held by a test in `Economicon.Core`, which stays a follow-up.
+
+**To change it later:** three lines in `RandomRows`, and the trail's bytes move.

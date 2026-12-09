@@ -629,3 +629,108 @@ and no list of files; it was re-read for out-of-range and empty-reference behavi
 reports at the byte the shorter one ran out at, and does not throw).
 
 T4 passes.
+
+## 2026-12-09 - T5: the random-draw, ID-key and allocator sections, added through the one input
+
+The proof of outcome 5, one lane before `m1-acceptance` needs it: three sections were added to the trail and
+**no line of the comparing job changed**. The fast check is green (`GREEN in 11.8s`: build 7.0s, fast tests
+3.9s, guard scan 0.8s). The task's slow tests are green in Release (`HashTrailCommandTests` and
+`EngineTrailTests` 37 of 37, `EconProcessTests` 5 of 5).
+
+### The one-input proof
+
+The commit that adds the three sections, `8ab497e`:
+
+```
+ src/Economicon.Cli/AllocatorScript.cs          |  87 +++++++++++++++
+ src/Economicon.Cli/EngineTrail.cs              |   6 +
+ src/Economicon.Cli/IdKeys.cs                   |  54 +++++++++
+ src/Economicon.Cli/RandomRows.cs               |  65 +++++++++++
+ src/Economicon.Cli/TrailInputs.cs              |  17 +++
+ tests/Economicon.Cli.Tests/EngineTrailTests.cs | 148 +++++++++++++++++++++++++
+ 6 files changed, 377 insertions(+)
+```
+
+`git diff -- .github/` over the whole task: empty. The workflow still hands the verb one word (`engine`), the
+four producing steps are the steps T4 wrote, and `compare-trails.ps1` compares whatever arrived. The six lines
+of `EngineTrail.cs` are the whole wiring: three entries in `Sections()`, the array T1 chose as the one place a
+section is declared. That is exactly the change `m1-acceptance` makes for `engine:core-load`.
+
+### What the trail writes now
+
+`econ hash-trail engine --out <file>` from the Release build: **5,820 lines, 410,715 bytes (0.392 MB) in
+4.7 s** on the owner's PC (the owner's PC with other agents running), against the 1 MB bound and the 60 s
+budget - T1's sizing program predicted 411,930 bytes, so the real writer came in 1,215 bytes under its
+estimate. Per section: 2,064 `engine:fixed64`, 2,838 `engine:dmath`, 774 `engine:rng-draws`, 14
+`engine:id-keys`, 130 `engine:entity-ids`. Looked at through the CLI, not only through the tests:
+
+```
+engine:rng-draws entity-next-bits 8000000000000000 7fffffffffffffff 0000000000000072 ok 1e4313b4ee2002a6
+engine:rng-draws entity-next-long 00000000ffffd670 ffffffffffffffff 0000000100000001 refused -
+engine:rng-draws entity-next-fraction 8000000000000000 7fffffffffffffff 0000000000000072 ok 000000001e4313b4
+engine:rng-draws chunk-next-fraction fold 250000 bdbb26ddaf39c059
+engine:id-keys key my_pack-2.0:some.name_1-x ok 5a44065b6bf19152
+engine:id-keys key fold 13 d16cad33c3103829
+engine:entity-ids allocate 00000000 ok 0000000100000000
+engine:entity-ids remove 00000002 ok 0000000100000000
+engine:entity-ids allocate 00000003 ok 0000000300000000
+engine:entity-ids allocate fold 125033 3519092c351e3dde
+engine:entity-ids remove fold 124967 fc51cc36b217281b
+```
+
+Three things worth reading off those lines. The fraction's value is the top half of the bits value on the line
+above it, which is what `NextFraction` is. The allocator hands slot 0 back with its reuse counter at 3 after
+its first ID was removed at 2, which is the reuse rule `m1-rng-ids` recorded. And the two fold counts sum to
+250,000, the script's steps.
+
+**The ID-key fold is the constant `RandomFingerprintTests` already pins.** The section folds to
+`d16cad33c3103829`, and that test asserts `0xD16C_AD33_C310_3829` for the same list. That constant was
+computed by a second implementation in another language (`tmp/t8/reference.py`,
+`work/m1-rng-ids/progress.md`), so this section agreeing with it is three things agreeing - this code, the
+engine's own fingerprint test, and a reference implementation - rather than this code repeating itself. The
+other sections' folds have no such twin: their input counts differ from the million the fingerprint tests
+fold, by T1's decision.
+
+`grep -c $'\r'`: 0. Two `econ` processes writing two paths: the same SHA-256
+(`6210FEB7EC8C6C582024D113BC4824D4B1CBFE15E8D866C09B918535AD582FC6`), and the same hash again after the
+refactor that tidied `TrailInputs`, which is how I checked the tidy moved no byte.
+
+### Evidence per acceptance criterion
+
+| Criterion | Test |
+|---|---|
+| Every draw kind from `ForEntity` and `ForChunk`, refusals as outcomes | `Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(engine:rng-draws)`, `Section_WritesAFailureAsItsOutcomeWordAndNoValue(engine:rng-draws)` (its one failure is `refused`), `Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount(engine:rng-draws)` |
+| `NamespacedId.Key` for the fixed list, as its own section | `IdKeys_HoldsALineForEveryIdOfTheFixedList_CarryingTheKeyNamespacedIdGives` (every ID, in order, with the key `NamespacedId` gives it, and the fold line naming the count) |
+| The allocator's IDs over a fixed script, as another | `EntityIds_HoldsTheIdsAFreshAllocatorHandsOutAndTakesBack_InScriptOrder` (the section's lines replayed against a real `EntityIdAllocator`: every allocation is the ID it hands out at that step, every removal is one it will take back), `EntityIds_FoldsAllocationsAndRemovalsApart_OverEveryStepOfTheScript` |
+| The coverage test extended, and red when one is left out | the coverage test above, run per section, and `Trail_HoldsEverySectionTheEngineDeclares_InTheOrderTheyAreDeclaredIn`. Seen red: with the fraction row dropped from both streams, `Missing (2): < "entity-next-fraction", "chunk-next-fraction" >`; with `engine:id-keys` dropped from `Sections()`, `Expected: "engine:id-keys" But was: "engine:entity-ids"` (4 of 25 red) |
+| One input, no line of the comparing job | the diff above, and `git diff -- .github/` empty |
+| Still at most 1 MB, no `\r`, the same bytes twice | `HashTrail_OverTheWholeInputSet_WritesNoCarriageReturnAndStaysInsideTheBound`, `HashTrail_RunTwiceInOneProcess_WritesTheSameBytes`, `Trail_HoldsNoCarriageReturn` |
+| Two processes, under every tested culture | `EconProcessTests.HashTrail_WrittenByTwoProcesses_IsTheSameBytes`, `Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne` (`en-US`, `de-DE`, `tr-TR`) and `Trail_UnderACultureWhoseNumbersReadDifferently_...` |
+| CI green with the four files byte-identical | below |
+
+### Decisions and assumptions
+
+Three choices this task settled, each in questions.md in full: the span the draw rows take is the pair itself,
+so both ends are on the line and the draw's one refusal is in the trail (**A11**); the allocator's two actions
+are folded apart with their own counts (**A12**); and the `EntityId` overload of `ForEntity` gets no rows,
+closing T1's follow-up as a no (**A13**).
+
+Nothing here needed a decision record of the *Decide with evidence* kind: T1 settled the command, the trail's
+form, the input recipe and the section names with its sources, and this task only declared three more sections
+through them. The three assumptions above are the choices T1 left to the section that needed them.
+
+### Notes for review
+
+None added. This task changed no settings file, no workflow, no golden file and no declared public API: the
+three new types are in `Economicon.Cli`, which declares no public API file. The notes the gate still lists
+(`.github/compare-trails.ps1`, `.github/workflows/ci.yml`, `src/Economicon.Core/PublicAPI.Unshipped.txt`) are
+T2's and T4's, with their reasons in those entries.
+
+### Follow-ups noticed (not tasks)
+
+- `RandomSource.ForEntity`'s `EntityId` overload hands its ID's bits to the `long` one in a single cast. A13
+  keeps it out of the trail; a test in `Economicon.Core` asserting the two overloads agree would cover that
+  cast for nothing, and belongs in a later goal.
+- `AllocatorScript`'s script never reaches the allocator's two refusals (a full world, a spent slot) on
+  purpose, as `RandomFingerprintTests`' script does not: `EntityIdAllocatorLimitTests` covers them. If a later
+  trail wanted them as outcomes, the script would need a step kind that asks for what the allocator refuses.
