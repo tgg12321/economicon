@@ -76,7 +76,6 @@ Economicon.Content.ContentValue.Line.get -> int
 Economicon.Content.ContentValue.Pack.get -> string!
 Economicon.Content.ContentValue.Path.get -> string!
 Economicon.Content.ContentValue.Text.get -> string!
-Economicon.Content.ContentValue.Where.get -> Economicon.Content.ContentLocation
 Economicon.Content.ContentValueKind
 Economicon.Content.ContentValueKind.Array = 2 -> Economicon.Content.ContentValueKind
 Economicon.Content.ContentValueKind.False = 7 -> Economicon.Content.ContentValueKind

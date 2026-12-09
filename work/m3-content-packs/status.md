@@ -1,3 +1,3 @@
-**Now:** Chose how to read the data files, well inside budget; next step waits on groundwork
+**Now:** Reading data files works and names the line of every value; 2 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-09T10:45:09Z
+**Updated:** 2026-12-09T11:29:21Z

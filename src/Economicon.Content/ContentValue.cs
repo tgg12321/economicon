@@ -50,9 +50,6 @@ public readonly record struct ContentValue
     /// </summary>
     public int ChildCount => Node.ChildCount;
 
-    /// <summary>Where this value came from, for an error that has to name it.</summary>
-    public ContentLocation Where => new(Pack, Path, Line, Column);
-
     private ContentFile File =>
         _file ?? throw new InvalidOperationException("This content value is the default value and has no file.");
 
@@ -67,5 +64,5 @@ public readonly record struct ContentValue
         return new ContentValue(File, File.ChildAt(Node.ChildStart + index));
     }
 
-    public override string ToString() => $"{Kind} at {Where}";
+    public override string ToString() => $"{Kind} at {Pack}/{Path}:{Line}:{Column}";
 }

@@ -227,3 +227,131 @@ T1 passes. Every remaining task (T2 to T10) still carries
 So this session stops here rather than picking another task. The orchestrating session restarts the autopilot
 when the empty project lands; the agent that takes T2 clears the field and merges `origin/main` first.
 Health stays `on-track`: the wait was planned, not a setback, and nothing is blocked on the owner.
+
+## T2 done: the reader, its tree and the content error type (2026-12-09)
+
+Built what T1 chose: `src/Economicon.Content` now turns one file's bytes into a tree whose every value knows
+its pack, path, line and column, with the content error type every later M3 stage reports through. The fast
+check is green (`build 11.5s, tests (fast) 4.2s, guard scan 0.7s, GREEN in 16.5s`), 55 fast tests plus the
+fuzz target in the slow tier.
+
+**What is in the assembly.** Public: `ContentReader.Read(pack, path, bytes)` with `ContentReader.MaxDepth`,
+`ContentReadResult`, `ContentFile` (pack, path, root, value count), `ContentValue` (kind, pack, path, line,
+column, text, children), `ContentValueKind`, `ContentError` (kind, stage, where, message, the second place,
+the IDs, `WriteJson`, `NameOf`), `ContentErrorKind`, `ContentStage`, `ContentLocation`. Internal: the
+tokenizer (`JsonParser`, two files), the table it fills (`ValueTable`), the node record, the UTF-8 check and
+the per-object member-name sets. That is A7's option (a); the node layout A6 chose stays free to change
+because callers hold a handle.
+
+**Two names differ from the goal's words**, because CA1720 forbids a type's name as an identifier and this
+repo has no suppression anywhere in `src/`: a JSON object's kind is `Record` (a value with named members) and
+a string's is `Text`. Everything else reads as goal.md writes it.
+
+**Line-end and multi-byte test files are generated in the test, not committed** (goal.md's risk *Line ends in
+test files*). `tests/Economicon.Content.Tests/ContentFiles.cs` builds every file from a C# string, and the
+line-end test writes one body three times with `\n`, `\r\n` and a lone `\r` and compares every value's
+position across all three. Nothing a checkout or an editor does to a committed file can change what those
+tests read, and no `.gitattributes` entry has to be trusted. The same holds for the invalid-UTF-8 test, which
+hands the reader a byte array no text editor could save.
+
+**Faults.** Seventeen kinds, one error at the first thing wrong, no exception. Three choices worth naming:
+an unclosed object, array, string or comment reports where it *opened*, not where the file ran out, because
+that is the line to go and fix; a raw newline inside a string is reported as a control character in a string
+rather than as an unclosed string (T1's follow-up noted this, and the platform's reader says the same thing
+in its own words); and the depth limit trips when the 65th level opens, at that level's own line and column,
+which is exactly where the platform's reader with `MaxDepth = 64` stops too (measured in this session, so the
+fuzz comparison cannot disagree on depth).
+
+### Decision: how the fuzz target knows the reader is right (T2, 2026-12-09)
+
+**Options:**
+
+- **Self-consistency only** (no exception, no walk off the table, every case finishes). Cheap, and catches a
+  crash, but says nothing about whether the grammar the engine now owns is the grammar JSON actually has: a
+  reader that rejected every file would pass.
+- **Differential against `Utf8JsonReader`**, which T1 prototyped: for every input, both readers must agree on
+  accept or reject, except on the rules where the engine is stricter on purpose (a repeated key, invalid
+  UTF-8, half a surrogate pair, its own depth limit). The platform reader stays in the repo as the oracle
+  instead of the implementation, so the grammar is checked against the one .NET ships on every `-Full` run.
+
+**Sources:** the T1 spike's differential run recorded above (20,000 cases, 0 mismatches), and this session's
+measurement of the platform reader's own behaviour on the four cases where agreement was in doubt, run from
+`tmp/t2`: a lone high surrogate escape, a lone low surrogate escape, a valid pair and invalid UTF-8 inside a
+string are **all accepted** by `Utf8JsonReader.Read()` (it checks a string's bytes only when it transcodes
+the value), while 64 nested arrays are accepted and 65 rejected with `MaxDepth = 64`.
+
+**Chosen:** the differential, with both halves of the first option kept as well (the fuzz walks every value
+of every tree it gets, so a wrong child run or text slice fails there rather than in whatever reads it next).
+Measured over 20,000 cases of the same four input shapes from `tmp/t2`: **331 read by both, 19,367 rejected
+by both, 302 rejected by the engine alone on its stricter rules, 0 disagreements**, with 16 of the 17 fault
+kinds exercised (only half a surrogate pair is not reachable from the generator's alphabet, and three unit
+tests cover it). `check.ps1 -Full` runs 20,000 cases in the slow tier; CsCheck prints `CsCheck_Seed` for a
+failing case, which reproduces it.
+
+**Per-case timeout: 1 second, and 2 minutes for the whole sample.** A case takes tens of microseconds, so a
+second is some twenty thousand times the work and cannot be reached by a busy PC - only by a reader that has
+stopped making progress. The elapsed time is asserted per case, which catches anything slow that finishes;
+the whole sample runs under a watchdog, which turns a reader stuck inside one case into a failed test rather
+than a test run that never ends. (Structurally every loop in the parser consumes at least one byte, so a
+non-terminating parse would be a bug, not a shape the grammar allows.)
+
+### What it costs, measured
+
+On the owner's PC (Ryzen 9 9950X3D), Release, 15 runs, processor load 5.4 percent and no other agent session
+building, from `tmp/t2`:
+
+| | T1's prototype | T2's reader |
+|---|---:|---:|
+| `content-read`-size file | 6,943,439 bytes | 6,520,662 bytes, 20,005 lines, 540,003 values |
+| median | 21.0 ms | **19.8 ms** (min 17.2, max 117.7, p25 18.1, p75 21.7) |
+| allocated per read | 80 MB | **37 MB** |
+
+The file is generated slightly smaller than T1's (same 20,000 defs, 10 fields and 2 references each, one def
+per line, with a line comment and a trailing comma, but no nested container per field), so the two medians are
+close to per-byte equal. **T1's follow-up is done**: sizing the node and child arrays at one value per 12
+source bytes instead of 24 takes the allocation from 80 MB to 37 MB per read of a 6.5 MB file, which is two
+doublings saved. Against the later 300 ms `content-read` budget, reading is about 20 ms, so it leaves roughly
+280 ms for `m3-defs-binding`. The maximum of 117.7 ms is the first run of the fifteen (the JIT compiling the
+parser), not a hitch in the reader: loading is a background job, so it is paid once per process.
+
+### What was looked at, not just tested
+
+`tmp/t2` (throwaway, git-ignored, questions.md A2) reads a six-member def file through the public API and
+prints the tree as JSON: every value with its kind, its `line:column` and its text, the positions matching
+the source by hand (the record at 2:1, `cost` at 3:3, its number at 3:11, the nested record's `notes` at
+8:47). It then prints five seeded faults as `ContentError.WriteJson` writes them - a repeated key naming both
+lines (4:3 and, under `also`, 2:3), a missing comma, a control character in a string, a leading zero and one
+level too deep at column 65 - and the four numbers `0.1`, `-0`, `1e400` and the 30-digit integer coming back
+as the text written. `econ content` does not exist until T8, so this is how the tree and the error JSON were
+looked at.
+
+**The gate in `../tradegame-game` against this worktree**: that repo on `main` at `89dfc51`, clean before and
+after, with the environment variable `EngineRoot` set to this worktree's path with its trailing slash:
+`pwsh -NoProfile -File scripts/check.ps1` gave `build 7.7s, tests (fast) 3.5s, guard scan 0.3s, GREEN in
+11.6s`, exit 0, and `git -C ../tradegame-game status --porcelain` printed nothing afterwards.
+
+### Notes for review this task added
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` : the reader's declared public surface, which goal.md
+  grants this goal under *Owner files this goal may change* and T2's acceptance asks for by name. The entries
+  were written by `dotnet format` from the analyzer's own fix, so they are the compiler's view of the surface
+  and not a hand-kept list.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj` : references CsCheck for the fuzz target.
+  No package line was added; the version was already approved in `quality/Packages.props`.
+
+### Decisions logged in questions.md
+
+A8 a broken file is a result and not an exception, A9 a value's text is the file's own text with its escapes,
+A10 half a surrogate pair is a fault of its own.
+
+### Follow-ups noticed (not tasks)
+
+- `ContentError.Ids` is an `ImmutableArray<string>`, and the record's generated equality compares it by
+  reference rather than element by element. Two empty ones are equal (both are the shared empty array), which
+  is all this goal needs, but the first stage to put IDs in an error should compare them field by field in its
+  tests or give the record an `Equals` that walks them.
+- `ContentValue.Text` decodes a new string on every call. Nothing in this goal reads one value twice, but a
+  binding stage that reads a field's text more than once would pay for it each time.
+- The reader takes the file's bytes and keeps them, so a caller that writes to that array afterwards changes
+  what the tree says. Documented on `Read`; a stage that reads files from an archive into a pooled buffer
+  would have to copy first.

@@ -109,3 +109,43 @@ free to change.
 a module def type needs it; widening a public surface later breaks nothing, narrowing one does.
 **To change it later:** Adding to the declared public API file is additive and breaks no caller; the exact
 type and member names are T2's to settle when it writes them.
+
+## A8 (T2, 2026-12-09): A broken data file is an ordinary answer, not a crash
+**Question:** How does the reader hand back a fault, given that a bad pack must never throw?
+**Options:** (a) One result that holds either the file that was read or the one fault that stopped it, with
+nothing thrown for a broken file; the only exceptions left are for a caller that passes nothing at all for
+the pack or path, which is a mistake in the game's own code, not in a pack. (b) Throw an exception carrying
+the fault, which would make every caller wrap every read and would make a broken mod look like an engine
+failure. (c) Collect every fault in one file and carry on reading past the first: a reader cannot know what
+the rest of a file was meant to be once its structure is broken, so the extra faults would be guesses.
+**Chosen:** (a), one fault per file, at the first thing that is wrong. The later stages are where many faults
+are reported at once: this goal's own *Done when* asks for every reading fault of a pack set in one run,
+which is one fault per file across many files, not many per file.
+**To change it later:** Returning a list instead of one fault would change the result type every caller
+reads, and each later stage would have to decide what to do with a half-read file.
+
+## A9 (T2, 2026-12-09): A value's text is exactly what the file says, escapes and all
+**Question:** Should the reader decode a string's backslash escapes, or hand back the source text?
+**Options:** (a) Hand back the source text between the quotes, undecoded, the same way a number keeps its
+digits. One rule for every value, nothing allocated or decoded that a caller may not want, and the text a
+fault names is the text the modder sees in the file. (b) Decode escapes in the reader, which would make a
+string's text differ from the file's own characters, decide a question the binding stage owns, and cost a
+pass over every string whether or not anyone reads it.
+**Chosen:** (a). The escapes are checked while reading, so what comes back is always decodable: an escape
+JSON does not allow, and a half of a surrogate pair written on its own, are both faults at their line. So
+the stage that binds a string to a field decodes a string it already knows is sound.
+**To change it later:** A decoding step can be added beside the text without changing it; a caller that
+already decodes would then be decoding twice, which is the only thing to check.
+
+## A10 (T2, 2026-12-09): Half of a surrogate pair written on its own is a fault
+**Question:** The listed faults do not name an escape for half of a surrogate pair. Is it a fault?
+**Options:** (a) A fault at the escape's line. Half a pair is not a character, so it cannot be written as
+text at all: anything that later turned that string into text would have no value to put there, and the
+failure would surface far from the file that caused it. The platform's own reader accepts it while reading
+and only fails later, when the value is turned into text - measured in this session. (b) Accept it and let a
+later stage fail, which would report a fault with no line and no file to point at.
+**Chosen:** (a), as its own fault kind so it is not confused with a mistyped escape. This is the engine being
+stricter than the platform on purpose, which is why the fuzz target lists it among the three rules where a
+rejection the engine alone makes is expected.
+**To change it later:** One check and its three tests; files that were accepted would stay accepted, because
+nothing valid is refused by it.

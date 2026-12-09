@@ -43,7 +43,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 5 (reader target) and 12; goal.md, *Approach* step 2. Tier L rules apply to everything here: no `double`, no `System.Math`, no `Console`, no `Task.Run`, no enumeration of `Dictionary` or `HashSet`, no culture-dependent parsing. The content error type is the one every later M3 child adds kinds to, so keep its shape small and its kind names plain (goal.md, *Agents decide*); this goal only fills in the stage (a) kinds. CsCheck is already in `quality/Packages.props` (version 5.0.2): the test project references it, no package line is added. The owner file granted here is `src/Economicon.Content/PublicAPI.*.txt`. The fuzz target belongs in the slow tier if it costs the fast gate more than seconds (goal.md, *Performance*). Merge `origin/main` first (goal.md, *Approach* step 0)."
     },

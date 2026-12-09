@@ -17,7 +17,7 @@ public enum ContentValueKind
     /// <summary>An array. Its children are its items, in the order the file writes them.</summary>
     Array = 2,
 
-    /// <summary>One member of an object: its text is the name, and its one child is the value.</summary>
+    /// <summary>One member of a record: its text is the name, and its one child is the value.</summary>
     Member = 3,
 
     /// <summary>Text in quotes. Its text is what is between those quotes, escapes left as written.</summary>
