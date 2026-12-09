@@ -39,10 +39,12 @@ public static class Program
             case ["info", ..]:
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
                 return ExitCode.UsageError;
+            case ["content", .. var options]:
+                return ContentCommand.Run(options, output, error);
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info");
+                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, content, diag, info");
                 return ExitCode.UsageError;
         }
     }
