@@ -21,7 +21,7 @@
         "The branch is pushed; progress.md links the CI run on it showing the three OS jobs and the NativeAOT job green, records `pwsh scripts/check.ps1 -Full` green in `../tradegame-game` built against this worktree with no file changed there, and states the fast gate's wall time before and after the analyzers."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2, 3 and 7; goal.md *Approach* step 1 and the risks 'A new kind of project under the shared settings' and 'The compiler version'. This is the spike everything else stands on, so it carries a real rule rather than a throwaway one: `async` is the rule with no boundary to design. If no form of the two granted build files passes the build guards, park a question with the exact lines needed (goal.md *Risks*) and leave every other task blocked on it. The owner files this goal grants are `quality/Packages.props`, `quality/Economicon.props` and `src/**/PublicAPI.*.txt`; nothing else is touched by any task."
     },

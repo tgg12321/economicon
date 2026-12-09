@@ -1,3 +1,3 @@
-**Now:** Your two answers are in; building the groundwork for the checks again
+**Now:** First check is live and stops bad code in real builds; 5 more to write
 **Health:** on-track
-**Updated:** 2026-12-09T07:01:39Z
+**Updated:** 2026-12-09T07:24:29Z
