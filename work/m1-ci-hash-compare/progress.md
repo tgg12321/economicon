@@ -580,3 +580,52 @@ amended to say so.
 - The comparing job names the expected count (4) and the reference file. Both are goal.md's own rules, so they
   are policy in the workflow rather than knowledge in the script; a fifth platform would be one number and one
   matrix leg.
+
+### The green run that closes T4
+
+Run **48267060901** on `goal/m1-ci-hash-compare` at commit `26e9f75`:
+https://github.com/tgg12321/economicon/actions/runs/48267060901 - **all five jobs green**, which is the last
+criterion T4 was waiting on:
+
+| Job | Result | Producing step's own time | Budget |
+|---|---|---|---|
+| `check (windows-latest)` | success | **3.2 s** | 60 s |
+| `check (ubuntu-latest)` | success | **4.9 s** | 60 s |
+| `check (macos-latest)` (ARM64) | success | **7.9 s** | 60 s |
+| `native-aot` (published native `econ`) | success | **4.2 s** | 60 s |
+| `compare-trails` | success | - (job duration **10 s**) | none |
+
+The slowest platform used 13.2% of the 60 s budget. The comparing job downloaded four artifacts and compared
+them with the Linux x64 file as the reference:
+
+```
+Trails in /home/runner/work/_temp/trails :
+  trail-linux-x64-aot.txt  322195 bytes  sha256 CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD
+  trail-linux-x64.txt      322195 bytes  sha256 CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD
+  trail-macos-arm64.txt    322195 bytes  sha256 CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD
+  trail-windows-x64.txt    322195 bytes  sha256 CCE136DF082AAC4D0C9BE2C55F7A4D60A65773D415DF09C0D5044D94A227C1CD
+Comparing every other trail against trail-linux-x64.txt (sha256 CCE136DF...).
+  trail-linux-x64-aot.txt is the same bytes.
+  trail-macos-arm64.txt is the same bytes.
+  trail-windows-x64.txt is the same bytes.
+All 4 trails are the same bytes.
+```
+
+That is the same 322,195 bytes and the same SHA-256 the Release build writes in this worktree, so Windows
+against Linux against macOS ARM64 against NativeAOT all agree to the byte, and the file survived the zip round
+trip unchanged (`download-artifact@v8` also verified each artifact's digest against the server's:
+`digest-mismatch: error`).
+
+The three red runs before it were the `PublicApiGateTests` contention parked as **Q1**, on a different test each
+time and never on this goal's code; this run shows the flake is intermittent, not a thing left to fix here. The
+fast check in this worktree at the same commit: `GREEN in 7.9s` (build 2.0s, fast tests 5.0s, guard scan 0.9s).
+
+I read the whole of T4's diff against `main` in this session (`.github/workflows/ci.yml` and
+`.github/compare-trails.ps1`) rather than trusting the earlier entry: the `include` legs name each trail, the
+producing step runs the branch's own Release build after main's gate, every upload sets `if-no-files-found:
+error`, the comparing job is `needs: [check, native-aot]` with `if: ${{ !cancelled() }}` so a failed producer
+cannot skip it into a vacuous green, and no step of it may fail. `compare-trails.ps1` holds no list of sections
+and no list of files; it was re-read for out-of-range and empty-reference behaviour (an empty or prefix file
+reports at the byte the shorter one ran out at, and does not throw).
+
+T4 passes.

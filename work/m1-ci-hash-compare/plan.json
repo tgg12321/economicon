@@ -74,7 +74,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3 and 4 (its green run); goal.md's *Approach* step 3, and its risk 'The comparison could be vacuous'. `.github/workflows/` is open to agents (`quality/protected-paths.txt`), so this is the agent's change with a reason in progress.md - but `scripts/` and how CI calls `check.ps1` are not, and CI's gate stays main's: the producing step runs from the branch's own checkout after that step (goal.md, *Decisions already made*). `actions/upload-artifact` and `actions/download-artifact` are CI steps, not packages: no owner question. Keep both sides of a conflict with another lane's workflow change (goal.md, *Waiting on other lanes*). The existing `native-aot` job already publishes the native `econ` and compares `info --json` and `diag` output byte for byte with `cmp`; read it before adding to it."
     },
