@@ -196,6 +196,12 @@ Economicon.Core.EntityIdAllocator.LiveCount.get -> int
 Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
 const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
+Economicon.Core.HashTrail
+Economicon.Core.HashTrail.Line(params System.ReadOnlySpan<string!> pieces) -> void
+static Economicon.Core.HashTrail.Write(System.IO.Stream! output, params System.ReadOnlySpan<Economicon.Core.HashTrailSection!> sections) -> void
+Economicon.Core.HashTrailSection
+Economicon.Core.HashTrailSection.HashTrailSection(string! name, System.Action<Economicon.Core.HashTrail!>! write) -> void
+Economicon.Core.HashTrailSection.Name.get -> string!
 Economicon.Core.BenchmarkScenario.Systems.get -> System.Func<System.Collections.Generic.IReadOnlyList<Economicon.Core.ScenarioSystemTimes!>!>?
 Economicon.Core.BenchmarkScenario.Systems.init -> void
 Economicon.Core.ScenarioSystemTimes
