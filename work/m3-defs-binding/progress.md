@@ -619,3 +619,157 @@ took red.
   type ever has dozens of fields.
 - `BoundDef.TryGetPosition` is a linear scan, which is right for the fourteen fields of a def and wrong if
   something ever asks it per field in a loop over a whole pack. T6 iterates `Fields` in order instead.
+
+## 2026-12-09 - T4: the public def-type registry, the sample def types and the sample pack's def files
+
+A def type now reaches a load through one public call and no other: `DefTypeRegistry.Add<TDef>(typeId,
+metadata)`. The registry refuses, at that call, any record no def file could be bound to, and it is the only
+way to a binder, so a def type nobody registered cannot be bound at all. The sample base pack is the first
+caller of that public API, from outside the engine's own assemblies.
+
+**What changed.**
+- `src/Economicon.Content/DefTypeRegistry.cs`: the registry, the only public type this goal has added to
+  `Economicon.Content`. An instance with no static mutable state: a list of the registered assemblies'
+  metadata in registration order and a type ID to record type map. `Add<TDef>` takes the def type's ID and
+  the source-generated metadata of the assembly that declares it; `Binder()` (internal, T5/T6 publish the
+  loader) hands out a binder over the def types registered so far.
+- `src/Economicon.Content/DefFieldKind.cs`, `DefFieldType.cs`: the field kinds a def file can hold and the
+  one place a C# type is read as one of them. Both the registry's refusals and the binder's walk go through
+  `DefFieldType.Of`, so a field the registry accepts is a field the binder can bind, by construction rather
+  than by two lists agreeing.
+- `src/Economicon.Content/ReservedFieldNames.cs`: the seven held-back names in one place (questions.md, A5).
+  `DefBinder.TypeField` and `IdField` moved here, since the registry needs the whole list and the binder two
+  of them.
+- `src/Economicon.Content/DefBinder.cs`: created by the registry (`internal` constructor, options and def
+  types handed in) and bound by type ID rather than by `Type`, which is what makes the registry the only way
+  in. Its field dispatch is now a switch over `DefFieldType`.
+- `samples/SampleBasePack/`: the sample base pack. `ThingDef` (one field of every kind: whole number,
+  `Fixed64`, true or false, text, a reference, a list of numbers, a nested record, and one optional field),
+  `MeasureDef` (the nested record), `GroupDef` (a list of each kind a list can hold, nested records
+  included), `SampleDefs` (one `[JsonSerializable]` per def type - the whole of what a def type's author
+  writes beyond the record), `BasePack` (the two type IDs, where the pack's files are, and `Register`, which
+  calls the public registry twice). `pack/defs/things.json` and `groups.json`: the def files, in the layout
+  A3 settled, with `sample:thing-001` style IDs, a licence comment at the top of each and a trailing comma
+  in one, so the hand-written niceties are exercised by the pack itself.
+- `Economicon.slnx`: a `/samples/` folder with the new project. `tests/Economicon.Content.Tests`: a project
+  reference to it.
+- `tests/Economicon.Content.Tests/DefTypeRegistryTests.cs` (12 tests), `SampleBasePackTests.cs` (5),
+  `Things.cs` (the one place the binder tests register `ThingDef`), `Unbindable.cs` and `UnbindableDefs.cs`
+  (thirteen records that are each wrong in one way, and their metadata).
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 29.9s` (build 17.3s, tests (fast) 10.6s, guard scan
+  1.9s). 41 tests in `Economicon.Content.Tests`, 40 fast and one slow.
+- Each acceptance item against the test that proves it: the registry and its field kinds -
+  `Bind_ADefOfARegisteredType_IsBoundByItsTypeId` plus the sample tests below, which cover every kind;
+  registering twice - `Add_ATypeIdAlreadyRegistered_ThrowsNamingIt`; an unsupported C# type -
+  `Add_AFieldOfATypeNoDefFileCanWrite_...`, `Add_AFieldOfANumberTypeTheEngineDoesNotUse_...`,
+  `Add_AnOptionalFieldOfANullableNumber_...` and `Add_AnUnloadableFieldInsideANestedRecord_...` (which names
+  the whole path, `part.count`); a reserved name - `Add_AFieldUnderANameTheLoaderOrPatchingReserves_...`, one
+  check per name for all seven; the one way in - `Bind_ATypeIdNobodyRegistered_ThrowsRatherThanBindingIt`;
+  the sample pack - `Bind_EveryDefOfTheSampleBasePack_BindsWithNoFault`,
+  `Bind_TheSampleThingThatWritesEveryFieldKind_HasTheValueWrittenForEachOfThem`,
+  `Bind_TheSampleGroup_HasAListOfEveryKindAListCanHold` and
+  `Bind_ADefOfTheSamplePack_KeepsTheFileAndLineEveryValueWasWrittenOn`.
+- **The one way in, by `git grep`.** `git grep -n "DefBinder("` over `src tests samples testmods` finds one
+  constructor, `src/Economicon.Content/DefBinder.cs:37`, and it is `internal`; its only caller is
+  `DefTypeRegistry.Binder()`. `git grep -n "\.Add<"` over `src samples testmods` finds the sample pack's two
+  calls and the declared public API line, and nothing else: no engine path registers a def type. `git grep -n
+  "SampleBasePack\|BasePack"` over `src benchmarks testmods .github scripts quality` finds nothing, so no
+  engine file names the sample module.
+- **The tests were red first.** The nine registration-refusal tests failed together before the checks
+  existed (`Failed: 9, Passed: 3`), and the position test on the sample pack failed on the real file
+  (`Expected: True, But was: False`) until it asked the first thing def rather than the pack's first def,
+  which is how we know it reads a position off a file on disk and not a constant.
+- **Under the AOT and trim analysis.** `Economicon.Content` and `SampleBasePack` both build with
+  `IsAotCompatible` and warnings as errors, and neither raised an AOT or trim warning; the test project still
+  runs with `JsonSerializerIsReflectionEnabledByDefault` off, so every contract the registry and the binder
+  touch is the compiler's.
+- **What I looked at, beyond the tests passing.** T4 adds no `econ` surface - the verb is T6's - so what I
+  looked at is the generated metadata of the sample's own def types, read line by line out of
+  `obj/.../SampleDefs.ThingDef.g.cs` with `EmitCompilerGeneratedFiles` on for one build (reverted
+  afterwards): `properties[0..6].IsRequired = true` for the seven `required` fields, `IsSetNullable = false`
+  on the required reference-type ones, and `properties[7]` (the optional `Note`) with neither - which is
+  exactly the pair of flags the registry refuses a field on. Also `SampleDefs.g.cs`, which settled the
+  registration signature (see the decision record), and the two def files read off disk through the sample's
+  own `BasePack.Folder`, every field kind's bound value asserted, and the file and line of one of them read
+  back.
+
+**Notes for review.** `src/Economicon.Content/PublicAPI.Unshipped.txt` gained three lines - the registry, its
+constructor and `Add<TDef>` - because goal.md's *Def-type registry* item asks for a public registry in this
+assembly and goal.md grants `src/**/PublicAPI.*.txt`. `src/Economicon.Core/PublicAPI.Unshipped.txt` is T3's
+note, unchanged here.
+
+**Follow-ups noticed (not tasks).**
+- `ReasonAFieldCannotBind` walks a def type's fields at registration, which is once per def type per load and
+  so costs nothing measurable; it is not worth a cache.
+- The registry validates a def type against options built over that one assembly's metadata, while binding
+  goes through the combined metadata of every registered assembly. The naming policy and converters are the
+  same in both, so a kind cannot differ; if a later child ever lets a def type's nested record live in
+  another assembly's metadata, that is where it would show.
+
+### Decision: how a def type is handed to the engine, and what the call refuses (T4, 2026-12-09)
+**Options:**
+- *The call takes the def type's own generated `JsonTypeInfo`* (`registry.Add(typeId,
+  SampleDefs.Default.ThingDef)`), one argument carrying both the record type and its metadata. **Refused on
+  the generated code's own evidence**: a context's `Default` is built over options the generator makes
+  (`private readonly static JsonSerializerOptions s_defaultOptions = new();` and `Default { get; } = new
+  SampleDefs(new JsonSerializerOptions(s_defaultOptions))`), so a `JsonTypeInfo` taken from it carries the
+  generator's default options - no camel-case policy and none of the engine's converters. A def type would
+  then bind from `Count` rather than `count` and a `Fixed64` field would have no converter at all, which is
+  the opposite of "a def type declares nothing but its record and one attribute".
+- *The call takes the assembly's metadata resolver* (`registry.Add<ThingDef>(typeId, SampleDefs.Default)`),
+  and the engine resolves the type under its own options. A `JsonSerializerContext` is an
+  `IJsonTypeInfoResolver`, so the author passes the same `SampleDefs.Default` they would have passed anyway,
+  and the naming policy and converters are the engine's. The generic parameter keeps `typeof` out of the call
+  and lets the compiler check that what is registered is a class.
+- *A non-generic call* (`Add(typeId, typeof(ThingDef), SampleDefs.Default)`) would let a test drive every
+  refusal from a table instead of a method per record. Rejected: it reads worse at every real call site, and
+  the table-driven test is one helper away in the generic form anyway.
+**Sources** (opened in this session): the generated code of this goal's own sample types, with
+`EmitCompilerGeneratedFiles` on - `SampleDefs.g.cs` (the options above) and `SampleDefs.ThingDef.g.cs` (the
+`IsRequired` and `IsSetNullable` flags per property, and `ObjectWithParameterizedConstructorCreator`, which is
+the creator T3 found is the only one that builds an immutable record).
+**Chosen:** the second. What a def type's author writes stays the record and one `[JsonSerializable]`, and the
+engine keeps the one thing it must own - how a def file is read.
+
+### Decision: what the registry refuses, and why at registration (T4, 2026-12-09)
+**Options:** refuse a bad def type when a pack is loaded (the first file that uses it fails, with the pack,
+file and line), or refuse it when it is registered (the author of the record sees it, with no pack involved).
+**Sources:** the generated metadata above, which is what makes the second possible at all: `IsRequired` and
+`IsSetNullable` per property, and `JsonTypeInfoKind` for telling a nested record from a type
+System.Text.Json merely knows how to read. The nullable-but-not-required trap is T3's measurement: a property
+initializer does not survive the generated deserializer, so a field that is neither required nor nullable
+would silently bind to nothing at all.
+**Chosen:** at registration, as an `ArgumentException` naming the def type and the field path. A def type is
+C# a programmer wrote, not content a modder wrote: a mistake in it is a mistake in code, and the fault kinds
+with a pack, file and line are for files. Five refusals: no source-generated metadata (the author forgot the
+`[JsonSerializable]` line); not a record of fields; a field of a C# type no def file can hold, named with the
+whole path to it (`part.count`) and the C# type; a field under one of the seven reserved names, naming the
+name; and a field that is neither required nor of a nullable type. A nested record that contains itself is
+refused as part of the third, because a walk of a def type's fields would otherwise never end.
+
+### Decision: nullable value types are not a field kind (T4, 2026-12-09)
+**Options:** support `long?` and `Fixed64?` so a number field can be optional, or keep the field kinds exactly
+as goal.md lists them and refuse a nullable number at registration.
+**Sources:** goal.md's *Def-type registry* item, which lists the supported kinds; the generated metadata,
+which treats `long?` as a type of its own and would need a case in the binder and in `DefFieldType`.
+**Chosen:** refuse it, naming the C# type. An optional field is a nullable reference type today - text, a
+nested record - and a number a file may leave out is written in the base pack's own def file, where a mod can
+patch it, which is where a default belongs anyway (T3's decision record). Accepting more later is cheap and
+breaks no file already written.
+
+### Decision: the sample pack's assembly carries no tier stamp (T4, 2026-12-09)
+**Options:** stamp `samples/SampleBasePack` tier L, as `Economicon.Content` and `TestMod` are, or leave it
+unstamped.
+**Sources:** an experiment in this session. With `<EconomiconSimTier>L</EconomiconSimTier>` the project does
+not build: the engine's own determinism rule reports twenty-odd mutable statics in System.Text.Json's
+*generated* code (`ECON0102` on `s_defaultOptions`, on every `PropName_*` `JsonEncodedText` and on the
+context's `Default`), because `MutableStaticStateAnalyzer` deliberately analyses generated code ("a static a
+generator writes is as shared as one a person typed",
+`src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs:58`). Nothing in the pack can change that code.
+**Chosen:** unstamped, with the reason in the project file. What keeps a non-deterministic field out of a def
+is the registry, which refuses any field type but the six kinds - a `double` field cannot be registered at all
+- and the tier L code is `Economicon.Content`, which reads these files. This is the right answer for a pack
+that is data and one registration call; it is **not** an answer for `TestMod`, which is tier L because it
+registers systems and cannot drop the stamp, so T8 is parked on Q1.

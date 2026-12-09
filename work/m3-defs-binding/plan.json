@@ -74,7 +74,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2 (*Def-type registry*) and the def-file half of outcome 7 (*Sample base pack*); goal.md *Approach* step 4. Not blocked: the empty `Economicon.Content` project is already on `main`. The sample pack's manifest and loading it wait for T5, so this task writes its def files and its registration code only. Where the sample pack and its def types live under `samples/` is this task's to decide (goal.md *Agents decide*); `Economicon.slnx` is not a protected path, so adding the project needs no owner."
     },
@@ -142,7 +142,7 @@
         "T7"
       ],
       "passes": false,
-      "blocked_by": "waits on `m3-content-packs` reaching main",
+      "blocked_by": "Q1, and waits on `m3-content-packs` reaching main",
       "notes": "Outcome 8 (*A mod can use it*) and goal.md *Moddability*; *Approach* step 8. Blocked with T5. This is the proof of the moddability ethos for the whole goal: anything TestMod needs beyond what an engine type writes is a failure of the item, not a note (goal.md *Risks*, \"What a mod writes\"). Registering a def type through `IModule` is `m3-world-content`'s (goal.md *Out*)."
     },
     {
