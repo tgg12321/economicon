@@ -198,3 +198,58 @@ const Economicon.Core.PngEncoder.MaxPixels = 16777216 -> int
 Economicon.Core.PngEncoder
 Economicon.Core.PngEncoder.PngEncoder() -> void
 Economicon.Core.PngEncoder.Write(System.IO.Stream! destination, int width, int height, System.ReadOnlySpan<byte> pixels) -> void
+Economicon.Core.FieldColour
+Economicon.Core.FieldColour.Blue.get -> byte
+Economicon.Core.FieldColour.Blue.init -> void
+Economicon.Core.FieldColour.Deconstruct(out byte Red, out byte Green, out byte Blue) -> void
+Economicon.Core.FieldColour.Equals(Economicon.Core.FieldColour other) -> bool
+Economicon.Core.FieldColour.FieldColour() -> void
+Economicon.Core.FieldColour.FieldColour(byte Red, byte Green, byte Blue) -> void
+Economicon.Core.FieldColour.Green.get -> byte
+Economicon.Core.FieldColour.Green.init -> void
+Economicon.Core.FieldColour.Red.get -> byte
+Economicon.Core.FieldColour.Red.init -> void
+Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Fixed64 = 1 -> Economicon.Core.FieldElementType
+Economicon.Core.FieldElementType.Whole = 0 -> Economicon.Core.FieldElementType
+Economicon.Core.FieldImage
+Economicon.Core.FieldImage.Description.get -> Economicon.Core.FieldImageDescription
+Economicon.Core.FieldImage.FieldImage() -> void
+Economicon.Core.FieldImage.Pixels.get -> System.ReadOnlySpan<byte>
+Economicon.Core.FieldImageDescription
+Economicon.Core.FieldImageDescription.Deconstruct(out int Width, out int Height, out Economicon.Core.FieldElementType ElementType, out long Minimum, out long Maximum, out string! Mapping, out System.ReadOnlyMemory<Economicon.Core.FieldColour> Stops) -> void
+Economicon.Core.FieldImageDescription.ElementType.get -> Economicon.Core.FieldElementType
+Economicon.Core.FieldImageDescription.ElementType.init -> void
+Economicon.Core.FieldImageDescription.Equals(Economicon.Core.FieldImageDescription other) -> bool
+Economicon.Core.FieldImageDescription.FieldImageDescription() -> void
+Economicon.Core.FieldImageDescription.FieldImageDescription(int Width, int Height, Economicon.Core.FieldElementType ElementType, long Minimum, long Maximum, string! Mapping, System.ReadOnlyMemory<Economicon.Core.FieldColour> Stops) -> void
+Economicon.Core.FieldImageDescription.Height.get -> int
+Economicon.Core.FieldImageDescription.Height.init -> void
+Economicon.Core.FieldImageDescription.Mapping.get -> string!
+Economicon.Core.FieldImageDescription.Mapping.init -> void
+Economicon.Core.FieldImageDescription.Maximum.get -> long
+Economicon.Core.FieldImageDescription.Maximum.init -> void
+Economicon.Core.FieldImageDescription.Minimum.get -> long
+Economicon.Core.FieldImageDescription.Minimum.init -> void
+Economicon.Core.FieldImageDescription.Stops.get -> System.ReadOnlyMemory<Economicon.Core.FieldColour>
+Economicon.Core.FieldImageDescription.Stops.init -> void
+Economicon.Core.FieldImageDescription.Width.get -> int
+Economicon.Core.FieldImageDescription.Width.init -> void
+Economicon.Core.FieldRamp
+Economicon.Core.FieldRasterizer
+Economicon.Core.FieldRasterizer.FieldRasterizer() -> void
+Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<Economicon.Core.Fixed64> values) -> Economicon.Core.FieldImage
+Economicon.Core.FieldRasterizer.Render(int width, int height, System.ReadOnlySpan<long> values) -> Economicon.Core.FieldImage
+const Economicon.Core.FieldRamp.Name = "viridis-9" -> string!
+override Economicon.Core.FieldColour.GetHashCode() -> int
+override Economicon.Core.FieldImageDescription.GetHashCode() -> int
+static Economicon.Core.FieldColour.operator !=(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
+static Economicon.Core.FieldColour.operator ==(Economicon.Core.FieldColour left, Economicon.Core.FieldColour right) -> bool
+static Economicon.Core.FieldImageDescription.operator !=(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
+static Economicon.Core.FieldImageDescription.operator ==(Economicon.Core.FieldImageDescription left, Economicon.Core.FieldImageDescription right) -> bool
+static Economicon.Core.FieldRamp.ColourOf(long value, long minimum, long maximum) -> Economicon.Core.FieldColour
+static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Core.FieldColour>
+~override Economicon.Core.FieldColour.Equals(object obj) -> bool
+~override Economicon.Core.FieldColour.ToString() -> string
+~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
+~override Economicon.Core.FieldImageDescription.ToString() -> string
