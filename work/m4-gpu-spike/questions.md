@@ -158,7 +158,7 @@ architecture test T2 adds holds that.
    through a public signature (which the "no SDL type in a public signature" rule forbids).
 
 No task is blocked: work goes on under option 1 (goal.md, *Decisions already made*).
-**Answer:** _(owner)_
+**Answer:** Option 1 (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"); the owner reviews it afterwards. Presentation projects reference in the order Platform <- Render <- UI <- a new `Economicon.Host`; nothing references back, and the headless stack references no presentation project.
 
 ## Q2 (T1, 2026-12-09): Which extra tools may be used to compile the engine's shaders?
 **Decision:** Which tools may be downloaded or built, on your PC and the build servers, to compile the engine's shaders?
@@ -224,7 +224,7 @@ https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602/d
 `tmp/t1/`, SHA-256 `a1e89031…8436151e` equal to the script's; file list and licence files read, nothing run).
 Not verified: the `shadercross` command line (T9 reads it), and whether `LICENSE-MS.txt` still governs `dxil.dll`
 (the zip's release notes list only the LLVM and MIT files).
-**Answer:** _(owner)_
+**Answer:** Option 1 (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"); the owner reviews it afterwards. Microsoft's DXC release binaries at the version and SHA-256 SDL_shadercross pins, SPIRV-Cross and an SDL3 development kit from their official sources, SDL_shadercross and SPIRV-Cross built with the tools inside Visual Studio; downloads under the git-ignored `tmp/`, nothing installed. Prefer committing compiled shaders so no CI runner needs the tools.
 
 ## Q3 (T1, 2026-12-09): What may the build servers use to draw, and what if one cannot?
 **Decision:** May build servers draw in software where they have no graphics card, and what if one still cannot draw?
@@ -328,7 +328,7 @@ in its job's log.
   which NUnit does not offer (a test host of our own would be new work, or MoltenVK a new package). Under
   option 3 the program's step still checks Windows and macOS, and Linux draws nowhere in CI.
 
-**Answer:** _(owner)_
+**Answer:** Option 1 (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"); the owner reviews it afterwards. `mesa-vulkan-drivers` (and `libvulkan1` if needed) installed per run on the Linux runner; Windows and macOS use what the system has. A system that still cannot render is held out through a `-Solution` filter passed from `ci.yml` (no process file), until `m4-sample-ci` at the latest.
 
 ## A11 (T7, 2026-12-09): The test program's report lists both times of each frame it measured
 **Question:** What does the report carry for frame timing, and how is a frame given heavy GPU work?

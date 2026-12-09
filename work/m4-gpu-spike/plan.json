@@ -141,7 +141,7 @@
         "T5"
       ],
       "passes": false,
-      "blocked_by": "Q3",
+      "blocked_by": null,
       "notes": "Outcome 6 ('the goal is not handed over until question 3 is answered and CI on the goal branch is green'). Blocked from planning on Q3, which T1 parks and T4 completes with each system's result; the session that finds Q3 answered clears `blocked_by`. If T4 found that all three systems render with what is granted, this task is short: record that, confirm CI green, and add the binary's run to the `native-aot` job. Installing anything on a runner that the answer does not grant is out (goal.md *Out*). Open file: `.github/workflows/ci.yml`. Process files stay the owner's."
     },
     {
@@ -158,7 +158,7 @@
         "T3"
       ],
       "passes": false,
-      "blocked_by": "Q2",
+      "blocked_by": null,
       "notes": "Outcome 9 (first half) and outcome 8 (the quad's loop); goal.md *Approach* 6 and the risk 'SDL_shadercross may have no ready-made Windows build'. Blocked from planning on Q2, which T1 parks; the session that finds Q2 answered clears `blocked_by`. Granted already: SDL_shadercross as a build tool from its official source (libsdl-org). Not granted until answered: its compilers, any third-party repackaging, anything installed on the PC or a runner. Use exactly what the answer grants; anything further is a new question. Shaders are never compiled at run time (design §10; goal.md *Rejected*). Test art is generated, never creative content. Metal's compiled form cannot be run on this PC: it is proven in CI on macOS (T10); here it must exist and load by backend. If the build step needs a settings file (`Directory.Build.*`, a `.targets` under `quality/`), that is an open file with a reason in progress.md; a script under `scripts/` is a process file and the owner's. Open file: `src/Economicon.Render/PublicAPI.Unshipped.txt`. Bindings gaps found here go to the keep-or-switch record (T10)."
     },
     {
