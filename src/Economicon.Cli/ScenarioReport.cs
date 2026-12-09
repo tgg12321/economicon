@@ -9,8 +9,9 @@ namespace Economicon.Cli;
 /// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
 /// which are none and nothing when this machine has no baseline for it yet, what <c>--record</c> stored
 /// for it, which is none when nothing was recorded, what the pass produced, which is none when the
-/// scenario says nothing beyond its times, and what the scenario counted in the pass, each count a field of
-/// its own under the scenario's name for it, which is none when it counts nothing.
+/// scenario says nothing beyond its times, what the scenario counted in the pass, each count a field of
+/// its own under the scenario's name for it, which is none when it counts nothing, and what each system of
+/// the world it ran took, which is none when the scenario runs no world.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -25,7 +26,8 @@ internal sealed record ScenarioReport(
     IReadOnlyList<string> AgainstTheBaseline,
     RecordedRun? Recorded,
     string? Produced,
-    IReadOnlyDictionary<string, long>? Counts)
+    IReadOnlyDictionary<string, long>? Counts,
+    IReadOnlyList<SystemReport>? Systems)
 {
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
@@ -35,7 +37,7 @@ internal sealed record ScenarioReport(
 
     public static ScenarioReport Of(
         ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null,
-        IReadOnlyDictionary<string, long>? counts = null) =>
+        IReadOnlyDictionary<string, long>? counts = null, IReadOnlyList<SystemReport>? systems = null) =>
         new(
             judgement.Scenario,
             judgement.Passes,
@@ -49,7 +51,8 @@ internal sealed record ScenarioReport(
             judgement.AgainstTheBaseline,
             recorded,
             produced,
-            counts is null ? null : ByName(counts));
+            counts is null ? null : ByName(counts),
+            systems);
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -92,6 +95,12 @@ internal sealed record ScenarioReport(
         foreach (var (name, count) in Counts ?? ReadOnlyDictionary<string, long>.Empty)
         {
             output.WriteLine($"{ReasonIndent}counted {name} {count}");
+        }
+
+        // One bounded line for a world of any size: the JSON carries every system (progress.md, T8).
+        if (Systems is { Count: > 0 } systems)
+        {
+            output.WriteLine(ReasonIndent + SystemReport.TheLineOf(systems));
         }
 
         WriteWhatRecordingDid(output, recording);

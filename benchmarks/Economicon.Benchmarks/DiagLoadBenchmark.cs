@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using Economicon.Cli;
 using Economicon.Core;
+using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Benchmarks;
@@ -20,15 +21,35 @@ public static class DiagLoadBenchmark
     // Rings that wrap many times in a run: every tick costs what a tick of a long run costs.
     private const int RingCapacity = 4_096;
 
+    private const long WorldId = 1;
+
+    // Nothing in the load draws, so any seed does, and nothing spawns, so the world holds the fewest entity
+    // IDs an allocator is built with.
+    private const ulong Seed = 1;
+    private const int MaximumLiveEntityIds = 1;
+
     public static DiagLoadCost Run(int warmUpTicks, int measuredTicks)
     {
         var profiler = new Profiler(TimeProvider.System, RingCapacity);
         using var metrics = new MetricSampler(RingCapacity);
-        var load = new DiagLoad(profiler, metrics, new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information));
+
+        // The same world econ bench runs the scenario in (EngineSuite), so the two programs time the same
+        // tick: the engine's diag module alone, and the world around it setting the log context, timing every
+        // system and sampling the tick's metrics.
+        var world = new WorldBuilder([new DiagModule()])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = TimeProvider.System,
+            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = measuredTicks,
+        }.Build();
         var tickTimes = new TimeSpan[measuredTicks];
         for (var tick = 0; tick < warmUpTicks; tick++)
         {
-            load.RunTick(tick);
+            world.Advance();
         }
 
         // The warm-up ticks are not timed, so the measured loop below would hold the process's first
@@ -42,7 +63,7 @@ public static class DiagLoadBenchmark
         for (var tick = 0; tick < measuredTicks; tick++)
         {
             var start = Stopwatch.GetTimestamp();
-            load.RunTick(warmUpTicks + tick);
+            world.Advance();
             tickTimes[tick] = Stopwatch.GetElapsedTime(start);
         }
 

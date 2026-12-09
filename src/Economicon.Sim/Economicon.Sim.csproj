@@ -15,5 +15,7 @@
   <ItemGroup>
     <!-- A simulation assembly needs Economicon.Core for its tier stamp, and builds on its numbers and IDs. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- The world runs on the defs that content packs load (design section 3: Core, Content, Sim). -->
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
   </ItemGroup>
 </Project>
