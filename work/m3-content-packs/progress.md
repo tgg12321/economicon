@@ -980,3 +980,9 @@ was already right (`"pack":""`).
   changing underneath it.
 - `Find` is given a path, never a folder: there is no "list what is under this path" answer across packs.
   Nothing in the repo asks for one yet; the per-pack listing is what walks files.
+- Seen on the branch's CI, in `main`'s own code and not this goal's: the slow test
+  `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` failed the Windows job of runs 48309923493
+  and 48310885969 and passed on the next run (48311244574, green on all four jobs), so it is a flake, not a
+  break. It releases a held folder from a 200 ms timer and asks the scratch folder's wait to outlast it; on a
+  build runner under load that timer does not always fire inside the window. It is `main`'s test and the full
+  gate runs it at finish, so it is worth hardening there rather than here.
