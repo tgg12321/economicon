@@ -706,3 +706,29 @@ went wrong, which is enough to make a fixed-input test of it.
   by git); `Golden.Verify` does not remove it on a pass (T2's follow-up).
 - The fuzzed reads pass the default limits (and the widest, for the list). A limit is the caller's own
   number, not input, so it is not fuzzed; T3's fixed tests cover the limits' edges.
+
+## T5: blocked, waits on `m1-determinism-analyzers` reaching main (2026-12-09)
+
+Nothing was built. T5's first criterion: merge `origin/main`, and if `src/Economicon.Analyzers` is not on
+`main`, mark the task blocked with this reason and do nothing else. This is not an owner question
+(goal.md, *Approach*, step 0), so nothing was added to questions.md.
+
+**Evidence** (after `git fetch origin`, 2026-12-09T10:34Z).
+- `origin/main` is at `80a2784` and already merged: `git rev-list --left-right --count HEAD...origin/main`
+  gives `13 0`, and `git merge-base --is-ancestor origin/main HEAD` exits 0.
+- `git ls-tree --name-only origin/main src/` lists `Economicon.Cli`, `Economicon.Core`, `Economicon.Sim` and
+  `Economicon.Testing`: no `Economicon.Analyzers`.
+- The project exists on `origin/goal/m1-determinism-analyzers` (head `af31279`, "record T7's numbers, the
+  gates and the move to the generator"), and `gh pr list --state open` shows no open pull request, so that
+  goal has not been handed over yet.
+- Fast check here: `GREEN in 6.8s` (build, fast tests, guard scan ok), with the same four notes for review
+  as after T3. CI: run 48279066011 (`26bf450`) green in all four jobs; 48282272296 (the docs commit after it)
+  was in progress.
+
+**State.** `plan.json`: T5's `blocked_by` is "waits on `m1-determinism-analyzers` reaching main". T6 to T9
+depend on T5, so no task is workable; T1 to T4 pass. `status.md`: `stuck`.
+
+**To pick it up again** (as planned, top of this file): a later session runs `git fetch origin`; if
+`git ls-tree --name-only origin/main src/` lists `Economicon.Analyzers`, it sets T5's `blocked_by` back to
+`null`, merges `origin/main`, and does T5. The autopilot is restarted by the orchestrating session when
+that goal lands.

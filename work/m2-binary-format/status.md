@@ -1,3 +1,3 @@
-**Now:** Random and damaged files are refused cleanly by every read; 4 of 9 steps done
-**Health:** on-track
-**Updated:** 2026-12-09T10:32:42Z
+**Now:** Waiting for the build checks goal to be merged; 4 of 9 steps done, the rest need it
+**Health:** stuck
+**Updated:** 2026-12-09T10:34:18Z
