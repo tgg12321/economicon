@@ -777,3 +777,146 @@ chunks and has lost its processor; here it takes 5 to 25 ms. The two 8-caller ca
 test is: they run in `check.ps1 -Full` and on CI, and the 2-caller cases of both stay in the fast tier. Nothing
 about what they assert changed.
 The push with them in the slow tier (`7e45ab9`) is green on the three OS jobs and NativeAOT.
+
+## T4: `jobs-load` on 1 and 8 threads, the default thread count, TestMod's reduction (2026-12-09)
+
+**What changed.**
+- `JobThreads` (`Economicon.Cli`): `DefaultFor(logicalProcessors)` is the processors less one, at least 1, and
+  `Default` reads `Environment.ProcessorCount` (the processors the process may use: 16 inside the agent job, so
+  15). `econ info` prints it and `econ info --json` carries it as `jobThreads`.
+- `JobsLoad` (`Economicon.Cli`): one `JobScheduler.Reduce` a tick over 1,000,000 elements in chunks of 1,024
+  (A9's size and body: the chunk's own stream, one draw, one `Fixed64` multiply and a checked add per element;
+  the combine halves what came before, so it depends on the order). It owns a scheduler of the thread count
+  it is handed, and counts its workers' bytes itself (A10's method).
+- `econ bench engine` has two more scenarios, `engine:jobs-load-1-thread` and `engine:jobs-load-8-threads`,
+  the second limited to half the first's median of the same pass.
+- `BenchmarkScenario` (public, `Economicon.Core`) gained three optional members a mod's scenario can use the
+  same way: `MedianLimit` (a limit on its median as a whole percent of another scenario's of the same pass),
+  `ParallelWork` (thread count, chunk size, chunk count, for the report) and `AllocatedOnOtherThreads` (the
+  bytes it counted on threads the tick's thread cannot read). The report (`--json` and text) carries
+  `parallelWork` and `medianLimit` (`ofScenario`, `ofMedianNanoseconds`, `ratio`, `limit`).
+- `testmods/TestMod/WidgetInspection`: an ordered reduction with the mod's own combine and chunk streams keyed
+  by `testmod:inspection`, on a scheduler and chunk size it is handed, through the public API alone.
+- `BenchOptions` moved out of `BenchCommand.cs` into its own file: the verb's file passed the 400-line limit.
+
+**Evidence.** Fast check `GREEN in 11.2s`; all of `Economicon.Cli.Tests` with the slow tier (319 tests), the
+quality bench tests (22) and `BenchmarkScenarioTests` (14) green.
+
+| Acceptance | Tests |
+|------------|-------|
+| cores − 1, at least 1, at 1 core and at many; `info --json` reports it | `JobThreadsTests.DefaultFor_AMachinesLogicalProcessors_IsOneFewerAndAtLeastOne` (1, 2, 3, 16, 32), `Default_OnThisMachine_...`, `InfoCommandTests.InfoJson_...` (whole line), `Info_WithoutJson_...` |
+| `jobs-load` on 1 and 8 threads; `--json` has thread count, chunk size, chunk count, median, 99th percentile, maximum, bytes, ratio and limit | `EngineSuiteTests.Scenarios_TheEnginesSuite_HoldJobsLoadOnOneThreadAndOnEightLimitedToHalfTheOneThreadMedian`, `BenchJson_TheEnginesSuite_RunsJobsLoadOnOneThreadAndOnEight_AndBothFoldTheSameSum` (slow; reads every field from the JSON), `BenchParallelScenarioTests.BenchJson_AScenarioThatSaysItsParallelWork_...`, `Bench_AMedianWithinItsLimitOfAnotherScenarios_ReportsTheRatioAndItsLimit_AndExitsZero` (0.4, and exactly 0.5) |
+| exit 1 when the 8-thread median is over half the 1-thread median, with stub measurements | `BenchParallelScenarioTests.Bench_AMedianOverItsLimitOfAnotherScenarios_FailsTheScenario_AndExitsOne` (26 of 50 us on the fake clock), `Bench_AMedianLimitedByAScenarioThatDidNotRunBeforeIt_FailsTheScenarioSayingSo_AndExitsOne` |
+| same result on any thread count; 0 bytes on the caller and the workers | `JobsLoadTests.RunTick_OnAnyNumberOfThreads_FoldsWhatOneThreadFoldsOverTheSameChunksFirstToLast` (1, 2, 8, 32, against a fold written by hand in the test with no scheduler), `RunTick_AfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker` (1, 8), `BenchParallelScenarioTests.Bench_AScenarioThatCountedBytesOnOtherThreadsInItsMeasuredTicks_FailsOnThem_AndExitsOne` |
+| TestMod's reduction, same result with 1 and 8 threads | `WidgetInspectionTests.Inspect_OnAnyNumberOfThreads_LeavesTheBacklogOneThreadCarriesBenchToBench` (1, 2, 8, against a hand fold, and unequal to the same fold under an engine system's ID), `Inspect_ASecondTick_...`, `Inspect_AfterWarmUp_AllocatesNothing` |
+
+Red first: `DefaultFor` "Expected: 15 But was: 16"; the load with its streams keyed by half the tick number
+"Expected: 4117750519657221 But was: 4135630429906650"; the bench tests against a verb that ignored the new
+members (exit 0 where 1 was expected, no `parallelWork` key, "bytes 0" for 6,400); TestMod's reduction with a
+combine that kept only the last bench "Expected: 17 But was: 1". The pass's sum, `0x030B47FBA13AE3FB`, is the
+one a throwaway program folds by hand with no scheduler over the pass's 111 ticks (`tmp/t4/fold/`,
+git-ignored), and both thread counts report it.
+
+Throwaway changes (each reverted): one object allocated in every chunk turned
+`RunTick_AfterWarmUp_AllocatesNothing...` red at 1 thread (11,760 B on the caller: 98 chunks, 5 ticks, 24 B) and
+at 8 (1,368 B on the caller and 10,392 B on the workers, the same 11,760), and in Release `econ bench engine`
+reported `bytes 2368248` for both runs (977 chunks, 101 ticks, 24 B: every worker's bytes to the byte) and
+exited 1.
+
+**The numbers** (owner's PC, Ryzen 9 9950X3D, Release, `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll
+bench engine`). Processors allowed: 16-31 (mask 0xFFFF0000), 16 logical processors, the agent job. What else
+was running: 7 to 8 `claude` sessions (the other M1 lanes); processors 16-31 at 1 to 10 % around the recording
+runs, 0 to 15 `dotnet` processes from other lanes during the later runs.
+
+| run | 1 thread median / p99 / max us | 8 threads median / p99 / max us | 8-to-1 (limit 0.5) | bytes | exit |
+|-----|-------------------------------:|--------------------------------:|-------------------:|------:|-----:|
+| first three, no baseline yet | 3171 to 3250 / 3269 to 3454 / 3270 to 3540 | 470 to 552 / 507 to 668 / 507 to 691 | 0.145 to 0.172 | 0 | 1 (baseline missing) |
+| `--record`, five runs | 3163 to 3279 / 3216 to 3459 / 3226 to 4068 | 411 to 467 / 434 to 570 / 440 to 587 | 0.128 to 0.147 | 0 | 1 (recording) |
+| after recording, agent processors at 20 % and 43 % | 3847, 3240 / 6503, 3278 / 6583, 3279 | 784, 508 / 868, 552 / 994, 605 | 0.204, 0.157 | 0 | 0, 0 |
+| after recording, agent processors at 6 to 8 % | 3173, 3271 / 3293, 3469 / 3382, 3548 | 461, 410 / 477, 434 / 484, 437 | 0.145, 0.125 | 0 | 0, 0 |
+| one burst from other lanes (two passes) | 6120, 5964 / 10063, 22431 / 14178, 23758 | 971, 787 / 41533, 1502 / 51552, 1622 | 0.159, 0.132 | 0 | 1, 1 |
+
+Baselines committed in `benchmarks/baselines.jsonl` (two new lines, nothing re-recorded): 1 thread 3,168,500 /
+3,266,200 / 3,274,400 ns; 8 threads 437,000 / 475,400 / 486,300 ns. In the four runs after recording the whole
+suite exited 0, `diag-load` among them at medians of 52 to 54 us against its stored baseline. In the burst
+every scenario but one failed its own time budget, the five this task did not touch included (`diag-load`
+maximum 4.2 ms, `fixed-math` 99th percentile 11 ms, `dmath` maximum 24 ms): a miss measured under load, so by
+goal.md it was measured again, and passed four times. The ratio held in the burst too. No miss is parked.
+
+`econ bench engine --json`, the two runs' lines (one of the loaded passes):
+`{"scenario":"engine:jobs-load-8-threads","passes":true,"medianNanoseconds":787400,"percentile99Nanoseconds":1502100,"maximumNanoseconds":1621500,"hitches":0,"allocatedBytes":0,"produced":"0x030B47FBA13AE3FB","parallelWork":{"threadCount":8,"chunkSize":1024,"chunkCount":977},"medianLimit":{"ofScenario":"engine:jobs-load-1-thread","ofMedianNanoseconds":5963600,"ratio":0.132,"limit":0.5}}`.
+
+**What I looked at.** `econ info` ("Job threads by default: 15 (the logical cores less one, at least one)") and
+`econ info --json` (`"jobThreads":15`); the text and JSON reports of `econ bench engine` above, where both runs
+print `produced 0x030B47FBA13AE3FB` and the 8-thread run prints "the median of 460900 ns is 0.145 of
+engine:jobs-load-1-thread's median of 3173300 ns; its limit is 0.5."
+
+### Decision: how `econ bench` expresses the 8-to-1 check (T4, 2026-12-09)
+**Options:**
+1. *Two scenarios, and a limit the second declares against the first* (`BenchmarkScenario.MedianLimit`: at most
+   N percent of another scenario's median, measured earlier in the same pass). Each thread count is a scenario
+   with its own name, so each has its own baseline, report line and A/B pairing with no change to those; a mod
+   declares the same for its own parallel scenario. Prior art marks a baseline the same way and stops at
+   reporting: BenchmarkDotNet, "You can mark a method as a baseline with the help of
+   `[Benchmark(Baseline = true)]`", and its Ratio column "contains the mean value of the ratio distribution";
+   the page says nothing about failing a run on a ratio. Google Benchmark's `compare.py filters` compares "two
+   different benchmark families within one benchmark binary", its columns "calculated as `(new - old) / |old|`",
+   and names no failing threshold either. So the limit and its exit code are this engine's own, as its
+   budgets are.
+2. *One scenario that runs both thread counts in one tick and checks the ratio itself.* The verb measures one
+   tick function: the report would hold one median, not two, and the goal asks for both runs' numbers and a
+   baseline each.
+3. *A check written into the verb for these two names.* Nothing a mod's scenario could use, and a closed list
+   inside the verb (moddability rule).
+**Sources:** https://benchmarkdotnet.org/articles/features/baselines.html and
+https://raw.githubusercontent.com/google/benchmark/main/docs/tools.md (both read 2026-12-09 through the
+session's page-fetching agent, which returned the quoted words); the stub-measurement tests above.
+**Chosen:** option 1. The verdict is taken in whole nanoseconds times a whole percent (a median exactly at
+the limit passes; tested at 25 of 50 us); the `ratio` in the report is for a reader, three decimals, and is
+`null` against a median of 0 ns. A limit naming a scenario that has not run in the pass fails the scenario with
+a line that says so, rather than passing unchecked. `--against` does not judge or print the limit (the child
+pass's own exit is read, not obeyed, as for time budgets): a follow-up.
+
+### Decision: how the workers' bytes reach `econ bench` (T4, 2026-12-09)
+`ScenarioMeasurement` reads `GC.GetAllocatedBytesForCurrentThread()`, the tick's thread only; goal.md asks for
+0 bytes on every thread that runs the work.
+**Options:**
+1. *The scenario counts its other threads' bytes and hands the verb the running total*
+   (`BenchmarkScenario.AllocatedOnOtherThreads`, read before and after the measured ticks; the difference is
+   added to the tick thread's bytes). `JobsLoad` counts by A10's method, each thread reading its own count at
+   its first chunk and at the end of every chunk. Measured cost of those reads, four Release passes each way:
+   1 thread 3139 to 3201 us without and 3146 to 3207 us with; 8 threads 405 to 418 us without and 404 to 460
+   us with: inside the run-to-run spread. Caught a 24-byte object per chunk to the byte (2,368,248 B).
+2. *A process-wide exact count in the verb* (`GC.GetTotalAllocatedBytes(precise: true)`). No scenario code,
+   but any other thread's allocation fails the scenario: T1 measured 20 failures in 20 runs with one unrelated
+   allocating thread, and the verb's tests run inside a test host that has such threads.
+3. *The scheduler reports its workers' bytes.* The right owner once a world's systems run on it (a scenario
+   cannot count inside another system's chunks), but a new public member and a way to make every worker read
+   its count; not needed for a scenario that owns its reduction.
+**Sources:** the measurements above; progress.md, T1, *how zero allocation is checked on workers*.
+**Chosen:** option 1. The zero-byte line says "on the tick's thread and the threads the scenario counts
+itself" for such a scenario. Left for T9/T10 or `m1-acceptance`: a `core-load` scenario's systems run inside a
+world, so option 3 (or the world counting) is the likely answer there.
+
+**Budgets.** goal.md gives `jobs-load` the ratio and no time budget. Both runs carry the frame as their own
+budget (median and 99th percentile 6.9 ms, slowest tick 13.8 ms, `dmath`'s shape); the ratio is the limit
+that binds (questions.md, A18). Tightening them from the numbers above is a follow-up for the owner.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `MedianLimit`, `ParallelWork`
+and the three new `BenchmarkScenario` members (granted by goal.md). `InfoCommandTests`: the expected JSON line
+and text gained the job threads, because this task adds them to `econ info`. `EngineSuiteTests`: the suite's
+name list gained the two scenarios, and the whole-suite slow test stores a baseline for each of them, because
+this task adds them. `benchmarks/baselines.jsonl`: two new entries for the two new scenarios; no existing line
+changed.
+
+**For T5.** No scheduler `econ` builds takes `JobThreads.Default` yet: `jobs-load`'s two counts are the
+scenario's definition. The parallel workload T5 adds to `econ diag` is the first to take it.
+
+**Follow-ups (not this goal's unless a later task needs them).**
+- `econ bench --against` neither judges nor prints a scenario's `MedianLimit`.
+- `MedianLimit` does not check its percent or its scenario name when it is made; a name that is not in the
+  pass fails with a message (tested).
+- `jobs-load`'s time budgets could be tightened from the measurements (the owner's, or `m1-acceptance`).
+- TestMod has no benchmark scenario for its reduction; none was asked for.
+
+Assumptions logged: questions.md A16 to A19.

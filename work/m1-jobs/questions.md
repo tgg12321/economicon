@@ -153,3 +153,46 @@ measurement, A7). (c) A separate result type and a "finish" step: nothing in the
 **Chosen:** (a), named `ChunkReduction<TPartial>` and `JobScheduler.Reduce`.
 **To change it later:** The public call and every reduction written against it (`jobs-load`, TestMod, later
 the systems); cheapest before T4 writes the first ones.
+
+## A16 (T4, 2026-12-09): The half-time rule is a limit one speed test declares against another in the same run
+**Question:** How does `econ bench` express "the 8-thread median is at most half the 1-thread median"?
+**Options:** (a) Two scenarios, `engine:jobs-load-1-thread` and `engine:jobs-load-8-threads`, the second
+declaring `MedianLimit` (at most 50 % of the first's median of the same pass); over it the scenario fails and
+the verb exits 1. A mod's scenario can declare the same. (b) One scenario running both counts: one median in
+the report where the goal asks for both, and one baseline. (c) A check for these two names inside the verb:
+nothing a mod can use. BenchmarkDotNet and Google Benchmark mark a baseline and report a ratio; neither fails
+a run on one (progress.md, T4).
+**Chosen:** (a). The verdict is in whole nanoseconds and whole percent; exactly half passes.
+**To change it later:** `BenchmarkScenario.MedianLimit`, its reading in `ScenarioJudgement` and the report's
+`medianLimit` field; the two scenario names are also the names their baselines are stored under.
+
+## A17 (T4, 2026-12-09): A speed test that uses helper threads counts their memory itself; the report adds it
+**Question:** How do the workers' bytes reach `econ bench`, which reads the tick thread's count only?
+**Options:** (a) The scenario hands the verb a running total it counted on its other threads
+(`BenchmarkScenario.AllocatedOnOtherThreads`); `jobs-load` counts as A10 does. Cost of counting: inside the
+run-to-run spread (1 thread 3139 to 3201 us without, 3146 to 3207 with). (b) A process-wide exact count in the
+verb: any unrelated thread fails the scenario (T1: 20 of 20). (c) The scheduler reports its workers' bytes:
+a new public member, needed only once a world's systems run on it.
+**Chosen:** (a). The report's bytes are the tick thread's plus the workers'.
+**To change it later:** One optional member of `BenchmarkScenario`, two lines of `ScenarioMeasurement` and the
+counting inside `JobsLoad`; (c) can be added beside it for `core-load` without changing a scenario.
+
+## A18 (T4, 2026-12-09): The parallel speed test's own time limit is one frame; the half-time rule is what binds
+**Question:** goal.md budgets `jobs-load` by the 8-to-1 ratio alone. What time budget do its two runs carry?
+**Options:** (a) The frame for both: median and 99th percentile 6.9 ms, slowest tick 13.8 ms, as `dmath` has.
+Measured: 1 thread 3.2 ms, 8 threads 0.41 to 0.55 ms, so only heavy load from other work reaches it. (b)
+Tighten each from its measurements (1.9 times the slowest median, as `rng-draws`): the 8-thread run would be
+held to about 1 ms and fail whenever other lanes or a game take its processors, which says nothing about the
+scheduler.
+**Chosen:** (a). A budget may be tightened later and never loosened, so the looser start is the reversible one.
+**To change it later:** One constant in `EngineSuite` and its test; tightening is the owner's call.
+
+## A19 (T4, 2026-12-09): The engine's info report now includes the default thread count, which varies by machine
+**Question:** `econ info --json` held nothing about the machine, so two builds print the same bytes. Where
+does the default thread count go?
+**Options:** (a) In `econ info --json` as `jobThreads`, as goal.md asks (*Visible*). Two builds on one machine
+still print the same bytes, which is what CI compares (the regular and the NativeAOT build on one runner). (b)
+A separate verb or flag: goal.md names `econ info --json`.
+**Chosen:** (a). The count is the processors the process may use less one, at least 1; a scheduler's thread
+count includes the calling thread (A5), so 15 here means the sim thread and 14 workers.
+**To change it later:** One field of the info report and its test.
