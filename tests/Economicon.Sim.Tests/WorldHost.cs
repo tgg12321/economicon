@@ -32,11 +32,13 @@ internal sealed class WorldHost : IDisposable
     internal WorldHost(
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
         int hashInterval = 1, int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
-        JobScheduler? sharedJobs = null)
+        JobScheduler? sharedJobs = null, int? logLinesPerTick = null)
     {
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
-        Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
+        Log = logLinesPerTick is { } limit
+            ? new JsonLinesLog(_written, world: 1, LogLevel.Information, limit)
+            : new JsonLinesLog(_written, world: 1, LogLevel.Information);
 
         // Capturing, so a test reads the zones its world opened: a profiler records none until its host
         // switches a capture on.
