@@ -174,7 +174,7 @@
       "depends": [
         "T9"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Added by adversary round 1 (progress.md, *Adversary round 1*, finding 1). goal.md's *Waiting on other lanes* requires this merge: `m1-determinism-analyzers` landed on `main` at `b75be0f` with `ECON0102` (`src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs`), and `TestMod` builds with `EconomiconSimTier=L`, so its `private static readonly long[] Batches` (`WidgetTrail.cs:22`) is an error there. Without the merge, merging this goal turns `main`'s build red, so the *Gates* outcome would not survive it. The adversary verified post-merge that `private static ReadOnlySpan<long> Batches => [1, 2, 3, 7, 16, 100, 1_000, 1_024];` builds and passes the fast tier; take that as the starting point, not as settled - the batch sizes themselves must not change, or the mod's section writes different bytes. The merge also brings other lanes' workflow and quality changes, so re-run the full gate and CI, not only the build."
     }

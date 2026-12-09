@@ -1674,3 +1674,21 @@ own five notes and nothing else - which is the case the guard already anticipate
 own tables, a `ReadOnlySpan<T>` property for a mod that may not take the reference. A mod author hitting this
 rule has no written guidance on which to use; a line in the moddability docs would save them the search. No
 *Done when* item needs it.
+
+### T10's CI runs
+
+Run **48310323771**, on the merge commit `f710bde`: `native-aot`, `check (ubuntu-latest)` and
+`check (macos-latest)` green, `check (windows-latest)` red, and `compare-trails` red because a producer
+never ran. The Windows leg is Q1's contention and not a failure of this work, which is the case T10's
+acceptance says to re-run rather than count: the leg that went red is `PublicApiGateTests`, a test that runs
+`check.ps1` *inside* the gate, and the inner fast gate failed on a timing rule, not on the public API -
+`ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile: took 1.7s; fast tests must take <= 1s` - while its own
+public-API assertion was the consequence (`Expected: 0 But was: 1`). That is exactly Q1, "Should the quick
+check's one-second rule apply while the whole check runs?", on a hosted runner under load. Nothing of the
+merge or the tier L fix is in it: the three other legs, which build and test the same tree and produce three
+of the four trails, are green.
+
+Re-running the failed jobs of a run is the owner's (the agent's `gh` set covers reading runs and creating a
+pull request, nothing else), so the re-run is this commit: a push is what starts a run, and GitHub created no
+run for `f2aad26`, the docs commit before it. The run on this commit is the head's run, and the one the
+summary links.
