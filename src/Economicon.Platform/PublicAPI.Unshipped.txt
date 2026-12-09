@@ -24,3 +24,8 @@ Economicon.Platform.EventPump.NextFrame() -> void
 Economicon.Platform.InputState
 Economicon.Platform.InputState.WindowCloseRequested.get -> bool
 Economicon.Platform.InputState.WindowFocused.get -> bool
+Economicon.Platform.InjectedInput
+Economicon.Platform.InjectedInput.GainFocus() -> void
+Economicon.Platform.InjectedInput.InjectedInput(Economicon.Platform.Window! window) -> void
+Economicon.Platform.InjectedInput.LoseFocus() -> void
+Economicon.Platform.InjectedInput.RequestClose() -> void

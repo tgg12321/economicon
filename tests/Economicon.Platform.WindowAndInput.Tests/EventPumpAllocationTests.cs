@@ -23,6 +23,7 @@ public class EventPumpAllocationTests
     private App _app;
     private Window _window;
     private EventPump _pump;
+    private InjectedInput _injected;
 
     [OneTimeSetUp]
     public void CreateTheAppAHiddenWindowAndThePump()
@@ -30,6 +31,7 @@ public class EventPumpAllocationTests
         _app = new App(createGpuDevice: false);
         _window = new Window(_app, Title, Width, Height);
         _pump = new EventPump(_app);
+        _injected = new InjectedInput(_window);
     }
 
     [OneTimeTearDown]
@@ -45,5 +47,31 @@ public class EventPumpAllocationTests
         var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => _pump.NextFrame());
 
         Assert.That(allocated, Is.Zero);
+    }
+
+    // Draining events is where allocation would hide: a managed string or a boxed event a frame would be
+    // thousands of bytes over a second of play. The later tasks add their event kinds to this burst.
+    [Test]
+    public void NextFrame_WithWindowEventsWaitingEveryFrame_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            _ =>
+            {
+                _injected.GainFocus();
+                _injected.RequestClose();
+                _injected.LoseFocus();
+                _pump.NextFrame();
+            });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+
+            // The last frame's state: proof the measured frames really drained what was injected.
+            Assert.That(_pump.Input.WindowCloseRequested, Is.True);
+            Assert.That(_pump.Input.WindowFocused, Is.False);
+        });
     }
 }
