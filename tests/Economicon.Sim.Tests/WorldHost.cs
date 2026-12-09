@@ -18,14 +18,22 @@ internal sealed class WorldHost : IDisposable
 
     private readonly MemoryStream _written = new();
     private readonly int _timedTicks;
+    private readonly bool _checksStoreAccess;
+    private readonly int _hashInterval;
+    private readonly int _hashTicks;
 
-    internal WorldHost(ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0)
+    internal WorldHost(
+        ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
+        int hashInterval = 1, int hashTicks = 128)
     {
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
         Log = new JsonLinesLog(_written, world: 1, LogLevel.Information);
         Profiler = new Profiler(Time, capacity: 64);
         _timedTicks = timedTicks;
+        _checksStoreAccess = checksStoreAccess;
+        _hashInterval = hashInterval;
+        _hashTicks = hashTicks;
     }
 
     internal WorldSeed Seed { get; }
@@ -49,6 +57,9 @@ internal sealed class WorldHost : IDisposable
             Profiler = Profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = _timedTicks,
+            ChecksStoreAccess = _checksStoreAccess,
+            HashInterval = _hashInterval,
+            HashTickCapacity = _hashTicks,
         };
 
     internal World Build(IReadOnlyList<IModule> modules) => Builder(modules).Build();

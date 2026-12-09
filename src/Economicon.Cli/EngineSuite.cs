@@ -21,6 +21,9 @@ public sealed partial class EngineSuite : IDisposable
     // a tick of a long run costs (benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs).
     private const int RingCapacity = 4_096;
 
+    // The report's name for the one number hash-load counts.
+    private const string HashLoadUnwrittenStoreHashCountName = "unwrittenStoreHashCount";
+
     private const long WorldId = 1;
 
     // Nothing in the load draws, so any seed does; a fixed one keeps a pass the same from one run to the next.
@@ -28,6 +31,11 @@ public sealed partial class EngineSuite : IDisposable
 
     // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
     private const int MaximumLiveEntityIds = 1;
+
+    // A pass measures the tick players get, and a budget is a promise about that tick: every world the suite
+    // builds leaves out the check on which stores a system touches, which a test's and a development run's
+    // world has on (work/m1-table-stores-hashing/progress.md, T6).
+    private const bool ChecksStoreAccess = false;
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
@@ -39,6 +47,7 @@ public sealed partial class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private HashLoad? _hashLoad;
     private SerializeLoad? _serializeLoad;
 
     /// <summary>
@@ -53,6 +62,18 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long ScheduleLoadTicksRun =>
         (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>diag-load</c> checks its systems' store access; nothing
+    /// until it has started. It does not: a pass measures the tick players get.
+    /// </summary>
+    public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>schedule-load</c> checks its systems' store access;
+    /// nothing until it has started. It does not, as <c>diag-load</c>'s does not.
+    /// </summary>
+    public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
 
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
@@ -90,6 +111,18 @@ public sealed partial class EngineSuite : IDisposable
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
     /// <summary>
+    /// The hash the latest pass of <c>hash-load</c> left after its last tick; zero until it has run. A tick's
+    /// number is in every value it writes, so the hash says which ticks really ran.
+    /// </summary>
+    public ulong HashLoadLastHash => _hashLoad?.LastHash ?? 0;
+
+    /// <summary>
+    /// How many times the ticks of the latest pass of <c>hash-load</c> hashed the store no tick writes; zero
+    /// until it has run, and zero after it too: a store nothing wrote since its last hash is not hashed again.
+    /// </summary>
+    public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
+
+    /// <summary>
     /// How many records the latest pass of <c>serialize-load</c> read back as they were written; none until
     /// it has run. A tick throws on the first record that is not, so the count says which ticks really ran
     /// and that every read of every one of them was checked.
@@ -104,6 +137,7 @@ public sealed partial class EngineSuite : IDisposable
             // What each of the load's ten systems took, which the report turns into that system's median,
             // 99th percentile and maximum (goal.md, *Done when*, "Each system's time").
             Systems = () => SystemTimesOf(_diagLoadWorld),
+            StateHashes = () => StateHashesOf(_diagLoadWorld),
         },
         new($"{Name}:fixed-math", FixedMathWarmUpTicks, FixedMathMeasuredTicks, FixedMathBudget, StartFixedMath)
         {
@@ -133,15 +167,10 @@ public sealed partial class EngineSuite : IDisposable
             // What each of the two hundred systems took: this scenario is the world's per-system cost and
             // nothing else, so the systems are the whole of what it has to say.
             Systems = () => SystemTimesOf(_scheduleLoadWorld),
+            StateHashes = () => StateHashesOf(_scheduleLoadWorld),
         },
-        new(
-            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
-            StartSerializeLoad)
-        {
-            // The records the pass read back as they were written, a thousand a tick: the report then says
-            // which ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
-            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
-        },
+        HashLoadScenario(),
+        SerializeLoadScenario(),
     ];
 
     public void Dispose()
@@ -150,10 +179,48 @@ public sealed partial class EngineSuite : IDisposable
         _scheduleLoadMetrics?.Dispose();
     }
 
+    // The two newest scenarios are each made by a method of their own: written in place, the eight of them
+    // took Scenarios() past the length the build allows, and the next one added there costs one line.
+    private BenchmarkScenario HashLoadScenario() =>
+        new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
+        {
+            // The last tick's hash, in the same 16 hex digits: the report then says which ticks really ran,
+            // and carries the one number a reader can compare between two machines
+            // (work/m1-table-stores-hashing/goal.md, *Done when*, item 4).
+            Produced = () => FormattableString.Invariant($"0x{HashLoadLastHash:X16}"),
+
+            // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
+            // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
+            Counts = HashLoadCounts,
+        };
+
+    private BenchmarkScenario SerializeLoadScenario() =>
+        new(
+            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
+            StartSerializeLoad)
+        {
+            // The records the pass read back as they were written, a thousand a tick: the report then says
+            // which ticks really ran (work/m2-binary-format/goal.md, *Agents decide*, on whether a scenario
+            // reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
+        };
+
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
     // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
     private static ScenarioSystemTimes[] SystemTimesOf(World? world) =>
         world is null ? [] : WorldSystemTimes.Of(world);
+
+    // What a world scenario's latest pass left its world's state at, which every scenario that runs a world
+    // says (work/m1-table-stores-hashing/goal.md, *Done when*, item 6), through the one path they all answer
+    // by (WorldStateHashes). A report reads it after a pass; before one there is no world.
+    private static ScenarioStateHashes StateHashesOf(World? world) =>
+        WorldStateHashes.Of(
+            world ?? throw new InvalidOperationException("The scenario has not run, so its world has no hashes."));
+
+    // Out of Scenarios() so the list of scenarios stays one screen: with schedule-load and hash-load both in
+    // it, the dictionary written in place took the method past the length the build allows.
+    private Dictionary<string, long> HashLoadCounts() =>
+        new(StringComparer.Ordinal) { [HashLoadUnwrittenStoreHashCountName] = HashLoadUnwrittenStoreHashCount };
 
     private Action<long> StartDiagLoad(TimeProvider time)
     {
@@ -175,6 +242,7 @@ public sealed partial class EngineSuite : IDisposable
             Profiler = profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = DiagLoadMeasuredTicks,
+            ChecksStoreAccess = ChecksStoreAccess,
         }.Build();
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
@@ -206,6 +274,7 @@ public sealed partial class EngineSuite : IDisposable
             Profiler = profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = ScheduleLoadMeasuredTicks,
+            ChecksStoreAccess = ChecksStoreAccess,
         }.Build();
 
         // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is
@@ -259,7 +328,17 @@ public sealed partial class EngineSuite : IDisposable
         return _ => load.RunTick();
     }
 
-    // A pass of its own for every start, as the five above have: the records and the buffer a pass writes
+    // A pass of its own for every start, as the five above have: the two 32 MB table stores of a pass are
+    // made in its own start, so a tick writes and hashes and does nothing else.
+    private Action<long> StartHashLoad(TimeProvider time)
+    {
+        var load = new HashLoad();
+        _hashLoad = load;
+
+        return load.RunTick;
+    }
+
+    // A pass of its own for every start, as the six above have: the records and the buffer a pass writes
     // into are made in its own start, and the count read after a pass is that pass's alone.
     private Action<long> StartSerializeLoad(TimeProvider time)
     {

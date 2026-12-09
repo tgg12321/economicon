@@ -40,4 +40,17 @@ public sealed class SystemDeclaration
 
     /// <summary>The IDs of the systems this one runs before, under the same rule as <see cref="After"/>.</summary>
     public IReadOnlyList<NamespacedId> Before { get; init; } = [];
+
+    /// <summary>
+    /// The IDs of the stores this system reads. Every one of them has to be a store some module registered,
+    /// or the world fails to load. A world that checks fails a system that touches a store it named neither
+    /// here nor in <see cref="Writes"/> (<see cref="WorldBuilder.ChecksStoreAccess"/>).
+    /// </summary>
+    public IReadOnlyList<NamespacedId> Reads { get; init; } = [];
+
+    /// <summary>
+    /// The IDs of the stores this system writes, under the same rule as <see cref="Reads"/>. A store named
+    /// here may be read too, and counts as written by every run of the system, so it is hashed again.
+    /// </summary>
+    public IReadOnlyList<NamespacedId> Writes { get; init; } = [];
 }

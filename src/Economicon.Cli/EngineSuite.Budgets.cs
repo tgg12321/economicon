@@ -4,8 +4,9 @@ using Economicon.Core;
 
 namespace Economicon.Cli;
 
-// What each scenario of the suite is held to: its tick counts and its budget, each with the measurement
-// it was set from. The scenarios themselves, and how each starts, are in EngineSuite.cs.
+// Each scenario's size and budget, and the measurements the budget was set from, in the order a pass runs
+// the scenarios. Apart from EngineSuite.cs, which makes and runs them, so neither file outgrows the
+// length the guard scan allows.
 public sealed partial class EngineSuite
 {
     // diag-load's M0 definition: 10,000 measured ticks after 100 warm-up ticks, each one a thousand profiler
@@ -133,6 +134,28 @@ public sealed partial class EngineSuite
         Median: TimeSpan.FromMicroseconds(22),
         Percentile99: TimeSpan.FromMicroseconds(35),
         Maximum: TimeSpan.FromMilliseconds(1));
+
+    // hash-load's definition: every row of a table store of 1,000,000 rows of 4 columns of 8 bytes written
+    // and hashed a tick, beside a second one no tick writes (work/m1-table-stores-hashing/goal.md,
+    // *Performance*). The tick counts are fixed-math's and for its
+    // reasons: a tick is milliseconds rather than microseconds, an odd count of measured ticks puts the
+    // median on the middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int HashLoadWarmUpTicks = 5;
+    private const int HashLoadMeasuredTicks = 101;
+
+    // The goal's provisional budget was a median of 6.9 ms, the whole frame at 144 fps
+    // (work/m1-table-stores-hashing/goal.md, *Performance*). Five Release runs of the scenario on the owner's
+    // PC, other work running beside them, measured medians of 1.583 to 1.738 ms, 99th percentiles to 1.900 ms
+    // and a slowest tick of 1.968 ms (progress.md, T4), so the median is tightened to 1.9x the slowest median
+    // measured and the 99th percentile to 2.5x the worst, as fixed-math's and rng-draws' budgets are. That
+    // median is also under what the same bytes cost when they are copied before they are hashed (3.9 to
+    // 4.4 ms; progress.md, T1), so a copy that crept into the hash fails here. The slowest tick keeps the
+    // frame: 32 MB written and hashed may not cost a whole frame, however loaded the machine. A provisional
+    // budget may be tightened and never loosened.
+    private static readonly TickBudget HashLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(3.3),
+        Percentile99: TimeSpan.FromMilliseconds(4.8),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
 
     // serialize-load's definition: a thousand command-sized records written and read back a tick
     // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has

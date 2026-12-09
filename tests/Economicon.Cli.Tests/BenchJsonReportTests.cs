@@ -251,6 +251,52 @@ public class BenchJsonReportTests
         Assert.That(asText.Output, Does.Not.Contain("produced"));
     }
 
+    // A count reaches a reader of econ's JSON as a number in a field of its own, under the name the scenario
+    // gave it, and the text report says the same (work/m1-table-stores-hashing/goal.md, *Done when*, item 4).
+    [Test]
+    public void BenchJson_AScenarioThatCountsWhatItsPassDid_CarriesEachCountInAFieldOfItsOwn_AndSoDoesTheTextReport()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], OneScenarioThatCountsTwoThings);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], OneScenarioThatCountsTwoThings);
+
+        using var report = JsonDocument.Parse(asJson.Output);
+        var counts = report.RootElement.GetProperty("scenarios")[0].GetProperty("counts");
+
+        Assert.That(asJson.ExitCode, Is.Zero);
+        Assert.That(counts.GetProperty("storesHashed").GetInt64(), Is.EqualTo(long.MaxValue));
+        Assert.That(counts.GetProperty("storesSkipped").GetInt64(), Is.Zero);
+
+        // By name, whatever order the scenario gave them in: the report reads the same on every run.
+        Assert.That(counts.GetRawText(), Is.EqualTo($"{{\"storesHashed\":{long.MaxValue},\"storesSkipped\":0}}"));
+        Assert.That(
+            asText.Output,
+            Does.Contain($"        counted storesHashed {long.MaxValue}{Environment.NewLine}        counted storesSkipped 0"));
+    }
+
+    // A scenario that counts nothing carries no counts, as one that produced nothing carries no value: the
+    // field is there and empty, so a reader always finds it, and the text report says nothing.
+    [Test]
+    public void BenchJson_AScenarioThatCountsNothing_CarriesNoCounts()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath(FileName);
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, "test:one", new ScenarioBaseline(50_000, 50_000, 50_000));
+
+        var asJson = TestBench.Run(["bench", "test", "--json", "--baselines", path], OneFiftyMicrosecondScenario);
+        var asText = TestBench.Run(["bench", "test", "--baselines", path], OneFiftyMicrosecondScenario);
+
+        using var report = JsonDocument.Parse(asJson.Output);
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+
+        Assert.That(asJson.ExitCode, Is.Zero);
+        Assert.That(scenario.GetProperty("counts").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(asText.Output, Does.Not.Contain("counted"));
+    }
+
     private static long MicrosecondsOfTick(long tick) => tick switch
     {
         TestBench.LastTick => 10_000,
@@ -265,6 +311,19 @@ public class BenchJsonReportTests
     // its products (EngineSuite).
     private static BenchmarkScenario[] OneScenarioThatProducesAFixed64(FakeClock clock) =>
         [TestBench.FiftyMicrosecondTicks(clock, "test:one", () => TheProducedValue.ToString())];
+
+    // Two counts, handed in against the order of their names, one of them the largest a count can be.
+    private static BenchmarkScenario[] OneScenarioThatCountsTwoThings(FakeClock clock) =>
+    [
+        TestBench.FiftyMicrosecondTicks(
+            clock,
+            "test:one",
+            counts: () => new Dictionary<string, long>(StringComparer.Ordinal)
+            {
+                ["storesSkipped"] = 0,
+                ["storesHashed"] = long.MaxValue,
+            }),
+    ];
 
     // Handed in the other way round, so the report's order is the pass's and not the name's.
     private static BenchmarkScenario[] TwoScenarios(FakeClock clock) =>
