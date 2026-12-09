@@ -66,10 +66,13 @@ public class WorldServicesTests
         one.Advance();
         other.Advance();
 
-        first.Metrics.Sample(tick: 0);
-        second.Metrics.Sample(tick: 0);
+        // Each tick closes its own world's sample, so a system recording on the other world's sampler would
+        // show up as a tick that counted two runs, or none.
         Assert.That(first.Metrics.GetSeriesName(0), Is.EqualTo(CountingSystem.Runs));
-        Assert.That(first.Metrics.GetValue(series: 0, sample: 0), Is.EqualTo(2));
+        Assert.That(first.Metrics.SampleCount, Is.EqualTo(2));
+        Assert.That(first.Metrics.GetValue(series: 0, sample: 0), Is.EqualTo(1));
+        Assert.That(first.Metrics.GetValue(series: 0, sample: 1), Is.EqualTo(1));
+        Assert.That(second.Metrics.SampleCount, Is.EqualTo(1));
         Assert.That(second.Metrics.GetValue(series: 0, sample: 0), Is.EqualTo(1));
     }
 }
