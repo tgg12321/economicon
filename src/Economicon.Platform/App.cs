@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using SDL;
+using static SDL.SDL3;
+
+namespace Economicon.Platform;
+
+/// <summary>
+/// The one owner of SDL's process-wide state: SDL itself and the GPU device. Whoever builds the host creates
+/// it and hands it on; nothing reaches it through a static. One may exist in a process at a time.
+/// </summary>
+public sealed unsafe class App : IDisposable
+{
+    // The forms the engine's shaders are compiled to, one per backend: SDL offers a backend only when the
+    // app says it can supply that backend's shader format.
+    private const SDL_GPUShaderFormat ShaderFormats =
+        SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL
+        | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV
+        | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL;
+
+    // SDL_WasInit answers for every subsystem when asked about none.
+    private const SDL_InitFlags EverySubsystem = default;
+
+    private SDL_GPUDevice* _device;
+
+    /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
+    /// <param name="gpuDriver">
+    /// SDL's name of the GPU backend to use (direct3d12, vulkan, metal), or null for the first that works
+    /// here. SDL's own SDL_GPU_DRIVER environment variable, when set, wins over it.
+    /// </param>
+    /// <exception cref="PlatformException">SDL could not start or could not create a GPU device.</exception>
+    public App(string? gpuDriver = null)
+    {
+        // Dispose shuts all of SDL down, so a second App would lose SDL when the first is disposed.
+        if (SDL_WasInit(EverySubsystem) != default)
+        {
+            throw new InvalidOperationException(
+                "SDL is already running in this process: only one App may exist at a time. Dispose the other first.");
+        }
+
+        // A GPU device needs SDL's video subsystem even with no window (SDL_GPUSelectBackend).
+        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
+        {
+            throw ShutDownAfter("SDL could not start its video subsystem");
+        }
+
+        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: false, gpuDriver);
+        if (_device is null)
+        {
+            throw ShutDownAfter("SDL could not create a GPU device");
+        }
+
+        GpuBackend = SDL_GetGPUDeviceDriver(_device) ?? throw ShutDownAfter("SDL did not name the GPU backend");
+    }
+
+    /// <summary>SDL's name for the GPU backend the device runs on: direct3d12, vulkan or metal.</summary>
+    public string GpuBackend { get; }
+
+    /// <summary>Releases the GPU device and shuts SDL down.</summary>
+    public void Dispose()
+    {
+        // Only once: by a second call SDL may belong to a later App.
+        if (_device is not null)
+        {
+            ShutDown();
+        }
+    }
+
+    private PlatformException ShutDownAfter(string failure)
+    {
+        // Read first: shutting SDL down clears its error text.
+        var error = SDL_GetError();
+        ShutDown();
+        return new PlatformException($"{failure}: {error}");
+    }
+
+    private void ShutDown()
+    {
+        if (_device is not null)
+        {
+            SDL_DestroyGPUDevice(_device);
+            _device = null;
+        }
+
+        SDL_Quit();
+    }
+}
