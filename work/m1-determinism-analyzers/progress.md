@@ -1249,3 +1249,8 @@ only an analyzer's — measured: without the three entries, `dotnet build src/Ec
   re-runs the whole output for that assembly. The inputs are a handful of declarations, so this is a choice
   rather than a cost; a later goal with hundreds of log methods would split the pipeline per method and name
   the file after the signature.
+- CI on the goal branch for this task, all four jobs green:
+  `https://github.com/tgg12321/economicon/actions/runs/48277014479` (commit `d7a5c26`):
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`, so
+  the generator loads into the compiler and writes the same source on all three OSes, the full gate passes
+  there, and the native build — whose own job rebuilds `diag-load` ahead of time — still passes.
