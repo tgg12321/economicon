@@ -7,21 +7,27 @@
 today's .NET, so either the check changes for this one job or the pictures get much bigger.
 **Choices:**
 - **Let this one job use a stated scrap** (recommended): the check still runs and still catches slowdowns, but
-  allows this job the 232 bytes a picture it cannot avoid. Nothing else changes.
+  allows this job the few hundred bytes a picture it cannot avoid. Nothing else changes.
 - **Make pictures without the compressor**: no memory used at all, but a big map picture grows from 22 KB to
   12 MB, about 570 times larger, and is slower to make.
 - **Leave the speed check out for now**: the pictures still get built and timed by tests, but you lose the
   automatic warning if picture-making ever gets slower.
 - **Move the engine to the newer .NET**: the newest .NET added a way to compress with no memory at all, which
   would meet your check as it stands. That is a change to the whole engine's foundation, well beyond this job.
-**Recommendation:** The scrap is 232 bytes once per picture, on a job that runs between turns of the world and
+**Recommendation:** The scrap is under 300 bytes once per picture, on a job that runs between turns of the world and
 never inside one, so it cannot cause a stutter while you play. The thing the check protects is untouched, and
 the pictures stay small enough to open and send.
 **Question:** `engine:field-image` cannot meet `econ bench`'s zero-byte rule, because .NET 10 has no way to
 compress with zlib/deflate without allocating per image. Which option does the owner want?
 **Context:** Measurements and sources are in `work/m2-field-images/progress.md`, "The spike's measurements
 (T1, 2026-12-09)" and the PNG decision record above it.
-- Every `ZLibStream` path allocates exactly 232 B per image; `DeflateStream` with a hand-written zlib header
+- **Measured again on the shipped encoder (T2, 2026-12-09): 280 B per image** for a 2,048 x 2,048 grid
+  written to a rewound `FileStream`, 10 runs after 3 warm-ups, background collection off. That is the
+  compressor's 232 B plus the 48 B object that cuts the deflated data into `IDAT` chunks. The chunk writer is
+  made per image because a reused one would be a `Stream` field the encoder owns, which `CA1001` makes a
+  build error unless `PngEncoder` becomes disposable - a `Dispose()` on the public API that would release
+  nothing. Any allowance the owner sets should cover 280 B, not 232 B.
+- Every `ZLibStream` path in the spike allocated exactly 232 B per image; `DeflateStream` with a hand-written zlib header
   and Adler-32 allocates 200 B. The figure does not change with the compression level, with
   `ZLibCompressionOptions`, or with whether anything is written, so it is the compressor's object graph, not
   the data.
@@ -37,7 +43,7 @@ compress with zlib/deflate without allocating per image. Which option does the o
   budget.
 **Options:**
 1. **(recommended) Give `engine:field-image` a stated per-image allowance in the bench** (for example "at most
-   256 B per measured tick", declared on the scenario), leaving the zero-byte rule in force for every other
+   512 B per measured tick", declared on the scenario), leaving the zero-byte rule in force for every other
    scenario. The check keeps its value: a regression that allocated per pixel, per row or on the large object
    heap would still fail it. This weakens a check, so it is the owner's call (goal.md, *Owner decides*). It
    also needs a small addition to `m1-measurement`'s bench code, which this child would otherwise not touch.
@@ -57,3 +63,44 @@ compress with zlib/deflate without allocating per image. Which option does the o
    removing it, and it does not reflect real use: `m2-control-api` drawing between ticks would still allocate
    232 B per image. It is listed only so the option space is complete.
 **Answer:** _(owner)_
+
+## A1 (T2, 2026-12-09): The checksum stays inside the engine, and its own tests are let in to check it
+
+**Question:** goal.md asks that the CRC-32 be checked against the published value for `"123456789"`
+(`0xCBF43926`), but nothing public ever takes arbitrary bytes, so a test cannot reach it through the public
+API. Make `Crc32` public, or let the test assembly see the engine's internals?
+**Options:**
+- **Public `Crc32`**: a permanent public member goal.md's *Scope* does not list, which the engine would then
+  have to keep. The declared public API is the engine's promise, and a checksum helper is not part of what
+  this goal promises.
+- **`InternalsVisibleTo("Economicon.Core.Tests")`** in `src/Economicon.Core/Economicon.Core.csproj`: the test
+  assembly alone sees `Crc32` and `IdatChunkStream`. No repo project had such an attribute before, though
+  `tests/Economicon.Cli.Tests/TestModTests.cs:69` already tests that `TestMod` is *not* a friend of
+  `Economicon.Core`, so the mechanism was contemplated and the mod boundary is still guarded.
+- **Transitive proof only**: check the published value against the test-side reader's own CRC, and let the
+  reader's verification of every chunk the encoder writes stand in for a direct check. Strong evidence, but
+  it does not check the shipped CRC against the published value, which is what goal.md asks for.
+**Chosen:** `InternalsVisibleTo`, limited to `Economicon.Core.Tests`. `Crc32Tests` checks both published
+values directly (`0xCBF43926` and `IEND`'s `AE 42 60 82`), the public API stays exactly what goal.md lists,
+and the test-side reader still computes its CRC bit by bit from the polynomial, so a fault shared with the
+engine's table cannot hide.
+**To change it later:** making `Crc32` public would be three lines in `PublicAPI.Unshipped.txt` and no test
+change; removing the attribute would mean deleting `Crc32Tests` and relying on the transitive proof.
+
+## A2 (T2, 2026-12-09): Each picture makes its own IDAT chunk writer, at 48 bytes a picture
+
+**Question:** The thing that cuts the deflated pixels into `IDAT` chunks has to be a `Stream`, because that is
+what `ZLibStream` writes to. Keep one per encoder, or make one per image?
+**Options:**
+- **One per encoder** (a field): 232 B an image, the compressor's alone. But a `Stream` field makes its owner
+  "a type that owns disposable fields", which `CA1001` turns into a build error unless `PngEncoder` becomes
+  `IDisposable` - a `Dispose()` on the public API that would release nothing, since the encoder owns no file
+  and must not close the caller's stream.
+- **One per image** (a local): 280 B an image, measured; the large buffers (the 12 MiB of filtered rows and
+  the 64 KiB staging) still belong to the encoder and are reused, so nothing that scales with the image is
+  allocated twice.
+**Chosen:** one per image. 48 bytes an image, on a path that already cannot reach zero (Q1) and that runs
+between ticks, is a better trade than a public `Dispose()` that does nothing. Q1's measurements and its
+suggested allowance were updated to the measured 280 B.
+**To change it later:** making `PngEncoder` disposable and holding the chunk writer in a field is a dozen
+lines, plus a `PublicAPI.Unshipped.txt` entry and a `using` at every call site.

@@ -357,3 +357,71 @@ type and data, `IDAT` chunking and `IEND` are all accepted by a decoder nobody h
 - `.NET 11` shipped `ZLibEncoder`/`DeflateEncoder` with `Reset()` and no stream, which would make an
   allocation-free encode possible. Moving the engine's target framework is the owner's call and is not this
   goal's work; it is named in Q1 as one of the owner's options.
+
+## T2 — the CRC-32, the PNG encoder and the test-side reader (2026-12-09)
+
+What the engine gained, all in `Economicon.Core` as T1's placement record decided:
+
+- `Crc32` (internal): the CRC-32/ISO-HDLC every PNG chunk carries, 50 lines with its table, written by hand
+  under goal.md's rule because `Economicon.Core` references no `System.IO.Hashing`. `Of` for a whole buffer,
+  `Initial`/`Fold`/`Finish` for data that arrives in pieces, which is how an `IDAT` chunk's CRC is taken (its
+  bytes are already on their way out when the CRC is computed).
+- `IdatChunkStream` (internal): the `Stream` the deflated pixels are written to, cutting them into `IDAT`
+  chunks of at most 64 KiB, each with its length and CRC. A fixed staging buffer is what lets the encoder
+  write to a stream it cannot seek: a chunk's length goes out before its bytes.
+- `PngEncoder` (public): `Write(Stream, int width, int height, ReadOnlySpan<byte> pixels)` and
+  `const int MaxPixels = 16_777_216`. 8-bit truecolour, Sub on every row, `CompressionLevel.Optimal`, all of
+  them T1's choices. It keeps the row buffer of the largest image it has been given and reuses it.
+
+Tests (`tests/Economicon.Core.Tests`): `Crc32Tests`, `PngEncoderTests`, `PngEncoderErrorTests` and `PngFile`,
+the test-side reader. The reader checks the signature, every chunk's length and CRC, the chunk order (IHDR
+first, the IDATs consecutive, IEND last), the IHDR fields, then inflates the IDAT data with .NET's
+decompressor and reverses the row filters. Its CRC is computed bit by bit from the specification's polynomial
+rather than from a table, so a fault shared with the engine's table cannot hide.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 9.1s` (build 4.7s, fast tests 4.0s, guard
+scan 0.4s), 23 new tests. Round trips: 1 x 1, 3 x 2, 5 x 3 (a 15-byte row, a multiple of neither 4 nor 8),
+1 x 7, 7 x 1, 2,048 x 2,048, and a 200 x 200 of incompressible noise that is written as two `IDAT` chunks
+(`Write_PixelsThatDoNotCompress_SplitsThemOverConsecutiveIdatChunks`), which is the only test that exercises
+the chunk splitting. `Write_AnImage_EndsWithTheIendChunkAndItsPublishedCrc` pins the last twelve bytes of
+every file, `AE 42 60 82` among them; `Crc32Tests` pins `CRC32("123456789") = 0xCBF43926` and
+`CRC32("IEND") = 0xAE426082`. `Write_AnImage_LeavesTheStreamOpenAndPositionedAfterTheLastByteItWrote` writes
+one byte before the image and checks that the stream is not closed, that its position is its length, and that
+the image still reads back from byte 1. Errors: zero and negative width and height, 4,097 x 4,096 (over
+`MaxPixels`), and a pixel buffer one byte short, one byte long and empty.
+
+**The tests were checked by breaking the code.** Filtering against the byte one to the left instead of three
+(the previous pixel's channel) failed 5 round-trip tests; adding 1 to every filtered byte failed the
+2,048 x 2,048 test; folding only the chunk type into an `IDAT` CRC and not its data failed 12 tests through
+the reader's independent CRC.
+
+**What I looked at.** `tmp/look` (git-ignored, throwaway) wrote a 256 x 128 picture with the shipped encoder
+and I opened it with my image viewer: a white 16 x 16 square in the top-left corner, red rising from left to
+right, green rising from top to bottom, and a blue square in the bottom-right. That is exactly the buffer the
+program filled, so row 0 is the top of the image and x grows to the right, and an image viewer that knows
+nothing about this code accepts the file. 1,117 bytes.
+
+**Per-image allocation, measured on the shipped encoder** (owner's PC, Release, background collection off,
+2,048 x 2,048 to a rewound `FileStream`, 3 warm-up runs then 10 measured): **280 bytes an image** - the
+compressor's 232 B that Q1 is about, plus the 48 B chunk writer (assumption A2). Nothing that scales with the
+image is allocated after the first write of that size. Q1's numbers and its suggested allowance were updated
+from 232 B to 280 B so the owner decides on the shipped figure.
+
+**Test tier.** T1 expected the 2,048 x 2,048 round trip might need the slow tier. It did at first: 1.3 s, over
+the gate's 1 s, because NUnit compares 12.6 million bytes one element at a time. Comparing the two buffers as
+spans (and reporting where they first differ) is the same check and brings the test to about 0.15 s, so it
+stays in the fast tier and no slow test was added.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `PngEncoder`, its constructor,
+`Write` and `MaxPixels`, the public surface this task builds.
+
+**Decisions:** A1 (the test assembly is let in to `Economicon.Core`'s internals so the published CRC check
+values can be checked against the shipped CRC, instead of making `Crc32` public) and A2 (the `IDAT` chunk
+writer is made per image rather than held by the encoder, so `PngEncoder` needs no `Dispose()`), both in
+questions.md.
+
+**Follow-ups noticed (not tasks):** the test-side reader reconstructs the None and Sub row filters only, and
+names the filter it will not reconstruct; nothing in the repo writes the other three. `PngEncoder`'s row
+buffer grows to the largest image an encoder has written and is never released, which is what makes the reuse
+work; a caller that writes one huge image and then many small ones holds that buffer until it drops the
+encoder.

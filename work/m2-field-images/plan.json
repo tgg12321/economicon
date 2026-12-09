@@ -41,7 +41,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 2; outcome 1. Declares the encoder's new public members in the hosting project's `PublicAPI.Unshipped.txt` (an open path, so a one-line reason goes in progress.md). If T1's record puts the 2,048 x 2,048 round trip over the gate's 1 s for a fast test, mark it `[Category(\"Slow\")]`. The reader is test-only: the engine never reads PNG files (goal.md, *Out*)."
     },

@@ -1,3 +1,3 @@
-**Now:** Research done and the look of the pictures settled; one speed question is waiting on you
+**Now:** The picture file writer works and is tested; the colours come next
 **Health:** slowed
-**Updated:** 2026-12-09T11:14:00Z
+**Updated:** 2026-12-09T11:30:00Z
