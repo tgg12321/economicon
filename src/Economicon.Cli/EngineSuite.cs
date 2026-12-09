@@ -32,6 +32,11 @@ public sealed partial class EngineSuite : IDisposable
     // Nothing in the load spawns, so the world holds the fewest IDs an allocator is built with.
     private const int MaximumLiveEntityIds = 1;
 
+    // A pass measures the tick players get, and a budget is a promise about that tick: every world the suite
+    // builds leaves out the check on which stores a system touches, which a test's and a development run's
+    // world has on (work/m1-table-stores-hashing/progress.md, T6).
+    private const bool ChecksStoreAccess = false;
+
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
     private World? _diagLoadWorld;
@@ -56,6 +61,18 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long ScheduleLoadTicksRun =>
         (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>diag-load</c> checks its systems' store access; nothing
+    /// until it has started. It does not: a pass measures the tick players get.
+    /// </summary>
+    public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
+
+    /// <summary>
+    /// Whether the world of the latest pass of <c>schedule-load</c> checks its systems' store access;
+    /// nothing until it has started. It does not, as <c>diag-load</c>'s does not.
+    /// </summary>
+    public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
 
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
@@ -191,6 +208,7 @@ public sealed partial class EngineSuite : IDisposable
             Profiler = profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = DiagLoadMeasuredTicks,
+            ChecksStoreAccess = ChecksStoreAccess,
         }.Build();
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
@@ -222,6 +240,7 @@ public sealed partial class EngineSuite : IDisposable
             Profiler = profiler,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = ScheduleLoadMeasuredTicks,
+            ChecksStoreAccess = ChecksStoreAccess,
         }.Build();
 
         // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is

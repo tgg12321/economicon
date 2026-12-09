@@ -239,6 +239,26 @@ public class EngineSuiteTests
         Assert.That(exitCode, Is.Zero);
     }
 
+    // A budget is a promise about the tick players get, and that tick does not check which stores a system
+    // touches: the worlds the verb measures are built with the check off, where every test's world has it on
+    // (work/m1-table-stores-hashing/goal.md, *Done when*, item 5).
+    [Test]
+    public void Scenarios_ThatRunAWorld_BuildItNotToCheckStoreAccess()
+    {
+        using var engine = new EngineSuite();
+        var scenarios = engine.Scenarios();
+        var nothingStartedYet = (engine.DiagLoadChecksStoreAccess, engine.ScheduleLoadChecksStoreAccess);
+
+        _ = scenarios[0].Start(new StandingClock());
+        _ = scenarios[5].Start(new StandingClock());
+
+        Assert.That(nothingStartedYet, Is.EqualTo(((bool?)null, (bool?)null)));
+        Assert.That(scenarios[0].Name, Is.EqualTo(DiagLoad));
+        Assert.That(scenarios[5].Name, Is.EqualTo(ScheduleLoad));
+        Assert.That(engine.DiagLoadChecksStoreAccess, Is.False);
+        Assert.That(engine.ScheduleLoadChecksStoreAccess, Is.False);
+    }
+
     [Test]
     public void Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns()
     {
