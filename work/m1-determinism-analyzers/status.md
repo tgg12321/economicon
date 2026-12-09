@@ -1,3 +1,3 @@
-**Now:** All six checks live; one build shows every one of them
+**Now:** The build writes log messages for you; they cost no memory while playing
 **Health:** on-track
-**Updated:** 2026-12-09T09:30:55Z
+**Updated:** 2026-12-09T10:02:15Z

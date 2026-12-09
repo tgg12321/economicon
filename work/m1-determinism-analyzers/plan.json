@@ -106,7 +106,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4 and 5; goal.md *Risks*, 'Generated code and the guard' and 'Two generators on one attribute'. Depends only on T1's wiring, so it can be worked before the later rules if a rule gets blocked. The typed call is `JsonLinesLogger.Write(LogLevel, string, params ReadOnlySpan<LogValue>)` and `LogValue` takes integers and strings today; goal.md *Out* forbids adding new accepted value types."
     },

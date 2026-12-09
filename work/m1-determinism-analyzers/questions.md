@@ -145,3 +145,35 @@ have to be rewritten, and banning the one exact fraction type in the framework w
 **To change it later:** one line in `src/Economicon.Analyzers/FloatingPointType.cs` and its test. Adding
 `decimal` would also mean rewriting `ChromeTrace`'s scaling and would be a seventh rule, which this goal's
 scope excludes.
+
+## A4 (T6, 2026-12-09): A log method is a static method whose first value is the log to write to
+**Question:** The logging package's attribute finds its logger anywhere — a parameter in any position, a
+field, a primary constructor parameter. What shape does a log method have here?
+**Options:** (a) `static partial void Name(JsonLinesLogger logger, ...)`: the logger is the first parameter
+and nothing else. One shape to learn, one shape to generate, and it is the shape the engine's existing calls
+already have (`src/Economicon.Cli/DiagLoad.cs:106`). (b) The package's shape: a logger found by searching the
+parameters, then the fields, then the primary constructor. Three places a reader has to check to know what a
+method writes to, and three paths in the generator, for a convenience no code in the repo needs.
+(c) Instance methods on a type holding a logger field, as well. Not refused on principle, just not built: no
+code in the repo wants one, and a static method with the logger passed in is reachable from anywhere.
+**Chosen:** (a), with a build error (`ECON0111`) naming what is wrong for every other shape: not static, not
+partial, already implemented, not returning void, no logger, a logger that is not first, a value passed by
+reference, a generic method, a method on a generic type, an extension method and a local function. Tests for
+all of them.
+**To change it later:** the generator would learn where else a logger can come from, and the refusals for the
+shapes it then accepts would go. Nothing already written would have to change: today's shape stays valid.
+
+## A5 (T6, 2026-12-09): A letter in a log line is written as its number, as the typed call already writes it
+**Question:** A log line holds whatever converts to `LogValue` on its own, which the compiler is asked rather
+than told. That makes `char` acceptable, and a `char` converts through `long`, so `'q'` is written as `113`.
+Should the generator refuse a `char` instead?
+**Options:** (a) Accept exactly what the typed call accepts, `char` included, and say so. The generator's job
+is to write the call an author could have written by hand; refusing a value the hand-written call takes would
+make the two disagree, and goal.md's *Out* forbids adding value types to the call. (b) Refuse `char` as a
+special case: a rule the typed call does not have, in the generator alone, which an author would meet only by
+hitting it.
+**Chosen:** (a). The test that writes one value of every accepted type reads the `113` back out of the line,
+so the behaviour is recorded rather than implied.
+**To change it later:** a `LogValue` conversion from `char` that writes the letter, one line in
+`src/Economicon.Core/LogValue.cs` and its test; every generated call would then write letters with no change
+to the generator.
