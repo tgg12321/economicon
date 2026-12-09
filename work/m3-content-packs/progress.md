@@ -2001,3 +2001,201 @@ same answer T8 and T11 recorded, through a read that no longer allocates a buffe
 - What a read still allocates is the `MemoryStream` it keeps the bytes in: 1.15 MB a tick for 200 manifests,
   which is the bytes themselves plus a stream object per read. A load that handed the reader a buffer of its
   own would come close to nothing, and no budget asks for it.
+
+## T10 (continued): the baseline from the measured load, the tightened tail, and the gates (2026-12-09)
+
+T10 was left open on one item: the median sat at 45 to 53 ms against the goal's 50 ms budget, parked as Q1.
+Q1 was answered with option (b) - keep the budget, take the waste out of loading - which became T11 and T12.
+Both are done, so this session re-measured, recorded the baseline from that measurement, tightened the two
+budget numbers the goal did not name, and ran the gates. The task's other four acceptance items were met in
+the entry above and nothing about them changed; what follows is the third, fourth and fifth.
+
+### The baseline, re-recorded from the load as it now is
+
+The stored baseline was median 39,994,600 ns, measured before T11 and T12 and 1.8 times what the load now
+costs, so every run reported -36 % to -45 % against it and a regression of half the tick would have gone
+unreported. Q1's answer tells this task to record the baseline from the new measurement, which is the one
+case of re-recording this goal has the owner's word for (goal.md, *Owner decides*, otherwise keeps it); the
+old entry for this machine was removed from `benchmarks/baselines.jsonl` and `econ bench engine --record` run
+five times, since a stored baseline is never written over.
+
+A baseline is the median of five runs and each must be a quiet one. The first two attempts were thrown away
+rather than kept: in both, runs landed while another lane's gate was building and `engine:fixed-math`, the
+witness, read 1.95 to 2.17 ms against its 1,355,100 ns baseline for this machine, with `engine:dmath` and
+`engine:rng-draws` failing their own budgets in the same passes. The runs that made the baseline are five
+whose witness was within its +10 % tolerance:
+
+| Run | median | 99th percentile = maximum | witness |
+|-----|--------|---------------------------|---------|
+| 1 | 26.553 ms | 36.307 ms | 1.4146 ms |
+| 2 | 22.275 ms | 23.563 ms | 1.3999 ms |
+| 3 | 22.673 ms | 26.868 ms | 1.3849 ms |
+| 4 | 23.294 ms | 27.043 ms | 1.3927 ms |
+| 5 | 22.616 ms | 24.565 ms | 1.3706 ms |
+
+`engine:pack-order` for this machine is now **median 22,673,000 ns, 99th percentile 26,868,300 ns, maximum
+26,868,300 ns** - the median of the five, as a baseline is. The "Notes for review" line this adds is the
+baseline file; the one-line reason: Q1's answer records the baseline from the measurement taken after T11 and
+T12, and the entry it replaced was 1.8 times the load it was supposed to describe.
+
+### Six passes against it, every one within budget
+
+`dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine`, a new process each, each
+started only when the three-second average processor load was under 25 % and kept only when its own witness
+was within tolerance (14 tries for 6 kept passes; the 8 discarded were taken while this session's own gates
+and other lanes' builds ran). The PC: AMD Ryzen 9 9950X3D, x64, Windows, processors 16-31, the half
+`scripts/agent-job.ps1` leaves to agents; the owner's game closed, Steam, Discord, a QEMU guest and Chrome
+idle beside it.
+
+| Pass | median | 99th percentile = maximum | hitches | bytes | packs ordered | load | witness |
+|------|--------|---------------------------|---------|-------|---------------|------|---------|
+| 1 | 24.449 ms | 28.380 ms | 0 | 24,179,736 | 5,200 | 7 % | 1.3635 ms |
+| 2 | 23.299 ms | 26.839 ms | 0 | 24,179,736 | 5,200 | 9 % | 1.3879 ms |
+| 3 | 23.947 ms | 25.322 ms | 0 | 24,179,736 | 5,200 | 6 % | 1.3766 ms |
+| 4 | 23.554 ms | 24.739 ms | 0 | 24,179,736 | 5,200 | 4 % | 1.3711 ms |
+| 5 | 26.048 ms | 64.366 ms | 0 | 24,179,736 | 5,200 | 8 % | 1.4719 ms |
+| 6 | 24.060 ms | 27.046 ms | 0 | 24,179,736 | 5,200 | 7 % | 1.3861 ms |
+
+**All six exit 0 with all seven scenarios passing**, which is the acceptance item the earlier entry could not
+meet: the median is 23.3 to 26.0 ms against the 50 ms budget, where before T11 and T12 it was 44.7 to 52.6 ms
+and two of four runs were over. Across the 22 quiet passes measured this session (these six, the five that
+made the baseline, five more that made a baseline since discarded, and six taken before the re-record) the
+median is 22.0 to 26.6 ms in twenty and 33.5 and 34.0 ms in the other two, and every pass reports the same
+24,179,736 bytes and the same 5,200 packs ordered.
+
+Pass 5 is the one worth reading: a 64.4 ms slowest tick in a pass whose median was 26.0 ms and whose witness
+was within tolerance. That is the disk being taken away for one of 21 loads, not the work growing, and it is
+what the tail budget has to leave room for.
+
+### The budget: the median stands, the tail halves
+
+Recorded as questions.md A39. The median stays at the goal's provisional 50 ms: the convention the other
+scenarios use - 1.9x the slowest median measured, as `m1-fixed-math` and `m1-rng-ids` took theirs - gives
+65 ms from the slowest quiet median of 34.0 ms, which is *looser* than the number the owner already approved,
+and a budget may be tightened and never loosened. The 99th percentile and the maximum, which the goal did not
+name and which T10 set to 300 ms from a 132 ms slowest tick, come down to **150 ms**: the same 2.3x rule read
+against the new measurement's 64.4 ms slowest tick. The tail keeps 2.3x where the median keeps 1.9x because
+the maximum is also what counts a hitch, and a number the owner's own game trips would report hitches that
+are nothing of the sort. Nothing was loosened and nothing was changed to get green: the six passes above were
+all within the old numbers too.
+
+### The archive fuzz target's watchdog, which was what CI was red on
+
+CI run 48352892423, on the head before this session, was green on `check (ubuntu-latest)`,
+`check (macos-latest)` and `native-aot` and red on `check (windows-latest)`:
+`ZipPackFuzzTests.Open_AnyBytesAtAll_GivesAPackWithinTheLimitsOrOneContentError` failed with two of its
+10,000 cases over the one-second per-case watchdog - 2.45 s on 115 bytes and 8.29 s on 65 bytes - and the
+whole job RED in 501.5s.
+
+The bytes are not pathological. With the seed the failure printed, `CsCheck_Seed=6S8-rHYOc8l3`, the target
+reads all 10,000 cases here in 48 s with no case near the limit, and the same run's Linux and macOS jobs
+passed. What is different about this target is that a case writes an archive and opens it again, so its
+timing is the file system's as much as the reader's, where `ContentReaderFuzzTests` and `PackManifestFuzzTests`
+time one call over bytes already in memory and cannot be stalled that way - which is why their one second is
+untouched. A hosted Windows runner stalling for seconds on a newly written archive (a virus scanner reaching
+it, the disk taken away) is exactly the "busy PC" goal.md tells this timeout to be generous enough for.
+
+So a case over the limit is now read a second time, and only a second slow read fails: a stall does not
+repeat on bytes already read, where a reader doing too much work on them is slow every time. The check still
+bites - with an artificial 1.1 s spin in both reads the target fails and names both timings ("reading an
+archive took 00:00:01.1758672 and then 00:00:01.1004331 on 0x504B0304..."), a throwaway probe deleted once it
+had answered (questions.md A2). Recorded as A40. All three fuzz targets green afterwards: 3 passed, 0 failed
+in 44 s in Release.
+
+### The gates
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `[ok] build 14.0s`, `[ok] tests (fast) 18.5s`,
+  `[ok] guard scan 8.9s`, **GREEN in 41.4s**.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on this branch: `[ok] build 10.6s`,
+  `[ok] tests (all) 159.3s`, `[ok] guard scan 3.8s`, **GREEN in 173.8s**. Against **GREEN in 133.7s** for
+  `origin/main` at `db22fe4`, measured minutes apart on the same machine in the earlier entry: this goal costs
+  about **+40 s** of the full gate, which is its three fuzz targets' 10,000 to 20,000 cases each and T10's
+  200-pack tests.
+- `../tradegame-game`'s own full gate against this worktree (`EngineRoot` pointed at it, its own
+  `scripts/check.ps1` forwards to this one): `[ok] build 18.2s`, `[ok] tests (all) 3.8s`,
+  `[ok] guard scan 0.2s`, **GREEN in 22.3s**, and `git -C ../tradegame-game status --porcelain` printed
+  nothing, so no file in that repo was changed.
+- The two "Notes for review" lines both gates print are T4's and T8's `PublicAPI.Unshipped.txt` changes, with
+  their reasons in those entries. This session added the baseline file line, with its reason above.
+
+### `origin/main` and the analyzers
+
+`origin/main` was merged last, twice: it was already at `db22fe4` at the start of the session, and `bdeed76`
+("docs: next wave of M2-M4 child goals and the M5 epic") arrived while the measurements ran and was merged
+after them. It adds ten new goal files under `work/` and no code, so nothing it brought can change a
+measurement or a gate.
+
+`m1-determinism-analyzers` is on `main` (`487059e`, "m1-determinism-analyzers is on main; unblock the tasks
+that waited on it"), so the last *Done when* item is met rather than deferred. Its rules run on every build of
+this branch: `quality/Economicon.props:102` gives every project but the analyzers themselves a reference to
+`src/Economicon.Analyzers`, and `Economicon.Content` and `Economicon.Core`, the two assemblies this goal
+writes, both declare `<EconomiconSimTier>L</EconomiconSimTier>`. Every build above is green with analyzers as
+errors, so they find nothing in this goal's code. `Economicon.Cli`, where this task's load and scenario live,
+carries no tier and is not a simulation assembly.
+
+### What I looked at
+
+The scenario's entry in `econ bench engine --json`, from a quiet pass (processor load 7 %, witness
+1,382,100 ns, exit 0, 7 passed 0 failed):
+
+```json
+{
+  "scenario": "engine:pack-order",
+  "passes": true,
+  "medianNanoseconds": 25535900,
+  "percentile99Nanoseconds": 32739500,
+  "maximumNanoseconds": 32739500,
+  "hitches": 0,
+  "allocatedBytes": 24179736,
+  "baseline": { "medianNanoseconds": 22673000, "percentile99Nanoseconds": 26868300,
+                "maximumNanoseconds": 26868300 },
+  "failures": [],
+  "againstTheBaseline": [
+    "engine:pack-order: the median of 25535900 ns is +12.6 % against its baseline of 22673000 ns, more than the 10 % tolerance.",
+    "engine:pack-order: the 99th percentile of 32739500 ns is +21.9 % against its baseline of 26868300 ns."
+  ],
+  "recorded": null,
+  "produced": "5200 packs ordered",
+  "systems": null
+}
+```
+
+`passes` is true with `failures` empty, the baseline is the new one, and the two `againstTheBaseline` lines
+are information rather than failures - which is what a baseline read against a tolerance is for, and what a
+reader of the JSON sees. `allocatedBytes` is reported and judged by nothing, the shape this task decided.
+
+And a pass judged on a loaded machine, so the failure path is seen too: taken right after a Release build,
+the median read 64,061,200 ns and the scenario reported `passes: false` with the one line "the median of
+64061200 ns is over its budget of 50000000 ns". The budget does bite; it is a quiet machine it is judged on
+(goal.md, *Performance*).
+
+The three committed test packs through the tool, unchanged from T8, T11 and T12 and now read through the
+tightened budget's build:
+
+```
+$ econ content validate testmods/packs/testpack-base-game testmods/packs/testpack-mod-sorting-first
+                        testmods/packs/testpack-mod-sorting-last --game 1.2.0
+3 packs in load order
+  1 testpack.base 1.0.0 id-tie-break code:no needs:-
+  2 testpack.a-mod 2.0.0 follows-dependency testpack.base code:no needs:testpack.base
+  3 testpack.z-mod 0.3.1 id-tie-break code:yes needs:testpack.base
+game versions: checked against 1.2.0
+no faults                                                                        (exit 0)
+```
+
+### Notes for review this task added
+
+- `benchmarks/baselines.jsonl`: the `engine:pack-order` entry for this machine, re-recorded. The reason: Q1's
+  answer tells T10 to record the baseline from the measurement taken after T11 and T12, and the entry it
+  replaced described a load 1.8 times slower than the one that now runs. Re-recording is otherwise the
+  owner's (goal.md, *Owner decides*); this is the one he answered for.
+
+### Follow-ups noticed (not tasks)
+
+- `econ bench` runs a whole suite and cannot be asked for one scenario, so each of the 30-odd passes this
+  session took ran the other six too. A `--scenario` filter would have cut the wall clock by most of it.
+- A baseline needs five quiet runs and nothing in `econ bench --record` knows whether a run was quiet: both
+  thrown-away attempts had to be spotted by reading the witness scenario by hand. `--record` refusing a run
+  whose other scenarios failed their budgets would make a baseline hard to record badly.
+- What a load still allocates is the `MemoryStream` each read keeps its bytes in: 1.15 MB a tick for 200
+  manifests (T12's own follow-up, unchanged).
