@@ -1,3 +1,3 @@
-**Now:** The rule the final review found unchecked is now checked; the review runs again next
+**Now:** In final review before it comes to you; the second and last look is running
 **Health:** on-track
-**Updated:** 2026-12-09T17:44:15Z
+**Updated:** 2026-12-09T17:45:37Z
