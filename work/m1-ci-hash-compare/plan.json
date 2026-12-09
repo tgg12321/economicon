@@ -158,6 +158,25 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6 and part of 9; goal.md's *Approach* step 7. A doubled median is a change to engine code, so the deliberate slowdown goes in an `Economicon.Core` path one `engine` scenario runs - it will turn that scenario's own budget red too, which is fine: the outcome asks only that the job go red and that the report name the scenario. If the run instead shows a false alarm (a scenario failing without any deliberate change), park the measurements in questions.md for the owner rather than tuning the tolerance, mark this task blocked and let the autopilot go on with others. The branch stays for the owner to delete. `finish-goal` then runs the adversary, the full gate and CI once, so no task of this plan re-runs them."
+    },
+    {
+      "id": "T10",
+      "title": "Merge `origin/main` and build clean under the determinism analyzers",
+      "acceptance": [
+        "`origin/main` is merged into `goal/m1-ci-hash-compare`. The one conflict the adversary found, `src/Economicon.Core/PublicAPI.Unshipped.txt` (both sides append), keeps both sides; any other conflict with another lane's workflow change keeps both sides too (goal.md, *Waiting on other lanes*).",
+        "`testmods/TestMod/WidgetTrail.cs` no longer trips `ECON0102` ('`Batches` is a static field of `long[]`, whose elements can be changed through it, which a tier L simulation assembly must not have'), and no other file of this goal trips a rule the merge brought. The probe is the build itself: `pwsh -NoProfile -File scripts/check.ps1` is green on the merged tree, where before the fix it printed that error.",
+        "`TestModTests.TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` still passes: the fix adds no assembly reference to TestMod (the adversary's measurement: `ReadOnlySpan<long>` builds and passes the fast tier, `ImmutableArray<long>` fails this test).",
+        "The mod's section still writes the same bytes it wrote before the merge: `TestModTrailTests` is green, every engine section's bytes are unchanged, and the trail's own tests (coverage, pinpointing, `\\n`, same-bytes, cultures, the 1 MB bound) are green.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the merged branch, and progress.md records its time beside the before/after numbers T2 and T9 recorded.",
+        "CI on the merged branch head is green - the three OS jobs, the NativeAOT job and the comparing job - with the four trail files byte-identical; progress.md links the run. A leg lost to Q1's fast-tier contention is re-run rather than taken as a failure.",
+        "progress.md gives a one-line reason for the fix and records whether the merge changed any trail byte."
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Added by adversary round 1 (progress.md, *Adversary round 1*, finding 1). goal.md's *Waiting on other lanes* requires this merge: `m1-determinism-analyzers` landed on `main` at `b75be0f` with `ECON0102` (`src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs`), and `TestMod` builds with `EconomiconSimTier=L`, so its `private static readonly long[] Batches` (`WidgetTrail.cs:22`) is an error there. Without the merge, merging this goal turns `main`'s build red, so the *Gates* outcome would not survive it. The adversary verified post-merge that `private static ReadOnlySpan<long> Batches => [1, 2, 3, 7, 16, 100, 1_000, 1_024];` builds and passes the fast tier; take that as the starting point, not as settled - the batch sizes themselves must not change, or the mod's section writes different bytes. The merge also brings other lanes' workflow and quality changes, so re-run the full gate and CI, not only the build."
     }
   ]
 }

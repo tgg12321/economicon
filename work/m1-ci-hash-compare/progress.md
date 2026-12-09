@@ -1346,7 +1346,7 @@ the first scheduled run is the one that proves `schedule` itself fires - nothing
 
 The branch is **`nightly-try/doubled-fixed-math`** (two commits, `85a3661` and `9aa3d5d`), pushed and never
 merged. It changes one engine file, `src/Economicon.Core/Fixed64.Multiply.cs`, and nothing else; it is listed
-for the owner to delete beside T6's `trail-differs/per-os-and-aot`.
+for the owner to delete beside T6's `throwaway/m1-trail-drift`.
 
 ### Decision: which engine path carries the deliberate slowdown (T9, 2026-12-09)
 
@@ -1464,8 +1464,9 @@ The branch's whole change against the goal branch:
 `85a3661`, the first attempt, is the same file's `AggressiveInlining` turned into `NoInlining`; the second
 commit restored that attribute, so the diff above is the branch's net change.
 
-**Branches for the owner to delete** (the summary lists both): `trail-differs/per-os-and-aot` (T6) and
-`nightly-try/doubled-fixed-math` (T9).
+**Branches for the owner to delete** (the summary lists all three): `throwaway/m1-trail-drift` (T6),
+`nightly-try/doubled-fixed-math` (T9) and `nightly-try/m1-ci-hash-compare` (T8, the goal branch pushed a
+second time so the nightly trigger reached it).
 
 ### Looked at, not only tested
 
@@ -1509,3 +1510,91 @@ session that does this: the full gate owns the worktree while it runs.
   by design, but a reader of a red run sees both lists; worth knowing before reading the first scheduled run.
 
 T9 passes.
+
+## 2026-12-09 - Adversary round 1
+
+**Verdict: FIX FIRST.** One finding blocks; everything else the adversary raised is a note or a follow-up.
+
+The review ran the full gate itself in a throwaway worktree (`GREEN in 98.0s`), and ran it again executing
+main's own `scripts/check.ps1` against this branch's tree (`GREEN in 109.7s`), so the branch is not judged by
+a gate it changed. The full gate in this worktree at `c45de29` is `GREEN in 88.2s` (build 10.5s, all tests
+76.4s, guard scan 1.3s; the five notes for review all have reasons above).
+
+### Finding 1 (blocks): the branch has not merged `origin/main`, and does not build clean under the
+### determinism analyzers that landed there
+
+`m1-determinism-analyzers` reached `main` at `b75be0f`, bringing `ECON0102`
+(`src/Economicon.Analyzers/MutableStaticStateAnalyzer.cs`). goal.md, *Waiting on other lanes*, names this
+case: "When it lands, merge `origin/main` and make this goal's code build clean under them." It has not been
+merged here. The adversary merged it in a throwaway worktree (one conflict,
+`src/Economicon.Core/PublicAPI.Unshipped.txt`, both sides appending; resolved by keeping both) and the build
+went red:
+
+```
+testmods\TestMod\WidgetTrail.cs(22,36): error ECON0102: 'Batches' is a static field of long[], whose
+elements can be changed through it, which a tier L simulation assembly must not have
+```
+
+`TestMod` builds with `EconomiconSimTier=L`, so the rule fires on it. The goal's other fixed tables
+(`TrailInputs.Edges`, `IdKeys.Ids`, `RandomRows.Systems`) live in `Economicon.Cli`, which sets no sim tier, and
+are clean. Merging this goal as it stands would turn `main`'s build red, so the *Gates* item ("CI on the goal
+branch is green") would not survive the merge. This is a goal item not met: **T10**.
+
+The adversary verified post-merge that `private static ReadOnlySpan<long> Batches => [...]` builds and passes
+the fast tier, while `ImmutableArray<long>` does not (it adds a `System.Collections.Immutable` reference,
+which `TestModTests.TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` forbids). T10 takes that as its
+starting point, not as a settled answer, and re-runs the full gate and CI on the merged branch.
+
+### Fixed in this session (notes, no second review)
+
+- T9 and T6's records called the trail-drift throwaway branch `trail-differs/per-os-and-aot`; the branch that
+  exists is `throwaway/m1-trail-drift`. Corrected, and the list for the owner now names all three live
+  throwaway branches, including `nightly-try/m1-ci-hash-compare`.
+- status.md was `on-track` with Q1 parked for the owner. The workflow doc calls a parked question `slowed`;
+  status.md now says so.
+
+### Notes recorded as follow-ups, not tasks (the goal's own use does not reach them)
+
+- `econ hash-trail engine --out ""` dies with an unhandled `ArgumentException` (exit 127) instead of an
+  `ExitCode`. One `catch (ArgumentException)` beside the `IOException` catch in
+  `src/Economicon.Cli/HashTrailCommand.cs:88` closes it. `econ diag --runs <existing file>` has the same
+  pre-existing hole, which goal.md scopes out; nothing in the goal's own use (the workflows) passes an empty
+  path, and every exit code the *Visibility* item names has its test.
+- Engine source carries the literal `testmod:pricing` as a fixed hash input (`src/Economicon.Cli/IdKeys.cs:33`,
+  `src/Economicon.Cli/RandomRows.cs:21`). It creates no dependency on the mod - it is a string whose hash is
+  being recorded - but it reads against *Done when*'s "No engine file names the mod" and would be better as a
+  name that belongs to no real pack.
+- `HashTrailCommand.Run` accepts exactly one trail name (`HashTrailCommand.cs:33`), so a *second* trail would
+  mean editing the verb and its usage text. `m1-acceptance`'s recorded path - one more section in
+  `EngineTrail.Sections()`, `TRAIL: engine` unchanged, no comparing-job change - works as recorded; the
+  adversary confirmed it.
+- A declared section that writes no lines disappears from `--json` (the summary groups by the first field of
+  written lines), so a modder whose section wrote nothing sees neither an entry nor an error.
+- `HashTrail` hands a section a writer whose section label it mutates; a section that stashes the writer and
+  writes after `Write` returns would mislabel or lose its lines. Mod misuse only; no engine path reaches it.
+- The NativeAOT job runs `hash-trail` but never `hash-trail --json`, so the source-generated summary path is
+  proven only on the JIT build. The `--json` AOT-safety requirement is met by construction (the
+  source-generated context) and by the NativeAOT publish succeeding; an AOT run of `--json` would prove it
+  directly.
+
+### Risks the adversary leaves standing
+
+- The merged tree is proven green only with the fast gate plus the one-line `WidgetTrail` fix. T10 owns
+  `check.ps1 -Full` and CI on the merged branch, and the merge also pulls in other lanes' workflow and quality
+  changes.
+- `schedule` and the run-by-hand button can only be seen working after the owner merges. goal.md accepts this.
+- Several CI runs on this branch lost the Windows or macOS leg to Q1's fast-tier contention. A green
+  `compare-trails` needs all four legs to reach their producing step, so expect re-runs until Q1 is answered.
+
+### Probes that held
+
+Cross-machine determinism (this PC's Release trail, 410,715 bytes, sha256 `6210feb7...ad582fc6`, byte-for-byte
+the four CI trails of run 48279993394); two `econ` processes identical; 5,820 lines with zero `\r`, no `NaN`,
+`Infinity` or exponent, every value hex-16, invariant decimal, a flag or `-`; `--json` through a shell redirect
+ending `]}\n` with every section's fingerprint distinct and its line counts summing to the file's; vacuity
+(`compare-trails.ps1` exits 1 on a missing folder, an empty folder, and on four 1.6 MB files differing on one
+line, naming the file, line 23280 and byte 1642858); six mutations all killed (the empty-file check, the count
+check's operator, the nightly skip flag, a dropped `divide` row, `CurrentCulture` formatting, `WriteLine` in
+place of the explicit `\n` in both the summary and `info --json`); coverage asserted as set equality over all
+16 operations minus "to double", 22 functions, 3 draw kinds x 2 streams and the exact 13-ID list; exit codes 2
+and 3 on every shape tested; the trail 40% of the 1 MB bound and 3.5 s to write (CI legs 5-12 s against 60 s).
