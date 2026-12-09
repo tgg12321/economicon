@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text;
+
+namespace Economicon.Content;
+
+/// <summary>
+/// One value of a content file, and where it was written. A handle into the file's table, so holding a whole
+/// file's worth of them costs nothing beyond the file itself.
+/// </summary>
+public readonly record struct ContentValue
+{
+    private readonly ContentFile? _file;
+    private readonly int _index;
+
+    internal ContentValue(ContentFile file, int index)
+    {
+        _file = file;
+        _index = index;
+    }
+
+    /// <summary>What this value is.</summary>
+    public ContentValueKind Kind => _file is null ? ContentValueKind.None : Node.Kind;
+
+    /// <summary>The ID of the pack this value came from.</summary>
+    public string Pack => File.Pack;
+
+    /// <summary>The path of the file this value came from, inside its pack.</summary>
+    public string Path => File.Path;
+
+    /// <summary>The 1-based line this value's first character is on.</summary>
+    public int Line => Node.Line;
+
+    /// <summary>
+    /// The 1-based column of this value's first character, counted in UTF-16 code units as an editor's caret
+    /// counts them. For a string and for a member name that first character is the opening quote.
+    /// </summary>
+    public int Column => Node.Column;
+
+    /// <summary>
+    /// Exactly the text the file wrote: a number's digits, a string's or a member name's text between its
+    /// quotes with escapes left as written, or the word <c>true</c>, <c>false</c> or <c>null</c>. Empty for
+    /// an object and an array. No number is ever parsed here, so a stage that binds one sees every digit.
+    /// </summary>
+    public string Text => Encoding.UTF8.GetString(File.Source.Span.Slice(Node.TextStart, Node.TextLength));
+
+    /// <summary>
+    /// How many values are inside this one: an object's members, an array's items, or 1 for a member, whose
+    /// one child is its value. Always 0 for a string, a number and a literal.
+    /// </summary>
+    public int ChildCount => Node.ChildCount;
+
+    /// <summary>Where this value came from, for an error that has to name it.</summary>
+    public ContentLocation Where => new(Pack, Path, Line, Column);
+
+    private ContentFile File =>
+        _file ?? throw new InvalidOperationException("This content value is the default value and has no file.");
+
+    private ref readonly ContentNode Node => ref File.NodeAt(_index);
+
+    /// <summary>One of the values inside this one, in the order the file wrote them.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not a child of this value.</exception>
+    public ContentValue Child(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, ChildCount);
+        return new ContentValue(File, File.ChildAt(Node.ChildStart + index));
+    }
+
+    public override string ToString() => $"{Kind} at {Where}";
+}

@@ -1,1 +1,112 @@
 #nullable enable
+const Economicon.Content.ContentReader.MaxDepth = 64 -> int
+Economicon.Content.ContentError
+Economicon.Content.ContentError.<Clone>$() -> Economicon.Content.ContentError!
+Economicon.Content.ContentError.Also.get -> Economicon.Content.ContentLocation?
+Economicon.Content.ContentError.Also.init -> void
+Economicon.Content.ContentError.ContentError(Economicon.Content.ContentErrorKind kind, Economicon.Content.ContentStage stage, Economicon.Content.ContentLocation where, string! message) -> void
+Economicon.Content.ContentError.Equals(Economicon.Content.ContentError? other) -> bool
+Economicon.Content.ContentError.Ids.get -> System.Collections.Immutable.ImmutableArray<string!>
+Economicon.Content.ContentError.Ids.init -> void
+Economicon.Content.ContentError.Kind.get -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentError.Message.get -> string!
+Economicon.Content.ContentError.Stage.get -> Economicon.Content.ContentStage
+Economicon.Content.ContentError.Where.get -> Economicon.Content.ContentLocation
+Economicon.Content.ContentError.WriteJson(System.Text.Json.Utf8JsonWriter! writer) -> void
+Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ControlCharacterInString = 14 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.EmptyDocument = 1 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ExpectedMemberName = 4 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.InvalidEscape = 12 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.InvalidUtf8 = 16 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MalformedNumber = 15 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MissingColon = 5 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MissingComma = 7 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MissingValue = 6 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.NestingTooDeep = 17 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.None = 0 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.RepeatedKey = 18 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.StrayCharacter = 3 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.TwoTopLevelValues = 2 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnclosedArray = 9 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnclosedComment = 11 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnclosedObject = 8 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnclosedString = 10 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.UnpairedSurrogate = 13 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentFile
+Economicon.Content.ContentFile.Pack.get -> string!
+Economicon.Content.ContentFile.Path.get -> string!
+Economicon.Content.ContentFile.Root.get -> Economicon.Content.ContentValue
+Economicon.Content.ContentFile.ValueCount.get -> int
+Economicon.Content.ContentLocation
+Economicon.Content.ContentLocation.Column.get -> int
+Economicon.Content.ContentLocation.Column.init -> void
+Economicon.Content.ContentLocation.ContentLocation() -> void
+Economicon.Content.ContentLocation.ContentLocation(string! Pack, string! Path, int Line, int Column) -> void
+Economicon.Content.ContentLocation.Deconstruct(out string! Pack, out string! Path, out int Line, out int Column) -> void
+Economicon.Content.ContentLocation.Equals(Economicon.Content.ContentLocation other) -> bool
+Economicon.Content.ContentLocation.Line.get -> int
+Economicon.Content.ContentLocation.Line.init -> void
+Economicon.Content.ContentLocation.Pack.get -> string!
+Economicon.Content.ContentLocation.Pack.init -> void
+Economicon.Content.ContentLocation.Path.get -> string!
+Economicon.Content.ContentLocation.Path.init -> void
+Economicon.Content.ContentReader
+Economicon.Content.ContentReadResult
+Economicon.Content.ContentReadResult.ContentReadResult() -> void
+Economicon.Content.ContentReadResult.ContentReadResult(Economicon.Content.ContentFile? File, Economicon.Content.ContentError? Error) -> void
+Economicon.Content.ContentReadResult.Deconstruct(out Economicon.Content.ContentFile? File, out Economicon.Content.ContentError? Error) -> void
+Economicon.Content.ContentReadResult.Equals(Economicon.Content.ContentReadResult other) -> bool
+Economicon.Content.ContentReadResult.Error.get -> Economicon.Content.ContentError?
+Economicon.Content.ContentReadResult.Error.init -> void
+Economicon.Content.ContentReadResult.File.get -> Economicon.Content.ContentFile?
+Economicon.Content.ContentReadResult.File.init -> void
+Economicon.Content.ContentReadResult.Ok.get -> bool
+Economicon.Content.ContentStage
+Economicon.Content.ContentStage.None = 0 -> Economicon.Content.ContentStage
+Economicon.Content.ContentStage.Reading = 1 -> Economicon.Content.ContentStage
+Economicon.Content.ContentValue
+Economicon.Content.ContentValue.Child(int index) -> Economicon.Content.ContentValue
+Economicon.Content.ContentValue.ChildCount.get -> int
+Economicon.Content.ContentValue.Column.get -> int
+Economicon.Content.ContentValue.ContentValue() -> void
+Economicon.Content.ContentValue.Equals(Economicon.Content.ContentValue other) -> bool
+Economicon.Content.ContentValue.Kind.get -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValue.Line.get -> int
+Economicon.Content.ContentValue.Pack.get -> string!
+Economicon.Content.ContentValue.Path.get -> string!
+Economicon.Content.ContentValue.Text.get -> string!
+Economicon.Content.ContentValue.Where.get -> Economicon.Content.ContentLocation
+Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.Array = 2 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.False = 7 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.Member = 3 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.None = 0 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.Null = 8 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.Number = 5 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.Record = 1 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.Text = 4 -> Economicon.Content.ContentValueKind
+Economicon.Content.ContentValueKind.True = 6 -> Economicon.Content.ContentValueKind
+override Economicon.Content.ContentError.Equals(object? obj) -> bool
+override Economicon.Content.ContentError.GetHashCode() -> int
+override Economicon.Content.ContentError.ToString() -> string!
+override Economicon.Content.ContentLocation.GetHashCode() -> int
+override Economicon.Content.ContentLocation.ToString() -> string!
+override Economicon.Content.ContentReadResult.GetHashCode() -> int
+override Economicon.Content.ContentValue.GetHashCode() -> int
+override Economicon.Content.ContentValue.ToString() -> string!
+static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentErrorKind kind) -> string!
+static Economicon.Content.ContentError.NameOf(Economicon.Content.ContentStage stage) -> string!
+static Economicon.Content.ContentError.operator !=(Economicon.Content.ContentError? left, Economicon.Content.ContentError? right) -> bool
+static Economicon.Content.ContentError.operator ==(Economicon.Content.ContentError? left, Economicon.Content.ContentError? right) -> bool
+static Economicon.Content.ContentLocation.operator !=(Economicon.Content.ContentLocation left, Economicon.Content.ContentLocation right) -> bool
+static Economicon.Content.ContentLocation.operator ==(Economicon.Content.ContentLocation left, Economicon.Content.ContentLocation right) -> bool
+static Economicon.Content.ContentReader.Read(string! pack, string! path, System.ReadOnlyMemory<byte> source) -> Economicon.Content.ContentReadResult
+static Economicon.Content.ContentReadResult.operator !=(Economicon.Content.ContentReadResult left, Economicon.Content.ContentReadResult right) -> bool
+static Economicon.Content.ContentReadResult.operator ==(Economicon.Content.ContentReadResult left, Economicon.Content.ContentReadResult right) -> bool
+static Economicon.Content.ContentValue.operator !=(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
+static Economicon.Content.ContentValue.operator ==(Economicon.Content.ContentValue left, Economicon.Content.ContentValue right) -> bool
+~override Economicon.Content.ContentLocation.Equals(object obj) -> bool
+~override Economicon.Content.ContentReadResult.Equals(object obj) -> bool
+~override Economicon.Content.ContentReadResult.ToString() -> string
+~override Economicon.Content.ContentValue.Equals(object obj) -> bool

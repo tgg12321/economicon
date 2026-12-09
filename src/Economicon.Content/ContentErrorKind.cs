@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace Economicon.Content;
+
+/// <summary>
+/// What is wrong, as one name a game can show, a tool can match on and a modder can look up. Later loading
+/// stages add their own kinds here; <see cref="ContentError.NameOf(ContentErrorKind)"/> gives each one its name.
+/// </summary>
+public enum ContentErrorKind
+{
+    /// <summary>No fault: the default value.</summary>
+    None = 0,
+
+    /// <summary>The file holds no value at all.</summary>
+    EmptyDocument = 1,
+
+    /// <summary>The file holds a second value after the first one ended.</summary>
+    TwoTopLevelValues = 2,
+
+    /// <summary>A character where a value cannot start.</summary>
+    StrayCharacter = 3,
+
+    /// <summary>A member of an object does not start with a name in quotes.</summary>
+    ExpectedMemberName = 4,
+
+    /// <summary>No colon after a member name.</summary>
+    MissingColon = 5,
+
+    /// <summary>A member name and colon with no value after them.</summary>
+    MissingValue = 6,
+
+    /// <summary>No comma between two members or two items.</summary>
+    MissingComma = 7,
+
+    /// <summary>An object that the file never closes.</summary>
+    UnclosedObject = 8,
+
+    /// <summary>An array that the file never closes.</summary>
+    UnclosedArray = 9,
+
+    /// <summary>A string that the file never closes.</summary>
+    UnclosedString = 10,
+
+    /// <summary>A block comment that the file never closes.</summary>
+    UnclosedComment = 11,
+
+    /// <summary>A backslash escape that JSON does not allow.</summary>
+    InvalidEscape = 12,
+
+    /// <summary>A <c>\u</c> escape for half of a surrogate pair, which is not a character.</summary>
+    UnpairedSurrogate = 13,
+
+    /// <summary>A raw control character inside a string, which must be written as an escape.</summary>
+    ControlCharacterInString = 14,
+
+    /// <summary>A number JSON does not allow, such as a leading zero or an exponent with no digits.</summary>
+    MalformedNumber = 15,
+
+    /// <summary>The file's bytes are not valid UTF-8 text.</summary>
+    InvalidUtf8 = 16,
+
+    /// <summary>More levels of objects and arrays than the reader accepts.</summary>
+    NestingTooDeep = 17,
+
+    /// <summary>One object names the same member twice, so which value was meant is not knowable.</summary>
+    RepeatedKey = 18,
+}
