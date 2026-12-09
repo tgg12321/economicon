@@ -180,6 +180,22 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6, 7 and 9 (the quad's halves), 10 and 11. Not a gates-only task: it carries the quad into the program, CI and the native build, takes the `quad-spike` numbers and writes the keep-or-switch record; `finish-goal` confirms the full check and CI once more at the end. How `tradegame-game` is built against a worktree: the environment variable `EngineRoot`, or `-p:EngineRoot=<this worktree>/` (`work/m0-diagnostics/progress.md`, T6 and T15). FNA3D is cited in the record only; no code, package or prototype for it. The summary states the full gate's time before and after (goal.md *Performance*, developer loop), so both numbers must be in progress.md. If the spike program is to be deleted rather than kept (T4's record), that is done by `finish-goal`'s author after the adversary has run it, and the record says so."
+    },
+    {
+      "id": "T11",
+      "title": "A test that a GPU driver named to `App` wins over SDL's `SDL_GPU_DRIVER` environment variable",
+      "acceptance": [
+        "A test in `tests/Economicon.Platform.Tests` (`[Category(\"Slow\")]`, `[NonParallelizable]`: it creates two devices) finds the backend SDL picks on its own (`new App().GpuBackend`), sets `SDL_GPU_DRIVER` to a driver that does not exist in SDL's own environment (`SDL_SetEnvironmentVariable(SDL_GetEnvironment(), ...)`), creates an `App` naming the backend found, and asserts that `App` reports that backend. It puts the variable back as it found it in a `finally`.",
+        "The test is shown able to fail: with `SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HINT_OVERRIDE)` in `src/Economicon.Platform/App.cs` replaced by `SDL_SetHint(SDL_HINT_GPU_DRIVER, gpuDriver)` it fails, and it passes with the line as it is. The mutation is never committed; both result lines are in progress.md.",
+        "A6 in questions.md names this test in its 'proven by' line, in place of `Create_WithAGpuDriver_AsksSdlForItOverADriverSdlWasToldOfElsewhere`, which stays as it is.",
+        "`dotnet test tests/Economicon.Platform.Tests -c Release` passes, also with `SDL_GPU_DRIVER=vulkan` set in the shell on the owner's PC (how T3 and T9 forced Vulkan); the fast check is green; CI on the branch is green on the systems that run the project."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "From adversary round 1, finding 1 (progress.md, *Adversary round 1*): untested behaviour that outcomes 3 and 9 ('with the driver forced by name, through Vulkan') and goal.md's *How the owner will check it* step 3 (`--gpu-driver`) depend on. The existing test sets the hint with `SDL_SetHint` at normal priority, which a later normal-priority `SDL_SetHint` also overrides, so it passes with or without `SDL_HINT_OVERRIDE`; SDL's environment variable beats a normal-priority hint, and nothing exercised that. The adversary's probe test (in the progress.md entry) passed unmutated and failed mutated (`Failed: 1, Passed: 13`). No change to `src/` is expected: the behaviour exists, the red is the mutation. If the shell already sets `SDL_GPU_DRIVER`, the test must restore that value, not unset it, or later fixtures in the process lose the shell's driver. macOS holds this test project out (A12), so CI proves it on Windows and Linux."
     }
   ]
 }

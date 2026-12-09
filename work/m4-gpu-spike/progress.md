@@ -1448,3 +1448,86 @@ comparison step.
   time on the Windows runner; the macOS queue can hold a run for 25 to 50 minutes.
 
 **What is left:** nothing; every task passes. `finish-goal` is next.
+
+## 2026-12-09: Adversary round 1
+
+**Before the review:** every task in plan.json passed; `pwsh -NoProfile -File scripts/check.ps1 -Full` on
+`552b55b`: `GREEN in 105.5s` ([ok ] build 17.6s; [ok ] tests (all) 86.6s; [ok ] guard scan 1.3s). status.md
+rewritten and committed (`bf58277`) before the adversary ran.
+
+**Verdict: FIX FIRST.** One blocking finding; the rest are notes. The adversary re-ran the full gate on
+`bf58277` in its own worktree (`GREEN in 104.4s`) and found every "Notes for review" entry has its reason here.
+
+**Finding 1 (untested behaviour): becomes T11.** `src/Economicon.Platform/App.cs:59`; the test at
+`tests/Economicon.Platform.Tests/AppLifetimeTests.cs:71`. A6 ("a graphics backend named in code wins over one
+named in the environment") is not held by any test. `Create_WithAGpuDriver_AsksSdlForItOverADriverSdlWasToldOfElsewhere`
+sets the hint with `SDL_SetHint` (normal priority), which a later normal-priority `SDL_SetHint` also overrides,
+so it passes with or without `SDL_HINT_OVERRIDE`. SDL's `SDL_GPU_DRIVER` environment variable beats a
+normal-priority hint, and nothing exercised it. Naming a driver (`App(gpuDriver)`, `--gpu-driver`) is behind
+two *Done when* items ("with the driver forced by name, through Vulkan") and step 3 of *How the owner will
+check it*.
+- Mutation `SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HINT_OVERRIDE)` to
+  `SDL_SetHint(SDL_HINT_GPU_DRIVER, gpuDriver)`: `dotnet test tests/Economicon.Platform.Tests -c Release` gives
+  `Passed! - Failed: 0, Passed: 13`, and the full gate stays green.
+- The mutation is a real defect: `SDL_GPU_DRIVER=no-such-driver Economicon.RenderSmoke.exe --size 16x16
+  --gpu-driver direct3d12` reports `"error": "SDL could not create a GPU device: SDL_HINT_GPU_DRIVER
+  no-such-driver unsupported!"` mutated, and `"gpuBackend": "direct3d12", "error": null` unmutated.
+- The adversary's probe test, which passed unmutated and failed mutated (`Failed: 1, Passed: 13`):
+  ```csharp
+  [Test]
+  public void Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames()
+  {
+      string backend;
+      using (var found = new App()) { backend = found.GpuBackend; }
+      unsafe { SDL3.SDL_SetEnvironmentVariable(SDL3.SDL_GetEnvironment(), "SDL_GPU_DRIVER", "no-such-driver", overwrite: true); }
+      try
+      {
+          using var app = new App(backend);
+          Assert.That(app.GpuBackend, Is.EqualTo(backend));
+      }
+      finally
+      {
+          unsafe { SDL3.SDL_UnsetEnvironmentVariable(SDL3.SDL_GetEnvironment(), "SDL_GPU_DRIVER"); }
+      }
+  }
+  ```
+- **Agreed.** T11 adds the test (restoring the variable to what the shell had, since the suite is also run
+  with `SDL_GPU_DRIVER=vulkan`) and corrects A6's "proven by" line. No change to `src/` is expected.
+
+**Notes (none blocks; none is a one-minute text fix, so each is a follow-up or goes to the owner):**
+- *For the owner, before merge:* Q1, Q2 and Q3 were answered by the orchestrating session under his recorded
+  overnight delegation, not by him. Q3's answer holds three test projects out of the macOS gate and installs
+  `mesa-vulkan-drivers` per run on the Linux runner; Q2's brings DXC's binaries onto this PC. Each answer says
+  so plainly. The summary lists them under *Before you merge*.
+- Follow-up (`m4-sample-ci` at the latest): `.github/macos-gate.slnf` holds out whole test projects, so macOS
+  also loses two fixtures that need no GPU (`CompiledShaderTests`, `RenderReferencesTests`).
+- Follow-up: `Economicon.RenderSmoke --report ""` ends with an unhandled `System.ArgumentException` from
+  `Program.cs:32`, not the usage exit 2. Nothing in the repo passes an empty path.
+- Follow-up: `--size 1x1` (and `3x3`) judges 0 pixels under the quad and still exits 0. The default size and
+  every size the repo uses judge pixels (2560×1440 judges all 3,686,400).
+- Follow-up: `App`'s one-at-a-time guard is a check-then-act on `SDL_WasInit`; two threads creating an `App`
+  at once could both pass. Not reached: every SDL fixture is `[NonParallelizable]`.
+- Follow-up (`m4-render-core`): `OffscreenTarget.Dispose` and `TexturedQuad.Dispose` call `_app.Device`, so
+  disposing them after their `App` throws. Documented and never done in the repo.
+- Follow-up (`m4-meshes-materials`, already recorded in T9): nothing ties the committed compiled shaders to
+  the HLSL on a machine without `shadercross`.
+- Follow-up (`m4-render-core`, agreed, already recorded in T7 and T10): `ReadPixels` and `ClearAndReadFrame`
+  block on a fence and own one download buffer; `ShaderForm.Of` is a closed `switch` over backend names; `App`
+  holds exactly one device. The spike's types are the smallest that work (goal.md *Out*).
+- Follow-up: `AppTests.Create_WithNoWindow_UsesSdlsOffscreenVideoDriverWhichNeedsNoDisplay` asserts
+  `"offscreen"`, which is wrong on macOS; harmless while macOS holds that project out.
+- Checked and held: goal.md's *Moddability* exemption (no defs, content, registries or statics added; a mod
+  replacing a compiled shader is `m4-meshes-materials`'s).
+- Not run by the adversary: a single smoke run at 5120×2880 and 7680×4320 (its command was refused by the
+  session's permission check). goal.md sets no frame budget here; 0 bytes per frame was verified. Not run by
+  this session either.
+
+**Probes that held:** the full gate; `../tradegame-game` against its worktree (`GREEN in 10.3s`, nothing
+changed there); the four checksums reproduced on Direct3D 12 and Vulkan and read from the macOS job's log; the
+`win-x64` native publish (0 warnings, same checksums, 0 bytes per frame); 2000 frames of each loop at 0 bytes;
+removing the fence wait fails 8 Render tests; adding `Economicon.Render` to `Economicon.Cli.csproj` fails the
+architecture test; 200 rounds of create and release; `--clears 2000` (frame time at or above submit time on
+every frame); the suite with `SDL_GPU_DRIVER=vulkan`; CI run 48323141738 green with the three report
+artifacts; no process file in the diff.
+
+**Next:** T11 with `work-task`, then `finish-goal` again (round 2 re-checks only finding 1). No summary yet.
