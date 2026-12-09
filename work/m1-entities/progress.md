@@ -834,3 +834,173 @@ Follow-ups noticed (not tasks):
   (option (b) of the first decision is the way to add that).
 - `default(SystemContext).Spawn` is a null reference: a context only ever comes from the world.
 - The apply could open a profiler zone of its own so a profile shows it; nothing reads one yet.
+## T5 (2026-12-09): the order spawns and removals are applied in, and what is refused
+
+The world's command buffer (`EntityCommands`) now holds one list of commands, each under one sort key, and
+applies it sorted: systems in schedule order, a system's removals in ascending entity ID order, then its
+spawns in the order it recorded them. A removal of an entity that is not alive fails where the system records
+it; an entity removed twice in a tick is removed once; a system that runs after the tick's changes are
+applied (a `Publish` system, a part's step in the engine's phase) may record none. New in
+`src/Economicon.Sim`: `EntityCommand` (internal, one recorded command), `SystemContext.Order` and
+`World.ContextAt` (both internal). No public member was added.
+
+### Decision: how the commands are sorted (T5, 2026-12-09)
+**The question.** The design sorts by (system order, entity ID, sequence); T4 fixed that a system's spawns
+come after its removals. Which sort gives that at 0 bytes, reads no hash code and no address, and gives one
+order for equal keys?
+**Options, each measured** (2,000 commands of 4 systems, 1,000 removals of random slots among 100,000 and
+1,000 spawns; median of 5,000 sorts, three passes; owner's PC, Release, other lanes running):
+- (a) **One packed 64-bit key per command, `keys.Sort(commands)`.** The key is the recording system's place
+  in the run order above bit 32, then one bit that is set for a spawn, then 32 bits: the removed entity's
+  slot, or for a spawn how many commands the tick had recorded before it. **10.6, 10.6, 10.7 µs** when the
+  systems recorded in schedule order (what one thread does), **11.3, 16.0, 17.1 µs** when recorded in any
+  order; 0 bytes in 1,000 rounds.
+- (b) A command struct that compares its three parts (`IComparable<T>`, `span.Sort()`): **53.9 to 55.7 µs**
+  and **66.4 to 88.8 µs**.
+- (c) The same through a `Comparison<T>` delegate: **66.1 to 67.7 µs** and **92.7 to 116.8 µs**.
+- (d) Not built: a counting pass per system and a sort inside each. More code than (a) for a sort that is
+  already about 1% of the 1 ms tick.
+**Sources:** the experiment (`tmp/t5/sortspike`, throwaway, git-ignored; `dotnet build -c Release
+tmp/t5/sortspike`, then `dotnet tmp/t5/sortspike/bin/Release/net10.0/SortSpike.dll`); it also checks (a) and
+(b) give the same order. https://learn.microsoft.com/en-us/dotnet/api/system.memoryextensions.sort:
+"Sorts a pair of spans (one containing the keys and the other containing the corresponding items) based on
+the keys in the first Span<T> using the IComparable<T> implementation of each key." The page says nothing
+about whether equal keys keep their order, so nothing here relies on it. T1's follow-up (a packed key is
+the first thing to try).
+**Chosen:** (a).
+- **No hash code, no address:** the key is made of the schedule's run order (worked out from system IDs and
+  constraints when the world is built), the entity's slot and a count. The sort compares `ulong` values.
+- **Entity ID order from the slot alone:** every removal is of an entity alive when it was recorded (below),
+  and nothing is spawned or removed between two applies, so two removals of one batch with the same slot are
+  the same entity. Ascending slot is ascending `EntityId` for them.
+- **One order for equal keys:** a spawn's key holds its sequence, so no two spawns share a key. Two removals
+  share a key only when one system removed one entity twice: the two commands are the same command, the
+  first applied removes the entity and the other is dropped, so which of them came first changes nothing.
+  The design's "sequence" for removals is therefore not stored.
+- **How a spawn takes its place** (T4's record, now built): the spawn bit puts it above every removal of
+  its own system and below every command of the next. Its ID is handed out as it is applied, so a system's
+  spawns take the slots that system just freed, last freed first.
+- **Limits:** a tick holds fewer than 2^32 commands and a world fewer than 2^31 systems, both far past what
+  memory allows first.
+- The apply is one walk of the sorted list: a removal goes to the allocator and the tables' batch, a spawn
+  is handed its ID and goes to the batch; then the tables take the batch as T2 built it.
+
+### Decision: two removals of one entity in one tick (T5, 2026-12-09)
+**Options:**
+- (a) **It is removed once**, whether one system recorded both or two systems one each. The first in the
+  sorted order removes it; the later one finds it not alive and is dropped. An entity that took the freed
+  slot in between has another reuse counter, so it is not touched. flecs does the same: "It is valid to
+  delete an already deleted entity:" with the comment "OK: post condition is satisfied".
+- (b) **It fails**, naming both systems. Unity's buffer does: "At playback, this command throws an error if
+  the entity is deferred," "or was destroyed between recording and playback". But no system can see what
+  another recorded (nothing changes until the apply), so two systems that each have a reason to remove an
+  entity in the same tick could not avoid the error without a shared "about to go" component in every game.
+- (c) **It warns and goes on**, as Bevy's `despawn` does ("This will emit a warning if the entity does not
+  exist."; `try_despawn`: "Unlike Self::despawn, this will not emit a warning if the entity does not
+  exist."). A warning per tick for a normal situation is noise, and writing a log line from the apply is a
+  cost in the tick.
+**Sources** (fetched in this session through the fetch agent; quoted lines are the ones it gave as verbatim):
+https://www.flecs.dev/flecs/EntitiesComponents.html;
+https://docs.unity3d.com/Packages/com.unity.entities@1.3/api/Unity.Entities.EntityCommandBuffer.DestroyEntity.html;
+https://docs.rs/bevy_ecs/latest/bevy_ecs/system/struct.EntityCommands.html.
+**Chosen:** (a). Tests: `Remove_OfOneEntityTwiceByOneSystem_RemovesItOnce` (its slot is handed out once
+afterwards) and `Remove_OfOneEntityByTwoSystems_RemovesItOnceAndLeavesTheEntityThatTookItsSlot` (the first
+system also spawns onto the freed slot before the second system's removal is applied). questions.md, A13.
+
+### Decision: removing an entity that is not alive (T5, 2026-12-09)
+**Options:**
+- (a) **It fails when recorded**, inside the system's own call: `context.Remove(id)` asks the world's
+  allocator (`IsAlive`, one read and one compare, 0.26 ns in `m1-rng-ids`) and throws an `ArgumentException`
+  naming the entity (`slot#reuse`), the system and the tick. The stack trace is the faulty system's.
+- (b) **It fails when applied.** The check would see the whole batch, but the error would come out of the
+  world's own phase with no system on the stack, the buffer would have to keep each command's tick for the
+  message, and the apply would have to check everything before changing anything to leave the world whole.
+**Why (a) is enough:** nothing is spawned or removed between two applies, so an entity alive when a removal
+is recorded is alive when the batch is applied, unless an earlier command of the same batch removed it, and
+that is the duplicate above. So "not alive" (the default ID, an ID never handed out, an entity removed in an
+earlier tick, one whose slot was reused since) is always known at the call.
+**Chosen:** (a). **What state the world is left in:** the error leaves `World.Advance` like any error a
+system throws. The systems before it in the tick have run, the failing system stopped at the call, no later
+system ran, nothing structural was applied (the allocator and the tables are as the tick found them), the
+tick is not counted (`World.Tick` unchanged), and the commands recorded earlier in that tick are still in
+the buffer. A world whose tick failed is not meant to be advanced again. Tests:
+`Remove_OfAnEntityThatNeverLived_FailsWhenRecordedNamingTheEntityTheSystemAndTheTick` (`0#0` with slot 0
+alive, `9#1`), `Remove_OfAnEntityRemovedInAnEarlierTick_FailsNamingTheEntityTheSystemAndTheTick` (`1#1`,
+tick 1). questions.md, A14.
+
+### Decision: a spawn or removal recorded by a `Publish` system (T5, 2026-12-09)
+**Options:**
+- (a) **Refused**: `Spawn` and `Remove` throw an `InvalidOperationException` naming the system and the tick
+  when the system runs after the world applied the tick's changes: a `Publish` system, or a part's step in
+  the engine's own phase (questions.md, A5 and A11). Between two ticks the buffer is then always empty, so
+  the world's state is exactly its stores: the hashes taken at the end of a tick cover everything the next
+  tick starts from, and a snapshot (M2) has no pending commands or staged values to save. The design gives
+  `Publish` the job of sending out ("`Publish` sends events out, samples metrics and takes hashes").
+- (b) **Applied at the next tick's `ApplyStructuralChanges`**, as T4 left it. Bevy has such a catch-all
+  (`set_apply_final_deferred`: "This is a catch-all in case a system uses commands but was not explicitly
+  ordered before an instance of" `ApplyDeferred`; "By default this setting is true"), but it applies them at
+  the end of the same schedule run, not a run later. Here it would leave state outside the hash trail at
+  every tick's end, would need a rule for where last tick's commands sort among this tick's, and would make
+  the buffer part of every save.
+**Sources:** https://docs.rs/bevy_ecs/latest/bevy_ecs/schedule/struct.Schedule.html (fetched in this
+session); docs/design/2026-12-04-engine-design.md, section 4.4; `IStateStore` and `HashTrail` as shipped.
+**Chosen:** (a). Allowing it later breaks no system; taking it away later would. How it is known: the
+system's place in the run order against `Schedule.StructuralChangesAt`, so the buffer holds no "open" flag.
+Tests: `Spawn_RecordedByAPublishSystem_FailsNamingTheSystemAndTheTick` (tick 2),
+`Remove_RecordedByAPublishSystem_FailsNamingTheSystemAndTheTick`,
+`Spawn_RecordedByAStepOfTheEnginesPhase_FailsNamingTheStepAndTheTick`. questions.md, A15.
+
+### How things were done
+- **Recording out of schedule order in a test.** Systems run one after another, so through `World.Advance`
+  alone the recording order is the schedule order. `World.ContextAt(order)` (internal; it is also what the
+  tick itself now calls) gives a test the context the next tick will hand a system, and
+  `Advance_WithCommandsRecordedAgainstTheScheduleOrder_AppliesThemInScheduleOrder` records through three of
+  them, last system first, then advances. This is the path `m1-jobs`' worker threads will make real.
+- **`SystemContext` carries its system's place in the run order** (`Order`, internal), which is what the
+  buffer sorts by and refuses by; the calls pass the context to the buffer, so the errors can name the
+  system and the tick.
+- **Test helpers moved, no test changed:** `SpawnTrees`, `AgesVisited` and the system-from-a-lambda helper
+  of `EntityCommandTests` moved to `Herding.cs` so the new fixture shares them; the last is now called
+  `Declared` (a `using static` method cannot be called `System`).
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 32.6s` (build, fast tests, guard scan); 304 tests in
+  `Economicon.Sim.Tests`.
+- Acceptance 1 (schedule order whatever the recording order):
+  `Advance_WithCommandsRecordedAgainstTheScheduleOrder_AppliesThemInScheduleOrder`.
+- Acceptance 2 (descending removals applied ascending; a spawn's place):
+  `Remove_RecordedInDescendingIdOrder_IsAppliedInAscendingIdOrder` (the next tick's spawns are handed slot
+  3, then 2, then 1), `Spawn_RecordedBesideRemovals_TakesItsIdAfterItsOwnSystemsRemovalsAndBeforeTheNextSystems`.
+- Acceptance 3 (duplicates, `Publish`) and 4 (not alive): the three decisions above with their tests.
+- Acceptance 5 (0 bytes, the sort): `Advance_WithSeveralSystemsThatSpawnAndRemoveAfterWarmUp_AllocatesNothing`
+  (three systems, each replacing a quarter of every table last row first, the third also removing what the
+  first removed; 2,000 measured ticks), and the first decision.
+- Seen failing: the eleven new ordering tests failed first on T4's buffer ("Expected: 301 But was: 300",
+  "Expected: 102 But was: 100", "Expected: 100 But was: 200", the allocator's "Entity ID 1#1 is not alive"
+  with no system or tick for the duplicates and the not-alive cases, "Expected:
+  <System.InvalidOperationException> But was: null" for the three late recorders). The allocation test
+  passed on the first run, so it was seen red by copying the commands in the apply ("Expected: 0 But was:
+  1840000"). The sort was then broken three ways in turn: no sort (3 tests red), no spawn bit in the key (7
+  red), no system order in the key. The last showed the schedule-order test still passing, because its two
+  systems' removals happened to be in ascending ID order; the test was changed so schedule order and ID
+  order disagree, and is now red on that break ("Expected: 300 But was: 301").
+- Looked at: nothing of this task reaches the `econ` CLI yet (T9 adds the scenario), so what was looked at
+  is real ticks through the test host: the ages by entity slot after each tick in the messages above, before
+  and after, and the three error texts as a host would see them.
+- CI: the runs of T4's commits were cancelled by newer pushes in the hosted queue; the run of this task's
+  first commit (48401138564) was still queued when this was written. The last green run is 48395524622.
+
+Notes for review, with reasons:
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: unchanged by this task; the note is the earlier tasks' new
+  members (T2 to T4).
+
+Follow-ups noticed (not tasks):
+- Still open from T4: a tick with more spawns than `MaximumLiveEntityIds` has room for fails in the
+  allocator half-way through the apply (less likely now that a system's spawns follow its own removals);
+  a system that throws after recording leaves its commands in the buffer.
+- A `SystemContext` copied and used after its system's run still records under that system's order; nothing
+  refuses it.
+- A system that may hold the ID of an entity another system removed in an earlier tick has no way to ask
+  "is it alive" before `Remove` (the reporting lookup of A9 is that way).
+- If T9 shows the sort matters, spawns recorded by one thread are already in order and could skip it; at
+  11 to 17 µs for 2,000 commands nothing suggests it does.

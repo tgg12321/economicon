@@ -151,3 +151,36 @@ a host that knows its churn keeps the growing out of play. (b) A hard limit that
 system and the capacity.
 **Chosen:** (a), as the tables and the allocator already do.
 **To change it later:** A limit could be added as a second setting without changing any call.
+## A13 (T5, 2026-12-09): Removing the same thing twice in one step removes it once
+**Question:** What do two removals of one entity in one tick do, recorded by one system or by two?
+**Options:** (a) The entity is removed once and the later removal is dropped, as flecs does; a new entity
+that took its slot in between is not touched. (b) An error, as Unity's command buffer gives: two systems
+with their own reasons to remove an entity cannot see each other's commands, so every game would need its
+own "about to go" marker to avoid it. (c) A warning, as Bevy gives: noise for a normal situation.
+Sources: progress.md, T5.
+**Chosen:** (a).
+**To change it later:** One check where the world applies the commands; systems written to rely on a
+double removal being harmless would have to be found.
+
+## A14 (T5, 2026-12-09): Removing a thing that is already gone fails at once, in the code that asked
+**Question:** Where does removing an entity that is not alive (the default ID, never spawned, removed in an
+earlier tick) fail, and what is left of the world?
+**Options:** (a) At `context.Remove`, with an error naming the entity, the system and the tick, and the
+faulty system on the stack; nothing has been applied, and the tick is not counted. (b) When the world
+applies the tick's commands: no system on the stack, and the world would have to check the whole batch
+before changing anything.
+**Chosen:** (a). An entity alive when its removal is recorded is still alive when the world applies it,
+except for A13's double removal, so nothing is missed.
+**To change it later:** Moving the check is internal. Making it report instead of fail would change what
+systems rely on.
+
+## A15 (T5, 2026-12-09): Game code that runs after things are added and removed cannot add or remove any
+**Question:** What does a spawn or removal recorded by a `Publish` system (or a part's step in the engine's
+own phase) do?
+**Options:** (a) It is refused with an error naming the system and the tick. Between two ticks nothing is
+pending, so the hashes cover the whole world and a save has no half-made entities to store. (b) It is
+applied in the next tick, as T4 first built it: state outside the hashes at every tick's end, and pending
+commands in every save.
+**Chosen:** (a). It replaces the last sentence of A11.
+**To change it later:** Allowing it later breaks no existing system; it would need the pending commands
+hashed and saved.
