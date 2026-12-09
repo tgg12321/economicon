@@ -1784,3 +1784,87 @@ is green in all four jobs - `check (windows-latest)`, `check (ubuntu-latest)`, `
 `native-aot`: <https://github.com/tgg12321/economicon/actions/runs/48306263945>. With run 48301880928 above
 (`487059e`), that is the branch's code green on all three operating systems and under NativeAOT twice over;
 `554f18e` and this entry change goal files only.
+
+## Adversary round 1 (finish, 2026-12-09)
+
+**Verdict: SHIP.** No finding blocks. The round ran at `cf7aca3` in its own detached worktree, where
+`pwsh -NoProfile -File scripts/check.ps1 -Full` came out `GREEN in 197.3s`; it read every *Done when* item
+against the code and tests rather than against this file, and it re-measured the benchmarks itself.
+
+**Findings: none.** Every mutation it planted was killed by the existing suite: dropping `Log.System` before
+a system, breaking the system tie by highest ID instead of lowest, breaking the module tie by highest ID,
+sampling the metrics at the start of the tick instead of after `Publish`, letting a part's step be refused
+`ApplyStructuralChanges`, dropping the cross-phase contradiction check, dropping `Log.System = ""` at the end
+of a tick, and dropping the ID tie-break in the bench text report's sort. Storing the absolute timestamp
+instead of the span was rejected at build time by `IDE0059`.
+
+**What it proved independently**, beyond the tests:
+- Four modules in a diamond handed to `WorldBuilder` in all 24 orders give one register order every time.
+- A world of 200, 1,000 and 4,000 systems allocates **0 bytes** a tick after warm-up, with per-system time
+  flat at 56 to 59 ns a system - linear in system count, no steady-state allocation at 20x the tested size.
+- `econ bench engine` in Release in a quiet window, three runs: `engine:schedule-load` median 11.6 to 11.9 us
+  against its 22 us budget, p99 13.7 to 14.7 against 35 us, maximum 33.9 to 59.4 us against 1 ms, 0 bytes;
+  `engine:diag-load` median 60.4 to 61.0 us against 200 us, p99 63.9 to 76.9 against 400 us, maximum 137.6 to
+  202.1 us against 2 ms, 0 bytes. All six scenarios ok, exit 0.
+- `econ bench engine --against d06abd0b18223886a9e0b290a7b2ebb30f5167d4` re-run *after* T8 added the sixth
+  scenario: exit 0, 6 passed, 0 failed, 1 not compared - `engine:diag-load` ratio 1.000 (interval 0.994 to
+  1.015 at 961 permille) against a 5 % tolerance, and `engine:schedule-load` correctly reported as
+  "not compared, only this build measured it" while still held to the zero-byte rule. The T7 entry above
+  records the `--against` run taken before `schedule-load` existed; this one covers the item as it now stands.
+- `econ diag --json` run twice in two processes: `log.jsonl` byte-identical and `metrics.json` identical.
+- `git grep -i testmod -- src` finds nothing and the repo has no `InternalsVisibleTo` anywhere, so both
+  `testmods/TestMod` and the throwaway test-only kind of part in `Economicon.Sim.Tests` reach the
+  registration path through the public API alone.
+- No process file in the diff; the `schedule-load` budget was *tightened* (50 to 22 us median, 100 to 35 us
+  p99) with six measured runs behind it; `benchmarks/baselines.jsonl` gained exactly one line, a first
+  baseline for a new scenario; `diag-load`'s baseline untouched; no package added; the eleven "Notes for
+  review" the check lists each have a reason in this file (T6 to T9).
+
+**Disagreements: none.** Its ten notes and three risks are all true and none is a *Done when* item left
+unmet or a case the goal's own use reaches, so each is a follow-up rather than a task (workflow doc, *Keep
+the goal the size it was approved at*). Two of them - `Log.Tick` on a world with no systems, and two parts
+sharing an ID - are already follow-ups 7 and 9 above, found during the work; the rest are added as 16 to 24
+below. No question was parked: nothing in the round needs the owner before he merges.
+
+### The follow-ups the adversary added (16 to 24)
+
+16. **`econ diag` does not catch `WorldLoadException`** (`src/Economicon.Cli/Program.cs:87`): a host passing
+    a module with a missing dependency, a cycle or a clashing ID leaves `Program.Run` as an exception instead
+    of the verb's engine-error exit code. `BenchCommand` has exactly that boundary; `diag` now lacks one.
+    Unreachable from the shipped binary, which passes no mods.
+17. **A world's modules and their versions are visible nowhere**: `ModuleVersion` is required of every module
+    and read by nothing - no `World` member, no verb, no JSON says which modules a world was built from.
+    M3's content fingerprint is the first thing that needs it, and goal.md puts that *Out*.
+18. **`SystemDeclaration` accepts the default ID** (`src/Economicon.Sim/SystemDeclaration.cs:18`): the
+    constructor null-checks the system but not the ID, so a system can run with the ID text `""`, which is
+    also the value the world leaves in the log between ticks. Nothing in the repo writes one.
+19. **The bench's second allocation pass mixes two passes' numbers**
+    (`src/Economicon.Cli/ScenarioMeasurement.cs:36`): when a first pass reports non-zero bytes the second
+    pass calls `Start` again, so the report carries the first pass's tick times beside the second pass's
+    per-system times. Only on a scenario that has already failed its zero-byte rule.
+20. **`WorldPartBuilder` exposes registration order, not run order**
+    (`src/Economicon.Sim/WorldBuilder.cs:109`): parts build before the sort runs, so a part that needs to
+    know which of two systems runs first (read/write conflict checks, hash ordering) works it out inside its
+    own step at tick time, or `WorldPartBuilder` gains a member. The T6 record above says the same.
+21. **A part cannot bring a sub-part** (`src/Economicon.Sim/WorldPartBuilder.cs:12`): there is no `AddPart`,
+    so `m1-entities` wanting a component part that needs a store part is two modules, one part, or a new
+    method on `WorldPartBuilder`.
+22. **A legal but huge `TimedTickCapacity` gives `OutOfMemoryException`, not a load error**
+    (`src/Economicon.Sim/WorldBuilder.cs:143`): the guard catches only the `int` overflow of
+    systems x capacity, so 20 systems x 100,000,000 ticks asks for 16 GB and fails without a diagnostic.
+    Nothing in the repo reaches it; a game sizing it the way `EngineSuite` does would pay it at world build.
+23. **Per-system time includes the profiler zone's two clock reads** (for `m1-jobs`): when that lane adds the
+    capture switch, every system's reported time drops by roughly two clock reads with capture off. Worth a
+    line in that lane's record; goal.md leaves the zone to the agents.
+24. **Every scenario's *maximum* budget blows on a loaded PC** (repo-wide, new for this goal's scenario): in
+    the adversary's first two runs `engine:rng-draws` (60.9 ms), `engine:entity-ids` (13.7 ms) and
+    `engine:schedule-load` (9.1 ms) all exceeded theirs, and the first two are code this goal never touched.
+    `schedule-load`'s 1 ms maximum doubles as its hitch count, so a pass run while the owner games shows
+    false hitches. A later lane should say what a maximum means on a shared PC.
+
+### CI green at the reviewed commit (finish, 2026-12-09)
+Run 48308410295 at `cf7aca3`, the commit the adversary reviewed, is **green in all four jobs** -
+`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot`:
+<https://github.com/tgg12321/economicon/actions/runs/48308410295>. With runs 48301880928 (`487059e`),
+48306263945 (`554f18e`) and 48308095222 (`606fe73`), that is this branch's code green on all three operating
+systems and under NativeAOT four times over. The commits after `cf7aca3` change goal files only.
