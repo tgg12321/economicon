@@ -77,3 +77,19 @@ at 1,000,000 entities a tick with any spawn or removal is 3 to 4 ms in the spike
 **To change it later:** The layout is internal to the tables. The component, query and command buffer calls,
 the visit order and the hashed bytes do not depend on it, so another layout (for example blocks with slack
 for very large tables) replaces the table internals and their tests, not game or mod code.
+
+## A7 (T2, 2026-12-09): Kinds of things are declared up front; a thing's data is whole numbers and IDs
+**Question:** What do game and mod code write to give entities data: which types a component may be, how the
+set of components an entity has is named, and how a value is reached?
+**Options:** (a) A module registers each component under an ID (`AddComponent<T>`) and each set of
+components entities may have (`AddArchetype`), both while the world is built; a value is read and written by
+entity ID through the component (`Read`, `Write`). A component is a whole number, a `Fixed64`, an `EntityId`,
+or a struct of those in declared order with no padding; anything else fails the load with a message saying
+what to change. (b) Any unmanaged struct, and the set of components decided by each spawn call: less to
+write, but a padded struct or a `double` would make two machines disagree with nothing to say why, tables
+would appear mid-run, and a spawn would have to search for its table. Evidence and sources: progress.md, T2.
+**Chosen:** (a). The query (T3) and the spawn and remove calls (T4) join this shape as they are built.
+**To change it later:** Widening the list of types (nested structs, enums) breaks nobody. Letting a spawn
+name its components without a registered archetype could be added beside `AddArchetype`. Renaming or
+reshaping `Component<T>`, `Read` and `Write` would touch every system that uses them, so it is cheapest
+before games are written against them.

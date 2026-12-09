@@ -314,3 +314,215 @@ Follow-ups noticed (not tasks):
 - Layout C (blocks with slack) for tables far larger than their churn; see *What A costs as tables grow*.
 - A lookup at 1,000,000 entities is 14 to 37 ns, cache misses on three arrays; T3 may pack table and row
   into one entry.
+
+## T2 (2026-12-09): entity components and archetype tables
+
+A module registers an entity component (`ModuleBuilder.AddComponent<T>`) and an archetype
+(`ModuleBuilder.AddArchetype`); the built world owns one table per archetype in T1's layout, and a value is
+read and written by `EntityId` (`Component<T>.Read`, `Component<T>.Write`). New in `src/Economicon.Sim`:
+`Component`, `Component<T>`, `Archetype` (public), and `ComponentLayout`, `EntityTables`, `ArchetypeTable`,
+`RowMerge` and four small row structs (internal).
+
+### Decision: which types a component holds, and how a type outside that is refused (T2, 2026-12-09)
+**The question.** A component column is hashed and saved as it lies in memory (T1), so every byte of every
+value has to be set by the value and be the same on every machine. `where T : unmanaged` alone does not give
+that: the C# reference lists `nint`, `nuint`, `char`, `float`, `double`, `decimal`, `bool`, "any enum type",
+"any pointer type" and "any user-defined struct type that contains fields of unmanaged types only" as
+unmanaged, which lets in fractions in binary floating point (ruled out for tier L state), addresses, and
+structs with padding.
+**Options:**
+- (a) Any unmanaged struct, checked by the compiler only. No code, and no protection: a padded struct or a
+  `double` field would give two machines different hashes for equal worlds, found only by a desync.
+- (b) A fixed list, checked when the component is registered, by reading the fields of the registered type:
+  the type is a whole number (`sbyte` to `ulong`), a `Fixed64` or an `EntityId`, or a struct whose fields are
+  those, laid out in declared order (`LayoutKind.Sequential`) with field sizes adding up to the struct's
+  size, which is exactly "no padding". Anything else is refused. The type parameter carries
+  `[DynamicallyAccessedMembers(PublicFields | NonPublicFields)]`, which the trimming docs give as what
+  `GetFields()` needs ("Annotate each parameter, field, or generic type parameter in the chain"; "When
+  requirements are satisfied, the code becomes fully trim-compatible").
+- (c) The same, also looking into the fields of a field's own struct type, so a component may nest structs.
+  The annotation does not reach that far: even `All` "preserves all members on the target type and all
+  members on its nested types (but not transitive dependencies like members on a property's return type)",
+  so in the build games ship as the inner fields may not be there to read, and the analyzer makes the call a
+  build error here.
+- (d) The module describes the layout itself, or a source generator does: no reflection at all, but a second
+  description that can disagree with the struct, or a generator, which is far more than this goal needs.
+**Sources** (fetched in this session through the fetch agent):
+- https://learn.microsoft.com/en-us/dotnet/core/deploying/trimming/fixing-warnings (the three quotes above;
+  its table maps `GetField()`/`GetFields()` to `PublicFields`).
+- https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/unmanaged-types (the
+  list of unmanaged types quoted in the question).
+- https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.layoutkind: `Auto`, "The
+  runtime automatically chooses an appropriate layout for the members of an object in unmanaged memory";
+  "C#, Visual Basic, and C++ compilers specify `Sequential` layout for value types." So a struct that asks
+  for `Auto` (as `SystemContext` does) may have its fields in another order on another runtime.
+- https://learn.microsoft.com/en-us/dotnet/api/system.boolean: "A Boolean value occupies one byte of
+  memory"; the page does not promise that byte is 0 or 1 for a value made by unsafe code, so `bool` is not
+  on the list (a `byte` does the job).
+- Experiments in this session: (1) the build refused the first version of the generic tests with `IL2091`
+  ("'T' generic argument does not satisfy 'DynamicallyAccessedMemberTypes.PublicFields',
+  'DynamicallyAccessedMemberTypes.NonPublicFields' in 'ModuleBuilder.AddComponent<T>'") until their own type
+  parameter carried the annotation, so the build does hold every caller to it; (2)
+  `Build_WithAComponentTypeStorageCannotHold_...` shows a `double` field, a padded struct (`int` then
+  `long`: 16 bytes for 12 bytes of fields), an `Auto` struct, a `bool` field, a nested struct and an enum each
+  refused; `Build_WithAComponentOfWholeNumbersAndIds_Loads` shows the held ones, among them a 48-byte struct
+  with a field of every width.
+**Chosen:** (b). It is a small closed check (about 60 lines, every input listable), it keeps padding out by
+refusing it, which is what lets T6 hash a column where it lies (T6's record still has to choose the byte
+form), and widening the list later breaks nobody, while narrowing it would. **How it is refused:**
+`AddComponent<T>` throws an `ArgumentException` naming the component's ID, the type and what to change, out
+of the module's `Register`, which `WorldBuilder.Build` turns into the `WorldLoadException` that names the
+module, exactly as a table store with a column type off its list is refused. **No generic type is made at
+run time:** `Component<T>` is made by `new` inside the generic `AddComponent<T>`, so the compiler sees every
+instantiation; the tables move, grow and fill a column through six non-generic calls on `Component` (one per
+column per batch, never one per entity). CI's NativeAOT job built the commit green (run 48388909913); it
+first *runs* entity code in T9.
+A consequence for game and mod code: this repo's analyzers (`MA0008`) ask every struct of two or more fields
+to state its layout, and a component must say `LayoutKind.Sequential`; a generic helper that passes its own
+`T` on to `AddComponent<T>` must carry the same annotation, or it does not build.
+
+### Decision: how a spawn says which components it has and passes their values (T2, 2026-12-09)
+**Options:**
+- (a) **Archetypes registered while the world is built, and a staged row per spawn.** A module registers the
+  set of components (`AddArchetype`) and gets an `Archetype` back. A spawn names the archetype and gets a
+  row of zeros in that table's staging columns; a typed call per component writes a value into it; at
+  `ApplyStructuralChanges` the staged values are copied to the rows the new IDs sort to. Any number of
+  components, values never leave typed arrays (no boxing, no bytes reinterpreted), and every table exists
+  before the first tick: the table order is fixed at load, a tick never makes a table, and a bad set is a
+  load error.
+- (b) **The spawn call takes the components and values itself** (`Spawn(a, valueA, b, valueB)`), the
+  archetype being whatever set was passed, made on first use. One call, but it needs one generic overload
+  per number of components (a cap in the API), a search for the table from the set on every spawn, and
+  tables that appear mid-run, so the visit order of tables would have to be kept sorted as they appear and a
+  tick could allocate.
+- (c) **Values as bytes in the command buffer**, copied into columns at apply: one staging area, but it
+  reinterprets memory by offset and loses the types.
+**Sources** (fetched in this session):
+- Unity Entities 1.3, https://docs.unity3d.com/Packages/com.unity.entities@1.3/api/Unity.Entities.EntityManager.CreateArchetype.html:
+  "public EntityArchetype CreateArchetype(params ComponentType[] types)", "Creates a new archetype in the ECS
+  framework's internal type registry, unless the archetype already exists."; and
+  https://docs.unity3d.com/Packages/com.unity.entities@1.3/manual/concepts-archetypes.html: "The set of
+  existing archetypes in a world tends to stabilize early in the lifetime of a program".
+- Unity `EntityCommandBuffer`, https://docs.unity3d.com/Packages/com.unity.entities@1.3/api/Unity.Entities.EntityCommandBuffer.html:
+  `CreateEntity(EntityArchetype)` "Records a command to create an entity with specified archetype.";
+  `SetComponent<T>(Entity, T)` "Records a command to set a component value on an entity." This is shape (a).
+- Bevy, https://docs.rs/bevy_ecs/latest/bevy_ecs/system/struct.Commands.html: "pub fn spawn<T: Bundle>(&mut
+  self, bundle: T) -> EntityCommands<'_>", "Spawns a new Entity with the given components"; shape (b), which
+  Rust's tuples-as-bundles make cheap and C# does not have.
+- Flecs, https://www.flecs.dev/flecs/Quickstart.html: `e.set<Position>({10, 20})`, "A component will be
+  added if the entity doesn't have it yet." (components added one at a time to a living entity, which this
+  goal leaves out).
+- The ECS FAQ, https://raw.githubusercontent.com/SanderMertens/ecs-faq/master/README.md: many archetypes
+  "can create a lot of small tables, which can degrade performance", which registering them makes visible
+  at load.
+**Chosen:** (a). Two modules that register the same set, in any order, get the same table
+(`AddArchetype_OfAComponentSetAlreadyRegisteredInAnotherOrder_IsTheSameTable`). A component a spawn gives no
+value for is zero (`Apply_OfASpawnGivenNoValueForAComponent_StartsItAtZeroWhateverWasStagedBefore`). In this
+task the staging calls are internal (`EntityTables.Stage`, `Component<T>.Stage`); T4 chooses the public
+names and what a system gets back for a new entity. Tables are numbered in T1's recorded order when the
+world is built (`EntityTables.Build`); T3 proves the order through the query.
+
+### Decision: limits (T2, 2026-12-09)
+**Options:** (a) fixed caps (for example 32 components in an archetype, so a set fits a bit mask; 256 tables,
+so a table number fits a byte beside the row): nothing built here uses a mask, and a cap is an error a mod
+meets for no reason. (b) no cap beyond memory: an archetype's components are an array, a table number is an
+`int`, and each component keeps one array entry per table (8 bytes times components times tables, taken once
+at load).
+**Chosen:** (b); T1's lookup measurement used an `int` table and row in one entry. What is refused, as a
+load error naming the module and the component, each with a test: an archetype that names a component twice
+(`Build_WithAnArchetypeThatNamesAComponentTwice_...`) and one that names a component registered for another
+world (`Build_WithAnArchetypeOfAnotherWorldsComponent_...`: a module object registers once per world, and a
+handle kept from an earlier world would write that world's memory). An archetype of no components is allowed
+and is a table of IDs alone. A world holds at most `MaximumLiveEntityIds` entities, the allocator's own
+bound; a table starts at `WorldBuilder.StartingEntityRows` (default 16; negative is a load error) and
+doubles up to that bound.
+
+### How things were done
+- **The one ID space while `WorldStores` is typed to `TableStore`.** `WorldStores.Of` now takes the
+  registered components beside the table stores and checks all their IDs together (sorted, neighbours
+  compared) before it builds the table stores' array; the message and the modules named are the ones the
+  table-store check already gave. The tables are built after it, because their order compares component IDs.
+  T6 puts the components in `WorldStores` themselves and this check becomes the store check again.
+- **How the tests reach the batch entry.** `EntityTables.Apply(removed, spawned, spawnedIds)` is what the
+  world will call at `ApplyStructuralChanges`. It is internal, and nothing public spawns or removes outside
+  a tick, so `Economicon.Sim.csproj` now names `Economicon.Sim.Tests` as a friend
+  (`InternalsVisibleTo`), and the test helper `StructuralChanges.Apply` does by hand what T4's world will
+  do: the allocator (`World.Entities`) takes the removed IDs back and hands out the new ones, then the
+  tables take the batch. The entity IDs are the caller's to hand out and take back, in whatever order T4
+  and T5 decide; the tables hold no allocator.
+- **The lookup differs from T1's sketch in one step.** T1 wrote "the allocator's `IsAlive(id)`, then the
+  slot's table and row". Built here: the slot's table and row, then a check that the row is inside the
+  table and its ID column holds exactly that ID. It rejects the same IDs (removed, slot reused, default,
+  never spawned), reads the same number of arrays, and stays right if some code hands out or takes back an ID
+  without the tables being told (`World.Entities` is public). Measured below at the same cost. T3's record
+  decides "throws or reports"; today a lookup of an entity with no row throws `ArgumentException` naming it
+  (`Read_OfARemovedEntity_ThrowsNamingTheEntity`).
+- **Not carried over from the spike:** the doubling-step search for a spawn's row. Each search is a plain
+  binary search that starts where the last one ended. T9 measures the real scenario; the spike's gain was
+  about 10 µs a tick.
+
+### Measurements (T2, rough, to check the built code against the spike)
+The owner's PC, Release, inside the test host (workstation GC, tiered compilation on, other lanes running),
+by a throwaway test that was deleted afterwards: 100,000 entities in three tables, 1,000 removals (half from
+the lowest tenth of slots) and 1,000 spawns a batch, 300 warm-up and 300 measured batches, three runs.
+- Lookup and read of one value, 1,000,000 random IDs, best of 7 rounds: **7.1, 12.3 and 7.6 ns** (T1's
+  layout A1: 5.5 to 9.1 ns).
+- `EntityTables.Apply` alone (finding the removed rows, the per-table sorts, the plan, the moves, the map
+  and the new rows; not the allocator calls): median **307, 402 and 315 µs**, 99th percentile 437, 3,463 and
+  413 µs, maximum 491, 16,564 and 446 µs (the middle run had a stall, as T1's passes did). The spike's
+  whole apply was 272 to 342 µs with the allocator and command sort in it, so the built tables are somewhat
+  slower than the prototype in this host; the budget is T9's to prove on `econ bench`.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 25.0s` (build, fast tests, guard scan).
+- Acceptance 1 (records, assumption, no run-time generic type): the three decisions above; questions.md A7.
+- Acceptance 2 (registration through `ModuleBuilder`, the world owns the storage, capacities passed in):
+  `AddComponent_UnderAnId_HandsTheModuleAComponentOfThatId`,
+  `Write_ThroughOneWorldsComponent_LeavesTheSameEntityOfAnotherWorldItsValue`,
+  `Apply_OfMoreSpawnsThanATableStartsWith_GrowsItAndKeepsEveryValue` (`StartingEntityRows` 2, up to
+  `MaximumLiveEntityIds` 64), `Build_WithANegativeNumberOfStartingEntityRows_FailsNamingTheNumber`.
+- Acceptance 3 (load errors): `Build_WithTwoComponentsOfTheSameId_...`,
+  `Build_WithAComponentAndATableStoreOfTheSameId_...`,
+  `Build_WithAComponentUnderTheIdOfAnotherModulesStore_...` (both registration orders),
+  `Build_WithAComponentTypeStorageCannotHold_...` (six types).
+- Acceptance 4 (three archetypes, read back by ID, T1's layout):
+  `Apply_OfSpawnsIntoThreeArchetypes_GivesEveryComponentValueBackByEntityId`,
+  `Apply_OfARemoval_...`, `Apply_OfASpawnOnALowReusedSlot_PutsItsRowBeforeTheOlderEntitiesOnHigherSlots`,
+  `Apply_OfRemovalsAndSpawnsInOneBatch_...`, and
+  `Apply_OverManyRandomBatches_KeepsEveryTableInIdOrderWithEveryValueOnItsEntity` (300 random batches, three
+  seeds, checked against a plain list after every batch).
+- Acceptance 5 (0 bytes): `ReadAndWrite_OfLiveEntitiesValuesAfterWarmUp_AllocateNothing`, and
+  `Apply_OfABatchOfRemovalsAndSpawnsAfterWarmUp_AllocatesNothing`.
+- Seen failing: the registration tests failed first on a registration that checked nothing ("Expected:
+  <Economicon.Sim.WorldLoadException> But was: null", ten cases). The table tests passed on the first run of
+  the storage, so each was then seen red by breaking the code it guards, nine breakages in turn: not zeroing
+  the staging rows, not sorting the removed rows, not sorting the spawns, not rewriting the moved rows'
+  locations, a lookup that does not check the row's ID, moving right-shifting runs first to last, not
+  growing the component columns, taking a removal before a spawn on the same row ("Expected: 0#1 But was:
+  1#3"), and copying the removed rows ("Expected: 0 But was: 160000" bytes). Each made the test named for
+  it fail and nothing else unexpected.
+- Looked at: nothing of this task reaches the `econ` CLI yet (the scenario and its report are T9), so what
+  was looked at is the tables themselves through the test host: the ID column of each table after each
+  batch (`EntityTables.Ids`), and the timing run's output above (live count 100,000 after 600 batches).
+- CI: the first commit of this task (`00215bb`) is green on the three OS jobs, NativeAOT and compare-trails
+  (run 48388909913). The earlier red run (48382083488, a docs-only commit) was the `compare-trails` job; two
+  later runs are green, so nothing was done about it.
+
+Notes for review, with reasons:
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the new public members of this task (`Component`,
+  `Component<T>` with `Read` and `Write`, `Archetype`, `ModuleBuilder.AddComponent<T>` and `AddArchetype`,
+  `WorldBuilder.StartingEntityRows`).
+- Not a note, but a settings change: `Economicon.Sim.csproj` gained `InternalsVisibleTo` for
+  `Economicon.Sim.Tests` (see *How the tests reach the batch entry*).
+
+Follow-ups noticed (not tasks):
+- A component cannot hold a nested struct, an enum, a `bool` or a `char` yet; each is refused with a
+  message. Widen `ComponentLayout`'s list when a game needs one (a nested struct needs the annotation
+  problem in option (c) solved, for example by registering the inner type too).
+- A mod that wants an archetype with another module's component needs that module's `Component` object;
+  nothing looks a component up by ID across modules yet.
+- For T4: the public shape of a staged spawn; how large staging may grow (it doubles today) and what a full
+  buffer does; refusing an `Archetype` of another world at the spawn call; `World.Entities` is public, so a
+  host can hand out or take back an ID the tables never hear of.
+- For T3: whether a lookup also has a form that reports "not alive" instead of throwing.
+- Float components for tier A simulation are refused here like any other type off the list.
