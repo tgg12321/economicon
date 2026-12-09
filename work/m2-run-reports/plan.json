@@ -40,7 +40,7 @@
         "T1"
       ],
       "passes": false,
-      "blocked_by": null
+      "blocked_by": "waits on `m1-table-stores-hashing` reaching main"
     },
     {
       "id": "T3",

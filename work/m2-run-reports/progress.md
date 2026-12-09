@@ -228,3 +228,52 @@ rejected.
 - A scenario cannot ask for more than one live entity ID (`RunCommand.MaximumLiveEntityIds`); no module in the
   repo spawns. T8 (entity selectors, waiting on `m1-entities`) is where a scenario would need it as a setting.
 - An assertion's `tick` is carried but not yet checked against the run's tick count; T3 owns that refusal.
+
+## 2026-12-09: T2 waits on `m1-table-stores-hashing`, and with it every remaining task
+
+No task was worked this session. T2 is marked blocked with "waits on `m1-table-stores-hashing` reaching
+main", which is exactly the case the planning entry above foresaw and `goal.md`, *Approach* step 0,
+prescribes a blocked mark for.
+
+**What was checked**
+
+- `git branch --show-current`: `goal/m2-run-reports`, its own worktree.
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 21.1s` (build 9.8s, fast tests 10.2s, guard scan 1.1s).
+  The two notes for review are T1's declared-API lines, with their reasons in T1's entry above.
+- CI on the branch: run 48360437203 (`docs: record T1, its decisions and the format`) is queued, not failed.
+  The two older runs were cancelled by the superseding push, which *Orient* says does not count.
+- `git fetch origin` then `git ls-tree -r --name-only origin/main -- src | grep -iE "store|hash"`: only
+  `src/Economicon.Analyzers/HashCodeCall.cs` and `HashCodeInSimLogicAnalyzer.cs`. No store, no world hash, no
+  hash trail on `main`. `origin/main` is `bdeed76` and is already merged into this branch, so there is nothing
+  to merge in.
+- `goal/m1-table-stores-hashing`: all nine of its tasks pass and its `status.md` reads "In final review before
+  it comes to you", so the work exists but has not reached `main`. `gh pr list` shows one open pull request
+  (`goal/m1-ci-hash-compare`, #12); the stores lane has none yet.
+
+**Why T2 cannot be built now**
+
+T2's third acceptance criterion puts "the hash trail (the world hash at every checkpoint tick and at the last
+tick, each with its tick)" in `report.json`. A world has no hash on this branch: `World`
+(`src/Economicon.Sim/World.cs`) exposes the seed, the systems, their phases and their times, and
+`IWorldPart` (`src/Economicon.Sim/IWorldPart.cs`) names a store as a part a later child brings. The hash, its
+fixed byte form and the trail ring are the stores lane's own T3, T7 and T8.
+
+Writing a second hash here was rejected without a task: it would duplicate a finished, reviewed
+implementation, and the two would have to be reconciled the moment the lane lands - against `goal.md`,
+*Risks and unknowns* ("Use the shapes that shipped, not the ones guessed here, and follow the blocking rule in
+*Approach*, step 0"). Building T2 without the trail and leaving the task half-done was also rejected: the
+report format is read by every later M2 child and is costly to change once they build on it, and the module
+attribution T2 adds to `Economicon.Sim` lands in the same files the stores lane changes.
+
+**Every other task is unworkable too, so the goal is `stuck`**
+
+T3 (store selectors) needs the stores themselves as well as T2. T4 depends on T2 and T3, T5 on T2, T6 on T5,
+T7 on T3 and T4; T8, T9 and T10 already carry their own lane waits (`m1-entities`, `m1-jobs`,
+`m1-acceptance`). Nothing in the plan has all of its `depends` passing. T5 (the hitch spike) was weighed and
+left: its record has to name the report writer's flush path and the types the implementation adds, which T2
+defines, so measuring now would be re-decided after T2 and the stores merge.
+
+Per *Approach* step 0 the orchestrating session restarts the autopilot when `m1-table-stores-hashing` reaches
+`main`; the first session after that merges `origin/main`, clears T2's `blocked_by` and builds it.
+
+**Follow-ups noticed** (not tasks): none this session.
