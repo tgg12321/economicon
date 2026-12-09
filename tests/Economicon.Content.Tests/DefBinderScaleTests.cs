@@ -24,20 +24,20 @@ public class DefBinderScaleTests
         var read = Stopwatch.StartNew();
         var defs = DefFile.Read("sample", "things.json", ContentReadShape());
         read.Stop();
-        var binder = new DefBinder(ThingDefs.Default);
+        var binder = Things.Registered().Binder();
         var faults = new List<DefFault>();
 
         // One pass to warm up, as econ bench does: a cold pass is mostly the compiler, not the binder.
         foreach (var def in defs)
         {
-            binder.Bind(typeof(ThingDef), def, faults);
+            binder.Bind(Things.Type, def, faults);
         }
 
         var bind = Stopwatch.StartNew();
         var bound = new List<BoundDef>(Defs);
         foreach (var def in defs)
         {
-            bound.Add(binder.Bind(typeof(ThingDef), def, faults)!);
+            bound.Add(binder.Bind(Things.Type, def, faults)!);
         }
 
         bind.Stop();

@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Economicon.Core;
 
 namespace Economicon.Content;
 
@@ -31,35 +32,33 @@ internal sealed class DefBinder
     public const string IdField = "id";
 
     private readonly JsonSerializerOptions _options;
+    private readonly Dictionary<NamespacedId, Type> _defTypes;
     private readonly ArrayBufferWriter<byte> _handOff = new(InitialHandOffBytes);
 
     /// <summary>
-    /// A binder over the source-generated metadata of the registered def types: a
-    /// <c>JsonSerializerContext</c> per pack of types, or several of them combined. Nothing else is a def
-    /// type, so nothing else can be bound.
+    /// A binder over the def types of one registry, created by <see cref="DefTypeRegistry.Binder"/>: the
+    /// options carry the generated metadata of those types and nothing else, so nothing but a registered def
+    /// type can be bound and no contract is ever collected by reflection.
     /// </summary>
-    public DefBinder(IJsonTypeInfoResolver defTypes)
+    internal DefBinder(JsonSerializerOptions options, Dictionary<NamespacedId, Type> defTypes)
     {
-        _options = new JsonSerializerOptions
-        {
-            // The resolver carries the generated metadata, so no contract is ever collected by reflection.
-            TypeInfoResolver = defTypes,
-
-            // A content file is written in camel case, and matched case-sensitively, which is the default.
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-
-            // The engine's own, so a def type declares nothing but its record and one [JsonSerializable].
-            Converters = { new Fixed64JsonConverter(), new NamespacedIdJsonConverter() },
-        };
-        _options.MakeReadOnly();
+        _options = options;
+        _defTypes = new Dictionary<NamespacedId, Type>(defTypes);
     }
 
     /// <summary>
-    /// The def bound to <paramref name="defType"/>, or null when it has a fault. Every fault found is added
-    /// to <paramref name="faults"/>, in the order the fields were written, with missing fields last.
+    /// The def bound to the record type registered for <paramref name="typeId"/>, or null when it has a
+    /// fault. Every fault found is added to <paramref name="faults"/>, in the order the fields were written,
+    /// with missing fields last.
     /// </summary>
-    public BoundDef? Bind(Type defType, DefValue def, ICollection<DefFault> faults)
+    /// <exception cref="ArgumentException">No def type is registered under that type ID.</exception>
+    public BoundDef? Bind(NamespacedId typeId, DefValue def, ICollection<DefFault> faults)
     {
+        if (!_defTypes.TryGetValue(typeId, out var defType))
+        {
+            throw new ArgumentException($"No def type '{typeId}' is registered.", nameof(typeId));
+        }
+
         var typeInfo = _options.GetTypeInfo(defType);
 
         _handOff.ResetWrittenCount();
@@ -157,7 +156,7 @@ internal sealed class DefBinder
                 return;
             }
 
-            if (fieldType == typeof(Core.Fixed64))
+            if (fieldType == typeof(Fixed64))
             {
                 WriteStep(path, value);
                 return;
@@ -175,7 +174,7 @@ internal sealed class DefBinder
                 return;
             }
 
-            if (fieldType == typeof(Core.NamespacedId))
+            if (fieldType == typeof(NamespacedId))
             {
                 WriteReference(path, value);
                 return;
@@ -225,7 +224,7 @@ internal sealed class DefBinder
                 return;
             }
 
-            if (!Core.NumberText.TryParseWhole(value.Text, out var whole, out var reason))
+            if (!NumberText.TryParseWhole(value.Text, out var whole, out var reason))
             {
                 Fault(DefFaultKind.BadNumber, value, path, $"'{value.Text}' is not a count: {reason}");
                 return;
@@ -244,7 +243,7 @@ internal sealed class DefBinder
                 return;
             }
 
-            if (!Core.NumberText.TryParseFixed64(value.Text, out var step, out var reason))
+            if (!NumberText.TryParseFixed64(value.Text, out var step, out var reason))
             {
                 Fault(DefFaultKind.BadNumber, value, path, $"'{value.Text}' is not a number here: {reason}");
                 return;
@@ -295,7 +294,7 @@ internal sealed class DefBinder
                 return;
             }
 
-            var reason = Core.NamespacedId.ReasonItIsNotAnId(value.Text);
+            var reason = NamespacedId.ReasonItIsNotAnId(value.Text);
             if (reason is not null)
             {
                 Fault(DefFaultKind.WrongValueType, value, path,

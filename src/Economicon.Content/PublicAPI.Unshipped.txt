@@ -1,1 +1,4 @@
 #nullable enable
+Economicon.Content.DefTypeRegistry
+Economicon.Content.DefTypeRegistry.Add<TDef>(Economicon.Core.NamespacedId typeId, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! metadata) -> void
+Economicon.Content.DefTypeRegistry.DefTypeRegistry() -> void

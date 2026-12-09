@@ -102,7 +102,7 @@ public class DefBinderTests
                 new DefField("limit", DefValue.Scalar(DefValueKind.Number, fromBase, "9")))));
         var faults = new List<DefFault>();
 
-        var bound = BindWith(typeof(ThingDef), def, faults);
+        var bound = BindWith(def, faults);
 
         Assert.That(faults, Is.Empty);
         Assert.Multiple(() =>
@@ -262,16 +262,13 @@ public class DefBinderTests
         Assert.That(bound, Is.Null, "a def with a fault never reaches the engine half-built");
     }
 
-    private static BoundDef? BindWith(Type defType, DefValue def, ICollection<DefFault> faults)
-    {
-        var binder = new DefBinder(ThingDefs.Default);
-        return binder.Bind(defType, def, faults);
-    }
+    private static BoundDef? BindWith(DefValue def, ICollection<DefFault> faults)
+        => Things.Registered().Binder().Bind(Things.Type, def, faults);
 
     private static BoundDef? Bind(string text, ICollection<DefFault> faults)
     {
         var def = DefFile.Read(Pack, File, text).Single();
-        return BindWith(typeof(ThingDef), def, faults);
+        return BindWith(def, faults);
     }
 
     private static ContentPosition PositionOf(BoundDef bound, string fieldPath)
