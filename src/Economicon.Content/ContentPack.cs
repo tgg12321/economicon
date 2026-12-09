@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
 using System.Collections.Immutable;
 
 namespace Economicon.Content;
@@ -132,8 +133,32 @@ public abstract class ContentPack : IDisposable
         int capacityBytes,
         Func<long, ContentError?> otherLimits)
     {
+        // The chunk is borrowed rather than allocated per file: it is 64 KB whatever the file's size, and a
+        // load reads a manifest of a few hundred bytes for every pack a player has, which measured 12.8 MB of
+        // garbage for 200 of them and left the tick's time at the mercy of a collection (progress.md, T12).
+        // The pool holds nothing a result can depend on: a read only ever gives back the bytes it just put
+        // there, so a borrowed buffer's old contents reach no file and no value (.claude/rules/determinism.md).
+        var chunk = ArrayPool<byte>.Shared.Rent(ChunkBytes);
+        try
+        {
+            return CopyThrough(chunk, path, source, capacityBytes, otherLimits);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
+        }
+    }
+
+    // The copy itself, with the chunk it reads through handed in. The bytes that arrive decide where a read
+    // stops, never a size declared anywhere: the limits are weighed after every chunk.
+    private PackFileResult CopyThrough(
+        byte[] chunk,
+        string path,
+        Stream source,
+        int capacityBytes,
+        Func<long, ContentError?> otherLimits)
+    {
         var buffered = new MemoryStream(capacityBytes);
-        var chunk = new byte[ChunkBytes];
         var total = 0L;
         int read;
         while ((read = source.Read(chunk, 0, chunk.Length)) > 0)

@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Content.Tests</RootNamespace>
+    <!-- While a background collection runs, an allocation test can read bytes nobody allocated
+         (ContentPackAllocationTests; Allocation.Measure refuses to measure in such a host). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <!-- The fuzz target for the reader (design section 11; the version line is already in quality/Packages.props). -->
@@ -8,6 +11,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
+    <!-- Allocation.Measure, for the allocation test of a pack file read. -->
+    <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!--

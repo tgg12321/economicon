@@ -197,6 +197,21 @@
       "passes": true,
       "blocked_by": null,
       "notes": "Q1's answer (2026-12-09, the owner's overnight delegation): keep the 50 ms budget and remove the measured waste instead of loosening it. T10 re-measures and records the baseline from that measurement."
+    },
+    {
+      "id": "T12",
+      "title": "Reading a pack file stops allocating a chunk buffer for every file",
+      "acceptance": [
+        "Reading one file of a pack allocates kilobytes rather than the 64 KB chunk it copies through, whatever the file's size: an allocation test over many reads of a small file pins it (`tests/Economicon.Content.Tests`), and fails before the change with the chunk on every read.",
+        "Every existing test of `Economicon.Content` is green unchanged, including the limit tests that rest on a read stopping at the byte that passes a limit (`FolderPackTests`, `ZipPackTests`, both fuzz targets): the bytes a read gives back and the fault it stops with do not change.",
+        "progress.md holds the decision record for how the chunk is held, at least two options with their evidence, and the measurements of `engine:pack-order` before and after on the owner's PC, with what else was running. The measurement is what the change is for: the tick's median was 27 to 57 ms over six quiet runs with the engine's own garbage collector settings, which `econ bench` cannot hold to a 50 ms median."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Found measuring T10's last acceptance item: with the CLI's server garbage collector the pack-order tick's median swings between 27 and 57 ms on an idle PC, where the same ticks in a workstation-collector process hold 24 to 34 ms, and the tick allocates 14 MB - 200 reads of a 200-byte manifest through a 64 KB buffer each (progress.md, T10, first follow-up). T10's budget item is not met without this, which is what earns it a task (docs/agents/workflow.md, *Keep the goal the size it was approved at*). The budget itself stays where it is; Q1's answer is the owner's standing instruction to remove measured waste rather than loosen it."
     }
   ]
 }
