@@ -612,3 +612,45 @@ that number from the slowest tick buys nothing. The hitch count still reads the 
 still counted.
 **To change it later:** Two constants in `EngineSuite.cs` and the test that pins them; the budget's 99th
 percentile would then be set apart from its maximum, and the baseline measured again.
+
+## Q1 (T10, 2026-12-09): Reading 200 mods takes about as long as the time you approved, sometimes longer
+**Decision:** Reading 200 mods measures a twentieth of a second, give or take. Change the promise?
+**Why it matters:** It is the speed promise the rest of loading is held to, and the check for it goes red
+whenever a reading lands on the wrong side of the line.
+**Choices:**
+- **Take the measured time** (recommended): the promise becomes about a fifteenth of a second for 200 mods,
+  so a reading has room either side. Nothing to build, and it can be tightened whenever loading gets faster.
+- **Keep your number and make reading faster**: each mod's folder gets read once instead of twice, worth about
+  a third of the time by measurement. Another session's work, and it changes how a broken mod is named.
+- **Keep your number as it is**: nothing is built, and the speed check for this one goes red on about half the
+  readings until someone gets it under.
+**Recommendation:** The twentieth of a second was a guess with no measurement behind it, and the readings sit
+right on it. Most of the time is Windows opening about a thousand files rather than engine work, and either of
+the first two choices leaves a check that means something.
+**Question:** `engine:pack-order`'s provisional budget is a median of 50 ms for 200 folder packs (goal.md,
+*Performance*). On a quiet PC it measured medians of 39.2 to 45.3 ms before `origin/main` brought
+`engine:schedule-load` into the same pass and 44.7 to 52.6 ms after it, two of those four over the budget;
+while the owner was playing, 52.5 to 145.0 ms (progress.md, T10). A provisional budget may be tightened and
+never loosened, so: keep 50 ms, or set the budget from the measurement?
+**Context:** The 22 runs, with what else was running, and the baseline this machine now holds (median
+39,994,600 ns) are in progress.md under T10. Where the time goes, measured in Release over 11 repeats of each
+step: reading the 200 manifest files 10.9 ms; opening the 200 folder packs 22.6 ms; opening them and reading
+their manifests 46.6 ms; the whole of `PackSet.Open` 118.1 ms, on a loaded PC. The gap is the rest of what the
+one call does, and about a third of the tick is the second open of every pack: reading opens each pack under
+the name it was found on disk under and closes it again (`src/Economicon.Content/PackSet.cs:152`), then,
+ordering done, `Loaded` opens every pack again under the ID it declares
+(`src/Economicon.Content/PackSet.cs:167`), which is what makes every later fault name the pack a modder knows
+(T8, A30). Each open is a folder enumeration and a `Directory.Exists`, so the second pass is about 400 of the
+tick's thousand file-system calls. Nothing in the ordering is heavy: Tarjan plus Kahn over 200 packs and 594
+dependency entries (`PackOrder.cs`). The tick allocates 14.5 MB, 64 KB of it per file read
+(`ContentPack.cs:128`), which is a follow-up rather than a cost of this size.
+**Options:** (a) Set the median budget from a quiet measurement with the margin the other scenarios use
+(`m1-fixed-math` and `m1-rng-ids` took 1.9x the slowest median measured, which would be about 100 ms here;
+anything from 60 ms up leaves the readings room). Costs nothing, keeps the scenario green, and the budget can
+only be tightened from then on. (b) Keep 50 ms and make loading open each pack once - open it under its folder
+name, read the manifest, rename the open pack to the ID it declares instead of opening it again - then
+re-measure and re-record the baseline. Worth about a third of the tick by the numbers above, so the median
+would land near 30-35 ms: real margin, another session's work, and it touches the rule T8 rests on. (c) Keep
+50 ms and leave the scenario failing its own budget about half the time: `econ bench engine` exits 1 on those
+runs, which is the one check in the suite a reader would learn to ignore.
+**Answer:** _(owner)_

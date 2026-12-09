@@ -503,10 +503,10 @@ public class EngineSuiteTests
         Assert.That(PackOrderLoad.Packs, Is.EqualTo(200));
         Assert.That(PackOrderLoad.DependenciesPerPack, Is.EqualTo(3));
 
-        // The median stays at the goal's provisional 50 ms, a tenth above the slowest median six quiet
-        // Release runs on the owner's PC measured, which is no room to tighten in. The 99th percentile and
-        // the maximum are the same tick over 21 measured ticks and both are 2.3x the slowest tick of those
-        // runs. A budget may be tightened and never loosened (goal.md, *Performance*; progress.md, T10).
+        // The median stays at the goal's provisional 50 ms, which the measured medians straddle, so the miss
+        // is the owner's to answer (questions.md, Q1). The 99th percentile and the maximum are the same tick
+        // over 21 measured ticks and both are 2.3x the slowest tick measured. A budget may be tightened and
+        // never loosened (goal.md, *Performance*; progress.md, T10).
         Assert.That(scenarios[6].Budget, Is.EqualTo(new TickBudget(
             Median: TimeSpan.FromMilliseconds(PackOrderMedianBudgetMilliseconds),
             Percentile99: TimeSpan.FromMilliseconds(PackOrderPercentile99BudgetMilliseconds),

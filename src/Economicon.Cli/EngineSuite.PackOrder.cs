@@ -25,14 +25,16 @@ public sealed partial class EngineSuite
     private const int PackOrderMeasuredTicks = 21;
 
     // The goal's provisional budget, set without a measurement, is a median of 50 ms for the 200 packs
-    // (work/m3-content-packs/goal.md, *Performance*). Six Release runs on a quiet PC measured medians of 39.2
-    // to 45.3 ms, so the median stays where the owner set it: the measurement is only a tenth under it, which
-    // is no room to tighten in, and twelve earlier runs while he was playing measured 52.5 to 145.0 ms
-    // (progress.md, T10). The 99th percentile and the maximum are the same tick over 21 measured ticks, so
-    // both are 2.3x the slowest tick of those six runs, rounded: the slowest of 21 loads is Windows taking
-    // the disk away and not the work growing, as entity-ids' maximum is the operating system taking the core.
-    // The maximum is also what counts a hitch, so one the owner's own game trips would report hitches that
-    // are nothing of the sort. A budget may be tightened and never loosened (goal.md, *Performance*).
+    // (work/m3-content-packs/goal.md, *Performance*). It stays there and the miss is the owner's to answer
+    // (questions.md, Q1): on a quiet PC the median measured 39.2 to 45.3 ms before engine:schedule-load
+    // joined the same pass and 44.7 to 52.6 ms after it, so it straddles the budget, and a provisional budget
+    // may be tightened and never loosened (progress.md, T10).
+    //
+    // The 99th percentile and the maximum, which the goal did not name, are set from that measurement: the
+    // same tick over 21 measured ticks, so both are 2.3x the slowest tick of those runs, rounded. The slowest
+    // of 21 loads is Windows taking the disk away rather than the work growing, which is the reasoning
+    // entity-ids' maximum uses for the operating system taking a core; and the maximum is also what counts a
+    // hitch, so one the owner's own game trips would report hitches that are nothing of the sort.
     private static readonly TickBudget PackOrderBudget = new(
         Median: TimeSpan.FromMilliseconds(50),
         Percentile99: TimeSpan.FromMilliseconds(300),
