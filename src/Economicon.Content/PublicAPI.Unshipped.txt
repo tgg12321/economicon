@@ -328,3 +328,10 @@ Economicon.Content.ContentErrorKind.PlayerOrderBreaksDependency = 42 -> Economic
 Economicon.Content.ContentStage.Ordering = 2 -> Economicon.Content.ContentStage
 Economicon.Content.PackOrder.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
 Economicon.Content.PackOrder.Ok.get -> bool
+Economicon.Content.PackSet
+Economicon.Content.PackSet.Dispose() -> void
+Economicon.Content.PackSet.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Content.PackSet.Lookup.get -> Economicon.Content.ContentLookup!
+Economicon.Content.PackSet.Ok.get -> bool
+Economicon.Content.PackSet.Packs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.OrderedPack>
+static Economicon.Content.PackSet.Open(System.Collections.Immutable.ImmutableArray<string!> sources, Economicon.Content.PackVersion? game = null, System.Collections.Immutable.ImmutableArray<string!> playerOrder = default(System.Collections.Immutable.ImmutableArray<string!>), Economicon.Content.ContentLimits? limits = null) -> Economicon.Content.PackSet!

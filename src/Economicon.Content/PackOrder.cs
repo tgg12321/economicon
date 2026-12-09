@@ -76,7 +76,7 @@ public sealed partial class PackOrder
 
         if (faults.Count > 0)
         {
-            return new PackOrder([], Sorted(faults));
+            return new PackOrder([], ContentError.ByPlace(faults));
         }
 
         return chosen.IsEmpty
@@ -194,33 +194,6 @@ public sealed partial class PackOrder
         }
 
         return pack.Where;
-    }
-
-    /// <summary>
-    /// The faults by pack, then by where in that pack's manifest they are, then by kind, so one pack set
-    /// always reports its faults in one order whatever order they were found in.
-    /// </summary>
-    private static ImmutableArray<ContentError> Sorted(ImmutableArray<ContentError>.Builder faults)
-    {
-        faults.Sort(static (left, right) =>
-        {
-            var pack = string.CompareOrdinal(left.Where.Pack, right.Where.Pack);
-            if (pack != 0)
-            {
-                return pack;
-            }
-
-            var line = left.Where.Line.CompareTo(right.Where.Line);
-            if (line != 0)
-            {
-                return line;
-            }
-
-            var column = left.Where.Column.CompareTo(right.Where.Column);
-            return column != 0 ? column : ((int)left.Kind).CompareTo((int)right.Kind);
-        });
-
-        return faults.DrainToImmutable();
     }
 
     /// <summary>
