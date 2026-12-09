@@ -48,3 +48,384 @@ around, re-recorded or loosened.
 8-world variants; no existing row is re-recorded). No process file is needed by any task.
 
 Four assumptions are logged in questions.md (A1 to A4).
+
+## T1: the spike (2026-12-09)
+
+**Result: the public surface can go ahead as designed.** With 8 threads an ordered reduction over 1,000,000
+elements takes 0.14 to 0.34 of its 1-thread time at every chunk size from 1,024 to 65,536 when calls follow
+each other, as `econ bench` runs ticks (`ScenarioMeasurement.cs:52`), against the limit of 0.5: no miss to
+park. Every one of the 120 measured
+configurations folded to the same bits as a sequential fold over the same chunks. Nothing in `src/` or
+`tests/` changed; the prototype is `tmp/t1/spike/` (git-ignored, questions.md A2: `Pool.cs`, `Jobs.cs`,
+`Program.cs`, built with `dotnet build tmp/t1/spike/Spike.csproj -c Release -o tmp/t1/out`, run with
+`dotnet tmp/t1/out/Spike.dll time|chunk|idle|alloc|pass`). Gate: `GREEN in 6.2s` before and after.
+
+**What was measured.** A fixed pool (threads made in the constructor; no `Parallel`, `Task.Run`, .NET thread
+pool or `Thread.Sleep`), chunks claimed from one shared counter, each chunk's partial written to a slot of
+its own, the caller folding the slots in chunk order with a combine that is neither associative nor
+commutative (`(folded >> 1) + partial`, checked). Two chunk bodies, both over the same 1,000,000 `long`s:
+
+- **draw**: per element one draw from the chunk's own `RandomSource.ForChunk` stream, one `Fixed64` multiply
+  and a checked add, which is the body design 4.5 and the sweep item of goal.md describe (3.2 ns an element);
+- **sum**: a checked add per element (0.2 ns an element), the lightest body there is, so the one where waking
+  workers weighs most.
+
+Mode **A**: the thread count counts the calling thread, which runs chunks beside N − 1 workers. Mode **B**:
+N workers and the caller only waits. `seq` is the same job with no pool. A spin round is one read of the job
+counter and `Thread.SpinWait(8)`: 101 to 314 ns a round depending on what else was running, so 64 rounds was
+7 to 20 us and 640 rounds 65 to 200 us.
+
+**Machine.** Ryzen 9 9950X3D, Windows 11, .NET 10 Release, `TieredCompilation` off as the engine builds.
+Processors allowed: 16-31 (mask 0xFFFF0000, the agent job), priority BelowNormal, so 8 threads sit on 8 cores'
+16 logical processors. What else was running: 7 to 8 `claude` sessions (the other M1 lanes) in the same job;
+processors 16-31 were at 5 % when the first grid started and at 100 % when it ended (other lanes' builds and
+tests: 72 `dotnet` and 10 `testhost` processes at one sample); the game processors 0-15 were at 7 to 20 %.
+Each number below is from 3 passes (5 for the chunk sweep) interleaved over all configurations, pooled.
+
+**Grid 1: wait and wake, mode, gap between calls** (draw: 300 measured ticks a pass, sum: 1500; a third of
+that with a 2000 us gap). `gap` is serial work the caller does between two calls, so workers run out of spin.
+8-to-1 is against one thread of the same mode, chunk size and gap.
+
+| body | mode | wait | chunk | chunks | threads | gap us | median us | p99 us | max us | cpu ms/tick | pass medians us | 8-to-1 |
+|------|------|------|------:|-------:|--------:|-------:|----------:|-------:|-------:|------------:|-----------------|-------:|
+| draw | seq | - | 1024 | 977 | 1 | 0 | 3419.6 | 6810.3 | 10683.3 | 4.01 | 3231 / 3447 / 5479 |  |
+| draw | A | - | 1024 | 977 | 1 | 0 | 3321.6 | 6185.9 | 7027.1 | 3.77 | 3255 / 4313 / 3327 |  |
+| draw | A | block (Monitor) | 1024 | 977 | 8 | 0 | 824.7 | 965.3 | 1010.9 | 6.02 | 748 / 827 / 846 | 0.248 |
+| draw | A | block (event per worker) | 1024 | 977 | 8 | 0 | 815.4 | 924.9 | 1090.3 | 6.30 | 819 / 754 / 797 | 0.245 |
+| draw | A | spin 64 rounds then block | 1024 | 977 | 8 | 0 | 655.9 | 740.5 | 920.0 | 5.14 | 655 / 655 / 657 | 0.197 |
+| draw | A | spin 644 rounds then block | 1024 | 977 | 8 | 0 | 655.9 | 806.6 | 1124.3 | 5.09 | 654 / 712 / 565 | 0.197 |
+| draw | seq | - | 4096 | 245 | 1 | 0 | 3305.5 | 5546.2 | 6205.6 | 3.39 | 3289 / 3326 / 3293 |  |
+| draw | A | - | 4096 | 245 | 1 | 0 | 3296.7 | 4818.4 | 6500.2 | 3.37 | 3277 / 3311 / 3288 |  |
+| draw | A | block (Monitor) | 4096 | 245 | 8 | 0 | 830.4 | 992.2 | 1114.7 | 6.37 | 825 / 836 / 829 | 0.252 |
+| draw | A | block (event per worker) | 4096 | 245 | 8 | 0 | 826.4 | 964.4 | 1007.4 | 6.41 | 825 / 828 / 827 | 0.251 |
+| draw | A | spin 64 rounds then block | 4096 | 245 | 8 | 0 | 802.5 | 936.6 | 978.6 | 6.09 | 802 / 814 / 723 | 0.243 |
+| draw | A | spin 644 rounds then block | 4096 | 245 | 8 | 0 | 710.0 | 813.6 | 886.8 | 5.47 | 624 / 741 / 711 | 0.215 |
+| draw | seq | - | 16384 | 62 | 1 | 0 | 3386.3 | 6286.6 | 6528.5 | 4.22 | 3239 / 6178 / 3389 |  |
+| draw | A | - | 16384 | 62 | 1 | 0 | 3601.5 | 7012.5 | 30037.1 | 4.53 | 3222 / 6116 / 3547 |  |
+| draw | A | block (Monitor) | 16384 | 62 | 8 | 0 | 790.2 | 963.5 | 1074.7 | 6.06 | 804 / 776 / 805 | 0.219 |
+| draw | A | block (event per worker) | 16384 | 62 | 8 | 0 | 760.7 | 904.2 | 965.1 | 5.89 | 761 / 754 / 845 | 0.211 |
+| draw | A | spin 64 rounds then block | 16384 | 62 | 8 | 0 | 842.7 | 1452.2 | 4272.5 | 6.23 | 867 / 743 / 845 | 0.234 |
+| draw | A | spin 644 rounds then block | 16384 | 62 | 8 | 0 | 743.3 | 1601.9 | 2793.4 | 6.20 | 843 / 703 / 736 | 0.206 |
+| draw | seq | - | 65536 | 16 | 1 | 0 | 3888.6 | 6909.1 | 15310.3 | 4.53 | 5291 / 6113 / 3400 |  |
+| draw | A | - | 65536 | 16 | 1 | 0 | 4065.6 | 11880.7 | 29992.9 | 4.53 | 5928 / 3341 / 3486 |  |
+| draw | A | block (Monitor) | 65536 | 16 | 8 | 0 | 878.8 | 1365.6 | 3048.2 | 5.71 | 934 / 868 / 874 | 0.216 |
+| draw | A | block (event per worker) | 65536 | 16 | 8 | 0 | 870.4 | 3003.7 | 7939.3 | 5.59 | 1073 / 854 / 870 | 0.214 |
+| draw | A | spin 64 rounds then block | 65536 | 16 | 8 | 0 | 865.4 | 1911.6 | 13899.7 | 6.48 | 1022 / 849 / 864 | 0.213 |
+| draw | A | spin 644 rounds then block | 65536 | 16 | 8 | 0 | 849.8 | 1470.3 | 1945.7 | 6.77 | 915 / 845 / 847 | 0.209 |
+| draw | B | block (Monitor) | 4096 | 245 | 1 | 0 | 3459.0 | 6558.7 | 10655.2 | 4.11 | 5399 / 3419 / 3332 |  |
+| draw | B | block (Monitor) | 4096 | 245 | 8 | 0 | 805.7 | 940.8 | 1028.7 | 6.02 | 794 / 776 / 836 | 0.233 |
+| draw | B | block (event per worker) | 4096 | 245 | 1 | 0 | 3471.6 | 7391.2 | 26463.3 | 4.15 | 3971 / 3355 / 3395 |  |
+| draw | B | block (event per worker) | 4096 | 245 | 8 | 0 | 824.1 | 866.3 | 971.1 | 5.97 | 692 / 822 / 828 | 0.237 |
+| draw | B | spin 64 rounds then block | 4096 | 245 | 1 | 0 | 3466.3 | 7199.8 | 16035.4 | 4.36 | 3419 / 3412 / 5484 |  |
+| draw | B | spin 64 rounds then block | 4096 | 245 | 8 | 0 | 741.1 | 923.3 | 993.9 | 5.80 | 678 / 742 / 754 | 0.214 |
+| draw | B | spin 644 rounds then block | 4096 | 245 | 1 | 0 | 3436.6 | 6534.4 | 14053.3 | 4.24 | 3346 / 4517 / 3442 |  |
+| draw | B | spin 644 rounds then block | 4096 | 245 | 8 | 0 | 671.4 | 1223.3 | 3564.7 | 5.66 | 665 / 758 / 633 | 0.195 |
+| draw | A | - | 4096 | 245 | 1 | 100 | 3331.2 | 6376.8 | 6512.9 | 3.91 | 3278 / 3389 / 3312 |  |
+| draw | A | block (Monitor) | 4096 | 245 | 8 | 100 | 783.5 | 1848.3 | 3690.9 | 6.56 | 760 / 809 / 765 | 0.235 |
+| draw | A | block (event per worker) | 4096 | 245 | 8 | 100 | 762.7 | 3741.8 | 16108.8 | 6.35 | 824 / 774 / 746 | 0.229 |
+| draw | A | spin 64 rounds then block | 4096 | 245 | 8 | 100 | 819.3 | 1069.6 | 1109.5 | 6.77 | 886 / 823 / 759 | 0.246 |
+| draw | A | spin 644 rounds then block | 4096 | 245 | 8 | 100 | 655.4 | 868.4 | 1110.9 | 6.25 | 655 / 765 / 607 | 0.197 |
+| draw | A | - | 4096 | 245 | 1 | 2000 | 3332.0 | 6364.3 | 6653.4 | 5.99 | 3224 / 5667 / 3321 |  |
+| draw | A | block (Monitor) | 4096 | 245 | 8 | 2000 | 978.0 | 1134.7 | 1209.6 | 8.70 | 1010 / 845 / 993 | 0.294 |
+| draw | A | block (event per worker) | 4096 | 245 | 8 | 2000 | 987.0 | 1140.0 | 1206.0 | 9.69 | 1011 / 902 / 1001 | 0.296 |
+| draw | A | spin 64 rounds then block | 4096 | 245 | 8 | 2000 | 996.7 | 1149.3 | 1360.8 | 8.75 | 1012 / 892 / 1004 | 0.299 |
+| draw | A | spin 644 rounds then block | 4096 | 245 | 8 | 2000 | 1004.7 | 3708.0 | 13502.1 | 10.26 | 1014 / 938 / 1004 | 0.302 |
+| sum | seq | - | 1024 | 977 | 1 | 0 | 211.9 | 348.2 | 3425.5 | 0.24 | 208 / 220 / 210 |  |
+| sum | A | - | 1024 | 977 | 1 | 0 | 215.7 | 338.0 | 519.6 | 0.25 | 213 / 215 / 331 |  |
+| sum | A | block (Monitor) | 1024 | 977 | 8 | 0 | 62.3 | 86.3 | 143.4 | 0.45 | 61 / 63 / 63 | 0.289 |
+| sum | A | block (event per worker) | 1024 | 977 | 8 | 0 | 66.5 | 89.6 | 135.0 | 0.46 | 66 / 63 / 70 | 0.308 |
+| sum | A | spin 64 rounds then block | 1024 | 977 | 8 | 0 | 53.2 | 69.6 | 148.1 | 0.42 | 54 / 51 / 55 | 0.247 |
+| sum | A | spin 644 rounds then block | 1024 | 977 | 8 | 0 | 51.0 | 62.0 | 133.4 | 0.42 | 49 / 56 / 50 | 0.236 |
+| sum | seq | - | 4096 | 245 | 1 | 0 | 218.2 | 317.5 | 411.5 | 0.23 | 202 / 254 / 213 |  |
+| sum | A | - | 4096 | 245 | 1 | 0 | 252.8 | 330.9 | 1054.1 | 0.25 | 202 / 254 / 313 |  |
+| sum | A | block (Monitor) | 4096 | 245 | 8 | 0 | 68.3 | 149.7 | 1457.7 | 0.38 | 62 / 66 / 86 | 0.270 |
+| sum | A | block (event per worker) | 4096 | 245 | 8 | 0 | 63.2 | 105.9 | 392.1 | 0.35 | 60 / 59 / 84 | 0.250 |
+| sum | A | spin 64 rounds then block | 4096 | 245 | 8 | 0 | 44.6 | 95.5 | 835.5 | 0.40 | 42 / 44 / 56 | 0.176 |
+| sum | A | spin 644 rounds then block | 4096 | 245 | 8 | 0 | 51.3 | 296.1 | 2647.7 | 0.49 | 45 / 51 / 60 | 0.203 |
+| sum | seq | - | 16384 | 62 | 1 | 0 | 218.9 | 382.2 | 11150.3 | 0.25 | 200 / 256 / 234 |  |
+| sum | A | - | 16384 | 62 | 1 | 0 | 271.3 | 457.2 | 1781.0 | 0.27 | 200 / 321 / 271 |  |
+| sum | A | block (Monitor) | 16384 | 62 | 8 | 0 | 68.6 | 121.5 | 8043.8 | 0.38 | 65 / 66 / 85 | 0.253 |
+| sum | A | block (event per worker) | 16384 | 62 | 8 | 0 | 61.3 | 104.5 | 2920.1 | 0.44 | 58 / 58 / 76 | 0.226 |
+| sum | A | spin 64 rounds then block | 16384 | 62 | 8 | 0 | 40.0 | 132.4 | 14949.9 | 0.35 | 34 / 39 / 60 | 0.147 |
+| sum | A | spin 644 rounds then block | 16384 | 62 | 8 | 0 | 42.1 | 355.7 | 32438.8 | 0.47 | 42 / 34 / 72 | 0.155 |
+| sum | seq | - | 65536 | 16 | 1 | 0 | 270.4 | 551.4 | 30691.4 | 0.29 | 201 / 338 / 374 |  |
+| sum | A | - | 65536 | 16 | 1 | 0 | 332.4 | 935.5 | 15610.2 | 0.30 | 202 / 334 / 372 |  |
+| sum | A | block (Monitor) | 65536 | 16 | 8 | 0 | 74.8 | 116.4 | 404.3 | 0.38 | 73 / 73 / 81 | 0.225 |
+| sum | A | block (event per worker) | 65536 | 16 | 8 | 0 | 60.4 | 88.0 | 129.8 | 0.28 | 57 / 58 / 67 | 0.182 |
+| sum | A | spin 64 rounds then block | 65536 | 16 | 8 | 0 | 46.0 | 72.3 | 149.0 | 0.39 | 43 / 46 / 48 | 0.138 |
+| sum | A | spin 644 rounds then block | 65536 | 16 | 8 | 0 | 47.2 | 99.2 | 2132.0 | 0.44 | 46 / 42 / 59 | 0.142 |
+| sum | B | block (Monitor) | 4096 | 245 | 1 | 0 | 238.7 | 558.5 | 4149.2 | 0.29 | 230 / 220 / 392 |  |
+| sum | B | block (Monitor) | 4096 | 245 | 8 | 0 | 81.6 | 145.2 | 11411.6 | 0.44 | 79 / 75 / 105 | 0.342 |
+| sum | B | block (event per worker) | 4096 | 245 | 1 | 0 | 325.3 | 473.0 | 16394.2 | 0.31 | 276 / 336 / 394 |  |
+| sum | B | block (event per worker) | 4096 | 245 | 8 | 0 | 71.7 | 206.0 | 14402.3 | 0.51 | 71 / 60 / 96 | 0.220 |
+| sum | B | spin 64 rounds then block | 4096 | 245 | 1 | 0 | 233.1 | 1864.3 | 22775.0 | 0.28 | 227 / 216 / 379 |  |
+| sum | B | spin 64 rounds then block | 4096 | 245 | 8 | 0 | 54.9 | 142.7 | 437.8 | 0.53 | 54 / 52 / 66 | 0.236 |
+| sum | B | spin 644 rounds then block | 4096 | 245 | 1 | 0 | 237.3 | 650.6 | 30366.5 | 0.50 | 236 / 218 / 295 |  |
+| sum | B | spin 644 rounds then block | 4096 | 245 | 8 | 0 | 46.1 | 66.2 | 302.8 | 0.38 | 47 / 44 / 48 | 0.194 |
+| sum | A | - | 4096 | 245 | 1 | 100 | 223.4 | 412.6 | 4300.1 | 0.35 | 235 / 204 / 257 |  |
+| sum | A | block (Monitor) | 4096 | 245 | 8 | 100 | 80.1 | 344.7 | 31559.4 | 0.52 | 83 / 75 / 86 | 0.359 |
+| sum | A | block (event per worker) | 4096 | 245 | 8 | 100 | 66.5 | 255.6 | 5187.9 | 0.55 | 62 / 65 / 78 | 0.298 |
+| sum | A | spin 64 rounds then block | 4096 | 245 | 8 | 100 | 73.3 | 176.0 | 711.8 | 0.69 | 70 / 70 / 107 | 0.328 |
+| sum | A | spin 644 rounds then block | 4096 | 245 | 8 | 100 | 48.4 | 94.7 | 2996.9 | 1.19 | 44 / 48 / 56 | 0.217 |
+| sum | A | - | 4096 | 245 | 1 | 2000 | 210.4 | 530.5 | 2080.2 | 2.25 | 201 / 208 / 336 |  |
+| sum | A | block (Monitor) | 4096 | 245 | 8 | 2000 | 110.4 | 192.6 | 235.4 | 3.03 | 108 / 107 / 122 | 0.525 |
+| sum | A | block (event per worker) | 4096 | 245 | 8 | 2000 | 102.2 | 242.8 | 3319.5 | 2.69 | 109 / 100 / 100 | 0.486 |
+| sum | A | spin 64 rounds then block | 4096 | 245 | 8 | 2000 | 106.3 | 309.4 | 2656.2 | 2.84 | 107 / 102 / 120 | 0.505 |
+| sum | A | spin 644 rounds then block | 4096 | 245 | 8 | 2000 | 126.1 | 804.6 | 16128.8 | 4.14 | 124 / 102 / 145 | 0.599 |
+
+`cpu ms/tick` in this grid is the process's sampled processor time and includes the caller's gap; it is only
+a rough guide (the idle table below counts cycles instead). Maxima of tens of milliseconds are other lanes
+taking the processors, not the pool: they appear on `seq` rows with no pool at all.
+
+What the grid says:
+
+- **Back to back the ratio holds with room, with either body and any wait:** draw 0.20 to 0.25, sum 0.14 to
+  0.31 (mode A; mode B's worst is 0.34). 8 threads give 4 to 5 times, not 8: they share 8 cores' 16 logical processors with the other lanes.
+- **Once workers have gone to sleep, waking them costs about 50 to 70 us here**, whatever the wait (gap of
+  2000 us: sum 102 to 126 us against 45 to 68 back to back; draw 978 to 1005 against 710 to 830). For the
+  draw body that is still 0.29 to 0.30. For the bare sum, 210 us of work in all, it is 0.49 to 0.60: a
+  reduction that small is not worth a parallel call from cold. `jobs-load` runs its ticks back to back, so
+  this is not the benchmark's case; it is recorded so nobody is surprised by it.
+- **A short spin before blocking saves up to 30 % when calls follow each other** (sum at 4096: 45 against 63
+  to 68 us; draw at 1024: 656 against 815 to 825 us; least on draw at 4096: 802 against 826 to 830 us) and
+  nothing once the gap is longer than the spin.
+
+**Grid 2: chunk size** (mode A, spin 64 rounds then block, 5 passes; run twice, the second while other lanes
+took the processors to 100 %).
+
+| body | chunk | chunks | 1 thread median us | 8 threads median us, run 1 / run 2 | p99 us, run 1 / run 2 | max us, run 1 / run 2 | 8-to-1, run 1 / run 2 |
+|------|------:|-------:|-------------------:|-----------------------------------:|----------------------:|----------------------:|----------------------:|
+| draw | 256 | 3907 | 3249.5 / 3402.5 | 658.1 / 726.5 | 816.6 / 1188.1 | 874.0 / 1418.0 | 0.203 / 0.214 |
+| draw | 1024 | 977 | 3235.3 / 3333.4 | 649.8 / 682.5 | 1302.7 / 2083.9 | 2441.1 / 8517.3 | 0.201 / 0.205 |
+| draw | 4096 | 245 | 3223.3 / 3335.0 | 803.4 / 794.8 | 1432.2 / 2493.1 | 43355.9 / 19489.8 | 0.249 / 0.238 |
+| draw | 16384 | 62 | 3231.3 / 3283.6 | 842.2 / 848.5 | 1103.0 / 1161.9 | 1324.2 / 4439.1 | 0.261 / 0.258 |
+| draw | 65536 | 16 | 3230.8 / 3350.8 | 847.3 / 873.6 | 1350.1 / 2350.3 | 1543.5 / 19632.7 | 0.262 / 0.261 |
+| draw | 262144 | 4 | 3248.1 / 3415.3 | 1640.8 / 1682.3 | 2171.0 / 14632.0 | 2283.1 / 35157.4 | 0.505 / 0.493 |
+| sum | 256 | 3907 | 227.7 / 233.9 | 85.9 / 85.8 | 96.9 / 257.2 | 233.2 / 31545.4 | 0.377 / 0.367 |
+| sum | 1024 | 977 | 200.4 / 207.5 | 43.8 / 46.8 | 49.7 / 192.4 | 94.9 / 78095.6 | 0.219 / 0.226 |
+| sum | 4096 | 245 | 193.3 / 209.1 | 45.9 / 37.3 | 52.9 / 211.1 | 141.3 / 32933.3 | 0.237 / 0.178 |
+| sum | 16384 | 62 | 192.0 / 198.2 | 42.9 / 43.5 | 51.8 / 89.9 | 112.8 / 192.3 | 0.223 / 0.219 |
+| sum | 65536 | 16 | 193.1 / 201.4 | 44.8 / 45.7 | 73.5 / 124.6 | 142.8 / 17016.0 | 0.232 / 0.227 |
+| sum | 262144 | 4 | 192.5 / 212.9 | 78.7 / 104.1 | 158.7 / 237.5 | 248.9 / 106674.1 | 0.409 / 0.489 |
+
+**Idle and paced cost of each wait** (8 threads, sum body, chunk 4096; processor time counted in cycles with
+`QueryProcessCycleTime`, 4,294,581 cycles to a millisecond of one busy thread, because Windows' sampled
+processor time over-counts work that starts on a timer tick). Idle: nothing submitted for 2 s. Paced: 120
+calls, the caller waiting 10 ms on a timer between them (65 calls a second).
+
+| wait | idle: cpu ms per second | paced: cpu ms per call | paced: median us |
+|------|------------------------:|-----------------------:|-----------------:|
+| one thread, no workers | 0.0 | 0.32 | 312.3 |
+| block (Monitor) | 0.0 | 0.63 | 116.1 |
+| block (event per worker) | 0.0 | 0.66 | 97.8 |
+| spin 64 rounds then block | 0.0 | 0.96 | 125.6 |
+| spin 640 rounds then block | 0.7 | 2.94 | 118.1 |
+| spin, never block | 7000.4 | 108.70 | 49.2 |
+
+A worker that never blocks is the fastest to answer (49 us) and takes a whole core for itself while the pool
+is idle: 7 workers, 7.0 s of processor time a second, on the cores the owner's PC shares with his games. Any
+bounded spin costs nothing idle. Per isolated call, 64 rounds cost 0.3 ms of processor time over blocking at
+once, and 640 rounds 2.3 ms.
+
+### Decision: how workers wait and wake (T1, 2026-12-09)
+**Options:**
+1. *Block at once* (`Monitor.Wait` on one gate, woken by `PulseAll`; or a kernel event per worker). Nothing
+   spent idle. Up to 30 % slower than a short spin when calls follow each other (grid 1). The two blocking
+   forms measure the same within the noise (sum, back to back: 62 to 75 us on the gate, 60 to 66 us on events;
+   cold: 110 against 102 us).
+2. *Spin a bounded number of rounds, then block.* What the established schedulers do: .NET's thread pool
+   semaphore spins before it blocks, its bound "chosen to be in the range of typical thread wake latency",
+   about 35 us, and wakes "one waiter at a time"; rayon's idle worker searches "a certain number of rounds",
+   then gets sleepy and sleeps on a condition variable, with a jobs counter re-checked before sleeping so a
+   wake-up is not lost; Go keeps a few "spinning" threads and parks the rest, because unparking a thread per
+   piece of work "would lead to excessive thread parking/unparking"; .NET's own guidance is a two-phase wait,
+   spin "a few dozen or a few hundred cycles" and then make the kernel wait, and its `ManualResetEventSlim`
+   spins "on the order of 10s of microseconds" before it does. Measured here: 64 rounds (7 to 20 us) saves up
+   to 30 % back to back and costs 0.3 ms of processor time per isolated call; 640 rounds
+   helps only when calls are 100 us apart (sum 48 against 73 us) and costs 2.3 ms per isolated call.
+3. *Spin without blocking.* Fastest (49 us where blocking gives 98 to 126 us) and 7 cores at 100 % while idle.
+   Ruled out by the owner's PC (workflow doc: the owner games while agents work) and by any player's laptop.
+
+**Sources:** grids 1 and the idle table above;
+https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Threading/LowLevelLifoSemaphore.cs,
+https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Threading/PortableThreadPool.WorkerThread.cs,
+https://github.com/rayon-rs/rayon/blob/main/rayon-core/src/sleep/README.md,
+https://raw.githubusercontent.com/golang/go/master/src/runtime/proc.go (the "Worker thread parking/unparking"
+comment), https://learn.microsoft.com/en-us/dotnet/standard/threading/spinwait,
+https://learn.microsoft.com/en-us/dotnet/api/system.threading.thread.spinwait,
+https://learn.microsoft.com/en-us/dotnet/api/system.threading.monitor.wait,
+https://learn.microsoft.com/en-us/dotnet/api/system.threading.manualreseteventslim (all read 2026-12-09).
+**Chosen:** option 2 with the short bound: a worker with no work re-reads the job counter for 64 rounds of
+`Thread.SpinWait(8)`, then blocks in `Monitor.Wait` on the pool's gate; a caller waiting for its last chunks
+does the same. The bound is a count of rounds and not a time, because `Economicon.Core` reads no clock. The
+poster skips the gate when no worker sleeps (a sleeper count written with `Interlocked` before the worker
+re-reads the job counter, and the poster writing the counter before it reads the sleeper count, so neither can
+miss the other). `Monitor` over an event per worker: same speed, one object, no kernel handles to dispose,
+and `Pulse` can still wake fewer workers than there are when a job has fewer chunks. `Thread.SpinWait` is the
+plain processor loop; the `SpinWait` struct is not used, because it "will itself initiate context switches if
+it spins long enough", which hands the wait to the operating system where the pool cannot bound it. T2 may move the bound if its own tests show reason; a
+never-blocking worker is not an option.
+
+### Decision: whether the calling thread runs chunks, and what "thread count" counts (T1, 2026-12-09)
+**Options:**
+1. *Mode A: the thread count is the number of threads that run chunks, the calling thread among them.* A
+   scheduler of N threads makes N − 1 workers. With 1 thread there is no worker: the calling thread runs every
+   chunk, in chunk order, and the pool costs nothing measurable over a plain loop (draw 3297 against 3306 us
+   at 4096, sum 216 against 212 us at 1024, inside the noise). Unity does the same on `Complete`:
+   it "attempts to execute the job on the thread which calls the Complete method".
+2. *Mode B: N workers; the caller only waits.* The number of busy threads is exactly N whoever calls. With 1
+   thread every call is a hand-off to the one worker and back: draw 3437 to 3472 us against 3297, sum 233 to
+   325 us against 216 to 253. With 8 it measures the same as A (draw 671 to 824 against 710 to 830 us).
+**Sources:** grid 1; https://docs.unity.com/en-us/engine/current/script-reference/unity/jobs/jobhandle/complete
+(read 2026-12-09, redirected from docs.unity3d.com).
+**Chosen:** A. "1 thread" then means one thread runs every chunk, which is what the sweep's 1-thread run must
+mean, with no hand-off in it. A caller always makes progress on its own job even when every worker is busy
+with another caller's, which is the floor T3's "no caller waits forever" stands on. `econ`'s default of
+cores − 1 then counts the sim thread and its workers together and leaves one core for the frame. What A costs,
+for T3's record: with several callers on one pool the threads running chunks can number callers + N − 1, so
+the thread count bounds the workers and not the callers. For T5: a chunk run by the calling thread carries the
+caller's own number, the workers 1 to N − 1 theirs (the spike hands each chunk a `worker` argument, 0 for the
+caller).
+
+### Decision: how a chunk's work is passed without allocating (T1, 2026-12-09)
+Measured on the sum body, 3000 calls after warm-up, bytes read on the calling thread:
+
+| how the work is passed | chunk | threads | median us | p99 us | caller bytes per call |
+|------------------------|------:|--------:|----------:|-------:|----------------------:|
+| class job (overridden method) | 1024 | 1 | 200.3 | 208.4 | 0 |
+| delegate + state object | 1024 | 1 | 208.1 | 218.2 | 0 |
+| struct job boxed each call | 1024 | 1 | 208.0 | 216.3 | 56 |
+| lambda capturing a local each call | 1024 | 1 | 208.4 | 233.1 | 152 |
+| class job (overridden method) | 1024 | 8 | 44.1 | 59.4 | 0 |
+| delegate + state object | 1024 | 8 | 49.1 | 53.9 | 0 |
+| struct job boxed each call | 1024 | 8 | 59.3 | 65.8 | 56 |
+| lambda capturing a local each call | 1024 | 8 | 50.6 | 76.8 | 152 |
+| class job (overridden method) | 4096 | 1 | 196.6 | 239.5 | 0 |
+| delegate + state object | 4096 | 1 | 203.8 | 329.8 | 0 |
+| struct job boxed each call | 4096 | 1 | 203.7 | 274.4 | 56 |
+| lambda capturing a local each call | 4096 | 1 | 202.0 | 240.7 | 152 |
+| class job (overridden method) | 4096 | 8 | 43.4 | 46.2 | 0 |
+| delegate + state object | 4096 | 8 | 44.9 | 62.5 | 0 |
+| struct job boxed each call | 4096 | 8 | 44.3 | 56.9 | 56 |
+| lambda capturing a local each call | 4096 | 8 | 45.4 | 59.3 | 152 |
+
+**Options:**
+1. *A job object*: a class the caller makes once and reuses, whose overridden method is handed each chunk's
+   index and range (one virtual call per chunk, never per element). 0 bytes; fastest by a hair.
+2. *A delegate and a state object*: 0 bytes only while the lambda is `static` and the state is a class made
+   beforehand. The same call written with a lambda that captures a local compiles, runs, and allocates 152
+   bytes a call that only an allocation test notices. Microsoft's partitioner guide puts a delegate call at
+   "about the same as a virtual method call", and the table agrees: no measurable difference in time.
+3. *A struct job* (Unity's `IJobParallelFor` is a struct): to reach a worker's non-generic loop it is boxed,
+   56 bytes a call here; avoiding the box needs a holder kept per job type, which is a static cache (banned)
+   or a lookup per call.
+**Sources:** the table above;
+https://learn.microsoft.com/en-us/dotnet/standard/parallel-programming/custom-partitioners-for-plinq-and-tpl,
+https://docs.unity.com/en-us/engine/current/manual/scripting/programming-distribute-work-threads/job-system/parallel-for-jobs
+(both read 2026-12-09).
+**Chosen:** option 1. The work is an object with fields, so there is no closure, no boxed callback and no
+per-call array, and nothing about the call shape can allocate by accident; a mod writes the same class the
+engine does. The chunk's index, range and the thread's number arrive as the method's arguments (T2 names the
+type; T5 adds what a zone and a log line need to the same hand-over).
+
+### Decision: how the reduction holds its partials (T1, 2026-12-09)
+| partials | chunk | chunks | threads | median us | p99 us |
+|----------|------:|-------:|--------:|----------:|-------:|
+| packed (8 B apart) | 64 | 15625 | 8 | 1404.4 | 1519.4 |
+| padded (64 B apart) | 64 | 15625 | 8 | 363.7 | 471.0 |
+| packed (8 B apart) | 1024 | 977 | 8 | 41.3 | 47.3 |
+| padded (64 B apart) | 1024 | 977 | 8 | 41.9 | 52.5 |
+| packed (8 B apart) | 4096 | 245 | 8 | 36.5 | 47.0 |
+| padded (64 B apart) | 4096 | 245 | 8 | 34.9 | 46.4 |
+
+**Options:**
+1. *One array of partials owned by the reduction's job object*, a slot per chunk, grown when a call brings
+   more chunks than it has held (warm-up only), folded by the caller in index order after the last chunk.
+   Typed, so no boxing whatever the partial's type.
+2. *A buffer owned by the scheduler*: one per partial type means a lookup by type per call, or `object`
+   partials and a box per chunk.
+3. *The caller's stack* (`stackalloc`): a span cannot be held where workers can reach it, and a pointer makes
+   the public call unsafe and limits partials to unmanaged types.
+4. *Padding each slot to a cache line*: no gain at any chunk size worth using (table); it matters only at 64
+   elements a chunk, where the padded run is still 9 times slower than packed slots at 1024.
+**Sources:** the table above (sum body, 3000 calls).
+**Chosen:** option 1, packed. Slots are written once per chunk, so neighbours sharing a cache line cost
+nothing measurable from 1024 elements a chunk up. The order of the fold is the slot index and nothing else,
+which is what makes it the same with any thread count.
+
+### Decision: the chunk size `jobs-load` uses (T1, 2026-12-09)
+**Options:** 256, 1024, 4096, 16384, 65536 and 262144 elements, grid 2, both bodies, two runs.
+- 256: the light body pays for 3907 claims and for partials sharing cache lines (86 us against 44).
+- 1024: the best or tied on the draw body in both runs (650 and 683 us; 4096 gives 803 and 795, 16384 gives
+  842 and 849) and within the noise of the best on the sum body (44 and 47 us against 37 to 46). One thread
+  pays nothing for the 977 claims (3235 us against 3223 at 4096).
+- 4096 and 16384: as good on the light body, 20 to 30 % slower on the draw body.
+- 65536 and 262144: 16 and 4 chunks for 8 threads, so one late thread holds the call (262144: ratio 0.49
+  to 0.51).
+**Sources:** grid 2. Prior art agrees on the direction and gives no number: Unity, "Starting at 1 and
+increasing the batch count until there are negligible performance gains is a good strategy"; Microsoft, the
+synchronization cost "is inversely proportional to the size of the chunks" while small chunks balance the
+load (URLs under the passing decision). oneTBB's chunking guide was fetched too
+(https://uxlfoundation.github.io/oneTBB/main/tbb_userguide/Controlling_Chunking_os.html) but its grainsize
+passage reached this session only as a summary, so nothing here rests on it.
+**Chosen:** 1024 elements a chunk, 977 chunks, with the draw body (one chunk-stream draw, one `Fixed64`
+multiply and a checked add per element, an order-sensitive combine), because that is the work design 4.5
+says a system does; the light sum also passes (0.14 to 0.31 in mode A from 1024 to 65536), so the body is
+not what makes the ratio hold.
+Expected on this PC: about 3.2 to 3.3 ms with 1 thread and 0.65 to 0.83 ms with 8, ratio 0.20 to 0.25. Why
+smaller chunks help the draw body here was not pinned down (the likeliest reason is balance: with 8 threads on
+logical processors other lanes also use, a thread that loses its processor holds up 3 us of work at 1024 and
+54 us at 16384); it held in both runs, so it is taken as measured. The chunk size is handed in by the caller
+in any case; this is only the number the scenario passes.
+
+### Decision: how zero allocation is checked on workers (T1, 2026-12-09)
+`Economicon.Testing`'s `Allocation.Measure` reads the calling thread's count only. The spike ran 200 measured
+calls after 100 warm-up calls (chunk 4096) with a chunk body that allocates on workers only, never on the
+caller, and read three counts:
+
+| threads | chunk body | caller's own count (B) | each thread's own count, summed (B) | process-wide precise count (B) | verdict |
+|--------:|------------|-----------------------:|------------------------------------:|-------------------------------:|---------|
+| 1 | clean | 0 | 0 | 0 | green |
+| 8 | clean | 0 | 0 | 0 | green |
+| 8 | a closure made on each worker chunk | 0 | 3657984 | 3657984 | red |
+| 8 | a boxed long made on each worker chunk | 0 | 1001904 | 1001904 | red |
+
+(With 1 thread there is no worker, so the worker-only allocations do not happen: 0 on all three.) Twenty
+repeats of the clean body with 8 threads: each thread's own count was non-zero 0 times and the process-wide
+count 0 times. The same with one unrelated thread allocating in the process: each thread's own count non-zero
+0 times, the process-wide count non-zero 20 times of 20 (up to 3,578,696 B). A read of the thread's own count
+costs 1.0 ns; a precise process-wide read 1.0 us.
+
+**Options:**
+1. *The caller's count only* (today's helper): blind. A closure or a box on every worker chunk reads 0.
+2. *Each thread reads its own count* (`GC.GetAllocatedBytesForCurrentThread`) at the start of the first chunk
+   it runs in the measured calls and at the end of the last, and the test sums the differences. Exact, catches
+   both leaks to the byte, and nothing another thread does can move it. It covers everything the thread did in
+   between, the pool's own code between chunks and between calls included. It sees only threads that ran a
+   chunk, which is what the goal asks ("every worker that runs a chunk"); the test asserts every worker ran
+   one.
+3. *The process-wide precise count* (`GC.GetTotalAllocatedBytes(precise: true)`) around the measured calls:
+   exact and sees every thread, which is its flaw in a test host: any other thread's allocation fails the
+   test (20 of 20 here). The documentation notes only that it "entails a significant performance penalty".
+**Sources:** the tables above; https://learn.microsoft.com/en-us/dotnet/api/system.gc.getallocatedbytesforcurrentthread,
+https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalallocatedbytes (read 2026-12-09).
+**Chosen:** option 2, beside the existing helper for the calling thread (in mode A the caller's own chunks are
+inside the helper's count already). The two conditions the helper enforces apply to the workers' counts
+unchanged, since it is the same counter: a host that does not collect in the background, and a fixture that
+is `[NonParallelizable]`. T2 decides where the per-thread reading lives (a test job that reads it inside its
+chunks needs nothing new in the scheduler; a helper in `Economicon.Testing` would be declared in its
+`PublicAPI.Unshipped.txt`). The throwaway code that leaks must keep the object alive in a field: .NET 10 puts
+a closure or a box that does not escape on the stack, and such a test would be green for the wrong reason.
+
+**For the tasks that follow.**
+- T2: the claim is one compare-and-swap on a counter that holds the job's number and the next chunk; a worker
+  reads the counter first and the job's fields after it, so a claim that succeeds proves the fields are that
+  job's. The spike has no failure path, disposal test, nested-call check or more than one caller at a time
+  (one lock around the whole call): those are T2's and T3's.
+- T4: `econ bench` reads allocated bytes on the calling thread only (`ScenarioMeasurement.cs:51`), so the
+  "0 bytes per tick" it reports for `jobs-load` covers the caller; the workers' zero is what T2's and T3's
+  tests prove. Its ticks run back to back, the case measured in grids 1 and 2.
+- Follow-up, not this goal's: a parallel call on very little work (about 0.2 ms in all) from cold workers gains
+  nothing (ratio 0.49 to 0.60); a system that small should not split its work. Nothing in the repo does yet.
+
+Assumptions logged: questions.md A5 to A10.

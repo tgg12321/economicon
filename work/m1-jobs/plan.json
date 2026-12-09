@@ -30,7 +30,7 @@
         "If the 8-thread median is over half the 1-thread median, the miss is recorded with its measurements and re-measured in a quieter window before it counts (goal.md, *Risks and unknowns*); no chunk size or scenario shape is chosen only to pass under load, and the spike says whether the public surface can go ahead as designed."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {

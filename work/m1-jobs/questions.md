@@ -39,3 +39,63 @@ the six-rules build after `m1-determinism-analyzers` lands, are acceptance crite
 (b) A gate-only task at the end: a whole session that builds nothing.
 **Chosen:** (a).
 **To change it later:** Nothing to redo.
+
+## A5 (T1, 2026-12-09): One thread means the calling thread does all the work; more threads add helpers
+**Question:** Does the thread that submits parallel work run part of it, and what does a scheduler's thread
+count count?
+**Options:** (a) The count includes the calling thread: N threads make N - 1 workers, and with 1 there is no
+worker and no hand-off (measured: no cost over a plain loop). A caller always advances its own job. With
+several callers on one pool, running threads can number callers + N - 1. (b) N workers and the caller only
+waits: exactly N busy threads, but 1 thread pays a hand-off on every call (draw 3437 to 3472 us against 3297)
+and a caller depends on the workers for any progress. Numbers in progress.md, T1.
+**Chosen:** (a). `econ`'s default of cores - 1 then counts the sim thread and its workers together.
+**To change it later:** The scheduler's constructor, its wait for completion, the trace's thread numbering
+(T5) and the pool-sharing record (T3); callers' code would not change.
+
+## A6 (T1, 2026-12-09): Idle helper threads wait briefly, then sleep, so an idle pool uses no processor time
+**Question:** How do workers wait for work and get woken?
+**Options:** (a) Spin 64 short rounds (7 to 20 us), then block on the pool's gate: up to 30 % faster than
+blocking at once when calls follow each other, 0.3 ms of processor time per isolated call, nothing when idle.
+(b) Block at once: simplest, nothing spent, slower back to back. (c) Never block: fastest to answer, and 7
+cores at 100 % while idle. Numbers and sources in progress.md, T1.
+**Chosen:** (a).
+**To change it later:** One constant and the worker's wait loop in the scheduler; no caller changes.
+
+## A7 (T1, 2026-12-09): A piece of parallel work is written as a small reusable object, not an inline function
+**Question:** How does a chunk's work reach the scheduler without allocating?
+**Options:** (a) A class the caller makes once, with an overridden method handed each chunk's index and
+range: 0 bytes, and no call shape that allocates by accident. (b) A delegate and a state object: 0 bytes
+only while the lambda captures nothing; a capturing lambda costs 152 bytes a call unnoticed. (c) A struct
+job: boxed to reach a worker, 56 bytes a call. Same speed for all three (progress.md, T1).
+**Chosen:** (a).
+**To change it later:** The public call's shape and every caller written against it (the scenarios, TestMod,
+later the systems); cheapest to change before T2 declares the public API.
+
+## A8 (T1, 2026-12-09): Each piece of work keeps its own partial results, combined in a fixed order at the end
+**Question:** Where does an ordered reduction hold its per-chunk partials?
+**Options:** (a) An array owned by the reduction's job object, one slot per chunk, grown only during warm-up,
+folded by the caller in slot order. (b) A scheduler-owned buffer: a lookup by type per call, or boxed
+partials. (c) The caller's stack: unsafe and unmanaged types only. Padding slots to a cache line gains
+nothing from 1024 elements a chunk up (progress.md, T1).
+**Chosen:** (a), slots packed.
+**To change it later:** The reduction's base type; callers' combine and per-chunk code would not change.
+
+## A9 (T1, 2026-12-09): The speed test splits a million items into pieces of 1,024, the fastest size measured
+**Question:** Which chunk size and per-element work does `jobs-load` use?
+**Options:** Chunk sizes 256 to 262144 measured twice with two bodies (progress.md, T1, grid 2). 1024 is best
+or tied on the draw body (650 to 683 us with 8 threads; 4096 gives 795 to 803) and within the noise on a bare
+sum; 256 and 262144 are clearly worse. Body: one chunk-stream draw, one `Fixed64` multiply and a checked add
+per element (what design 4.5 says a system does), or a bare checked sum (also passes, 0.14 to 0.31).
+**Chosen:** 1024 elements a chunk with the draw body. Callers hand in their own chunk size in any case.
+**To change it later:** One number and one loop body in the scenario, and its two baselines recorded again.
+
+## A10 (T1, 2026-12-09): Memory use on helper threads is checked by each thread counting its own
+**Question:** How do tests prove a worker allocates nothing, when the testing helper reads the calling thread
+only?
+**Options:** (a) Each thread reads its own allocation count at the start of its first chunk and the end of
+its last in the measured calls; the test sums them and asserts every worker ran a chunk. Exact, and no other
+thread can move it. (b) The process-wide precise count: exact, but any other thread's allocation fails the
+test (20 of 20 runs with one unrelated allocating thread). Both caught a closure and a boxed value made on
+workers to the byte, where the caller's own count read 0 (progress.md, T1).
+**Chosen:** (a), beside the existing helper for the calling thread.
+**To change it later:** The scheduler's allocation tests only.
