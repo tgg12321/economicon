@@ -746,6 +746,13 @@ worth a decision (workflow doc), so no further tuning was done.
 **Sources:** `https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md`
 (read this session, for the recommendation and for the ordering of action kinds); the measurements above.
 
+- CI on the goal branch at the end of this session, all four jobs green:
+  `https://github.com/tgg12321/economicon/actions/runs/48261504205` (commit `87ddd12`):
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`,
+  so both rules load into the compiler on all three OSes and the native build still passes. The run on the
+  `ECON0104` commit, `https://github.com/tgg12321/economicon/actions/runs/48259735360` (`e010b96`), was green
+  too.
+
 **Follow-ups noticed.**
 - `tests/Economicon.Quality.Tests/CultureSensitiveTextUse.cs` bans culture-sensitive calls in named files by
   reading their text. `ECON0105` now bans them through the compiler in every tier assembly, by what the call
