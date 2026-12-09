@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.ExceptionServices;
+
 namespace Economicon.Core.Jobs;
 
 /// <summary>
@@ -42,6 +44,11 @@ public sealed class JobScheduler : IDisposable
     private int _unclaimed;
     private int _unfinished;
 
+    // The exception of the lowest-numbered chunk that has thrown in the call being run.
+    private readonly Lock _failureGate = new();
+    private Exception? _failure;
+    private int _failedChunk;
+
     private int _sleepers;
     private volatile bool _disposed;
 
@@ -72,12 +79,21 @@ public sealed class JobScheduler : IDisposable
     /// <paramref name="chunkSize"/>, the last one holding the remainder, and returns when every chunk has
     /// run. Which thread runs which chunk, and in what order, is not fixed; where the chunks fall is.
     /// </summary>
+    /// <remarks>
+    /// An exception a chunk throws is thrown here once every chunk has ended, whichever thread the chunk ran
+    /// on. When several chunks throw it is the lowest-numbered one's, so the caller sees the same failure
+    /// with any number of threads.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The scheduler has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The call was made from inside a chunk this scheduler is running.
+    /// </exception>
     public void Run(ChunkJob job, int count, int chunkSize)
     {
         ArgumentNullException.ThrowIfNull(job);
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
+        RefuseACallFromInsideAChunk();
         lock (_callGate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -96,6 +112,7 @@ public sealed class JobScheduler : IDisposable
             RunChunks(threadNumber: 0);
             WaitForTheLastChunks();
             _job = null;
+            ThrowWhatAChunkThrew();
         }
     }
 
@@ -125,6 +142,19 @@ public sealed class JobScheduler : IDisposable
 
     // Written so that no step can pass what an int holds, whatever the count.
     private static int ChunkCount(int count, int chunkSize) => ((count - 1) / chunkSize) + 1;
+
+    // A worker runs nothing but chunks, and the thread that holds the call gate is running its own call's
+    // chunks. A nested call would wait for threads that are waiting for the chunk it was made from.
+    private void RefuseACallFromInsideAChunk()
+    {
+        if (_callGate.IsHeldByCurrentThread || Array.IndexOf(_workers, Thread.CurrentThread) >= 0)
+        {
+            throw new InvalidOperationException(
+                "A parallel call was made from inside a chunk of the same scheduler. A chunk is already one "
+                + "piece of a parallel call and cannot start another: do the work in the chunk itself, or "
+                + "make one call over all the elements.");
+        }
+    }
 
     private void WorkUntilDisposed(int threadNumber)
     {
@@ -188,7 +218,17 @@ public sealed class JobScheduler : IDisposable
 
             // Not start + size compared with the count: near the largest count that sum does not fit an int.
             var end = _count - start < _chunkSize ? _count : start + _chunkSize;
-            _job!.RunChunk(new Chunk(index, start, end, threadNumber));
+            try
+            {
+                _job!.RunChunk(new Chunk(index, start, end, threadNumber));
+            }
+            catch (Exception failure)
+            {
+                // Not swallowed: carried to the thread that made the call, which throws it. Left alone it
+                // would end the process from a worker, and skip the count below from any thread.
+                KeepTheLowestChunksFailure(index, failure);
+            }
+
             if (Interlocked.Decrement(ref _unfinished) == 0)
             {
                 lock (_doneGate)
@@ -218,6 +258,30 @@ public sealed class JobScheduler : IDisposable
 
         index = 0;
         return false;
+    }
+
+    private void KeepTheLowestChunksFailure(int index, Exception failure)
+    {
+        lock (_failureGate)
+        {
+            if (_failure is null || index < _failedChunk)
+            {
+                _failure = failure;
+                _failedChunk = index;
+            }
+        }
+    }
+
+    private void ThrowWhatAChunkThrew()
+    {
+        var failure = _failure;
+        if (failure is not null)
+        {
+            _failure = null;
+
+            // As the chunk threw it, with the chunk's own stack trace.
+            ExceptionDispatchInfo.Throw(failure);
+        }
     }
 
     private void WaitForTheLastChunks()
