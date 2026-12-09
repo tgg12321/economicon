@@ -791,3 +791,209 @@ first green was where two constants and `StepAt` sit in `TrailInputs` (they had 
 comment); the trail's SHA-256 was the same before and after, which is how I know the tidy moved no byte.
 
 T5 passes.
+
+## 2026-12-09 - T6: the comparison proved red, on a throwaway branch with two deliberate lines
+
+The comparing job has now been seen going red on a real difference, with every producing step green. The
+throwaway branch is **`throwaway/m1-trail-drift`** (for the owner to delete; never merged), and its run
+**48288804655** is the proof: the three OS jobs and the NativeAOT job green, `compare-trails` red, naming all
+three files that differ from the reference and the line each differs at.
+
+No line of the goal branch's own code changed in this task: the drift lives on the throwaway branch only.
+
+### The throwaway branch
+
+Two commits, taken from `main` (why: **A14** in questions.md - main's gate reads any change to a goal's
+statement file on a branch not named for that goal as an owner's file changed, so a branch taken from
+`goal/m1-ci-hash-compare` is red before a line of the trail is written):
+
+| Commit | What |
+|---|---|
+| `24fcd7a` | `chore: carry the goal's trail code onto a throwaway branch` - this goal's `src/`, `tests/` and `.github/` exactly as the goal branch has them, without `work/` |
+| `4f30047` (was `d6f8a7d`, then two empty re-run commits) | `chore: make the trail differ per OS and per build on purpose` - the deliberate difference below |
+
+The deliberate commit's whole diff:
+
+```diff
+diff --git a/src/Economicon.Cli/BuildStamp.cs b/src/Economicon.Cli/BuildStamp.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Economicon.Cli/BuildStamp.cs
+@@ -0,0 +1,42 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++
++using System.Runtime.CompilerServices;
++using Economicon.Core;
++
++namespace Economicon.Cli;
++
++/// <summary>
++/// A deliberate drift, on the throwaway branch <c>throwaway/m1-trail-drift</c> only
++/// (work/m1-ci-hash-compare, T6): a section of two lines whose bytes are not the same everywhere - the OS the
++/// trail was written on, and whether the code was compiled ahead of time - so the comparing job in CI has a
++/// real difference to find and name. It is declared where the verb writes the trail and not in
++/// <see cref="EngineTrail"/>, because the engine's sections are the engine's results and these two are not.
++/// Never merged.
++/// </summary>
++internal static class BuildStamp
++{
++    internal static HashTrailSection Section { get; } =
++        new($"{EngineTrail.Name}:build-stamp", WriteTo);
++
++    private static void WriteTo(HashTrail trail)
++    {
++        // The OS line first, so a trail written on another OS differs at it and the native build's trail -
++        // Linux, like the reference - differs first at the line below.
++        trail.Line("os", OsName(), "ok", "-");
++        trail.Line("build", IsCompiledAheadOfTime ? "aot" : "jit", "ok", "-");
++    }
++
++    // False in the NativeAOT publish and true on the regular runtime: the one difference between the two
++    // builds of the same code on the same machine.
++    private static bool IsCompiledAheadOfTime => !RuntimeFeature.IsDynamicCodeCompiled;
++
++    private static string OsName()
++    {
++        if (OperatingSystem.IsWindows())
++        {
++            return "windows";
++        }
++
++        return OperatingSystem.IsMacOS() ? "macos" : "linux";
++    }
++}
+diff --git a/src/Economicon.Cli/HashTrailCommand.cs b/src/Economicon.Cli/HashTrailCommand.cs
+@@ -63,7 +63,10 @@ private static int Write(string trail, string path, TextWriter output, TextWrite
+         try
+         {
+             using var file = File.Create(path);
+-            HashTrail.Write(file, EngineTrail.Sections());
++
++            // The throwaway branch's deliberate drift, last so the engine's own sections keep their bytes
++            // (work/m1-ci-hash-compare, T6). Never merged.
++            HashTrail.Write(file, [.. EngineTrail.Sections(), BuildStamp.Section]);
+             bytes = file.Length;
+         }
+         catch (IOException failure)
+```
+
+Both lines come from `Economicon.Cli`, which sets no `EconomiconSimTier`, so no banned-API rule applies to
+either the OS query or the ahead-of-time query. The OS line is first on purpose: a trail written on another
+OS then differs at it, and the native build's trail - written on Linux, like the reference - matches it and
+differs first at the build line, so each file's first differing line names the thing that actually moved.
+
+### The run that closes T6
+
+Run **48288804655** on `throwaway/m1-trail-drift` at `4f30047`:
+https://github.com/tgg12321/economicon/actions/runs/48288804655
+
+| Job | Result | `check.ps1 -Full` | Producing step |
+|---|---|---|---|
+| `check (windows-latest)` | success | success | `Write the hash trail` success |
+| `check (ubuntu-latest)` | success | success | `Write the hash trail` success |
+| `check (macos-latest)` (ARM64) | success | success | `Write the hash trail` success |
+| `native-aot` | success | - | `Write the hash trail from the native binary` success |
+| `compare-trails` | **failure** | - | - |
+
+So all four producing steps are green and main's full gate is green on all three OS jobs: the deliberate
+lines break no coverage, golden, line-ending or same-bytes test. What the comparing job's log named:
+
+```
+Trails in /home/runner/work/_temp/trails :
+  trail-linux-x64-aot.txt  410782 bytes  sha256 9BCC4FBA3617D319081C218379971B5BBC87988A76AA8E76E336C2FE7BB7C19C
+  trail-linux-x64.txt      410782 bytes  sha256 8F3C188EE9565E5C76CCCD0281D1BCD8FEA22E6DDCF0DC37F51E4EBFAC6D68A2
+  trail-macos-arm64.txt    410782 bytes  sha256 450AC7B4ABD4F8886217CDAB2E69D61AA653139E7CC0BFE77A3D5E5B9D644FF5
+  trail-windows-x64.txt    410784 bytes  sha256 CE260AFED8C7CB29ACE8213C16B9D3D3EEC380837FCCB52EBAB530562BB20989
+Comparing every other trail against trail-linux-x64.txt (sha256 8F3C188EE...).
+
+The hash trails do not agree:
+  trail-linux-x64-aot.txt differs from trail-linux-x64.txt at line 5822, byte 410773.
+    trail-linux-x64.txt has : engine:build-stamp build jit ok -
+    trail-linux-x64-aot.txt has : engine:build-stamp build aot ok -
+  trail-macos-arm64.txt differs from trail-linux-x64.txt at line 5821, byte 410737.
+    trail-linux-x64.txt has : engine:build-stamp os linux ok -
+    trail-macos-arm64.txt has : engine:build-stamp os macos ok -
+  trail-windows-x64.txt differs from trail-linux-x64.txt at line 5821, byte 410737.
+    trail-linux-x64.txt has : engine:build-stamp os linux ok -
+    trail-windows-x64.txt has : engine:build-stamp os windows ok -
+```
+
+Four files arrived, so the count check passed and the job went red on the bytes alone. Three things read off
+that log. The per-OS line is caught twice over, once against Windows and once against macOS ARM64, and the
+Windows file is two bytes longer because "windows" is two characters longer than "linux" - a length
+difference the comparison does not care about, because it reports the first differing byte and not a size.
+The native build's file is the same length as the reference and still red, which is the case a size check
+would have missed. And every line the log quotes names `build-stamp`: the first differing line points at
+what moved without anyone opening the file.
+
+### The two runs before it, and what they showed anyway
+
+Both lost the Windows leg to **Q1** (the parked contention: the nested fast gate inside `PublicApiGateTests`
+measured another lane's `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile` at 2.1 s and 1.6 s against the 1 s
+limit), so Windows never reached its producing step and three trails arrived instead of four:
+
+- run 48285426637 (`d6f8a7d`): https://github.com/tgg12321/economicon/actions/runs/48285426637
+- run 48286457573 (`08c2dcc`, an empty re-run commit): https://github.com/tgg12321/economicon/actions/runs/48286457573
+
+Both were red on the comparison, and both named the aot and macOS differences exactly as above **plus**
+`Expected 4 trail files, 3 arrived: ...`. That is T4's missing-file rule firing on a real missing file rather
+than in a test, on the way to the run that closes this task.
+
+### Evidence per acceptance criterion
+
+| Criterion | Evidence |
+|---|---|
+| A throwaway branch, its own name, never merged, adding one line that differs per OS and one that differs between the regular and the NativeAOT build, from outside the tier L assemblies | `throwaway/m1-trail-drift`, the diff above, `src/Economicon.Cli` (no `EconomiconSimTier`) |
+| Four producing steps green, comparing job red, its log naming each differing file and its first differing line | run 48288804655, the step table and the log above |
+| Main's `check.ps1 -Full` green on all three OS jobs: coverage, golden, line-ending and same-bytes tests all pass | the `Check (full), with main's gate` step is success in all three jobs of run 48288804655 |
+| The throwaway commit's diff and the branch's name in progress.md, for the owner to delete | above, and the summary's *Before you merge* at finish |
+
+Local evidence before the branch was pushed: the fast gate on the throwaway branch `GREEN in 66.8s`; the
+trail's slow tests in Release green (`HashTrailCommandTests` and `EngineTrailTests` 37 of 37,
+`EconProcessTests`, `CompareTrailsTests` and `CiWorkflowTests` 13 of 13); and the Release `econ` wrote
+410,784 bytes with no `\r`, ending
+
+```
+engine:entity-ids remove fold 124967 fc51cc36b217281b
+engine:build-stamp os windows ok -
+engine:build-stamp build jit ok -
+```
+
+which is the Windows value of the per-OS line, seen locally before CI ever ran it.
+
+### Why the drift is declared where the verb writes the trail
+
+Not in `EngineTrail.Sections()`, for two reasons. It is not one of the engine's results, and the test that
+pins the engine's list of sections (`Trail_HoldsEverySectionTheEngineDeclares_InTheOrderTheyAreDeclaredIn`)
+would have gone red on a sixth section - which is the test goal.md asks the deliberate lines to leave alone.
+Declaring it at the one call site that writes the file keeps every test that reads `EngineTrail.Sections()`
+looking at the engine's five sections, exactly as on the goal branch, and still puts the two lines in the
+file CI compares. Recorded as **A14**.
+
+### A stray empty commit on this branch
+
+`d9c00fd` ("chore: run CI again for the deliberate difference") is an empty commit that landed here by
+mistake: the branch switch it was meant to follow had been refused for an uncommitted file, and the commit
+went to the goal branch instead. It is already pushed, and removing it would need a force push, which is not
+allowed, so it stays: it changes no file, and its CI run (48286403078) is green. The two matching empty
+commits on the throwaway branch were deliberate - they are how a run is started again without `gh run rerun`,
+which is outside the allowed `gh` set.
+
+### Notes for review
+
+None added. This task changed no settings file, no workflow, no golden file and no declared public API on the
+goal branch; the throwaway branch's two commits are never merged. The notes the gate still lists
+(`.github/compare-trails.ps1`, `.github/workflows/ci.yml`, `src/Economicon.Core/PublicAPI.Unshipped.txt`) are
+T2's and T4's, with their reasons in those entries.
+
+### Follow-ups noticed (not tasks)
+
+- Q1's contention cost this task two full CI runs (about 20 minutes of runner time) on Windows alone, and it
+  has now appeared on all four legs. Whatever the owner answers, it is the one thing making a goal branch's
+  runs unreliable.
+- The comparing job reports each file against the reference, so the per-OS difference is listed twice (once
+  for Windows, once for macOS) while its cause is one line. T4's follow-up about saying "these two agree with
+  each other" would have turned those two entries into one; this run is the first real evidence that it would
+  read better, and it is still one extra line of output.
+
+T6 passes.

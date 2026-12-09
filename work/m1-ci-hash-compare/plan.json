@@ -107,7 +107,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4; goal.md's *Approach* step 5. The deliberate lines are the agent's to choose within outcome 4's rules. Making all three OS jobs green on a branch whose trail differs per OS is the hard part: a line that differs per OS must not be one that any same-bytes, coverage or golden test on a single machine can see change, so choose what differs with that in mind (one OS-named value, say, that each machine writes consistently). Agents cannot delete a branch (the guard denies the force-delete push), so the branch stays for the owner and the summary lists it. Nothing here is the owner's."
     },
