@@ -99,3 +99,49 @@ runtime's out-of-memory error. First buffer: 256 bytes or the limit if smaller, 
 **Chosen:** (a): a limit is the caller's own code, not untrusted input, so a wrong one is a bug to show at
 once. A writer under a 64 MB limit allocates under 4 KB for its first value (tested).
 **To change it later:** One constructor check and one constant; no bytes change.
+
+## A10 (T3, 2026-12-09): Text, blocks and lists say how long they are in four bytes up front
+**Question:** What stands in front of a text, a byte block and a list to say how long it is?
+**Options:** (a) An unsigned 32-bit number, low byte first: bytes for a text or block, elements for a list
+(what Borsh does). (b) A variable-length number (Protocol Buffers, .NET's `BinaryReader`): one to five bytes,
+but a second number encoding, which A4 ruled out, with overlong forms to refuse. (c) 16 bits (blocks capped
+at 65,535 bytes) or 64 bits (four bytes spent on lengths nothing can hold). Sources: progress.md, T3.
+**Chosen:** (a). Every prefix value is a length, so nothing non-canonical exists; anything above what the
+caller allows or the input holds is refused before it is used.
+**To change it later:** The golden file of these kinds, and every save, replay and order holding a text, a
+block or a list once later goals write them. Cheap until this goal merges, costly after.
+
+## A11 (T3, 2026-12-09): Text must be proper Unicode, both when saved and when loaded
+**Question:** What happens to text whose bytes are not valid UTF-8 on read, or that holds half of a
+surrogate pair on write?
+**Options:** (a) Refuse both: bad bytes with the format exception, a bad string with `ArgumentException`.
+(b) Replace the bad part with a stand-in character, as `Encoding.UTF8` does by default: two different files
+would read as one text, and a text would be saved as something other than what was in memory.
+**Chosen:** (a), as RFC 3629 requires of a decoder. It is what gives a text exactly one byte form.
+**To change it later:** Two checks; files with malformed text that were refused would start loading.
+
+## A12 (T3, 2026-12-09): A field with no ID set is saved as "no ID" and loads back the same
+**Question:** What does writing the default (empty) `NamespacedId` do?
+**Options:** (a) One byte form, a length of zero, which reads back as the default. (b) Refuse it on write:
+every ID read is then a real one, but each field that may be unset needs its own flag, and an unset field
+fails the save that holds it.
+**Chosen:** (a). The empty text is not an ID, so a zero length means only "no ID". Code that needs a real
+ID checks for the default after reading.
+**To change it later:** One line in the writer and one in the reader, and one golden line; files holding an
+unset ID would stop loading.
+
+## A13 (T3, 2026-12-09): Default size limits: 4 KB of text, 4 MB per block, 65,536 list items
+**Question:** What are the default limits, and how does a reader get them?
+**Options:** (a) Public constants (`ByteLimits`) a caller passes explicitly on every read. (b) Optional
+parameters that fall back to them, which is how a limit gets forgotten. Values: the block's 4 MiB is gRPC's
+default message limit; the text's 4 KiB and the count's 65,536 have no precedent and are judgment.
+**Chosen:** (a). Every read still names its limit; the constants are for callers with no number of their
+own yet. Nothing in the repo passes them today.
+**To change it later:** One constant each; no bytes change. A game sets its own limits in content later.
+
+## A14 (T3, 2026-12-09): A byte block is read in place, not copied
+**Question:** What does reading a byte block or raw bytes return?
+**Options:** (a) A view of the input (`ReadOnlySpan<byte>`): nothing allocated; a caller that keeps the
+bytes copies them. (b) A new array every time, even for a caller that only hashes or forwards them.
+**Chosen:** (a). The compiler stops a view from outliving the input it points into.
+**To change it later:** A public API change to two methods and their callers; no bytes change.

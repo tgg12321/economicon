@@ -369,3 +369,198 @@ A9 (a writer's limit is checked when it is made).
 - T4: the fuzz record should say why 100 default cases are too few for single-byte rules (seen here).
 - `Golden.Verify` leaves a `.received.txt` behind after a failure until someone deletes it; it is ignored by
   git and a passing run does not remove it.
+
+## T3: the variable-length kinds, their limits and their refusals (2026-12-09)
+
+`origin/main` was already merged (`git merge-base --is-ancestor origin/main HEAD`). CI's three runs of T2's
+pushes are green (runs 48269591757, 48270168409, 48270509374); this task's two were in progress when it ended.
+
+**What changed.**
+- `ByteWriter`: `WriteText`, `WriteNamespacedId`, `WriteBlock`, `WriteRawBytes`, `WriteCount`. A text, an ID
+  and a block are an unsigned 32-bit length, low byte first, then the bytes; the length and the bytes are
+  reserved together, so a write that does not fit leaves neither. A count is the same 32-bit number alone;
+  raw bytes are the bytes alone.
+- `ByteReader`: `ReadText(name, maxBytes)`, `ReadNamespacedId(name)`, `ReadBlock(name, maxBytes)`,
+  `ReadRawBytes(name, length)`, `ReadCount(name, limit, smallestElementSize)`. A block and raw bytes come
+  back as a view of the input (`ReadOnlySpan<byte>`), not a copy.
+- `ByteLimits`: the default limits, in one place (record below).
+- `ByteFormatRefusal`: four more wordings. Messages, as the tests assert them:
+  `At byte 4, reading Save.Name (Text): length 5 is over the limit of 4.` ·
+  `At byte 0, reading Save.Name (Text): needs 100 bytes after its length, 5 left.` ·
+  `At byte 0, reading Save.Name (Text): its bytes are not valid UTF-8.` ·
+  `At byte 0, reading Order.Good (NamespacedId): 'grain' is not an ID: it has no colon.` ·
+  `At byte 0, reading Market.Orders (Count): count 5 is over the limit of 4.` ·
+  `At byte 0, reading Market.Orders (Count): 3 elements need at least 24 bytes, 16 left.` ·
+  `At byte 1, reading Save.Checksum (RawBytes): needs 32 bytes, 5 left.` ·
+  `At byte 0, writing Text: needs 9 bytes, the limit is 8.`
+- `tests/Economicon.Core.Tests/ByteFormat.VariableSizeKinds.verified.txt`: 17 values of the new kinds. The
+  golden sample that is read back, written again and cut at every byte is now both files' values together.
+
+**Bound checks.** A length or count is compared while still a `uint`, first with the caller's limit and then
+with the bytes left (`length > (uint)Remaining`), and becomes an `int` only after both; a count is compared
+with `Remaining / smallestElementSize`, never multiplied (the product is formed only for the message, in 64
+bits, where `uint` times `int` always fits). The writer adds a length and its 4-byte prefix as a `long`.
+
+### Decision: the length prefix of text and byte blocks, and the count kind's form (T3, 2026-12-09)
+**Options:**
+- **An unsigned 32-bit integer, low byte first, counting bytes**, for a text's length, a block's length and
+  a count alike. Borsh does exactly this ("sizes of dynamic containers are written before values as u32",
+  "integers are little endian", a string is `utf8_encoding(x)` behind `repr(encoded.len() as u32)`). Every
+  bit pattern is a length, so there is no second form to refuse; values above `int.MaxValue` can never be
+  accepted (a .NET span holds at most `int.MaxValue` bytes) and are refused by the limit check.
+- **A variable-length integer**, as Protocol Buffers ("The `LEN` wire type has a dynamic length, specified by
+  a varint", "The int32 varint means that the max length of a string is 2GB") and .NET's own
+  `BinaryReader.ReadString` ("prefixed with the length, encoded as an integer seven bits at a time") do. One
+  to five bytes instead of four, but T1 already ruled a second integer encoding out (one encoding for the
+  whole format), and a varint brings back overlong forms to refuse.
+- **A signed 32-bit integer**, MemoryPack's form, where negative lengths carry meaning (null, the text
+  encoding). Not verbatim: the fetch cut the README before its payload section, so this rests on the tool's
+  summary; nothing here depends on it. Our format has no null, so a negative length would only be one more
+  thing to refuse.
+- **16 or 64 bits.** 16 caps a block at 65,535 bytes, too small for a block inside a save; 64 spends four
+  bytes on values no .NET span can hold.
+- **The count: the same 32-bit prefix, or a kind of its own shape.** A count differs from a length only in
+  its unit, so it has the same form and its own check: against the caller's limit, then against the bytes
+  left divided by the smallest element size the caller passes, which must be at least 1 (an element of no
+  bytes would let any count fit in no input; Cap'n Proto names that attack: "A list of `Void` values or
+  zero-size structs can have a very large element count while taking constant space on the wire").
+**Sources (opened this session):** https://borsh.io/ · https://protobuf.dev/programming-guides/encoding/ ·
+https://learn.microsoft.com/en-us/dotnet/api/system.io.binaryreader.readstring?view=net-10.0 ·
+https://learn.microsoft.com/en-us/dotnet/api/system.io.binarywriter.write?view=net-10.0 ·
+https://github.com/Cysharp/MemoryPack (first 40k characters) · https://capnproto.org/encoding.html ·
+https://github.com/bincode-org/bincode/blob/trunk/docs/spec.md returned 404 and is not used.
+**Chosen:** an unsigned 32-bit prefix, low byte first, for lengths (in bytes) and counts (in elements).
+
+### Decision: how text is checked, and what a block read returns (T3, 2026-12-09)
+**Options, reading text:**
+- **Check the bytes are well-formed UTF-8, then decode** (`Utf8.IsValid`, "Validates that the value is
+  well-formed UTF-8"). RFC 3629: "Implementations of the decoding algorithm above MUST protect against
+  decoding invalid sequences"; its example is "the overlong UTF-8 sequence C0 80" read as U+0000, and the
+  definition "prohibits encoding character numbers between U+D800 and U+DFFF". Strict UTF-8 is what gives a
+  text one byte form.
+- **Decode with `Encoding.UTF8`**, which "uses replacement fallback to replace each string that it can't
+  encode and each byte that it can't decode": two different inputs would read as one text, and writing it
+  back would give other bytes. Microsoft's own caution on `UTF8Encoding`: "For security reasons, we recommend
+  that you enable error detection".
+**Options, writing text .NET can hold but UTF-8 cannot** (half of a surrogate pair): refuse it
+(`Utf8.FromUtf16` with `replaceInvalidSequences: false`, which returns `InvalidData` "if it encounters any
+ill-formed sequences") or write the stand-in character. Refused, with `ArgumentException`: the value is the
+caller's own, not input, and a stand-in would save a different text from the one in memory.
+**Options, a block read:** a view of the input (`ReadOnlySpan<byte>`; nothing allocated, the caller copies
+what it keeps) or a new `byte[]` (always a copy, even for a caller that only hashes or forwards the bytes).
+The reader is already a view over bytes in memory, so the view costs nothing and cannot outlive the input
+(the compiler keeps a span on the stack).
+**Sources (opened this session):**
+https://learn.microsoft.com/en-us/dotnet/api/system.text.unicode.utf8.isvalid?view=net-10.0 ·
+https://learn.microsoft.com/en-us/dotnet/api/system.text.unicode.utf8.fromutf16?view=net-10.0 ·
+https://learn.microsoft.com/en-us/dotnet/api/system.text.utf8encoding.-ctor?view=net-10.0 ·
+https://learn.microsoft.com/en-us/dotnet/api/system.text.encoding.utf8?view=net-10.0 ·
+https://www.rfc-editor.org/rfc/rfc3629 · the experiment: the seven refusal cases of
+`ReadText_OfBytesThatAreNotUtf8_IsRefused` (a continuation byte alone, `C0 80`, `E0 80 AF`, `ED A0 80`, a
+character cut off, `F4 90 80 80`, `FF`) and the two of `WriteText_OfTextThatIsNotUnicode`.
+**Chosen:** strict UTF-8 both ways; a block and raw bytes are read as views.
+
+### Decision: the default limits (T3, 2026-12-09)
+**Options:**
+- **No defaults; every caller invents a number.** goal.md asks for "a default limit [as] a constant in one
+  place".
+- **An optional parameter that falls back to the default.** A read with no limit in sight is how a limit
+  gets forgotten; goal.md says "every limit is passed in by whoever reads".
+- **Public constants a caller passes explicitly** (`ByteLimits`). What others ship: gRPC for .NET accepts 4
+  MB by default (`MaxReceiveMessageSize` | 4 MB; send is unlimited); Cap'n Proto's C++ reader "currently
+  defaults to a limit of 64MiB" of traversal; Protocol Buffers has only its ceiling ("Any proto in serialized
+  form must be <2GiB") and the advice "It's recommended to bound request and response sizes";
+  `BinaryReader.ReadString` and `ReadBytes` document no limit at all. None gives a default for one text or
+  for a count: Cap'n Proto bounds counts by the bytes they stand for, which is what `ReadCount`'s second
+  check does.
+**Sources (opened this session):**
+https://learn.microsoft.com/en-us/aspnet/core/grpc/configuration?view=aspnetcore-10.0 ·
+https://capnproto.org/encoding.html · https://protobuf.dev/programming-guides/proto-limits/ ·
+https://learn.microsoft.com/en-us/dotnet/api/system.io.binaryreader.readbytes?view=net-10.0 ·
+https://github.com/MessagePack-CSharp/MessagePack-CSharp (first 40k characters: "Secure by default. The
+default configuration is the one for untrusted data"; its limits table was past the cut and is not used).
+**Chosen:** `ByteLimits.DefaultTextBytes` = 4,096 (a name, a label, a line someone typed),
+`DefaultBlockBytes` = 4,194,304 (one message, gRPC's default), `DefaultCount` = 65,536 (at 64 bytes an
+element in memory, a list the size of the default block). Only the block's number has a precedent; the other
+two are judgment, cheap to change (one constant each, no bytes change), and no reader in the repo passes
+them yet. They are engine numbers, not game content: a game sets its own in content in M3.
+
+### Decision: the default (empty) `NamespacedId` (T3, 2026-12-09)
+**Options:**
+- **One byte form: a length of zero, no bytes, which reads back as the default.** The empty text is not an
+  ID under the rule, so a zero length can mean nothing else, and it is the only form the default has. The
+  type already gives its default a meaning (`Key`: "The default value's key is 0"), and a struct cannot
+  forbid its own default, so stores will hold "no ID" fields.
+- **Refused on write.** A reader could then trust every ID it reads to be a real one, but every writer of a
+  field that may be unset would need a flag byte of its own (a second place for the two to disagree), and an
+  unset field would fail the save that holds it instead of being saved as unset.
+**Sources:** `src/Economicon.Core/NamespacedId.cs` (the rule, `MaxLength`, the default's key); the tests
+`WriteNamespacedId_OfTheDefault_WritesALengthOfZeroThatReadsBackAsTheDefault`, the golden line
+`NamespacedId default: 00 00 00 00`, and the one-byte-form property over IDs.
+**Chosen:** a length of zero. A reader that needs a real ID compares with `default`, as it would for any ID
+it was handed.
+
+**Evidence.**
+- Fast check: `GREEN in 16.5s` (build, fast tests, guard scan ok). 173 byte-format tests pass in
+  `Economicon.Core.Tests`.
+- Round trips, CsCheck (`ByteFormatRoundTripTests`): `Text_AnyText_ReadsBackAsWritten` (edges: empty, 64
+  bytes exactly, two-, three- and four-byte characters, sixteen four-byte characters filling the limit,
+  U+0000), `NamespacedId_AnyId_` (the default, `a:b`, one of 128 characters), `Block_AnyBytes_`,
+  `RawBytes_AnyBytes_`, `Count_OfElementsThatAreAllThere_`.
+- Refusals (`ByteReaderVariableSizeRefusalTests`, `ByteWriterTests`): a length or count over the limit
+  (text, block, count, an ID of 129 bytes); one that does not fit the bytes left (text, block, count, raw
+  bytes); bytes that are not UTF-8 (7 cases); an ID the rule rejects (3 cases) and one that is not ASCII (3
+  cases); one step past each default limit, and a text of exactly the default limit accepted; a negative
+  limit, element size of 0 or length (`ArgumentOutOfRangeException`: the caller's own number); writes past
+  the writer's limit leaving nothing behind; text that is not Unicode refused on write.
+- Prefix edges (`Read_WithALengthOrCountAroundTheLargestItsPrefixHolds_IsRefusedNamingThatNumber`, 50
+  cases): `int.MaxValue - 1`, `int.MaxValue`, `int.MaxValue + 1`, `uint.MaxValue - 1`, `uint.MaxValue`, for
+  text, block and counts of 1-byte, 8-byte and 2 GB elements, under a limit of 256 and of `int.MaxValue`.
+  Each is the format exception (`Assert.Throws` matches the exact type, so an `OverflowException` fails) and
+  its message holds the number unwrapped. Exact messages for the two reasons under the widest limit, and
+  `2147483647 elements need at least 4611686014132420609 bytes, 12 left.`
+- 2 GB claims (`ByteFormatAllocationTests`): 16 bytes claiming `0x7FFFFFFF` and `0x80000000` bytes of text
+  and of block are refused under 16,384 B allocated; measured about 1.2 KB, the exception and its message
+  (2,098,376 B with a 2 MB buffer added by mutation, less that buffer). Blocks, raw bytes and counts write
+  and read at 0 B over 100,000 runs.
+- One byte form (`Read_OfAnyChangedEncodingTheReaderAccepts_WritesBackAsTheSameBytes`, 5,000 cases a kind):
+  what the writer gives, with one byte replaced, the end cut off or a byte added; over a quarter of the
+  cases must be accepted, or the test fails as vacuous.
+- Golden: the new file; both files' values read and written again are the same bytes; the sample cut at
+  every byte is refused at the start of the value the cut falls in.
+- **Seen red.** Against do-nothing stubs: 15 text tests, 58 block, raw-byte and count tests, 10 ID tests
+  (`Expected: <ByteFormatException> But was: null`, `Expected is <System.Byte[10]>, actual is
+  <System.Byte[0]>`); the default limits against constants of 0 (`length 4097 is over the limit of 0`); the
+  golden test with no file. By mutation afterwards, each reverted: bad UTF-8 accepted in short texts fails
+  the one-byte-form property (`Set seed: "3vJQqmwRCi7a"`) and the seven refusals; a count written high byte
+  first gives `Line 17 is 'Count 3, then its elements 01 02 03: 03 00 00 00 01 02 03' but the test produced
+  '...: 00 00 00 03 01 02 03'`; a buffer sized by the claimed length gives `Expected: less than 16384 But
+  was: 2098376`.
+- **A test input that lied.** `[TestCase("a\uD83Db")]` reached the test with the surrogate half already
+  replaced: an attribute's text is stored as UTF-8. The halves are now passed as characters.
+- **Looked at:** the new golden file, all 17 lines by hand (`c3 a9`, `e2 82 ac`, `f0 9f 98 80`, `f4 8f bf
+  bf`; a length of 258 as `02 01 00 00`; the longest ID as `80 00 00 00` and 128 bytes), and the refusal
+  messages above as the tests print them. There is no `econ` verb for this goal to show (goal.md,
+  *Visibility*).
+
+**Notes for review, one reason each.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares the five new reads, the five new writes and
+  `ByteLimits`, the public surface goal.md asks for.
+- `tests/Economicon.Core.Tests/ByteFormat.VariableSizeKinds.verified.txt`: the golden file of this task's
+  kinds, new. `ByteFormat.FixedSizeKinds.verified.txt` is as T2 left it.
+- Not listed by the gate: `GoldenSample_CutShortAtAnyByte_IsRefusedInsideTheValueTheCutFallsIn` now asks
+  that the refusal point at the start of the value that was cut (it asked for "within eight bytes before the
+  cut", which a text longer than eight bytes cannot meet). Tighter, not looser.
+
+**Decisions logged as assumptions:** A10 (32-bit lengths and counts), A11 (strict UTF-8), A12 (the empty
+ID), A13 (the default limits), A14 (a block is read as a view).
+
+**Follow-ups noticed.**
+- T4: `ByteFormatGens` and `ChangedALittle` (in `ByteFormatOneByteFormTests`) are a start for the fuzz
+  inputs; the share of changed encodings the reader accepts is what its record asks for.
+- A text of more than about 715 million characters would fail in `Encoding.UTF8.GetByteCount` with the
+  runtime's own exception before the writer's limit is looked at. Nothing reaches it: such a text is over
+  every limit a writer can have.
+- After a refusal the reader's position is not defined (past the prefix for a length over the limit); no
+  caller reads on after one.
+- `ByteReader` still has no public `Position`; nothing needed it.

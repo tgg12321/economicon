@@ -1,3 +1,3 @@
-**Now:** Numbers, yes/no values and IDs now save and load safely; text and lists come next
+**Now:** Text, IDs, raw data and lists now save and load safely; random-damage testing comes next
 **Health:** on-track
-**Updated:** 2026-12-09T09:24:22Z
+**Updated:** 2026-12-09T09:42:14Z
