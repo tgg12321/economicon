@@ -57,7 +57,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1 and 2; goal.md's *Approach* step 2, and its risks 'A shell can change the bytes' and 'Culture on macOS and Linux'. `tests/Economicon.Core.Tests/WhileTheCultureIs.cs` is the culture helper already here; the build runs with `InvariantGlobalization` on and the test project asks for `PredefinedCulturesOnly=false` (`work/m1-rng-ids/questions.md`, A6), so check the equivalent is set wherever these tests live. `tests/Economicon.Quality.Tests/Command.cs` is how a test runs `econ` as a process today. The `--json` summary's own line ending is T7's, with the same no-`\\r` test extended to it. `econ info --json`'s fix is the M0 follow-up named in outcome 2 and is in scope; `econ diag`'s missing error path is not (goal.md, *Scope*, Out)."
     },

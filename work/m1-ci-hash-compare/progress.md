@@ -329,3 +329,63 @@ machine's noise, not the three slow tests, which the parallel fixtures absorb. T
   `HashTrail.Write` would close it; T7 is where it would belong.
 - `--out` given twice takes the last path without complaint, as `econ diag --runs` already does. Consistent
   with the existing verbs, so left alone.
+
+## 2026-12-09 - T3: the `DMath` section, and the proofs of coverage, pinpointing, culture and `\n`
+
+The second half of the trail's number content, with the four properties the comparison in CI rests on, and
+the M0 line-ending gap closed for `econ info --json`. The fast check is green (`GREEN in 15.2s`: build 10.2s,
+fast tests 4.1s, guard scan 0.8s). The task's slow tests were run on their own in Release and are green
+(`HashTrailCommandTests` 12 of 12, `EconProcessTests` 5 of 5).
+
+**What it writes now.** `econ hash-trail engine --out <file>` from the Release build: **4,902 lines,
+322,195 bytes (0.307 MB) in 2.4 s** on the owner's PC, against the 1 MB bound and the 60 s budget. 2,064
+lines are `engine:fixed64` and 2,838 are `engine:dmath` - 22 rows of 128 sample lines and one fold line each.
+Looked at through the CLI, not only through the tests:
+
+```
+engine:dmath pow 8000000000000000 7fffffffffffffff refused -
+engine:dmath pow 0000000000000001 00000000ffffbd09 ok 0000000000000001
+engine:dmath sqrt 8000000000000000 refused -
+engine:dmath pow fold 250000 f90d7406ac54030e
+```
+
+`grep -c $'\r'` on the file: 0. Two `econ` processes writing two paths, compared with `cmp`: identical.
+`econ info --json` piped through `od -c` from the real process: the line ends `} \n`, one byte, no `\r`.
+
+**Evidence per acceptance criterion.**
+
+| Criterion | Test |
+|---|---|
+| Every `DMath` function the fingerprint tests fold, with refusals and overflows as outcomes | `Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(engine:dmath)`, `Section_WritesAFailureAsItsOutcomeWordAndNoValue(engine:dmath)` (its failures are `overflow`, `divide-by-zero` and `refused`), `Section_WritesNoValueAFloatOrADoubleCouldHaveWritten(engine:dmath)` |
+| A coverage test that fails when a row is left out | the coverage test above, run per section; seen red with the `scale` row dropped from `NumberRows.DMathFunctions()` - `Missing (1): < "scale" >`, and the per-row line-count test red beside it (2 of 10) |
+| Pinpointing | `Section_WithOneOperationsResultsMoved_DiffersOnlyInLinesNamingThatOperation`: `multiply`'s results taken one step off, and every differing line - samples and the fold line - names `multiply`. Seen red when a second row (`add`) was moved as well: `But was: < "add", "multiply" >` |
+| Two processes, and the four cultures | `EconProcessTests.HashTrail_WrittenByTwoProcesses_IsTheSameBytes`, `Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne` (`en-US`, `de-DE`, `tr-TR`) and `Trail_UnderACultureWhoseNumbersReadDifferently_IsTheSameBytesAsUnderTheInvariantOne` |
+| `econ info --json` ends with `\n` alone | `InfoCommandTests.InfoJson_ThroughAWriterWhoseNewLineIsTheWindowsOne_EndsWithALineFeedAlone` (the writer's `NewLine` is `\r\n`), `EconProcessTests.InfoJson_...` over the real process |
+| The Windows no-`\r` test | **fast tier, over the reduced input set**: `EngineTrailTests.Trail_HoldsNoCarriageReturn` and `InfoJson_ThroughAWriterWhoseNewLineIsTheWindowsOne_...`, so every push's Windows `check` job carries both. The slow-tier `HashTrail_OverTheWholeInputSet_WritesNoCarriageReturnAndStaysInsideTheBound` covers the whole trail in `check.ps1 -Full` |
+
+**The culture tests needed a culture that is really different** (A8). With `InvariantGlobalization` on, a
+culture named `de-DE` formats exactly as the invariant one does, so the three named cases goal.md asks for
+cannot fail: measured in this session by rewriting the `text` row to format through
+`CultureInfo.CurrentCulture` - all three stayed green. A fourth case uses a culture object whose decimal
+separator and signs are set in the test, and that one went red on the same rewrite. Both kinds are kept: the
+named ones because goal.md asks for them, the made-up one because it has teeth.
+
+**Notes for review, with their reasons.**
+- `tests/Economicon.Cli.Tests/InfoCommandTests.cs` and `tests/Economicon.Quality.Tests/EconProcessTests.cs`:
+  the expectation for `econ info --json` changed from the platform's newline to `\n`. That is the behaviour
+  this task changes (goal.md, *Done when*, **Line endings**, the M0 follow-up), not a test loosened to pass.
+- `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj`: `PredefinedCulturesOnly=false`, so a named
+  culture object can be made at all under invariant globalization (as `Economicon.Core.Tests` already sets),
+  and `WhileTheCultureIs.cs` linked from `Economicon.Core.Tests` rather than copied, so there is one
+  definition of what setting a culture costs here.
+- `NumberRows`, `TrailRow` and the new `EngineTrail.SectionOf` are public in `Economicon.Cli`, which declares
+  no public API file: the pinpointing test has to write a section whose one row is moved, and `DMathLoad` is
+  public in the same assembly for the same reason.
+
+**Follow-ups noticed** (not tasks).
+- `Program.Run`'s other `--json` outputs (`diag --json`, and `bench --json` through `BenchCommand`) still end
+  with the writer's newline. Nothing compares them between machines, and goal.md's *Scope* names only the
+  trail, its summary and `info --json`; the trail's own `--json` summary is T7's.
+- `WhileTheCultureIs.WhereNumbersReadDifferently` would give the `NamespacedId` and `Fixed64` display tests
+  the same teeth the trail's culture test now has (A6 settled for a source scan instead). Worth a look in a
+  later goal; nothing here needs it.

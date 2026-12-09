@@ -25,10 +25,10 @@ internal sealed class WhileTheCultureIs : IDisposable
 
     /// <summary>
     /// A culture whose numbers read nothing like the invariant one's. Under <c>InvariantGlobalization</c>
-    /// every named culture formats as the invariant one does (A6 above), so a test that has to show a value
-    /// is formatted invariantly - and not merely that two invariant formatters agree - needs a culture whose
-    /// separators and signs really differ. These are the ones a formatter reading the current culture would
-    /// use.
+    /// every named culture formats as the invariant one does (work/m1-rng-ids/questions.md, A6), so a test
+    /// that has to show a value is formatted invariantly - and not merely that two invariant formatters
+    /// agree - needs a culture whose separators and signs really differ. These are the ones a formatter
+    /// reading the current culture would use.
     /// </summary>
     public static CultureInfo WhereNumbersReadDifferently()
     {

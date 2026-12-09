@@ -167,3 +167,29 @@ it, and the section name and the line feed are the trail's to write, never the s
 
 **To change it later:** moving the types into `Economicon.Cli` would remove two declared public members - a
 change only the owner makes once they are shipped - and would leave a mod unable to declare a section.
+
+## A8 (T3, 2026-12-09): The culture check uses a made-up culture, because a named one proves nothing here
+
+**Question:** goal.md asks for tests showing the trail is the same bytes under the invariant, `en-US`,
+`de-DE` and `tr-TR` cultures. The engine builds with `InvariantGlobalization` on
+(`quality/Economicon.props`), where every named culture formats exactly as the invariant one does
+(`work/m1-rng-ids/questions.md`, A6). What can those three cases catch?
+
+**Options:**
+- *The three names alone.* Measured in this session: with the `text` row rewritten to format through
+  `CultureInfo.CurrentCulture`, which is the bug these cases exist to catch, all three stayed green.
+- *Switching `InvariantGlobalization` off for the test project.* It would make the test host behave unlike
+  every shipping build and needs ICU data on three CI runners - rejected for `NamespacedId` in A6 for the same
+  reasons.
+- *The three names plus a culture whose numbers really differ.* A culture object made in the test with its
+  decimal separator set to a comma and its signs to characters no formatter would otherwise write. It needs no
+  ICU data, so it behaves the same on all three runners, and it fails the moment any value is formatted
+  through the current culture: with the same `text` row rewrite, this case went red while the three named ones
+  passed.
+
+**Chosen:** the three named cultures goal.md asks for, as cases of their own, plus the made-up culture as the
+case with teeth (`WhileTheCultureIs.WhereNumbersReadDifferently`). Both are fast-tier and run on all three
+OSes.
+
+**To change it later:** if the engine ever ships with globalization on, the three named cases become real on
+their own and the made-up one can go. Nothing else depends on it.
