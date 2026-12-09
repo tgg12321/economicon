@@ -1776,7 +1776,8 @@ the engine through `quality/Economicon.props`.
 1. The three `serialize-load` tests in `EngineSuiteTests.cs` still find the scenario by position (`[6]`), and
    one does not assert the name it got. The order itself is protected (the swapped-order mutation fails six
    tests). Follow-up: find it by name, so the next scenario added needs no re-point.
-2. summary.md did not exist yet: written in this session, with the `git grep`, T8's native run and T9's times.
+2. summary.md did not exist yet: the finish session after T11 writes it (see the next entry), with the
+   `git grep`, T8's native run and T9's times.
 3. The third merge's entry had the full check alone. Done in this session: the game repo's gate (below) and
    CI on the head (the next entry).
 4. `econ bench engine` exited 1 in its run: `diag-load`, `fixed-math`, `dmath`, `rng-draws` and `entity-ids`
@@ -1798,3 +1799,37 @@ a `[TestCase]` list in `ByteFormatRefusalTests`.
 **The game repo's gate on the head.** `../tradegame-game` (`main` at `89dfc51`) with `EngineRoot` set to
 this worktree at `0a27ebb`, its own `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 13.3s`, exit
 0; `git status --porcelain` there empty before and after.
+
+## Finish, second session, 2026-12-09: CI green on the head, then main moved a fourth time (T11 added)
+
+**CI.** Run https://github.com/tgg12321/economicon/actions/runs/48376025047 on `0a27ebb` (the merge of
+`m4-gpu-spike`, `a5300f5`, plus its record) is green in all five jobs: `check (windows-latest)`,
+`check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` (this goal's native run of the generated code
+beside main's render smoke steps) and `compare-trails`. The run of `3024f42` (48375001590) was cancelled as
+superseded by that push. Round 2's record (`ee26159`) was committed and held back from the push until the
+run finished, so the Mac job was not sent to the back of the hosted queue again.
+
+**Main moved while the review and CI ran.** `m1-table-stores-hashing` reached `main` (`f706ea8`, 41 commits,
+67 files). It adds a third scenario, `hash-load`, to the `engine` suite, and it split `EngineSuite.cs` on its
+own into a file with the same name this goal's T10 chose, so the branch no longer merges. A first attempt
+(`git merge --no-commit --no-ff origin/main`) found four conflicted files and fourteen conflict hunks:
+- `src/Economicon.Cli/EngineSuite.Budgets.cs`: added by both sides (2 hunks);
+- `src/Economicon.Cli/EngineSuite.cs` (4 hunks);
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` (1 hunk, each side's entries);
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs` (7 hunks; the three `serialize-load` tests find their
+  scenario at position `[6]`, round 2's note 1, and main's suite now has a scenario of its own there).
+`benchmarks/baselines.jsonl` merged by itself, with `engine:hash-load` and `engine:serialize-load` both in it.
+That is building on code the adversary has not seen together, as T10 was, and finish-goal does not build in
+a review session: the merge was backed out (`git merge --abort`, nothing committed, the branch's code is
+`a5300f5`'s) and **T11** was added with those findings as its acceptance. No summary was written.
+
+**The goal's size.** Planned with nine tasks; T10 and T11 are the two added, both merges of `main` that the
+Gates item (*CI green after the branch's last merge of `origin/main`*) needs and neither a new feature. Six
+other goal branches are landing on `main` the same day; each one that adds a scenario to the `engine` suite
+collides with this goal in the same files.
+
+**For the next finish session.** Both review rounds are used (round 1 SHIP, round 2 SHIP, no findings in
+either), so it runs no adversary: it confirms the tasks and the full check, waits for CI on the head, writes
+the summary and opens the pull request. If `main` has moved again and the merge is clean or a plain "each
+side added here", merge it there (as `a5300f5` was); the summary should then be written and the pull request
+opened without waiting for another quiet moment on `main`.

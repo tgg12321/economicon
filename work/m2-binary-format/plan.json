@@ -169,6 +169,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "Merge `origin/main` again (it now holds `m1-table-stores-hashing` and its `hash-load` scenario): three benchmark scenarios side by side, one budgets file",
+      "acceptance": [
+        "`origin/main` (at `f706ea8` or later) is merged into the branch. The four conflicts (`src/Economicon.Cli/EngineSuite.cs`, `src/Economicon.Cli/EngineSuite.Budgets.cs`, which each side added on its own, `src/Economicon.Core/PublicAPI.Unshipped.txt`, `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`) keep both sides: nothing main added is dropped and nothing this goal added is dropped (progress.md, *Finish, second session: main moved a fourth time* has what a first attempt found).",
+        "`econ bench engine` lists `schedule-load`, `hash-load` and `serialize-load`, each with its own budget and tick counts unchanged. Every test of `EngineSuiteTests` from either side is still there and passes, with no assertion removed or loosened; a test that found `serialize-load` by its position finds it where it now sits (finding it by name is the smallest change that does not need doing again; adversary round 2, note 1).",
+        "`benchmarks/baselines.jsonl` holds every stored baseline exactly as each side recorded it (`git diff origin/main -- benchmarks/baselines.jsonl` shows one added line, `engine:serialize-load`); nothing is re-recorded.",
+        "`src/Economicon.Cli/EngineSuite.cs` and `EngineSuite.Budgets.cs` are each inside the gate's 400-line limit, split by responsibility; the limit and `scripts/` are not touched.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green; `econ bench engine --json` in Release exits 0 with `serialize-load` inside its budget at 0 bytes (a scenario of another goal over budget on a loaded PC is recorded, not fixed here); `pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file changed there; CI on the pushed head is green in every job `ci.yml` then has."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
