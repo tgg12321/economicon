@@ -31,21 +31,32 @@ internal sealed class WorldStores
     }
 
     /// <summary>
-    /// The stores the modules registered, each under its own ID. An entity component is a store too (design
-    /// section 4.3), so <paramref name="components"/> share the one ID space; until they are held here with
-    /// the tables, they are only checked against them.
+    /// The stores of a world: the tables and the entity components its modules registered (a component is
+    /// a store too, design section 4.3) and the world's own store of its entity IDs, each under its own ID
+    /// in the one ID space.
     /// </summary>
     /// <exception cref="WorldLoadException">Two stores share an ID.</exception>
-    internal static WorldStores Of(IReadOnlyList<StoreRegistration> registered, IReadOnlyList<Component> components)
+    internal static WorldStores Of(
+        IReadOnlyList<StoreRegistration> tables, IReadOnlyList<Component> components, EntityIdStore entityIds)
     {
-        RefuseAnIdTwoStoresHave(registered, components);
+        RefuseAnIdTwoStoresHave(tables, components, entityIds.Id);
 
-        var ids = new NamespacedId[registered.Count];
-        var stores = new IWorldStore[registered.Count];
-        for (var i = 0; i < registered.Count; i++)
+        var stores = new IWorldStore[tables.Count + components.Count + 1];
+        for (var i = 0; i < tables.Count; i++)
         {
-            ids[i] = registered[i].Store.Id;
-            stores[i] = registered[i].Store;
+            stores[i] = tables[i].Store;
+        }
+
+        for (var i = 0; i < components.Count; i++)
+        {
+            stores[tables.Count + i] = components[i];
+        }
+
+        stores[^1] = entityIds;
+        var ids = new NamespacedId[stores.Length];
+        for (var i = 0; i < stores.Length; i++)
+        {
+            ids[i] = stores[i].Id;
         }
 
         Array.Sort(ids, stores);
@@ -53,7 +64,7 @@ internal sealed class WorldStores
     }
 
     private static void RefuseAnIdTwoStoresHave(
-        IReadOnlyList<StoreRegistration> tables, IReadOnlyList<Component> components)
+        IReadOnlyList<StoreRegistration> tables, IReadOnlyList<Component> components, NamespacedId entityIds)
     {
         var ids = new NamespacedId[tables.Count + components.Count];
         var modules = new NamespacedId[ids.Length];
@@ -71,6 +82,14 @@ internal sealed class WorldStores
 
         // Sorted, so two stores sharing an ID land next to each other.
         Array.Sort(ids, modules);
+        var ofTheWorld = Array.BinarySearch(ids, entityIds);
+        if (ofTheWorld >= 0)
+        {
+            throw new WorldLoadException(
+                $"Module '{modules[ofTheWorld]}' registered a store under the store ID '{entityIds}', which is "
+                + "the ID of every world's own store of its entity IDs.");
+        }
+
         for (var i = 1; i < ids.Length; i++)
         {
             if (ids[i] == ids[i - 1])

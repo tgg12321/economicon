@@ -112,8 +112,17 @@ public sealed class WorldBuilder
     /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
     /// <see cref="HashInterval"/> is under 1. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
+    /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public World Build()
     {
+        // A store's byte form is its values as they are in memory, and that form is little-endian: a world
+        // that cannot give those bytes is never built, and the tick pays nothing for the check.
+        if (!BitConverter.IsLittleEndian)
+        {
+            throw new PlatformNotSupportedException(
+                "A world cannot be built on a big-endian machine: its stores' byte forms are little-endian.");
+        }
+
         // Before any module runs: what the host itself got wrong is not worth running a mod's code for.
         RefuseSettingsNoWorldCanHave();
 
@@ -139,7 +148,8 @@ public sealed class WorldBuilder
             }
         }
 
-        var worldStores = WorldStores.Of(stores, entities.Components);
+        var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
+        var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
 
         // After the ID check: the tables are ordered by their components' IDs, which only then are known to
         // be one component each.
@@ -152,7 +162,7 @@ public sealed class WorldBuilder
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, entities, this);
+        return new World(schedule, worldStores, access, entities, entityIds, this);
     }
 
     private void RefuseSettingsNoWorldCanHave()

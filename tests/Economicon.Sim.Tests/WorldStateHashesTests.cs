@@ -35,11 +35,12 @@ public class WorldStateHashesTests
         {
             new ScenarioStoreHash(Ledger, HashOfATableWhoseFirstValueIs(3)),
             new ScenarioStoreHash(Vault, HashOfATableWhoseFirstValueIs(0)),
+            new ScenarioStoreHash(NoEntities.StoreId.ToString(), NoEntities.Hash()),
         }));
     }
 
     [Test]
-    public void Of_AWorldWithNoStores_GivesItsFinalStateHashAndNoStoreHash()
+    public void Of_AWorldWithNoModules_GivesItsFinalStateHashAndItsEntityIdStoresHashAlone()
     {
         using var host = new WorldHost();
         var world = host.Build([]);
@@ -48,7 +49,7 @@ public class WorldStateHashesTests
         var hashes = WorldStateHashes.Of(world);
 
         Assert.That(hashes.Final, Is.EqualTo(world.FinalStateHash()));
-        Assert.That(hashes.Stores, Is.Empty);
+        Assert.That(hashes.Stores, Is.EqualTo(new[] { new ScenarioStoreHash(NoEntities.StoreId.ToString(), NoEntities.Hash()) }));
     }
 
     [Test]

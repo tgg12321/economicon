@@ -42,7 +42,7 @@ internal sealed class ArchetypeTable
         _stagedCapacity = startingRows;
         foreach (var component in components)
         {
-            component.AddColumn(number, startingRows);
+            component.AddTable(this, startingRows);
         }
     }
 
@@ -148,6 +148,9 @@ internal sealed class ArchetypeTable
         foreach (var component in _components)
         {
             component.Place(Number, spawns, rows, _stagedCount);
+
+            // The entity IDs are in a component's bytes, so rows that came or went wrote every one of them.
+            component.MarkWritten();
         }
 
         _count += spawns.Length - removed.Length;

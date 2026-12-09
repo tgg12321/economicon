@@ -71,9 +71,10 @@ public class WorldAllocationTests
             bank.Made[0].Read<long>(LedgerModule.TickColumn).ToArray(),
             Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
 
-        // Nor was the hashing: both stores were hashed at every tick, and the trail holds the last ticks'.
+        // Nor was the hashing: both stores were hashed at every tick, and the trail holds the last ticks'
+        // entries for them and for the world's own store of its entity IDs.
         Assert.That(bank.Made[0].HashCount, Is.EqualTo(WarmUpRuns + MeasuredRuns));
-        Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 2));
+        Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 3));
         Assert.That(world.HashTrail[world.HashTrail.Count - 1].Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns - 1));
     }
 

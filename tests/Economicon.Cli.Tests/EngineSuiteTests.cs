@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.IO.Hashing;
 using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
@@ -238,10 +237,11 @@ public class EngineSuiteTests
                 "        systems 200, slowest by median: engine:system000 (ApplyCommands) 0 ns, "
                 + "engine:system001 (PreUpdate) 0 ns, engine:system002 (Update) 0 ns" + Environment.NewLine));
 
-        // And says what the world's state came to: it has no store, so that is the hash of no bytes.
+        // And says what the world's state came to: its modules registered no store, so that is the hash of
+        // the world's own store of its entity IDs alone.
         Assert.That(
             output.ToString(),
-            Does.Contain("        final state hash 0x2D06800538D394C2, stores 0" + Environment.NewLine));
+            Does.Contain("        final state hash 0xE4F564B215F1AB88, stores 1" + Environment.NewLine));
         Assert.That(exitCode, Is.Zero);
     }
 
@@ -578,8 +578,9 @@ public class EngineSuiteTests
     }
 
     // The two scenarios that run a world say what its state came to, through the path a mod's world scenario
-    // uses (WorldStateHashes). Neither world has a store, so the final state hash is the hash of no bytes and
-    // there is no store hash to list (work/m1-table-stores-hashing/goal.md, *Done when*, item 6).
+    // uses (WorldStateHashes). Neither world's modules register a store, so the one store hash listed is of
+    // the world's own store of its entity IDs, and the final state hash is of that hash alone
+    // (work/m1-table-stores-hashing/goal.md, *Done when*, item 6; work/m1-entities/progress.md, T6).
     [TestCase(0, DiagLoad)]
     [TestCase(5, ScheduleLoad)]
     public void Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun(int index, string name)
@@ -592,8 +593,8 @@ public class EngineSuiteTests
         var hashes = scenario.StateHashes?.Invoke();
 
         Assert.That(scenario.Name, Is.EqualTo(name));
-        Assert.That(hashes?.Final, Is.EqualTo(XxHash3.HashToUInt64([])));
-        Assert.That(hashes?.Stores, Is.Empty);
+        Assert.That(hashes?.Final, Is.EqualTo(NoEntities.FinalStateHashOfAWorldWithNoOtherStore));
+        Assert.That(hashes?.Stores, Is.EqualTo(new[] { new ScenarioStoreHash(NoEntities.StoreId, NoEntities.Hash) }));
     }
 
     // Before a pass there is no world, and so no hash to hand over: the report reads the hashes after a pass.

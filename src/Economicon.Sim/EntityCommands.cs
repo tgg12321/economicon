@@ -25,6 +25,7 @@ internal sealed class EntityCommands
     private const ulong SpawnMark = 1UL << 32;
 
     private readonly EntityTables _tables;
+    private readonly EntityIdStore _idStore;
     private readonly EntityIdAllocator _ids;
     private readonly int _appliedBefore;
 
@@ -39,14 +40,15 @@ internal sealed class EntityCommands
 
     /// <summary>
     /// The buffer of the world whose entities live in <paramref name="tables"/> under the IDs of
-    /// <paramref name="ids"/>, with room for <paramref name="startingCommands"/> spawns and as many removals
+    /// <paramref name="idStore"/>, with room for <paramref name="startingCommands"/> spawns and as many removals
     /// before it grows. The world applies it before it runs the system at <paramref name="appliedBefore"/>
     /// in its run order, so that system and the ones after it may record nothing.
     /// </summary>
-    internal EntityCommands(EntityTables tables, EntityIdAllocator ids, int appliedBefore, int startingCommands)
+    internal EntityCommands(EntityTables tables, EntityIdStore idStore, int appliedBefore, int startingCommands)
     {
         _tables = tables;
-        _ids = ids;
+        _idStore = idStore;
+        _ids = idStore.Ids;
         _appliedBefore = appliedBefore;
         var commands = checked(startingCommands * 2);
         _keys = new ulong[commands];
@@ -140,6 +142,9 @@ internal sealed class EntityCommands
         }
 
         _count = 0;
+
+        // Every command hands an ID out or takes one back, so a tick that applied any wrote the IDs' store.
+        _idStore.MarkWritten();
         _tables.Apply(_removed.AsSpan(0, removed), _spawned.AsSpan(0, spawned), _spawnedIds.AsSpan(0, spawned));
     }
 

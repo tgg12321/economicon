@@ -32,8 +32,10 @@ public class WorldHashTrailTests
         {
             new HashTrailEntry(0, Id(Ledger), HashOfATableWhoseFirstValueIs(1)),
             new HashTrailEntry(0, Id(Vault), HashOfATableWhoseFirstValueIs(0)),
+            new HashTrailEntry(0, NoEntities.StoreId, NoEntities.Hash()),
             new HashTrailEntry(1, Id(Ledger), HashOfATableWhoseFirstValueIs(2)),
             new HashTrailEntry(1, Id(Vault), HashOfATableWhoseFirstValueIs(0)),
+            new HashTrailEntry(1, NoEntities.StoreId, NoEntities.Hash()),
         }));
     }
 
@@ -64,8 +66,9 @@ public class WorldHashTrailTests
         Assert.That(EntriesOf(first), Is.EqualTo(wanted));
         Assert.That(EntriesOf(second), Is.EqualTo(wanted));
 
-        // A world that had recorded nothing would pass every comparison above.
-        Assert.That(wanted, Has.Length.EqualTo(Ticks * 3));
+        // A world that had recorded nothing would pass every comparison above: the modules' three stores
+        // and the world's own store of its entity IDs, at every tick.
+        Assert.That(wanted, Has.Length.EqualTo(Ticks * 4));
     }
 
     /// <summary>
@@ -95,7 +98,9 @@ public class WorldHashTrailTests
     {
         const int Ticks = 10;
         const int TickOfTheOtherValue = 6;
-        const int StoresOfTheWorld = 3;
+
+        // The bank's three and the world's own store of its entity IDs.
+        const int StoresOfTheWorld = 4;
         const int LedgerAmongTheStores = 1;
         using var host = new WorldHost();
         using var otherHost = new WorldHost();
@@ -153,8 +158,11 @@ public class WorldHashTrailTests
         Assert.That(EntriesOf(world), Is.EqualTo(new[]
         {
             new HashTrailEntry(0, Id(Ledger), HashOfATableWhoseFirstValueIs(1)),
+            new HashTrailEntry(0, NoEntities.StoreId, NoEntities.Hash()),
             new HashTrailEntry(4, Id(Ledger), HashOfATableWhoseFirstValueIs(5)),
+            new HashTrailEntry(4, NoEntities.StoreId, NoEntities.Hash()),
             new HashTrailEntry(8, Id(Ledger), HashOfATableWhoseFirstValueIs(9)),
+            new HashTrailEntry(8, NoEntities.StoreId, NoEntities.Hash()),
         }));
         Assert.That(world.GetStore(Id(Ledger)).HashCount, Is.EqualTo(3));
     }
@@ -171,24 +179,27 @@ public class WorldHashTrailTests
         {
             new HashTrailEntry(3, Id(Ledger), HashOfATableWhoseFirstValueIs(4)),
             new HashTrailEntry(3, Id(Vault), HashOfATableWhoseFirstValueIs(0)),
+            new HashTrailEntry(3, NoEntities.StoreId, NoEntities.Hash()),
             new HashTrailEntry(4, Id(Ledger), HashOfATableWhoseFirstValueIs(5)),
             new HashTrailEntry(4, Id(Vault), HashOfATableWhoseFirstValueIs(0)),
+            new HashTrailEntry(4, NoEntities.StoreId, NoEntities.Hash()),
         }));
     }
 
+    // Every world has entity IDs, whether or not a module registered anything to carry.
     [Test]
-    public void Advance_OfAWorldWithNoStores_LeavesTheTrailEmpty()
+    public void Advance_OfAWorldWithNoModules_RecordsItsOwnStoreOfItsEntityIdsAlone()
     {
         using var host = new WorldHost();
         var world = host.Build([]);
 
         world.Advance();
 
-        Assert.That(world.HashTrail.Count, Is.Zero);
+        Assert.That(EntriesOf(world), Is.EqualTo(new[] { new HashTrailEntry(0, NoEntities.StoreId, NoEntities.Hash()) }));
     }
 
     [TestCase(-1)]
-    [TestCase(2)]
+    [TestCase(3)]
     public void HashTrail_ReadAtAnEntryItDoesNotHold_Throws(int index)
     {
         using var host = new WorldHost();
@@ -258,7 +269,7 @@ public class WorldHashTrailTests
 
         var failure = Assert.Throws<WorldLoadException>(() => host.Build([Bank([Ledger, Vault])]));
 
-        Assert.That(failure.Message, Does.Contain("2 stores").And.Contain("2147483647 hash ticks"));
+        Assert.That(failure.Message, Does.Contain("3 stores").And.Contain("2147483647 hash ticks"));
     }
 
     // A bank of the stores named, registered in that order, whose one system posts to the ledger every tick

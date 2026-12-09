@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -18,7 +20,7 @@ public sealed class Component<T> : Component
     private T[]?[] _staged = [];
 
     internal Component(NamespacedId id, NamespacedId module, EntityTables tables)
-        : base(id, module, tables)
+        : base(id, module, tables, Unsafe.SizeOf<T>())
     {
     }
 
@@ -33,12 +35,18 @@ public sealed class Component<T> : Component
 
     /// <summary>
     /// The value <paramref name="entity"/> has, to write, in the world's own memory. The reference is good
-    /// until the world next applies structural changes, which move rows.
+    /// until the world next applies structural changes, which move rows. Handing it out marks the component
+    /// written, so its next <see cref="Component.Hash"/> hashes it again.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// <paramref name="entity"/> is not alive in this world, or its archetype does not have the component.
     /// </exception>
-    public ref T Write(EntityId entity) => ref Value(entity);
+    public ref T Write(EntityId entity)
+    {
+        ref var value = ref Value(entity);
+        MarkWritten();
+        return ref value;
+    }
 
     /// <summary>
     /// The values of the entities of <paramref name="rows"/>, to read, in the row order of
@@ -51,12 +59,18 @@ public sealed class Component<T> : Component
 
     /// <summary>
     /// The values of the entities of <paramref name="rows"/>, to write, in the row order of
-    /// <see cref="EntityRows.Ids"/> and in the world's own memory.
+    /// <see cref="EntityRows.Ids"/> and in the world's own memory. Handing them out marks the component
+    /// written, so its next <see cref="Component.Hash"/> hashes it again.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// The rows are of another world, or of an archetype that does not have the component.
     /// </exception>
-    public Span<T> Write(EntityRows rows) => Column(rows);
+    public Span<T> Write(EntityRows rows)
+    {
+        var values = Column(rows);
+        MarkWritten();
+        return values;
+    }
 
     /// <summary>Sets the value the entity staged as <paramref name="spawn"/> starts with.</summary>
     /// <exception cref="ArgumentException">The archetype it was staged in does not have the component.</exception>
@@ -74,11 +88,14 @@ public sealed class Component<T> : Component
         _staged = new T[tableCount][];
     }
 
-    internal override void AddColumn(int table, int rows)
+    private protected override void AddColumn(int table, int rows)
     {
         _columns[table] = new T[rows];
         _staged[table] = new T[rows];
     }
+
+    private protected override ReadOnlySpan<byte> Bytes(int table, int rows) =>
+        MemoryMarshal.AsBytes(_columns[table].AsSpan(0, rows));
 
     internal override void Grow(int table, int rows) => Array.Resize(ref _columns[table], rows);
 

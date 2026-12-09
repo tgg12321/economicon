@@ -183,3 +183,6 @@ Economicon.Sim.SystemContext.Remove(Economicon.Core.EntityId entity) -> void
 Economicon.Sim.SystemContext.Spawn(Economicon.Sim.Archetype! archetype) -> Economicon.Sim.NewEntity
 Economicon.Sim.WorldBuilder.StartingEntityCommands.get -> int
 Economicon.Sim.WorldBuilder.StartingEntityCommands.init -> void
+Economicon.Sim.Component.Hash() -> ulong
+Economicon.Sim.Component.HashCount.get -> long
+Economicon.Sim.Component.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void

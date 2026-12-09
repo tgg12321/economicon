@@ -22,7 +22,12 @@ public sealed class World
     private int _nextTimedTick;
 
     internal World(
-        Schedule schedule, WorldStores stores, SystemStoreAccess access, EntityTables entities, WorldBuilder built)
+        Schedule schedule,
+        WorldStores stores,
+        SystemStoreAccess access,
+        EntityTables entities,
+        EntityIdStore entityIds,
+        WorldBuilder built)
     {
         _schedule = schedule;
         _stores = stores;
@@ -34,10 +39,10 @@ public sealed class World
         Log = built.Log;
         Metrics = built.Metrics;
         Profiler = built.Profiler;
-        Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
+        Entities = entityIds.Ids;
         EntityTables = entities;
         _commands = new EntityCommands(
-            entities, Entities, schedule.StructuralChangesAt, built.StartingEntityCommands);
+            entities, entityIds, schedule.StructuralChangesAt, built.StartingEntityCommands);
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }
