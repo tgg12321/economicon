@@ -1629,3 +1629,18 @@ load it tips over. That is the gate script's own threshold, which agents may not
 - `CompilerWarmUp` has to grow a construct every time a test uses a C# shape no earlier test did, and nothing
   tells an author that except a CI failure on the slowest runner. A test that asserted the warm-up source
   covers every construct the suite compiles would catch it here instead.
+
+**CI at the branch's final state.** Run 48293599485
+(`https://github.com/TrentonGoins/economicon/actions/runs/48293599485`), the push that carries T9 and the
+record warm-up: `success` — `check (ubuntu-latest)`, `check (windows-latest)`, `check (macos-latest)` and
+`native-aot` all green. macos-latest is green again, which is the proof the record warm-up fixed the
+over-budget fast test. The two runs before it (48292271550 and 48293408024) each failed on windows-latest
+alone with `vstest.console process failed to connect to testhost process after 90 seconds ... machine
+slowness` — the hosted runner starving a test host, after the full suite had already run 314 s of fixture
+builds, not a test failing. The same tree passed on the next run, and the run before them (48291291702, T8)
+was green on windows-latest too.
+
+**Follow-up noticed.** The full suite's fixture-build slow tests each spawn `dotnet build`, which on a
+two-core hosted Windows runner can keep the next test host from connecting inside vstest's 90 s limit (twice
+in three runs above). Running the fixture-build tests in one test project, or serialising the suite's test
+hosts, would take the flake out of the branch gate.
