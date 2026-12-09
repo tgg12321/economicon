@@ -11,6 +11,7 @@ namespace Economicon.Sim;
 public sealed class World
 {
     private readonly Schedule _schedule;
+    private readonly WorldStores _stores;
     private readonly TimeProvider _time;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
@@ -18,9 +19,10 @@ public sealed class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
-    internal World(Schedule schedule, WorldBuilder built)
+    internal World(Schedule schedule, WorldStores stores, WorldBuilder built)
     {
         _schedule = schedule;
+        _stores = stores;
         _time = built.Time;
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
@@ -75,6 +77,11 @@ public sealed class World
     /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
     /// </exception>
     public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
+
+    /// <summary>The store a module registered under <paramref name="id"/>.</summary>
+    /// <exception cref="ArgumentException">No module registered a store under <paramref name="id"/>.</exception>
+    public IStateStore GetStore(NamespacedId id) =>
+        _stores.Find(id) ?? throw new ArgumentException($"The world has no store '{id}'.", nameof(id));
 
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }

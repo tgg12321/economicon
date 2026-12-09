@@ -59,7 +59,7 @@ public sealed class WorldBuilder
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
-    /// Two modules or two systems share an ID, a module depends on one that was not handed in, the
+    /// Two modules, two systems or two stores share an ID, a module depends on one that was not handed in, the
     /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
     /// module threw while it registered, or the world cannot keep <see cref="TimedTickCapacity"/> ticks of
@@ -77,9 +77,10 @@ public sealed class WorldBuilder
         var ordered = ModuleOrder.Of(_modules);
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
+        var stores = new List<StoreRegistration>();
         foreach (var module in ordered)
         {
-            var builder = new ModuleBuilder(module.Id, systems, parts, Log, Metrics, Profiler);
+            var builder = new ModuleBuilder(module.Id, systems, parts, stores, Log, Metrics, Profiler);
 
             // The load boundary for a mod's code: whatever a module throws, the host is told which module it
             // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
@@ -94,10 +95,11 @@ public sealed class WorldBuilder
             }
         }
 
+        var worldStores = WorldStores.Of(stores);
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
-        return new World(schedule, this);
+        return new World(schedule, worldStores, this);
     }
 
     // Every part after every module, so a part sees every system of the world it is building for, and in the

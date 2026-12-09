@@ -16,6 +16,9 @@ public class WorldAllocationTests
     // thousand ticks of it run inside the fast tier's second.
     private const int Systems = 20;
 
+    // Rows a system writes each tick: enough to be a real column, few enough for the fast tier.
+    private const int LedgerRows = 64;
+
     /// <summary>
     /// A byte allocated here is a byte every tick of every world allocates: a collection during play, which
     /// is the hitch the performance rule forbids. The tick's own work is what is on the count - the log's
@@ -36,5 +39,28 @@ public class WorldAllocationTests
         Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
         Assert.That(world.SystemCount, Is.EqualTo(Systems));
         Assert.That(host.Profiler.ZonesClosed, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * Systems));
+    }
+
+    /// <summary>
+    /// Stores are registered, and checked for a shared ID, when the world is built; a tick only writes into
+    /// the columns the world already owns. A byte here would mean a tick still paid for registration, or that
+    /// reaching a registered store's column allocates.
+    /// </summary>
+    [Test]
+    public void Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(timedTicks: 64);
+        var bank = new LedgerModule("a:bank", "a:ledger", LedgerRows);
+        var world = host.Build([bank, new LedgerModule("a:mint", "a:coins", LedgerRows)]);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick's system wrote the world's own store.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(
+            bank.Made[0].Read<long>(LedgerModule.TickColumn).ToArray(),
+            Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
     }
 }
