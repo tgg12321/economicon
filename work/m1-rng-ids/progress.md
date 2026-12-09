@@ -2233,3 +2233,249 @@ FAILED  testmod:sampling: median 17600 ns, 99th percentile 21000 ns, maximum 293
 - The mod's sampling does not take part in `econ diag`, where `Workshop` reports its metrics, zones and log
   lines. Adding the draws to that run would change `testmod:workshop`'s recorded baseline, which is the
   owner's to re-record; a mod's draws become visible in a run of their own with M2's `inspect`.
+
+## 2026-12-09 - T17: the scenarios' first baselines on the owner's PC, and the numbers for the owner to read
+
+**What changed.** `benchmarks/baselines.jsonl` gains three entries, every one of them a first record where no
+baseline existed: `engine:rng-draws`, `engine:entity-ids` and `testmod:sampling`, the three scenarios this
+goal added. No source file changed, and every entry that was already in the file - `engine:diag-load`
+(both machine identities), `engine:dmath`, `engine:fixed-math`, `testmod:pricing`, `testmod:workshop` - is
+untouched, byte for byte (`git diff --stat benchmarks/baselines.jsonl`: `3 +++`, three insertions and no
+deletion).
+
+```
+{"scenario":"engine:entity-ids","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":7300,"percentile99Nanoseconds":10400,"maximumNanoseconds":80100}
+{"scenario":"engine:rng-draws","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":2346900,"percentile99Nanoseconds":2410000,"maximumNanoseconds":2435600}
+{"scenario":"testmod:sampling","cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":17500,"percentile99Nanoseconds":19100,"maximumNanoseconds":26200}
+```
+
+Each is the median of five runs, each run its own process, which is what `--record` takes and what the store
+was built for (`src/Economicon.Cli/BaselineRecording.cs`; work/m1-measurement/progress.md, T1). The machine
+identity is the one an agent session reads inside the agent job - 16 logical processors - which is the
+identity work/m1-fixed-math/progress.md's T19 decision record settled and the one every other entry recorded
+by an agent already uses; nothing new was decided here.
+
+**The machine, and what else was running.** AMD Ryzen 9 9950X3D, x64, windows, inside the agent job: cores
+16-31, mask `0xFFFF0000`, BelowNormal (`pwsh scripts/agent-job.ps1 -Show`, and every report line below says
+the same). Nothing else of mine ran during the recording runs - no build, no test host, no gate - and the
+owner's game was not running. Each run below was taken one at a time, in its own process, nothing else
+measuring beside it; the wider maxima in the tables are the machine's own background, not a second pass of
+mine.
+
+### The engine suite
+
+Built with `dotnet build -c Release Economicon.slnx`, then, from the repository root, five times:
+
+```
+src\Economicon.Cli\bin\Release\net10.0\econ.exe bench engine --record --json
+```
+
+| run | `rng-draws` median / 99th / max | `entity-ids` median / 99th / max | bytes | hitches | `produced` |
+|---|---|---|---|---|---|
+| 1 | 2,350,200 / 2,421,100 / 2,435,600 | 7,200 / 7,600 / 80,100 | 0 | 0 | `0xD1E940238A00AE71`, `0x3E04D91D9703ECE4` |
+| 2 | 2,346,900 / 2,410,000 / 2,412,900 | 7,300 / 11,200 / 84,000 | 0 | 0 | the same two |
+| 3 | 2,344,600 / 2,401,400 / 2,622,500 | 7,300 / 10,700 / 90,700 | 0 | 0 | the same two |
+| 4 | 2,343,500 / 2,381,000 / 2,392,200 | 7,300 / 7,800 / 70,400 | 0 | 0 | the same two |
+| 5 | 2,351,300 / 2,428,400 / 2,530,300 | 7,200 / 10,400 / 44,300 | 0 | 0 | the same two |
+
+All times in nanoseconds. Every run of both new scenarios is inside its budget (`rng-draws` 4.6 / 6.3 /
+6.9 ms, T14; `entity-ids` 14 / 32 / 300 us, T15) and at **exactly 0 bytes**, with no hitch. The three
+scenarios that already had a baseline passed on all five runs (`diag-load` medians 55,700 / 55,700 / 55,600 /
+55,500 / 55,800 ns, `fixed-math` 1,312,400 / 1,310,800 / 1,310,200 / 1,314,400 / 1,311,600 ns, `dmath`
+4,095,800 / 4,085,700 / 4,109,300 / 4,167,900 / 3,974,700 ns), so each run's exit 1 was the two missing
+baselines alone and nothing else. The fifth run wrote both baselines, which is the `recorded` field of its
+report below.
+
+`produced` is the same pair of folds in all five runs - `0xD1E940238A00AE71` for `rng-draws`' 106 ticks of a
+million draws and `0x3E04D91D9703ECE4` for `entity-ids`' 10,101 ticks of a thousand allocations and removals -
+so the five runs the baseline is the median of all did the same work, down to the bits (A11).
+
+The `--json` report of each run, in order:
+
+```
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":3,"failed":2,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":55700,"percentile99Nanoseconds":62100,"maximumNanoseconds":179100,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":59400,"percentile99Nanoseconds":66500,"maximumNanoseconds":186000},"failures":[],"againstTheBaseline":["engine:diag-load: the median of 55700 ns is -6.2 % against its baseline of 59400 ns.","engine:diag-load: the 99th percentile of 62100 ns is -6.6 % against its baseline of 66500 ns."],"recorded":null,"produced":null},{"scenario":"engine:fixed-math","passes":true,"medianNanoseconds":1312400,"percentile99Nanoseconds":1340800,"maximumNanoseconds":1344000,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":1355100,"percentile99Nanoseconds":1382100,"maximumNanoseconds":1403800},"failures":[],"againstTheBaseline":["engine:fixed-math: the median of 1312400 ns is -3.2 % against its baseline of 1355100 ns.","engine:fixed-math: the 99th percentile of 1340800 ns is -3.0 % against its baseline of 1382100 ns."],"recorded":null,"produced":"192056.1716371523"},{"scenario":"engine:dmath","passes":true,"medianNanoseconds":4095800,"percentile99Nanoseconds":4152300,"maximumNanoseconds":4452900,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":4235800,"percentile99Nanoseconds":4347100,"maximumNanoseconds":4366800},"failures":[],"againstTheBaseline":["engine:dmath: the median of 4095800 ns is -3.3 % against its baseline of 4235800 ns.","engine:dmath: the 99th percentile of 4152300 ns is -4.5 % against its baseline of 4347100 ns."],"recorded":null,"produced":null},{"scenario":"engine:rng-draws","passes":false,"medianNanoseconds":2350200,"percentile99Nanoseconds":2421100,"maximumNanoseconds":2435600,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:rng-draws: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":1,"ofRuns":5,"baseline":null},"produced":"0xD1E940238A00AE71"},{"scenario":"engine:entity-ids","passes":false,"medianNanoseconds":7200,"percentile99Nanoseconds":7600,"maximumNanoseconds":80100,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:entity-ids: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":1,"ofRuns":5,"baseline":null},"produced":"0x3E04D91D9703ECE4"}]}
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":3,"failed":2,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":55700,"percentile99Nanoseconds":58200,"maximumNanoseconds":116000,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":59400,"percentile99Nanoseconds":66500,"maximumNanoseconds":186000},"failures":[],"againstTheBaseline":["engine:diag-load: the median of 55700 ns is -6.2 % against its baseline of 59400 ns.","engine:diag-load: the 99th percentile of 58200 ns is -12.5 % against its baseline of 66500 ns."],"recorded":null,"produced":null},{"scenario":"engine:fixed-math","passes":true,"medianNanoseconds":1310800,"percentile99Nanoseconds":1316400,"maximumNanoseconds":1335900,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":1355100,"percentile99Nanoseconds":1382100,"maximumNanoseconds":1403800},"failures":[],"againstTheBaseline":["engine:fixed-math: the median of 1310800 ns is -3.3 % against its baseline of 1355100 ns.","engine:fixed-math: the 99th percentile of 1316400 ns is -4.8 % against its baseline of 1382100 ns."],"recorded":null,"produced":"192056.1716371523"},{"scenario":"engine:dmath","passes":true,"medianNanoseconds":4085700,"percentile99Nanoseconds":4138900,"maximumNanoseconds":4163600,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":4235800,"percentile99Nanoseconds":4347100,"maximumNanoseconds":4366800},"failures":[],"againstTheBaseline":["engine:dmath: the median of 4085700 ns is -3.5 % against its baseline of 4235800 ns.","engine:dmath: the 99th percentile of 4138900 ns is -4.8 % against its baseline of 4347100 ns."],"recorded":null,"produced":null},{"scenario":"engine:rng-draws","passes":false,"medianNanoseconds":2346900,"percentile99Nanoseconds":2410000,"maximumNanoseconds":2412900,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:rng-draws: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":2,"ofRuns":5,"baseline":null},"produced":"0xD1E940238A00AE71"},{"scenario":"engine:entity-ids","passes":false,"medianNanoseconds":7300,"percentile99Nanoseconds":11200,"maximumNanoseconds":84000,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:entity-ids: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":2,"ofRuns":5,"baseline":null},"produced":"0x3E04D91D9703ECE4"}]}
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":3,"failed":2,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":55600,"percentile99Nanoseconds":58200,"maximumNanoseconds":111600,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":59400,"percentile99Nanoseconds":66500,"maximumNanoseconds":186000},"failures":[],"againstTheBaseline":["engine:diag-load: the median of 55600 ns is -6.4 % against its baseline of 59400 ns.","engine:diag-load: the 99th percentile of 58200 ns is -12.5 % against its baseline of 66500 ns."],"recorded":null,"produced":null},{"scenario":"engine:fixed-math","passes":true,"medianNanoseconds":1310200,"percentile99Nanoseconds":1316700,"maximumNanoseconds":1318400,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":1355100,"percentile99Nanoseconds":1382100,"maximumNanoseconds":1403800},"failures":[],"againstTheBaseline":["engine:fixed-math: the median of 1310200 ns is -3.3 % against its baseline of 1355100 ns.","engine:fixed-math: the 99th percentile of 1316700 ns is -4.7 % against its baseline of 1382100 ns."],"recorded":null,"produced":"192056.1716371523"},{"scenario":"engine:dmath","passes":true,"medianNanoseconds":4109300,"percentile99Nanoseconds":4164900,"maximumNanoseconds":4368800,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":4235800,"percentile99Nanoseconds":4347100,"maximumNanoseconds":4366800},"failures":[],"againstTheBaseline":["engine:dmath: the median of 4109300 ns is -3.0 % against its baseline of 4235800 ns.","engine:dmath: the 99th percentile of 4164900 ns is -4.2 % against its baseline of 4347100 ns."],"recorded":null,"produced":null},{"scenario":"engine:rng-draws","passes":false,"medianNanoseconds":2344600,"percentile99Nanoseconds":2401400,"maximumNanoseconds":2622500,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:rng-draws: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":3,"ofRuns":5,"baseline":null},"produced":"0xD1E940238A00AE71"},{"scenario":"engine:entity-ids","passes":false,"medianNanoseconds":7300,"percentile99Nanoseconds":10700,"maximumNanoseconds":90700,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:entity-ids: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":3,"ofRuns":5,"baseline":null},"produced":"0x3E04D91D9703ECE4"}]}
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":3,"failed":2,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":55500,"percentile99Nanoseconds":62800,"maximumNanoseconds":211800,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":59400,"percentile99Nanoseconds":66500,"maximumNanoseconds":186000},"failures":[],"againstTheBaseline":["engine:diag-load: the median of 55500 ns is -6.6 % against its baseline of 59400 ns.","engine:diag-load: the 99th percentile of 62800 ns is -5.6 % against its baseline of 66500 ns."],"recorded":null,"produced":null},{"scenario":"engine:fixed-math","passes":true,"medianNanoseconds":1314400,"percentile99Nanoseconds":1364900,"maximumNanoseconds":1388100,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":1355100,"percentile99Nanoseconds":1382100,"maximumNanoseconds":1403800},"failures":[],"againstTheBaseline":["engine:fixed-math: the median of 1314400 ns is -3.0 % against its baseline of 1355100 ns.","engine:fixed-math: the 99th percentile of 1364900 ns is -1.2 % against its baseline of 1382100 ns."],"recorded":null,"produced":"192056.1716371523"},{"scenario":"engine:dmath","passes":true,"medianNanoseconds":4167900,"percentile99Nanoseconds":4222500,"maximumNanoseconds":4222500,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":4235800,"percentile99Nanoseconds":4347100,"maximumNanoseconds":4366800},"failures":[],"againstTheBaseline":["engine:dmath: the median of 4167900 ns is -1.6 % against its baseline of 4235800 ns.","engine:dmath: the 99th percentile of 4222500 ns is -2.9 % against its baseline of 4347100 ns."],"recorded":null,"produced":null},{"scenario":"engine:rng-draws","passes":false,"medianNanoseconds":2343500,"percentile99Nanoseconds":2381000,"maximumNanoseconds":2392200,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:rng-draws: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":4,"ofRuns":5,"baseline":null},"produced":"0xD1E940238A00AE71"},{"scenario":"engine:entity-ids","passes":false,"medianNanoseconds":7300,"percentile99Nanoseconds":7800,"maximumNanoseconds":70400,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:entity-ids: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":4,"ofRuns":5,"baseline":null},"produced":"0x3E04D91D9703ECE4"}]}
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":3,"failed":2,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":55800,"percentile99Nanoseconds":58600,"maximumNanoseconds":135500,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":59400,"percentile99Nanoseconds":66500,"maximumNanoseconds":186000},"failures":[],"againstTheBaseline":["engine:diag-load: the median of 55800 ns is -6.1 % against its baseline of 59400 ns.","engine:diag-load: the 99th percentile of 58600 ns is -11.9 % against its baseline of 66500 ns."],"recorded":null,"produced":null},{"scenario":"engine:fixed-math","passes":true,"medianNanoseconds":1311600,"percentile99Nanoseconds":1339800,"maximumNanoseconds":1359400,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":1355100,"percentile99Nanoseconds":1382100,"maximumNanoseconds":1403800},"failures":[],"againstTheBaseline":["engine:fixed-math: the median of 1311600 ns is -3.2 % against its baseline of 1355100 ns.","engine:fixed-math: the 99th percentile of 1339800 ns is -3.1 % against its baseline of 1382100 ns."],"recorded":null,"produced":"192056.1716371523"},{"scenario":"engine:dmath","passes":true,"medianNanoseconds":3974700,"percentile99Nanoseconds":4002200,"maximumNanoseconds":4056600,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":4235800,"percentile99Nanoseconds":4347100,"maximumNanoseconds":4366800},"failures":[],"againstTheBaseline":["engine:dmath: the median of 3974700 ns is -6.2 % against its baseline of 4235800 ns.","engine:dmath: the 99th percentile of 4002200 ns is -7.9 % against its baseline of 4347100 ns."],"recorded":null,"produced":null},{"scenario":"engine:rng-draws","passes":false,"medianNanoseconds":2351300,"percentile99Nanoseconds":2428400,"maximumNanoseconds":2530300,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:rng-draws: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":5,"ofRuns":5,"baseline":{"medianNanoseconds":2346900,"percentile99Nanoseconds":2410000,"maximumNanoseconds":2435600}},"produced":"0xD1E940238A00AE71"},{"scenario":"engine:entity-ids","passes":false,"medianNanoseconds":7200,"percentile99Nanoseconds":10400,"maximumNanoseconds":44300,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["engine:entity-ids: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":5,"ofRuns":5,"baseline":{"medianNanoseconds":7300,"percentile99Nanoseconds":10400,"maximumNanoseconds":80100}},"produced":"0x3E04D91D9703ECE4"}]}
+```
+
+### The mod's scenario
+
+`econ bench` runs the engine's suite; a mod's scenarios are handed in in-process until the mod loader exists
+(M6), so the mod's suite was run through the real verb from a throwaway under git-ignored `tmp/t17/bench/`
+(A2) that references only the built `econ.dll`, `Economicon.Core.dll` and `TestMod.dll` with no project
+reference, hands in `PricingBenchmark.Scenario()`, `WorkshopBenchmark.Scenario()` and
+`SamplingBenchmark.Scenario()` - the mod's whole suite, so the two with baselines are judged against them in
+the same pass the third is recorded in - and leaves the baseline file at the verb's default, so, run from the
+repository root, it records into `benchmarks/baselines.jsonl` itself. It passes
+`BenchmarkHost.UnoptimisedAmong(typeof(SamplingBenchmark))` beside the host's own check, which answered
+`none`: the mod's own assembly is in the optimizer check too.
+
+```
+tmp\t17\bench\bin\Release\net10.0\modbench.exe bench testmod --record --json
+```
+
+| run | `sampling` median / 99th / max | `pricing` median / 99th / max | `workshop` median / 99th / max | bytes | hitches |
+|---|---|---|---|---|---|
+| 1 | 17,600 / 19,100 / 24,600 | 522,300 / 529,900 / 530,200 | 200 / 300 / 2,900 | 0 | 0 |
+| 2 | 17,500 / 21,400 / 35,000 | 523,100 / 529,800 / 534,100 | 200 / 300 / 6,600 | 0 | 0 |
+| 3 | 17,600 / 19,900 / 52,200 | 521,700 / 529,300 / 554,600 | 200 / 300 / 3,300 | 0 | 0 |
+| 4 | 17,500 / 18,800 / 26,200 | 522,400 / 527,600 / 539,200 | 200 / 300 / 3,500 | 0 | 0 |
+| 5 | 17,500 / 17,700 / 25,100 | 523,400 / 529,300 / 533,900 | 200 / 300 / 3,500 | 0 | 0 |
+
+Nanoseconds again. `sampling` is inside its budget (34 / 56 / 200 us, T16) and at **0 bytes** on all five, and
+`produced` is the same `27802398` every run - the widgets a pass of 1,101 ticks passes, the number T16's
+Python reference computed from the pieces' own sources. `pricing` and `workshop` passed against the baselines
+they already had on all five runs, so each run's exit 1 was `sampling`'s missing baseline alone. The fifth run
+wrote its baseline.
+
+The `--json` report of each run, in order:
+
+```
+{"suite":"testmod","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":2,"failed":1,"scenarios":[{"scenario":"testmod:pricing","passes":true,"medianNanoseconds":522300,"percentile99Nanoseconds":529900,"maximumNanoseconds":530200,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":553500,"percentile99Nanoseconds":584100,"maximumNanoseconds":664400},"failures":[],"againstTheBaseline":["testmod:pricing: the median of 522300 ns is -5.6 % against its baseline of 553500 ns.","testmod:pricing: the 99th percentile of 529900 ns is -9.3 % against its baseline of 584100 ns."],"recorded":null,"produced":"171001579522"},{"scenario":"testmod:workshop","passes":true,"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":2900,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":4900},"failures":[],"againstTheBaseline":["testmod:workshop: the median of 200 ns is \u002B0.0 % against its baseline of 200 ns.","testmod:workshop: the 99th percentile of 300 ns is \u002B0.0 % against its baseline of 300 ns."],"recorded":null,"produced":null},{"scenario":"testmod:sampling","passes":false,"medianNanoseconds":17600,"percentile99Nanoseconds":19100,"maximumNanoseconds":24600,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["testmod:sampling: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":1,"ofRuns":5,"baseline":null},"produced":"27802398"}]}
+{"suite":"testmod","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":2,"failed":1,"scenarios":[{"scenario":"testmod:pricing","passes":true,"medianNanoseconds":523100,"percentile99Nanoseconds":529800,"maximumNanoseconds":534100,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":553500,"percentile99Nanoseconds":584100,"maximumNanoseconds":664400},"failures":[],"againstTheBaseline":["testmod:pricing: the median of 523100 ns is -5.5 % against its baseline of 553500 ns.","testmod:pricing: the 99th percentile of 529800 ns is -9.3 % against its baseline of 584100 ns."],"recorded":null,"produced":"171001579522"},{"scenario":"testmod:workshop","passes":true,"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":6600,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":4900},"failures":[],"againstTheBaseline":["testmod:workshop: the median of 200 ns is \u002B0.0 % against its baseline of 200 ns.","testmod:workshop: the 99th percentile of 300 ns is \u002B0.0 % against its baseline of 300 ns."],"recorded":null,"produced":null},{"scenario":"testmod:sampling","passes":false,"medianNanoseconds":17500,"percentile99Nanoseconds":21400,"maximumNanoseconds":35000,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["testmod:sampling: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":2,"ofRuns":5,"baseline":null},"produced":"27802398"}]}
+{"suite":"testmod","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":2,"failed":1,"scenarios":[{"scenario":"testmod:pricing","passes":true,"medianNanoseconds":521700,"percentile99Nanoseconds":529300,"maximumNanoseconds":554600,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":553500,"percentile99Nanoseconds":584100,"maximumNanoseconds":664400},"failures":[],"againstTheBaseline":["testmod:pricing: the median of 521700 ns is -5.7 % against its baseline of 553500 ns.","testmod:pricing: the 99th percentile of 529300 ns is -9.4 % against its baseline of 584100 ns."],"recorded":null,"produced":"171001579522"},{"scenario":"testmod:workshop","passes":true,"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":3300,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":4900},"failures":[],"againstTheBaseline":["testmod:workshop: the median of 200 ns is \u002B0.0 % against its baseline of 200 ns.","testmod:workshop: the 99th percentile of 300 ns is \u002B0.0 % against its baseline of 300 ns."],"recorded":null,"produced":null},{"scenario":"testmod:sampling","passes":false,"medianNanoseconds":17600,"percentile99Nanoseconds":19900,"maximumNanoseconds":52200,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["testmod:sampling: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":3,"ofRuns":5,"baseline":null},"produced":"27802398"}]}
+{"suite":"testmod","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":2,"failed":1,"scenarios":[{"scenario":"testmod:pricing","passes":true,"medianNanoseconds":522400,"percentile99Nanoseconds":527600,"maximumNanoseconds":539200,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":553500,"percentile99Nanoseconds":584100,"maximumNanoseconds":664400},"failures":[],"againstTheBaseline":["testmod:pricing: the median of 522400 ns is -5.6 % against its baseline of 553500 ns.","testmod:pricing: the 99th percentile of 527600 ns is -9.7 % against its baseline of 584100 ns."],"recorded":null,"produced":"171001579522"},{"scenario":"testmod:workshop","passes":true,"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":3500,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":4900},"failures":[],"againstTheBaseline":["testmod:workshop: the median of 200 ns is \u002B0.0 % against its baseline of 200 ns.","testmod:workshop: the 99th percentile of 300 ns is \u002B0.0 % against its baseline of 300 ns."],"recorded":null,"produced":null},{"scenario":"testmod:sampling","passes":false,"medianNanoseconds":17500,"percentile99Nanoseconds":18800,"maximumNanoseconds":26200,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["testmod:sampling: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":4,"ofRuns":5,"baseline":null},"produced":"27802398"}]}
+{"suite":"testmod","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":2,"failed":1,"scenarios":[{"scenario":"testmod:pricing","passes":true,"medianNanoseconds":523400,"percentile99Nanoseconds":529300,"maximumNanoseconds":533900,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":553500,"percentile99Nanoseconds":584100,"maximumNanoseconds":664400},"failures":[],"againstTheBaseline":["testmod:pricing: the median of 523400 ns is -5.4 % against its baseline of 553500 ns.","testmod:pricing: the 99th percentile of 529300 ns is -9.4 % against its baseline of 584100 ns."],"recorded":null,"produced":"171001579522"},{"scenario":"testmod:workshop","passes":true,"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":3500,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":4900},"failures":[],"againstTheBaseline":["testmod:workshop: the median of 200 ns is \u002B0.0 % against its baseline of 200 ns.","testmod:workshop: the 99th percentile of 300 ns is \u002B0.0 % against its baseline of 300 ns."],"recorded":null,"produced":null},{"scenario":"testmod:sampling","passes":false,"medianNanoseconds":17500,"percentile99Nanoseconds":17700,"maximumNanoseconds":25100,"hitches":0,"allocatedBytes":0,"baseline":null,"failures":["testmod:sampling: the baseline for this machine is missing, so nothing says whether it got slower. Record it on a quiet machine."],"againstTheBaseline":[],"recorded":{"run":5,"ofRuns":5,"baseline":{"medianNanoseconds":17500,"percentile99Nanoseconds":19100,"maximumNanoseconds":26200}},"produced":"27802398"}]}
+```
+
+### Both suites after the recording: exit 0
+
+The owner's own check (goal.md, *How the owner will check it*, step 2), exactly as written there:
+
+```
+dotnet run -c Release --project src/Economicon.Cli -- bench engine --json
+```
+
+**exit 0**, five scenarios passed, every one inside its budget at 0 bytes, each with its baseline and the
+difference from it:
+
+```
+{"suite":"engine","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":5,"failed":0,"scenarios":[{"scenario":"engine:diag-load","passes":true,"medianNanoseconds":56000,"percentile99Nanoseconds":61100,"maximumNanoseconds":129400,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":59400,"percentile99Nanoseconds":66500,"maximumNanoseconds":186000},"failures":[],"againstTheBaseline":["engine:diag-load: the median of 56000 ns is -5.7 % against its baseline of 59400 ns.","engine:diag-load: the 99th percentile of 61100 ns is -8.1 % against its baseline of 66500 ns."],"recorded":null,"produced":null},{"scenario":"engine:fixed-math","passes":true,"medianNanoseconds":1313200,"percentile99Nanoseconds":1349000,"maximumNanoseconds":1350400,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":1355100,"percentile99Nanoseconds":1382100,"maximumNanoseconds":1403800},"failures":[],"againstTheBaseline":["engine:fixed-math: the median of 1313200 ns is -3.1 % against its baseline of 1355100 ns.","engine:fixed-math: the 99th percentile of 1349000 ns is -2.4 % against its baseline of 1382100 ns."],"recorded":null,"produced":"192056.1716371523"},{"scenario":"engine:dmath","passes":true,"medianNanoseconds":3972800,"percentile99Nanoseconds":4022000,"maximumNanoseconds":4121100,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":4235800,"percentile99Nanoseconds":4347100,"maximumNanoseconds":4366800},"failures":[],"againstTheBaseline":["engine:dmath: the median of 3972800 ns is -6.2 % against its baseline of 4235800 ns.","engine:dmath: the 99th percentile of 4022000 ns is -7.5 % against its baseline of 4347100 ns."],"recorded":null,"produced":null},{"scenario":"engine:rng-draws","passes":true,"medianNanoseconds":2337000,"percentile99Nanoseconds":2397400,"maximumNanoseconds":2456900,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":2346900,"percentile99Nanoseconds":2410000,"maximumNanoseconds":2435600},"failures":[],"againstTheBaseline":["engine:rng-draws: the median of 2337000 ns is -0.4 % against its baseline of 2346900 ns.","engine:rng-draws: the 99th percentile of 2397400 ns is -0.5 % against its baseline of 2410000 ns."],"recorded":null,"produced":"0xD1E940238A00AE71"},{"scenario":"engine:entity-ids","passes":true,"medianNanoseconds":7400,"percentile99Nanoseconds":8400,"maximumNanoseconds":72500,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":7300,"percentile99Nanoseconds":10400,"maximumNanoseconds":80100},"failures":[],"againstTheBaseline":["engine:entity-ids: the median of 7400 ns is \u002B1.4 % against its baseline of 7300 ns.","engine:entity-ids: the 99th percentile of 8400 ns is -19.2 % against its baseline of 10400 ns."],"recorded":null,"produced":"0x3E04D91D9703ECE4"}]}
+```
+
+And the mod's suite through the throwaway, `modbench.exe bench testmod --json`: **exit 0**, all three
+scenarios passed, `sampling` at its baseline to the hundred nanoseconds:
+
+```
+{"suite":"testmod","machine":{"cpu":"AMD Ryzen 9 9950X3D 16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16},"allowedProcessors":"16-31 (mask 0xFFFF0000)","baselineFile":"C:\\Users\\Trenton\\source\\repos\\economicon--m1-rng-ids\\benchmarks\\baselines.jsonl","passed":3,"failed":0,"scenarios":[{"scenario":"testmod:pricing","passes":true,"medianNanoseconds":520700,"percentile99Nanoseconds":527100,"maximumNanoseconds":527700,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":553500,"percentile99Nanoseconds":584100,"maximumNanoseconds":664400},"failures":[],"againstTheBaseline":["testmod:pricing: the median of 520700 ns is -5.9 % against its baseline of 553500 ns.","testmod:pricing: the 99th percentile of 527100 ns is -9.8 % against its baseline of 584100 ns."],"recorded":null,"produced":"171001579522"},{"scenario":"testmod:workshop","passes":true,"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":3200,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":200,"percentile99Nanoseconds":300,"maximumNanoseconds":4900},"failures":[],"againstTheBaseline":["testmod:workshop: the median of 200 ns is \u002B0.0 % against its baseline of 200 ns.","testmod:workshop: the 99th percentile of 300 ns is \u002B0.0 % against its baseline of 300 ns."],"recorded":null,"produced":null},{"scenario":"testmod:sampling","passes":true,"medianNanoseconds":17500,"percentile99Nanoseconds":19500,"maximumNanoseconds":24500,"hitches":0,"allocatedBytes":0,"baseline":{"medianNanoseconds":17500,"percentile99Nanoseconds":19100,"maximumNanoseconds":26200},"failures":[],"againstTheBaseline":["testmod:sampling: the median of 17500 ns is \u002B0.0 % against its baseline of 17500 ns.","testmod:sampling: the 99th percentile of 19500 ns is \u002B2.1 % against its baseline of 19100 ns."],"recorded":null,"produced":"27802398"}]}
+```
+
+**What was looked at, not only the tests.** The text report of both suites, which is the form the owner and an
+agent read without a window:
+
+```
+econ bench engine on AMD Ryzen 9 9950X3D 16-Core Processor, x64, windows, 16 logical processors
+processors this run may use: 16-31 (mask 0xFFFF0000)
+baselines: C:\Users\Trenton\source\repos\economicon--m1-rng-ids\benchmarks\baselines.jsonl (the default, 'benchmarks\baselines.jsonl' under the folder econ was run in)
+the stored baseline is information: a difference from it does not fail the run, and --against <commit> is how a slowdown is judged.
+
+ok      engine:diag-load: median 55400 ns, 99th percentile 58000 ns, maximum 106100 ns, hitches 0, bytes 0
+        engine:diag-load: the median of 55400 ns is -6.7 % against its baseline of 59400 ns.
+        engine:diag-load: the 99th percentile of 58000 ns is -12.8 % against its baseline of 66500 ns.
+ok      engine:fixed-math: median 1305600 ns, 99th percentile 1313400 ns, maximum 1317400 ns, hitches 0, bytes 0
+        engine:fixed-math: the median of 1305600 ns is -3.7 % against its baseline of 1355100 ns.
+        engine:fixed-math: the 99th percentile of 1313400 ns is -5.0 % against its baseline of 1382100 ns.
+        produced 192056.1716371523
+ok      engine:dmath: median 4085400 ns, 99th percentile 4129200 ns, maximum 4138900 ns, hitches 0, bytes 0
+        engine:dmath: the median of 4085400 ns is -3.6 % against its baseline of 4235800 ns.
+        engine:dmath: the 99th percentile of 4129200 ns is -5.0 % against its baseline of 4347100 ns.
+ok      engine:rng-draws: median 2373800 ns, 99th percentile 2398700 ns, maximum 2406600 ns, hitches 0, bytes 0
+        engine:rng-draws: the median of 2373800 ns is +1.1 % against its baseline of 2346900 ns.
+        engine:rng-draws: the 99th percentile of 2398700 ns is -0.5 % against its baseline of 2410000 ns.
+        produced 0xD1E940238A00AE71
+ok      engine:entity-ids: median 7200 ns, 99th percentile 10500 ns, maximum 42800 ns, hitches 0, bytes 0
+        engine:entity-ids: the median of 7200 ns is -1.4 % against its baseline of 7300 ns.
+        engine:entity-ids: the 99th percentile of 10500 ns is +1.0 % against its baseline of 10400 ns.
+        produced 0x3E04D91D9703ECE4
+
+5 scenarios: 5 passed, 0 failed.
+```
+
+```
+ok      testmod:pricing: median 521100 ns, 99th percentile 525400 ns, maximum 525500 ns, hitches 0, bytes 0
+        testmod:pricing: the median of 521100 ns is -5.9 % against its baseline of 553500 ns.
+        testmod:pricing: the 99th percentile of 525400 ns is -10.0 % against its baseline of 584100 ns.
+        produced 171001579522
+ok      testmod:workshop: median 200 ns, 99th percentile 300 ns, maximum 2900 ns, hitches 0, bytes 0
+        testmod:workshop: the median of 200 ns is +0.0 % against its baseline of 200 ns.
+        testmod:workshop: the 99th percentile of 300 ns is +0.0 % against its baseline of 300 ns.
+ok      testmod:sampling: median 17500 ns, 99th percentile 19400 ns, maximum 24600 ns, hitches 0, bytes 0
+        testmod:sampling: the median of 17500 ns is +0.0 % against its baseline of 17500 ns.
+        testmod:sampling: the 99th percentile of 19400 ns is +1.6 % against its baseline of 19100 ns.
+        produced 27802398
+
+3 scenarios: 3 passed, 0 failed.
+```
+
+Every scenario of both suites now says `ok`, prints its own times, its zero bytes and the fold of its pass,
+and names the difference from the baseline this task recorded. The three folds are the same in every run
+above, so a reader of a report on another machine can compare them without running a test.
+
+### What a million fresh streams and draws cost, against the same loop's own cost
+
+The number goal.md's *You'll get* line stands on ("a million random numbers within the time of one frame"),
+remeasured on the code as it now stands, in a throwaway under git-ignored `tmp/t17/probe/` (A2) that calls
+the real `RngDrawsLoad.RunTick` - the `engine:rng-draws` tick itself, through the built `econ.dll` with no
+project reference - and beside it the same loop over the same million IDs with the draw taken out: the array
+read, the key parts and the fold, which is what a tick costs before a single stream is derived. Medians of
+101 ticks after 5 warm-up ticks, Release, `TieredCompilation` off, in the agent job; three runs:
+
+| run | a tick with the draws | the same loop, no draws | a fresh stream and a draw |
+|---|---|---|---|
+| 1 | 2.347 ms | 0.556 ms | 1.791 ns |
+| 2 | 2.340 ms | 0.555 ms | 1.784 ns |
+| 3 | 2.356 ms | 0.556 ms | 1.800 ns |
+
+```
+tmp\t17\probe\bin\Release\net10.0\drawprobe.exe
+a tick with the draws:    median 2.347 ms, 99th 2.418 ms, max 2.447 ms
+the same loop, no draws:  median 0.556 ms, 99th 0.621 ms, max 0.623 ms
+a fresh stream and a draw: 1.791 ns each (4.22x the loop's own cost)
+(accumulated 0xD1E940238A00AE71, sink 53005618000000)
+```
+
+So **deriving a fresh stream and taking one 64-bit draw from it costs about 1.79 ns**, and a tick of a million
+of them costs 2.35 ms, of which 0.56 ms is reading the 8 MB of entity IDs and folding the result. Against the
+frame: the recorded median of 2.3469 ms is **51 % of the 4.6 ms** budget the scenario is held to (T14) and
+**34 % of the 6.9 ms frame** at 144 fps, so a million draws cost about a third of one frame. Against T1's
+prototype, which drew for lane numbers generated inline and never read memory: 1.12 ns there against 1.79 ns
+here, the difference being the array the real scenario reads its IDs out of.
+
+The probe's `accumulated` is `0xD1E940238A00AE71`, the same fold `econ bench` reports for the scenario's pass:
+the probe runs 5 + 101 = 106 ticks numbered 0 to 105, which is exactly the suite's pass, so the loop the
+numbers above were taken from is provably the loop the report measures and not a copy of it.
+
+For `engine:entity-ids` the same arithmetic needs no probe: 7,300 ns for 1,000 allocations and 1,000 removals
+is **3.65 ns a call**, which is T15's number against the recorded baseline rather than a single run.
+
+### Evidence
+
+- `src\Economicon.Cli\bin\Release\net10.0\econ.exe bench engine --record --json`, five runs, and
+  `tmp\t17\bench\bin\Release\net10.0\modbench.exe bench testmod --record --json`, five runs: the tables and
+  the reports above. The three baselines were written by the fifth run of each.
+- `benchmarks/baselines.jsonl`: `git diff --stat` shows `3 +++` - three insertions, no deletion and no
+  modified line - so no baseline was re-recorded. The transient
+  `benchmarks/baselines.recording.jsonl` is gone, which is how "nothing is being recorded" looks
+  (`BaselineRecording.Write`).
+- Both suites after the recording: **exit 0**, 5 of 5 and 3 of 3 scenarios passed, every one inside its
+  budget at 0 bytes with no hitch.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 69.8s (74.0s at T16). Fast tier: GREEN in 8.2s.
+  No source file changed in this task, so nothing of the suite could have moved.
+- The medians the baselines hold are the medians of the five runs' own numbers, which anyone can check from
+  the tables: `rng-draws` 2,346,900 is the middle of 2,343,500 / 2,344,600 / **2,346,900** / 2,350,200 /
+  2,351,300; `entity-ids` 7,300 of 7,200 / 7,200 / **7,300** / 7,300 / 7,300; `sampling` 17,500 of 17,500 /
+  17,500 / **17,500** / 17,600 / 17,600.
+
+### Follow-ups noticed
+
+- The mod's suite still needs a throwaway host to be run at all, because `econ bench` knows only the engine's
+  scenarios until the mod loader lands (M6). `m1-fixed-math`'s T19 noticed the same thing and it is still
+  true: a mod's baseline can be recorded into the committed file by a throwaway built against the shipped
+  assemblies, which is what both goals did, but the owner cannot repeat that step with `econ` alone. Worth a
+  verb option or a mod path when M6 brings the loader.
+- Every baseline in the file is this one PC at 16 logical processors, except `engine:diag-load`'s older entry
+  at 32. CI never records one (the epic: CI never judges a time on a shared runner), so a second machine's
+  baselines arrive only when the owner records them, and until then a run on another machine reports its
+  times with "the baseline for this machine is missing".
