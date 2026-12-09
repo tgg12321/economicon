@@ -321,3 +321,15 @@ from, as `DMath` is split across `DMath.Exp.cs`, `DMath.Log.cs` and the rest; th
 **Chosen:** (a) and (a). `EngineSuite.cs` is 271 lines and `EngineSuite.Budgets.cs` 159; no number, budget or
 tick count changed, and each scenario's baseline is the line its own side recorded.
 **To change it later:** The order is one list and three test positions; the split is two files of one class.
+
+## A31 (T11, 2026-12-09): The save-and-load speed check now runs last, after the two that landed before it
+**Question:** With main's `hash-load` in the `engine` suite too, where does `serialize-load` sit, and how do
+eight scenarios fit a `Scenarios()` method the build holds to 50 lines (main alone is exactly 50)?
+**Options:** Order: (a) main's order kept and `serialize-load` after it, as A30 chose; (b) `serialize-load`
+before `hash-load`, which re-points the seven of main's tests that find `hash-load` at position 6. Length:
+(a) the two newest scenarios each made by a private method, their bodies moved as they are, which leaves
+`Scenarios()` at 41 lines; (b) only `serialize-load` moved out, which leaves it at 51; (c) the limit raised,
+which is the owner's. Tests: this goal's three find `serialize-load` by name, so the next scenario another
+goal adds does not move them; the list of all eight names in one test still holds the order.
+**Chosen:** (a), (a) and by name. No budget, tick count or baseline changed.
+**To change it later:** One list, two small methods and one test helper.

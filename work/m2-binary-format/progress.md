@@ -1833,3 +1833,74 @@ either), so it runs no adversary: it confirms the tasks and the full check, wait
 the summary and opens the pull request. If `main` has moved again and the merge is clean or a plain "each
 side added here", merge it there (as `a5300f5` was); the summary should then be written and the pull request
 opened without waiting for another quiet moment on `main`.
+
+## T11: merge `origin/main` again (`m1-table-stores-hashing`, `hash-load`) (2026-12-09)
+
+`origin/main` at `f706ea8` is merged as `b9a9b5e`. The four conflicts the last session listed, both sides
+kept in each:
+- `src/Economicon.Cli/EngineSuite.cs`: main's `hash-load` (its field, its two read-outs, its start) and this
+  goal's `serialize-load` (the same three), `hash-load` first. With eight scenarios written in place
+  `Scenarios()` was 58 lines and the build allows 50 (MA0051; main alone is exactly 50, so any scenario added
+  there fails), so the two newest are each made by a private method, `HashLoadScenario()` and
+  `SerializeLoadScenario()`, their bodies moved as they were. `Scenarios()` is now 41 lines and the next
+  scenario costs it one. The limit is untouched.
+- `src/Economicon.Cli/EngineSuite.Budgets.cs` (added by both sides): main's header comment, then every
+  scenario's tick counts and budget in the order a pass runs them, `serialize-load`'s last. No number changed.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: this goal's two `ByteFormatAttribute` entries, then main's
+  twenty; no line twice.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: main's 25 tests as they are (`hash-load` at `[6]`), then
+  this goal's three, which now find `serialize-load` by its name (`SerializeLoadOf`; round 2's note 1) and
+  not at `[6]`. The first test's list of names has all eight in order, so the order is still held.
+`benchmarks/baselines.jsonl` merged by itself.
+
+**Nothing dropped** (checked on `b9a9b5e`): every `public void` of `EngineSuiteTests` on `origin/main` (25)
+and on the old head (18) is in the merged file (28 = 25 + this goal's 3); `Assert.` lines are 119 = main's 99
++ the 20 of this goal's three tests. `git diff origin/main` of the test file removes one line (the seven-name
+list, replaced by the eight-name one) and of `EngineSuite.cs` only moves `hash-load`'s scenario into its
+method. `git diff origin/main -- benchmarks/baselines.jsonl`: one added line, `engine:serialize-load`.
+Lines: `EngineSuite.cs` 350, `EngineSuite.Budgets.cs` 182 (limit 400).
+
+**Evidence on `b9a9b5e`.**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 320.5s` (build 26.9s, all tests 285.4s, guard
+  scan 8.2s; other lanes were building), the same 12 notes for review as before, none added by this task.
+  `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~EngineSuiteTests"`: 30 passed (28
+  methods, two with two cases), slow ones included.
+- Looked at through the CLI: `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json` on
+  the owner's PC (Ryzen 9 9950X3D), five runs while other lanes built. All eight scenarios are listed,
+  `schedule-load`, `hash-load`, `serialize-load` last and in that order; `serialize-load` allocated 0 bytes
+  and produced `10101000` in every run.
+
+  | Run | Exit | Passed | `serialize-load` median / 99th / max | Hitches | Others over budget |
+  |-----|------|--------|--------------------------------------|---------|--------------------|
+  | 1 | 1 | 1 of 8 | 29.2 / 79.2 / 4,206.7 us | 38 | all but `rng-draws` (`hash-load` max 79 ms: the PC was at 46%, `csc` on two cores) |
+  | 2 | 1 | 0 of 8 | 28.7 / 50.5 / 1,545.2 us | 2 | all |
+  | 3 | 1 | 6 of 8 | 22.4 / 38.3 / 157.0 us | 0 | `dmath`, `hash-load` |
+  | 4 | 1 | 5 of 8 | 16.3 / 19.7 / 37.1 us | 0 | `diag-load`, `fixed-math`, `dmath` |
+  | 5 | 0 | 8 of 8 | 16.1 / 27.9 / 62.4 us | 0 | none (`schedule-load` 14.0 / 17.7 / 115.5 us, `hash-load` 2.110 / 2.871 / 3.058 ms) |
+
+  Runs 1 and 2 are the machine: every scenario of every goal was over at once, and `serialize-load`'s median
+  and 99th percentile stayed inside 50 / 100 us even then; only its worst tick (the operating system taking
+  the core, A26) was over 300 us. No budget or baseline was touched.
+- `../tradegame-game` (`main` at `89dfc51`) with `EngineRoot` set to this worktree at `b9a9b5e`, its own
+  `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 25.5s`, exit 0; `git status --porcelain` there
+  empty before and after.
+
+**A gate note for whoever merges next.** `check.ps1` run before the merge is committed is red in its guard
+scan (`work/m1-table-stores-hashing/goal.md : owner-controlled file changed`): the scan's base is the merge
+base, which only moves to main's head once the merge commit exists. Build and fast tests were green on the
+staged tree, the engine suite's 30 tests passed, and the merge was committed on that; the full check above
+is on the commit.
+
+**Follow-ups.** Main's `Scenarios_TheOtherSix_CountNothing` and `Scenarios_ThatRunNoWorld_GiveNoStateHashes`
+do not look at `serialize-load` (now at `[7]`); left as main wrote them so the next lane's merge of this file
+has less to collide with. `HashLoadCounts`' comment still says why it was moved out of `Scenarios()`, which
+`HashLoadScenario()` now makes unnecessary; folding it back is main's goal's code.
+
+**CI on `b9a9b5e`, first run.** https://github.com/tgg12321/economicon/actions/runs/48384487716:
+`check (windows-latest)`, `check (ubuntu-latest)` and `native-aot` green (this goal's native run of the
+generated code included). `check (macos-latest)` never started: after 15 minutes in the hosted queue GitHub
+cancelled it ("The job was not acquired by Runner of type hosted even after multiple attempts"; its own
+notice: "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times").
+`compare-trails` then failed on the count alone ("Expected 4 trail files, 3 arrived"); the three that arrived
+(Linux, Linux native, Windows) are the same bytes, sha256 `2B960EDE...`. Nothing of the code failed. Re-running
+a job is outside the `gh` commands an agent has, so the push of this record starts the run again.

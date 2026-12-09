@@ -1,3 +1,3 @@
-**Now:** Passed its final review; fitting it together with more work that landed while it was reviewed
+**Now:** Newest landed work is merged in and checks out here; waiting on the Mac build server
 **Health:** slowed
-**Updated:** 2026-12-09T19:02:48Z
+**Updated:** 2026-12-09T19:35:54Z
