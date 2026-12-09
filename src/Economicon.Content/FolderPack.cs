@@ -11,6 +11,9 @@ namespace Economicon.Content;
 /// </summary>
 public sealed class FolderPack
 {
+    // Reading a file in one piece would mean trusting the length it reports before a byte of it has arrived.
+    private const int ChunkBytes = 64 * 1024;
+
     private readonly string _root;
 
     private FolderPack(string pack, string root, ImmutableArray<string> files)
@@ -36,22 +39,31 @@ public sealed class FolderPack
 
         if (!Directory.Exists(root))
         {
-            return new PackOpenResult(
-                null,
-                new ContentError(
-                    ContentErrorKind.PackNotFound,
-                    ContentStage.Reading,
-                    new ContentLocation(pack, string.Empty, 0, 0),
-                    "there is no folder for this pack to read")
-                {
-                    Ids = [pack],
-                });
+            return new PackOpenResult(null, Fault(pack, string.Empty, ContentErrorKind.PackNotFound,
+                "there is no folder for this pack to read") with
+            { Ids = [pack] });
         }
 
-        var files = new List<string>();
-        Collect(new DirectoryInfo(root), string.Empty, files);
-        files.Sort(StringComparer.Ordinal);
-        return new PackOpenResult(new FolderPack(pack, root, [.. files]), null);
+        var found = new List<Entry>();
+        Gather(new DirectoryInfo(root), string.Empty, found);
+
+        // Sorted before anything is judged, so the fault a broken pack reports is the same one on every
+        // machine however the file system handed its entries over.
+        found.Sort(static (one, other) => string.CompareOrdinal(one.Path, other.Path));
+        var files = ImmutableArray.CreateBuilder<string>(found.Count);
+        var byFoldedPath = new Dictionary<string, string>(found.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in found)
+        {
+            if (Refusal(pack, entry, byFoldedPath) is { } refusal)
+            {
+                return new PackOpenResult(null, refusal);
+            }
+
+            byFoldedPath.Add(entry.Path, entry.Path);
+            files.Add(entry.Path);
+        }
+
+        return new PackOpenResult(new FolderPack(pack, root, files.DrainToImmutable()), null);
     }
 
     /// <summary>Reads one file of the pack by its path in <see cref="Files"/>.</summary>
@@ -59,36 +71,117 @@ public sealed class FolderPack
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        if (!Files.Contains(path, StringComparer.Ordinal))
+        if (PackPath.Fault(path) is { } fault)
+        {
+            return new PackFileResult(default, Fault(Pack, path, ContentErrorKind.PathNotInsidePack, fault));
+        }
+
+        if (ImmutableArray.BinarySearch(Files, path, StringComparer.Ordinal) < 0)
         {
             return new PackFileResult(
                 default,
-                new ContentError(
-                    ContentErrorKind.FileNotInPack,
-                    ContentStage.Reading,
-                    new ContentLocation(Pack, path, 0, 0),
-                    "this pack has no file at that path"));
+                Fault(Pack, path, ContentErrorKind.FileNotInPack, "this pack has no file at that path"));
         }
 
-        return new PackFileResult(File.ReadAllBytes(FullPathOf(path)), null);
+        return ReadWithinTheLimit(path);
     }
 
-    private static void Collect(DirectoryInfo folder, string prefix, List<string> files)
+    private PackFileResult ReadWithinTheLimit(string path)
+    {
+        using var file = new FileStream(FullPathOf(path), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        // The length the file system reports only sizes the buffer; the limit is enforced on the bytes that
+        // actually arrive, so a size reported wrongly can never get a byte past it (design section 8).
+        var length = file.Length;
+        var buffered = new MemoryStream((int)(length > 0 && length <= ContentLimits.MaxFileBytes ? length : 0));
+        var chunk = new byte[ChunkBytes];
+        var total = 0L;
+        int read;
+        while ((read = file.Read(chunk, 0, chunk.Length)) > 0)
+        {
+            total += read;
+            if (total > ContentLimits.MaxFileBytes)
+            {
+                return new PackFileResult(
+                    default,
+                    Fault(
+                        Pack,
+                        path,
+                        ContentErrorKind.FileTooLarge,
+                        $"a file of a pack cannot hold more than {ContentLimits.MaxFileBytes} bytes"));
+            }
+
+            buffered.Write(chunk, 0, read);
+        }
+
+        // The buffer itself rather than a copy of it: the bytes go straight to the reader, which keeps them.
+        return new PackFileResult(buffered.GetBuffer().AsMemory(0, (int)total), null);
+    }
+
+    private static ContentError? Refusal(string pack, Entry entry, Dictionary<string, string> byFoldedPath)
+    {
+        if (entry.IsLink)
+        {
+            // A zip pack cannot carry a link at all, and goal.md asks the folder and zip forms of one pack to
+            // give the same files and the same bytes. A link out of the pack would also read what the pack
+            // does not own, and one into it would list a file the pack already holds twice.
+            return Fault(pack, entry.Path, ContentErrorKind.PackHoldsLink,
+                "a pack cannot hold a symbolic link or a junction; put the file itself here");
+        }
+
+        if (PackPath.Fault(entry.Path) is { } fault)
+        {
+            return Fault(pack, entry.Path, ContentErrorKind.PathNotInsidePack, fault);
+        }
+
+        if (byFoldedPath.TryGetValue(entry.Path, out var first))
+        {
+            return Fault(pack, first, ContentErrorKind.PathsDifferOnlyInCase,
+                "two files of this pack have paths that differ only in case, so which one a path means would "
+                + "depend on the machine")
+                with
+            { Also = new ContentLocation(pack, entry.Path, 0, 0) };
+        }
+
+        return null;
+    }
+
+    private static void Gather(DirectoryInfo folder, string prefix, List<Entry> found)
     {
         foreach (var entry in folder.EnumerateFileSystemInfos())
         {
             var path = prefix + entry.Name;
-            if (entry is DirectoryInfo child)
+
+            // A link is never followed and never listed, so no walk can leave the pack or go round a loop.
+            if (entry.LinkTarget is not null)
             {
-                Collect(child, path + "/", files);
+                found.Add(new Entry(path, IsLink: true));
+            }
+            else if (entry is DirectoryInfo child)
+            {
+                // A folder whose own name no pack may hold stops the walk there: everything under it would
+                // carry the same broken name.
+                if (PackPath.Fault(path) is null)
+                {
+                    Gather(child, path + "/", found);
+                }
+                else
+                {
+                    found.Add(new Entry(path, IsLink: false));
+                }
             }
             else
             {
-                files.Add(path);
+                found.Add(new Entry(path, IsLink: false));
             }
         }
     }
 
+    private static ContentError Fault(string pack, string path, ContentErrorKind kind, string message) =>
+        new(kind, ContentStage.Reading, new ContentLocation(pack, path, 0, 0), message);
+
     private string FullPathOf(string path) =>
         Path.Combine(_root, path.Replace('/', Path.DirectorySeparatorChar));
+
+    private readonly record struct Entry(string Path, bool IsLink);
 }

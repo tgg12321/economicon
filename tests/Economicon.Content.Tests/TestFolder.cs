@@ -80,12 +80,36 @@ internal sealed class TestFolder : IDisposable
         }
     }
 
-    /// <summary>Whether the file system kept two names that differ only in case, which only Linux does.</summary>
-    public bool HoldsBothCasesOf(string lowerCaseName, string upperCaseName)
+    /// <summary>
+    /// Writes two files whose paths differ only in case and says whether the file system kept both, which
+    /// only Linux does: Windows and macOS fold the second name onto the first.
+    /// </summary>
+    public bool HoldsBothCasesOf(string onePath, string otherPath)
     {
-        Write(lowerCaseName, "{}");
-        Write(upperCaseName, "{}");
-        return File.Exists(Combine(lowerCaseName)) && File.Exists(Combine(upperCaseName));
+        Write(onePath, "{}");
+        Write(otherPath, "{}");
+        return Directory.GetFiles(System.IO.Path.GetDirectoryName(Combine(onePath))!).Length == 2;
+    }
+
+    /// <summary>
+    /// Writes a file whose name the local file system may refuse, and says whether it kept it. Used where a
+    /// name is legal on one operating system and impossible on another.
+    /// </summary>
+    public bool TryWriteAwkwardName(string relativePath)
+    {
+        // No folder is made here: the name goes to the file system exactly as given, so the file system is
+        // the one that decides whether a character in it is part of a name or a separator.
+        var full = Path + System.IO.Path.DirectorySeparatorChar + relativePath;
+        try
+        {
+            File.WriteAllText(full, "{}");
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        return File.Exists(full);
     }
 
     public void Dispose()

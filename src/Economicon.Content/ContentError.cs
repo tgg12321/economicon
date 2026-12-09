@@ -38,6 +38,10 @@ public sealed record ContentError
         "repeated-key",
         "pack-not-found",
         "file-not-in-pack",
+        "path-not-inside-pack",
+        "link-in-pack",
+        "paths-differ-only-in-case",
+        "file-too-large",
     ];
 
     // Indexed by ContentStage, for the same reason.

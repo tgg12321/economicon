@@ -1,4 +1,6 @@
 #nullable enable
+const Economicon.Content.ContentLimits.MaxFileBytes = 67108864 -> int
+const Economicon.Content.ContentLimits.MaxPathLength = 200 -> int
 const Economicon.Content.ContentReader.MaxDepth = 64 -> int
 Economicon.Content.ContentError
 Economicon.Content.ContentError.<Clone>$() -> Economicon.Content.ContentError!
@@ -18,6 +20,7 @@ Economicon.Content.ContentErrorKind.ControlCharacterInString = 14 -> Economicon.
 Economicon.Content.ContentErrorKind.EmptyDocument = 1 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.ExpectedMemberName = 4 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.FileNotInPack = 20 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.FileTooLarge = 24 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidEscape = 12 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.InvalidUtf8 = 16 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.MalformedNumber = 15 -> Economicon.Content.ContentErrorKind
@@ -26,7 +29,10 @@ Economicon.Content.ContentErrorKind.MissingComma = 7 -> Economicon.Content.Conte
 Economicon.Content.ContentErrorKind.MissingValue = 6 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.NestingTooDeep = 17 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.None = 0 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PackHoldsLink = 22 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.PackNotFound = 19 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PathNotInsidePack = 21 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PathsDifferOnlyInCase = 23 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.RepeatedKey = 18 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.StrayCharacter = 3 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentErrorKind.TwoTopLevelValues = 2 -> Economicon.Content.ContentErrorKind
@@ -40,6 +46,7 @@ Economicon.Content.ContentFile.Pack.get -> string!
 Economicon.Content.ContentFile.Path.get -> string!
 Economicon.Content.ContentFile.Root.get -> Economicon.Content.ContentValue
 Economicon.Content.ContentFile.ValueCount.get -> int
+Economicon.Content.ContentLimits
 Economicon.Content.ContentLocation
 Economicon.Content.ContentLocation.Column.get -> int
 Economicon.Content.ContentLocation.Column.init -> void

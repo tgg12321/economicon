@@ -70,4 +70,16 @@ public enum ContentErrorKind
 
     /// <summary>The pack holds no file at the path that was asked for.</summary>
     FileNotInPack = 20,
+
+    /// <summary>A path that is not a path inside a pack: it leaves the pack, or no pack could hold it.</summary>
+    PathNotInsidePack = 21,
+
+    /// <summary>The pack holds a symbolic link or a junction, which a pack may not.</summary>
+    PackHoldsLink = 22,
+
+    /// <summary>Two files of one pack have paths that differ only in case.</summary>
+    PathsDifferOnlyInCase = 23,
+
+    /// <summary>One file of the pack holds more bytes than a pack's file may.</summary>
+    FileTooLarge = 24,
 }
