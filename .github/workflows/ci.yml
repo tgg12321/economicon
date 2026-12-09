@@ -60,6 +60,19 @@ jobs:
         run: grep -F '{"name":"Economicon.Core","tier":"L"}' "$RUNNER_TEMP/aot.json"
       - name: The two outputs are byte-identical
         run: cmp "$RUNNER_TEMP/jit.json" "$RUNNER_TEMP/aot.json"
+      # Rules must give the same bits in the native binary (work/m3-rules-compile/goal.md, item 6). Each build
+      # compiles and evaluates the 10,000 generated sample rules itself and prints one fingerprint of every
+      # result and every failure. The constant below is the one RuleSamplesTests holds each row's bits to in
+      # the three check jobs above; when the samples change, both change together.
+      - name: Run rules samples --json on both
+        run: |
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll rules samples --json > "$RUNNER_TEMP/rules-jit.json"
+          "$RUNNER_TEMP/econ-aot/econ" rules samples --json > "$RUNNER_TEMP/rules-aot.json"
+          cat "$RUNNER_TEMP/rules-aot.json"
+      - name: The native binary reaches the recorded rules fingerprint
+        run: grep -F '"fingerprint":"0x6B7EAA2172098DAB"' "$RUNNER_TEMP/rules-aot.json"
+      - name: The two rules outputs are byte-identical
+        run: cmp "$RUNNER_TEMP/rules-jit.json" "$RUNNER_TEMP/rules-aot.json"
       # log.jsonl and metrics.json carry ticks and never a measured time, so the native binary must write the
       # bytes the regular-runtime build writes. trace.json holds measured times and is not compared. Each
       # build gets a runs folder of its own, so each folder holds exactly one run and the paths need no id.
