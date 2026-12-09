@@ -57,3 +57,164 @@ byte (`src/Economicon.Cli/JudgedRuns.cs`, `ScenarioJudgement.WhatTheZeroByteRule
 must allocate. goal.md, *Performance* states that loading runs as a background job and may allocate, so the
 narrowest change that keeps the zero-byte rule for tick scenarios is the agent's to make with a decision
 record; if the shape it needs would change how an existing scenario is judged, that is parked as a question.
+
+## T1 done: the reader spike (2026-12-09)
+
+The throwaway prototype is `tmp/t1/` (git-ignored, questions.md A2): a generator, three candidate readers,
+a shared tree, an editor-faithful position oracle, 24 correctness cases and a differential fuzz. Nothing was
+added to `src/` or `tests/`; no public surface was built, as the task requires.
+
+### Decision: how the reader keeps a line and column on every value (T1, 2026-12-09)
+
+**Options:**
+
+- **A1, `Utf8JsonReader` with a byte-offset-to-line table.** One prescan records every line's start byte;
+  each token's line is a binary search on `TokenStartIndex`, and its column is counted in UTF-16 code units
+  from that line's start. Correct on all 24 cases once a UTF-8 check was added (below), and the slowest by
+  far: median 61.6 and 64.8 ms on a quiet PC, 2.5 to 3 times A2. The cost is structural, not incidental -
+  every token re-walks its line's prefix to count code units, so a file with 14 values per line walks each
+  line 14 times.
+- **A2, `Utf8JsonReader` with a cursor walked forward.** Tokens arrive in increasing offset order, so a
+  cursor advanced from the previous token's offset counts line ends and code units once per byte in total,
+  and needs no table and no search. Correct on all 24 cases once the UTF-8 check was added. Median 24.9 and
+  26.0 ms.
+- **B, our own UTF-8 tokenizer.** A byte loop that tracks line and column as it goes, which is how
+  `Utf8JsonReader` tracks its own position internally (`_lineNumber`, `_bytePositionInLine`, both private).
+  Correct on all 24 cases. Median 21.0 and 22.7 ms, the fastest, and about 450 lines of our own grammar.
+
+**What each candidate got wrong before the choice, and what fixing it cost:**
+
+- **Both A candidates accepted invalid UTF-8.** A lone `0x80` continuation byte inside a string parsed as a
+  valid document: `Utf8JsonReader` only checks a string's bytes when the value is transcoded, and keeping the
+  text as bytes means it never is. *Done when* requires invalid UTF-8 to be one content error at its line.
+  Fixed with a one-pass validator (45 lines) that reports the first bad sequence's line and column; it costs
+  about 1 ms of the 21 ms and is now in every candidate. B needed the same validator, so this is not a point
+  against A - but it does take away the argument that the platform validates the input for us.
+- **The position oracle was wrong, not the candidates.** The first run expected a member name's column one
+  past its opening quote; all three candidates reported the quote. The candidates were right and the oracle
+  was corrected: a value's position is its first character, which for a string and for a member name is the
+  opening quote. That is now the recorded convention (questions.md A4).
+- **A cannot name the fault kinds the goal lists.** This is the finding that decided it. Every syntax fault
+  reaches us as one `JsonException`, whose only public members are `Message`, `Path`, `LineNumber` and
+  `BytePositionInLine` - there is no error code. So an unclosed string, an unclosed comment, a missing comma,
+  a missing colon and a stray character all arrive as the same kind, with .NET's English prose, and
+  separating them into the kinds *Done when* requires means matching that prose. The prototype shows it: its
+  `KindOf` recovers the depth fault by searching the message for "maximum configured depth". That is a string
+  match on another library's wording, which can change between runtimes, is not ours to word for modders, and
+  would sit under the error type every later M3 stage adds its kinds to. There is no way to fix it inside A.
+  `JsonException.BytePositionInLine` is also a byte count, not the UTF-16 column every value reports, so a
+  fault's column has to be recomputed from the line table regardless.
+- **B owns the grammar, which is the risk.** Mitigated, and measured: the prototype fuzzes B against
+  `Utf8JsonReader` as the oracle - 20,000 random, alphabet-weighted, mutated and truncated inputs, comparing
+  accept against accept. **0 mismatches**, with 498 inputs accepted by both, 19,388 rejected by both and 114
+  rejected by ours alone on the three rules where ours is deliberately stricter (a repeated key, invalid
+  UTF-8, one nesting level earlier). 15 distinct fault kinds were exercised. Nothing threw. This is the shape
+  T2's fuzz target takes: the platform reader stays in the repo as the test oracle instead of the
+  implementation, so the grammar we own is checked against the one .NET ships on every `-Full` run.
+
+**Sources** (opened this session):
+
+- `Utf8JsonReader` members - https://learn.microsoft.com/en-us/dotnet/api/system.text.json.utf8jsonreader
+  Positional members are `BytesConsumed`, `TokenStartIndex`, `Position`, `CurrentDepth` and `CurrentState`.
+  No line number and no position-in-line for a token that read successfully; the remarks mention line and
+  byte position only for the exception thrown on invalid JSON. This is the risk goal.md names under *Line
+  numbers*, confirmed.
+- `JsonException` - https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonexception
+  `LineNumber` is "the zero-based number of lines read before the exception"; `BytePositionInLine` is
+  zero-based and counted in bytes; also `Path`. No error code of any kind.
+- `JsonReaderOptions` - https://learn.microsoft.com/en-us/dotnet/api/system.text.json.jsonreaderoptions
+  `CommentHandling`, `AllowTrailingCommas`, `MaxDepth` ("the default, that is 0, indicating a maximum depth
+  of 64"), `AllowMultipleValues`. Nothing for duplicate members and nothing for positions.
+- Using `Utf8JsonReader` -
+  https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/use-utf8jsonreader
+  "If the file contains a UTF-8 byte order mark (BOM), remove it before passing the bytes to the
+  Utf8JsonReader... Otherwise, the BOM is considered invalid JSON". Both candidates strip it, and a case
+  proves a mark does not shift the first value's position.
+- `Utf8JsonReader` source -
+  https://github.com/dotnet/runtime/blob/main/src/libraries/System.Text.Json/src/System/Text/Json/Reader/Utf8JsonReader.cs
+  `private long _lineNumber;` and `private long _bytePositionInLine;`, incremented as bytes are consumed and
+  rolled back on a failed property-name read. No public accessor; `CurrentState` only snapshots them into a
+  `JsonReaderState`. So the platform's own reader tracks position the way B does, and simply does not hand it
+  out - which is why A has to recompute what A2 then recomputes a second time.
+- Roslyn `TextLineCollection` -
+  https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.text.textlinecollection
+  `GetLineFromPosition`, `GetLinePosition` and `IndexOf` map a character position to a line, which is prior
+  art for A1's table. The page documents no complexity bound, so the table's cost here is from measurement,
+  not from the page.
+- Newtonsoft `IJsonLineInfo` - https://www.newtonsoft.com/json/help/html/T_Newtonsoft_Json_IJsonLineInfo.htm
+  `LineNumber`, `LinePosition` and `HasLineInfo`. The page never states what `LinePosition` is measured in,
+  which is exactly the ambiguity questions.md A4 settles for us.
+
+**Chosen: B, our own UTF-8 tokenizer, with `Utf8JsonReader` kept as the differential fuzz oracle in tests.**
+Speed is the weakest of the reasons (B is 10 to 20 percent ahead of A2, and both fit the budget many times
+over). The reason is the errors. This goal's whole point is that a broken mod names its pack, file, line and
+fault, and that the content error type it creates is the one every later M3 stage extends; a reader whose
+fault kinds can only be recovered by matching .NET's English message text cannot carry that. Owning the
+grammar is the cost, and the differential fuzz is what makes it safe to own - 0 mismatches over 20,000 cases
+already, before the real implementation exists. This stays behind the public reader API, so if the fuzz ever
+argues otherwise, swapping the inside for A2 changes no caller.
+
+This keeps design §7's JSON format with comments and trailing commas, and keeps System.Text.Json in the repo.
+It does depart from the parenthetical "(System.Text.Json source generation)" in §7's *Defs* line for the
+reading path - though goal.md already rejected the `JsonSerializer` binding path for the same reason (its
+errors give JSON paths, not lines), named "a tokenizer of our own" as a candidate to measure, and put "the
+reader's design from the spike" under *Agents decide*. Source generation still applies where §7 means it:
+`econ content schema` and the CLI's own JSON output. Logged for the owner as questions.md A3.
+
+### What it costs at `content-read` size
+
+The generated file is **6,943,439 bytes over 20,007 lines**: 20,000 defs, 10 fields (5 numbers, 5 strings)
+and 2 references each, one def per line, with a line comment, a trailing comma and nested containers. It
+parses to **580,005 values**.
+
+Two passes on a quiet PC (Ryzen 9 9950X3D, Release, 15 interleaved runs per candidate per pass, processor
+load 5 percent, background: Steam, Chrome, Discord, Docker Desktop, one QEMU VM, all idle):
+
+| Candidate | median ms | min | max | p25 | p75 |
+|-----------|----------:|----:|----:|----:|----:|
+| A1 `Utf8JsonReader` + line table | 61.6 / 64.8 | 59.2 / 62.8 | 67.4 / 98.5 | 59.8 / 63.9 | 63.6 / 73.9 |
+| A2 `Utf8JsonReader` + walking cursor | 24.9 / 26.0 | 22.8 / 22.3 | 30.8 / 38.0 | 24.2 / 24.6 | 27.1 / 34.9 |
+| **B own UTF-8 tokenizer** | **21.0 / 22.7** | 19.9 / 20.7 | 23.9 / 37.6 | 20.2 / 21.9 | 22.4 / 29.6 |
+
+Three further passes while the other lanes were working (processor load 24 to 34 percent, 121 `dotnet`
+processes, 8 agent sessions) put A1 at 122.7 to 138.7 ms, A2 at 51.8 to 59.9 and B at 46.9 to 55.0: every
+candidate roughly 2.3 times its quiet figure, the ordering unchanged in all five passes. Both conditions are
+recorded because goal.md requires a check that holds on a PC the owner is gaming on.
+
+What the two sub-checks cost B, from the same passes: duplicate-key detection about 1.8 ms (21.0 against
+19.2), the UTF-8 validation about 1 ms (21.0 against 20.0). Both stay on - they are *Done when* items.
+
+**Against the later 300 ms `content-read` budget:** the chosen reader takes **21 ms quiet and about 55 ms on
+a busy PC** for a file of this size, so reading leaves roughly 245 to 280 ms of that budget for
+`m3-defs-binding` to discover packs, bind 20,000 defs to typed records and resolve 40,000 references. It
+leaves room, and comfortably: the reader is not where that budget will be spent.
+
+**What the tree costs to keep**, measured as live bytes after a forced collection, holding only the tree:
+
+| | 2,000 defs (58,005 values) | 20,000 defs (580,005 values) |
+|---|---:|---:|
+| Flat nodes and the file's bytes | 1.8 MB | 17.8 MB |
+| One object per value, each with pack, path, line, column | 27.5 MB | 274.6 MB |
+| Ratio | 15.4x | 15.5x |
+
+Allocation while parsing is 80 MB per call for the 6.9 MB file, which a background job may do (goal.md,
+*Performance*). Most of it is the growable node and child arrays doubling: they are sized at one node per 24
+source bytes and the real figure is about one per 12, so they double twice more than needed. T2 should start
+them from a better estimate; the trees are trimmed to their exact length when the document is finished, which
+is what brings 41.9 MB of capacity down to the 24.4 MB the table above measures.
+
+### Decisions logged, each with its own entry in questions.md
+
+A3 the reader is our own, A4 lines and columns as an editor counts them, A5 the 64-level nesting limit,
+A6 the tree's shape and how it carries pack, path, line and column, A7 which parts are public.
+
+### Follow-ups noticed (not tasks)
+
+- T2 should size the node and child arrays from about one node per 12 source bytes, not 24, to save two
+  doublings per file (80 MB allocated per 6.9 MB file today).
+- The differential fuzz against `Utf8JsonReader` is worth keeping as a permanent test target in T2, not just
+  as spike evidence: it is what makes owning the grammar safe. It belongs in the slow tier (20,000 cases run
+  in about a second, but the goal asks each target for at least 10,000 cases in `-Full`).
+- A raw newline inside a string is reported as a control character in a string, not as an unclosed string.
+  Both are accurate and both land on the right line; `Utf8JsonReader` says the same thing in its own words.
+  T2's fault tests should expect the control-character kind for that input.

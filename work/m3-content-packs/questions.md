@@ -23,3 +23,89 @@ tests of its own. The generated `content-read`-size file is made by a throwaway 
 file of 20,000 defs would weigh on every clone, and T10's bench scenario generates its own packs.
 **To change it later:** Re-run the spike's measurements; nothing in `src/` or `tests/` depends on the
 prototypes.
+
+## A3 (T1, 2026-12-09): The engine reads data files with its own reader, so the errors are ours to word
+**Question:** Should the position-keeping reader be built on .NET's `Utf8JsonReader`, or as our own UTF-8
+tokenizer?
+**Options:** (a) `Utf8JsonReader` with a byte-offset-to-line table: correct on every line case once a UTF-8
+validator is added, but every syntax fault arrives as one `JsonException` with no error code, so the fault
+kinds goal.md lists (unclosed string, unclosed comment, missing comma, missing colon, stray character) can
+only be separated by matching .NET's English message text, and its fault column is a byte count, not the
+UTF-16 column every value reports. Median 61.6 ms at `content-read` size, or 24.9 ms with a walked cursor
+instead of the table. (b) Our own tokenizer: 21.0 ms, every fault kind and its wording ours, lines and
+columns in one unit for values and faults alike, and about 450 lines of grammar we own.
+**Chosen:** (b), decided on the errors rather than the speed. The content error type this goal creates is the
+one every later M3 stage adds its kinds to, and a kind recovered by searching another library's prose cannot
+carry that. To make owning the grammar safe, `Utf8JsonReader` stays in the repo as the differential fuzz
+oracle: 20,000 random, mutated and truncated inputs compared accept-for-accept gave 0 mismatches in the
+spike, and T2 keeps that as a standing test target. This keeps design §7's JSON with comments and trailing
+commas; it departs from the "(System.Text.Json source generation)" parenthetical in §7's *Defs* line for the
+reading path only, which goal.md had already rejected for manifests because `JsonSerializer` errors give JSON
+paths instead of lines. Source generation still covers `econ content schema` and the CLI's JSON output.
+**To change it later:** The tokenizer sits behind the public reader API, so swapping it for the walked-cursor
+`Utf8JsonReader` variant changes no caller, as long as the fault kinds stay ours (which would then mean
+matching .NET's message text). Full details and measurements in progress.md, T1.
+
+## A4 (T1, 2026-12-09): Lines and columns are counted the way a text editor shows them
+**Question:** What unit is a column, where does a value's position point, and how are the different line ends
+counted?
+**Options:** (a) UTF-16 code units, 1-based, which is the caret column every editor and IDE shows, so a
+modder reading an error can put the cursor on it. (b) Bytes, which is what `JsonException.BytePositionInLine`
+reports and what the platform tracks internally: free to compute, but a line holding any non-ASCII character
+gives a number that matches nothing the modder can see. (c) Unicode scalar values, which matches no common
+editor.
+**Chosen:** (a). Lines and columns are both 1-based. A value's position is its **first character**, which for
+a string and for a member name is the opening quote; all three prototypes agreed on this and the spike's
+first oracle was the thing that was wrong. `\n`, `\r\n` and a lone `\r` each end exactly one line, so the
+same file saved with Windows or Unix line ends gives identical lines and columns - proven by a case that
+compares every value of both. A 4-byte UTF-8 character counts as 2 columns, because that is the surrogate
+pair an editor counts. Faults report in the same unit as values: `JsonException`'s byte count is converted
+through the line table, so no error ever reports a column in a different unit from the values around it.
+**To change it later:** A different unit would change the column in every content error and in every test
+that asserts one; the line numbers would not move.
+
+## A5 (T1, 2026-12-09): Data files may nest 64 levels deep, and deeper is an error naming the line
+**Question:** What is the reader's nesting-depth limit?
+**Options:** (a) 64, which is `JsonReaderOptions.MaxDepth`'s documented default and so the depth every other
+.NET JSON tool already accepts; a pack far past any depth real def files use, and shallow enough that a
+hostile file cannot drive the reader deep. (b) A larger limit such as 1,000: no content this engine loads
+needs it, and it widens what an untrusted pack can do. (c) No limit: a crash on a deeply nested file, which
+design §8 forbids for untrusted input.
+**Chosen:** (a) 64. The limit is counted on objects and arrays only, not on member names, and tripping it is
+one content error at the line where the 65th level opens - never an exception. The reader counts its own
+depth rather than relying on the platform's, so the limit holds whatever the reader is built on. The
+differential fuzz uses the same number on both sides, which is why a nesting rejection ours makes alone is
+one of the three allowed stricter cases.
+**To change it later:** One constant and the test that proves the fault; raising it would need a new
+measurement of the deepest file the reader can take without a crash.
+
+## A6 (T1, 2026-12-09): A file's values are kept in one compact table instead of an object each
+**Question:** How does the tree carry pack, path, line and column on every value?
+**Options:** (a) The file's bytes plus a flat table of 28-byte records, one per value, with pack and path held
+once on the file and handed out through a small handle a caller holds by value: measured at 17.8 MB live for
+20,000 defs. Text is decoded from the bytes on demand, so a number keeps its exact source text and nothing
+parses it. (b) One object per value, each carrying pack, path, line and column itself: measured at 274.6 MB
+for the same file, **15.5 times more**, and one allocation per value for the collector to walk.
+**Chosen:** (a). Both give every value its pack, path, line and column; (b) simply pays an object header and
+two references per value to repeat what the file already knows. Loading runs as a background job and may
+allocate, but 275 MB for one content file would be felt by a game loading a full pack set, and the later
+fingerprint, patching and binding stages all walk this tree. The nodes are trimmed to their exact length when
+a file is finished, which is what keeps a 6.9 MB file's tree at 24.4 MB rather than 41.9 MB of array
+capacity.
+**To change it later:** The handle is what callers hold, so the table's own layout can change freely; moving
+to one object per value would change every caller and cost the memory above.
+
+## A7 (T1, 2026-12-09): A game or mod tool sees a reader, a file, a value and an error, and nothing else
+**Question:** Which parts of the reader and its tree are public?
+**Options:** (a) The smallest surface a caller outside the assembly needs: the reader's entry point, the
+parsed file (its pack, path and root), the value handle (kind, pack, path, line, column, exact text, children
+and members), the value-kind list, and the content error with its pack, path, line, column, stage, kind, the
+IDs involved and its JSON form. The node record, the tokenizer, the tree builder, the line helpers, the UTF-8
+validator and the name tables stay internal. (b) Also public: the node record and the builder, so a module
+could build a tree itself. Nothing in M3 needs that, and it would freeze the layout A6 deliberately keeps
+free to change.
+**Chosen:** (a). goal.md asks for the smallest surface that callers outside the assembly need, and
+`m3-defs-binding` reads values through the handle, which (a) gives it. A later child may make more public if
+a module def type needs it; widening a public surface later breaks nothing, narrowing one does.
+**To change it later:** Adding to the declared public API file is additive and breaks no caller; the exact
+type and member names are T2's to settle when it writes them.

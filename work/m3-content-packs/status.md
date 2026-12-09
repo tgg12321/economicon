@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; comparing two ways to read the data files before building one
+**Now:** Chose how to read the data files; it reads a big file in 21 of the 300 milliseconds allowed
 **Health:** on-track
-**Updated:** 2026-12-09T10:26:35Z
+**Updated:** 2026-12-09T10:44:15Z

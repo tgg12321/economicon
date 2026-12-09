@@ -26,7 +26,7 @@
         "The record settles, with the evidence behind each: the column unit (default: UTF-16 code units, as editors count), the reader's nesting-depth limit, how the tree carries pack, path, line and column on every value, and which of its parts are public. Each of these is logged in questions.md as an `A` entry."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 2, and the risk 'Line numbers' (System.Text.Json gives byte offsets for values and lines only in syntax exceptions). goal.md, *Approach* step 1 and the risk 'Context size' both ask for the spike apart from the implementation, and *Approach* step 0 makes this the only task that can run before the empty `Economicon.Content` project reaches `main`: it needs no project, only a throwaway prototype under git-ignored `tmp/t1/` (questions.md, A2). The generator for the measured file is part of that throwaway code; T10's bench scenario generates packs of its own and shares nothing with it. Tier L forbids `double`, `System.Math`, `Stopwatch` and culture-dependent parsing, so a candidate that parses a number through `double` is out by the rules, not by measurement; keep the number's text. Rejected already (goal.md, *Approach*): `JsonDocument` or `JsonNode` with positions recovered afterwards. Prior art is evidence about trade-offs, never copied."
     },
