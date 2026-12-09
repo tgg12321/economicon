@@ -986,3 +986,191 @@ was already right (`"pack":""`).
   break. It releases a held folder from a 200 ms timer and asks the scratch folder's wait to outlast it; on a
   build runner under load that timer does not always fire inside the window. It is `main`'s test and the full
   gate runs it at finish, so it is worth hardening there rather than here.
+
+## 2026-12-09, T7: load order - dependencies, the ID tie-break, the player's order and the faults
+
+`PackOrder.Of(manifests, game, playerOrder)` is stage (a)'s second step. It gives either the packs in load
+order, each with the reason it sits where it does (`OrderedPack`, `PackOrderReason`), or the load-order
+faults, never both: a pack set with a fault has no load order. Four fault kinds joined the content error
+(`missing-dependency`, `dependency-cycle`, `game-version-mismatch`, `player-order-breaks-dependency`) and the
+stage list gained `ordering`.
+
+### Decision: how packs are put in load order, and how each place is explained (T7, 2026-12-09)
+
+**Options**, all three built and run in the throwaway probe `tmp/t7/order` (questions.md A2) over the
+six-pack set the determinism test uses - `base` and `mmm` following nothing, `nnn`, `yankee` and `zulu`
+following `base`, and `aaa`, which sorts first of all six, following `zulu`, which sorts last:
+
+- **A, Kahn's algorithm with the ready set taken in ordinal pack ID order.** One result over all 720 input
+  orders. It is the ordinally smallest of the orders that follow every dependency - checked against brute
+  force over all 720 permutations (72 of them follow every dependency; A's answer is the first of those 72
+  in ordinal order) and step by step at 200 packs. Median **74-134 us** for 200 packs with 3 dependencies
+  each.
+- **B, a depth-first walk entering packs in ID order and walking each pack's dependencies in ID order.** Also
+  one result over all 720 input orders, but **not** the ordinally smallest one: it gives
+  `base zulu aaa mmm nnn yankee`, where position 2 holds `zulu` though `mmm` was free to go there. `aaa`
+  sorting first drags its whole dependency chain to the front, so two packs that have nothing to do with each
+  other load in an order neither of them asked for. Median **93-158 us**.
+- **C, Factorio's own scheme**: dependency-chain depth first, then the name. Read in this session at
+  lua-api.factorio.com/latest/auxiliary/data-lifecycle.html. One result over all 720 input orders, the
+  fastest at **45-74 us**, and on this set it agrees with A - but on a four-pack set (`aaa`, `bbb`, `zzz`
+  following nothing and `mmm` following `aaa`) it gives `aaa bbb zzz mmm` where A gives `aaa bbb mmm zzz`:
+  `mmm` is pushed behind `zzz` for having a dependency at all, though nothing relates the two.
+
+**Sources:**
+
+- en.wikipedia.org/wiki/Topological_sorting, read in this session. On Kahn's algorithm: "S ← Set of all nodes
+  with no incoming edge", "Reflecting the non-uniqueness of the resulting sort, the structure S can be simply
+  a set or a queue or a stack", and "Depending on the order that nodes n are removed from set S, a different
+  solution is created" - so the ready set's rule is the whole of the choice. It names the variant this goal
+  needs: "A variation of Kahn's algorithm that breaks ties lexicographically forms a key component of the
+  Coffman-Graham algorithm", and lists "smallest-numbered available vertex first" among its example orders.
+  On the depth-first algorithm: "The algorithm loops through each node of the graph, in an arbitrary order".
+  Both are "linear in the number of nodes plus the number of edges". Cycles: Kahn ends `if graph has edges
+  then return error (graph has at least one cycle)`; the depth-first walk uses `if n has a temporary mark
+  then stop`.
+- lua-api.factorio.com/latest/auxiliary/data-lifecycle.html, read in this session, for C and for the shape of
+  the problem in the largest mod ecosystem: "The game gives all active mods an order that takes into account
+  their dependencies first and their internal names second", "the depth of each mod's dependency chain is
+  taken into account first, sorting the shorter ones to the front of the queue", and "For mods with identical
+  chain depths, the natural sort order of their internal names then determines the definitive ordering".
+- lua-api.factorio.com/latest/auxiliary/mod-structure.html, read in this session: "If this mod depends on
+  another, the other mod will load first". Neither Factorio page says what it does with a dependency circle
+  or a dependency that is not installed, so neither settles the fault half of this task.
+- learn.microsoft.com/en-us/dotnet/api/system.collections.generic.priorityqueue-2, read in this session,
+  because A's ready set is one: "Implements an array-backed, quaternary min-heap... Elements with the lowest
+  priority are dequeued first", and the warning that matters here, "Note that the type does not guarantee
+  first-in-first-out semantics for elements of equal priority". The ordering never has two equal priorities -
+  see below - so that warning cannot reach it.
+- The probe above, for every number and every order quoted.
+
+**Chosen: A.** goal.md's rule is "ties broken by ordinal pack ID", and the only reading of that which is
+always satisfiable is *the ordinally smallest of the orders that follow every dependency*: asking instead
+that every unrelated pair of packs be in ID order is impossible on this very six-pack set, where `aaa` must
+follow `zulu` while `aaa` < `mmm` < `zulu`. A is that order, by construction and by brute force. B and C are
+both deterministic and both follow every dependency, but both let one pack's dependencies decide where an
+unrelated pack loads, which is the thing a player notices: a mod would move because another mod was
+installed. C is 1.6 times faster than A and A costs 74-134 us for the 200-pack bench set, against a 50 ms
+budget - about a 400th of it - so speed decides nothing here.
+
+Two things make A's answer the same on every machine. The packs are sorted by ordinal ID *first*, and a pack
+is its place in that sorted array everywhere after; the ready set is then a min-heap of those places, so no
+two packs can ever hold the same priority and the platform's own warning about equal priorities cannot apply.
+And nothing in the ordering enumerates a `Dictionary`: the one dictionary maps a pack ID to its place and is
+only ever looked up (tier L forbids the rest, and the determinism analyzer caught the first draft, which
+walked a dictionary's value lists).
+
+**The reason for a place** is read off the order itself: the pack loaded just before this one is the
+constraint that binds at this place, so if it is a pack this one depends on, this pack is here because it
+follows it (`FollowsDependency`, naming it), and otherwise nothing held this pack back and its ID decided
+(`IdTieBreak`). With a player order every pack's reason is `PlayerOrder`: that, and not anything the packs
+declare, is what put it there. The probe shows the rule gives a usable mix rather than one answer for
+everything: 1 of 6 packs follows a dependency on the six-pack set, 192 of 200 on the bench set. This is
+also why B could not carry a reason even if its order were wanted - in B a pack sits where it does because
+of the shape of the walk, which is not a sentence anyone can read.
+
+### No fault is a follow-on, and that fell out of the fault pass, not a second filter
+
+Each fault is read off the dependency graph rather than off what the ordering could not place:
+
+- a **missing dependency** is a property of one dependency entry, so a pack whose own dependencies all exist
+  never reports one, whatever is wrong further up;
+- a **circle** is a strongly-connected group (Tarjan, walked with an explicit stack rather than by recursion,
+  since a pack set is untrusted input and a chain can be as long as the set). A pack that merely depends on a
+  circle is in no group of its own, so it is silent by construction. A pack naming itself is a circle of one.
+
+So the "no follow-on" rule needed no suppression list. A pack set with one circle, one pack missing a
+dependency, one pack for the wrong game and one pack depending on both broken ones reports exactly three
+faults. The player-order check is the only place where one fault had to be held back deliberately: a
+dependency *inside* a circle is passed over, because no order can satisfy it and the circle already says so.
+
+### What was looked at, not only tested
+
+Throwaway probe `tmp/t7/see`, through the public API alone (`FolderPack.Open`, `PackManifest.ReadFrom`,
+`PackOrder.Of`); the `econ content validate` print this will be seen through is T8's. Four folder packs were
+written to disk and read back:
+
+- The load order with a reason a line: `tradegame 1.2.0 (needs nothing) - its ID won the tie-break`,
+  `betterprices 0.3.0 (needs tradegame) - follows tradegame`, `aaamoretrains 1.0.0 (needs betterprices,
+  carries code) - follows betterprices`, `prettyicons 2.0.1 (needs tradegame) - its ID won the tie-break`.
+  `aaamoretrains` sorts first of the four and loads last, which is the mod case goal.md asks for; and
+  `prettyicons` does follow `tradegame` but is not there *because* of it, which is why it reads as the
+  tie-break.
+- The same four packs under a player order: every line reads `your order put it here`, in the order asked
+  for.
+- A five-pack set with every ordering fault, one per pack: exactly three faults, in pack order, each with its
+  JSON form - `circleone/pack.json:6:5: dependency-cycle: these packs depend on each other in a circle, so
+  none of them can load first: circleone, circletwo`, `fortheoldgame/pack.json:4:19: game-version-mismatch:
+  pack 'fortheoldgame' works with game versions [0.1.0,0.9.0) and the game running is 1.5.0`, and
+  `needsaghost/pack.json:6:5: missing-dependency: pack 'needsaghost' depends on pack 'ghostpack', which is
+  not among the packs being loaded`. The fifth pack, `afterthecircle`, depends on the circle and on the pack
+  missing a dependency and says nothing at all.
+- A player order the wrong way round: one fault a dependency, each naming both packs and the line that asks
+  for it, e.g. `aaamoretrains/pack.json:6:5: player-order-breaks-dependency: your order loads pack
+  'aaamoretrains' before pack 'betterprices', which it depends on`.
+- The three player orders that are refused outright rather than reported as a pack's fault: `the player order
+  names 'ghost', which is not one of the packs being loaded`, `the player order leaves out 'prettyicons'; it
+  must name every pack exactly once`, and `the player order names 'tradegame' more than once; it must name
+  every pack exactly once`.
+
+### Evidence
+
+`pwsh -NoProfile -File scripts/check.ps1` - `[ok] build`, `[ok] tests (fast)`, `[ok] guard scan`,
+`GREEN in 17.7s`. 25 fast tests in `PackOrderTests`, the ones each acceptance item rests on being
+`Of_TheSameSixPacksHandedOverInAllSevenHundredAndTwentyOrders_GivesOneLoadOrder` (the determinism proof),
+`Of_PacksThatDependOnNothing_OrdersThemByOrdinalPackId`,
+`Of_APackThatDependsOnAnother_PutsItAfterThatPackWhateverTheirIdsAre`, the three reasons
+(`Of_APackWhosePlaceItsDependencyDecides_SaysItFollowsThatPack`,
+`Of_APackNoDependencyHeldBack_SaysItsIdWonTheTieBreak`,
+`Of_APackWhoseDependencyIsNotThePackJustBeforeIt_SaysItsIdWonTheTieBreak`,
+`Of_APlayerOrder_LoadsThePacksInItInPlaceOfTheIdTieBreak`), the four faults
+(`Of_APackDependingOnAPackTheSetHasNot_NamesBothAndTheLineThatAsksForIt`,
+`Of_PacksThatDependOnEachOtherInACircle_GivesOneFaultNamingEveryPackInIt`,
+`Of_APackThatDoesNotWorkWithTheGameThatIsRunning_NamesThePackItsRangeAndTheGame`,
+`Of_APlayerOrderPuttingAPackBeforeOneItDependsOn_NamesBothAndTheLineThatAsksForIt`), the no-follow-on rule
+(`Of_APackDependingOnACircleOrOnAPackMissingOne_GetsNoFaultOfItsOwnForThat`,
+`Of_APlayerOrderOverPacksInACircle_ReportsTheCircleAndNotTheOrderItForced`) and the three refusals
+(`Of_APlayerOrderNamingAPackThatIsNotThere_IsRefusedAsTheCallersMistake`,
+`Of_APlayerOrderLeavingAPackOut_IsRefusedAsTheCallersMistake`,
+`Of_APlayerOrderNamingOnePackTwice_IsRefusedAsTheCallersMistake`).
+
+**Every test was shown to fail.** Eight of the 25 were red before the code they test existed; the rest
+passed first time, so 20 mutations proved each one earns its place. Each failed the tests it should and left
+the others green: the ready set popped in reverse ID order (the ID-order test and the 720-order test); the
+packs not sorted by ID before ordering (those two and the circle test); every reason reported as the
+tie-break, and any dependency at all counted as the reason (one reason test each); a pack that follows
+nothing still naming a pack it follows (the tie-break test); a missing dependency reported at the manifest
+instead of the entry (the line test); every pack reported as a circle of its own, and a pack that depends on
+itself not counted as one (the no-follow-on test and the self-circle test); only the first circle reported
+(the two-circles test); the player's order ignored and taken backwards (both player-order tests); a circle's
+own edges judged against the player's order (the circle-and-player-order test); each of the three refusals
+dropped (its own test); the game-version check inverted (both game-version tests); the fault list left in the
+order it was found (the fault-order test); two packs claiming one ID accepted (its own test); and a pack set
+with a fault still given a load order (five tests, including `Of_APackSetWithAFault_GivesNoLoadOrderAtAll`).
+
+One mutation was not caught at first and found a weak test rather than a weak mutation: with the unknown-pack
+refusal removed, a player order naming a pack that is not there still threw, but through the
+names-one-twice branch. The three refusal tests now each hold the message to its own reason, and the
+mutation fails.
+
+### Notes for review this task added
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` : changed - declares `PackOrder` with `Of`, `Packs`,
+  `Errors` and `Ok`, the `OrderedPack` value, the `PackOrderReason` list, the four ordering fault kinds and
+  the `ordering` stage, which goal.md grants under *Owner files this goal may change*. The 24 entries are
+  the ones the public API analyzer itself named.
+
+### Follow-ups noticed (not tasks)
+
+- A circle is reported as the whole strongly-connected group, not as one simple cycle through it. For every
+  circle a pack author can actually write by hand the two are the same thing; a group holding several
+  overlapping cycles would name every pack involved rather than trace one lap, which is more information and
+  not less.
+- `Of` refuses a manifest list that claims one pack ID twice with an argument error, because reading
+  (`PackManifest.DuplicateIdFault`, T4) is what reports that as a content fault and must have run first.
+  Nothing in the repo can reach it; it is there so that a caller wiring the two steps up the wrong way round
+  is told, rather than silently getting an order with a pack missing.
+- `PackVersion` is passed as the running game version and no pack's own version is used for anything yet.
+  Version ranges on dependencies stayed out (questions.md A17), so nothing compares two pack versions.
+- The ordering allocates: a dictionary, four arrays and the builders, roughly a pack's worth each. It runs
+  once per load as a background job (goal.md, *Performance*), never in a tick, and T10 measures it.

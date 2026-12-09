@@ -27,6 +27,9 @@ public class PackOrderTests
     private static readonly ImmutableArray<string> PlayersOwnOrder = ["zulu", "aaa", "mmm"];
     private static readonly string[] BaseThenMod = ["base", "mod"];
     private static readonly string[] ModNeedsBase = ["mod", "base"];
+    private static readonly string[] EarlyThenLater = ["early", "later"];
+    private static readonly string[] CircleThenMissing = ["aaa", "zzz"];
+    private static readonly string[] TheTwoCircles = ["aaaone+aaatwo", "zzzone+zzztwo"];
     private static readonly ContentErrorKind[] TheCircleAlone = [ContentErrorKind.DependencyCycle];
 
     private static readonly ContentErrorKind[] TheTwoRootFaults =
@@ -74,6 +77,37 @@ public class PackOrderTests
 
         Assert.That(order.Packs.Select(each => each.Reason), Is.All.EqualTo(PackOrderReason.IdTieBreak));
         Assert.That(order.Packs.Select(each => each.Follows), Is.All.Empty);
+    }
+
+    [Test]
+    public void Of_APackWhoseDependencyIsNotThePackJustBeforeIt_SaysItsIdWonTheTieBreak()
+    {
+        var order = PackOrder.Of(TheSixPacks());
+
+        var zulu = order.Packs.Single(each => string.Equals(each.Manifest.Id, "zulu", StringComparison.Ordinal));
+        Assert.That(zulu.Manifest.Dependencies.Single().Id, Is.EqualTo("base"));
+        Assert.That(zulu.Reason, Is.EqualTo(PackOrderReason.IdTieBreak));
+    }
+
+    [Test]
+    public void Of_TwoPacksWithAFaultEach_ReportsThemInOneOrderWhateverOrderTheyComeIn()
+    {
+        var one = Manifest("early", "gone");
+        var other = Manifest("later", "alsogone");
+
+        var faults = PackOrder.Of([one, other]).Errors.Select(each => each.Where.Pack);
+        var reversed = PackOrder.Of([other, one]).Errors.Select(each => each.Where.Pack);
+
+        Assert.That(faults, Is.EqualTo(EarlyThenLater).And.EqualTo(reversed));
+    }
+
+    [Test]
+    public void Of_FaultsOfDifferentKinds_ReportsThemByThePackTheyAreIn()
+    {
+        var order = PackOrder.Of(
+            [Manifest("aaa", "bbb"), Manifest("bbb", "aaa"), Manifest("zzz", "gone")]);
+
+        Assert.That(order.Errors.Select(each => each.Where.Pack), Is.EqualTo(CircleThenMissing));
     }
 
     [Test]
@@ -137,6 +171,20 @@ public class PackOrderTests
         Assert.That(fault.Stage, Is.EqualTo(ContentStage.Ordering));
         Assert.That(fault.Where.Line, Is.EqualTo(FirstDependencyLine));
         Assert.That(fault.Ids, Is.EqualTo(TheCircle));
+    }
+
+    [Test]
+    public void Of_TwoCirclesInOnePackSet_GivesAFaultForEachOfThem()
+    {
+        var order = PackOrder.Of(
+        [
+            Manifest("aaaone", "aaatwo"),
+            Manifest("aaatwo", "aaaone"),
+            Manifest("zzzone", "zzztwo"),
+            Manifest("zzztwo", "zzzone"),
+        ]);
+
+        Assert.That(order.Errors.Select(each => string.Join("+", each.Ids)), Is.EqualTo(TheTwoCircles));
     }
 
     [Test]
@@ -212,7 +260,7 @@ public class PackOrderTests
         var refused = Assert.Throws<ArgumentException>(() =>
             PackOrder.Of([Manifest("base")], null, ["base", "ghost"]));
 
-        Assert.That(refused!.Message, Does.Contain("ghost"));
+        Assert.That(refused!.Message, Does.Contain("ghost").And.Contain("not one of the packs"));
     }
 
     [Test]
@@ -221,7 +269,7 @@ public class PackOrderTests
         var refused = Assert.Throws<ArgumentException>(() =>
             PackOrder.Of([Manifest("base"), Manifest("mod")], null, ["base"]));
 
-        Assert.That(refused!.Message, Does.Contain("mod"));
+        Assert.That(refused!.Message, Does.Contain("mod").And.Contain("leaves out"));
     }
 
     [Test]
@@ -230,7 +278,7 @@ public class PackOrderTests
         var refused = Assert.Throws<ArgumentException>(() =>
             PackOrder.Of([Manifest("base"), Manifest("mod")], null, ["base", "mod", "mod"]));
 
-        Assert.That(refused!.Message, Does.Contain("mod"));
+        Assert.That(refused!.Message, Does.Contain("mod").And.Contain("more than once"));
     }
 
     [Test]
@@ -251,20 +299,18 @@ public class PackOrderTests
 
     // The six-pack set the determinism test drives: two packs with nothing to follow, three following
     // `base`, and `aaa` - which sorts first of all six - following `zulu`, which sorts last.
-    private static IEnumerable<ImmutableArray<PackManifest>> EverySixPackOrder()
-    {
-        PackManifest[] six =
-        [
-            Manifest("aaa", "zulu"),
-            Manifest("base"),
-            Manifest("mmm"),
-            Manifest("nnn", "base"),
-            Manifest("yankee", "base"),
-            Manifest("zulu", "base"),
-        ];
+    private static ImmutableArray<PackManifest> TheSixPacks() =>
+    [
+        Manifest("aaa", "zulu"),
+        Manifest("base"),
+        Manifest("mmm"),
+        Manifest("nnn", "base"),
+        Manifest("yankee", "base"),
+        Manifest("zulu", "base"),
+    ];
 
-        return Permutations([.. six]).Select(each => each.ToImmutableArray());
-    }
+    private static IEnumerable<ImmutableArray<PackManifest>> EverySixPackOrder() =>
+        Permutations([.. TheSixPacks()]).Select(each => each.ToImmutableArray());
 
     private static IEnumerable<List<PackManifest>> Permutations(List<PackManifest> left)
     {

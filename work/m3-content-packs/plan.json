@@ -127,7 +127,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 7; goal.md, *Approach* step 6. The running game version is passed in by the caller: the engine has no game version of its own (goal.md, *Decisions already made*). The 720-order test is the determinism proof for this task, so the ordering may never read a `Dictionary` or `HashSet` in enumeration order (tier L forbids it anyway). Dependencies name packs by ID only unless T4's record decided otherwise. Out of scope: optional dependencies, load-before rules, incompatibility declarations, and finding packs in user folders. Merge `origin/main` first."
     },

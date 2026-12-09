@@ -428,3 +428,53 @@ own printing can show a player what a mod replaced.
 
 **To change it later:** the names come back with every lookup, so dropping them would change that answer's
 shape. Keeping them for every file instead is a change inside the lookup alone.
+
+## A26 (T7, 2026-12-09): A player's own order must list every pack exactly once, and is refused if it does not
+**Question:** How is a player-chosen order given, and what happens when it is not a usable order?
+**Options:** (a) The full list of pack IDs, every pack named exactly once, checked before anything else is
+done with it: a list naming a pack that is not there, leaving one out or naming one twice is refused as a
+mistake in the code that asked for it, not reported as a fault of any pack. A list that names every pack but
+puts one before a pack it depends on *is* a pack fault, because the packs are what make it wrong.
+(b) A partial list - say, only the packs the player moved - with the rest filled in by ID. It reads as less
+to type, but then there is no such thing as a wrong list: anything can be made to mean something, so a player
+who dragged a mod to a place it cannot be would be shown a different order with no explanation of why.
+(c) Accept any list and report everything about it as a content fault, which would tell a player his packs
+are broken when what went wrong was the game asking for an order that is not one.
+**Chosen:** (a). The two halves answer to different people: a list that is not an order at all is the game's
+own mistake and is thrown, while an order that breaks a dependency is the player's and is reported with both
+pack names and the line of the manifest that asks for it, so a mod screen can show it next to the mod.
+**To change it later:** Accepting a partial list would refuse nothing that is accepted today, and the full
+list stays the thing the engine works from, so a game could fill one in before calling. The three refusals
+each name what is wrong with the list.
+
+## A27 (T7, 2026-12-09): A pack's place is explained by the pack loaded just before it
+**Question:** goal.md asks that every pack's position record why it sits there. What decides which of the
+three reasons a pack gets?
+**Options:** (a) The pack loaded just before it, which is the constraint that binds at that place: when that
+pack is one this pack depends on, this pack is there because it follows it, and otherwise nothing held this
+pack back and its ID decided. With a player order the reason is always the player's order. (b) "It has a
+dependency" against "it has none", which is simpler to compute and wrong in the common case: a mod whose ID
+sorts last would be told it follows the pack it depends on, when in truth it would be last anyway.
+(c) The moment the ordering could first have placed it, which is the same answer as (a) for packs that follow
+something, but reports a tie-break for a pack that was the only one free - where there was no tie to win.
+**Chosen:** (a). Measured on the probe's sets: 1 of 6 packs follows a dependency on a small set and 192 of
+200 on a dependency-heavy one, so the reason tells a player something either way rather than reading the
+same for everything.
+**To change it later:** One function and the four tests that hold it. The reason is read off the finished
+order, so no other choice in the ordering depends on it.
+
+## A28 (T7, 2026-12-09): A circle of packs is named as the whole group that depends on itself
+**Question:** A dependency circle must be reported as one fault naming every pack in the circle. Which packs
+is that, when several circles share packs?
+**Options:** (a) The whole group of packs that can each reach the others through dependencies, named in
+ordinal ID order, reported at the dependency entry of the first of them that points back into the group - the
+one line a pack author can change to break it. A pack that merely depends on such a group is in no group, so
+it is silent. (b) One lap of one circle, traced from the first pack: it reads as the arrows a modder drew,
+but a group with two overlapping laps would leave the packs off the traced lap unnamed and unexplained.
+(c) Every pack the ordering could not place, which is what the usual algorithm leaves behind: that is the
+circle plus everything that depends on it, so every pack downstream of one bad mod would be reported as
+broken - the follow-on errors goal.md forbids.
+**Chosen:** (a). For every circle a pack author can write by hand (a) and (b) are the same packs, and (a) is
+what keeps the no-follow-on rule true by construction rather than by filtering a list afterwards.
+**To change it later:** The group is found once and used for both the fault and for passing over a circle's
+own dependencies when a player order is checked; tracing one lap instead would need the group anyway.

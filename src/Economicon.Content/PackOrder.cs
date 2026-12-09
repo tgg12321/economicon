@@ -66,7 +66,7 @@ public sealed partial class PackOrder
         }
 
         var faults = ImmutableArray.CreateBuilder<ContentError>();
-        Faults(packs, placeOf, game, faults);
+        PackFaults(packs, placeOf, game, faults);
         var circles = Circles(packs, placeOf);
         CircleFaults(packs, circles, faults);
         if (!chosen.IsEmpty)
@@ -106,7 +106,12 @@ public sealed partial class PackOrder
         return placeOf;
     }
 
-    private static void Faults(
+    /// <summary>
+    /// The faults of each pack on its own: it works with game versions that do not include the game that is
+    /// running, or it depends on a pack the set has not. Both are read off one pack's manifest, which is why
+    /// they are found in one pass over the packs in ID order.
+    /// </summary>
+    private static void PackFaults(
         ImmutableArray<PackManifest> packs,
         Dictionary<string, int> placeOf,
         PackVersion? game,
