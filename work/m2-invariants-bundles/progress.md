@@ -267,3 +267,80 @@ for it.
   `InvariantFailure`'s five fields are exactly what `report.json` and a bundle need to carry.
 - **The budget scenario** (T6). The check point is in `Advance`, so a bench scenario turns checks on by
   building its world with an interval and nothing else.
+
+## T2 registration, the world's list of invariants, and the check interval (2026-12-09)
+
+The surface T1's first decision record settled, built and nothing more: a module states its rules, a built
+world lists them, and whoever builds the world says how often they are checked. Nothing checks yet; T3 turns
+checking on.
+
+**What changed.**
+
+- `ModuleBuilder.AddInvariant(InvariantDeclaration)` beside `AddSystem`, the same call engine and mod code
+  use, carrying the registering module's ID the way `AddSystem` does
+  (`src/Economicon.Sim/ModuleBuilder.cs:73`).
+- `InvariantDeclaration(NamespacedId id, IInvariant invariant)`, a sealed class with get-only properties, so
+  T5 can add the declared store reads as an `init` property without changing a member.
+- `IInvariant.Check(in InvariantContext)` and `InvariantContext` (the tick and the invariant's own ID,
+  a `readonly struct` passed `in`). `InvariantContext.Fail` is T3's: there is nothing to collect a failure
+  into until something runs a check, so it is not here.
+- `Invariants` (internal) holds the IDs and modules in check order, sorted by `NamespacedId`'s ordinal
+  comparison, which is also what lands two invariants sharing an ID next to each other
+  (`src/Economicon.Sim/Invariants.cs:41`). It holds the IDs and modules only: T3 adds the `IInvariant` array
+  when the tick calls them, rather than this task holding a field nothing reads.
+- `World.InvariantCount` and `World.GetInvariant(order) -> RegisteredInvariant` (ID and module), mirroring
+  `SystemCount`/`GetSystem`, so reading the whole list allocates nothing and the shape matches
+  `RegisteredSystem`.
+- `WorldBuilder.CheckInterval`, an optional `init` property (no `required`, default 0, so every existing
+  required property is untouched), read back as `World.CheckInterval`. A negative interval is a
+  `WorldLoadException` before any module runs, beside the `TimedTickCapacity` check
+  (`src/Economicon.Sim/WorldBuilder.cs:85`).
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 18.0s` (build, fast tests, guard scan).
+`dotnet test tests/Economicon.Sim.Tests --filter "FullyQualifiedName~Invariant"`: 14 passed. The tests:
+
+- `WorldInvariantTests.Build_WithAModulesInvariants_ListsThemWithTheirIds`,
+  `Build_WithAnInvariant_NamesTheModuleThatRegisteredIt`,
+  `Build_WithTheInvariantsRegisteredInReverse_PutsThemInTheSameCheckOrder` (two modules handed over in the
+  reverse of their ID order, each adding its own in reverse, same list out), `Build_WithNoInvariants_ListsNone`,
+  `GetInvariant_PastTheLastInvariant_IsRefused`.
+- `WorldInvariantTests.Build_WithACheckInterval_GivesTheWorldThatInterval` (0, 1, 7),
+  `Build_WithNoCheckInterval_GivesTheWorldAWorldThatNeverChecks`,
+  `Advance_WithNoCheckInterval_ChecksNoInvariantEvenOneThatWouldFail` (a `BrokenInvariant` that counts its
+  checks and then throws: three ticks, no throw, 0 checks).
+- `WorldBuilderInvariantErrorTests.Build_WithTwoModulesSharingAnInvariantId_FailsNamingTheIdAndBothModules`,
+  `..._SaysTheSameWhicheverRegisteredFirst` (the two messages are equal, so what a host prints does not depend
+  on registration order), `Build_WithOneModuleRegisteringAnInvariantIdTwice_FailsNamingThatModule`,
+  `Build_WithANegativeCheckInterval_FailsNamingTheInterval`.
+
+Each test was seen red first: the listing and interval tests as missing types and members, the three
+duplicate-ID tests with `Invariants.Of`'s duplicate scan passed empty arrays
+(`Expected: <Economicon.Sim.WorldLoadException>`, 3 failed), then green with the scan restored.
+
+**Looked at, not only tested.** `tmp/t2/T2Probe` (git-ignored, throwaway, not committed) builds a world
+through the public API alone, as a game or a mod would, from two modules that each add two invariants in the
+reverse of check order:
+
+```
+{"checkInterval":7,"tick":2,"invariants":[{"id":"engine:aa-first","module":"engine:core"},
+{"id":"engine:zz-last","module":"engine:core"},{"id":"mod:aa-first","module":"mod:pack"},
+{"id":"mod:zz-last","module":"mod:pack"}],"invariantCount":4}
+```
+
+Check order is ordinal by ID across both packs, the interval is read back off the world, and two ticks ran
+without the never-kept rules firing (`--0` prints the same list with `"checkInterval":0`). A negative interval
+prints `A world's check interval is a number of ticks, 0 for one that never checks, not -3.` and no world.
+`econ` has no verb that builds a world from named modules yet (`bench`, `diag`, `info`), so the world's
+invariants reach an agent through `World` itself until T7 puts them in `report.json`.
+
+**Notes for review.** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: it declares this task's public
+surface (`AddInvariant`, `IInvariant`, `InvariantContext`, `InvariantDeclaration`, `RegisteredInvariant`,
+`World.InvariantCount`, `World.GetInvariant`, `World.CheckInterval`, `WorldBuilder.CheckInterval`), which
+goal.md lists under *Owner files this goal may change*.
+
+**Follow-ups noticed** (none earns a task):
+
+- Three or more invariants sharing one ID name the first two in the message. Nothing in the repo reaches it,
+  and the ID and a module to go to are still named.
+- An invariant ID may equal a system ID. They are separate kinds with separate lists, and nothing in the goal
+  asks for one namespace over both.
