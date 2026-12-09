@@ -1,3 +1,3 @@
-**Now:** First check is live and stops bad code in real builds; 5 more to write
+**Now:** Two of six checks live; inexact fractions now rejected in same-everywhere code
 **Health:** on-track
-**Updated:** 2026-12-09T07:24:29Z
+**Updated:** 2026-12-09T07:53:58Z

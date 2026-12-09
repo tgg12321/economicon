@@ -162,9 +162,12 @@ internal sealed class FloatingPointInSource
 
     private void ReportVariables(VariableDeclarationSyntax variables, ITypeSymbol type)
     {
-        var kind = variables.Parent is FieldDeclarationSyntax or EventFieldDeclarationSyntax
-            ? "field"
-            : "local";
+        var kind = variables.Parent switch
+        {
+            FieldDeclarationSyntax => "field",
+            EventFieldDeclarationSyntax => "event",
+            _ => "local",
+        };
 
         foreach (var variable in variables.Variables)
         {

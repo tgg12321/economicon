@@ -382,3 +382,145 @@ tier stamp to the source text, which made any source that opens with a `using` d
 - `FixtureProject` names `artifacts/Economicon.Analyzers.dll` by hand, as it already names `net10.0` by hand,
   and `quality/Economicon.props` names it in `EconomiconAnalyzersDir`. If the path moves, the fixture's own
   error message says what is missing.
+
+## 2026-12-09: T2 — the `float`/`double` rule, tier L only, with `Fixed64`'s display conversion as its boundary
+
+**What changed.** `ECON0100` reports `float`, `double` and `Half` in tier L state and arithmetic, in tier L
+alone, and allows one thing: an explicit conversion operator out to a floating-point type, which is what
+`src/Economicon.Core/Fixed64.Display.cs` already is. `src/Economicon.Analyzers/FloatingPointInTierLAnalyzer.cs`
+is the rule, `FloatingPointInSource.cs` the one top-down pass over a document that finds it, and
+`FloatingPointType.cs` the question of which types count. One existing line had to change to pass it, under
+*Decision: what the rule catches* below: `testmods/TestMod/PricingBenchmark.cs` wrote its slowest-tick budget
+as `TimeSpan.FromMilliseconds(6.9)`, a `double` literal, and now writes the same length as
+`TimeSpan.FromMilliseconds(6, 900)` — whole milliseconds and microseconds, the overload that takes two longs,
+exactly 69,000 ticks either way.
+
+**Evidence.**
+- Fast gate: `GREEN in 7.7s` warm (build 1.9s, tests (fast) 4.9s, guard 0.9s), against `GREEN in 8.0s` warm at
+  the end of T1 (build 2.1s, 5.0s, 0.8s). The rule and its 26 new fast tests cost nothing above the run-to-run
+  spread on a machine the owner also games on.
+- 26 fast tests in `FloatingPointInTierLAnalyzerTests`, all under 100 ms: the message names the field, the
+  tier's state and what to use instead; the same state written in `Fixed64` and `DMath.Scale` reports nothing;
+  tier A reports nothing and no tier reports nothing; and one case per construct the repo or a mod would use —
+  a field, a property with and without a body, a parameter, a return type, a local written `double` and a
+  local written `var`, arithmetic, a literal, a cast, an implicit conversion at an argument, a member of
+  another assembly (`double.Epsilon`), an array, a `List<double>` and a `double?`.
+- The boundary, each a test of its own: `Fixed64`'s shape (an explicit conversion operator out to a `double`
+  whose body divides by `(double)RawOne`) reports nothing; the same operator written `implicit` is reported;
+  a conversion *in* from a `double` is reported at its parameter; `decimal` reports nothing; `Half` is
+  reported; and a `switch` expression holding a `double` — a construct the rule does not classify — is
+  reported naming it, rather than passing silently.
+- Slow tests through a real build, `FloatingPointInTierLBuildTests`: a fixture tier L project with a `double`
+  field and a multiplication fails with `ECON0100` and nothing else, naming the field; the same source in a
+  tier A project builds clean, which is the tier scoping proven through the shared build settings rather than
+  only in memory.
+- `dotnet build Economicon.slnx`: `0 Warning(s) 0 Error(s)`. `Economicon.Core` is clean under the rule with
+  `Fixed64`'s conversion to `double` for display untouched and no `#pragma`, `SuppressMessage`, `NoWarn`,
+  lowered severity or new approved exception anywhere; `testmods/TestMod` is clean after the one-line change
+  above.
+- The owner's own check 2 (goal.md *How the owner will check it*), run here: a method holding
+  `double x = 1.5;` and `(long)(amount * x)` added to `Economicon.Core`, then `dotnet build src/Economicon.Core`
+  gives `error ECON0100: The local 'x' is a double, which tier L state must not be: a floating-point result is
+  not the same on every machine. Use long for counts and money, Fixed64 for prices, rates and ratios, and
+  DMath for the rest; a float or a double is allowed only in an explicit conversion operator to one, for
+  display.` and a second `ECON0100` on the multiplication. The probe file was removed again.
+- `../tradegame-game` with `EngineRoot` pointing at this worktree, `check.ps1 -Full`: `GREEN in 8.4s` (build
+  6.5s, tests 1.8s, guard 0.1s), `git status --porcelain` empty in that repo afterwards. No project there sets
+  a tier today, so the rule is carried into that build and reports nothing, which is what a game that has not
+  written its simulation yet should see.
+- `TestModBenchTests`, 13 tests, pass with the rewritten budget, so the mod's scenario still hands in the size
+  and budget those tests read.
+- Looked at through the CLI (visibility rule): `dotnet run --project src/Economicon.Cli -- info --json` gives
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+  — `Economicon.Core` is the one tier L assembly in the engine, and it is the one this rule held to the
+  boundary; `econ` has no tier and gets none of it.
+
+**Notes for review, with their reasons.**
+- `src/Economicon.Analyzers/FloatingPointInTierLAnalyzer.cs:44-45` (`ConfigureGeneratedCodeAnalysis`): the call
+  `RS1025` requires of every analyzer, with the flags that ask for the opposite of switching analysis off —
+  source a tool wrote is held to the rule too. Same reason as the async rule's (Q1, answered 2026-12-09); it
+  is written in each rule's `Initialize` because `RS1025` and `RS1026` look for the calls there.
+
+### Decision: what does the rule catch, and where is its boundary? (T2, 2026-12-09)
+**Options for finding floating point:**
+- **One top-down pass over each document, stopping at the outermost thing that is floating point** (chosen).
+  A declaration is read from the type it writes (`var` included, which reads as the type it was inferred to
+  be), an expression from the semantic model's type for it, and the pass does not descend into what it has
+  already reported. Every construct is therefore covered by construction, including the ones the acceptance
+  names — fields, properties, locals, parameters, return types, literals, arithmetic, conversions — and each
+  place floating point *enters* the assembly is reported once: a read of something this assembly declared is
+  not reported, because its declaration is.
+- **Operation blocks and `IOperation`**, which the Roslyn docs recommend "for semantic analysis of executable
+  code for improved performance". Rejected for this rule, not on performance but on coverage: a field's type,
+  a property's type, a parameter and a return type are not in an operation block at all, so the rule would
+  need symbol actions beside the operation actions, and the two then report the same mistake twice (the field
+  *and* its initializer) with no ordering guarantee between them to dedupe by — the same document says
+  "there are no ordering constraints for the invocations of any actions" and "invocations of actions of one
+  kind may be interleaved with invocations of actions of another kind". One pass that owns the whole document
+  can prune, and reports once.
+- Measured cost of the chosen form: the fast gate is 7.7 s against T1's 8.0 s, so asking the semantic model
+  for the type of each expression in `Economicon.Core` and TestMod costs nothing worth a number.
+
+**Options for recognising the presentation boundary** (design section 5 allows floating point in tier L "only
+in explicit conversion at the presentation boundary"), each judged against `src/Economicon.Core/Fixed64.Display.cs`:
+- **The declaration: an explicit user-defined conversion operator whose target is a floating-point type, with
+  its signature and its whole body allowed** (chosen). `Fixed64`'s is
+  `public static explicit operator double(Fixed64 value) => value.Raw / (double)RawOne;` and passes with
+  nothing added to it. The body does `double` *arithmetic* inside — a division, not a single cast — which is
+  why the boundary has to be the member and not the expression. An `implicit` operator is not the boundary: it
+  would let a `double` out wherever one is expected with nothing written at the call site to see. A conversion
+  *in* from a `double` is not the boundary either: the presentation boundary is the way out.
+- **The expression: allow a cast to a floating-point type wherever one is written.** Rejected on the code that
+  exists: `Fixed64`'s conversion body would need `double` division allowed at any cast site, which is the
+  arithmetic the rule exists to stop, and `(double)x` anywhere in tier L would then pass. The rule would be
+  nearly empty.
+- **A marker attribute on the member.** Rejected: a new public type (goal.md grants `PublicAPI.*.txt` for the
+  log generator's attribute, not for an opt-out), and a member-by-member opt-out is a suppression by another
+  name, which goal.md's *Done when* "Clean, without suppression" forbids.
+
+**Which types count:** `float`, `double` and `System.Half` — the framework's IEEE-754 binary floating-point
+types — wherever one is mentioned, including as an array's element, a pointer's target or a type argument, so
+`double[]`, `List<double>` and `double?` are floating-point state. `Half` is in because it carries the same
+hazard and leaving it out would be a hole the rule cannot see rather than a boundary it reports (questions.md,
+A3). **`decimal` is not covered**, and this is the one place in the repo it matters:
+`src/Economicon.Core/ChromeTrace.cs:54` scales a tick count with `decimal` on purpose, to divide exactly
+without a float and without overflowing a `long` ("In decimal, so the product cannot overflow as it would in a
+long ... and no float is involved"). `decimal` is base-10 and its arithmetic is specified by the language
+rather than by the hardware's floating-point unit, design section 5 names `float`/`double` only, and a seventh
+rule is outside this goal (goal.md *Out*, "Rules beyond the six").
+
+**Where the boundary fails clearly** (workflow doc: handle what the repo uses, fail clearly on the rest): the
+rule names the constructs above, and a floating-point value in any other construct is still `ECON0100`, with a
+message naming the construct in the compiler's own words — "A double appears in a switch expression, a
+construct this rule does not classify, which tier L code must not hold". Nothing holding floating point
+passes silently.
+
+**What changed in existing code and why:** `testmods/TestMod/PricingBenchmark.cs` wrote its maximum-tick
+budget as `TimeSpan.FromMilliseconds(6.9)`, which binds to the overload taking a `double`. It is not state and
+not simulation arithmetic, but it is a `double` literal in a tier L assembly, and allowing "constants used by
+tooling" would be a hole with no edge to it. The allowed way exists and is exact:
+`TimeSpan.FromMilliseconds(6, 900)` takes two `long`s and gives the same 69,000 ticks, so the budget is
+unchanged and `TestModBenchTests` still passes.
+
+**Sources:** `https://github.com/dotnet/roslyn/blob/main/docs/analyzers/Analyzer%20Actions%20Semantics.md`
+(read this session) for "A semantic model action is invoked once per source document", for the recommendation
+to use operation blocks for executable code, and for the ordering quotes above;
+`https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.diagnostics.compilationstartanalysiscontext`
+(read this session) for what a semantic model action is given;
+`src/Economicon.Core/Fixed64.Display.cs`, `src/Economicon.Core/ChromeTrace.cs:20-55`,
+`testmods/TestMod/PricingBenchmark.cs:30-33` and
+`tests/Economicon.Quality.Tests/NoFloatingPointInFixedMathTests.cs` (the text-based ban this rule now
+supersedes for tier L, read this session); the measurements above.
+
+**Follow-ups noticed.**
+- `System.Runtime.InteropServices.NFloat` is a floating-point type the rule does not name. Nothing in the repo
+  or a game could reach it without interop, which tier L has no business doing, so it is a note rather than a
+  hole to close here.
+- `tests/Economicon.Quality.Tests/NoFloatingPointInFixedMathTests.cs` bans floating point in `Fixed64`, `DMath`
+  and the money helpers by reading the text of those files, and says so itself: "The analyzers that will ban
+  the rest in tier L are a later goal, so until then this test is the ban." `ECON0100` now bans it in all of
+  tier L, through the compiler. The text test is narrower and still true, so it is left alone; whether it
+  should go is a question for after the six rules land.
+- A member whose own declared type is floating point may report more than once if its body also holds
+  arithmetic in floating point. Each report is true and the fix removes all of them, so this is deliberate,
+  not a defect.

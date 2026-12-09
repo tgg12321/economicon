@@ -127,3 +127,21 @@ set it for that project?
   Measured not to work from `Directory.Build.props`: `$(TargetFramework)` there is still the shared settings'
   own `net10.0`, because a project overrides it later, so the condition is true for the analyzer project too.
 **Answer:** Owner, 2026-12-09: yes, option (a), without an exceptions entry: quality/ files are now open to agents (reason in progress.md, listed as a note for review). Add the three lines for the analyzer project only.
+
+## A3 (T2, 2026-12-09): The inexact-fraction check covers three number kinds, and leaves the exact one alone
+**Question:** Design section 5 names `float` and `double`. The framework has a third IEEE-754 binary
+floating-point type, `System.Half`, and a fourth number type people often group with them, `decimal`. Which
+does `ECON0100` cover?
+**Options:** (a) `float`, `double` and `Half`, not `decimal`. `Half` is binary16 and rounds exactly as the
+other two do, so leaving it out would be a hole the rule cannot see rather than a boundary it reports; one
+line covers it. `decimal` is base-10 and its arithmetic is specified by the language rather than by the
+hardware's floating-point unit, and `src/Economicon.Core/ChromeTrace.cs:54` already uses one on purpose, to
+scale a tick count exactly without a float and without overflowing a `long`. (b) `float` and `double` only,
+the design's exact words: `Half` would then pass silently. (c) Those three and `decimal`: `ChromeTrace` would
+have to be rewritten, and banning the one exact fraction type in the framework would push code back towards
+`long` arithmetic that overflows, which is what that file avoids. `decimal` is also not one of the six rules
+(goal.md *Out*).
+**Chosen:** (a), with a test for each: `Half` is reported, `decimal` is not.
+**To change it later:** one line in `src/Economicon.Analyzers/FloatingPointType.cs` and its test. Adding
+`decimal` would also mean rewriting `ChromeTrace`'s scaling and would be a seventh rule, which this goal's
+scope excludes.

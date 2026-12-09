@@ -34,8 +34,10 @@
         "`Economicon.Core`, including `Fixed64`'s existing conversion to `double` for display, and `testmods/TestMod` build clean under the rule with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved exception: the conversion passes by the rule's own boundary.",
         "A construct the rule's boundary does not cover reports a clear error naming the construct rather than passing silently, with a test for that failure."
       ],
-      "depends": ["T1"],
-      "passes": false,
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 3. The subtlest rule and the only tier-scoped one, so it comes first of the five that need a boundary; goal.md *Risks*, 'False positives in existing code'. `decimal` is not one of the six rules: say in the record whether this rule covers it and why. The boundary rule of the workflow doc applies: handle what the repo uses, fail clearly on the rest."
     },
@@ -49,7 +51,9 @@
         "For each of the two rules, fast tests compile the breaking and the allowed source in memory, and one slow test builds a fixture tier L project through the shared build settings whose build fails with that rule's ID.",
         "`Economicon.Core` and `testmods/TestMod` build clean under both rules with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved exception."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 3. Two rules in one task because both are call-site rules of the same shape (an invocation of a known symbol), so they share their analyzer plumbing and their test fixture. `InvariantGlobalization` is already on in the shared settings, which changes what the running engine does, not what the rule must catch in a mod's source."
@@ -63,7 +67,9 @@
         "Fast tests compile each form in memory, and one slow test builds a fixture tier L project through the shared build settings whose build fails with that ID.",
         "`Economicon.Core` and `testmods/TestMod` build clean under the rule with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved exception."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 3. Enumeration is a type-based rule rather than a symbol-based one, so it is its own task: the analyzer has to see the enumerated expression's type through `var`, a method return and an interface."
@@ -77,7 +83,12 @@
         "`Economicon.Core` and `testmods/TestMod` build clean under the rule with no `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity or new approved exception; where an existing static had to change rather than pass by the boundary, progress.md says which and why.",
         "A slow test builds one fixture tier L project through the shared build settings that breaks all six rules, and the build output holds all six IDs; a project with no tier and the same source builds clean."
       ],
-      "depends": ["T1", "T2", "T3", "T4"],
+      "depends": [
+        "T1",
+        "T2",
+        "T3",
+        "T4"
+      ],
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 1, 2 and 3. Last of the six because its boundary is the one most likely to touch existing code, and because the combined all-six build test can only land once every rule exists. If `main` has moved (goal.md *Risks*, `m1-rng-ids`), merge it in first: its code must build clean under the six too."
@@ -92,7 +103,9 @@
         "A fast allocation test shows a generated call with parameters of every type the typed call accepts allocates exactly 0 bytes per call on the calling thread, with its level enabled, after warm-up, through the `Economicon.Testing` helper.",
         "Any public type the attribute or the generated code needs is declared in the right `src/**/PublicAPI.Unshipped.txt` (an owner file this goal grants), and `pwsh scripts/check.ps1` is green with its guard scan."
       ],
-      "depends": ["T1"],
+      "depends": [
+        "T1"
+      ],
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 4 and 5; goal.md *Risks*, 'Generated code and the guard' and 'Two generators on one attribute'. Depends only on T1's wiring, so it can be worked before the later rules if a rule gets blocked. The typed call is `JsonLinesLogger.Write(LogLevel, string, params ReadOnlySpan<LogValue>)` and `LogValue` takes integers and strings today; goal.md *Out* forbids adding new accepted value types."
@@ -107,7 +120,10 @@
         "`pwsh scripts/check.ps1 -Full` is green here and in `../tradegame-game` built against this worktree with no file in that repo changed, and progress.md states the fast and the full gate's wall time before and after this goal, so the analyzers' cost to every build is visible.",
         "progress.md links the CI run on the goal branch at its final state, with the three OS jobs and the NativeAOT job green, and lists the follow-ups the goal leaves (including that `.claude/rules/determinism.md` now describes rules the build checks, which agents cannot edit)."
       ],
-      "depends": ["T5", "T6"],
+      "depends": [
+        "T5",
+        "T6"
+      ],
       "passes": false,
       "blocked_by": null,
       "notes": "Outcomes 5, 6 and 7. The mod-facing proof and the measured numbers are the task's work; `finish-goal` confirms the full gate and CI once more at the end. The owner's own check (goal.md *How the owner will check it*) names the bench suite, so the record must name it too."
