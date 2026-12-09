@@ -18,6 +18,7 @@ public class EngineSuiteTests
     private const string DMath = "engine:dmath";
     private const string RngDraws = "engine:rng-draws";
     private const string EntityIds = "engine:entity-ids";
+    private const string HashLoadScenario = "engine:hash-load";
 
     // Design section 9: 2 a usage error.
     private const int UsageError = 2;
@@ -65,6 +66,17 @@ public class EngineSuiteTests
     private const ulong SumOfAPassOfEntityIds = 4_468_935_451_369_270_500;
     private const string SumOfAPassOfEntityIdsAsText = "0x3E04D91D9703ECE4";
 
+    // hash-load's first version (work/m1-table-stores-hashing/progress.md, T1). The tick counts are
+    // fixed-math's and for its reasons: a tick is milliseconds, an odd count of measured ticks puts the
+    // median on the middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int HashLoadWarmUpTicks = 5;
+    private const int HashLoadMeasuredTicks = 101;
+
+    // The hash a pass's last tick, number 105, leaves: computed by the scratch program that lays every cell
+    // out as eight little-endian bytes itself (tmp/t1; progress.md, T1), and the same on every machine.
+    private const ulong HashAfterAPassOfHashLoad = 0x7C00E362237A29D5;
+    private const string HashAfterAPassOfHashLoadAsText = "0x7C00E362237A29D5";
+
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
     {
@@ -74,7 +86,7 @@ public class EngineSuiteTests
 
         Assert.That(
             scenarios.Select(scenario => scenario.Name),
-            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds }));
+            Is.EqualTo(new[] { DiagLoad, FixedMath, DMath, RngDraws, EntityIds, HashLoadScenario }));
         Assert.That(scenarios[0].WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(scenarios[0].MeasuredTicks, Is.EqualTo(MeasuredTicks));
 
@@ -182,6 +194,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, DMath, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RngDraws, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, HashLoadScenario, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -400,6 +413,76 @@ public class EngineSuiteTests
 
         // And the report says so: a reader of the report sees which pass ran without reading the suite.
         Assert.That(output.ToString(), Does.Contain($"produced {SumOfAPassOfEntityIdsAsText}"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldHashLoadAtAMillionRowsOfFourColumnsAndTheFramesBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[5].Name, Is.EqualTo(HashLoadScenario));
+        Assert.That(scenarios[5].WarmUpTicks, Is.EqualTo(HashLoadWarmUpTicks));
+        Assert.That(scenarios[5].MeasuredTicks, Is.EqualTo(HashLoadMeasuredTicks));
+        Assert.That(HashLoad.RowsPerTick, Is.EqualTo(1_000_000));
+        Assert.That(HashLoad.Columns, Is.EqualTo(4));
+
+        // The goal's provisional median, the frame at 144 fps, held for the 99th percentile too; the slowest
+        // tick may cost two frames, the most any frame may during play. The scenario's final shape sets all
+        // three from measurements, and may tighten and never loosen them (goal.md, *Performance*).
+        Assert.That(scenarios[5].Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(6.9),
+            Percentile99: TimeSpan.FromMilliseconds(6.9),
+            Maximum: TimeSpan.FromMilliseconds(13.8))));
+    }
+
+    // The scenario's own line, without running a pass: the suite reports the hash as 16 hex digits, and
+    // before any tick that hash is zero. The pass below is what proves the number itself.
+    [Test]
+    public void Scenarios_HashLoadBeforeAPass_ProducesTheLastHashAsSixteenHexDigits()
+    {
+        using var engine = new EngineSuite();
+
+        var produced = engine.Scenarios()[5].Produced?.Invoke();
+
+        Assert.That(produced, Is.EqualTo("0x0000000000000000"));
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the hash checked below is of its own last
+    // tick.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfHashLoad_AndReportsItWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, HashLoadScenario, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[5]]);
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(
+            output.ToString(),
+            Does.Contain($"ok      {HashLoadScenario}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // The hash of the 32 MB the pass's last tick, number 105, wrote: a tick number is in every value, so
+        // a pass that stopped early, ran a tick too many or hashed before it wrote reaches another number.
+        Assert.That(engine.HashLoadLastHash, Is.EqualTo(HashAfterAPassOfHashLoad));
+
+        // And the report says so: a reader of the report sees which pass ran without reading the suite.
+        Assert.That(output.ToString(), Does.Contain($"produced {HashAfterAPassOfHashLoadAsText}"));
         Assert.That(exitCode, Is.Zero);
     }
 }

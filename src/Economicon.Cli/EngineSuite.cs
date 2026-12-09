@@ -121,6 +121,24 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(32),
         Maximum: TimeSpan.FromMicroseconds(300));
 
+    // hash-load's definition: every row of 1,000,000 rows of 4 columns of 8 bytes written and hashed a tick
+    // (work/m1-table-stores-hashing/goal.md, *Performance*). The tick counts are fixed-math's and for its
+    // reasons: a tick is milliseconds rather than microseconds, an odd count of measured ticks puts the
+    // median on the middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int HashLoadWarmUpTicks = 5;
+    private const int HashLoadMeasuredTicks = 101;
+
+    // The goal's provisional budget is a median of 6.9 ms, the whole frame at 144 fps. This is the
+    // scenario's first version, a single block of cells, so the median stays where the owner set it; the
+    // 99th percentile is held to the same frame and the slowest tick to two of them, the most any frame may
+    // cost during play (docs/design, section 9), as dmath's are. The scenario's final shape, a table store,
+    // sets all three from its own measurements and records the first baseline
+    // (work/m1-table-stores-hashing/plan.json, T4). A provisional budget may be tightened and never loosened.
+    private static readonly TickBudget HashLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(6.9),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.8));
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
@@ -129,6 +147,7 @@ public sealed class EngineSuite : IDisposable
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
+    private HashLoad? _hashLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the thousand
@@ -171,6 +190,12 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public int EntityIdsLiveCount => _entityIds?.LiveCount ?? 0;
 
+    /// <summary>
+    /// The hash the latest pass of <c>hash-load</c> left after its last tick; zero until it has run. A tick's
+    /// number is in every value it writes, so the hash says which ticks really ran.
+    /// </summary>
+    public ulong HashLoadLastHash => _hashLoad?.LastHash ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -196,6 +221,13 @@ public sealed class EngineSuite : IDisposable
             // The sum of the IDs the pass allocated, in the same 16 hex digits: the report then says which
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
+        },
+        new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
+        {
+            // The last tick's hash, in the same 16 hex digits: the report then says which ticks really ran,
+            // and carries the one number a reader can compare between two machines
+            // (work/m1-table-stores-hashing/goal.md, *Done when*, item 4).
+            Produced = () => FormattableString.Invariant($"0x{HashLoadLastHash:X16}"),
         },
     ];
 
@@ -257,5 +289,15 @@ public sealed class EngineSuite : IDisposable
         _entityIds = load;
 
         return _ => load.RunTick();
+    }
+
+    // A pass of its own for every start, as the five above have: the 32 MB a pass writes are made in its own
+    // start, so a tick writes and hashes and does nothing else.
+    private Action<long> StartHashLoad(TimeProvider time)
+    {
+        var load = new HashLoad();
+        _hashLoad = load;
+
+        return load.RunTick;
     }
 }
