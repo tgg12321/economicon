@@ -596,3 +596,8 @@ the analyzer requires of every public symbol.
   names both systems), so neither earns a task: nothing in the repo writes such a declaration.
 - `SystemContext` has no public constructor, so a game cannot build one to unit-test one of its own systems
   in isolation; it runs a one-system world instead. Recorded as questions.md A7.
+- CI's "Check (full), with main's gate" job failed once on this branch (run 48257872495), in
+  `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing`, with `held.txt` still locked by another
+  process. It runs `main`'s own gate over `main`'s code (detached at `80a2784`), nothing this goal touches,
+  and the next run of the same job was green: a flaky timing test on the hosted runner. Not acted on here
+  (the skill's rule: a newer run is green), but it can make a future full check red for no reason.
