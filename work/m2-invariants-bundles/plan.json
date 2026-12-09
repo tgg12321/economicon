@@ -1,0 +1,160 @@
+{
+  "goal": "m2-invariants-bundles",
+  "outcomes": [
+    "**Registering and checking invariants.** - **Registering.** A module registers invariants through `ModuleBuilder`, with the same public call for engine and mod code. Each invariant has a `pack:name` ID (`NamespacedId`). Registering two invariants under one ID fails the world build with a `WorldLoadException` that names the ID and both modules, with a test. - **Listing.** A public read on `World` lists its invariants (ID and module) in check order. That order is ordinal by ID: a test registers them in two different orders and reads the same list. - **Interval.** Whoever builds the world may pass in the check interval N, as an optional `WorldBuilder` property. N = 0 means never. \"Checks on\" means N > 0. Until the *On in debug runs* item lands, a world built without an interval does not check. That item sets the default. - **When checks run.** Tests with N = 1 and N = 7 over 30 ticks show that each invariant runs on exactly the documented ticks and on no others. It runs at the documented point of the tick. A test's invariant reads a value a system wrote earlier in the same tick. - **Cost of a passing check.** A passing check allocates exactly 0 bytes after warm-up, measured with `Economicon.Testing`'s `Allocation`. - **A failed check.** `Advance` throws one public exception. It lists every invariant that failed in that check, in check order, each with its ID, its module, the tick and its message. A test with two failing invariants reads both. The text is the same in two runs and under the culture-neutral, `en-US` and `tr-TR` cultures. An invariant that throws anything other than an overflow escapes `Advance` as an engine error, not an invariant failure, with a message naming the invariant and its module. - **Checks off.** With N = 0, a test shows that no invariant runs over 100 ticks. The tick reaches the invariants through one flag check, and progress.md cites the line.",
+    "**Overflow is an invariant failure.** - **What is reported.** While checks are on, an `OverflowException` thrown by a system or an invariant on any tick is reported through the same exception as a failed invariant. This includes ticks that are not check ticks: a test with N = 7 overflows at tick 3. The report carries the engine's overflow ID, the tick, the ID of the system or invariant that overflowed, its module, and the overflow's own message naming the operation. The original exception is kept as the inner exception. - **One test per source:** `Fixed64` arithmetic in a system, a `DMath` money helper in a system, `checked` `long` arithmetic in a system, and an invariant. - **Checks off.** With checks off, the same overflow still throws (it never wraps) and escapes `Advance` as it does today. Other exceptions are never turned into invariant failures, with a test. - **Speed.** `econ bench engine --against <main's commit>` exits 0 on the owner's PC, so catching overflow and the off-path flag check cost no world scenario its budget. progress.md records the numbers.",
+    "**A mod can use it (in-process).** `testmods/TestMod` registers an invariant through the public API alone. An in-process test makes it fail at a tick the test picks, and reads a failure naming its `testmod:` ID and TestMod's module. An overflow in a TestMod system is reported naming that system. No engine file names the mod.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is also green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs, the NativeAOT job and the hash comparison.",
+    "**On in debug runs, and never changing state.** [waits: `m1-table-stores-hashing`] - **One switch.** Invariant checks and overflow reporting use the switch that M1's access check uses. There is no second switch. - **Default.** A world built without a check interval checks at the default interval in Debug builds and in every test run, whatever the build configuration. It does not check in `econ bench`'s Release runs unless a scenario turns checks on. A test shows each case. - **Read-only.** An invariant declares the stores it reads, as a system does. The access check fails an invariant that reads a store it did not declare or writes any store, naming the invariant and the store, with a test of each. - **Same result.** A world with stores and invariants runs 100 ticks with checks on and with checks off and gets the same hash trail.",
+    "**Overflow on worker threads.** [waits: `m1-jobs`] An overflow inside a chunk that the job scheduler runs on a worker thread is reported as an invariant failure while checks are on, naming the system that scheduled the job, with a test.",
+    "**Speed budget.** [waits: `m1-acceptance`] `econ bench` has the *Performance* scenario. On the owner's PC in Release it exits 0 within its budget, at exactly 0 bytes per tick on the tick thread and on every worker thread. It has a committed baseline for that PC, and the numbers are in progress.md.",
+    "**Failures in the run report.** [waits: `m2-run-reports`] - **Scenario settings.** The scenario file sets the check interval and the number of log lines a bundle keeps, each with a default. - **A failed invariant.** `econ run` of a scenario whose invariant fails at tick N exits 1, design §9's code for an assertion or check failure. `report.json` says fail and lists each failed invariant with its ID, module, tick and message, plus the system for an overflow. `log.jsonl` holds every line written before the failure (the log is flushed on this path too, not only on engine errors). - **Overflow.** An overflow exits 1 as an invariant failure in a run with checks on. With checks off it stays an engine error (exit 3). - **What the report lists.** `report.json` lists the world's invariants (ID and module) and how many checks ran. - **Sweeps.** `econ sweep` counts a world with a failed invariant as a failed check: it exits 1 unless another world has an engine error (exit 3), as `m2-run-reports` orders them. - **Bounded output.** Every list has a default limit, a total and a way to page. - **Tests.** There is a test for every exit code this item adds.",
+    "**Failure bundles.** [waits: `m2-replays`, `m2-run-reports`] (`m2-replays` brings `m2-snapshots` and `m2-binary-format` with it.) - **When a bundle is written.** Any `econ run` that fails in a tick writes a failure bundle into its run folder. A failure in a tick is a failed invariant (overflow included), a failed assertion, or an engine error. The bundle is for the run's first failure (lowest tick, then report order). The report lists the rest. - **What a bundle holds:** - the run's replay; - the snapshot before the failure. It is made when the bundle is written, by re-simulating a fresh world from the run's start to the end of the tick before the failure; - the last log lines, up to the limit, with the total; - the hash trail. - **Tests show:** - the re-simulated world's hashes equal the run's at every checkpoint the run recorded up to the failure, and its state hash equals the run's at the tick before the failure in a test run (hashed every tick); - a failure at tick 0 (the first tick) bundles the world as built; - a run that passes writes no bundle and re-simulates nothing (the test reads a counter); - a failing run re-simulates exactly once; - if the re-simulated world's hash differs from the run's, the bundle says so and gives both hashes, and the run's own exit code is unchanged. A test-only module that behaves differently on its second run shows this. - **Report.** `report.json` names the bundle and how long it took to write. - **Sweeps.** Each failed world of `econ sweep` writes its own bundle, and the sweep report lists the bundles with a default limit, a total and paging.",
+    "**One command reproduces a failure.** [waits: `m2-replays`, `m2-run-reports`] - **Replaying a bundle.** `econ replay <bundle> --json` runs the bundle and reports the same failure as the run: kind, tick, invariant or assertion, system, module and message, with a field saying it matched the bundle. It exits as the run did: 1 for a failed check, 3 for an engine error. There is a test per failure kind. - **No match.** A bundle whose failure does not recur, or recurs differently, makes the replay exit 1 and say what differed. - **Untrusted input.** Bundles are untrusted input, read with `m2-binary-format`'s bounds-checked reader. Truncated, oversized and fuzzed (CsCheck) bundles are refused with a clear error and the documented exit code, never with a crash or an unbounded allocation. - **Other versions and modules.** A bundle recorded by a different engine version or module list is refused the way `m2-replays` refuses a replay. A bundle naming a module the catalog lacks is refused, naming it and its version. - **Help.** `econ help --json` lists the bundle form of `econ replay` with its exit codes, and the bundle format with its format version.",
+    "**A mod's failure through the CLI.** [waits: `m2-replays`, `m2-run-reports`] A test runs TestMod's failing scenario through the CLI's entry point with TestMod in the module catalog. Its failure exits 1 and writes a bundle, and `econ replay` on that bundle reproduces the failure at the same tick."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: how invariants register and run, how a failure carries its context, and what one handler round the system loop costs",
+      "acceptance": [
+        "progress.md holds the decision record for the public registration call and the invariant's shape: at least two real options compared (how established engines and test frameworks register periodic invariant checks and report a failure), with the sources opened in this session, and what an invariant is handed (at least the tick and its own ID) and how it reports a failure without allocating when it passes.",
+        "The record settles the point in the tick a check runs at and which ticks a check runs on for interval N, each against the goal's default (after the tick's last system and before the tick's metrics sample; after each tick whose number is a multiple of N), with the reason the choice is deterministic and lets an invariant read a value a system wrote earlier in the same tick.",
+        "The record settles the failure exception's type and fields and the engine's overflow ID, covering how both a failed invariant and an overflow carry the ID, module, tick, message and (for an overflow) the inner exception, and how two failures of one check are listed in check order.",
+        "A throwaway Release prototype on the owner's PC measures what catching overflow round the tick's system loop costs on `engine:schedule-load`: median, 99th percentile and maximum tick time without a handler and with it in at least two placements (round the whole loop and round each system), with the numbers in progress.md. The prototype lives in git-ignored `tmp/t1/` and is not committed.",
+        "The record names what the later [waits] tasks must not foreclose: one switch shared with M1's access check, invariants that declare the stores they read and never write, an overflow rethrown from a job chunk, and a bundle format beside the replay format."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "Register invariants on `ModuleBuilder`, list them on `World`, and take the check interval",
+      "acceptance": [
+        "A module registers an invariant through `ModuleBuilder` with the same public call engine and mod code use, each invariant carrying a `pack:name` `NamespacedId`, with a test; `src/Economicon.Sim/PublicAPI.Unshipped.txt` declares the call and the invariant's shape, with the one-line reason in progress.md.",
+        "Two invariants registered under one ID fail the world build with a `WorldLoadException` whose message names the ID and both modules, and no `World` is returned, with a test.",
+        "A public read on `World` lists its invariants, each with its ID and its module, in check order, and that order is ordinal by ID: a test registers them in two different orders and reads the same list.",
+        "`WorldBuilder` takes the check interval N as an optional property, leaving every existing required property as it is, and a world built without one does not check: a test builds a world with an invariant that would fail and advances it without a failure.",
+        "The interval the world was built with is readable on `World`, with tests for 0, 1 and 7, and an interval below 0 is refused with a message naming the value, with a test."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "Check every N ticks at one point in the tick, and report every failed invariant in one exception",
+      "acceptance": [
+        "With checks on, each invariant runs at the point of the tick T1's record documents, on exactly the documented ticks and on no others: tests with N = 1 and N = 7 over 30 ticks, plus a test whose invariant reads a value a system wrote earlier in the same tick.",
+        "With N = 0 no invariant runs over 100 ticks, with a test, and the tick reaches the invariants through one flag check whose line progress.md cites.",
+        "A failed check makes `Advance` throw one public exception listing every invariant that failed in that check, in check order, each with its ID, its module, the tick and its message: a test with two failing invariants reads both, and the text is identical in two runs and under the culture-neutral, `en-US` and `tr-TR` cultures.",
+        "An invariant that throws anything other than an overflow escapes `Advance` as an engine error rather than an invariant failure, with a message naming the invariant and its module, with a test.",
+        "A passing check allocates exactly 0 bytes after warm-up, measured with `Economicon.Testing`'s `Allocation` in the fast test tier, and the new public exception and members are declared in `src/Economicon.Sim/PublicAPI.Unshipped.txt` with the reason in progress.md."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "Report overflow as an invariant failure, give TestMod an invariant, and judge the tick against main",
+      "acceptance": [
+        "While checks are on, an `OverflowException` thrown by a system or an invariant on any tick, check tick or not, is reported through the same exception as a failed invariant, carrying the engine's overflow ID, the tick, the ID of the system or invariant that overflowed, its module and the overflow's own message naming the operation, with the original exception kept as the inner exception: a test with N = 7 overflows at tick 3.",
+        "There is a test per source of overflow: `Fixed64` arithmetic in a system, a `DMath` money helper in a system, `checked` `long` arithmetic in a system, and an invariant.",
+        "With checks off the same overflow still throws and escapes `Advance` as it does today, and an exception that is not an overflow is never turned into an invariant failure, with a test of each.",
+        "`testmods/TestMod` registers an invariant through the public API alone: an in-process test makes it fail at a tick the test picks and reads a failure naming its `testmod:` ID and TestMod's module, and an overflow in a TestMod system is reported naming that system, with `git grep -i testmod -- src` finding nothing.",
+        "`econ bench engine --against <main's commit>` exits 0 on the owner's PC in Release, with the numbers in progress.md, and `pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file in that repo changed."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "One switch with M1's access check: the debug default, read-only invariants, and overflow in a job chunk",
+      "acceptance": [
+        "`origin/main` carrying the store and job work is merged in, and invariant checks and overflow reporting use the switch M1's access check uses with no second switch anywhere, with the line cited in progress.md.",
+        "A world built without a check interval checks at the default interval in Debug builds and in every test run whatever the build configuration, and does not check in `econ bench`'s Release runs unless a scenario turns checks on, with a test of each case.",
+        "An invariant declares the stores it reads as a system does, and the access check fails an invariant that reads a store it did not declare and one that writes any store, naming the invariant and the store, with a test of each.",
+        "A world with stores and invariants runs 100 ticks with checks on and with checks off and gets the same hash trail, with a test.",
+        "An overflow inside a chunk the job scheduler runs on a worker thread is reported as an invariant failure while checks are on, naming the system that scheduled the job, with a test, and progress.md records how the rethrown exception is recognized and traced to that system."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m1-table-stores-hashing` and `m1-jobs` reaching main"
+    },
+    {
+      "id": "T6",
+      "title": "The budget scenario: `core-load` with ten invariants every tick, its first baseline and zero bytes",
+      "acceptance": [
+        "`origin/main` carrying `core-load` is merged in, and `econ bench` has the goal's *Performance* scenario: `core-load` with 10 invariants checked every tick in a debug run, each reading every row of one column of `core-load`'s 65,536-row table store and checking a bound, run beside plain `core-load` with the same debug-run setting in the same bench run; progress.md names the scenario and records the shape of the ten invariants.",
+        "On the owner's PC in Release the scenario's median tick is at most 10 % above plain `core-load`'s median in the same run, with both numbers in progress.md.",
+        "`core-load` with the ten invariants registered and checks off stays within `econ bench`'s regression tolerances (10 % median, 25 % 99th percentile) of plain `core-load` in the same run, with the numbers in progress.md.",
+        "A fast-tier allocation test shows the scenario's tick allocates exactly 0 bytes after warm-up on the tick thread and on every worker thread.",
+        "The scenario's first baseline for the owner's PC is added to `benchmarks/baselines.jsonl` and no existing baseline is re-recorded, with the reason in progress.md, and `econ bench <suite> --json` exits 0 in Release listing the scenario with its numbers and its baseline."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m1-acceptance` reaching main"
+    },
+    {
+      "id": "T7",
+      "title": "Failed invariants in `econ run` and `econ sweep`: the exit codes, the report's fields and the scenario's settings",
+      "acceptance": [
+        "`origin/main` carrying the run folder, report and sweep is merged in, and the scenario file sets the check interval and the number of log lines a bundle keeps, each with a default, with a test of each and the setting names in progress.md.",
+        "`econ run` of a scenario whose invariant fails at tick N exits 1, `report.json` says fail and lists each failed invariant with its ID, module, tick and message, plus the system for an overflow, and `log.jsonl` holds every line written before the failure because the log is flushed on this path too.",
+        "An overflow exits 1 as an invariant failure in a run with checks on and stays an engine error (exit 3) with checks off, with a test of each.",
+        "`report.json` lists the world's invariants with their IDs and modules and how many checks ran, and every list this task adds has a default limit, a total and a way to page, with a test.",
+        "`econ sweep` counts a world with a failed invariant as a failed check: it exits 1 unless another world has an engine error (exit 3), and there is a test for every exit code this task adds."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m2-run-reports` reaching main"
+    },
+    {
+      "id": "T8",
+      "title": "Failure bundles from `econ run` and `econ sweep`, re-simulated once at bundle time",
+      "acceptance": [
+        "`origin/main` carrying the replay and snapshot work is merged in, and any `econ run` that fails in a tick (a failed invariant, an overflow, a failed assertion or an engine error) writes a failure bundle into its run folder for the run's first failure (lowest tick, then report order) while the report lists the rest, with a test; progress.md records the bundle's file layout and name, written with the binary format's writer.",
+        "A bundle holds the run's replay, the snapshot of the tick before the failure, the last log lines up to the limit with the total, and the hash trail, with a test reading each out of a written bundle.",
+        "The snapshot is made at bundle time by re-simulating a fresh world from the run's start: a test shows the re-simulated world's hashes equal the run's at every checkpoint the run recorded up to the failure and its state hash equals the run's at the tick before the failure in a run hashed every tick, and a failure at tick 0 bundles the world as built.",
+        "A run that passes writes no bundle and re-simulates nothing, and a failing run re-simulates exactly once, both read from a counter in a test.",
+        "A re-simulated world whose hash differs from the run's makes the bundle say so with both hashes and leaves the run's own exit code unchanged, shown with a test-only module that behaves differently on its second run; `report.json` names the bundle and how long it took to write, and each failed world of `econ sweep` writes its own bundle, listed with a default limit, a total and paging."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m2-replays` and `m2-run-reports` reaching main"
+    },
+    {
+      "id": "T9",
+      "title": "The bundle form of `econ replay`: the same failure, refused bundles, and TestMod's failure through the CLI",
+      "acceptance": [
+        "`econ replay <bundle> --json` reports the same failure as the run (kind, tick, invariant or assertion, system, module and message) with a field saying it matched the bundle, and exits as the run did: 1 for a failed check, 3 for an engine error, with a test per failure kind; progress.md records whether it starts from the bundled snapshot or the replay's start, with a test showing both give the same failure.",
+        "A bundle whose failure does not recur, or recurs differently, makes the replay exit 1 and say what differed, with a test.",
+        "Truncated, oversized and CsCheck-fuzzed bundles are refused with a clear error and the documented exit code, never with a crash or an unbounded allocation, read through the binary format's bounds-checked reader; progress.md records the size limits and the exit code a refused bundle uses.",
+        "A bundle recorded by a different engine version or module list is refused the way a replay is, and a bundle naming a module the catalog lacks is refused naming it and its version, with a test of each.",
+        "`econ help --json` lists the bundle form of `econ replay` with its exit codes and the bundle format with its format version; a test runs TestMod's failing scenario through the CLI's entry point with TestMod in the module catalog, exits 1, writes a bundle and reproduces the failure at the same tick through `econ replay`, with the report entry and the replay's JSON quoted in progress.md, and the full check is green in `../tradegame-game` built against this worktree with no file in that repo changed."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m2-replays` and `m2-run-reports` reaching main"
+    }
+  ]
+}
