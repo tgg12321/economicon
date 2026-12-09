@@ -1134,8 +1134,26 @@ The second run is below.
 
 Run **48294199059** on `a5b580e` (https://github.com/tgg12321/economicon/actions/runs/48294199059).
 `native-aot` is **green**, which is this task's own CI criterion: the published native `econ` serializes the
-`--json` summary through the source-generated context and the job that publishes and runs it passes. The
-three OS jobs and `compare-trails` were still running when this entry was written; their verdict is appended
-below.
+`--json` summary through the source-generated context and the job that publishes and runs it passes.
+
+### The fast test that was too slow for the fast tier
+
+Run **48294707111** on `d3bcbd4` (the same code, this entry added):
+https://github.com/tgg12321/economicon/actions/runs/48294707111 - `native-aot` and `check (macos-latest)`
+green, `check (windows-latest)` red on Q1's `ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile: took 1.5s`
+again, and `check (ubuntu-latest)` red on a test of mine:
+
+```
+Trail_WithTheModsSectionAdded_LeavesEveryEngineSectionsBytesUnchanged: took 1.1s / 1.6s;
+fast tests must take <= 1s.
+```
+
+It wrote the reduced input set (1,024 inputs a row) twice - once without the mod's section and once with it -
+which is fine on the owner's PC and over the rule inside the inner fast runs `PublicApiGateTests` makes. What
+the test asks of the trail (that a section added after the engine's moves none of their bytes) holds whatever
+each row folds over, so it now writes **16 inputs a row with 4 sample lines**: 5 ms locally, down from about
+190 ms, with the same two assertions. Nothing was marked slow to get green and no assertion was dropped.
+
+The run after that fix is below.
 
 T7 passes.

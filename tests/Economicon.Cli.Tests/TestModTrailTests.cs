@@ -17,10 +17,13 @@ public class TestModTrailTests
 {
     private const string ModSection = "testmod:widgets";
 
-    // A prefix of the trail's input set, as EngineTrailTests takes: the same inputs, a fraction of the time.
-    private const int ReducedInputs = 1_024;
+    // The smallest input set that still writes every section: what this fixture asks of the engine's trail is
+    // that adding a section after it moves none of its bytes, and that holds whatever each row folds over. A
+    // bigger set only costs the fast tier time - 1,024 inputs took 1.6 s inside the inner fast run on Ubuntu
+    // CI, over the 1 s rule (progress.md, T7).
+    private const int FewInputs = 16;
 
-    private const int SampleLines = 128;
+    private const int SampleLines = 4;
 
     [Test]
     public void Section_TheModsOwn_IsNamedInTheModsOwnPack()
@@ -49,9 +52,9 @@ public class TestModTrailTests
     [Test]
     public void Trail_WithTheModsSectionAdded_LeavesEveryEngineSectionsBytesUnchanged()
     {
-        var engineAlone = BytesOf(EngineTrail.Sections(ReducedInputs, SampleLines));
+        var engineAlone = BytesOf(EngineTrail.Sections(FewInputs, SampleLines));
 
-        var withTheMod = BytesOf([.. EngineTrail.Sections(ReducedInputs, SampleLines), WidgetTrail.Section()]);
+        var withTheMod = BytesOf([.. EngineTrail.Sections(FewInputs, SampleLines), WidgetTrail.Section()]);
 
         Assert.That(withTheMod[..engineAlone.Length], Is.EqualTo(engineAlone));
         Assert.That(
