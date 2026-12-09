@@ -534,10 +534,14 @@ about for tests that start their own builds. Linux x64 and the NativeAOT job wer
 **The run after the fix, 48384756340:** Linux x64 **green**, Windows x64 **green** (so the Windows red above
 was indeed that flake), NativeAOT **green**. The macOS ARM64 job never started: it sat queued for 22 minutes
 (19:20:44 to 19:43:00) and the hosted queue cancelled it, which `docs/agents/workflow.md` says is not a failed
-job to act on, and `compare-trails` then failed for want of its trail. So the macOS fix above is reasoned from
-SDL's own source and from the macOS failure it answers, and is not yet shown green on that server. The next
-push to this branch gives it another slot, and `finish-goal` is where the three OS jobs are confirmed
-(goal.md *Gates*); a session that sees macOS red on window creation again should look here first.
+job to act on, and `compare-trails` then failed for want of its trail. 
+
+**The run that settles it, 48389449907** (the same code, pushed again so the macOS runner got another slot):
+**all three OS jobs green** - Windows x64, Linux x64 and macOS ARM64 - and the NativeAOT job green. macOS read
+`[ok] tests (all) 403.9s`, `GREEN in 444.5s`, with no problem line: the gate reports any test that is not
+Passed or Failed (`scripts/check.ps1:112-121`), so none of the window, pump, injection or allocation tests was
+skipped there. That server is also the one that failed inside those very tests before the fix, which is the
+proof it runs them.
 
 ### Reasons for the two "Notes for review" lines this task added
 - `.github/macos-gate.slnf`: the new test project creates no GPU device, so the macOS gate must check it;
