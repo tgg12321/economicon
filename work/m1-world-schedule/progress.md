@@ -601,3 +601,170 @@ the analyzer requires of every public symbol.
   process. It runs `main`'s own gate over `main`'s code (detached at `80a2784`), nothing this goal touches,
   and the next run of the same job was green: a flaky timing test on the hosted runner. Not acted on here
   (the skill's rule: a newer run is green), but it can make a future full check red for no reason.
+
+## T4 the world's own things: its seed, clock, allocator, the services `Register` gets and `SystemContext` (2026-12-09)
+
+**What changed:** `WorldBuilder` takes the things a host gives one world - `Seed`, `Time` (a `TimeProvider`),
+`Log`, `Metrics`, `Profiler` and `MaximumLiveEntityIds` - as `required` init properties beside the module list.
+`World` hands each of them back (`Seed`, `Entities`, `Log`, `Metrics`, `Profiler`, `TimestampFrequency`) and
+builds its own `EntityIdAllocator`. `ModuleBuilder` carries the world's `Log`, `Metrics` and `Profiler`, so a
+module makes its systems and their instruments for the world being built. `SystemContext` carries the world
+seed beside the tick and the system ID. A tick sets the log's tick and system before each system, from a
+`string[]` of ID text the schedule fills once at build, and clears the system when the tick ends.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 17.4s` (build 12.4s, tests (fast) 4.0s,
+guard scan 1.0s), 72 tests in `tests/Economicon.Sim.Tests` (52 before). The ones that carry T4's criteria:
+
+| Criterion | Tests |
+|---|---|
+| the world is built from what its caller passes in | `WorldOwnThingsTests`: `Build_WithTheWorldsSeed_GivesTheWorldThatSeed`, `...ThatLog`, `...ThatSampler`, `...ThatProfiler`, `Build_WithTheHostsClock_TakesItsTimestampFrequencyFromIt`, `Build_WithAnEntityIdBound_GivesTheWorldAnAllocatorOfItsOwn`, `...BoundsTheWorldsAllocatorByIt`, `Build_TwiceFromTheSameModules_GivesEachWorldItsOwnEntityIds` |
+| `Register` is handed that world's log, sampler and profiler, and nothing is shared between worlds | `WorldServicesTests`: `Register_WhileAWorldIsBuilt_IsHandedThatWorldsLog`, `...MetricSampler`, `...Profiler`, `Build_TwiceFromTheSameModule_MakesEachWorldASystemOfItsOwn`, `Advance_OfTwoWorldsBuiltFromTheSameModule_RecordsOnlyIntoTheSamplerOfTheWorldThatRan` |
+| a draw through `SystemContext` is the stream of (seed, system, entity, tick) | `SystemContextTests`: `Advance_WithASystem_HandsItTheWorldsSeed`, `...HandsItASeedThatDrawsItsOwnStream`, `Advance_Twice_HandsTheSecondTickTheDrawOfThatTick` |
+| the log's tick and system before each system | `WorldLogContextTests`: `Advance_BeforeEachSystem_SetsTheLogsSystemToThatSystemsId`, `Advance_Twice_SetsTheLogsTickToTheTickEachLineWasWrittenIn`, `Advance_WhenTheTickIsOver_LeavesTheLogWithNoSystem` |
+| no static mutable state in `Economicon.Sim` | `SimStaticStateTests.EconomiconSim_HoldsNoStaticStateAWorldCouldReachOrChange` |
+
+**That each test catches the bug it is for.** The seed, services and context tests were written before the
+members existed (they failed to compile: `'World' does not contain a definition for 'Seed'`,
+`'SystemContext' does not contain a definition for 'Seed'`). The log-context tests failed on their assertions
+first (`Expected: < "a:first", "a:second" > But was: < <string.Empty>, <string.Empty> >`, and ticks
+`< "0", "0", "0", "0" >` where `< "0", "0", "1", "1" >` was wanted). Each of the rest was also run against a
+mutation of the finished code, one at a time, put back afterwards:
+
+| Mutation of the production code | Result |
+|---|---|
+| `ModuleBuilder` is handed a fresh `MetricSampler` and `Profiler` instead of the world's | `Failed: 3` - the sampler and profiler hand-in tests and `Advance_OfTwoWorldsBuiltFromTheSameModule_...` |
+| `ModuleBuilder` is handed a fresh `JsonLinesLog` | `Failed: 1` - `Register_WhileAWorldIsBuilt_IsHandedThatWorldsLog` |
+| `World` keeps a `static int` of worlds built and a `static readonly int[]` | `Failed: 1` - `...HoldsNoStaticStateAWorldCouldReachOrChange`, naming `_worldsBuilt` and `Shared` |
+
+**What I looked at, not only tests:** a throwaway program under git-ignored `tmp/t4/look/` (not committed,
+questions.md A2) built two worlds from the same module object, with the same seed, and printed what a host
+sees. The CLI does not reach a `World` until T7, so this is T4's own look at it.
+
+```
+world A, seed 11
+  registering market:core v0.4.0
+world B, seed 11 as well, from the same module object
+  registering market:core v0.4.0
+  A's clock: 10000000 ticks a second, A's seed 11
+  the schedule of A: Update market:clear, Publish market:report
+  A ran 2 ticks, B ran 1
+  A's log:
+    {"world":11,"tick":0,"system":"market:clear","level":"info","category":"market","message":"cleared the market"}
+    {"world":11,"tick":0,"system":"market:report","level":"info","category":"market","message":"reported, draw 12"}
+    {"world":11,"tick":1,"system":"market:clear","level":"info","category":"market","message":"cleared the market"}
+    {"world":11,"tick":1,"system":"market:report","level":"info","category":"market","message":"reported, draw 10"}
+  B's log:
+    {"world":11,"tick":0,"system":"market:clear","level":"info","category":"market","message":"cleared the market"}
+    {"world":11,"tick":0,"system":"market:report","level":"info","category":"market","message":"reported, draw 12"}
+  A's samples:
+    market:trades = 4 at tick 2
+    market:lastdraw = 10 at tick 2
+  B's samples (one tick's worth, and nothing A recorded):
+    market:trades = 2 at tick 1
+    market:lastdraw = 12 at tick 1
+  A's zones: 2, B's: 1
+  the first ID A hands out: 0#1, and B: 0#1
+  A holds 1 entity, B holds 1
+  the log of A between ticks says system ''
+a world of a module that depends on one nobody handed in
+  WorldLoadException: Module 'testmod:shop' depends on module 'market:absent', which is not among the modules the world is built from.
+```
+
+Two worlds of one seed drew the same number on their first tick (12) and each kept its own lines, samples,
+zones and entity IDs; the second world's second tick drew 10, so the tick is in the key. Reading the output
+changed one thing: between two ticks the log still named the last system that had run, which would attribute a
+host's own line to a system. `Advance` now clears it, with the test above.
+
+### Decision: how a host hands a world its own things (T4, 2026-12-09)
+**Options:**
+- **`required` init properties on `WorldBuilder`** beside the module-list constructor:
+  `new WorldBuilder(modules) { Seed = ..., Time = ..., Log = ..., Metrics = ..., Profiler = ...,
+  MaximumLiveEntityIds = ... }`. The C# documentation is explicit that this is compiler-enforced: `required`
+  "indicates that the field or property it applies to must be initialized by an object initializer", "Any
+  expression that initializes a new instance of the type must initialize all required members", and a missing
+  one is `Error CS9035: Required member 'Person.FirstName' must be set`. It also says what it does not do: "It's
+  valid to set a `required` property to `null` or `default`", with only a nullable warning
+  (https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/required,
+  https://learn.microsoft.com/en-us/dotnet/csharp/properties). The same page shows the pattern the docs
+  themselves demonstrate: `required ... { get; init; }` with a parameterless constructor.
+- **Constructor parameters** for all seven things, as `Profiler(TimeProvider, int)` and
+  `MetricSampler(int)` in `Economicon.Core` do it. The docs note what this costs: a get-only property set in a
+  constructor means "Callers can't use object initializers to assign a value to the property".
+**Sources:** the two documentation pages above, opened this session; and this repo, read this session:
+`SystemDeclaration.After`/`Before` and `BenchmarkScenario.Produced` already use `init` properties for what a
+caller may state by name, and `quality/Economicon.props:42` makes every warning an error, so a `null` handed to
+one of these properties fails the build of any project built with this repo's settings.
+**Chosen:** the `required` init properties. Three reasons, in the order they mattered: the sibling lanes add to
+this surface in parallel, and an added optional property (`m1-table-stores-hashing`' hash interval if it ends up
+world-level, `m1-jobs`' worker pool, T5's per-system time ring capacity) changes no existing member, where a
+seventh constructor parameter changes a signature every host and every test has written; the compiler still
+refuses a world missing any of them (CS9035), so nothing is silently defaulted - and a default is the real
+danger here, since a world with seed 0 or a clock of its own choosing would be wrong in a way no test of its
+own would catch; and the call site names each thing it hands over, which is what a host reading six arguments
+of `long`, `int` and `int` cannot do. No null checks were added on the properties: nullable reference types plus
+warnings-as-errors cover it, and the code-quality rule is against null-checking what cannot be null.
+**To change it later:** the constructor form is a mechanical change at every call site; nothing in `World`
+depends on which way the things arrived.
+
+### Decision: the world is handed its log, sampler and profiler, never makes them (T4, 2026-12-09)
+goal.md leaves this to agents (*Agents decide*: "whether the world makes its log, sampler and profiler or is
+handed them").
+**Options:** the world makes them from sizes (`logCapacity`, `metricCapacity`, `profilerCapacity`), or the host
+makes them and hands them over.
+**Sources:** this repo, read this session: `JsonLinesLog`'s constructor takes a `Stream`, a world number and a
+minimum level (`src/Economicon.Core/JsonLinesLog.cs:18`) - a world that made its own would have to be handed
+all three anyway; `MetricSampler` is `IDisposable` and owns process-wide meters
+(`src/Economicon.Core/MetricSampler.cs:12`), so whoever makes it must outlive and dispose it; and
+`src/Economicon.Cli/DiagLoad.cs:46` already builds all three in the host and passes them in.
+**Chosen:** handed over. The host owns what it has to dispose, and `econ diag` and `econ bench` already hold
+these three to write their files from; a world that made its own would hide them behind a world the CLI would
+then have to ask for them back.
+**To change it later:** `WorldBuilder` would take sizes instead of objects and `World` would construct them;
+the three `World` properties that hand them back would not change.
+
+### Where a wall-clock read in `Economicon.Sim` fails, and how the world numbers its ticks
+The criterion asks for both to be recorded.
+- **The banned-symbol list that already fails it** is `quality/BannedSymbols.Sim.txt`, added to every project
+  with `<EconomiconSimTier>` set (`quality/Economicon.props:63-64`): it bans `DateTime.Now`, `DateTime.UtcNow`,
+  `DateTime.Today`, `DateTimeOffset.Now`, `DateTimeOffset.UtcNow`, `Environment.TickCount`,
+  `Environment.TickCount64` and `System.Diagnostics.Stopwatch`, as build errors
+  (`TreatWarningsAsErrors`). `Economicon.Sim` sets tier `L`, so it gets the list. What the list does not ban is
+  `TimeProvider.System`, which is a monotonic timestamp source rather than a wall clock; `Economicon.Sim` names
+  no clock at all - the host hands one in as `WorldBuilder.Time`, exactly as `Profiler` already takes one
+  (`src/Economicon.Core/Profiler.cs:18`), and the only reading the world takes is the one T5's per-system
+  timing will take.
+- **How the world numbers its ticks** (T1's record, now built): `World.Advance()` takes nothing. `World.Tick`
+  is the number of the tick `Advance` runs next, starts at 0, and after N advances is N, so it is also how many
+  ticks the world has run. The tick a system is handed in `SystemContext.Tick` and the tick on every log line
+  of that tick are that one number, and no caller can hand in a different one.
+
+### What T4 left for the tasks after it
+- `World` holds the `TimeProvider` and hands back `TimestampFrequency`; T5 adds the per-system time ring that
+  reads it, the profiler zone per system (questions.md A5) and the metric sampling at the end of `Publish`.
+- The log's system is set per system from `Schedule.NameAt(order)`, a `string[]` filled once at build from
+  `NamespacedId.ToString()` (which returns the ID's own stored text). That nothing per tick allocates is what
+  T5's allocation test proves; there is no test here that could tell a reference store from a string build.
+- `tests/Economicon.Sim.Tests` still has no reference to `Economicon.Testing` (T1's follow-up); T5's
+  allocation test needs it.
+- Every test that builds a world goes through `tests/Economicon.Sim.Tests/WorldHost.cs`, which owns the stream,
+  the log, the sampler, the profiler and a `FakeTime` that stands still. T5's timing tests move that clock.
+
+**Notes for review:** `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed - it declares the members T4 adds
+(`WorldBuilder`'s six init properties, `World`'s `Seed`, `Entities`, `Log`, `Metrics`, `Profiler` and
+`TimestampFrequency`, `ModuleBuilder`'s `Log`, `Metrics` and `Profiler`, and `SystemContext.Seed`), which the
+analyzer requires of every public symbol.
+
+**Tests rewritten, with the reason:** every test in `WorldBuilderModuleTests`, `WorldBuilderModuleErrorTests`,
+`WorldBuilderSystemErrorTests` and `WorldScheduleTests` now builds its world through `WorldHost` instead of
+calling `new WorldBuilder(modules)`, because a world cannot be built without the things this task made
+required. No expectation changed; `RecordingSystem` gained the seed and the draw it was handed.
+
+**Follow-ups:**
+- `WorldBuilder.Build()` may be called twice, giving two worlds that share one log, sampler and profiler while
+  each has its own entity IDs. Nothing in the repo does it (a host makes a builder per world), and the
+  criterion for two worlds is proved with two builders, so this earns no task; if a later child wants one
+  builder to be a world template, it should say what sharing a sampler between two worlds means for the
+  samples.
+- `MaximumLiveEntityIds` under 1 fails with `EntityIdAllocator`'s own `ArgumentOutOfRangeException`, whose
+  parameter name is `maximumLiveIds`, not the property the host set. The message says what was wrong; a load
+  error naming the property would read better if a host ever trips over it.

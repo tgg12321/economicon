@@ -6,11 +6,11 @@ namespace Economicon.Sim;
 
 /// <summary>
 /// Builds a <see cref="World"/> from its modules and the things the host gives that one world: its seed, the
-/// clock to time its work by, and the log, metric sampler and profiler its systems write into. The modules may
-/// be handed in any order: the builder calls
-/// each one's <see cref="IModule.Register"/> after the modules it depends on, and breaks a tie by module ID,
-/// so the same modules always register in the same order. Anything wrong with them is a
-/// <see cref="WorldLoadException"/> and no world is returned.
+/// clock to time its work by, the log, metric sampler and profiler its systems write into, and how many
+/// entity IDs it may hold. The modules may be handed in any order: the builder calls each one's
+/// <see cref="IModule.Register"/> after the modules it depends on, and breaks a tie by module ID, so the same
+/// modules always register in the same order. Anything wrong with them is a <see cref="WorldLoadException"/>
+/// and no world is returned.
 /// </summary>
 public sealed class WorldBuilder
 {
