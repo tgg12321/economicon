@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Economicon.Content.Tests</RootNamespace>
+    <!-- Proof that binding uses no reflection, and not only that the AOT analyzer saw none: with this off,
+         System.Text.Json throws instead of falling back to a reflection-collected contract, so any binding
+         that is not source-generated fails the test run outright. The AOT and trim analyzers run on
+         Economicon.Content itself, where the binder lives; this covers what they cannot see at run time. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />

@@ -122,7 +122,7 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
     /// Every name the engine or a mod gives a part follows this one rule, and each says what is wrong with
     /// the name its own caller chose rather than only that it is wrong.
     /// </summary>
-    internal static string? ReasonItIsNotAnId(string text)
+    public static string? ReasonItIsNotAnId(string text)
     {
         if (text.Length > MaxLength)
         {

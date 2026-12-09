@@ -215,3 +215,4 @@ Economicon.Core.NumberTextFault.ExponentNotAccepted = 8 -> Economicon.Core.Numbe
 Economicon.Core.NumberTextFault.PointInAWholeNumber = 9 -> Economicon.Core.NumberTextFault
 Economicon.Core.NumberTextFault.TooManyDigits = 10 -> Economicon.Core.NumberTextFault
 Economicon.Core.NumberTextFault.OutOfRange = 11 -> Economicon.Core.NumberTextFault
+static Economicon.Core.NamespacedId.ReasonItIsNotAnId(string! text) -> string?
