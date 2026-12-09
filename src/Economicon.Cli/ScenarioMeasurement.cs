@@ -16,13 +16,16 @@ public sealed record ScenarioMeasurement(
     /// <summary>
     /// Makes the scenario new, runs its warm-up ticks and then its measured ticks, each timed alone with
     /// <paramref name="time"/>: the host's clock, which the scenario is handed too. The times are the first
-    /// pass's; the byte count is only reported once a second pass of the same ticks has read it too.
+    /// pass's; the byte count is only reported once a second pass of the same ticks has read it too, except
+    /// for a scenario that may allocate, which is measured in one pass because no rule judges its bytes.
     /// </summary>
     public static ScenarioMeasurement Of(BenchmarkScenario scenario, TimeProvider time)
     {
         var pass = PassOf(scenario, time);
-        if (pass.AllocatedBytes == 0)
+        if (pass.AllocatedBytes == 0 || scenario.MayAllocate)
         {
+            // Neither reading of the count is a verdict on a scenario that may allocate, so a second pass of
+            // one would load all its content again to confirm a number nothing judges.
             return pass;
         }
 

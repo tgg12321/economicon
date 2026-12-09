@@ -22,6 +22,29 @@ public class BenchmarkScenarioTests
             Is.EqualTo(("testmod:workshop", 100, 10_000, Budget)));
     }
 
+    // A tick of a simulation allocates nothing, so a scenario says nothing about allocation unless it is one
+    // of the few that may: econ bench fails every other one on a single byte.
+    [Test]
+    public void Constructor_AScenarioThatSaysNothingAboutAllocation_MayNotAllocate()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:workshop", warmUpTicks: 100, measuredTicks: 10_000, Budget, static _ => static _ => { });
+
+        Assert.That(scenario.MayAllocate, Is.False);
+    }
+
+    [Test]
+    public void MayAllocate_AScenarioThatLoadsRatherThanTicks_SaysSoForWhoeverJudgesIt()
+    {
+        var scenario = new BenchmarkScenario(
+            "testmod:load", warmUpTicks: 1, measuredTicks: 1, Budget, static _ => static _ => { })
+        {
+            MayAllocate = true,
+        };
+
+        Assert.That(scenario.MayAllocate, Is.True);
+    }
+
     [Test]
     public void Start_HandedAClock_ReturnsTheTickTheScenarioMadeWithIt()
     {

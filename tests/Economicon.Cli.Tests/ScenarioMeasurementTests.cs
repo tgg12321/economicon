@@ -283,6 +283,36 @@ public class ScenarioMeasurementTests
         Assert.That(measurement.AllocatedBytes, Is.EqualTo(ofOneArray));
     }
 
+    // The second pass is there to tell bytes the ticks really allocated from bytes the runtime charged the
+    // thread (the test above), and a scenario that may allocate is judged by neither: it would pay for a
+    // whole second pass of a load to confirm a count nothing reads as a verdict.
+    [Test]
+    public void Of_AScenarioThatMayAllocate_RunsOnePassAndReportsItsBytes()
+    {
+        object? kept = null;
+        var passes = 0;
+        var clock = new FakeClock(default);
+        var scenario = new BenchmarkScenario(
+            "test:loads",
+            warmUpTicks: 10,
+            measuredTicks: 100,
+            Budget,
+            _ =>
+            {
+                passes++;
+                return _ => kept = new byte[1_000];
+            })
+        {
+            MayAllocate = true,
+        };
+
+        var measurement = ScenarioMeasurement.Of(scenario, clock);
+
+        Assert.That(passes, Is.EqualTo(1));
+        Assert.That(measurement.AllocatedBytes, Is.GreaterThan(0));
+        Assert.That(kept, Is.Not.Null);
+    }
+
     // The clock is a microsecond later at each reading, so a tick that moves it on by one less than its length
     // takes that length between the reading before it and the reading after it.
     private static BenchmarkScenario ScenarioOf(

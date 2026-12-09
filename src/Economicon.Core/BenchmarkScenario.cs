@@ -62,6 +62,14 @@ public sealed class BenchmarkScenario
     /// </summary>
     public Func<string>? Produced { get; init; }
 
+    /// <summary>
+    /// Whether the scenario's measured ticks may allocate. A tick of a simulation allocates nothing, because
+    /// a collection is a hitch, so this is <see langword="false"/> and <c>econ bench</c> fails a tick scenario
+    /// on a single byte. A scenario that measures loading sets it: loading runs as a background job and never
+    /// inside a tick (docs, design section 4.2), so its bytes are reported and no rule judges them.
+    /// </summary>
+    public bool MayAllocate { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

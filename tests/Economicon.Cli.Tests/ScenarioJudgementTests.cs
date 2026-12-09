@@ -87,6 +87,30 @@ public class ScenarioJudgementTests
         Assert.That(judgement.Failures[0], Does.Contain(Scenario.Name).And.Contains("24").And.Contains("bytes"));
     }
 
+    // Loading is the one kind of work econ bench measures that may allocate: it runs as a background job and
+    // not in a tick (docs/design, section 4.2), so the scenario says so and the zero-byte rule says nothing
+    // about it. Its bytes are still reported, which is the whole of what a reader gets about them.
+    [Test]
+    public void Of_TicksOfAScenarioThatMayAllocate_PassesAndStillReportsTheBytes()
+    {
+        var loads = new BenchmarkScenario(
+            "economicon:pack-order",
+            warmUpTicks: 1,
+            measuredTicks: 5,
+            Scenario.Budget,
+            static _ => static _ => { })
+        {
+            MayAllocate = true,
+        };
+        var measurement = Measured with { AllocatedBytes = 4_000_000 };
+
+        var judgement = ScenarioJudgement.Of(loads, measurement, Baseline);
+
+        Assert.That(judgement.Failures, Is.Empty);
+        Assert.That(judgement.Passes, Is.True);
+        Assert.That(judgement.Measurement.AllocatedBytes, Is.EqualTo(4_000_000));
+    }
+
     // The stored baseline is information and not a verdict: a difference beyond the tolerance says so in the
     // report and leaves the run passing (goal.md, *Done when*, item 4). --against <commit> is what judges a
     // slowdown.

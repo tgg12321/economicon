@@ -61,7 +61,7 @@ public sealed record ScenarioJudgement(
             failures.Add($"{name}: {brokenBudget}");
         }
 
-        if (WhatTheZeroByteRuleSays(measurement) is { } allocated)
+        if (WhatTheZeroByteRuleSays(scenario, measurement) is { } allocated)
         {
             failures.Add($"{name}: {allocated}");
         }
@@ -112,10 +112,13 @@ public sealed record ScenarioJudgement(
     /// <summary>
     /// What the zero-byte rule makes of one pass: the line saying how much the measured ticks allocated, and
     /// nothing where they allocated nothing. Exact: zero bytes on the tick's thread, no tolerance (goal.md,
-    /// *Decisions already made*).
+    /// *Decisions already made*). Nothing either way for a scenario that may allocate, which measures loading
+    /// rather than a tick (<see cref="BenchmarkScenario.MayAllocate"/>): its bytes are reported and judged by
+    /// no rule.
     /// </summary>
-    internal static string? WhatTheZeroByteRuleSays(ScenarioMeasurement measurement) =>
-        measurement.AllocatedBytes == 0
+    internal static string? WhatTheZeroByteRuleSays(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement) =>
+        scenario.MayAllocate || measurement.AllocatedBytes == 0
             ? null
             : $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
                 + "where the budget is zero.";
