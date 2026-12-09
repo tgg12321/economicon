@@ -1319,3 +1319,6 @@ Follow-ups noticed (not tasks):
   the allocation only happens on the throwing path.
 - The pinned trail test's constant is in the test, so a deliberate change to any store's byte form makes it
   red with the new number in its own message; nothing reads it from a file.
+- The commit that recorded this task (`2cc982c`) has a stray `@` as its subject line and the real summary
+  on its second line, from a shell quoting slip; its content is right. Pushed already, and a force push is
+  not allowed, so the message stands.
