@@ -17,3 +17,10 @@ Economicon.Platform.Window.Visible.get -> bool
 Economicon.Platform.Window.Width.get -> int
 Economicon.Platform.Window.WidthInPixels.get -> int
 Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false) -> void
+Economicon.Platform.EventPump
+Economicon.Platform.EventPump.EventPump(Economicon.Platform.App! app) -> void
+Economicon.Platform.EventPump.Input.get -> Economicon.Platform.InputState!
+Economicon.Platform.EventPump.NextFrame() -> void
+Economicon.Platform.InputState
+Economicon.Platform.InputState.WindowCloseRequested.get -> bool
+Economicon.Platform.InputState.WindowFocused.get -> bool
