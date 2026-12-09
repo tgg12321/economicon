@@ -48,3 +48,10 @@ What the code already has, found while planning (so no task rebuilds it):
   on `BenchmarkScenario`, and a count through `Counts` (as `hash-load` does).
 
 Nothing is parked for the owner. Five assumptions are in questions.md (A1 to A5).
+
+**Follow-up (plan, 2026-12-09): the fast check's 1 s per-test limit trips under load.** Four runs of
+`scripts/check.ps1` on this docs-only change, with other lanes running: red (9 tests over 1 s), green, red
+(2 tests over 1 s), green. Every test named was one this goal does not touch (the analyzer tests,
+`EngineSources_NameTheStandInModNowhere`, `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread`,
+`Measure_InAHostThatCollectsInTheBackground_RefusesNamingTheSettingAndRunsNothing`), and none failed an
+assertion. Nothing was changed for it: marking a test slow or raising the limit is the owner's.
