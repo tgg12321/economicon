@@ -23,11 +23,15 @@ internal static class Compiled
         RuleCompiler.Compile(Check(text, type, catalogue));
 
     /// <summary>The rule's result for each of the first <paramref name="count"/> rows.</summary>
-    public static long[] Evaluate(CompiledRule rule, SampleRows rows, int count)
+    public static long[] Evaluate(CompiledRule rule, SampleRows rows, int count) => Run(rule, rows, count).Results;
+
+    /// <summary>The rule's result and its failure, 0 for none, for each of the first <paramref name="count"/> rows.</summary>
+    public static (long[] Results, int[] Failures) Run(CompiledRule rule, SampleRows rows, int count)
     {
         var results = new long[count];
-        rule.Evaluate(ref rows, 0, count, new long[rule.ScratchLength], results, new int[count]);
-        return results;
+        var failures = new int[count];
+        rule.Evaluate(ref rows, 0, count, new long[rule.ScratchLength], results, failures);
+        return (results, failures);
     }
 
     /// <summary>The rule's result for each row of <see cref="SampleRows.Catalogue"/>.</summary>

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Immutable;
 using Economicon.Content;
 using NUnit.Framework;
 
@@ -8,22 +7,20 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// The compiled rule against the plain reading of the same rule, over the 10,000 generated samples: every row
-/// the reference can evaluate gets the same bits from the compiled rule, in a whole run and one row at a
-/// time, and the results fold to one fingerprint that every machine must reach. A row on which an operation
-/// fails is counted here and compared once the evaluator reports failures itself (T6).
+/// gets the same bits from the compiled rule, in a whole run and one row at a time, and a row on which the
+/// plain reading throws is abandoned by the compiled rule at the same operation for the same reason. The
+/// results and the failures fold to one fingerprint that every machine must reach.
 /// </summary>
 public class RuleSamplesTests
 {
     // Enough of the set for the fast tier: every edge sample and a few hundred written rules.
     private const int SamplesInTheFastTier = 400;
 
-    // What a failed row folds as, until the evaluator reports a failure of its own to fold.
-    private const int FailedRow = 1;
 
     // The whole set's outcome, the same on every OS and CPU: Fixed64 and DMath are integer arithmetic. The
     // fingerprint was read off the compiled rules' own results, which is sound because the same test holds
     // every one of them equal to the plain reading's.
-    private const ulong RecordedFingerprint = 0x7D54_62AE_5529_C7D9;
+    private const ulong RecordedFingerprint = 0x6B7E_AA21_7209_8DAB;
     private const int RecordedRowsCompared = 59_124;
     private const int RecordedRowsThatFail = 23_676;
 
@@ -112,35 +109,34 @@ public class RuleSamplesTests
         }
 
         var reference = new RuleReferenceEvaluator(rule, sample);
-        var expected = Enumerable.Range(0, sample.Rows).Select(reference.ResultOf).ToArray();
-        var rows = Enumerable.Range(0, sample.Rows).Where(row => expected[row] is not null).ToArray();
-        var values = new RuleSampleValues([.. sample.Columns.Select(column => rows.Select(row => column[row]).ToImmutableArray())]);
+        var expected = Enumerable.Range(0, sample.Rows).Select(reference.OutcomeOf).ToArray();
+        var values = new RuleSampleValues(sample.Columns);
         var compiled = RuleCompiler.Compile(rule);
 
-        long[] results;
-        long[] oneAtATime;
+        RuleRowOutcome[] inOneRun;
+        RuleRowOutcome[] oneAtATime;
         try
         {
-            results = Evaluated(compiled, values, rows.Length, rowsARun: rows.Length);
-            oneAtATime = Evaluated(compiled, values, rows.Length, rowsARun: 1);
+            inOneRun = Evaluated(compiled, values, sample.Rows, rowsARun: sample.Rows);
+            oneAtATime = Evaluated(compiled, values, sample.Rows, rowsARun: 1);
         }
         catch (Exception failure) when (failure is OverflowException or DivideByZeroException or ArgumentOutOfRangeException)
         {
-            return $"threw {failure.GetType().Name} on rows the plain reading evaluates: {failure.Message}";
+            return $"let {failure.GetType().Name} out of the evaluator: {failure.Message}";
         }
 
-        Fold(expected, results, outcome);
-        if (!results.SequenceEqual(rows.Select(row => expected[row]!.Value)))
+        Fold(inOneRun, outcome);
+        if (!inOneRun.SequenceEqual(expected))
         {
-            return $"gave [{string.Join(", ", results)}], and the plain reading gives [{string.Join(", ", rows.Select(row => expected[row]))}]";
+            return $"gave [{string.Join(", ", inOneRun)}], and the plain reading gives [{string.Join(", ", expected)}]";
         }
 
-        return results.SequenceEqual(oneAtATime)
+        return inOneRun.SequenceEqual(oneAtATime)
             ? null
-            : $"gave [{string.Join(", ", oneAtATime)}] one row at a time and [{string.Join(", ", results)}] in one run";
+            : $"gave [{string.Join(", ", oneAtATime)}] one row at a time and [{string.Join(", ", inOneRun)}] in one run";
     }
 
-    private static long[] Evaluated(CompiledRule rule, RuleSampleValues values, int rows, int rowsARun)
+    private static RuleRowOutcome[] Evaluated(CompiledRule rule, RuleSampleValues values, int rows, int rowsARun)
     {
         var results = new long[rows];
         var scratch = new long[rule.ScratchLength];
@@ -150,22 +146,29 @@ public class RuleSamplesTests
             rule.Evaluate(ref values, row, rowsARun, scratch, results.AsSpan(row), failures.AsSpan(row));
         }
 
-        return results;
+        return [.. Enumerable.Range(0, rows).Select(row => OutcomeOf(rule, results[row], failures[row]))];
     }
 
-    // Every row of the sample in order: the compiled rule's own result, or the mark of a row that fails.
-    private static void Fold(long?[] expected, long[] results, Outcome outcome)
+    private static RuleRowOutcome OutcomeOf(CompiledRule rule, long result, int failure)
     {
-        var evaluated = 0;
-        foreach (var result in expected)
+        if (failure == 0)
         {
-            outcome.Fingerprint = result is null
-                ? RuleSamples.Fold(outcome.Fingerprint, FailedRow, 0)
-                : RuleSamples.Fold(outcome.Fingerprint, 0, results[evaluated++]);
+            return new RuleRowOutcome(result, RuleFailureKind.None, default);
         }
 
-        outcome.RowsCompared += evaluated;
-        outcome.RowsThatFail += expected.Length - evaluated;
+        var named = rule.FailureOf(failure);
+        return new RuleRowOutcome(0, named.Kind, named.Position);
+    }
+
+    // Every row of the sample in order: the compiled rule's own result, or why the row has none.
+    private static void Fold(RuleRowOutcome[] rows, Outcome outcome)
+    {
+        foreach (var row in rows)
+        {
+            outcome.Fingerprint = RuleSamples.Fold(outcome.Fingerprint, (int)row.Failure, row.Result);
+            outcome.RowsCompared += row.Failure == RuleFailureKind.None ? 1 : 0;
+            outcome.RowsThatFail += row.Failure == RuleFailureKind.None ? 0 : 1;
+        }
     }
 
     private sealed class Outcome

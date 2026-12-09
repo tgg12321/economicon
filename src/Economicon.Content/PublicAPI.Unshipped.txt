@@ -187,3 +187,25 @@ static Economicon.Content.RulePrinter.ToJson(Economicon.Content.CompiledRule! ru
 static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledEffect! effect) -> string!
 static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledModifier! modifier) -> string!
 static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledRule! rule) -> string!
+Economicon.Content.CompiledRule.FailureOf(int failure) -> Economicon.Content.RuleFailure
+Economicon.Content.RuleFailure
+Economicon.Content.RuleFailure.Deconstruct(out Economicon.Content.RuleFailureKind Kind, out string! Operation, out Economicon.Content.RulePosition Position) -> void
+Economicon.Content.RuleFailure.Equals(Economicon.Content.RuleFailure other) -> bool
+Economicon.Content.RuleFailure.Kind.get -> Economicon.Content.RuleFailureKind
+Economicon.Content.RuleFailure.Kind.init -> void
+Economicon.Content.RuleFailure.Operation.get -> string!
+Economicon.Content.RuleFailure.Operation.init -> void
+Economicon.Content.RuleFailure.Position.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleFailure.Position.init -> void
+Economicon.Content.RuleFailure.RuleFailure() -> void
+Economicon.Content.RuleFailure.RuleFailure(Economicon.Content.RuleFailureKind Kind, string! Operation, Economicon.Content.RulePosition Position) -> void
+Economicon.Content.RuleFailureKind
+Economicon.Content.RuleFailureKind.DivideByZero = 2 -> Economicon.Content.RuleFailureKind
+Economicon.Content.RuleFailureKind.None = 0 -> Economicon.Content.RuleFailureKind
+Economicon.Content.RuleFailureKind.OutOfDomain = 3 -> Economicon.Content.RuleFailureKind
+Economicon.Content.RuleFailureKind.Overflow = 1 -> Economicon.Content.RuleFailureKind
+override Economicon.Content.RuleFailure.GetHashCode() -> int
+static Economicon.Content.RuleFailure.operator !=(Economicon.Content.RuleFailure left, Economicon.Content.RuleFailure right) -> bool
+static Economicon.Content.RuleFailure.operator ==(Economicon.Content.RuleFailure left, Economicon.Content.RuleFailure right) -> bool
+~override Economicon.Content.RuleFailure.Equals(object obj) -> bool
+~override Economicon.Content.RuleFailure.ToString() -> string

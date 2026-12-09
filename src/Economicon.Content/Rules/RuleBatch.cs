@@ -9,6 +9,11 @@ namespace Economicon.Content;
 /// <summary>
 /// One batch of rows going through a compiled rule: every step runs over all the rows before the next step
 /// starts. The scratch buffer holds a column for each constant, each intermediate result and each guard.
+/// <para>
+/// A step is computed for every row, whether or not the row reaches it and whether or not the row has
+/// already failed: nothing a step computes has an effect, and an operation that has no result says so
+/// instead of throwing. What a row that failed holds from then on means nothing.
+/// </para>
 /// </summary>
 internal ref struct RuleBatch<TValues>
     where TValues : IRuleValues
@@ -18,14 +23,17 @@ internal ref struct RuleBatch<TValues>
     private readonly int _firstRow;
     private readonly Span<long> _scratch;
     private readonly Span<long> _results;
+    private readonly Span<int> _failures;
 
-    public RuleBatch(CompiledRule rule, ref TValues values, int firstRow, Span<long> scratch, Span<long> results)
+    public RuleBatch(
+        CompiledRule rule, ref TValues values, int firstRow, Span<long> scratch, Span<long> results, Span<int> failures)
     {
         _rule = rule;
         _values = ref values;
         _firstRow = firstRow;
         _scratch = scratch;
         _results = results;
+        _failures = failures;
     }
 
     public void Run()
@@ -34,8 +42,10 @@ internal ref struct RuleBatch<TValues>
         // its guard column marks, which are the rows stopping early would have reached.
         ReadOnlySpan<long> reached = default;
         var guards = 0;
-        foreach (var step in _rule.Steps)
+        var steps = _rule.Steps;
+        for (var index = 0; index < steps.Length; index++)
         {
+            var step = steps[index];
             switch (step.Operation)
             {
                 case RuleOperation.OnlyWhereTrue:
@@ -53,173 +63,194 @@ internal ref struct RuleBatch<TValues>
                     In(step.Operands[0]).CopyTo(_results);
                     break;
                 default:
-                    // Until a failure is reported without an exception, an operation that can fail is not
-                    // applied to a row that is not reached: Core's forms throw.
-                    Operate(step, step.CanFail ? reached : default);
+                    Operate(step, new RuleStepFailures(_failures, reached, index));
                     break;
             }
         }
     }
 
-    private static void Unary(RuleOperation operation, ReadOnlySpan<long> value, Span<long> target, ReadOnlySpan<long> applied)
+    /// <summary>False when the operation is not one of those on one value that can fail.</summary>
+    private static bool CheckedUnary(
+        RuleOperation operation, ReadOnlySpan<long> value, Span<long> target, RuleStepFailures failures)
     {
         switch (operation)
         {
             case RuleOperation.Negate:
-                Each<RuleUnaryOperations.Negate>(value, target, applied);
-                break;
+                EachChecked<RuleUnaryOperations.Negate>(value, target, failures);
+                return true;
             case RuleOperation.Abs:
-                Each<RuleUnaryOperations.Abs>(value, target, applied);
-                break;
-            case RuleOperation.Sign:
-                Each<RuleUnaryOperations.Sign>(value, target, applied);
-                break;
-            case RuleOperation.Not:
-                Each<RuleUnaryOperations.Not>(value, target, applied);
-                break;
-            case RuleOperation.Floor:
-                Each<RuleUnaryOperations.Floor>(value, target, applied);
-                break;
-            case RuleOperation.Ceiling:
-                Each<RuleUnaryOperations.Ceiling>(value, target, applied);
-                break;
-            case RuleOperation.Round:
-                Each<RuleUnaryOperations.Round>(value, target, applied);
-                break;
-            case RuleOperation.Truncate:
-                Each<RuleUnaryOperations.Truncate>(value, target, applied);
-                break;
+                EachChecked<RuleUnaryOperations.Abs>(value, target, failures);
+                return true;
             case RuleOperation.Sqrt:
-                Each<RuleUnaryOperations.Sqrt>(value, target, applied);
-                break;
+                EachChecked<RuleUnaryOperations.Sqrt>(value, target, failures);
+                return true;
             case RuleOperation.Exp:
-                Each<RuleUnaryOperations.Exp>(value, target, applied);
-                break;
-            default:
-                Each<RuleUnaryOperations.Log>(value, target, applied);
-                break;
-        }
-    }
-
-    /// <summary>False when the operation is not arithmetic: a comparison, <c>and</c> or <c>or</c>.</summary>
-    private static bool Arithmetic(
-        RuleOperation operation, ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target,
-        ReadOnlySpan<long> applied)
-    {
-        switch (operation)
-        {
-            case RuleOperation.Add:
-                Each<RuleBinaryOperations.Add>(left, right, target, applied);
+                EachChecked<RuleUnaryOperations.Exp>(value, target, failures);
                 return true;
-            case RuleOperation.Subtract:
-                Each<RuleBinaryOperations.Subtract>(left, right, target, applied);
-                return true;
-            case RuleOperation.MultiplyLong:
-                Each<RuleBinaryOperations.MultiplyLong>(left, right, target, applied);
-                return true;
-            case RuleOperation.MultiplyFixed:
-                Each<RuleBinaryOperations.MultiplyFixed>(left, right, target, applied);
-                return true;
-            case RuleOperation.DivideLong:
-                Each<RuleBinaryOperations.DivideLong>(left, right, target, applied);
-                return true;
-            case RuleOperation.DivideFixed:
-                Each<RuleBinaryOperations.DivideFixed>(left, right, target, applied);
-                return true;
-            case RuleOperation.Min:
-                Each<RuleBinaryOperations.Min>(left, right, target, applied);
-                return true;
-            case RuleOperation.Max:
-                Each<RuleBinaryOperations.Max>(left, right, target, applied);
-                return true;
-            case RuleOperation.Pow:
-                Each<RuleBinaryOperations.Pow>(left, right, target, applied);
+            case RuleOperation.Log:
+                EachChecked<RuleUnaryOperations.Log>(value, target, failures);
                 return true;
             default:
                 return false;
         }
     }
 
-    // None of these can fail, so none looks at which rows are reached.
-    private static void Compare(RuleOperation operation, ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target)
+    private static void Unary(RuleOperation operation, ReadOnlySpan<long> value, Span<long> target)
     {
         switch (operation)
         {
-            case RuleOperation.And:
-                Each<RuleBinaryOperations.And>(left, right, target, default);
+            case RuleOperation.Sign:
+                Each<RuleUnaryOperations.Sign>(value, target);
                 break;
-            case RuleOperation.Or:
-                Each<RuleBinaryOperations.Or>(left, right, target, default);
+            case RuleOperation.Not:
+                Each<RuleUnaryOperations.Not>(value, target);
                 break;
-            case RuleOperation.Less:
-                Each<RuleBinaryOperations.Less>(left, right, target, default);
+            case RuleOperation.Floor:
+                Each<RuleUnaryOperations.Floor>(value, target);
                 break;
-            case RuleOperation.LessOrEqual:
-                Each<RuleBinaryOperations.LessOrEqual>(left, right, target, default);
+            case RuleOperation.Ceiling:
+                Each<RuleUnaryOperations.Ceiling>(value, target);
                 break;
-            case RuleOperation.Greater:
-                Each<RuleBinaryOperations.Greater>(left, right, target, default);
-                break;
-            case RuleOperation.GreaterOrEqual:
-                Each<RuleBinaryOperations.GreaterOrEqual>(left, right, target, default);
-                break;
-            case RuleOperation.Equal:
-                Each<RuleBinaryOperations.Equal>(left, right, target, default);
+            case RuleOperation.Round:
+                Each<RuleUnaryOperations.Round>(value, target);
                 break;
             default:
-                Each<RuleBinaryOperations.NotEqual>(left, right, target, default);
+                Each<RuleUnaryOperations.Truncate>(value, target);
+                break;
+        }
+    }
+
+    /// <summary>False when the operation is not one of those on two values that can fail.</summary>
+    private static bool CheckedBinary(
+        RuleOperation operation, ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target,
+        RuleStepFailures failures)
+    {
+        switch (operation)
+        {
+            case RuleOperation.Add:
+                EachChecked<RuleBinaryOperations.Add>(left, right, target, failures);
+                return true;
+            case RuleOperation.Subtract:
+                EachChecked<RuleBinaryOperations.Subtract>(left, right, target, failures);
+                return true;
+            case RuleOperation.MultiplyLong:
+                EachChecked<RuleBinaryOperations.MultiplyLong>(left, right, target, failures);
+                return true;
+            case RuleOperation.MultiplyFixed:
+                EachChecked<RuleBinaryOperations.MultiplyFixed>(left, right, target, failures);
+                return true;
+            case RuleOperation.DivideLong:
+                EachChecked<RuleBinaryOperations.DivideLong>(left, right, target, failures);
+                return true;
+            case RuleOperation.DivideFixed:
+                EachChecked<RuleBinaryOperations.DivideFixed>(left, right, target, failures);
+                return true;
+            case RuleOperation.Pow:
+                EachChecked<RuleBinaryOperations.Pow>(left, right, target, failures);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static void Binary(RuleOperation operation, ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target)
+    {
+        switch (operation)
+        {
+            case RuleOperation.Min:
+                Each<RuleBinaryOperations.Min>(left, right, target);
+                break;
+            case RuleOperation.Max:
+                Each<RuleBinaryOperations.Max>(left, right, target);
+                break;
+            case RuleOperation.And:
+                Each<RuleBinaryOperations.And>(left, right, target);
+                break;
+            case RuleOperation.Or:
+                Each<RuleBinaryOperations.Or>(left, right, target);
+                break;
+            case RuleOperation.Less:
+                Each<RuleBinaryOperations.Less>(left, right, target);
+                break;
+            case RuleOperation.LessOrEqual:
+                Each<RuleBinaryOperations.LessOrEqual>(left, right, target);
+                break;
+            case RuleOperation.Greater:
+                Each<RuleBinaryOperations.Greater>(left, right, target);
+                break;
+            case RuleOperation.GreaterOrEqual:
+                Each<RuleBinaryOperations.GreaterOrEqual>(left, right, target);
+                break;
+            case RuleOperation.Equal:
+                Each<RuleBinaryOperations.Equal>(left, right, target);
+                break;
+            default:
+                Each<RuleBinaryOperations.NotEqual>(left, right, target);
                 break;
         }
     }
 
     // A target may be one of the operands' own columns: each row is read before it is written.
-    private static void Each<TOperation>(ReadOnlySpan<long> value, Span<long> target, ReadOnlySpan<long> applied)
+    private static void Each<TOperation>(ReadOnlySpan<long> value, Span<long> target)
         where TOperation : IRuleUnaryOperation
     {
-        if (applied.IsEmpty)
-        {
-            for (var row = 0; row < target.Length; row++)
-            {
-                target[row] = TOperation.Apply(value[row]);
-            }
-
-            return;
-        }
-
         for (var row = 0; row < target.Length; row++)
         {
-            target[row] = applied[row] != 0 ? TOperation.Apply(value[row]) : 0;
+            target[row] = TOperation.Apply(value[row]);
         }
     }
 
-    private static void Each<TOperation>(
-        ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target, ReadOnlySpan<long> applied)
+    private static void Each<TOperation>(ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target)
         where TOperation : IRuleBinaryOperation
     {
-        if (applied.IsEmpty)
-        {
-            for (var row = 0; row < target.Length; row++)
-            {
-                target[row] = TOperation.Apply(left[row], right[row]);
-            }
-
-            return;
-        }
-
         for (var row = 0; row < target.Length; row++)
         {
-            target[row] = applied[row] != 0 ? TOperation.Apply(left[row], right[row]) : 0;
+            target[row] = TOperation.Apply(left[row], right[row]);
+        }
+    }
+
+    private static void EachChecked<TOperation>(ReadOnlySpan<long> value, Span<long> target, RuleStepFailures failures)
+        where TOperation : IRuleCheckedUnaryOperation
+    {
+        for (var row = 0; row < target.Length; row++)
+        {
+            var failure = TOperation.Apply(value[row], out var result);
+            target[row] = result;
+            if (failure != RuleFailureKind.None)
+            {
+                failures.Report(row, failure);
+            }
+        }
+    }
+
+    private static void EachChecked<TOperation>(
+        ReadOnlySpan<long> left, ReadOnlySpan<long> right, Span<long> target, RuleStepFailures failures)
+        where TOperation : IRuleCheckedBinaryOperation
+    {
+        for (var row = 0; row < target.Length; row++)
+        {
+            var failure = TOperation.Apply(left[row], right[row], out var result);
+            target[row] = result;
+            if (failure != RuleFailureKind.None)
+            {
+                failures.Report(row, failure);
+            }
         }
     }
 
     // A Fixed64 is clamped as its raw steps: DMath's two Clamps compare the same way and fail the same way.
     private static void Clamp(
         ReadOnlySpan<long> value, ReadOnlySpan<long> minimum, ReadOnlySpan<long> maximum, Span<long> target,
-        ReadOnlySpan<long> applied)
+        RuleStepFailures failures)
     {
         for (var row = 0; row < target.Length; row++)
         {
-            target[row] = applied.IsEmpty || applied[row] != 0 ? DMath.Clamp(value[row], minimum[row], maximum[row]) : 0;
+            var inOrder = DMath.TryClamp(value[row], minimum[row], maximum[row], out var clamped);
+            target[row] = clamped;
+            if (!inOrder)
+            {
+                failures.Report(row, RuleFailureKind.OutOfDomain);
+            }
         }
     }
 
@@ -238,25 +269,30 @@ internal ref struct RuleBatch<TValues>
             CultureInfo.InvariantCulture,
             $"The value access handed back {given} rows of '{value.Name}' where {asked} rows were asked for."));
 
-    private readonly void Operate(RuleStep step, ReadOnlySpan<long> applied)
+    private readonly void Operate(RuleStep step, RuleStepFailures failures)
     {
         var target = Out(step.Target);
         switch (step.Operands.Length)
         {
             case 1:
-                Unary(step.Operation, In(step.Operands[0]), target, applied);
+                var value = In(step.Operands[0]);
+                if (!CheckedUnary(step.Operation, value, target, failures))
+                {
+                    Unary(step.Operation, value, target);
+                }
+
                 break;
             case 2:
                 var left = In(step.Operands[0]);
                 var right = In(step.Operands[1]);
-                if (!Arithmetic(step.Operation, left, right, target, applied))
+                if (!CheckedBinary(step.Operation, left, right, target, failures))
                 {
-                    Compare(step.Operation, left, right, target);
+                    Binary(step.Operation, left, right, target);
                 }
 
                 break;
             default:
-                Clamp(In(step.Operands[0]), In(step.Operands[1]), In(step.Operands[2]), target, applied);
+                Clamp(In(step.Operands[0]), In(step.Operands[1]), In(step.Operands[2]), target, failures);
                 break;
         }
     }

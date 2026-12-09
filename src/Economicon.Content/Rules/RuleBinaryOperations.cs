@@ -6,43 +6,99 @@ namespace Economicon.Content;
 
 /// <summary>
 /// The operations on two values, each exactly the <see cref="DMath"/> member or <see cref="Fixed64"/> operator
-/// a module would call. A <c>Fixed64</c> arrives and leaves as its raw steps, a <c>bool</c> as 0 or 1.
+/// a module would call, in its form that does not throw where it can fail. A <c>Fixed64</c> arrives and
+/// leaves as its raw steps, a <c>bool</c> as 0 or 1.
 /// </summary>
 internal static class RuleBinaryOperations
 {
     // Adding and subtracting Fixed64 values is adding and subtracting their raw steps, and leaves the range
     // exactly when those do (Fixed64.Arithmetic.cs), so one checked operation serves both types. Ordering,
     // Min and Max compare the raw steps too (Fixed64.cs).
-    public readonly struct Add : IRuleBinaryOperation
+    public readonly struct Add : IRuleCheckedBinaryOperation
     {
-        public static long Apply(long left, long right) => DMath.Add(left, right);
+        public static RuleFailureKind Apply(long left, long right, out long result) =>
+            DMath.TryAdd(left, right, out result) ? RuleFailureKind.None : RuleFailureKind.Overflow;
     }
 
-    public readonly struct Subtract : IRuleBinaryOperation
+    public readonly struct Subtract : IRuleCheckedBinaryOperation
     {
-        public static long Apply(long left, long right) => DMath.Subtract(left, right);
+        public static RuleFailureKind Apply(long left, long right, out long result) =>
+            DMath.TrySubtract(left, right, out result) ? RuleFailureKind.None : RuleFailureKind.Overflow;
     }
 
-    public readonly struct MultiplyLong : IRuleBinaryOperation
+    public readonly struct MultiplyLong : IRuleCheckedBinaryOperation
     {
-        public static long Apply(long left, long right) => DMath.Multiply(left, right);
+        public static RuleFailureKind Apply(long left, long right, out long result) =>
+            DMath.TryMultiply(left, right, out result) ? RuleFailureKind.None : RuleFailureKind.Overflow;
     }
 
-    public readonly struct MultiplyFixed : IRuleBinaryOperation
+    public readonly struct MultiplyFixed : IRuleCheckedBinaryOperation
     {
-        public static long Apply(long left, long right) => (Fixed64.FromRaw(left) * Fixed64.FromRaw(right)).Raw;
+        public static RuleFailureKind Apply(long left, long right, out long result)
+        {
+            var succeeded = Fixed64.TryMultiply(Fixed64.FromRaw(left), Fixed64.FromRaw(right), out var product);
+            result = product.Raw;
+            return succeeded ? RuleFailureKind.None : RuleFailureKind.Overflow;
+        }
     }
 
-    // C#'s own division: it drops the remainder, and throws for a zero divisor and for the lowest value
-    // divided by -1, whose quotient does not fit (work/m3-rules-compile/questions.md, A5).
-    public readonly struct DivideLong : IRuleBinaryOperation
+    // C#'s own division, which drops the remainder (work/m3-rules-compile/questions.md, A5). It throws for a
+    // zero divisor and for the lowest value divided by -1, whose quotient does not fit, so neither reaches it.
+    public readonly struct DivideLong : IRuleCheckedBinaryOperation
     {
-        public static long Apply(long left, long right) => left / right;
+        public static RuleFailureKind Apply(long left, long right, out long result)
+        {
+            result = 0;
+            if (right == 0)
+            {
+                return RuleFailureKind.DivideByZero;
+            }
+
+            if (left == long.MinValue && right == -1)
+            {
+                return RuleFailureKind.Overflow;
+            }
+
+            result = left / right;
+            return RuleFailureKind.None;
+        }
     }
 
-    public readonly struct DivideFixed : IRuleBinaryOperation
+    public readonly struct DivideFixed : IRuleCheckedBinaryOperation
     {
-        public static long Apply(long left, long right) => (Fixed64.FromRaw(left) / Fixed64.FromRaw(right)).Raw;
+        public static RuleFailureKind Apply(long left, long right, out long result)
+        {
+            var succeeded = Fixed64.TryDivide(Fixed64.FromRaw(left), Fixed64.FromRaw(right), out var quotient);
+            result = quotient.Raw;
+            if (succeeded)
+            {
+                return RuleFailureKind.None;
+            }
+
+            // The two ways the operator throws (Fixed64.TryDivide).
+            return right == 0 ? RuleFailureKind.DivideByZero : RuleFailureKind.Overflow;
+        }
+    }
+
+    public readonly struct Pow : IRuleCheckedBinaryOperation
+    {
+        public static RuleFailureKind Apply(long left, long right, out long result)
+        {
+            var succeeded = DMath.TryPow(Fixed64.FromRaw(left), Fixed64.FromRaw(right), out var power);
+            result = power.Raw;
+            if (succeeded)
+            {
+                return RuleFailureKind.None;
+            }
+
+            // The three ways DMath.Pow throws, which the base tells apart (DMath.TryPow).
+            if (left < 0)
+            {
+                return RuleFailureKind.OutOfDomain;
+            }
+
+            return left == 0 ? RuleFailureKind.DivideByZero : RuleFailureKind.Overflow;
+        }
     }
 
     public readonly struct Min : IRuleBinaryOperation
@@ -53,11 +109,6 @@ internal static class RuleBinaryOperations
     public readonly struct Max : IRuleBinaryOperation
     {
         public static long Apply(long left, long right) => DMath.Max(left, right);
-    }
-
-    public readonly struct Pow : IRuleBinaryOperation
-    {
-        public static long Apply(long left, long right) => DMath.Pow(Fixed64.FromRaw(left), Fixed64.FromRaw(right)).Raw;
     }
 
     public readonly struct And : IRuleBinaryOperation

@@ -10,12 +10,11 @@ namespace Economicon.Content;
 /// intermediate results.
 /// </summary>
 /// <param name="Operation">What the step does.</param>
-/// <param name="CanFail">Whether the operation can fail for some operands, such as an overflow.</param>
 /// <param name="Target">The slot the step writes, or <see cref="NoTarget"/>.</param>
 /// <param name="Operands">The slots the step reads, in the operation's order.</param>
 /// <param name="Position">The operator, function name, literal or reference the step was compiled from.</param>
 internal readonly record struct RuleStep(
-    RuleOperation Operation, bool CanFail, int Target, ImmutableArray<int> Operands, RulePosition Position)
+    RuleOperation Operation, int Target, ImmutableArray<int> Operands, RulePosition Position)
 {
     public const int NoTarget = -1;
 }

@@ -103,8 +103,9 @@ public static class RuleSamples
     }
 
     /// <summary>
-    /// A fingerprint with one more row's outcome folded in: the failure the row reported, 0 for none, and
-    /// then its result (FNV-1a's step over two words).
+    /// A fingerprint with one more row's outcome folded in: why the row failed as the number of its
+    /// <see cref="RuleFailureKind"/>, 0 for a row that did not, and then its result, 0 for a row that failed
+    /// (FNV-1a's step over two words).
     /// </summary>
     public static ulong Fold(ulong fingerprint, int failure, long result) =>
         unchecked((((fingerprint ^ (uint)failure) * FingerprintPrime) ^ (ulong)result) * FingerprintPrime);

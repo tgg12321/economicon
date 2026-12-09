@@ -80,16 +80,6 @@ public class CompiledRuleTests
         Assert.That(results, Is.EqualTo(new long[] { 1, 1, 0, 1 }));
     }
 
-    // Until a failure is reported without an exception (T6), an operation that fails still throws Core's.
-    [Test]
-    public void Evaluate_AFailureTheRuleReachesBeforeItsGuard_IsNotGuarded()
-    {
-        var rule = Compiled.Rule("10 / w > 3 and w != 0", Bool, Stock);
-
-        Assert.That(
-            () => Compiled.Evaluate(rule, new SampleRows([2, 0]), 2),
-            Throws.InstanceOf<DivideByZeroException>());
-    }
 
     [Test]
     public void Evaluate_MoreRowsThanABatchHolds_GivesEveryRowItsOwnResult()

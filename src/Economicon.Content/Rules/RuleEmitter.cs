@@ -222,7 +222,6 @@ internal sealed class RuleEmitter
 
     private RuleStep Placed(Draft step) => new(
         step.Operation,
-        CanFail(step.Operation),
         step.Target is { } target ? SlotOf(target) : RuleStep.NoTarget,
         [.. step.Operands.Select(SlotOf)],
         step.Position);

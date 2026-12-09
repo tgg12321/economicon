@@ -16,6 +16,13 @@ public sealed class CompiledRule
     // one row at a time is 12 to 30 times slower (work/m3-rules-compile/progress.md, T2).
     internal const int RowsPerBatch = 256;
 
+    // A row's failure is one int: the low bits hold the kind and the rest the step.
+    private const int FailureKindBits = 2;
+    private const int FailureKindMask = (1 << FailureKindBits) - 1;
+
+    // The operations' names as the printed form writes them, made once: naming a failure allocates nothing.
+    private static readonly ImmutableArray<string> OperationNames = [.. Enum.GetNames<RuleOperation>()];
+
     internal CompiledRule(
         RuleValueType type,
         ImmutableArray<RuleStep> steps,
@@ -59,7 +66,9 @@ public sealed class CompiledRule
 
     /// <summary>
     /// Evaluates the rule for <paramref name="count"/> rows from <paramref name="firstRow"/>, reading the
-    /// values it names through <paramref name="values"/>. Allocates nothing.
+    /// values it names through <paramref name="values"/>. Allocates nothing and throws nothing for what a
+    /// row holds: a row on which an operation has no result, such as a division by zero, is abandoned and
+    /// reported in <paramref name="failures"/>, and the other rows are not affected.
     /// </summary>
     /// <param name="values">Where the rule's values are read; it is asked for the same rows.</param>
     /// <param name="firstRow">The first row, as <paramref name="values"/> numbers its rows.</param>
@@ -71,7 +80,11 @@ public sealed class CompiledRule
     /// <param name="results">
     /// Gets a result a row: a <c>Fixed64</c> as its raw steps, a <c>long</c> as itself, a <c>bool</c> as 0 or 1.
     /// </param>
-    /// <param name="failures">Gets 0 for every row whose result stands.</param>
+    /// <param name="failures">
+    /// Gets 0 for every row whose result stands, and for a row that was abandoned a number
+    /// <see cref="FailureOf"/> reads: the first operation that failed, in the order the rule is read. The
+    /// result of such a row means nothing.
+    /// </param>
     /// <exception cref="ArgumentException">A buffer is too short for the run.</exception>
     public void Evaluate<TValues>(
         ref TValues values, int firstRow, int count, Span<long> scratch, Span<long> results, Span<int> failures)
@@ -92,9 +105,30 @@ public sealed class CompiledRule
         for (var done = 0; done < count; done += RowsPerBatch)
         {
             var rows = count - done < RowsPerBatch ? count - done : RowsPerBatch;
-            new RuleBatch<TValues>(this, ref values, firstRow + done, scratch, results.Slice(done, rows)).Run();
+            new RuleBatch<TValues>(this, ref values, firstRow + done, scratch, results.Slice(done, rows), failures.Slice(done, rows)).Run();
         }
     }
+
+    /// <summary>
+    /// What a non-zero element of the failures <see cref="Evaluate"/> filled says: the operation that could
+    /// not give that row a result, what went wrong and where the operation is written. Allocates nothing.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The number is not a failure this rule reports.</exception>
+    public RuleFailure FailureOf(int failure)
+    {
+        var step = (failure >> FailureKindBits) - 1;
+        var kind = (RuleFailureKind)(failure & FailureKindMask);
+        if (failure <= 0 || kind == RuleFailureKind.None || step < 0 || step >= Steps.Length)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(failure), failure, "The number is not a failure this rule reports: 0 is a row whose result stands.");
+        }
+
+        return new RuleFailure(kind, OperationNames[(int)Steps[step].Operation], Steps[step].Position);
+    }
+
+    /// <summary>A failure as one number: the step that failed, counted from one so that no failure is 0, and why.</summary>
+    internal static int FailureCode(int step, RuleFailureKind kind) => ((step + 1) << FailureKindBits) | (int)kind;
 
     /// <summary>A slot as the printed form names it: <c>c</c> for a constant, <c>v</c> for a value, <c>r</c> for a result.</summary>
     internal string NameOf(int slot)

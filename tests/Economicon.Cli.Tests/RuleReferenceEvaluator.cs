@@ -8,13 +8,17 @@ namespace Economicon.Cli.Tests;
 /// <summary>
 /// What a rule means, written the plain way: a walk over its syntax tree, one row at a time, that calls
 /// <see cref="Fixed64"/>'s operators and <see cref="DMath"/> directly, stops early at <c>and</c> and
-/// <c>or</c> as C# does, and lets Core's exceptions out. The compiled rule must agree with it bit for bit.
-/// Test-only: it allocates and recurses, which the engine's evaluator may not.
+/// <c>or</c> as C# does, and takes Core's exceptions as they come: the first operation that throws is the
+/// row's failure. The compiled rule must agree with it bit for bit, and failure for failure.
+/// Test-only: it allocates, recurses and catches, which the engine's evaluator may not.
 /// </summary>
 internal sealed class RuleReferenceEvaluator
 {
     private readonly CheckedRule _rule;
     private readonly RuleSample _sample;
+
+    // The operation whose own call threw, for the row being evaluated.
+    private RuleSyntax? _threwAt;
 
     public RuleReferenceEvaluator(CheckedRule rule, RuleSample sample)
     {
@@ -22,16 +26,27 @@ internal sealed class RuleReferenceEvaluator
         _sample = sample;
     }
 
-    /// <summary>The rule's result for one row, or null when an operation the row reaches fails.</summary>
-    public long? ResultOf(int row)
+    /// <summary>
+    /// The rule's result for one row, or which exception the first operation to throw raised and where that
+    /// operation is written.
+    /// </summary>
+    public RuleRowOutcome OutcomeOf(int row)
     {
         try
         {
-            return Evaluate(_rule.Syntax, row);
+            return new RuleRowOutcome(Evaluate(_rule.Syntax, row), RuleFailureKind.None, default);
         }
-        catch (Exception failure) when (failure is OverflowException or DivideByZeroException or ArgumentOutOfRangeException)
+        catch (OverflowException)
         {
-            return null;
+            return new RuleRowOutcome(0, RuleFailureKind.Overflow, _threwAt!.Position);
+        }
+        catch (DivideByZeroException)
+        {
+            return new RuleRowOutcome(0, RuleFailureKind.DivideByZero, _threwAt!.Position);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return new RuleRowOutcome(0, RuleFailureKind.OutOfDomain, _threwAt!.Position);
         }
     }
 
@@ -122,7 +137,22 @@ internal sealed class RuleReferenceEvaluator
             return Bit(operand == 0);
         }
 
-        return IsFixed(unary.Operand) ? (-Fixed(operand)).Raw : DMath.Subtract(0, operand);
+        return Applied(unary, () => IsFixed(unary.Operand) ? (-Fixed(operand)).Raw : DMath.Subtract(0, operand));
+    }
+
+    // The operands are evaluated before this is reached, so an exception passing through here was thrown by
+    // the node's own operation and by nothing inside it.
+    private long Applied(RuleSyntax node, Func<long> operation)
+    {
+        try
+        {
+            return operation();
+        }
+        catch (Exception failure) when (failure is OverflowException or DivideByZeroException or ArgumentOutOfRangeException)
+        {
+            _threwAt = node;
+            throw;
+        }
     }
 
     private long Binary(RuleBinary binary, int row)
@@ -139,15 +169,17 @@ internal sealed class RuleReferenceEvaluator
 
         var left = Evaluate(binary.Left, row);
         var right = Evaluate(binary.Right, row);
-        return IsFixed(binary.Left)
+        return Applied(binary, () => IsFixed(binary.Left)
             ? OnFixed(binary.Operator, Fixed(left), Fixed(right))
-            : OnWhole(binary.Operator, left, right);
+            : OnWhole(binary.Operator, left, right));
     }
 
     // Every argument, left to right, before the function.
     private long Call(RuleCall call, int row)
     {
         var arguments = call.Arguments.Select(argument => Evaluate(argument, row)).ToArray();
-        return IsFixed(call.Arguments[0]) ? FixedFunction(call.Function, arguments) : WholeFunction(call.Function, arguments);
+        return Applied(
+            call,
+            () => IsFixed(call.Arguments[0]) ? FixedFunction(call.Function, arguments) : WholeFunction(call.Function, arguments));
     }
 }
