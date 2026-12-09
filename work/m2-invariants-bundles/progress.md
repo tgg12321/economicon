@@ -344,3 +344,129 @@ goal.md lists under *Owner files this goal may change*.
   and the ID and a module to go to are still named.
 - An invariant ID may equal a system ID. They are separate kinds with separate lists, and nothing in the goal
   asks for one namespace over both.
+
+## T3 checking every N ticks, and one failure over every rule the tick broke (2026-12-09)
+
+What T1's second and third decision records settled, built: the world checks its invariants at one point in
+the tick on the ticks the interval names, a broken rule is reported rather than thrown, and one exception
+carries every rule that check found broken. Overflow is T4's; nothing here reads a build symbol or an
+environment variable, so T5's one switch still has nothing to compete with.
+
+**What changed.**
+
+- `World.Advance` checks after the tick's last system and before `Metrics.Sample`, guarded by one comparison:
+  `if (CheckInterval > 0 && tick % CheckInterval == 0)` (`src/Economicon.Sim/World.cs:177`). That is the
+  single flag check a world with checks off pays, as the *Checks off* item asks: `CheckInterval > 0`
+  short-circuits before the tick arithmetic and before any call. A tick that broke a rule throws from there,
+  so it publishes no metric sample and `World.Tick` still names it: the tick did not finish.
+- `Invariants.Check(tick)` runs every invariant once in check order, each handed an `InvariantContext` of its
+  own (`src/Economicon.Sim/Invariants.cs:67`). `Invariants` now holds the `IInvariant` array too, which T2
+  left out until something called them.
+- `InvariantContext.Fail(string)` is how an invariant reports, collecting into one `List<InvariantFailure>`
+  the world takes at build and clears at the start of each check. Reporting rather than throwing is what lets
+  one check list every rule the tick broke, and lets one invariant report more than one broken rule.
+- `InvariantFailedException` (`Tick`, `Failures` in check order) and `InvariantFailure` (`Invariant`,
+  `Module`, `Tick`, `Message`). Its `Message` is composed culture-invariantly over every failure, so a host
+  that prints only the exception still sees all of them.
+- `InvariantThrewException` (`Invariant`, `Module`, `Tick`, inner exception) for an invariant that throws
+  instead of reporting: questions.md A2's engine error, thrown from the one boundary round the invariant's
+  own call.
+
+**Decisions inside T1's records** (neither is a new mechanism, so neither gets its own record):
+
+- **`InvariantFailure` ships the four fields every failed check has, not T1's five.** T1's record named a
+  fifth, `Source`, for the overflow case where the part that overflowed is not the invariant that reported.
+  Nothing in T3 can tell the two apart, so a `Source` here would be a field equal to `Invariant` in every
+  test. T4 adds it with the overflow that distinguishes it; adding a member to this struct is an addition to
+  `PublicAPI.Unshipped.txt`, not a change to one.
+- **The check catches every exception, not only the ones that are not overflows.** T3 has no overflow path
+  and so no test that could tell the filter from the plain catch. T4 narrows the same `catch`
+  (`src/Economicon.Sim/Invariants.cs:81`) when it has a test for the other half.
+- **Both exceptions take the standard `(string message, Exception? innerException = null)` constructor
+  publicly**, as `WorldLoadException` does, because `RCS1194` is a build error without it. The engine's own
+  failures come out of the internal constructors that fill the fields.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 19.5s` (build 11.9s, fast tests 6.5s,
+guard scan 1.0s). `dotnet test tests/Economicon.Sim.Tests --filter "FullyQualifiedName~Invariant"`: 27
+passed. The tests this task added, in `WorldInvariantCheckTests` unless said otherwise:
+
+- `Advance_WithACheckEveryTick_ChecksOnEveryTickOfTheRun` and
+  `Advance_WithACheckEverySeventhTick_ChecksOnTheTicksThatAreMultiplesOfSeven` read the ticks an invariant was
+  checked on off the invariant itself over 30 ticks: every tick 0 to 29 at N = 1, and exactly 0, 7, 14, 21,
+  28 at N = 7, and no others.
+- `Advance_WithAnInvariantReadingWhatASystemWrote_ReadsThisTicksValue`: `SameTickWitness` is a system and an
+  invariant in one, the system writing the tick it ran on and the invariant reporting a failure unless it
+  reads that same tick back. Thirty ticks with no failure is the check seeing what a system of its own tick
+  wrote.
+- `WorldInvariantTests.Advance_WithNoCheckInterval_ChecksNoInvariantEvenOneThatWouldFail` now advances 100
+  ticks rather than three (the *Checks off* item's number), with the never-kept rule still never checked.
+- `Advance_WithTwoBrokenRules_ThrowsOneFailureListingBothInCheckOrder` reads both failures out of one
+  exception with their IDs, modules, tick and messages, from two modules whose registration order is not
+  check order. `Advance_WithARuleThatBreaksBetweenTwoChecks_ReportsTheTickThatCheckedIt` breaks a rule at
+  tick 5 with N = 7 and gets tick 7: the failure belongs to the check, not to the tick the state went wrong
+  on.
+- `Advance_WithBrokenRules_SaysTheSameInEveryRunAndCulture` builds two worlds, breaks both and compares each
+  message against the expected text under the culture-neutral, `en-US` and `tr-TR` cultures: six assertions
+  over one literal.
+- `Advance_WithABrokenRule_LeavesTheTickUnfinished`: `World.Tick` still names the failed tick.
+- `Advance_WithAnInvariantThatThrows_IsAnEngineErrorNamingTheInvariantAndItsModule`: an invariant that throws
+  an `InvalidOperationException` gives an `InvariantThrewException`, not a failure, naming the invariant, its
+  module and the tick, with the original as the inner exception.
+- `Fail_OutsideACheckTheWorldAskedFor_IsRefused` and `Fail_WithNothingToSay_IsRefused` (null and empty): a
+  default context belongs to no check, and a failure with nothing to say is refused. Misusing the context from
+  inside an invariant arrives as the engine error above, which is what the second test reads.
+- `WorldAllocationTests.Advance_CheckingEveryRuleEveryTick_AllocatesNothing`: 20 load systems plus 10 rules
+  each kept by a system of its own, checked every tick, 100 warm-up and 10,000 measured ticks, **0 bytes**.
+  The test has teeth: one `new object()` added to the check loop made it read 240,000 bytes, which is 24 bytes
+  a tick, and the line was taken back out.
+
+Each test was seen red first: the whole file as missing members (`InvariantContext` has no `Fail`,
+`InvariantFailedException` does not exist), then the one real failure,
+`Advance_WithARuleThatBreaksBetweenTwoChecks...` reporting tick 0 because N = 7 checks tick 0 as well, which
+the test now says out loud.
+
+**Looked at, not only tested.** `tmp/t3/T3Probe` (git-ignored, throwaway, not committed) builds a world
+through the public API alone from two packs, `engine:core` and `mod:pack`, each registering a system and two
+rules that read what it wrote, and prints the failure as JSON. At N = 7 with the rules breaking from tick 3:
+
+```
+{"checkInterval":7,"tick":7,"invariants":[{"id":"engine:aa-stock","module":"engine:core"},
+{"id":"engine:zz-money","module":"engine:core"},{"id":"mod:aa-stock","module":"mod:pack"},
+{"id":"mod:zz-money","module":"mod:pack"}],"failed":[
+{"invariant":"engine:aa-stock","module":"engine:core","tick":7,"message":"warehouse 4 holds -2 grain after tick 7"},
+{"invariant":"engine:zz-money","module":"engine:core","tick":7,"message":"money is 3 short of the 700 the world started the tick with"},
+{"invariant":"mod:aa-stock","module":"mod:pack","tick":7,"message":"warehouse 4 holds -2 grain after tick 7"},
+{"invariant":"mod:zz-money","module":"mod:pack","tick":7,"message":"money is 3 short of the 700 the world started the tick with"}],
+"message":"The world broke 4 of its rules on tick 7: invariant 'engine:aa-stock' of module 'engine:core' says
+\"warehouse 4 holds -2 grain after tick 7\"; ... invariant 'mod:zz-money' of module 'mod:pack' says \"money is
+3 short of the 700 the world started the tick with\"."}
+```
+
+A mod's rules and the engine's are listed and reported through the same path, in one ordinal check order
+across both packs, and the broken rules of tick 3 to 6 are not reported because no check ran on them. The
+run stopped at tick 7 with `"tick":7`: the failed tick did not finish. At N = 1 with the rules breaking from
+tick 0 the same four come out at tick 0, and at N = 0 all 30 ticks run with `"failed":[]`. `econ` still has
+no verb that builds a world from named modules (`bench`, `diag`, `info`), so a world's rules and its failures
+reach an agent through `World` and the exception until T7 puts them in `report.json`.
+
+**Notes for review.**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed: it declares this task's public surface
+  (`InvariantContext.Fail`, `InvariantFailure` and its five members, `InvariantFailedException` with `Tick`
+  and `Failures`, `InvariantThrewException` with `Invariant`, `Module` and `Tick`, and both standard
+  constructors), which goal.md lists under *Owner files this goal may change*.
+- `src/Economicon.Testing/PublicAPI.Unshipped.txt` changed: `WhileTheCultureIs` moved there from
+  `tests/Economicon.Core.Tests` and became public, because the culture test this task owes is in
+  `Economicon.Sim.Tests` and the code-quality rule forbids a near-duplicate of a helper that already exists.
+  Three files in `Economicon.Core.Tests` gained a `using`, and `tests/Economicon.Sim.Tests` gained the
+  `PredefinedCulturesOnly` setting the helper needs, with the same comment `Economicon.Core.Tests` carries.
+
+**Follow-ups noticed** (none earns a task):
+
+- A default `InvariantFailure` has a null `Message` while the property is declared non-null, as any struct
+  with a reference field does. Nothing makes one; the engine's come from a check.
+- An invariant that held on to a context from an earlier check and called `Fail` after it would be collected
+  into the next check's list. Nothing in the repo does, and the clear at the start of each check bounds it.
+- A failed check loses the failures it had collected if a later invariant in the same check throws: the engine
+  error wins. That is the right order (a bug in an invariant is worse than a broken rule), but the report
+  says nothing about what had already been found.
