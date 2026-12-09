@@ -37,3 +37,170 @@ review and to keep building, for files nobody runs again.
 **Chosen:** (a), as `m1-measurement` did (its A3). The spike program itself is not a throwaway: it is a
 project in the solution, and T4 decides whether it is kept after the goal.
 **To change it later:** Re-run the recorded commands.
+
+## Q1 (T1, 2026-12-09): May the engine's on-screen parts build on each other in a set order?
+**Decision:** Do you approve how the engine's on-screen parts depend on each other, with a new part that hosts the game?
+**Why it matters:** The design puts the on-screen parts side by side, so none may use another. Drawing needs the window layer. Work goes on under this order while you review; changing it later means moving code.
+**Choices:**
+- **Ordered parts plus a separate host** (recommended): Window layer, then drawing, then interface, then a host on top that ties them to the game. Each part stays small and usable alone.
+- **Ordered parts, host inside the interface**: One part fewer, but anything that uses the interface also carries the host and everything the host needs.
+- **Keep the design as written**: Parts stay side by side. Drawing then cannot use the window layer directly, and a shared part has to be added beneath them.
+**Recommendation:** A separate host keeps each part usable on its own, the way the parts that run without a screen are already stacked. It costs one more project and nothing while a game runs.
+**Question:** Design §3 puts `Economicon.Platform`, `Economicon.Render`, `Economicon.UI`, `Economicon.Audio` and
+`Economicon.DevTools` in one row and says "a project may reference only projects in rows below its own". M4
+needs references inside that row. Is the proposed order approved, and where does the game host live?
+**Context:** `docs/design/2026-12-04-engine-design.md:104` (the Presentation row) and `:118-121` (the dependency
+rule: only rows below; nothing in the headless stack references Presentation; enforced by project references
+and an architecture test). The epic's wording is `work/m4-platform-2d/goal.md:295-302`. The spike needs the
+first edge now: the GPU device is SDL process-wide state held by `App` in `Economicon.Platform`, and
+`Economicon.Render` must reach it (goal.md, *Projects and `App`*). The headless rule is untouched by every
+option: `Economicon.Core`, `Sim`, `Testing`, `Cli` and the benchmarks reference no presentation project, and the
+architecture test T2 adds holds that.
+**Options:**
+1. (proposal, in effect) `Economicon.Render` → `Economicon.Platform`; `Economicon.UI` → both; a new presentation
+   project, proposed `Economicon.Host`, → all three, the headless stack and the control API's library; nothing
+   references back. §3's rule becomes "rows below, and within Presentation only in this order". Cost to undo:
+   moving types between projects and their public API files; small while only the spike exists, growing with
+   each M4 child.
+2. Same order, with the host's code inside `Economicon.UI`. One project fewer; `Economicon.UI` then references
+   the headless stack and the control API's library, so a mod's presentation assembly that wants only widgets
+   takes those too.
+3. §3 as written: no references inside the row. `Render` could not take `App`'s device, so the SDL and device
+   handles would move to a new lower row (a project §3 does not name either) or be passed as raw handles
+   through a public signature (which the "no SDL type in a public signature" rule forbids).
+
+No task is blocked: work goes on under option 1 (goal.md, *Decisions already made*).
+**Answer:** _(owner)_
+
+## Q2 (T1, 2026-12-09): Which extra tools may be used to compile the engine's shaders?
+**Decision:** Which tools may be downloaded or built, on your PC and the build servers, to compile the engine's shaders?
+**Why it matters:** Shaders are the small programs a graphics card runs. Until they compile, nothing can draw an image. The tools run only while building; none of them ships in a game.
+**Choices:**
+- **Microsoft's ready-made compiler, rest built here** (recommended): Download Microsoft's compiler as it publishes it, and build the two small open-source pieces with what is already on your PC. Nothing is installed.
+- **Build every piece from source**: No ready-made download from anyone, but Microsoft's compiler is a very large build: a long first build on your PC and on each build server.
+- **Use the library authors' own test builds**: Ready-made and quickest, but they are temporary files from the authors' build servers, not a release: they expire and need a GitHub login.
+**Recommendation:** Microsoft's download is the same one the library's own build fetches, checked against a fixed fingerprint. The two small pieces build in minutes with tools your PC already has.
+**Question:** SDL_shadercross (granted, from libsdl-org) needs other compilers and build tools. Which of them,
+obtained how, are granted for native Windows and for the three CI runners?
+**Context:** Read in this session (sources under *Options*). On this PC today: git; Visual Studio 2022 Community
+with MSVC 14.44.35207, and inside it CMake 3.31.6 and Ninja
+(`Common7\IDE\CommonExtensions\Microsoft\CMake\...`, not on `PATH`); the Windows SDK 10.0.26100.0 with an older
+DXC (`bin\10.0.26100.0\x64\dxc.exe`, `dxcompiler.dll` 1.7.2308.16, `dxil.dll`). Not on this PC: SDL_shadercross,
+SPIRV-Cross, an SDL3 development kit (headers and import library), the Vulkan SDK.
+
+| Piece | What it does | Licence | Comes from | Needed when | Ships in a game |
+|-------|--------------|---------|------------|-------------|-----------------|
+| SDL_shadercross (CLI `shadercross`) | drives the others: HLSL → DXIL, SPIR-V, MSL | zlib | libsdl-org/SDL_shadercross, source only: the releases page has no release; its CI uploads workflow artifacts (`SDL3_shadercross-VC-x64`, `-linux-x64`, `-macos-arm64`, …) | always (granted) | no |
+| DirectXShaderCompiler (DXC): `dxcompiler.dll`, `dxil.dll` / `libdxcompiler.so` | HLSL → DXIL and HLSL → SPIR-V | LLVM Release License (University of Illinois/NCSA). The Windows zip also carries `LICENSE-MIT.txt` (for `d3d12shader.h`) and `LICENSE-MS.txt` (Microsoft DirectX Shader Compiler terms, "solely for use on Windows"); its release notes say `LICENSE-LLVM.txt` applies to "all other files" | (a) Microsoft's release binaries, the ones SDL_shadercross's own script fetches by SHA-256: `v1.9.2602`, `dxc_2026_02_20.zip` (Windows x86/x64/arm64) and `linux_dxc_2026_02_20.x86_64.tar.gz`; no macOS binary in that script. (b) from source: the submodule `libsdl-org/DirectXShaderCompiler`, branch `1.8.2502-SDL` (an LLVM-sized build) | always (`SDLSHADERCROSS_DXC`, default ON) | no |
+| SPIRV-Cross (`spirv-cross-c-shared`) | SPIR-V → MSL (Metal) | Apache-2.0 | KhronosGroup/SPIRV-Cross, source (a submodule of SDL_shadercross) | always | no |
+| SPIRV-Headers, SPIRV-Tools | parts of building DXC from source | not read (not needed with Microsoft's binaries) | KhronosGroup, submodules | only when DXC is built from source (`SDLSHADERCROSS_VENDORED=ON`) | no |
+| SDL3 development kit | SDL_shadercross links SDL3 (`find_package(SDL3 3.1.3)`) | zlib | libsdl-org/SDL (source or its development download); the `ppy.SDL3-CS` package has the runtime library only | always | SDL3 itself already does, through the package |
+| CMake ≥ 3.22, a C/C++ compiler, Ninja (optional), git | build tools | already installed, nothing new | on this PC inside Visual Studio; on the runners SDL_shadercross's own CI builds with them (MSVC and Ninja on Windows, Ubuntu 24.04, macOS) | building from source | no |
+| vkd3d, `d3dcompiler_47`, Vulkan-Headers/-Loader, bison | DXBC output and SDL_shadercross's "install runtime" mode | not read | not obtained | not needed: D3D12 takes DXIL | no |
+
+Nothing ships in a game: design §10 precompiles shaders, so a game carries only the compiled shader files
+(DXIL, SPIR-V, MSL text). SDL_shadercross's README recommends shipping SPIRV-Cross and the DXIL libraries for
+its runtime translation, which the engine does not use (our reading; the README does not state the offline
+case). Per CI runner: Windows and Linux can do what the PC does (Microsoft publishes both binaries). macOS has
+no Microsoft binary, so there either DXC is built from source or the compiled shaders come from another system;
+MSL is produced by SPIRV-Cross on any system. Whether compiled shaders are committed or compiled in each CI job
+is T9's decision once this is answered (goal.md, *Agents decide*); if they are committed, no runner needs any of
+these tools.
+**Options:**
+1. (recommended) Grant: Microsoft's DXC release binaries (Windows zip, Linux tarball) at the version and
+   SHA-256 SDL_shadercross's `build-scripts/download-prebuilt-DirectXShaderCompiler.cmake` pins; SPIRV-Cross
+   and an SDL3 development kit from their official sources; building SDL_shadercross and SPIRV-Cross with the
+   CMake, Ninja and MSVC already inside Visual Studio (`SDLSHADERCROSS_VENDORED=OFF`,
+   `-DDirectXShaderCompiler_ROOT=...`). Nothing is installed on the PC; downloads go under the git-ignored
+   `tmp/`. The one licence to look at is `LICENSE-MS.txt` in Microsoft's zip.
+2. Grant building everything from source (`SDLSHADERCROSS_VENDORED=ON`: DXC, SPIRV-Cross, SPIRV-Headers,
+   SPIRV-Tools from the submodules). No binary from Microsoft and no `LICENSE-MS.txt`; an LLVM-sized build on the
+   PC (shared with the owner's games) and on every runner that compiles shaders.
+3. Grant libsdl-org's own CI workflow artifacts (`SDL3_shadercross-VC-x64` and the others). Official source and
+   no build, but not a release: artifacts expire, need a signed-in GitHub download, and cannot be pinned to a
+   version. A third-party repackaging stays ungranted under every option.
+
+Also possible beside option 1 or 2: the DXC 1.7.2308 already in the Windows SDK on this PC. It is older than
+the pinned 1.9.2602 and exists only on Windows, so it is not offered as a choice of its own.
+
+Sources (opened 2026-12-09): https://github.com/libsdl-org/SDL_shadercross (README),
+https://raw.githubusercontent.com/libsdl-org/SDL_shadercross/main/.gitmodules,
+https://raw.githubusercontent.com/libsdl-org/SDL_shadercross/main/CMakeLists.txt,
+https://raw.githubusercontent.com/libsdl-org/SDL_shadercross/main/.github/workflows/main.yml,
+https://raw.githubusercontent.com/libsdl-org/SDL_shadercross/main/build-scripts/download-prebuilt-DirectXShaderCompiler.cmake,
+https://github.com/libsdl-org/SDL_shadercross/releases ("There aren't any releases here"),
+https://raw.githubusercontent.com/libsdl-org/SDL_shadercross/main/LICENSE.txt,
+https://raw.githubusercontent.com/microsoft/DirectXShaderCompiler/main/LICENSE.TXT,
+https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/main/LICENSE,
+https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602/dxc_2026_02_20.zip (downloaded to
+`tmp/t1/`, SHA-256 `a1e89031…8436151e` equal to the script's; file list and licence files read, nothing run).
+Not verified: the `shadercross` command line (T9 reads it), and whether `LICENSE-MS.txt` still governs `dxil.dll`
+(the zip's release notes list only the LLVM and MIT files).
+**Answer:** _(owner)_
+
+## Q3 (T1, 2026-12-09): What may the build servers use to draw, and what if one cannot?
+**Decision:** May build servers draw in software where they have no graphics card, and what if one still cannot draw?
+**Why it matters:** The build servers have no graphics card. Until each one can draw, its check stays red and this goal cannot be handed over. Holding a system out leaves drawing unchecked there for now.
+**Choices:**
+- **Add the Linux driver; hold out what still fails** (recommended): Linux installs a free open-source driver on each run. A system that still cannot draw leaves the drawing tests out until the three-system sample check is built.
+- **Add the Linux driver; never hold a system out**: Same driver, but a system that cannot draw stays red and this goal waits until a way is found, which may mean paid build servers.
+- **Hold drawing tests out of every build server**: Nothing is installed. Drawing is checked only on your PC until the sample check, so Linux and Mac problems show up later.
+**Recommendation:** The driver is free and installs in seconds each run. Holding out only what still fails keeps the most checking without making the goal wait on servers we do not control.
+**Question:** What may be installed or configured on each CI runner so SDL_gpu can create a device, and for a
+runner that cannot render with that, are its GPU tests held out of CI (at the latest until `m4-sample-ci`)?
+**Context:** Read in this session, before any GPU test has run in CI (T4 adds the results below).
+- **Windows x64** (`windows-latest` = Windows Server 2025): the image readme lists no GPU driver. Windows itself
+  carries WARP, "a high speed, fully conformant software rasterizer", with Direct3D 12 since Windows 10 and
+  feature levels 12_0 and 12_1 since 1709. SDL's D3D12 backend takes the first adapter by high-performance
+  preference at feature level 11_0 and has no check that rejects a software adapter
+  (`SDL_gpu_d3d12.c`: `EnumAdapterByGpuPreference`, `D3D_FEATURE_LEVEL_CHOICE`; no `DXGI_ADAPTER_FLAG_SOFTWARE`
+  or WARP test anywhere in the file). Expected to render with nothing installed; unproven until T4. Licence:
+  part of Windows.
+- **Linux x64** (`ubuntu-latest`: the runner-images README maps it to Ubuntu 26.04, GitHub's docs page still
+  links 24.04; the job log says which): neither image readme lists Mesa, a Vulkan driver or the Vulkan loader.
+  Needed: Mesa's software Vulkan driver, lavapipe, in Ubuntu's `mesa-vulkan-drivers` package (its file list
+  holds `libvulkan_lvp.so` and `lvp_icd.x86_64.json`), and the Vulkan loader `libvulkan1` if the package does
+  not pull it in (not verified). Licences: Mesa "is licensed according to the terms of the MIT license" (some
+  files carry their own); the Khronos Vulkan loader is Apache-2.0. SDL accepts it: "By default, Vulkan device
+  enumeration includes drivers of all types, including software renderers (for example, the Lavapipe Mesa
+  driver)", and the source only logs a warning for a CPU device unless
+  `SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN` is set. Installed per run by a step
+  in `.github/workflows/ci.yml` (an open file); nothing lasts on the runner and nothing ships in a game.
+- **macOS ARM64** (`macos-latest` = macOS 26, arm64, M1): Metal is part of macOS and nothing can be installed
+  for it. GitHub's runner page and the image readme say nothing about GPU or Metal on these runners. SDL needs
+  `MTLCreateSystemDefaultDevice()` to return a device that supports `MTLGPUFamilyMac2`. Unknown until T4.
+- **Holding a system out.** CI's `check` job runs main's `scripts/check.ps1 -Full` over every test project on
+  every system (`.github/workflows/ci.yml:23-27`), and a skipped or inconclusive test fails it. The script has
+  two parameters, `-Full` and `-Solution`. So holding a system's GPU tests out means either (a) a change to
+  `scripts/check.ps1` on `main` (a process file, the owner's), or (b) `ci.yml` passing that system a
+  `-Solution` that leaves the GPU test projects out (`ci.yml` is an open file and the solution filter a new
+  file, so no process file; whether main's script accepts it that way is for T8 to prove). A test that skips
+  itself when no device exists is ruled out (goal.md *Rejected*).
+
+**Options:**
+1. (recommended) Grant `mesa-vulkan-drivers` (and `libvulkan1` if needed) on the Linux runner; Windows and macOS
+   use what the system has. A system that still cannot render is held out by (b), or by (a) with the exact
+   change put to the owner, until `m4-sample-ci` at the latest.
+2. Grant the Linux packages; hold nothing out. A system that cannot render stays red and the goal is not
+   handed over until it renders (for macOS that could mean a different runner type, a new question).
+3. Grant nothing; hold the GPU test projects out of all three systems until `m4-sample-ci`. Rendering is then
+   proven only on the owner's PC (D3D12 and Vulkan), and Metal not at all.
+
+Sources (opened 2026-12-09): https://wiki.libsdl.org/SDL3/SDL_CreateGPUDeviceWithProperties,
+https://wiki.libsdl.org/SDL3/SDL_CreateGPUDevice, https://wiki.libsdl.org/SDL3/SDL_HINT_GPU_DRIVER,
+https://raw.githubusercontent.com/libsdl-org/SDL/main/src/gpu/vulkan/SDL_gpu_vulkan.c (lines 12173-12180, 12527),
+https://raw.githubusercontent.com/libsdl-org/SDL/main/src/gpu/d3d12/SDL_gpu_d3d12.c (lines 124, 8621-8714),
+https://raw.githubusercontent.com/libsdl-org/SDL/main/src/gpu/metal/SDL_gpu_metal.m (lines 4643-4676),
+https://raw.githubusercontent.com/actions/runner-images/main/README.md,
+https://raw.githubusercontent.com/actions/runner-images/main/images/ubuntu/Ubuntu2404-Readme.md and
+`Ubuntu2604-Readme.md`, `images/windows/Windows2025-VS2026-Readme.md`, `images/macos/macos-26-arm64-Readme.md`,
+https://docs.github.com/en/actions/reference/runners/github-hosted-runners,
+https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp,
+https://docs.mesa3d.org/license.html,
+https://packages.ubuntu.com/noble/amd64/mesa-vulkan-drivers/filelist,
+https://raw.githubusercontent.com/KhronosGroup/Vulkan-Loader/main/LICENSE.txt.
+
+### Evidence from the build servers (T4 adds each system's result here)
+_(none yet: no GPU test has run in CI)_
+
+**Answer:** _(owner)_

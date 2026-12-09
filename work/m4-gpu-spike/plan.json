@@ -25,7 +25,7 @@
         "Each question has its owner layer within the limits of the workflow doc (*Write for the owner*) and its technical fields (work-task skill), cites only sources opened in this session, and is committed and pushed before any other task is started. T9 stays `blocked_by` Q2 and T8 `blocked_by` Q3, and status.md reads `slowed`."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1; goal.md *Approach* 1 and the risks 'Nothing compiles a shader until question 2 is answered' and 'SDL_shadercross may have no ready-made Windows build'. Research only: nothing under `src/`, no package line, no install. The numbers Q1 to Q3 are fixed by this plan (T8 and T9 already carry them), so park them in the goal's order; Q4 exists only if needed. Read the package for Q4 from the `.nupkg` itself (its `.nuspec` dependency groups and its `runtimes/` folder), downloaded into a new empty folder under git-ignored `tmp/t1/` (A3); goal.md saw 2026.1002.1 with an MIT licence, no dependencies and only SDL3's own native library per platform. Check native Claude connectors first when researching a service (owner's global rule); none is expected to apply here. The epic's own wording of the §3 question is in `work/m4-platform-2d/goal.md`, *Owner decides*; design §3 is `docs/design/2026-12-04-engine-design.md:96-124`. Q1 has work going on under the proposal, so it blocks no task. Q3's evidence is completed by T4; Q3 must still be answerable as parked. The owner layer may not carry ids, file names, tool or package names he does not use, or jargon: 'the graphics library', 'the build servers', not the names. No owner file is touched."
     },

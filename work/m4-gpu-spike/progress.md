@@ -64,3 +64,73 @@ reference tests live) and `m1-measurement`'s plan, questions and progress (the s
     owner's list:** a fast test near the 1 s limit, run inside a slow test's inner gate, fails the full gate
     on a busy PC.
   - The number to compare with at the end is run 2: 97.0 s.
+
+## 2026-12-09: T1, the day-one questions and the package version
+
+Research only: nothing under `src/`, no package line, nothing installed, no owner file touched. Q1 (the
+project references), Q2 (the shader compilers) and Q3 (the CI drivers) are parked in `questions.md`, each with
+its owner layer and technical fields. No Q4: the package brings in nothing beyond SDL3 (record below). T9 stays
+`blocked_by` Q2 and T8 `blocked_by` Q3; Q1 blocks nothing. status.md reads `slowed`.
+
+### Decision: which `ppy.SDL3-CS` version (T1, 2026-12-09)
+**Options:** (a) 2026.1002.1, the newest on NuGet (the flat-container index ends
+`…, 2026.623.0, 2026.629.0, 2026.722.0, 2026.1002.1`) and the version goal.md was drafted against. (b) An
+older one (e.g. 2026.722.0): no reason found to prefer it; the package has no stable/prerelease split (every
+version is an "Automated release" of the bindings with an SDL build inside), so older only means an older SDL.
+**Sources:** https://api.nuget.org/v3-flatcontainer/ppy.sdl3-cs/index.json and
+https://api.nuget.org/v3-flatcontainer/ppy.sdl3-cs/2026.1002.1/ppy.sdl3-cs.2026.1002.1.nupkg, downloaded into
+the new empty folder `tmp/t1/ppy-sdl3-cs-2026.1002.1/` (A3) and read as a zip, nothing run. SHA-512 of the
+`.nupkg`: `31F4869D6F14B624…C51E05353BE`.
+**Chosen:** (a) `ppy.SDL3-CS` 2026.1002.1. T2 adds the one line to `quality/Packages.props`.
+
+**What the package holds, read from the `.nupkg` itself:**
+- **Licence:** `<license type="expression">MIT</license>` in `ppy.SDL3-CS.nuspec` ("Copyright (c) 2024 ppy Pty
+  Ltd"; repository https://github.com/ppy/SDL3-CS at commit `442a5a2346600f574f654e95a12d6bf4305a4732`). SDL3
+  itself is zlib-licensed (https://raw.githubusercontent.com/libsdl-org/SDL/main/LICENSE.txt). Both are
+  AGPL-compatible.
+- **NuGet dependency groups:** two, both empty: `net8.0` and `net8.0-android34.0`. No dependencies.
+- **Managed library:** `lib/net8.0/SDL3-CS.dll` (363,008 bytes) and its `.xml`; an Android flavour under
+  `lib/net8.0-android34.0/` (`SDL3-CS.dll`, and `SDL3-CS.aar`, SDL's own Android glue) that a `net10.0` desktop
+  build does not select. It targets net8.0, so its AOT and trim behaviour is unproven here (T5).
+- **Native libraries under `runtimes/`**, one per platform, SDL3 only: `win-x64`, `win-arm64`, `win-x86`
+  (`native/SDL3.dll`); `osx-x64`, `osx-arm64` (`native/libSDL3.dylib`); `linux-x64`, `linux-x86`,
+  `linux-arm64`, `linux-arm` (`native/libSDL3.so`); `ios` (`native/SDL3.xcframework`); `android-arm`,
+  `android-arm64`, `android-x64`, `android-x86` (`native/libSDL3.so`). No SDL_image, SDL_ttf, SDL_mixer or any
+  other library: the package's readme lists those as separate packages.
+- This matches what goal.md saw at drafting (MIT, no dependencies, only SDL3's own native library per
+  platform), so **no Q4 is parked**.
+- **Noted for the keep-or-switch record (T10):** the `win-x64` `SDL3.dll` is stamped file version `3, 5, 0, 0`,
+  and SDL's `main` branch reads 3.5.0 today
+  (https://raw.githubusercontent.com/libsdl-org/SDL/main/include/SDL3/SDL_version.h). So the package ships a
+  build of SDL's development branch, not a tagged stable release. It is still SDL3 itself and nothing beyond
+  it; what it means for stability is evidence for T10, and T2 records the version SDL reports at run time.
+
+**What the research for the questions found** (sources are listed in each question):
+- SDL_shadercross has no release from libsdl-org, only CI workflow artifacts; from its official source it is
+  built. Its own script fetches Microsoft's DXC binaries (v1.9.2602) for Windows and Linux x64 by SHA-256, and
+  none for macOS. This PC already has what a build needs (CMake 3.31.6 and Ninja inside Visual Studio 2022, MSVC
+  14.44.35207, git), so the recommended choice in Q2 installs nothing.
+- SDL's Vulkan backend accepts a software (CPU) device by default and only logs a warning; its D3D12 backend
+  has no check that rejects a software adapter; Metal needs a device supporting `MTLGPUFamilyMac2`. The Linux
+  runner images list no Vulkan driver; the Windows runner has WARP as part of Windows; nothing is documented
+  about Metal on the macOS ARM64 runner. T4's CI attempt turns each of these from expected into measured.
+- Native Claude connectors were checked first (owner's global rule): none covers NuGet, SDL or GitHub runner
+  images, so the sources are the projects' own pages and files.
+- A `gh api` call to read a public release list was refused by the guard (outside the allowed `gh` set); the
+  same facts came from the public pages and the downloaded files, and no `gh` call beyond `gh run list` was made.
+
+**Evidence:** fast check `GREEN in 11.2s` at the start of the session (build 6.4 s, fast tests 4.4 s, guard
+scan 0.4 s) and `GREEN in 6.3s` after the change. CI on the planning commit: run 48284325854,
+`completed success`. The owner layer of Q1 to Q3 was measured against the workflow doc's limits with a
+throwaway script (`tmp/t1/measure-owner-layer.ps1`): every heading, decision, reason, label, meaning and
+recommendation is within its limit.
+
+**Looked at:** the questions as the owner's board will show them (the plain fields of each `Q` entry, read
+back from `questions.md`), and the package's file list and `.nuspec` printed from the `.nupkg`.
+
+**Follow-ups noticed:**
+- `ubuntu-latest` is moving from Ubuntu 24.04 to 26.04 (runner-images README); the job log says which image a
+  run used. T4 records it with each result.
+- Whether `mesa-vulkan-drivers` pulls in the Vulkan loader (`libvulkan1`) was not verified (the package page
+  timed out); Q3 asks for both, and T8 installs only what is needed.
+- The `shadercross` command line was not read; T9 reads it from `src/cli.c` once Q2 is answered.
