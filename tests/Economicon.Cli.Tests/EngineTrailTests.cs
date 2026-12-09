@@ -45,6 +45,13 @@ public class EngineTrailTests
 
     private static readonly string[] NoValueAtAll = ["-"];
 
+    // The trail over the reduced set, written once for the whole fixture. The reduced set is fixed, so every
+    // test that only reads the trail reads the same bytes; building it per test put fifteen folds of the
+    // whole input set in the fast tier, and the fast tier is also run nested inside the full gate
+    // (PublicApiGateTests), where a loaded CI runner measured one of them at 1.1 s against the 1 s limit
+    // (progress.md, T4). Written under the invariant culture whatever the test touching it first has set.
+    private static readonly byte[] TheTrail = BytesWrittenUnderTheInvariantCulture();
+
     // A value is 16 hex digits (raw bits), a small signed number (a comparison or a flag), a Fixed64's
     // invariant decimal text, or '-' where the operation failed. No form of a float or a double is among
     // them: nothing here can hold an exponent, a NaN or an infinity.
@@ -154,7 +161,9 @@ public class EngineTrailTests
         });
     }
 
+    // Two folds of the whole reduced set, so the slow tier: check.ps1 -Full and every CI job run it.
     [Test]
+    [Category("Slow")]
     public void Trail_WrittenTwiceInOneProcess_IsTheSameBytes()
     {
         var first = BytesOfTheTrail();
@@ -168,17 +177,12 @@ public class EngineTrailTests
     [TestCase("en-US")]
     [TestCase("de-DE")]
     [TestCase("tr-TR")]
+    [Category("Slow")]
     public void Trail_UnderACulture_IsTheSameBytesAsUnderTheInvariantOne(string culture)
     {
-        byte[] underTheInvariantCulture;
-        using (new WhileTheCultureIs(WhileTheCultureIs.Invariant))
-        {
-            underTheInvariantCulture = BytesOfTheTrail();
-        }
-
         using var _ = new WhileTheCultureIs(culture);
 
-        Assert.That(BytesOfTheTrail(), Is.EqualTo(underTheInvariantCulture).And.Not.Empty);
+        Assert.That(BytesOfTheTrail(), Is.EqualTo(TheTrail).And.Not.Empty);
     }
 
     // The three cases above cannot fail while the build runs with invariant globalization: every named
@@ -186,17 +190,12 @@ public class EngineTrailTests
     // teeth - a culture whose decimal separator and signs really differ, which is what a value formatted
     // through the current culture would show.
     [Test]
+    [Category("Slow")]
     public void Trail_UnderACultureWhoseNumbersReadDifferently_IsTheSameBytesAsUnderTheInvariantOne()
     {
-        byte[] underTheInvariantCulture;
-        using (new WhileTheCultureIs(WhileTheCultureIs.Invariant))
-        {
-            underTheInvariantCulture = BytesOfTheTrail();
-        }
-
         using var _ = new WhileTheCultureIs(WhileTheCultureIs.WhereNumbersReadDifferently());
 
-        Assert.That(BytesOfTheTrail(), Is.EqualTo(underTheInvariantCulture).And.Not.Empty);
+        Assert.That(BytesOfTheTrail(), Is.EqualTo(TheTrail).And.Not.Empty);
     }
 
     // The test goal.md asks to run in the Windows CI job, where a line ending is the one the platform would
@@ -204,7 +203,7 @@ public class EngineTrailTests
     [Test]
     public void Trail_HoldsNoCarriageReturn()
     {
-        Assert.That(BytesOfTheTrail(), Has.None.EqualTo((byte)'\r'));
+        Assert.That(TheTrail, Has.None.EqualTo((byte)'\r'));
     }
 
     /// <summary>
@@ -240,6 +239,13 @@ public class EngineTrailTests
     private static TestCaseData Case(string section, string[] rowsOrFailures) =>
         new TestCaseData(section, rowsOrFailures).SetArgDisplayNames(section);
 
+    private static byte[] BytesWrittenUnderTheInvariantCulture()
+    {
+        using var _ = new WhileTheCultureIs(WhileTheCultureIs.Invariant);
+
+        return BytesOfTheTrail();
+    }
+
     private static byte[] BytesOfTheTrail()
     {
         using var output = new MemoryStream();
@@ -249,7 +255,7 @@ public class EngineTrailTests
     }
 
     private static string[] LinesOf(string section) =>
-        Encoding.UTF8.GetString(BytesOfTheTrail())
+        Encoding.UTF8.GetString(TheTrail)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Where(line => line.StartsWith(section + " ", StringComparison.Ordinal))
             .ToArray();
