@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Economicon.Core;
 
@@ -14,17 +15,35 @@ public static partial class DMath
     /// <exception cref="OverflowException">The sum is outside the range a <see cref="long"/> holds.</exception>
     public static long Add(long left, long right)
     {
-        // Two values of the same sign whose sum takes the other sign is the only way an add leaves the range,
-        // and the sign bit of (left ^ sum) & (right ^ sum) says exactly that, in three instructions
-        // (work/m1-fixed-math/progress.md, T1). The same check Fixed64's add makes, over units rather than
-        // 2⁻³² steps.
-        var sum = unchecked(left + right);
-        if (((left ^ sum) & (right ^ sum)) < 0)
+        if (!TryAdd(left, right, out var sum))
         {
             ThrowMoneyOverflowed("Add", "exact sum");
         }
 
         return sum;
+    }
+
+    /// <summary>
+    /// <see cref="Add"/> for a caller that may not throw: false, and a sum of zero, where that one throws.
+    /// </summary>
+    // The Try forms are marked for inlining so the form that throws, built on each, stays the few
+    // instructions it was, and a loop over one has no call per element.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryAdd(long left, long right, out long sum)
+    {
+        // Two values of the same sign whose sum takes the other sign is the only way an add leaves the range,
+        // and the sign bit of (left ^ sum) & (right ^ sum) says exactly that, in three instructions
+        // (work/m1-fixed-math/progress.md, T1). The same check Fixed64's add makes, over units rather than
+        // 2⁻³² steps.
+        var wrapped = unchecked(left + right);
+        if (((left ^ wrapped) & (right ^ wrapped)) < 0)
+        {
+            sum = 0;
+            return false;
+        }
+
+        sum = wrapped;
+        return true;
     }
 
     /// <summary>The exact difference of two counts or amounts.</summary>
@@ -33,15 +52,32 @@ public static partial class DMath
     /// </exception>
     public static long Subtract(long left, long right)
     {
-        // The mirror of the add: only two values of opposite sign can leave the range, and then the difference
-        // takes the sign of the right one, so it differs from the left one in its sign bit.
-        var difference = unchecked(left - right);
-        if (((left ^ right) & (left ^ difference)) < 0)
+        if (!TrySubtract(left, right, out var difference))
         {
             ThrowMoneyOverflowed("Subtract", "exact difference");
         }
 
         return difference;
+    }
+
+    /// <summary>
+    /// <see cref="Subtract"/> for a caller that may not throw: false, and a difference of zero, where that
+    /// one throws.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TrySubtract(long left, long right, out long difference)
+    {
+        // The mirror of the add: only two values of opposite sign can leave the range, and then the difference
+        // takes the sign of the right one, so it differs from the left one in its sign bit.
+        var wrapped = unchecked(left - right);
+        if (((left ^ right) & (left ^ wrapped)) < 0)
+        {
+            difference = 0;
+            return false;
+        }
+
+        difference = wrapped;
+        return true;
     }
 
     /// <summary>
@@ -52,18 +88,35 @@ public static partial class DMath
     /// </exception>
     public static long Multiply(long left, long right)
     {
-        // The full product in 128 bits, then one comparison: a product fits in a long exactly when
-        // truncating it to 64 bits changed nothing. Written over Int128 rather than as the usual
-        // divide-the-product-back test, which costs a 64-bit division and still needs the lowest value and -1
-        // handled on their own.
-        var product = (Int128)left * right;
-        var truncated = unchecked((long)product);
-        if (product != truncated)
+        if (!TryMultiply(left, right, out var product))
         {
             ThrowMoneyOverflowed("Multiply", "exact product");
         }
 
-        return truncated;
+        return product;
+    }
+
+    /// <summary>
+    /// <see cref="Multiply"/> for a caller that may not throw: false, and a product of zero, where that one
+    /// throws.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryMultiply(long left, long right, out long product)
+    {
+        // The full product in 128 bits, then one comparison: a product fits in a long exactly when
+        // truncating it to 64 bits changed nothing. Written over Int128 rather than as the usual
+        // divide-the-product-back test, which costs a 64-bit division and still needs the lowest value and -1
+        // handled on their own.
+        var exact = (Int128)left * right;
+        var truncated = unchecked((long)exact);
+        if (exact != truncated)
+        {
+            product = 0;
+            return false;
+        }
+
+        product = truncated;
+        return true;
     }
 
     /// <summary>

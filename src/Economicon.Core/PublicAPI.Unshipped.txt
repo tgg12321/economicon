@@ -205,3 +205,14 @@ Economicon.Core.LogMessageAttribute
 Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
 Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
 Economicon.Core.LogMessageAttribute.Template.get -> string!
+static Economicon.Core.DMath.TryAbs(long value, out long distance) -> bool
+static Economicon.Core.DMath.TryAdd(long left, long right, out long sum) -> bool
+static Economicon.Core.DMath.TryClamp(long value, long minimum, long maximum, out long clamped) -> bool
+static Economicon.Core.DMath.TryExp(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 exponential) -> bool
+static Economicon.Core.DMath.TryLog(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 logarithm) -> bool
+static Economicon.Core.DMath.TryMultiply(long left, long right, out long product) -> bool
+static Economicon.Core.DMath.TryPow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent, out Economicon.Core.Fixed64 power) -> bool
+static Economicon.Core.DMath.TrySqrt(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 root) -> bool
+static Economicon.Core.DMath.TrySubtract(long left, long right, out long difference) -> bool
+static Economicon.Core.Fixed64.TryDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
+static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 product) -> bool
