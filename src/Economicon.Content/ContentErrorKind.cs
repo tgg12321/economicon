@@ -124,4 +124,16 @@ public enum ContentErrorKind
 
     /// <summary>Two files of one pack have the same path, which no folder could hold.</summary>
     PathTwiceInPack = 38,
+
+    /// <summary>A pack depends on a pack the set it loads with has not.</summary>
+    MissingDependency = 39,
+
+    /// <summary>Packs depend on each other in a circle, so no order can put each after the others.</summary>
+    DependencyCycle = 40,
+
+    /// <summary>A pack works with game versions that do not include the game that is running.</summary>
+    GameVersionMismatch = 41,
+
+    /// <summary>The player's own order puts a pack before a pack it depends on.</summary>
+    PlayerOrderBreaksDependency = 42,
 }

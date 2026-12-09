@@ -318,6 +318,13 @@ Economicon.Content.PackOrderReason.PlayerOrder = 3 -> Economicon.Content.PackOrd
 override Economicon.Content.OrderedPack.GetHashCode() -> int
 static Economicon.Content.OrderedPack.operator !=(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
 static Economicon.Content.OrderedPack.operator ==(Economicon.Content.OrderedPack left, Economicon.Content.OrderedPack right) -> bool
-static Economicon.Content.PackOrder.Of(System.Collections.Immutable.ImmutableArray<Economicon.Content.PackManifest!> manifests) -> Economicon.Content.PackOrder!
+static Economicon.Content.PackOrder.Of(System.Collections.Immutable.ImmutableArray<Economicon.Content.PackManifest!> manifests, Economicon.Content.PackVersion? game = null) -> Economicon.Content.PackOrder!
 ~override Economicon.Content.OrderedPack.Equals(object obj) -> bool
 ~override Economicon.Content.OrderedPack.ToString() -> string
+Economicon.Content.ContentErrorKind.DependencyCycle = 40 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.GameVersionMismatch = 41 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.MissingDependency = 39 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.PlayerOrderBreaksDependency = 42 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentStage.Ordering = 2 -> Economicon.Content.ContentStage
+Economicon.Content.PackOrder.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Content.PackOrder.Ok.get -> bool

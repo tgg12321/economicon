@@ -13,4 +13,11 @@ public enum ContentStage
 
     /// <summary>Reading what a pack holds: its archive, its files, its manifest and their text.</summary>
     Reading = 1,
+
+    /// <summary>
+    /// Putting the packs in load order: what each pack depends on, which game versions it works with and
+    /// the player's own order. It runs only when reading found no fault, because a pack whose manifest
+    /// could not be read has no known ID for another pack to depend on.
+    /// </summary>
+    Ordering = 2,
 }

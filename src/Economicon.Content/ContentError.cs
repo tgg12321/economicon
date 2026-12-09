@@ -56,10 +56,14 @@ public sealed record ContentError
         "too-many-entries",
         "compresses-too-well",
         "path-twice-in-pack",
+        "missing-dependency",
+        "dependency-cycle",
+        "game-version-mismatch",
+        "player-order-breaks-dependency",
     ];
 
     // Indexed by ContentStage, for the same reason.
-    private static readonly ImmutableArray<string> StageNames = ["none", "reading"];
+    private static readonly ImmutableArray<string> StageNames = ["none", "reading", "ordering"];
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>

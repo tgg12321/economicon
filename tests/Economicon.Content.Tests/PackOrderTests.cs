@@ -13,9 +13,20 @@ namespace Economicon.Content.Tests;
 /// </summary>
 public class PackOrderTests
 {
+    /// <summary>The line the first dependency of a test manifest is written on.</summary>
+    private const int FirstDependencyLine = 6;
+
+    /// <summary>The line a test manifest declares the game versions it works with on.</summary>
+    private const int GameVersionsLine = 4;
+
     private static readonly string[] ByIdAlone = ["aaa", "mmm", "zulu"];
     private static readonly string[] AfterItsDependency = ["zulu", "aaa"];
     private static readonly string[] TheOneSixPackOrder = ["base mmm nnn yankee zulu aaa"];
+    private static readonly string[] ModNeedsMissing = ["mod", "missing"];
+    private static readonly string[] TheCircle = ["one", "three", "two"];
+
+    private static readonly ContentErrorKind[] TheTwoRootFaults =
+        [ContentErrorKind.MissingDependency, ContentErrorKind.DependencyCycle];
 
     [Test]
     public void Of_PacksThatDependOnNothing_OrdersThemByOrdinalPackId()
@@ -61,6 +72,103 @@ public class PackOrderTests
         Assert.That(order.Packs.Select(each => each.Follows), Is.All.Empty);
     }
 
+    [Test]
+    public void Of_APackDependingOnAPackTheSetHasNot_NamesBothAndTheLineThatAsksForIt()
+    {
+        var order = PackOrder.Of([Manifest("mod", "base", "missing"), Manifest("base")]);
+
+        var fault = order.Errors.Single();
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.MissingDependency));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Ordering));
+        Assert.That(fault.Where.Path, Is.EqualTo(PackManifest.FileName));
+        Assert.That(fault.Where.Line, Is.EqualTo(FirstDependencyLine + 1));
+        Assert.That(fault.Ids, Is.EqualTo(ModNeedsMissing));
+    }
+
+    [Test]
+    public void Of_APackSetWithAFault_GivesNoLoadOrderAtAll()
+    {
+        var order = PackOrder.Of([Manifest("mod", "missing")]);
+
+        Assert.That(order.Ok, Is.False);
+        Assert.That(order.Packs, Is.Empty);
+    }
+
+    [Test]
+    public void Of_APackThatDoesNotWorkWithTheGameThatIsRunning_NamesThePackItsRangeAndTheGame()
+    {
+        var order = PackOrder.Of([WorkingWith("old", "[1.0.0,2.0.0)")], new PackVersion(2, 1, 0));
+
+        var fault = order.Errors.Single();
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.GameVersionMismatch));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Ordering));
+        Assert.That(fault.Where.Line, Is.EqualTo(GameVersionsLine));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("old"));
+        Assert.That(fault.Message, Does.Contain("[1.0.0,2.0.0)").And.Contain("2.1.0"));
+    }
+
+    [Test]
+    public void Of_APackThatWorksWithTheGameThatIsRunning_IsOrderedWithoutAFault()
+    {
+        var order = PackOrder.Of([WorkingWith("fine", "[1.0.0,2.0.0)")], new PackVersion(1, 9, 9));
+
+        Assert.That(order.Ok, Is.True);
+    }
+
+    [Test]
+    public void Of_NoGameVersionGiven_LeavesEveryPacksGameVersionsUnchecked()
+    {
+        var order = PackOrder.Of([WorkingWith("old", "[1.0.0,2.0.0)")]);
+
+        Assert.That(order.Ok, Is.True);
+    }
+
+    [Test]
+    public void Of_PacksThatDependOnEachOtherInACircle_GivesOneFaultNamingEveryPackInIt()
+    {
+        var order = PackOrder.Of([Manifest("one", "two"), Manifest("two", "three"), Manifest("three", "one")]);
+
+        var fault = order.Errors.Single();
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.DependencyCycle));
+        Assert.That(fault.Stage, Is.EqualTo(ContentStage.Ordering));
+        Assert.That(fault.Where.Line, Is.EqualTo(FirstDependencyLine));
+        Assert.That(fault.Ids, Is.EqualTo(TheCircle));
+    }
+
+    [Test]
+    public void Of_APackThatDependsOnItself_IsACircleOfOnePack()
+    {
+        var order = PackOrder.Of([Manifest("alone", "alone")]);
+
+        var fault = order.Errors.Single();
+        Assert.That(fault.Kind, Is.EqualTo(ContentErrorKind.DependencyCycle));
+        Assert.That(fault.Ids.Single(), Is.EqualTo("alone"));
+    }
+
+    [Test]
+    public void Of_APackDependingOnACircleOrOnAPackMissingOne_GetsNoFaultOfItsOwnForThat()
+    {
+        var order = PackOrder.Of(
+        [
+            Manifest("circleone", "circletwo"),
+            Manifest("circletwo", "circleone"),
+            Manifest("needsnothingthere", "gone"),
+            Manifest("after", "circleone", "needsnothingthere"),
+            Manifest("further", "after"),
+        ]);
+
+        Assert.That(Kinds(order), Is.EqualTo(TheTwoRootFaults));
+        Assert.That(order.Errors.SelectMany(each => each.Ids), Has.No.Member("after"));
+        Assert.That(order.Errors.SelectMany(each => each.Ids), Has.No.Member("further"));
+    }
+
+    private static ImmutableArray<ContentErrorKind> Kinds(PackOrder order) =>
+        [.. order.Errors.Select(each => each.Kind).Distinct().Order()];
+
+    /// <summary>A pack that depends on nothing and declares the game versions it works with.</summary>
+    private static PackManifest WorkingWith(string id, string gameVersions) =>
+        Written(id, gameVersions, []);
+
     // The six-pack set the determinism test drives: two packs with nothing to follow, three following
     // `base`, and `aaa` - which sorts first of all six - following `zulu`, which sorts last.
     private static IEnumerable<ImmutableArray<PackManifest>> EverySixPackOrder()
@@ -102,15 +210,24 @@ public class PackOrderTests
     private static ImmutableArray<string> Ids(PackOrder order) =>
         [.. order.Packs.Select(each => each.Manifest.Id)];
 
-    private static PackManifest Manifest(string id, params string[] dependsOn)
+    /// <summary>
+    /// A manifest with one dependency to a line, so that a fault about a dependency can be held to the line
+    /// that dependency was written on: the first is on <see cref="FirstDependencyLine"/> and each next one a
+    /// line below.
+    /// </summary>
+    private static PackManifest Manifest(string id, params string[] dependsOn) =>
+        Written(id, "(,)", dependsOn);
+
+    private static PackManifest Written(string id, string gameVersions, string[] dependsOn)
     {
-        var deps = string.Join(", ", dependsOn.Select(each => $"\"{each}\""));
+        var deps = string.Concat(dependsOn.Select(each => $"\n    \"{each}\","));
         var text = $$"""
             {
               "id": "{{id}}",
               "version": "1.0.0",
-              "gameVersions": "(,)",
-              "dependencies": [{{deps}}]
+              "gameVersions": "{{gameVersions}}",
+              "dependencies": [{{deps}}
+              ]
             }
             """;
         var read = PackManifest.Read(id, Encoding.UTF8.GetBytes(text));
