@@ -1918,3 +1918,20 @@ differs from main's by the one `engine:serialize-load` line; `EngineSuite.cs` is
 still at `f706ea8` when this was written. Every task now passes; the next session is `finish-goal`, which
 runs no adversary (both rounds are used; see the entry before this task's) and whose push of this record
 starts one more CI run to wait for.
+
+## Finish, third session, 2026-12-09: summary written, pull request opened
+
+No adversary ran: both rounds are used (round 1 SHIP, round 2 SHIP, no findings in either). T11's merge came
+after round 2 and was not seen by it; the summary says so, under *Review* and in the owner's *Before you
+merge*.
+
+- Every task in plan.json passes (T1 to T11). `origin/main` is still at `f706ea8`, an ancestor of the branch
+  (`git rev-list --left-right --count HEAD...origin/main`: `48 0`), so there was nothing to merge.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on `a1cbd2f`: `GREEN in 196.0s` (build 37.9s, all tests
+  156.0s, guard scan 2.0s), the same 12 notes for review.
+- CI on `a1cbd2f`: https://github.com/tgg12321/economicon/actions/runs/48390408862, green in all five jobs
+  (`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot`, `compare-trails`).
+  Nothing was pushed while it ran.
+- The two `git grep`s the summary carries were run again on the head: both print nothing (exit 1).
+- `work/m2-commands-persistence/status.md` did not exist; it is written now, as finish-goal asks for a goal
+  with a parent epic.
