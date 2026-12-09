@@ -1309,3 +1309,9 @@ full disk catches it there.
 - The half-written line of a call that throws from a hand-over (the stream failed) stays in the buffer.
 
 Assumptions logged: questions.md A24 to A26.
+
+**The build server (T6).** The first push of this task (`d3578ed`) is green on the three OS jobs and NativeAOT.
+The docs-only push before it (`b09aca5`) was red on Windows alone:
+`Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (the quality tests' scratch folder) threw the
+same `IOException` T5 noted, now twice in this goal's Windows runs. Nothing of this goal's is in it; a
+follow-up for whoever owns that test: its wait for the folder to be released is too short for a hosted runner.
