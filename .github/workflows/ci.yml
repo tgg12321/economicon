@@ -31,7 +31,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers libvulkan1
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
           apt-cache depends mesa-vulkan-drivers
           dpkg-query --show mesa-vulkan-drivers libvulkan1
       # The gate script and the list of owner-controlled files come from main, so a branch cannot be judged
@@ -115,7 +115,7 @@ jobs:
       - name: Install Mesa's software Vulkan driver
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers libvulkan1
+          sudo apt-get install --yes --no-install-recommends mesa-vulkan-drivers
       - name: Run the render smoke program on the regular runtime
         run: dotnet run --project src/Economicon.RenderSmoke -c Release -- --report "$RUNNER_TEMP/render-smoke-jit.json"
       - name: Publish the render smoke program with NativeAOT
