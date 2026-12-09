@@ -1529,3 +1529,35 @@ with the metrics interval and a log made with the rate limit, and calls `metrics
   the M0 follow-ups goal.md lists as out of scope; it came with the switch).
 
 Assumptions logged: questions.md A27 to A30.
+
+## T8: merged `main`; blocked, waits on two other lanes (2026-12-09)
+**What happened.** T8 is the first task not passing. As its first criterion says, it started by merging
+`origin/main` (50 commits: `m1-determinism-analyzers`, the empty `Economicon.Content` project, the CI test-host
+timeout). Merge commit `c0c6f2b`, pushed.
+
+- One conflict, `src/Economicon.Core/PublicAPI.Unshipped.txt`: both sides appended lines at the end of the
+  file (this goal's scheduler, capture switch, rate limit and sampler members; main's `LogMessageAttribute`).
+  Both kept, this goal's first. Every other file merged by itself.
+- `pwsh -NoProfile -File scripts/check.ps1` after the merge commit: `GREEN in 32.6s` (build, fast tests, guard
+  scan). Before the commit the guard scan was red on fifteen other goals' `goal.md` files: with the merge not
+  yet committed the scan's base is the old branch point, so main's own changes look like this branch's. It
+  cleared with the commit, as `scripts/test-gates.sh` expects of a merge of main; no file was reverted.
+- No "Notes for review" line was added by the merge once committed (the six listed are T7's).
+
+**Blocked.** Neither child T8 needs is on `main`: `origin/main` has no `World`, system context, table store or
+hash-trail type (`git grep` over `origin/main -- src` for `class World`, `HashTrail`, `TableStore`: nothing),
+and no `work/m1-world-schedule/` or `work/m1-table-stores-hashing/` folder. Their branches exist
+(`origin/goal/m1-world-schedule` at `487059e`, 9 of 10 tasks passing; `origin/goal/m1-table-stores-hashing` at
+`943ed8a`, 4 of 9, itself waiting on another lane). By goal.md, *Waiting on other lanes*, T8's `blocked_by` is
+set to "waits on `m1-world-schedule` and `m1-table-stores-hashing` reaching main" (not an owner question) and
+no stand-in world, store or trail is built. T9 and T10 depend on T8, so no task is workable; `status.md` says
+`stuck`. A later session fetches, and clears the mark once both children are on `main` (questions.md, A3).
+
+**Seen on the way, for T10.** With main merged the six determinism rules already run on this branch:
+`quality/Economicon.props` references `Economicon.Analyzers` from every project, `Economicon.Core` and
+`testmods/TestMod` are both stamped tier L, and the build above is clean with no `ECON01xx` suppression in
+`src/Economicon.Core`, `src/Economicon.Sim` or `testmods` (`git grep`: nothing). T10 still confirms it at its
+own merge, when the jobs code that reaches the world exists.
+
+**Not run.** The full check and the Release benchmarks: the merge changed no scheduler or diagnostics code,
+and CI runs the full check on this push.
