@@ -1226,3 +1226,197 @@ to the compiler's own error).
   build fails either way and the ECON error says why.
 - A member whose type does not bind (a typo) gets ECON0120 beside the compiler's CS0246.
 - T9: TestMod's struct needs `[StructLayout]` (T6's note) and is the mod-side proof of these errors' reach.
+
+## T8: `serialize-load` on the generated record, its first baseline, the generated code run natively in CI (2026-12-09)
+
+`origin/main` first: nothing new on it (`git log HEAD..origin/main` is empty after a fetch). Built test-first.
+
+**What changed.**
+- `src/Economicon.Cli/SerializeLoadRecord.cs`, `SerializeLoadPayload.cs`: two marked structs, a positional
+  record each. The record is design 4.7's header (command type `int`, player `int`, target tick `long`,
+  sequence `int`) holding the 32-byte payload (an `EntityId`, a `Fixed64`, a `long`, two `int`): 52 bytes. It
+  is the scenario's own record, not the engine's command, which is `m2-commands-events`'s.
+- `src/Economicon.Cli/SerializeLoad.cs`: the tick. It stamps the tick number into 1,000 records made in the
+  constructor, writes them through the generated `Write` into a `ByteWriter` it keeps (limit exactly 52,000
+  bytes), reads each back through the generated `Read`, compares it with the record written (`!=`, every
+  member) and throws on the first that differs, then asks for the end of input.
+- `src/Economicon.Cli/EngineSuite.cs`: `engine:serialize-load`, the suite's sixth scenario, 100 warm-up and
+  10,001 measured ticks, its budget, and what it produced (the count of records read back as written).
+- `benchmarks/Economicon.Benchmarks/SerializeLoadCheck.cs` and `Program.cs`: the flag `--serialize-load`.
+- `.github/workflows/ci.yml`: one step in the NativeAOT job.
+- `benchmarks/baselines.jsonl`: one line added.
+- Tests: `tests/Economicon.Cli.Tests/SerializeLoadTests.cs` (5), three in `EngineSuiteTests.cs`,
+  `tests/Economicon.Benchmarks.Tests/SerializeLoadCheckTests.cs` (4), two in `ProgramTests.cs`, and the golden
+  file `tests/Economicon.Benchmarks.Tests/SerializeLoad.Sample.verified.txt`.
+
+### Measurements
+
+**Machine:** the owner's PC, AMD Ryzen 9 9950X3D, Windows 11, .NET 10.0.15 x64, Release,
+`TieredCompilation=false`; inside the agent job (processors 16-31, below normal priority), other agents'
+builds and the owner's own programs running on and off. `src\Economicon.Cli\bin\Release\net10.0\econ.exe bench
+engine --json`, each run its own process; 1,000 records a tick, 10,001 measured ticks; every run allocated 0
+bytes and produced `10101000`. Times in µs.
+
+| Runs | Median | 99th percentile | Maximum |
+|------|--------|-----------------|---------|
+| Five, PC quiet | 14.5 in all five | 14.7 to 16.7 | 20.9 to 67.5 |
+| Five, with 16 busy loops started on the 16 processors the run may use | 28.4 to 30.7 | 35.0 to 55.6 | 2,071 to 31,584 |
+| Five stored by `--record` (one beside other work, four quiet) | 14.5 to 15.8 | 14.9 to 28.3 | 25.3 to 166.8 |
+| Three after the baseline, exit 0, `6 passed, 0 failed` | 14.5 to 14.7 | 15.6 to 28.2 | 36.9 to 201.1 |
+| Three of `econ` published with NativeAOT (`-r win-x64 -p:PublishAot=true`) | 17.3 to 18.0 | 19.0 to 21.9 | 23.5 to 60.5 |
+
+Between the first and the second `--record` run the PC was busy with other work (other agents' `dotnet`
+processes): four runs measured medians of 16.0 to 26.2 µs and worst ticks of 3.2 to 39.2 ms, were over budget,
+and were not stored, which is what `--record` does with a run outside its budget. In the same minutes three
+plain runs of the suite had `diag-load`, `fixed-math`, `dmath`, `rng-draws` and `entity-ids` over their budgets
+too, so it was the machine and not this scenario.
+
+**T1's hand-written number beside the final one.** T1, hand-written record code on the prototype's own types
+(variant 7: the class writer, the `ref struct` reader, each read named): 20.2 to 25.8 µs. T5, hand-written
+calls on the shipped types: 14.3 to 27.2 µs; T5's generated prototype, inlined: 15.8 to 29.8 µs. Final, the
+generated record in `econ bench`: **14.5 µs** on the quiet PC (14.3 to 14.8 in every quiet run), to 30.7 µs
+with every allowed processor kept busy, 17.3 to 18.0 µs in the native build; 0 bytes a record everywhere.
+Against the provisional 100 µs: 6.9 times inside it when quiet, 3.3 times when loaded.
+
+**The baseline:** `{"scenario":"engine:serialize-load", ... "logicalProcessors":16,"medianNanoseconds":14600,
+"percentile99Nanoseconds":16700,"maximumNanoseconds":64100}`, the median of the five stored runs, written by
+the fifth `--record` run. `git diff` of `benchmarks/baselines.jsonl` showed that one added line and nothing
+else: no stored baseline was touched.
+
+### Decision: where `serialize-load` lives, its suite, and how the NativeAOT job runs the generated code (T8, 2026-12-09)
+
+**Where and which suite.** In `src/Economicon.Cli` beside the five loads the engine already has, in the suite
+`engine`: `econ bench engine` is the command the owner already runs, `--against` and the baseline file cover
+it with nothing new, and the generator reaches `Economicon.Cli` as it reaches every project (T5's record).
+The alternative, a suite of its own, would be a second command to remember for one scenario.
+**Options, the native run:**
+- **`econ bench engine` in the natively published `econ`** the job already has. It judges times, and a
+  hosted runner has no baseline (a missing baseline is exit 1) and ticks too noisy to judge (the job's own
+  comment on `diag-load`). It also prints no bytes to compare. Measured here on the owner's PC instead: the
+  table's last row.
+- **A new `econ` verb** that writes and reads a value. goal.md's *Out* excludes a verb that decodes bytes,
+  and a verb only CI calls is surface nothing else needs.
+- **The benchmark program the job already publishes natively** (`benchmarks/Economicon.Benchmarks`), with a
+  flag of its own, as `--allocation-only` is for `diag-load`. It needs no new project and no new publish
+  step. With `--serialize-load` it runs 110 ticks of the scenario (110,000 records, each compared with
+  what was written; the tick's exception ends the process), fails on a byte allocated on the tick's thread
+  over the last 100 ticks, and prints the bytes of two fixed records (the default, and one whose bytes
+  count up from 01) on standard output and nothing else there.
+**The golden file.** Two ways to hold the native bytes to it: the program reads the file (a path argument,
+file reading in the benchmark program), or the job compares the program's output with the committed file
+(`cmp`, as the job already compares `info --json`, `log.jsonl` and `metrics.json` between the two builds).
+The second needs no code, and the same text is held to the same file by a test in the regular build
+(`Golden.Verify`), which CI runs on Windows, Linux and macOS.
+**Sources (opened this session):**
+https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax (the unspecified shell on
+a non-Windows runner is `bash -e {0}`: "fail-fast behavior is enforced using `set -e`", and `-o pipefail` is
+applied only "when `shell: bash` is specified", so the step has no pipe after the binary and a redirect, which
+keeps the program's exit code) · `.github/workflows/ci.yml` as it was · the experiment: `dotnet publish
+benchmarks/Economicon.Benchmarks -c Release -r win-x64 -p:PublishAot=true` with no warning, then
+`Economicon.Benchmarks.exe --serialize-load`: exit 0, `serialize-load: 1100000 records read back as written;
+0 B allocated on the tick's thread over the last 1000 ticks` on standard error, and 427 bytes on standard
+output identical to the golden file's 427. (That was the first version, at 1,100 ticks; see *CI found* below.)
+**Chosen:** the scenario in `Economicon.Cli` and the suite `engine`; the native run through the benchmark
+program's `--serialize-load` and a `cmp` with `tests/Economicon.Benchmarks.Tests/SerializeLoad.Sample.verified.txt`.
+
+### Decision: the budget of `serialize-load` (T8, 2026-12-09)
+
+**Options, the median:** (a) the provisional 100 µs; (b) 1.9 times the slowest quiet median, the multiplier
+`fixed-math`, `rng-draws` and `entity-ids` were tightened by: 28 µs, which the loaded runs (28.4 to 30.7 µs)
+break, and the owner games on this PC; (c) 50 µs, half the provisional, the number T1 and T5 both expected:
+3.4 times the quiet median and 1.6 times the slowest median of any run.
+**Options, the 99th percentile:** (a) 2.5 times the worst quiet one, 42 µs, which a loaded run (55.6 µs)
+breaks; (b) 100 µs, what the goal allowed the median: 1.8 times the worst measured.
+**Options, the maximum** (the provisional named none): (a) 2.5 times the worst tick of the first five quiet
+runs, 170 µs: the first stored `--record` run had 166.8 µs and a later run inside every other number had
+201.1 µs; (b) `entity-ids`' 300 µs, the suite's other microsecond scenario, whose record says why its
+maximum is not the frame: at this size the worst tick is the operating system taking the core away; (c)
+`diag-load`'s 2 ms.
+**Sources:** the measurements above; `EngineSuite.cs`' records of the other budgets.
+**Chosen:** median 50 µs, 99th percentile 100 µs, maximum 300 µs. Tightened, not loosened: the provisional
+was a median of 100 µs. With every allowed processor kept busy the maximum is milliseconds whatever the
+budget (the scheduler), as it is for `entity-ids` and `diag-load`; `docs/handoff/2026-12-07-bench-ab-merged.md`
+already tells the owner a red plain `econ bench engine` while he plays may be load, not code.
+
+**Acceptance, each against its test.**
+- *Decision record, two options for the native run:* above.
+- *`econ bench` has `serialize-load`, each read checked:* `RunTick_OneTick_WritesAThousandRecordsOfAHeaderAndAThirtyTwoBytePayload`
+  (52,000 bytes), `RunTick_ATick_WritesRecordsInTheirSequenceEachStampedWithThatTick`,
+  `RunTick_ATick_WritesNoTwoRecordsAlikeAndNoPayloadAlike`, `RecordsReadBack_AfterEveryTick_IsAThousandMore`;
+  `Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget` (the six names),
+  `Scenarios_SerializeLoadBeforeAPass_HasEntityIdsTickCountsAndNoRecordReadBack`.
+- *A measured tick allocates exactly 0 bytes; `--json` reports the scenario with its numbers and baseline:*
+  `RunTick_AfterWarmUp_AllocatesNothing` (fast) and
+  `BenchJson_TheEnginesSuite_RunsEveryTickOfSerializeLoad_AndReportsItsNumbersAndItsBaseline` (slow: 10,101
+  ticks through the verb, `allocatedBytes` 0, the three numbers, the baseline handed in, `produced`
+  `10101000`).
+- *Within its budget on the owner's PC, baseline committed:*
+  `Scenarios_TheEnginesSuite_HoldSerializeLoadAtAThousandRecordsATickAndItsMeasuredBudget` pins the budget;
+  the runs are the table above (A1: recorded output is the proof of a time).
+- *The native run:* `SampleBytes_OfTheDefaultRecordAndOneCountingUp_AreTheBytesOfTheGoldenFile`,
+  `BytesAllocatedBy_TheMeasuredTicks_IsNone`, `Run_PrintsTheSampleBytesAndNothingElseOnStandardOutput_AndExitsZero`,
+  `ExitCodeFor_AByteAllocatedOnTheTicksThread_IsNotZero`, `RunsTheSerializeLoadCheck_OnlyWithItsFlagAlone`;
+  the CI step and its run are under *Evidence*.
+
+**Red first.** The load's tests failed to compile (`CS0246: 'SerializeLoadRecord' could not be found`), the
+check's likewise (`CS0103: 'SerializeLoadCheck'`). The budget test was red against the provisional budget
+(`Expected: ... Median = 00:00:00.0000500 ... But was: ... 00:00:00.0001000`). The golden test was red for
+want of its file, which was read by hand before it was committed: 52 bytes of `00`, then `01` to `34` in
+order, so each member sits where the declaration puts it, low byte first. The tick's own check was seen
+working under a mutation (the tick number stamped after the record is written, then restored): `Record 0 of
+tick 1 was written as SerializeLoadRecord { ... TargetTick = 1 ... } and read back as ... TargetTick = 0`.
+
+**CI found.** The first version of the check ran 1,100 ticks. Runs 48317127859 and 48317408154 were red in
+the Windows and Linux check jobs (the NativeAOT job green in both): the tests that run the fast check on a
+scratch copy of the repo (`Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_...`, three cases) reported
+`Run_PrintsTheSampleBytesAndNothingElseOnStandardOutput_AndExitsZero: took 1.0s` to `2.2s; fast tests must
+take <= 1s` in their Debug builds on the hosted runners. Here the same test took 0.56 s in Debug, so the
+local fast and full checks were green. Fix: the check runs 10 warm-up and 100 measured ticks (110,000 records
+compared); every tick runs the same code, so a byte a tick allocates still shows. The test takes 40 ms here.
+A fresh clone of the branch built and passed every test (`[ok  ] tests (all) 120.4s`), which ruled out a
+stale local build before the CI log could be read.
+
+The run of that fix (48321967046) was green on Windows and in the NativeAOT job and red on Linux, for a
+test of T7's and the same rule: in one of the three scratch-copy checks,
+`Generate_AgainAfterACommentIsAddedAboveTheMarkedStructs_LeavesEveryFileCached: took 1.5s`. It is the first
+caching test to run, and it paid for the compiler's first second run with step tracking: 150 ms here
+against a few for the runs after it. `CompilerWarmUp` pays every other first run for the same reason
+(its own summary names the CI runs that taught it), so it now makes one tracked second run over an edited
+file too. The test takes 52 to 55 ms here, three runs. macOS in that run was cancelled by the hosted queue.
+
+**Evidence.** Fast check after the task: `GREEN` (build, fast tests, guard scan ok). Full check here, before
+the two CI fixes: `GREEN in 130.7s` (`tests (all) 113.7s`). `Economicon.Cli.Tests`, the suite's and the
+load's tests, slow ones included: 20 passed. `Economicon.Benchmarks.Tests`: 29 passed. CI:
+https://github.com/tgg12321/economicon/actions/runs/48329132583 (the last push of this task's code, `d0107a9`)
+is green in the NativeAOT job, with the step *Run the byte format's generated code as a native binary*, and
+in the Windows and Linux check jobs; its macOS job was still running when this was written. The NativeAOT
+job was green in every run of this task that had the step (48317127859, 48317408154, 48321967046,
+48329132583). Run 48316390272 (the scenario's commit) is green in all four jobs.
+
+**Looked at.** `econ.exe bench engine` in Release: `ok      engine:serialize-load: median 14300 ns, 99th
+percentile 20000 ns, maximum 58300 ns, hitches 0, bytes 0`, its two lines against the baseline, `produced
+10101000`, `6 scenarios: 6 passed, 0 failed.` `--json`: `{"scenario":"engine:serialize-load","passes":true,
+"medianNanoseconds":14500,...,"allocatedBytes":0,"baseline":{"medianNanoseconds":14600,
+"percentile99Nanoseconds":16700,"maximumNanoseconds":64100},"failures":[],...,"produced":"10101000"}`, exit 0.
+The native binary's two streams, as above.
+
+**Notes for review, one reason each.**
+- `.github/workflows/ci.yml`: one step added to the NativeAOT job, to run the generated writer and reader
+  in the native build and compare a fixed value's bytes with the golden file (goal.md, *Native build*).
+  Nothing removed, nothing allowed to fail.
+- `tests/Economicon.Benchmarks.Tests/SerializeLoad.Sample.verified.txt`: new golden file, the bytes of the
+  scenario's record.
+- `benchmarks/baselines.jsonl`: the first `serialize-load` baseline for the owner's PC; one line added.
+- Not in the check's list: `EngineSuiteTests` now expects six scenario names and records a sixth baseline in
+  its whole-suite test, because the task adds the scenario; `Economicon.Benchmarks.Tests.csproj` references
+  `Economicon.Testing` for the golden helper.
+
+**Decisions logged as assumptions:** A26 (the budget), A27 (the native run through the benchmark program).
+
+**Follow-ups noticed.**
+- Not this goal's: `econ` published with NativeAOT on the owner's PC runs `fixed-math` at a median of 4.36 ms
+  (budget 2.5 ms; 1.4 ms on the regular runtime) and `dmath` at 11.3 ms (budget 6.9 ms; 4.3 ms), so `econ
+  bench engine` exits 1 in the native build. `diag-load`, `rng-draws`, `entity-ids` and `serialize-load` are
+  inside their budgets there. Nothing in `work/` mentions it; the build games ship as is the native one.
+- `serialize-load` in the native build is 17.3 to 18.0 µs against 14.5 µs on the regular runtime.
+- T9's `git grep` over the generated code can use the scenario's two structs as well as the tests'.

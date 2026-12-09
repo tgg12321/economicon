@@ -260,3 +260,26 @@ name (tested). (b) A fourth diagnostic, or a wider ECON0122 that would also refu
 as `Write(Stream)`.
 **Chosen:** (a). It is already a build error that says which name clashes.
 **To change it later:** One check and one message in the generator.
+
+## A26 (T8, 2026-12-09): A thousand orders must save and load in half the time first allowed
+**Question:** What budget does `serialize-load` get, now that the real scenario is measured?
+**Options:** Median: (a) the provisional 100 µs; (b) 28 µs, 1.9 times the quiet median as the other scenarios
+were tightened, which runs with every allowed processor busy (28.4 to 30.7 µs) break; (c) 50 µs. 99th
+percentile: 42 µs (2.5 times the worst quiet one; a loaded run measured 55.6) or 100 µs. Maximum, which the
+provisional did not name: 170 µs (2.5 times the worst tick of five quiet runs; later runs measured 166.8 and
+201.1), `entity-ids`' 300 µs, or `diag-load`'s 2 ms. Numbers: progress.md, T8.
+**Chosen:** 50 µs, 100 µs and 300 µs. The quiet PC measures 14.5 µs, the loaded one up to 30.7 µs, the
+native build 17.3 to 18.0 µs; every run allocated nothing.
+**To change it later:** Three numbers in `EngineSuite.cs` and the test that pins them. Tightening further
+is free; loosening is the owner's.
+
+## A27 (T8, 2026-12-09): The build games ship as is checked by running the save and load code in it
+**Question:** How does the NativeAOT job run the generated writer and reader and hold their bytes to the
+golden file?
+**Options:** (a) The benchmark program the job already publishes natively, with a flag: it runs 110,000
+records through the generated code, each compared with what was written, fails on a byte allocated, and
+prints two fixed records' bytes, which the job compares with the committed golden file. (b) `econ bench` in
+the native `econ`: it judges times, which a shared runner cannot, and prints no bytes. (c) A new `econ`
+verb, which goal.md leaves out.
+**Chosen:** (a). The same golden file is checked by a test in the regular build on all three systems.
+**To change it later:** One class, one flag and one CI step; no bytes change.
