@@ -140,7 +140,7 @@
         "T4",
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6 ('the goal is not handed over until question 3 is answered and CI on the goal branch is green'). Blocked from planning on Q3, which T1 parks and T4 completes with each system's result; the session that finds Q3 answered clears `blocked_by`. If T4 found that all three systems render with what is granted, this task is short: record that, confirm CI green, and add the binary's run to the `native-aot` job. Installing anything on a runner that the answer does not grant is out (goal.md *Out*). Open file: `.github/workflows/ci.yml`. Process files stay the owner's."
     },

@@ -1,3 +1,3 @@
-**Now:** Timing the graphics card is built and measured; all that is left waits on your two answers
-**Health:** stuck
-**Updated:** 2026-12-09T13:01:23Z
+**Now:** All three build servers draw and pass; next is the first shader and textured square
+**Health:** on-track
+**Updated:** 2026-12-09T14:00:44Z

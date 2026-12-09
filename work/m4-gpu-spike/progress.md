@@ -960,3 +960,128 @@ the GPU-usage snapshot.
 
 **What is left:** T8 waits on question 3 (the build servers' drivers), T9 on question 2 (the shader tools), and
 T10 depends on both. No task can be worked until the owner answers; status.md reads `stuck`.
+
+## 2026-12-09: T8, the owner's answer on the build servers' drivers applied
+
+Question 3 is answered (option 1, by the orchestrating session under the owner's overnight delegation): Mesa's
+software Vulkan driver on the Linux runner, Windows and macOS with what the system has, and a system that
+still cannot render held out through a `-Solution` filter passed from `ci.yml`. Applied as answered:
+
+- **Linux**: a step in the `check` job (Linux only) and in `native-aot` installs `mesa-vulkan-drivers` for the
+  run. `libvulkan1`, granted "if needed", is not named: the runner image already has it (1.4.341.0-1) and the
+  package depends on it (`apt-cache depends mesa-vulkan-drivers` in the step's log: "Depends: libvulkan1").
+- **Windows**: left as it is. It rendered in T4 with nothing extra (Direct3D 12 on Windows' software renderer).
+- **macOS**: its gate is given the solution filter `.github/macos-gate.slnf`, which leaves out the three test
+  projects that need a GPU device (`Economicon.Platform.Tests`, `Economicon.Render.Tests`,
+  `Economicon.RenderSmoke.Tests`) and nothing else. The render smoke step, on the program's own main thread,
+  stays as the check that macOS draws, pixels included. No process file is touched: main's `scripts/check.ps1`
+  already takes `-Solution`. No test is skipped, made conditional or removed.
+- **`native-aot`**: the Linux runner now renders, so the job runs the published binary and the regular build
+  and requires the same pixel checksums from both (`cmp` over the reports' `sha256` lines).
+
+### Decision: how macOS's gate leaves the GPU test projects out (T8, 2026-12-09)
+**Options:**
+(a) *A solution filter (`.slnf`) over `Economicon.slnx`*, in `.github/`, listing every project but the three.
+One list of projects stays the truth (the filter names projects of the solution; it cannot add one). Tried
+here: `dotnet build` and `dotnet test` take it (SDK 10.0.404), the three projects neither build as tests nor
+run, and main's gate is green with `-Solution <the filter>`.
+(b) *A second `.slnx`*. In the repo's root it would be found by the gate's own search (`Get-ChildItem -Filter
+*.slnx | Select-Object -First 1` in `scripts/check.ps1`), and a name sorting before `Economicon.slnx` would
+become every system's default solution; in a subfolder every path needs `../`. A copy of the list, not a
+filter of it.
+(c) *A test filter in `ci.yml`*: the gate script has no such parameter (a process file).
+**The gates inside tests.** `PublicApiGateTests` (three cases) copy the repo and run the gate on the copy,
+with the gate's default solution, so on macOS the GPU tests ran again inside them and the job stayed red with
+the filter alone. Options and choice are in questions.md, A12: `ci.yml` names the filter once in
+`ECONOMICON_GATE_SOLUTION`, passes it to the gate, and `RepoCopy.CheckAsync` passes the same name to the
+copy's gate (`GateSolution.CheckArguments`). Unset (Windows, Linux, every PC), nothing changes.
+**Sources:** experiments in this session, no page opened (packages.ubuntu.com could not be reached; the CI
+step's own output is the evidence for the package). On this PC a missing device is imitated with
+`SDL_GPU_DRIVER=no-such-driver` (A6: with no driver named in code, the environment's wins):
+- `pwsh scripts/check.ps1`: `[FAIL] tests (fast)`, `RED in 10.1s`. With `-Solution .github/macos-gate.slnf`:
+  `GREEN in 14.9s`.
+- `dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~PublicApiGateTests"`: `Failed: 3`
+  (the copy's gate prints "SDL could not create a GPU device: SDL_HINT_GPU_DRIVER no-such-driver
+  unsupported!" 29 times a run). With `ECONOMICON_GATE_SOLUTION=.github/macos-gate.slnf`: `Passed: 3`.
+**Chosen:** (a) with the variable. `GateSolutionTests` (fast) hold the filter to every project of
+`Economicon.slnx` but the three, so a project a later child adds cannot fall out of macOS's gate unseen: the
+test goes red until the filter lists it (or, for a new GPU test project, until someone decides it joins the
+three, which is the owner's answer to widen).
+**A path through a link (first attempt, run 48310158523).** The copy's gate was first given the filter as a
+full path built from the copy's folder. macOS then failed one test inside the copies,
+`TestMod_DeclaresAReferenceToEconomiconCoreAlone` ("Sequence contains no matching element": no `TestMod`
+entry in `Economicon.Cli.Tests.deps.json`), which passed in the outer gate of the same job. The temp folder on
+macOS is reached through a link (`/var` to `/private/var`), and the gate finds the copy with git by its real
+path; with the default solution every path came from there. The filter is now passed as a path from the
+folder the gate runs in, which is what the test asserts.
+Run 48314344125 is green on macOS with that one change.
+
+### The three systems after the change (CI run 48314344125, commit 6de1d5d)
+https://github.com/tgg12321/economicon/actions/runs/48314344125: all four jobs green, the first fully green
+run on this branch since the GPU tests arrived (T2).
+
+| System (image) | The gate (`check.ps1 -Full`) | The program, on its main thread | Pixel checks | Report artifact |
+|----------------|------------------------------|--------------------------------|--------------|-----------------|
+| Windows x64 (`windows-2025-vs2026`) | `GREEN in 230.6s`, every project | `direct3d12`, "Microsoft Basic Render Driver" | 3 of 3 at 2560×1440, 0 wrong pixels, 0 bytes per frame | `render-smoke-report-windows-latest` (id 16289054128) |
+| Linux x64 (`ubuntu-26.04`) | `GREEN in 250.6s`, every project, the GPU tests on worker threads included | `vulkan`, "llvmpipe (LLVM 22.1.2, 256 bits)" | 3 of 3, 0 wrong pixels, 0 bytes per frame | `render-smoke-report-ubuntu-latest` (id 16290944817) |
+| macOS ARM64 (`macos-26-arm64`) | `GREEN in 283.3s`, with the filter: every project but the three GPU test projects | `metal`, "Apple Paravirtual device" | 3 of 3, 0 wrong pixels, 0 bytes per frame | `render-smoke-report-macos-latest` (id 16292556933) |
+
+- The three systems' reports carry the same three checksums as this PC's Direct3D 12 run today (`9437243a…`,
+  `b5845963…`, `4b1bc406…`): five backend and device pairs, one picture.
+- Linux: `mesa-vulkan-drivers` 26.2.4-1ubuntu1~26.04.1 installed by the step; `libvulkan1` 1.4.341.0-1 was on
+  the image. A windowless device works on NUnit's worker threads there. No fast test went over its second on
+  the software device (the gate's inner fast runs are green).
+- `native-aot` (Linux): green. The regular build and the native binary both draw through `vulkan` on llvmpipe,
+  each 3 of 3 checks with 0 wrong pixels and 0 bytes per frame, and `cmp` finds their `sha256` lines equal. The
+  publish step still shows no warning.
+- The runs before it: 48310158523 (commit 2c99905) Windows, Linux and `native-aot` green, macOS red for the
+  linked path above. 48312229789 (commit e061787, the fix) Windows, Linux and `native-aot` green; its macOS
+  job sat in GitHub's queue for half an hour and was cancelled there, so the fix is shown by 48314344125.
+- CI on the goal branch is green on the three OS jobs for the clear and readback, and no system is left red.
+
+### Evidence
+- Fast check at the start: `GREEN in 32.8s`. At the end: `GREEN in 24.3s` ([ok ] build 16.5s; [ok ] tests
+  (fast) 6.0s; [ok ] guard scan 1.8s).
+- `tests/Economicon.Quality.Tests`, `GateSolutionTests` (5 fast tests pass):
+  `MacGateFilter_HoldsEveryProjectOfTheSolution_ButTheTestsThatNeedAGpuDevice`,
+  `MacGateFilter_FiltersTheSolutionAtTheRepoRoot`,
+  `CheckArguments_WithNoSolutionNamed_RunTheGateOnTheSolutionItFinds(null|"")`,
+  `CheckArguments_WithASolutionNamed_RunTheGateOnThatFileFromTheFolderTheGateRunsIn`.
+  Red first: the three `CheckArguments` cases on `NotSupportedException` against a stub, and the first test
+  against a filter with a GPU test project put back by hand: `Extra (1): <
+  "tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj" >` (reverted, never committed). After the
+  macOS failure the last test was changed first and was red: `Expected: ... "-Solution",
+  ".github/macos-gate.slnf" But was: ... "/copy\.github/macos-gate.slnf"`.
+- What each catches: a project added to the solution and missing from macOS's gate, or a fourth project
+  quietly held out; a filter pointing at another solution; a copy's gate that ignores the solution CI named
+  (macOS red again) or names it by a path through the link; a gate given `-Solution` on a system that named
+  none.
+- `PublicApiGateTests` with and without the variable, and the gate with and without the filter, on a PC with
+  no usable driver: in the decision record above.
+
+**Looked at:** the four job logs of run 48314344125 (each system's report as the program printed it, the
+gate's closing lines, the driver step's `apt-cache depends` and `dpkg-query` output, the artifact uploads, the
+native binary's report beside the regular build's and the `cmp` step), and this PC's full-size report for the
+checksums. The guard refuses `gh run download`, so the artifacts themselves were not opened; the same JSON is
+in each job's log.
+
+**Notes for review, one reason each:**
+- `.github/workflows/ci.yml`: the Linux driver step in both jobs, the matrix entry and `env` line that give
+  macOS's gate its filter, and the native binary's run and comparison. Two removed lines are listed: the end
+  of a comment that was extended, and the gate's call, which now passes `-Full` and, where a solution is
+  named, `-Solution` through a table. The `native-aot` comment saying the binary is not run is replaced,
+  because it now is.
+- `.github/macos-gate.slnf`: new, the solution filter macOS's gate checks (question 3's answer).
+- `tests/Economicon.Quality.Tests/RepoCopy.cs`: `CheckAsync` passes the solution CI named to the copy's gate
+  (A12); with none named it runs exactly as before.
+
+**Follow-ups noticed:**
+- The hold-out on macOS ends at `m4-sample-ci` at the latest (the owner's answer). Until then a later child
+  that adds a test project needing a GPU device makes `GateSolutionTests` red on purpose: adding it to the
+  three is widening what the owner answered, so it goes to him.
+- T10 adds the quad to the `native-aot` run; the comparison step already covers every `sha256` line.
+- GitHub's macOS queue was slow today (one job cancelled after half an hour queued). At finish, a cancelled
+  macOS job is re-read from the next run, not taken as red.
+- The two tests seen failing now and then on the Windows runner (T4, T5) did not show in these three runs.
+
+**What is left:** T9 (the shader and the quad; question 2 is answered, option 1) and T10.

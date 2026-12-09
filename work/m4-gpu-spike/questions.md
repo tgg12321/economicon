@@ -328,6 +328,19 @@ in its job's log.
   which NUnit does not offer (a test host of our own would be new work, or MoltenVK a new package). Under
   option 3 the program's step still checks Windows and macOS, and Linux draws nowhere in CI.
 
+**After the answer was applied (T8, run https://github.com/tgg12321/economicon/actions/runs/48314344125):** all
+three systems and the `native-aot` job are green.
+- **Windows x64**: unchanged, nothing installed. `direct3d12`, "Microsoft Basic Render Driver"; every pixel
+  right, 0 bytes per frame; the whole gate green.
+- **Linux x64**: `mesa-vulkan-drivers` (26.2.4-1ubuntu1~26.04.1) installed per run; `libvulkan1` was already on
+  the image and is a dependency of the package, so it is not named. Backend `vulkan`, device "llvmpipe (LLVM
+  22.1.2, 256 bits)"; every pixel right, 0 bytes per frame; the whole gate green, GPU tests on worker threads
+  included. The native binary draws the same pixels there as the regular build.
+- **macOS ARM64**: the gate checks a solution filter that leaves out the three test projects that need a GPU
+  device (`.github/macos-gate.slnf`; no process file changed), and is green. The program still draws there on
+  its main thread: `metal`, "Apple Paravirtual device", every pixel right, 0 bytes per frame. A12 says how
+  the gates that tests start leave the same three projects out.
+
 **Answer:** Option 1 (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"); the owner reviews it afterwards. `mesa-vulkan-drivers` (and `libvulkan1` if needed) installed per run on the Linux runner; Windows and macOS use what the system has. A system that still cannot render is held out through a `-Solution` filter passed from `ci.yml` (no process file), until `m4-sample-ci` at the latest.
 
 ## A11 (T7, 2026-12-09): The test program's report lists both times of each frame it measured
