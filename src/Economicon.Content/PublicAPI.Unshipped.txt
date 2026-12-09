@@ -169,3 +169,21 @@ Economicon.Content.RuleCompiler
 Economicon.Content.RulePrinter
 Economicon.Content.RuleValueCatalogue.Values.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleValue!>
 static Economicon.Content.RuleCompiler.Compile(Economicon.Content.CheckedRule! rule) -> Economicon.Content.CompiledRule!
+Economicon.Content.CompiledEffect
+Economicon.Content.CompiledEffect.Kind.get -> Economicon.Content.RuleEffectKind
+Economicon.Content.CompiledEffect.Target.get -> Economicon.Content.RuleValue!
+Economicon.Content.CompiledEffect.Value.get -> Economicon.Content.CompiledRule!
+Economicon.Content.CompiledEffect.When.get -> Economicon.Content.CompiledRule?
+Economicon.Content.CompiledModifier
+Economicon.Content.CompiledModifier.Kind.get -> Economicon.Content.RuleModifierKind
+Economicon.Content.CompiledModifier.Target.get -> Economicon.Content.RuleValue!
+Economicon.Content.CompiledModifier.Value.get -> Economicon.Content.CompiledRule!
+Economicon.Content.CompiledModifier.When.get -> Economicon.Content.CompiledRule?
+static Economicon.Content.RuleCompiler.Compile(Economicon.Content.CheckedEffect! effect) -> Economicon.Content.CompiledEffect!
+static Economicon.Content.RuleCompiler.Compile(Economicon.Content.CheckedModifier! modifier) -> Economicon.Content.CompiledModifier!
+static Economicon.Content.RulePrinter.ToJson(Economicon.Content.CompiledEffect! effect) -> string!
+static Economicon.Content.RulePrinter.ToJson(Economicon.Content.CompiledModifier! modifier) -> string!
+static Economicon.Content.RulePrinter.ToJson(Economicon.Content.CompiledRule! rule) -> string!
+static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledEffect! effect) -> string!
+static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledModifier! modifier) -> string!
+static Economicon.Content.RulePrinter.ToText(Economicon.Content.CompiledRule! rule) -> string!
