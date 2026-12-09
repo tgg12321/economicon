@@ -18,7 +18,7 @@ namespace Economicon.Sim;
 /// row count (8), one type code per column, zero bytes up to a multiple of 8, then each column's values in
 /// row order as they are in memory. The store's ID is not in it.
 /// </remarks>
-public sealed class TableStore : IStateStore
+public sealed class TableStore : IStateStore, IWorldStore
 {
     private const uint FormVersion = 1;
     private const int ColumnCountOffset = 4;
@@ -50,6 +50,9 @@ public sealed class TableStore : IStateStore
     // The check of the world that owns the table, when that world checks store access. None for a table
     // outside a world and in a world that does not check, where an access costs this one comparison.
     private SystemStoreAccess? _check;
+
+    // What the system now running declared it does with the table; none between two runs.
+    private DeclaredAccess _declared;
 
     /// <summary>
     /// A table of <paramref name="rowCount"/> rows with one column per type in
@@ -107,7 +110,7 @@ public sealed class TableStore : IStateStore
     public ReadOnlySpan<T> Read<T>(int column)
         where T : unmanaged
     {
-        _check?.Reading(Id, Declared);
+        _check?.Reading(Id, _declared);
         return Column<T>(column);
     }
 
@@ -125,7 +128,7 @@ public sealed class TableStore : IStateStore
     public Span<T> Write<T>(int column)
         where T : unmanaged
     {
-        _check?.Writing(Id, Declared);
+        _check?.Writing(Id, _declared);
         var values = Column<T>(column);
         _writtenSinceItsLastHash = true;
         return values;
@@ -134,13 +137,10 @@ public sealed class TableStore : IStateStore
     /// <summary>How many times the table was really hashed: a request it answered with the hash it had does not count.</summary>
     public long HashCount { get; private set; }
 
-    /// <summary>What the system now running declared it does with the table; none between two runs.</summary>
-    internal DeclaredAccess Declared { get; set; }
-
     public void WriteBytes(IBufferWriter<byte> writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        _check?.Reading(Id, Declared);
+        _check?.Reading(Id, _declared);
 
         writer.Write(_header);
         for (var column = 0; column < _columns.Length; column++)
@@ -155,7 +155,7 @@ public sealed class TableStore : IStateStore
     /// </summary>
     public ulong Hash()
     {
-        _check?.Reading(Id, Declared);
+        _check?.Reading(Id, _declared);
         if (_writtenSinceItsLastHash)
         {
             _lastHash = HashOfTheForm();
@@ -166,14 +166,12 @@ public sealed class TableStore : IStateStore
         return _lastHash;
     }
 
-    /// <summary>From here on the table asks <paramref name="check"/> before it is read or written.</summary>
-    internal void CheckedBy(SystemStoreAccess check) => _check = check;
+    void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
-    /// <summary>
-    /// Marks the table written, as handing a column out to write does: the world does it for every store a
-    /// system declared to write, once that system has run (design section 6).
-    /// </summary>
-    internal void MarkWritten() => _writtenSinceItsLastHash = true;
+    void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
+
+    // As handing a column out to write does.
+    void IWorldStore.MarkWritten() => _writtenSinceItsLastHash = true;
 
     private ulong HashOfTheForm()
     {

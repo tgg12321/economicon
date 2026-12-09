@@ -12,19 +12,19 @@ namespace Economicon.Sim;
 internal sealed class WorldStores
 {
     private readonly NamespacedId[] _ids;
-    private readonly TableStore[] _stores;
+    private readonly IWorldStore[] _stores;
 
-    private WorldStores(NamespacedId[] ids, TableStore[] stores)
+    private WorldStores(NamespacedId[] ids, IWorldStore[] stores)
     {
         _ids = ids;
         _stores = stores;
     }
 
     /// <summary>Every store of the world, in ordinal ID order.</summary>
-    internal ReadOnlySpan<TableStore> All => _stores;
+    internal ReadOnlySpan<IWorldStore> All => _stores;
 
     /// <summary>The store registered under <paramref name="id"/>, or null when there is none.</summary>
-    internal TableStore? Find(NamespacedId id)
+    internal IWorldStore? Find(NamespacedId id)
     {
         var at = Array.BinarySearch(_ids, id);
         return at < 0 ? null : _stores[at];
@@ -41,7 +41,7 @@ internal sealed class WorldStores
         RefuseAnIdTwoStoresHave(registered, components);
 
         var ids = new NamespacedId[registered.Count];
-        var stores = new TableStore[registered.Count];
+        var stores = new IWorldStore[registered.Count];
         for (var i = 0; i < registered.Count; i++)
         {
             ids[i] = registered[i].Store.Id;
