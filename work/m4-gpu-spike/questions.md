@@ -72,7 +72,7 @@ before the name passed to it. Which wins when `App` is given a name?
 **Options:** (a) The name given to `App`, set as an overriding hint; with no name, the environment variable or
 SDL's own order decides. (b) SDL's order: the environment wins, so a test that names a driver that does not exist
 passes or fails depending on the shell it runs in (seen: the suite failed with `SDL_GPU_DRIVER=vulkan`).
-**Chosen:** (a), proven by `Create_WithAGpuDriver_AsksSdlForItOverADriverSdlWasToldOfElsewhere`; the whole
+**Chosen:** (a), proven by `Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames`; the whole
 project's tests pass with `SDL_GPU_DRIVER=vulkan` set, which is how T3 forces Vulkan from outside the tests.
 **To change it later:** Four lines in `App`'s constructor.
 

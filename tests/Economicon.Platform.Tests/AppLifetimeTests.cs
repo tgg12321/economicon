@@ -14,6 +14,7 @@ public class AppLifetimeTests
     // SDL_WasInit answers for every subsystem when asked about none.
     private const SDL_InitFlags EverySubsystem = default;
     private const SDL_InitFlags NoSubsystem = default;
+    private const string GpuDriverVariable = "SDL_GPU_DRIVER";
 
     [Test]
     [Category("Slow")]
@@ -80,6 +81,31 @@ public class AppLifetimeTests
     }
 
     [Test]
+    [Category("Slow")]
+    public void Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames()
+    {
+        string backend;
+        using (var found = new App())
+        {
+            backend = found.GpuBackend;
+        }
+
+        // The shell may have named a driver for the whole test run: later fixtures must still find it.
+        var driverFromTheShell = SdlEnvironmentVariable(GpuDriverVariable);
+        try
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, "no-such-driver");
+            using var app = new App(gpuDriver: backend);
+
+            Assert.That(app.GpuBackend, Is.EqualTo(backend));
+        }
+        finally
+        {
+            SetSdlEnvironmentVariable(GpuDriverVariable, driverFromTheShell);
+        }
+    }
+
+    [Test]
     public void Create_WhenSdlCannotStartItsVideoSubsystem_ThrowsSdlsErrorAndLeavesSdlShutDown()
     {
         // Set the way a driver named in SDL's environment variable is: over the App's own choice. A hint lasts
@@ -101,5 +127,18 @@ public class AppLifetimeTests
         using var app = new App();
 
         Assert.That(SdlGpu.Backends, Does.Contain(app.GpuBackend));
+    }
+
+    // SDL reads its hints from its own copy of the process's environment, not from .NET's.
+    private static unsafe string? SdlEnvironmentVariable(string name) =>
+        SDL3.SDL_GetEnvironmentVariable(SDL3.SDL_GetEnvironment(), name);
+
+    private static unsafe void SetSdlEnvironmentVariable(string name, string? value)
+    {
+        var environment = SDL3.SDL_GetEnvironment();
+        bool changed = value is null
+            ? SDL3.SDL_UnsetEnvironmentVariable(environment, name)
+            : SDL3.SDL_SetEnvironmentVariable(environment, name, value, overwrite: true);
+        Assert.That(changed, Is.True, SDL3.SDL_GetError());
     }
 }
