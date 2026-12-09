@@ -1,1 +1,83 @@
 #nullable enable
+~override Economicon.Content.RulePosition.Equals(object obj) -> bool
+~override Economicon.Content.RulePosition.ToString() -> string
+const Economicon.Content.RuleParser.MaxDepth = 32 -> int
+const Economicon.Content.RuleParser.MaxLength = 1024 -> int
+Economicon.Content.RuleBinary
+Economicon.Content.RuleBinary.Left.get -> Economicon.Content.RuleSyntax!
+Economicon.Content.RuleBinary.Operator.get -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinary.Right.get -> Economicon.Content.RuleSyntax!
+Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Add = 0 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.And = 10 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Divide = 3 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Equal = 8 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Greater = 6 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.GreaterOrEqual = 7 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Less = 4 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.LessOrEqual = 5 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Multiply = 2 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.NotEqual = 9 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Or = 11 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBinaryOperator.Subtract = 1 -> Economicon.Content.RuleBinaryOperator
+Economicon.Content.RuleBoolLiteral
+Economicon.Content.RuleBoolLiteral.Value.get -> bool
+Economicon.Content.RuleCall
+Economicon.Content.RuleCall.Arguments.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.RuleSyntax!>
+Economicon.Content.RuleCall.Function.get -> string!
+Economicon.Content.RuleFixedLiteral
+Economicon.Content.RuleFixedLiteral.Text.get -> string!
+Economicon.Content.RuleLongLiteral
+Economicon.Content.RuleLongLiteral.Value.get -> long
+Economicon.Content.RuleParser
+Economicon.Content.RulePosition
+Economicon.Content.RulePosition.Column.get -> int
+Economicon.Content.RulePosition.Column.init -> void
+Economicon.Content.RulePosition.Deconstruct(out string! Pack, out string! File, out int Line, out int Column) -> void
+Economicon.Content.RulePosition.Equals(Economicon.Content.RulePosition other) -> bool
+Economicon.Content.RulePosition.File.get -> string!
+Economicon.Content.RulePosition.File.init -> void
+Economicon.Content.RulePosition.Line.get -> int
+Economicon.Content.RulePosition.Line.init -> void
+Economicon.Content.RulePosition.Pack.get -> string!
+Economicon.Content.RulePosition.Pack.init -> void
+Economicon.Content.RulePosition.RulePosition() -> void
+Economicon.Content.RulePosition.RulePosition(string! Pack, string! File, int Line, int Column) -> void
+Economicon.Content.RuleReference
+Economicon.Content.RuleReference.Name.get -> string!
+Economicon.Content.RuleSyntax
+Economicon.Content.RuleSyntax.Position.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleSyntaxError
+Economicon.Content.RuleSyntaxError.Kind.get -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxError.Message.get -> string!
+Economicon.Content.RuleSyntaxError.Position.get -> Economicon.Content.RulePosition
+Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.ChainedComparison = 5 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.ForbiddenCharacter = 0 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.IntegerOutOfRange = 7 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.MalformedName = 8 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.MalformedNumber = 6 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.MissingOperand = 3 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.TooDeep = 10 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.TooLong = 9 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.UnbalancedParenthesis = 2 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.UnexpectedEnd = 1 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleSyntaxErrorKind.UnexpectedToken = 4 -> Economicon.Content.RuleSyntaxErrorKind
+Economicon.Content.RuleUnary
+Economicon.Content.RuleUnary.Operand.get -> Economicon.Content.RuleSyntax!
+Economicon.Content.RuleUnary.Operator.get -> Economicon.Content.RuleUnaryOperator
+Economicon.Content.RuleUnaryOperator
+Economicon.Content.RuleUnaryOperator.Negate = 0 -> Economicon.Content.RuleUnaryOperator
+Economicon.Content.RuleUnaryOperator.Not = 1 -> Economicon.Content.RuleUnaryOperator
+override abstract Economicon.Content.RuleSyntax.ToString() -> string!
+override Economicon.Content.RuleBinary.ToString() -> string!
+override Economicon.Content.RuleBoolLiteral.ToString() -> string!
+override Economicon.Content.RuleCall.ToString() -> string!
+override Economicon.Content.RuleFixedLiteral.ToString() -> string!
+override Economicon.Content.RuleLongLiteral.ToString() -> string!
+override Economicon.Content.RulePosition.GetHashCode() -> int
+override Economicon.Content.RuleReference.ToString() -> string!
+override Economicon.Content.RuleUnary.ToString() -> string!
+static Economicon.Content.RuleParser.TryParse(string! text, Economicon.Content.RulePosition start, out Economicon.Content.RuleSyntax? tree, out Economicon.Content.RuleSyntaxError? error) -> bool
+static Economicon.Content.RulePosition.operator !=(Economicon.Content.RulePosition left, Economicon.Content.RulePosition right) -> bool
+static Economicon.Content.RulePosition.operator ==(Economicon.Content.RulePosition left, Economicon.Content.RulePosition right) -> bool
