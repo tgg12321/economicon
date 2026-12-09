@@ -1,3 +1,3 @@
-**Now:** Every step is done and green on all three build servers; ready to finish the goal
+**Now:** In final review before it comes to you
 **Health:** on-track
-**Updated:** 2026-12-09T20:52:00Z
+**Updated:** 2026-12-09T21:00:00Z
