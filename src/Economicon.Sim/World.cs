@@ -11,6 +11,7 @@ namespace Economicon.Sim;
 public sealed class World
 {
     private readonly Schedule _schedule;
+    private readonly Invariants _invariants;
     private readonly TimeProvider _time;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
@@ -18,9 +19,10 @@ public sealed class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
-    internal World(Schedule schedule, WorldBuilder built)
+    internal World(Schedule schedule, Invariants invariants, WorldBuilder built)
     {
         _schedule = schedule;
+        _invariants = invariants;
         _time = built.Time;
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
@@ -75,6 +77,23 @@ public sealed class World
     /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
     /// </exception>
     public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
+
+    /// <summary>How many invariants the world checks: every one any of its modules registered.</summary>
+    public int InvariantCount => _invariants.Count;
+
+    /// <summary>
+    /// The invariant the world checks <paramref name="order"/>th, with the module that registered it, so
+    /// what a world holds itself to can be read off the world rather than found in a failure.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="InvariantCount"/>.
+    /// </exception>
+    public RegisteredInvariant GetInvariant(int order)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(order);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order, _invariants.Count);
+        return new RegisteredInvariant(_invariants.IdAt(order), _invariants.ModuleAt(order));
+    }
 
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }

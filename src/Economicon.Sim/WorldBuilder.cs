@@ -77,9 +77,10 @@ public sealed class WorldBuilder
         var ordered = ModuleOrder.Of(_modules);
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
+        var invariants = new List<InvariantRegistration>();
         foreach (var module in ordered)
         {
-            var builder = new ModuleBuilder(module.Id, systems, parts, Log, Metrics, Profiler);
+            var builder = new ModuleBuilder(module.Id, systems, parts, invariants, Log, Metrics, Profiler);
 
             // The load boundary for a mod's code: whatever a module throws, the host is told which module it
             // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
@@ -97,7 +98,7 @@ public sealed class WorldBuilder
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
-        return new World(schedule, this);
+        return new World(schedule, Invariants.Of(invariants), this);
     }
 
     // Every part after every module, so a part sees every system of the world it is building for, and in the

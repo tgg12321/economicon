@@ -1,4 +1,6 @@
 #nullable enable
+Economicon.Sim.IInvariant
+Economicon.Sim.IInvariant.Check(in Economicon.Sim.InvariantContext context) -> void
 Economicon.Sim.IModule
 Economicon.Sim.IModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
 Economicon.Sim.IModule.Id.get -> Economicon.Core.NamespacedId
@@ -9,7 +11,16 @@ Economicon.Sim.ISystem.Run(in Economicon.Sim.SystemContext context) -> void
 Economicon.Sim.IWorldPart
 Economicon.Sim.IWorldPart.Build(Economicon.Sim.WorldPartBuilder! builder) -> void
 Economicon.Sim.IWorldPart.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantContext
+Economicon.Sim.InvariantContext.Invariant.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantContext.InvariantContext() -> void
+Economicon.Sim.InvariantContext.Tick.get -> long
+Economicon.Sim.InvariantDeclaration
+Economicon.Sim.InvariantDeclaration.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.InvariantDeclaration.Invariant.get -> Economicon.Sim.IInvariant!
+Economicon.Sim.InvariantDeclaration.InvariantDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IInvariant! invariant) -> void
 Economicon.Sim.ModuleBuilder
+Economicon.Sim.ModuleBuilder.AddInvariant(Economicon.Sim.InvariantDeclaration! invariant) -> void
 Economicon.Sim.ModuleBuilder.AddPart(Economicon.Sim.IWorldPart! part) -> void
 Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system) -> void
 Economicon.Sim.ModuleBuilder.Log.get -> Economicon.Core.JsonLinesLog!
@@ -27,6 +38,10 @@ Economicon.Sim.ModuleVersion.ModuleVersion() -> void
 Economicon.Sim.ModuleVersion.ModuleVersion(int Major, int Minor, int Patch) -> void
 Economicon.Sim.ModuleVersion.Patch.get -> int
 Economicon.Sim.ModuleVersion.Patch.init -> void
+Economicon.Sim.RegisteredInvariant
+Economicon.Sim.RegisteredInvariant.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RegisteredInvariant.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RegisteredInvariant.RegisteredInvariant() -> void
 Economicon.Sim.RegisteredSystem
 Economicon.Sim.RegisteredSystem.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.RegisteredSystem.Module.get -> Economicon.Core.NamespacedId
@@ -56,9 +71,11 @@ Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
 Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
+Economicon.Sim.World.GetInvariant(int order) -> Economicon.Sim.RegisteredInvariant
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
 Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
 Economicon.Sim.World.GetSystemTime(int order, int timedTick) -> long
+Economicon.Sim.World.InvariantCount.get -> int
 Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
 Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.World.Profiler.get -> Economicon.Core.Profiler!
