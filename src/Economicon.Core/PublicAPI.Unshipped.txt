@@ -248,3 +248,7 @@ static Economicon.Core.ParallelWork.operator !=(Economicon.Core.ParallelWork lef
 static Economicon.Core.ParallelWork.operator ==(Economicon.Core.ParallelWork left, Economicon.Core.ParallelWork right) -> bool
 ~override Economicon.Core.ParallelWork.Equals(object obj) -> bool
 ~override Economicon.Core.ParallelWork.ToString() -> string
+Economicon.Core.Profiler.OpenZone(string! name, in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.Zone
+Economicon.Core.Profiler.Profiler(System.TimeProvider! time, int capacity, int threadCount) -> void
+Economicon.Core.ZoneRecord.ThreadNumber.get -> int
+Economicon.Core.ZoneRecord.ThreadNumber.init -> void
