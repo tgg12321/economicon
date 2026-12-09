@@ -17,6 +17,11 @@ public sealed partial class DiagLoad
     /// <summary>The zones one tick opens: what a profiler must hold to keep a whole tick.</summary>
     internal const int ZonesPerTick = Systems * StepsPerSystem;
 
+    /// <summary>
+    /// The log lines one tick writes: what the limit of its log must allow for the load to write them all.
+    /// </summary>
+    public const int LinesPerTick = Systems * StepsPerSystem / StepsPerLogLine;
+
     private const int Systems = 10;
     private const int StepsPerSystem = 100;
     private const int SeriesPerSystem = 10;

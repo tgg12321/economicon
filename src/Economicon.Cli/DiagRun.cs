@@ -23,6 +23,10 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
     // Past that a thread keeps its latest zones and the trace loses its first ones.
     private const int ZoneCapacity = Ticks * ((2 * DiagLoad.ZonesPerTick) + ParallelDiagLoad.ZonesPerTick);
 
+    // What the run's log may write in a tick: the built-in load's lines and room for as many again from mods
+    // that take part. A tick's lines past that are dropped, and the log says how many.
+    private const int LogLinesPerTick = 2 * DiagLoad.LinesPerTick;
+
     private const int RandomIdDigits = 6;
 
     /// <summary>
@@ -48,7 +52,7 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
         using (var logFile = CreateFile(run.Log))
         {
             // Disposed before its file is closed: every line is in the file by then, and the log's thread has ended.
-            using var log = new JsonLinesLog(logFile, World, LogLevel.Information);
+            using var log = new JsonLinesLog(logFile, World, LogLevel.Information, LogLinesPerTick);
 
             // The built-in load is last: its tick closes the tick's metric samples, so what a mod records in
             // a tick is in that tick's sample.

@@ -28,6 +28,11 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMicroseconds(400),
         Maximum: TimeSpan.FromMilliseconds(2));
 
+    // What diag-load's log may write in a tick: twice what the load writes, so it runs below the limit and
+    // writes every line it wrote when its baseline was stored (work/m1-jobs/goal.md, *Done when*). The limit
+    // is checked on every line all the same, which is the part of its cost a tick below it pays.
+    private const int DiagLoadLogLinesPerTick = 2 * DiagLoad.LinesPerTick;
+
     // Rings that wrap many times over in a pass, as the old benchmark program's do, so every tick costs what
     // a tick of a long run costs (benchmarks/Economicon.Benchmarks/DiagLoadBenchmark.cs).
     private const int RingCapacity = 4_096;
@@ -164,6 +169,15 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagLoad.ZonesPerTick;
 
+    /// <summary>The log lines the latest pass of <c>diag-load</c> wrote; none until it has run.</summary>
+    public long DiagLoadLinesWritten => _diagLoadLog?.LinesWritten ?? 0;
+
+    /// <summary>
+    /// The log lines the latest pass of <c>diag-load</c> dropped for being over its log's limit: none, as
+    /// long as the load is measured doing the work its baseline was stored with.
+    /// </summary>
+    public long DiagLoadLinesDropped => _diagLoadLog?.LinesDropped ?? 0;
+
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
     /// tick's million products are the pass's whole work, so the sum says which ticks really ran: nothing in
@@ -264,7 +278,7 @@ public sealed class EngineSuite : IDisposable
         // line and for handing a full buffer over to the log's own thread, and not for a disk (DiagLoadBenchmark).
         var profiler = new Profiler(time, RingCapacity) { Capturing = true };
         var metrics = new MetricSampler(RingCapacity);
-        var log = new JsonLinesLog(Stream.Null, World, LogLevel.Information);
+        var log = new JsonLinesLog(Stream.Null, World, LogLevel.Information, DiagLoadLogLinesPerTick);
         var load = new DiagLoad(profiler, metrics, log);
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one

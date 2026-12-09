@@ -87,7 +87,9 @@ public class DiagLoadTests
         var profiler = new Profiler(TimeProvider.System, capacity: 64) { Capturing = true };
         using var metrics = new MetricSampler(capacity: 64);
         using var output = new LineCountingStream();
-        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information);
+
+        // Below its log's limit, as the benchmark runs it: no line is dropped.
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information, 2 * DiagLoad.LinesPerTick);
         var load = new DiagLoad(profiler, metrics, log);
 
         // The tick runs on this thread alone, so this thread's count is every byte it allocated.
@@ -100,6 +102,7 @@ public class DiagLoadTests
         Assert.That(metrics.GetTick(metrics.SampleCount - 1), Is.EqualTo(Ticks - 1));
         Assert.That(LatestValues(metrics).Sum(), Is.EqualTo(10 * (50 + 91 + 93 + 95 + 97 + 99)));
         Assert.That(output.Lines, Is.EqualTo(Ticks * 100));
+        Assert.That((log.LinesWritten, log.LinesDropped), Is.EqualTo((Ticks * 100L, 0L)));
     }
 
     private static long[] LatestValues(MetricSampler metrics)

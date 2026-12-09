@@ -54,6 +54,61 @@ public class WorkshopTests
         Assert.That(metrics.GetValue(series: 1, sample: 0), Is.EqualTo(EarnedByEveryTick));
     }
 
+    // The mod's zones, metrics and lines follow the capture switch, the publishing interval and the limit of
+    // whoever built the profiler, the sampler and the log it was handed: it reaches all three through
+    // Economicon.Core's public API alone.
+    [Test]
+    public void RunTick_WithAProfilerThatIsNotCapturing_RecordsNoZoneAndStillCountsItsWidgets()
+    {
+        var profiler = new Profiler(TimeProvider.System, capacity: 64);
+        using var metrics = new MetricSampler(capacity: 1);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var workshop = new Workshop(profiler, metrics, log);
+
+        workshop.RunTick(tick: 4);
+        metrics.EndTick(tick: 4);
+
+        Assert.That(profiler.ZonesClosed, Is.Zero);
+        Assert.That(metrics.GetValue(series: 0, sample: 0), Is.EqualTo(5));
+    }
+
+    [Test]
+    public void RunTick_WithASamplerThatPublishesEveryTenTicks_GivesItsWidgetsOneSampleForEveryTen()
+    {
+        var profiler = new Profiler(TimeProvider.System, capacity: 64);
+        using var metrics = new MetricSampler(capacity: 8, ticksPerSample: 10);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        var workshop = new Workshop(profiler, metrics, log);
+
+        RunTicks(workshop, metrics, ticks: 30);
+
+        // Tick n builds n + 1 widgets: 55 in the first ten ticks, a hundred more in each ten after.
+        Assert.That(metrics.SampleCount, Is.EqualTo(3));
+        Assert.That(
+            (metrics.GetValue(series: 0, sample: 0), metrics.GetValue(series: 0, sample: 1), metrics.GetValue(series: 0, sample: 2)),
+            Is.EqualTo((55L, 155L, 255L)));
+    }
+
+    [Test]
+    public void RunTick_MoreTimesInATickThanItsLogsLimit_HasItsLinesPastTheLimitDroppedAndCounted()
+    {
+        var profiler = new Profiler(TimeProvider.System, capacity: 64);
+        using var metrics = new MetricSampler(capacity: 1);
+        using var output = new LineCountingStream();
+        using var log = new JsonLinesLog(output, world: 1, LogLevel.Information, linesPerTick: 2) { Tick = 4 };
+        var workshop = new Workshop(profiler, metrics, log);
+
+        workshop.RunTick(tick: 4);
+        workshop.RunTick(tick: 4);
+        workshop.RunTick(tick: 4);
+        log.Tick = 5;
+        log.Flush();
+
+        // Two of its three lines, and the log's own line that says one was dropped.
+        Assert.That(output.Lines, Is.EqualTo(3));
+        Assert.That((log.LinesWritten, log.LinesDropped), Is.EqualTo((2L, 1L)));
+    }
+
     [Test]
     public void EconomiconTesting_ShowsNoAssemblyItsInternals()
     {
@@ -61,5 +116,14 @@ public class WorkshopTests
         var friends = typeof(Allocation).Assembly.GetCustomAttributes<InternalsVisibleToAttribute>();
 
         Assert.That(friends, Is.Empty);
+    }
+
+    private static void RunTicks(Workshop workshop, MetricSampler metrics, int ticks)
+    {
+        for (var tick = 0; tick < ticks; tick++)
+        {
+            workshop.RunTick(tick);
+            metrics.EndTick(tick);
+        }
     }
 }

@@ -222,6 +222,11 @@ public class EngineSuiteTests
 
         // The thousand zones of every tick, warm-up and measured: the pass ran the load and nothing else.
         Assert.That(engine.DiagLoadTicksRun, Is.EqualTo(WarmUpTicks + MeasuredTicks));
+
+        // And the hundred lines of every tick: the load runs with its zones captured and below its log's
+        // limit, so it does the work it did when its baseline was stored (work/m1-jobs/goal.md).
+        Assert.That(engine.DiagLoadLinesWritten, Is.EqualTo((WarmUpTicks + MeasuredTicks) * 100));
+        Assert.That(engine.DiagLoadLinesDropped, Is.Zero);
         Assert.That(exitCode, Is.Zero);
     }
 

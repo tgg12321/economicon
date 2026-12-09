@@ -17,11 +17,14 @@ public static class DiagLoadBenchmark
     // Rings that wrap many times in a run: every tick costs what a tick of a long run costs.
     private const int RingCapacity = 4_096;
 
+    // Twice what a tick writes, as the engine suite's diag-load has it: the load runs below its log's limit.
+    private const int LogLinesPerTick = 2 * DiagLoad.LinesPerTick;
+
     public static DiagLoadCost Run(int warmUpTicks, int measuredTicks)
     {
         var profiler = new Profiler(TimeProvider.System, RingCapacity) { Capturing = true };
         using var metrics = new MetricSampler(RingCapacity);
-        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
+        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information, LogLinesPerTick);
         var load = new DiagLoad(profiler, metrics, log);
         var tickTimes = new TimeSpan[measuredTicks];
         for (var tick = 0; tick < warmUpTicks; tick++)
