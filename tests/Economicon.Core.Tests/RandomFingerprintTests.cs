@@ -28,6 +28,18 @@ public class RandomFingerprintTests
     // it from deciding anything about the value it shapes.
     private const int WordsPerKey = 10;
 
+    // The allocator's script: how many allocate-or-remove steps it takes, how many IDs its world may hold at
+    // once, and the two words a step needs - one to choose the action, one to choose which live ID goes. The
+    // bound is small on purpose: 256 slots over a million steps hands every slot out thousands of times, so
+    // the row is as much about the reuse order as about the first ID of each slot.
+    private const int ScriptSteps = 1_000_000;
+    private const int ScriptSlotBound = 256;
+    private const int WordsPerStep = 2;
+
+    // The script's words continue the generator's stream where the key set ends, so no word of it serves two
+    // purposes.
+    private const ulong ScriptWordsFrom = (ulong)KeyCount * WordsPerKey;
+
     // FNV-1a's 64-bit offset basis and prime, as Fixed64FingerprintTests folds with.
     private const ulong OffsetBasis = 0xCBF2_9CE4_8422_2325;
     private const ulong Prime = 0x0000_0100_0000_01B3;
@@ -127,6 +139,42 @@ public class RandomFingerprintTests
             fingerprint,
             Is.EqualTo(0xD16C_AD33_C310_3829),
             FormattableString.Invariant($"The namespaced IDs' keys folded to 0x{fingerprint:X16}"));
+    }
+
+    // The allocator's row: the IDs it hands out over the script below. An ID is a slot and a reuse counter,
+    // so this row moves if a slot is handed out in a different order, if a counter is bumped a different
+    // number of times, or if a freed slot comes back at a different moment - the three ways the allocator
+    // could differ between machines without any single ID looking wrong.
+    [Test]
+    public void IdsAnAllocatorHandsOut_OverTheFixedScript_FoldToTheirRecordedFingerprint()
+    {
+        var script = RunTheScript();
+
+        Assert.That(
+            script.Fingerprint,
+            Is.EqualTo(0x442D_6ECB_AAD2_EA86),
+            FormattableString.Invariant($"The allocator's IDs folded to 0x{script.Fingerprint:X16}"));
+    }
+
+    // What the row above is worth depends on the script reaching the allocator's interesting states. Without
+    // this, a recipe edit that never freed a slot, or never filled the world, would leave the row green over
+    // a script that only ever counted upwards.
+    [Test]
+    public void TheScript_HandsOutEverySlotManyTimesOverAndReachesBothEndsOfTheWorld()
+    {
+        var script = RunTheScript();
+
+        Assert.Multiple(() =>
+        {
+            // Measured over this script: all 256 slots, reuse counters to 6,657, 993 steps with the world
+            // full and 3,718 with nothing alive, out of 500,090 allocations and 499,910 removals.
+            Assert.That(script.HighestSlot, Is.EqualTo(ScriptSlotBound - 1), "every slot the bound allows");
+            Assert.That(script.HighestReuse, Is.GreaterThan(1_000), "slots handed out again and again");
+            Assert.That(script.StepsWithTheWorldFull, Is.GreaterThan(100), "steps with every ID alive");
+            Assert.That(script.StepsWithNothingAlive, Is.GreaterThan(100), "steps with nothing alive");
+            Assert.That(script.Allocations, Is.GreaterThan(ScriptSteps / 4), "allocations");
+            Assert.That(script.Removals, Is.GreaterThan(ScriptSteps / 4), "removals");
+        });
     }
 
     // Without this the rows above could all pass over a key set that had quietly collapsed - every seed zero,
@@ -332,6 +380,61 @@ public class RandomFingerprintTests
 
             return word ^ (word >> 31);
         }
+    }
+
+    /// <summary>
+    /// Runs the fixed script of allocations and removals and folds every ID the allocator handed out. Each
+    /// step allocates or removes by the word the generator gives it, except that nothing is removed when
+    /// nothing is alive and nothing is allocated when the world is full, so the script never asks the
+    /// allocator for what it refuses and the row is about the IDs rather than about the two refusals
+    /// (EntityIdAllocatorLimitTests covers those). A removal takes the live ID the step's second word names
+    /// and the last live ID takes its place, so which ID goes is a function of the step alone.
+    /// </summary>
+    private static Script RunTheScript()
+    {
+        var allocator = new EntityIdAllocator(ScriptSlotBound);
+        var live = new EntityId[ScriptSlotBound];
+        var liveCount = 0;
+        var script = new Script { Fingerprint = OffsetBasis };
+        for (var step = 0; step < ScriptSteps; step++)
+        {
+            var counter = ScriptWordsFrom + ((ulong)step * WordsPerStep);
+            script.StepsWithNothingAlive += liveCount == 0 ? 1 : 0;
+            script.StepsWithTheWorldFull += liveCount == ScriptSlotBound ? 1 : 0;
+            if (liveCount == 0 || (liveCount < ScriptSlotBound && (Mixed(counter) & 1) == 0))
+            {
+                var allocated = allocator.Allocate();
+                live[liveCount++] = allocated;
+                script.Fingerprint = Folded(
+                    script.Fingerprint, ((ulong)allocated.Reuse << 32) | (uint)allocated.Slot);
+                script.Allocations++;
+                script.HighestSlot = allocated.Slot > script.HighestSlot ? allocated.Slot : script.HighestSlot;
+                script.HighestReuse =
+                    allocated.Reuse > script.HighestReuse ? allocated.Reuse : script.HighestReuse;
+            }
+            else
+            {
+                var index = (int)(Mixed(counter + 1) % (ulong)liveCount);
+                var removed = live[index];
+                live[index] = live[--liveCount];
+                allocator.Remove(removed);
+                script.Removals++;
+            }
+        }
+
+        return script;
+    }
+
+    // The script's fingerprint and what it did on the way, so the spread it covers is a test of its own.
+    private sealed class Script
+    {
+        public ulong Fingerprint;
+        public int Allocations;
+        public int Removals;
+        public int StepsWithTheWorldFull;
+        public int StepsWithNothingAlive;
+        public int HighestSlot;
+        public uint HighestReuse;
     }
 
     // One key of the set: what a world would hand RandomSource, plus the span its range draw is asked for.
