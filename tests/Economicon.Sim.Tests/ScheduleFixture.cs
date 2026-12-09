@@ -16,6 +16,12 @@ internal static class ScheduleFixture
     internal const string Mod = "c:mod";
 
     /// <summary>
+    /// The engine's own step that applies a tick's commands. Every world has it, and it runs before any
+    /// module's system.
+    /// </summary>
+    internal const string CommandStep = "engine:apply-commands";
+
+    /// <summary>
     /// The one order these fifteen systems may run in, worked out by hand: the phases in their fixed order,
     /// and within a phase every constraint satisfied with the lowest ID taken first wherever the constraints
     /// leave a choice.
@@ -48,6 +54,9 @@ internal static class ScheduleFixture
         "core:pub",
         "engine:pub",
     ];
+
+    /// <summary>What a world of the three modules schedules: the engine's command step, then their systems.</summary>
+    internal static readonly string[] ExpectedSchedule = [CommandStep, .. ExpectedOrder];
 
     /// <summary>
     /// The three modules, handed over in the order named. <paramref name="run"/> is the system object every

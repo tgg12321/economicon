@@ -15,12 +15,14 @@ public sealed class ModuleBuilder
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
     private readonly List<StoreRegistration> _stores;
+    private readonly RegisteredCommands _commands;
 
     internal ModuleBuilder(
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
+        RegisteredCommands commands,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -29,6 +31,7 @@ public sealed class ModuleBuilder
         _systems = systems;
         _parts = parts;
         _stores = stores;
+        _commands = commands;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -87,5 +90,32 @@ public sealed class ModuleBuilder
     {
         ArgumentNullException.ThrowIfNull(part);
         _parts.Add(new PartRegistration(part, Module));
+    }
+
+    /// <summary>
+    /// Adds one of the module's actions to the world being built, and hands back the action as that world
+    /// holds it: what the module names to the command types that run it.
+    /// </summary>
+    public WorldAction<TInput> AddAction<TInput>(ActionDeclaration<TInput> action)
+        where TInput : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        _commands.ActionReads.AddRange(action.Reads);
+        _commands.ActionWrites.AddRange(action.Writes);
+        return new WorldAction<TInput>(action.Id, action.Action);
+    }
+
+    /// <summary>
+    /// Adds a command type: a command of type <paramref name="id"/> runs <paramref name="action"/> on the
+    /// input <paramref name="read"/> finds in its payload, in the tick the command targets. A payload that
+    /// does not read applies nothing.
+    /// </summary>
+    public void AddCommandType<TInput>(
+        NamespacedId id, WorldAction<TInput> action, CommandPayloadReader<TInput> read)
+        where TInput : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(read);
+        _commands.Types.Add(new CommandType<TInput>(id, action, read));
     }
 }

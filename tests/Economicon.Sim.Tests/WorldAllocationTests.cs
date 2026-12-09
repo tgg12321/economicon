@@ -38,10 +38,11 @@ public class WorldAllocationTests
 
         Assert.That(allocated, Is.Zero);
 
-        // Nothing was skipped: every run advanced the world, and every tick ran every system.
+        // Nothing was skipped: every run advanced the world, and every tick ran every system, the engine's
+        // command step among them.
         Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
-        Assert.That(world.SystemCount, Is.EqualTo(Systems));
-        Assert.That(host.Profiler.ZonesClosed, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * Systems));
+        Assert.That(world.SystemCount, Is.EqualTo(Systems + 1));
+        Assert.That(host.Profiler.ZonesClosed, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * (Systems + 1)));
     }
 
     /// <summary>

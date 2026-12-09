@@ -19,6 +19,12 @@ public sealed class WorldBuilder
     // (work/m1-table-stores-hashing/progress.md, T7).
     private const int DefaultHashTickCapacity = 256;
 
+    // Four ticks of the 1,000 commands a tick the engine is budgeted for, at 16 bytes of payload a command
+    // and no command over 1 KB: about 0.4 MB a world (work/m2-commands-events/progress.md, T2).
+    private const int DefaultCommandCapacity = 4096;
+    private const int DefaultCommandPayloadByteCapacity = 65_536;
+    private const int DefaultCommandPayloadByteLimit = 1024;
+
     private readonly IReadOnlyList<IModule> _modules;
 
     /// <summary>Declares a world's modules; nothing registers until <see cref="Build"/> is called.</summary>
@@ -81,6 +87,18 @@ public sealed class WorldBuilder
     public int HashTickCapacity { get; init; } = DefaultHashTickCapacity;
 
     /// <summary>
+    /// The most commands the world holds queued for ticks it has not run yet; <see cref="World.Submit"/>
+    /// refuses one more. The world takes the memory for all of them once.
+    /// </summary>
+    public int CommandCapacity { get; init; } = DefaultCommandCapacity;
+
+    /// <summary>The most payload bytes the queued commands hold between them, taken once like the rest.</summary>
+    public int CommandPayloadByteCapacity { get; init; } = DefaultCommandPayloadByteCapacity;
+
+    /// <summary>The most payload bytes one command may carry.</summary>
+    public int CommandPayloadByteLimit { get; init; } = DefaultCommandPayloadByteLimit;
+
+    /// <summary>
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
@@ -101,9 +119,10 @@ public sealed class WorldBuilder
         var systems = new List<SystemRegistration>();
         var parts = new List<PartRegistration>();
         var stores = new List<StoreRegistration>();
+        var commands = new RegisteredCommands();
         foreach (var module in ordered)
         {
-            var builder = new ModuleBuilder(module.Id, systems, parts, stores, Log, Metrics, Profiler);
+            var builder = new ModuleBuilder(module.Id, systems, parts, stores, commands, Log, Metrics, Profiler);
 
             // The load boundary for a mod's code: whatever a module throws, the host is told which module it
             // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
@@ -120,6 +139,10 @@ public sealed class WorldBuilder
 
         var worldStores = WorldStores.Of(stores);
         RefuseAHashTrailTheWorldCannotHold(worldStores.All.Length);
+
+        // Before the parts, so a part sees the command step among the systems and can order its own against it.
+        var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
+        systems.Add(CommandStep.For(queue, commands, systems));
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
@@ -127,7 +150,7 @@ public sealed class WorldBuilder
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, this);
+        return new World(schedule, worldStores, access, queue, this);
     }
 
     private void RefuseSettingsNoWorldCanHave()

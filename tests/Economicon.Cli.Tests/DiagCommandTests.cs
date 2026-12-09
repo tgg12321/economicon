@@ -18,6 +18,11 @@ public class DiagCommandTests
     private const int LinesPerTick = 100;
     private const int ZonesPerTick = DiagWorld.ZonesPerTick;
 
+    // Where the load's first zones come among a tick's: the tick's first zone is the world's around the
+    // engine's command step, which every world runs before any module's system.
+    private const int FirstStep = 1;
+    private const int FirstSystem = FirstStep + DiagWorld.StepsPerSystem;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 6, 21, 5, 7, TimeSpan.Zero);
 
     // The lines the quiet mod's system writes: the world names its system, so it carries that ID without the
@@ -94,21 +99,26 @@ public class DiagCommandTests
 
             // A zone is written when it closes, so the load's hundred steps come before the world's zone
             // around the system they belong to.
-            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
-            Assert.That(events[DiagWorld.StepsPerSystem].GetProperty("name").GetString(), Is.EqualTo("diag:system0"));
+            Assert.That(events[FirstStep].GetProperty("name").GetString(), Is.EqualTo("system0"));
+            Assert.That(events[FirstSystem].GetProperty("name").GetString(), Is.EqualTo("diag:system0"));
             Assert.That(events[^1].GetProperty("name").GetString(), Is.EqualTo("diag:system9"));
 
             // The fake clock is read when a zone opens and when it closes, a microsecond apart. The tick's
-            // first two readings are the world's own: the boundary its timing starts from, then the opening
-            // of its zone around the first system.
-            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
+            // first readings are the world's own: the boundary its timing starts from, the opening and the
+            // closing of its zone around the command step, and the boundary that ends that step.
+            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo(DiagWorld.CommandStep));
+            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(1));
             Assert.That(events[0].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
 
+            // Then the opening of its zone around the load's first system, and that system's first step.
+            Assert.That(events[FirstStep].GetProperty("ts").GetDecimal(), Is.EqualTo(5));
+            Assert.That(events[FirstStep].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+
             // The world's zone around a system holds every step zone of that system: opened at the tick's
-            // second reading and closed after the two hundred readings its hundred steps take.
-            Assert.That(events[DiagWorld.StepsPerSystem].GetProperty("ts").GetDecimal(), Is.EqualTo(1));
+            // fifth reading and closed after the two hundred readings its hundred steps take.
+            Assert.That(events[FirstSystem].GetProperty("ts").GetDecimal(), Is.EqualTo(4));
             Assert.That(
-                events[DiagWorld.StepsPerSystem].GetProperty("dur").GetDecimal(),
+                events[FirstSystem].GetProperty("dur").GetDecimal(),
                 Is.EqualTo((2 * DiagWorld.StepsPerSystem) + 1));
         });
     }

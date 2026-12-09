@@ -14,11 +14,13 @@ public class WorldSystemTimesTests
 {
     private const int TimedTicks = 2;
 
-    private static readonly string[] BothIds = ["a:one", "a:two"];
+    // The engine's command step is the first system of every world.
+    private static readonly string[] EveryId = [ScheduleFixture.CommandStep, "a:one", "a:two"];
 
-    private static readonly string[] BothPhases = [nameof(SystemPhase.Update), nameof(SystemPhase.Publish)];
+    private static readonly string[] EveryPhase =
+        [nameof(SystemPhase.ApplyCommands), nameof(SystemPhase.Update), nameof(SystemPhase.Publish)];
 
-    private static readonly int[] NoTimes = [0, 0];
+    private static readonly int[] NoTimes = [0, 0, 0];
 
     [Test]
     public void Of_AWorldThatHasRun_GivesEverySystemInRunOrderWithItsIdAndPhase()
@@ -30,8 +32,8 @@ public class WorldSystemTimesTests
 
         var systems = WorldSystemTimes.Of(world);
 
-        Assert.That(systems.Select(system => system.Id), Is.EqualTo(BothIds));
-        Assert.That(systems.Select(system => system.Phase), Is.EqualTo(BothPhases));
+        Assert.That(systems.Select(system => system.Id), Is.EqualTo(EveryId));
+        Assert.That(systems.Select(system => system.Phase), Is.EqualTo(EveryPhase));
     }
 
     [Test]
@@ -52,6 +54,7 @@ public class WorldSystemTimesTests
             {
                 new[] { world.GetSystemTime(0, 0), world.GetSystemTime(0, 1) },
                 new[] { world.GetSystemTime(1, 0), world.GetSystemTime(1, 1) },
+                new[] { world.GetSystemTime(2, 0), world.GetSystemTime(2, 1) },
             }));
     }
 
@@ -63,7 +66,7 @@ public class WorldSystemTimesTests
 
         var systems = WorldSystemTimes.Of(world);
 
-        Assert.That(systems, Has.Length.EqualTo(2));
+        Assert.That(systems, Has.Length.EqualTo(EveryId.Length));
         Assert.That(systems.Select(system => system.Timestamps.Length), Is.EqualTo(NoTimes));
     }
 

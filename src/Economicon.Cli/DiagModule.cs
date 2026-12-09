@@ -16,10 +16,10 @@ public sealed class DiagModule : IModule
     internal const string Pack = "diag";
 
     /// <summary>
-    /// The zones one tick of a world of this module closes: the load's own, and the one the world opens
-    /// around each system.
+    /// The zones one tick of a world of this module closes: the load's own, the one the world opens around
+    /// each of the load's systems, and the one around the engine's command step, which every world has.
     /// </summary>
-    internal const int ZonesPerTick = DiagLoad.ZonesPerTick + DiagLoad.SystemCount;
+    internal const int ZonesPerTick = DiagLoad.ZonesPerTick + DiagLoad.SystemCount + 1;
 
     /// <summary>The module's ID: what a mod names to depend on it.</summary>
     public NamespacedId Id { get; } = new($"{Pack}:load");

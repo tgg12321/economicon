@@ -58,7 +58,8 @@ public class NamesAlreadyInUseTests
 
         Assert.That(names, Has.Length.EqualTo(100));
         Assert.That(names.Select(TextOfTheIdRead), Is.EqualTo(names));
-        Assert.That(systems, Has.Length.EqualTo(DiagWorld.Systems));
+        // The load's ten systems and the engine's command step, which every world has.
+        Assert.That(systems, Has.Length.EqualTo(DiagWorld.Systems + 1));
         Assert.That(systems.Select(TextOfTheIdRead), Is.EqualTo(systems));
     }
 

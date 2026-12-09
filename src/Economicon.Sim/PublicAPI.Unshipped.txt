@@ -154,3 +154,37 @@ Economicon.Sim.HashTrail.StoreCount.get -> int
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.WorldStateHashes
 static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
+Economicon.Sim.ActionDeclaration<TInput>
+Economicon.Sim.ActionDeclaration<TInput>.Action.get -> Economicon.Sim.IAction<TInput>!
+Economicon.Sim.ActionDeclaration<TInput>.ActionDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IAction<TInput>! action) -> void
+Economicon.Sim.ActionDeclaration<TInput>.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ActionDeclaration<TInput>.Reads.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.ActionDeclaration<TInput>.Reads.init -> void
+Economicon.Sim.ActionDeclaration<TInput>.Writes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.ActionDeclaration<TInput>.Writes.init -> void
+Economicon.Sim.Command
+Economicon.Sim.Command.Command() -> void
+Economicon.Sim.Command.Command(Economicon.Core.NamespacedId type, int playerSlot, long targetTick, long sequence, System.ReadOnlySpan<byte> payload) -> void
+Economicon.Sim.Command.Payload.get -> System.ReadOnlySpan<byte>
+Economicon.Sim.Command.PlayerSlot.get -> int
+Economicon.Sim.Command.Sequence.get -> long
+Economicon.Sim.Command.TargetTick.get -> long
+Economicon.Sim.Command.Type.get -> Economicon.Core.NamespacedId
+Economicon.Sim.CommandPayloadReader<TInput>
+Economicon.Sim.IAction<TInput>
+Economicon.Sim.IAction<TInput>.Apply(in Economicon.Sim.SystemContext context, in TInput input) -> void
+Economicon.Sim.IAction<TInput>.Validate(in Economicon.Sim.SystemContext context, in TInput input) -> bool
+Economicon.Sim.ModuleBuilder.AddAction<TInput>(Economicon.Sim.ActionDeclaration<TInput>! action) -> Economicon.Sim.WorldAction<TInput>!
+Economicon.Sim.ModuleBuilder.AddCommandType<TInput>(Economicon.Core.NamespacedId id, Economicon.Sim.WorldAction<TInput>! action, Economicon.Sim.CommandPayloadReader<TInput>! read) -> void
+Economicon.Sim.World.GetQueuedCommand(int index) -> Economicon.Sim.Command
+Economicon.Sim.World.QueuedCommandCount.get -> int
+Economicon.Sim.World.Submit(in Economicon.Sim.Command command) -> void
+Economicon.Sim.WorldAction<TInput>
+Economicon.Sim.WorldAction<TInput>.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.WorldBuilder.CommandCapacity.get -> int
+Economicon.Sim.WorldBuilder.CommandCapacity.init -> void
+Economicon.Sim.WorldBuilder.CommandPayloadByteCapacity.get -> int
+Economicon.Sim.WorldBuilder.CommandPayloadByteCapacity.init -> void
+Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.get -> int
+Economicon.Sim.WorldBuilder.CommandPayloadByteLimit.init -> void
+virtual Economicon.Sim.CommandPayloadReader<TInput>.Invoke(System.ReadOnlySpan<byte> payload, out TInput input) -> bool

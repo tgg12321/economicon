@@ -57,10 +57,10 @@ public sealed partial class EngineSuite : IDisposable
 
     /// <summary>
     /// The ticks the latest pass of <c>schedule-load</c> ran, warm-up and measured, counted by the zone its
-    /// world opens around each of its systems; none until it has run.
+    /// world opens around each of its systems, the engine's command step among them; none until it has run.
     /// </summary>
     public long ScheduleLoadTicksRun =>
-        (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
+        (_scheduleLoadProfiler?.ZonesClosed ?? 0) / (ScheduleLoadModule.Systems + 1);
 
     /// <summary>
     /// Whether the world of the latest pass of <c>diag-load</c> checks its systems' store access; nothing

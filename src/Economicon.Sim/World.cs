@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -10,9 +11,12 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed class World
 {
+    private const int NoSystem = -1;
+
     private readonly Schedule _schedule;
     private readonly WorldStores _stores;
     private readonly SystemStoreAccess _access;
+    private readonly CommandQueue _commands;
     private readonly TimeProvider _time;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
@@ -20,11 +24,16 @@ public sealed class World
     private readonly long[] _times;
     private int _nextTimedTick;
 
-    internal World(Schedule schedule, WorldStores stores, SystemStoreAccess access, WorldBuilder built)
+    // The run order of the system a tick is running right now.
+    private int _running = NoSystem;
+
+    internal World(
+        Schedule schedule, WorldStores stores, SystemStoreAccess access, CommandQueue commands, WorldBuilder built)
     {
         _schedule = schedule;
         _stores = stores;
         _access = access;
+        _commands = commands;
         _time = built.Time;
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
@@ -111,6 +120,66 @@ public sealed class World
     /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
     public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
 
+    /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
+    public int QueuedCommandCount => _commands.Count;
+
+    /// <summary>
+    /// The queued command that applies <paramref name="index"/>th: by target tick, then player slot, then
+    /// sequence, whatever order the commands were submitted in. Its payload is over the queue's own bytes,
+    /// good until the next <see cref="Submit"/> or <see cref="Advance"/>. A new world built from the same
+    /// inputs and handed every queued command goes on as this one does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="QueuedCommandCount"/>.
+    /// </exception>
+    public Command GetQueuedCommand(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _commands.Count);
+        return _commands[index];
+    }
+
+    /// <summary>
+    /// Queues a command for the tick it targets: the one way anything outside the world changes it (design
+    /// section 4.7). The host calls it between two ticks; a command for <see cref="Tick"/> applies on the next
+    /// <see cref="Advance"/>. The world copies the payload. Nothing is checked against the world's state
+    /// here: the command's own action validates it in the tick that applies it, so every machine decides the
+    /// same way whenever the command arrived.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The command targets a tick that has already run, another command with its target tick, player slot
+    /// and sequence is queued, or its payload is over <see cref="WorldBuilder.CommandPayloadByteLimit"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The queue holds <see cref="WorldBuilder.CommandCapacity"/> commands or has no room left in its
+    /// <see cref="WorldBuilder.CommandPayloadByteCapacity"/> bytes, or a tick is running: a system changes
+    /// the world by calling an action, never by submitting a command.
+    /// </exception>
+    public void Submit(in Command command)
+    {
+        if (_running != NoSystem)
+        {
+            throw new InvalidOperationException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"System '{_schedule.IdAt(_running)}' submitted a command of type '{command.Type}' while tick "
+                + $"{Tick} runs: commands come from the host between two ticks, and a system calls an action "
+                + $"directly."));
+        }
+
+        if (command.TargetTick < Tick)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The command of type '{command.Type}' from player slot {command.PlayerSlot} with sequence "
+                    + $"{command.Sequence} targets tick {command.TargetTick}, which has already run: the "
+                    + $"world's next tick is {Tick}."),
+                nameof(command));
+        }
+
+        _commands.Submit(in command);
+    }
+
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }
 
@@ -162,6 +231,7 @@ public sealed class World
             Log.System = name;
             var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
             _access.Grant(order);
+            _running = order;
             try
             {
                 using (Profiler.OpenZone(name))
@@ -174,6 +244,7 @@ public sealed class World
                 // Also when the system threw: a host that looks at the stores of a world whose tick failed
                 // is nobody's system, and may read them.
                 _access.Revoke(order);
+                _running = NoSystem;
             }
 
             var closed = _time.GetTimestamp();

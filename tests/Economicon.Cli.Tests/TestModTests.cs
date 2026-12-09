@@ -114,11 +114,13 @@ public class TestModTests
         var order = Enumerable.Range(0, world.SystemCount).Select(system => world.GetSystem(system).ToString());
 
         // The engine's systems in ID order, with the mod's between the two it named: every other system of
-        // the load is unconstrained, so the schedule's tie-break by ID leaves them where they are.
+        // the load is unconstrained, so the schedule's tie-break by ID leaves them where they are. Ahead of
+        // them all is the engine's command step, as in every world.
         Assert.That(
             order,
             Is.EqualTo(Enumerable.Range(0, DiagWorld.Systems - 1).Select(system => $"diag:system{system}")
-                .Concat(TheModBetweenThem[1..])));
+                .Concat(TheModBetweenThem[1..])
+                .Prepend(DiagWorld.CommandStep)));
     }
 
     [Test]
@@ -213,12 +215,15 @@ public class TestModTests
                 events.Count(zone => zone.GetProperty("name").ValueEquals(ModZone)), Is.EqualTo(Ticks));
             Assert.That(events, Has.Length.EqualTo(ZonesOfTheBuiltInWorkload + (Ticks * ZonesOfTheModPerTick)));
 
-            // A zone is written when it closes, so the tick's first is the first step of the load's first
-            // system. The fake clock is a microsecond later at each reading and the tick's first two readings
-            // are the world's own: the boundary its timing starts from, then its zone around that system.
-            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo("system0"));
-            Assert.That(events[0].GetProperty("ts").GetDecimal(), Is.EqualTo(2));
-            Assert.That(events[0].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
+            // A zone is written when it closes, so the tick's first is the world's around the engine's command
+            // step and its second the first step of the load's first system. The fake clock is a microsecond
+            // later at each reading and the tick's first five readings are the world's own: the boundary its
+            // timing starts from, its zone around the command step opening and closing, the boundary that
+            // ends that step, then its zone around the load's first system.
+            Assert.That(events[0].GetProperty("name").GetString(), Is.EqualTo(DiagWorld.CommandStep));
+            Assert.That(events[1].GetProperty("name").GetString(), Is.EqualTo("system0"));
+            Assert.That(events[1].GetProperty("ts").GetDecimal(), Is.EqualTo(5));
+            Assert.That(events[1].GetProperty("dur").GetDecimal(), Is.EqualTo(1));
         });
     }
 
