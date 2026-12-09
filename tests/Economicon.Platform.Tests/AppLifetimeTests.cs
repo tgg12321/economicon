@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+using SDL;
+
+namespace Economicon.Platform.Tests;
+
+// SDL's state is process-wide and one App may exist at a time, so this fixture never runs beside another.
+// A test that creates a GPU device itself is slow: about 0.3 s each on a quiet PC, and 7 to 17 s was seen on
+// a loaded one, against the fast tier's 1 s.
+[NonParallelizable]
+public class AppLifetimeTests
+{
+    // SDL_WasInit answers for every subsystem when asked about none.
+    private const SDL_InitFlags EverySubsystem = default;
+    private const SDL_InitFlags NoSubsystem = default;
+
+    [Test]
+    [Category("Slow")]
+    public void Dispose_OfTheApp_ShutsSdlDown()
+    {
+        var app = new App();
+
+        app.Dispose();
+
+        Assert.That(SDL3.SDL_WasInit(EverySubsystem), Is.EqualTo(NoSubsystem));
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Dispose_ASecondTime_LeavesALaterAppsSdlRunning()
+    {
+        var first = new App();
+        first.Dispose();
+        using var second = new App();
+
+        first.Dispose();
+
+        Assert.That(SDL3.SDL_WasInit(SDL_InitFlags.SDL_INIT_VIDEO), Is.EqualTo(SDL_InitFlags.SDL_INIT_VIDEO));
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Create_AfterAnEarlierAppWasDisposed_GivesAWorkingAppOnTheSameBackend()
+    {
+        string firstBackend;
+        using (var first = new App())
+        {
+            firstBackend = first.GpuBackend;
+        }
+
+        using var second = new App();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SdlGpu.Backends, Does.Contain(firstBackend));
+            Assert.That(second.GpuBackend, Is.EqualTo(firstBackend));
+        });
+    }
+
+    [Test]
+    public void Create_WithAGpuDriverSdlDoesNotHave_ThrowsSdlsErrorAndLeavesSdlShutDown()
+    {
+        Assert.That(
+            () => new App(gpuDriver: "no-such-driver"),
+            Throws.TypeOf<PlatformException>().With.Message.Contains("SDL_HINT_GPU_DRIVER no-such-driver unsupported!"));
+        Assert.That(SDL3.SDL_WasInit(EverySubsystem), Is.EqualTo(NoSubsystem));
+    }
+
+    [Test]
+    public void Create_WhenSdlCannotStartItsVideoSubsystem_ThrowsSdlsErrorAndLeavesSdlShutDown()
+    {
+        // A hint lasts until SDL shuts down, which the failed App does.
+        SDL3.SDL_SetHint(SDL3.SDL_HINT_VIDEO_DRIVER, "no-such-driver");
+
+        Assert.That(
+            () => new App(),
+            Throws.TypeOf<PlatformException>().With.Message.Contains("video subsystem: no-such-driver not available"));
+        Assert.That(SDL3.SDL_WasInit(EverySubsystem), Is.EqualTo(NoSubsystem));
+    }
+
+    [Test]
+    [Category("Slow")]
+    public void Create_AfterAFailedCreate_Works()
+    {
+        Assert.That(() => new App(gpuDriver: "no-such-driver"), Throws.TypeOf<PlatformException>());
+
+        using var app = new App();
+
+        Assert.That(SdlGpu.Backends, Does.Contain(app.GpuBackend));
+    }
+}
