@@ -56,30 +56,29 @@ public sealed class ZipPack : ContentPack
         // The archive and the file under it stay open for the pack's life, so an entry is read where it
         // lies; they are handed to the pack, or closed here when a fault stops it.
         var source = new CountedStream(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
-        ZipArchive archive;
-        ImmutableArray<string> files;
+        ZipArchive? archive = null;
         try
         {
             archive = new ZipArchive(source, ZipArchiveMode.Read);
-            var (listed, refusal) = Listing(pack, archive, limits);
-            if (refusal is not null)
+            var (files, refusal) = Listing(pack, archive, limits);
+            if (refusal is null)
             {
-                archive.Dispose();
-                source.Dispose();
-                return new PackOpenResult(null, refusal);
+                return new PackOpenResult(new ZipPack(pack, files, limits, archive, source), null);
             }
 
-            files = listed;
+            archive.Dispose();
+            source.Dispose();
+            return new PackOpenResult(null, refusal);
         }
         catch (InvalidDataException broken)
         {
+            // Whatever the bytes are, they are not an archive: the pack is refused, not the run.
+            archive?.Dispose();
             source.Dispose();
             return new PackOpenResult(
                 null,
                 Fault(pack, string.Empty, ContentErrorKind.ArchiveCorrupt, Corrupt(broken)));
         }
-
-        return new PackOpenResult(new ZipPack(pack, files, limits, archive, source), null);
     }
 
     /// <inheritdoc/>
@@ -95,6 +94,8 @@ public sealed class ZipPack : ContentPack
         try
         {
             using var entry = _archive.GetEntry(path)!.Open();
+            // No capacity from the size the entry declares: an archive claiming four gigabytes would
+            // have the pack allocate them before a byte of it had been read.
             read = CopyWithinTheLimits(
                 path,
                 entry,

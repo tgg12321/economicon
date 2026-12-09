@@ -94,7 +94,7 @@
       "depends": [
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4 (the archive half and the folder-versus-zip equality), part of outcome 5; goal.md, *Approach* step 4, and the risks 'Untrusted archives' and 'Line ends in test files'. Extracting an archive to disk is already rejected (goal.md, *Approach*): a path risk and slower. `System.IO.Compression` is part of .NET, so no package line is added. The equality test is what proves the two pack kinds are one thing to every later task, so compare the manifest, the ordered list and the bytes, not just the list. Merge `origin/main` first."
     },

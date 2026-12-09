@@ -323,3 +323,65 @@ has yet claimed.
 is the only one of these three that stays available later.
 **To change it later:** Allowing it would refuse nothing already written. Adding another reserved ID later
 would break a pack that had claimed it, which is the whole reason for doing this now.
+
+## A21 (T5, 2026-12-09): A pack's limits come with the engine, and a game may tighten them
+
+**Question:** Are the limits on a pack (one file's size, everything an archive unpacks to, how many entries
+it holds, how well a file may compress) fixed constants, or a value the caller hands in?
+
+**Options:**
+
+- **Fixed constants**, as T3 left them. Nothing to pass, nothing to get wrong - but a test can only reach a
+  limit by actually moving that many bytes, and half a gigabyte of test data would cost every run of the
+  full check on every machine seconds of disk work for one assertion.
+- **A value with the usual limits as its defaults.** A game writes nothing and gets the limits the engine
+  chose; a host reading a pack from somewhere it trusts even less may tighten them; and every hostile-archive
+  test uses a small set, which drives exactly the same counting code in microseconds. Apache POI, which
+  reads untrusted office documents, has had this shape for years (its own guard is a global minimum inflate
+  ratio and maximum entry size a caller may set).
+
+**Chosen:** the second. `ContentLimits` is a record whose five defaults are the engine's limits: 64 MB for
+one file, 512 MB for everything an archive unpacks to, 20,000 entries, 100 bytes unpacked for each byte
+read, and the first megabyte of a file not judged on that ratio at all. The hostile-archive tests run with
+4 kB, 10 kB, 8 entries and 10:1, so the same code refuses the same way in a test that costs nothing.
+
+**To change it later:** Making the limits constants again would change the signature of opening a pack,
+which only this engine's own code and the tests call so far. The values themselves can change freely: no
+pack file records them.
+
+## A22 (T5, 2026-12-09): A folder inside a zip is not a file, and is passed over
+
+**Question:** A zip archive carries an entry for each folder as well as each file. Does a pack refuse those
+entries, or pass over them?
+
+**Options:**
+
+- **Pass over them** (any entry whose name ends in a slash). A folder pack lists folders nowhere, so an
+  archive must not either, or the folder and zip forms of one pack would differ on every pack ever zipped -
+  7-Zip, Windows Explorer and most other tools write those entries. Nothing is hidden by it: a name ending
+  in a slash is not a path a pack can be asked for in the first place.
+- **Refuse the pack.** The rule for a path would then be one rule with no exception, but almost every
+  archive a modder makes with an ordinary tool would be refused, which no modder could be expected to guess.
+
+**Chosen:** the first, with a test that an archive holding `defs/` and `art/` lists only the files, and the
+same list as the folder.
+
+**To change it later:** Nothing recorded anywhere depends on it; the one test would change.
+
+## A23 (T5, 2026-12-09): Two files at one path is a fault of its own, named as what it is
+
+**Question:** An archive can hold the same path twice, which no folder can. Is that the fault about two
+paths differing only in case, or its own kind?
+
+**Options:**
+
+- **Its own kind** (`path-twice-in-pack`), beside the case fault. Both say "which file this path means would
+  not be decided here", but the sentence a modder reads has to match what is wrong: being told two paths
+  "differ only in case" when they are identical would send them looking for a capital letter.
+- **Reuse the case fault**, with a message covering both. One kind fewer; one misleading message.
+
+**Chosen:** its own kind. The one rule that decides both lives in the shared pack type, so a folder pack and
+an archive refuse the same things the same way.
+
+**To change it later:** A tool that matched on the kind name would have to learn one fewer name. Nothing
+else.

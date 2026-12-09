@@ -656,3 +656,207 @@ and every field it kept names a line above zero.
 - Nothing requires a pack's declared `id` to match the folder or archive it was read from. The manifest is
   the one place a pack's ID is written, and T8 opens a folder under a label only so that a fault found before
   the manifest is read has something to name.
+
+## T5 - Zip packs read in place, with limits that count the bytes actually read (2026-12-09)
+
+A pack is now a folder or a zip archive, and the two are one thing to everything above them. `ContentPack`
+is what a later stage holds: a pack ID, the file list (relative, forward slashes, ordinal order) and
+`Read(path)`, with the path rule, the "not in this pack" answer, the per-file size limit and the
+path-clash rule all decided once, in the shared type, so a folder and an archive cannot drift apart.
+`FolderPack` and `ZipPack` add only what is their own - a folder adds links and the file system, an archive
+adds its entries and the three limits only an archive has. `PackOpenResult.Pack` and
+`PackManifest.ReadFrom` now speak of `ContentPack`, so the manifest reader works on either kind unchanged.
+
+A zip pack is read where it lies through `System.IO.Compression`: the archive and the file under it stay
+open for the pack's life, nothing is ever written to disk, and each read decompresses one entry straight
+into the buffer the content reader keeps. Five fault kinds joined the content error type, all in stage
+*reading*: `archive-corrupt`, `archive-too-large`, `too-many-entries`, `compresses-too-well` and
+`path-twice-in-pack`.
+
+**Every limit is counted on bytes that arrived.** One file's size and everything the archive unpacks to are
+counted as the bytes come out of the decompressor; the compression ratio is judged on the packed bytes the
+file under the archive has actually given up, which is what `CountedStream` is for; the entry count is the
+entries the central directory really holds. Nothing an archive declares about itself is ever asked. The
+archive total is counted once per entry over the pack's life, not once per read, so the limit bounds the
+pack rather than how often a later stage asks for one of its files.
+
+### Decision: how a zip pack is read, and what the limits are (T5, 2026-12-09)
+
+**Options:**
+
+- **Trust the entry's declared sizes** (`ZipArchiveEntry.Length`, `CompressedLength`) to decide whether to
+  read it at all, which is what an extract-to-disk pipeline does. The .NET pages for both properties say only
+  that they are "the uncompressed size, expressed in bytes, of the entry in the zip archive" and
+  "the compressed size..."; neither says where the number comes from, and the format puts it in headers the
+  archive writes about itself. Wikipedia's ZIP page records that the local header's size fields "are filled
+  with zero" when a data descriptor is used, and that "only files specified in the central directory at the
+  end of the file are valid" - so a reader that believes a header can be told anything.
+- **Count the bytes that arrive, and never ask what is declared.** Everything is then bounded by what has
+  actually happened, at the cost of unpacking up to the limit before refusing an entry.
+
+**Sources** (pages opened in this session, and measurements from a throwaway probe under `tmp/t5/probe`):
+
+- learn.microsoft.com/en-us/dotnet/api/system.io.compression.ziparchiveentry.length and `.compressedlength`
+  and `.open` and `.fullname`: `Open` documents `InvalidDataException` for "The entry is either missing from
+  the archive or is corrupt and cannot be read" or "compressed by using a compression method that is not
+  supported"; `FullName` is "the relative path of the entry in the zip archive" and warns "You can specify
+  any string as the path of an entry, including strings that specify invalid and absolute paths."
+- learn.microsoft.com/en-us/dotnet/api/system.io.compression.ziparchive.-ctor and `.entries`: the
+  constructor documents `InvalidDataException` when "The contents of the stream could not be interpreted as
+  a zip archive"; `Entries` documents `InvalidDataException` when "The zip archive is corrupt, and its
+  entries cannot be retrieved". Neither page documents the order of the entries, which is why the list is
+  sorted before anything is judged.
+- zlib.net/zlib_tech.html: "Empirically, the deflate method is capable of compression factors exceeding
+  1000:1", the theoretical limit for the zlib format is reported as 1032:1 because "one length/distance pair
+  can represent at most 258 output bytes", "More typical zlib compression ratios are on the order of 2:1 to
+  5:1", and "this level of compression is _extremely_ rare and only occurs with really trivial files (e.g.,
+  a megabyte of zeros)".
+- poi.apache.org/apidocs/dev/org/apache/poi/openxml4j/util/ZipSecureFile.html: "This class wraps a ZipFile
+  in order to check the entries for zip bombs while reading the archive." Its minimum inflate ratio
+  "defaults to 1% (= 0.01d), i.e. when the compression is better than 1% for any given read package part,
+  the parsing will fail indicating a Zip-Bomb"; its maximum entry size "defaults to 4GB, i.e. the 32-bit zip
+  format maximum", to "limit memory consumption and protect against security vulnerabilities when documents
+  are provided by users".
+- security.snyk.io/research/zip-slip-vulnerability: "Zip Slip is a form of directory traversal that can be
+  exploited by extracting files from an archive", "using a specially crafted archive that holds directory
+  traversal filenames", and "The vulnerability exists when the extraction code omits validation on the file
+  paths in the archive."
+- The probe, measured here: a one-entry archive of 4 MB of zeros packs to 4,192 bytes on disk. With both
+  headers patched to say the entry unpacks to 10 bytes, reading it gave **10 bytes** - the platform's reader
+  stops an entry at the size it declares. With both headers patched to say 4,000,000,000, reading it gave
+  the real **4,194,304**. A truncated archive and 5,000 bytes of noise both threw
+  `InvalidDataException: End of Central Directory record could not be found.` at the constructor; an entry
+  whose packed bytes were overwritten threw `InvalidDataException: The archive entry was compressed using an
+  unsupported compression method.`; a central directory pointing past the end of the file threw
+  `InvalidDataException: A local file header is corrupt.` An archive kept the entry names `../out.json`,
+  `/abs.json`, `c:/drive.json`, `back\slash.json`, `same.json` twice, and `folder/` - every one of them, so
+  refusing them is the reader's job. Reading one entry consumed 4,193 packed bytes from the file by the time
+  2 MB had come out, so the ratio's denominator runs ahead of its numerator: it can refuse nothing honest
+  early. An archive of 20,001 tiny entries was written in 93 ms and listed in 38 ms.
+
+**Chosen:** count what arrives. The probe settles the hostile case both ways: a header lying downwards can
+only lose bytes (the platform stops the entry at the declared size), and a header lying upwards is ignored
+by a counter that only sees arrivals - a reader that believed it would refuse a ten-byte file for claiming
+four gigabytes, which is the test `Read_WithHeadersDeclaringASizeFarPastTheLimit_ReadsTheBytesThatActually
+Arrive` holds in place. The limit values: 64 MB for one file (T3's, unchanged), 512 MB for everything an
+archive unpacks to (eight times one file, so a pack may hold several of the largest files the engine allows
+and still be read whole), 20,000 entries (the largest content set measured for this engine is 20,000 defs in
+one file, so 20,000 separate files is already past anything content needs, and it bounds the memory the
+file list takes before a byte of content is read), and 100 bytes unpacked for each byte read - the ratio
+Apache POI refuses documents past, an order of magnitude above the 2:1 to 5:1 real files reach and an order
+of magnitude below deflate's 1032:1 ceiling, with the first megabyte of a file not judged on it at all
+because a short run of repeated bytes beats any ratio honestly and costs nothing. The limits became a value
+a caller may tighten (questions.md A21), which is what lets every hostile-archive test be small and exact.
+
+### Decision: how the test archives and their hostile variants are made (T5, 2026-12-09)
+
+**Options:**
+
+- **Commit the archives.** They would be bytes under Git's control: `.gitattributes` or `core.autocrlf`
+  could not change bytes inside a zip, but the folder half of the folder-versus-zip comparison is loose text
+  files, and Git on Windows may check those out with CRLF (goal, *Line ends in test files*), which would
+  break the byte comparison on one machine only.
+- **Generate both halves in the test** from one array of (path, bytes). Nothing a checkout does can reach
+  them, the hostile variants are byte edits of an archive the test just built, and the line ends in the test
+  files are whatever the test says they are - one file deliberately holds both CRLF and LF.
+
+**Sources:** the risk is goal.md's own (*Line ends in test files*); T3 settled the same question the same
+way for folder packs (`TestFolder`, "Every file is written from its bytes here rather than committed").
+
+**Chosen:** generate both. `TestZip` builds an archive in memory from the same array the folder half is
+written from, and makes each hostile variant by patching those bytes: `DeclaringUnpackedSize` writes a size
+into the local header at offset 22 and the central directory record at offset 24, `WithBrokenPackedBytes`
+overwrites an entry's packed bytes, `TruncatedToHalf` cuts the archive in half, and `Incompressible` draws a
+fixed xorshift sequence for cases where the compression ratio must not decide first.
+
+**What was looked at, not only tested** (throwaway probe under `tmp/t5/look`, questions.md A2; the
+`econ content validate` this will be seen through is T8's). It built one pack twice - as a folder and as an
+archive with the folder entries 7-Zip and Explorer write - read both through the public API alone, and
+printed every hostile archive's fault with its JSON form:
+
+- `folder pack files` and `zip pack files` both `Zeta.json, art/icon.png, defs/goods.json, pack.json`,
+  `same list: True`, and each file the same bytes as the folder's, including the one holding a CRLF. The
+  manifest read out of the archive: `id tradegame, version 1.4.2, games [1.0.0,2.0.0), carries code True,
+  declared at tradegame/pack.json:2:9`, `needs: base (line 5)` - the same manifest the folder gives.
+- Each fault as a modder would see it, for example
+  `hostile/defs\goods.json: path-not-inside-pack: a path inside a pack separates folders with '/', never '\'`
+  and `{"stage":"reading","kind":"too-many-entries","pack":"hostile","path":"","line":0,"column":0,
+  "message":"a pack's archive cannot hold more than 8 entries"}`. The archive that is not an archive and the
+  truncated one both gave `archive-corrupt` naming the pack and no file; `../out.json` and
+  `C:/windows/system32/x.json` gave `path-not-inside-pack`; one path twice gave `path-twice-in-pack` with
+  `also` naming the second; two paths differing only in case gave `paths-differ-only-in-case`; a stored file
+  over the limit gave `file-too-large` naming the limit; 4 kB of zeros gave `compresses-too-well`; three
+  4 kB files gave two reads and then `archive-too-large` on the third; and the archive declaring four
+  gigabytes for ten bytes read its ten bytes with no fault at all.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `[ok] build`, `[ok] tests (fast)`,
+`[ok] guard scan`, `GREEN in 33.9s`. 26 fast tests in `ZipPackTests`, all passing, plus T3's and T4's
+untouched. Key tests: `Open_TheSamePackAsAFolderAndAsAnArchive_GivesTheSameManifestFilesAndBytes` (the
+equality the whole goal rests on - manifest, ordered list and every file's bytes),
+`Open_WhatIsNotAnArchive_GivesAContentErrorRatherThanAnException` (noise, truncated, empty),
+`Open_WithAnEntryNameNoPackCouldHold_IsRefusedNamingThePackAndThePath` (seven names),
+`Open_WithTwoEntriesAtOnePath_IsRefusedNamingBoth`,
+`Open_WithTwoEntryNamesDifferingOnlyInCase_IsRefusedNamingBoth`,
+`Open_WithTheFolderEntriesEveryZipToolWrites_ListsOnlyTheFiles`,
+`Open_WithMoreEntriesThanTheLimit_IsRefusedNamingTheLimit` (at the engine's own 20,000),
+`Read_WithAnEntryPastTheFileLimit_StopsAtTheLimitAndNamesIt`,
+`Read_WithHeadersDeclaringASizeFarPastTheLimit_ReadsTheBytesThatActuallyArrive`,
+`Read_WithHeadersDeclaringLessThanTheEntryHolds_GivesNoMoreThanWhatArrives`,
+`Read_WithThePackUnpackingPastTheArchiveLimit_StopsAtTheLimitAndNamesIt`,
+`Read_TheSameFileAgain_CountsItsBytesTowardsThePackOnlyOnce`,
+`Read_WithAnEntryCompressingBetterThanTheRatio_IsRefusedNamingTheRatio`,
+`Read_WithASmallFileThatCompressesFarBetterThanTheRatio_IsRead` and
+`Read_WithAnEntryWhosePackedBytesAreCorrupt_GivesAContentErrorRatherThanAnException`.
+
+**The tests were shown to fail.** They were written before the reader and passed first time, so three
+mutations proved each one earns its place: judging the ratio on the bytes unpacked instead of the packed
+bytes read, counting the archive's total without the files already read, and listing the folder entries.
+Each mutation failed exactly one test - the ratio test, the archive-limit test and the folder-entries test -
+and nothing else.
+
+**The fuzz target's own measurement.** `ZipPackFuzzTests.Open_AnyBytesAtAll_GivesAPackWithinTheLimitsOrOne
+ContentError` runs 10,000 cases in the slow tier from five generators (noise, bytes drawn from the format's
+own alphabet, truncations of a valid archive, byte edits of one, and archives assembled from drawn entry
+names and contents including a bomb). Every case must give a pack or one content error naming the pack, and
+for a pack: no more entries than the limit, every path sound, every read within the file limit and the
+total within the archive limit. Measured here: **2,378 of 10,000 cases opened as packs**, so the checks on a
+pack the reader kept are really exercised, and the test asserts at least 100 so a generator that rots into
+noise fails rather than passes quietly. The run takes about a minute, nearly all of it in the file system
+(0.8 ms per case to write an archive and open it again, against 0.06 ms for the open alone, both measured
+in the probe); the per-case limit of one second is what catches a read that stops making progress, and the
+whole-run watchdog is ten minutes because a build runner may be several times slower. CsCheck prints the
+seed of a failing case, which is how the two faults found while writing the target were reproduced.
+
+**`origin/main` was merged first**, which brought `m1-determinism-analyzers`. Its rules found four things in
+this goal's own earlier code, all fixed here: `ContentError.Names` and `.StageNames` and
+`ContentReader.ByteOrderMark` were static arrays, whose elements a static must not expose (ECON0102), and
+now `ImmutableArray`; and `ContentLocation.ToString`, `ContentValue.ToString`, the nesting-depth message and
+the path-length message formatted numbers without a culture (ECON0105), and now go through
+`FormattableString.Invariant`. The last *Done when* item is therefore met rather than deferred. The merge
+commit itself (`7e9ecc7`) does not build under those analyzers, because the fixes are in the commit after
+it; the slow test that builds `HEAD~1` failed once on that account (run 48307601451) and passed again as
+soon as a commit stood above it. History is not rewritten for it.
+
+**Notes for review, with reasons:**
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` : changed - declares `ContentPack` and `ZipPack`, the
+  limits value's five properties, the five new fault kinds, and the new shapes of `PackOpenResult.Pack`,
+  `FolderPack.Open` and `PackManifest.ReadFrom`, which goal.md grants under *Owner files this goal may
+  change*. The entries are the ones the public API analyzer itself named, added with a throwaway script.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` : changed - the merge of `origin/main` conflicted here, both
+  sides adding lines; the resolution keeps both (`LogMessageAttribute` from main, T4's two pack-ID members).
+
+**Follow-ups noticed** (not tasks; goal.md, *Keep the goal the size it was approved at*):
+
+- The archive total is counted once per entry read, so a pack whose files are never all read never reaches
+  the limit. That is what "counting the bytes actually read" means, and the size an entry declares is
+  exactly what design section 8 says not to trust, so nothing here can refuse such a pack up front.
+- A read failing on a limit records nothing, so the same read tried again pays for the same bytes again. It
+  fails the same way, so no caller can get past a limit; a later stage that retried a lot would simply
+  redo work.
+- `ZipPack` catches `InvalidDataException` only. Ten thousand fuzz cases threw nothing else, and a genuine
+  disk fault staying an engine error (exit 3) is what design section 9 asks for, but a platform update that
+  threw another type for broken bytes would surface as an engine error rather than a content fault.
+- An entry's name is decoded by the platform, which reads it as UTF-8 only when the archive says so and
+  otherwise as the format's old code page. A pack whose names were written in another encoding may therefore
+  list paths a modder did not mean; every such path still goes through the same path rule.
