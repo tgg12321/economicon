@@ -1506,7 +1506,11 @@ from inside the test host gave:
 - From the compiler's own reference assembly of a project in this repo
   (`src/Economicon.Core/obj/Debug/net10.0/ref/Economicon.Core.dll`): `Fixed64`, `EntityId`, `LogValue`,
   `WorldSeed` and `NamespacedId` show **no instance fields whatsoever**, so `testmods/TestMod` cannot see
-  inside the engine's own value types either.
+  inside the engine's own value types either. (Round 2 measured why, and it narrows this line: the compiler's
+  reference assemblies *do* keep a struct's private fields and an auto-property's backing field. These five
+  show none because each holds its state in an auto-property, which a reference-only compile declares without
+  a body and so without a backing field. The build genuinely cannot see inside only the framework's
+  hand-authored reference assemblies, which the named list below covers.)
 **Options:**
 - **A walk of the fields the compilation can see, with the framework's hidden float-bearing value types named**
   (chosen). A declaration's or an expression's type is read field by field: a value type is followed as deep
@@ -1552,9 +1556,12 @@ fields, which this one is shaped after; `src/Economicon.Core/Fixed64.Display.cs`
 quoted in *Adversary round 1* above.
 
 **Follow-ups noticed.**
-- A struct with private floating-point fields that a *tier-less* assembly compiled passes, because no build
-  can see inside it (measured above). A rule could instead read such a type's public surface and report what
-  it cannot answer for, at the cost of reporting `TimeSpan` and `BigInteger` unless both are named.
+- A struct with private floating-point fields that a *tier-less* assembly compiled passes **only when its
+  state sits in an auto-property**: round 2 emitted a real reference assembly and showed that a declared
+  private `float` field and an auto-property's backing field both survive, so both are reported. What stays
+  invisible is a value type from a hand-authored reference assembly that the named list does not hold. A rule
+  could instead read such a type's public surface and report what it cannot answer for, at the cost of
+  reporting `TimeSpan` and `BigInteger` unless both are named.
 - `System.Runtime.Intrinsics.Vector64/128/256/512<T>` are hidden value types whose element is a type
   argument, so `Vector128<float>` is reported by the type argument alone and `Vector128<long>` is not
   reported at all. Integer SIMD is design section 5's "review and tests only" and goal.md *Out*.
@@ -1644,3 +1651,52 @@ was green on windows-latest too.
 two-core hosted Windows runner can keep the next test host from connecting inside vstest's 90 s limit (twice
 in three runs above). Running the fixture-build tests in one test project, or serialising the suite's test
 hosts, would take the flake out of the branch gate.
+
+## Adversary round 2 (2026-12-09)
+
+**Verdict: SHIP.** Round 2 re-checked round 1's two findings and nothing else, as the finish-goal rules ask.
+Its own `pwsh -NoProfile -File scripts/check.ps1 -Full` in its own detached worktree at `2b4bd0f` was
+`GREEN in 155.7s`, exit 0, with the same 23 notes T1 to T7 explained and none added by T8 or T9. **No
+findings.** No suppression, `#pragma`, `SuppressMessage`, `NoWarn`, lowered severity, loosened budget,
+re-recorded baseline or removed, renamed or skipped test appears anywhere in `1204c8c~1..HEAD`, and only
+`src/`, `tests/` and `work/` files are touched by the two fixes.
+
+**Round 1 finding 1 (T8, `ECON0100` blind to floating point held inside another type): fixed.** Round 1's own
+probe now reports: a tier L class with two `System.Numerics.Vector3` fields and `this._from + this._towards`
+plus `Vector3.Normalize(...)` built with `0 Warning(s) 0 Error(s)` before and now gives `error ECON0100` on
+each field, on the arithmetic and on both return types, naming the type and the field it holds float in.
+`Vector2`, `Vector4`, `Quaternion`, `Matrix3x2`, `Matrix4x4`, `Plane`, `Complex`, `NFloat`, a struct with a
+`float` field and a class inheriting `protected float` all report too. Nothing round 1 found working
+regressed: `dotnet build Economicon.slnx` is `0 Warning(s) 0 Error(s)` with `Fixed64.Display.cs` untouched,
+and tier A and a project with no tier still report nothing. It probed the cross-assembly case harder than our
+tests do, emitting a reference assembly with `new EmitOptions(metadataOnly: true, includePrivateMembers:
+false)` — what `ProduceReferenceAssembly` does — and both a private `float` field and a `public float X { get;
+}` backing field survived and were reported, so finding 1's "any struct a game or mod compiles in a non-tier
+assembly" clause holds in practice and not only for the public-field shape. That measurement corrected two
+lines of the T8 record, fixed above.
+
+**Round 1 finding 2 (T9, a non-partial enclosing type): fixed.** A real build of `Economicon.Cli` with three
+probe shapes gives `ECON0111` naming `AdvOneLevel` and `AdvMiddle` (one level and two levels up) at the
+author's own line, with `CS8795` beside it and **no `CS0101`**; the all-partial three-deep shape generates its
+implementation as before. The byte-identical line test, the zero-byte allocation test
+(`DiagLoadTests.RunTick_AfterWarmUp_AllocatesNothing`) and all 267 analyzer tests pass.
+
+**Mutations planted, all caught.** Dropping the inherited-field walk (1 fast test fails), not reading struct
+fields (18 fail), deleting the `partial` check (2 fail), checking only the immediate enclosing type (2 fail).
+One mutation — removing `System.Numerics.Complex` from `FloatingPointType.HiddenFloatBearing` — leaves all 267
+*fast* tests green and is caught only by the slow `FloatingPointInTierLBuildTests`, because the in-memory
+compilation references implementation assemblies where `Complex`'s private doubles are visible. That is the
+design the T8 record already states, and `-Full` and CI run the slow tier, so nothing is unprotected; worth
+knowing that the fast gate alone does not protect the named-type list.
+
+**Follow-ups round 2 added (not tasks: the goal's own use does not reach them).**
+- Inert tier L state that reaches floating point only through a *reference* compiled in a tier-less assembly
+  (a tier L field of a class holding a class with a `float`) is not reported — the walk's recorded boundary,
+  since a reference type is read where it is declared. Any tier L *read* of that float is caught, but a
+  snapshot or a hash of such state would not be.
+- A float-bearing value type whose fields a hand-authored reference assembly strips and that
+  `HiddenFloatBearing` does not name would pass silently, with no way for the rule to tell it from a clean
+  struct. The alternatives were rejected with measurements in the T8 decision record, so this is the
+  mechanism's accepted boundary.
+
+**Nothing disagreed with.** Round 2 left no blocking finding and no owner question.
