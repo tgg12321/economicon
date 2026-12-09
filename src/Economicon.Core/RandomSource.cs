@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
 namespace Economicon.Core;
@@ -66,6 +67,64 @@ public struct RandomSource
         }
     }
 
+    /// <summary>
+    /// The stream's next number at least <paramref name="minimum"/> and below <paramref name="maximum"/>,
+    /// every value in that span as likely as every other.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="maximum"/> is not above <paramref name="minimum"/>, so no number lies in the span.
+    /// </exception>
+    public long NextLong(long minimum, long maximum)
+    {
+        if (maximum <= minimum)
+        {
+            ThrowSpanHoldsNoNumber(nameof(maximum), maximum);
+        }
+
+        // The span as an unsigned width, and the chosen number put back on top of the minimum. Both wrap, and
+        // here the wrap is the arithmetic rather than a quantity overflowing: the whole span a long holds is
+        // 2^64 - 1 wide, which only an unsigned 64-bit number says, and the two bit patterns subtract and add
+        // back exactly modulo 2^64.
+        unchecked
+        {
+            var width = (ulong)maximum - (ulong)minimum;
+            return (long)((ulong)minimum + Below(width));
+        }
+    }
+
+    // Lemire's nearly divisionless bounded draw (arXiv:1805.10941, algorithm 5): the word times the width is
+    // a 128-bit product whose high half is already a number in the span, each value of it standing for a
+    // block of 2^64 words. The first (2^64 mod width) words of every block hand their value one preimage more
+    // than the rest, so refusing those - and only those - leaves every value with floor(2^64 / width) words
+    // and so the same chance. Chosen in T6 over the bitmask-and-reject and OpenBSD's twice-modulo methods:
+    // faster at every width measured, and it takes exactly one word of the stream for every span a game asks
+    // for, so a system's position in its stream does not depend on the values it drew
+    // (work/m1-rng-ids/progress.md, T6).
+    private ulong Below(ulong width)
+    {
+        var product = (UInt128)NextBits() * width;
+        var low = (ulong)product;
+
+        // The division is the one the method is named for: only a word below the width can be one of the
+        // refused ones, which for any span under about 2^62 never happens. The threshold is 2^64 mod width,
+        // written as the paper's own (-width) % width so a reader can match it to the listing: zero minus the
+        // width wraps to 2^64 - width, which reduced by the width again is 2^64 mod width. An off-by-one here
+        // would leave exactly one value in 2^64 more likely than the rest, which no test can reach, so this
+        // line is held by the paper's listing and by the second implementation that pins the known answers
+        // (work/m1-rng-ids/progress.md, T6).
+        if (low < width)
+        {
+            var refusedBelow = unchecked(0UL - width) % width;
+            while (low < refusedBelow)
+            {
+                product = (UInt128)NextBits() * width;
+                low = (ulong)product;
+            }
+        }
+
+        return (ulong)(product >> 64);
+    }
+
     // Every part of the key times a weight of its own, plus the salt that says which kind of lane it is. The
     // result is 64 bits wide, which is what the draw is: a true random function of the parts would collide at
     // the same rate. What a weighted sum rules out is *structured* collisions, which need two parts to differ
@@ -107,4 +166,14 @@ public struct RandomSource
             return fourthRound ^ (((x * x) + y) >> 32);
         }
     }
+
+    // The parameter name is passed in rather than written here, as DMath's guards do it: CA2208 and MA0015
+    // require the name an ArgumentOutOfRangeException carries to be a parameter of the method that throws it.
+    [DoesNotReturn]
+    private static void ThrowSpanHoldsNoNumber(string parameter, long maximum) =>
+        throw new ArgumentOutOfRangeException(
+            parameter,
+            maximum,
+            "RandomSource NextLong draws from a span that holds at least one number: the maximum is not "
+            + "above the minimum, so there is nothing to draw.");
 }

@@ -16,6 +16,7 @@ public class RandomSourceAllocationTests
     private readonly NamespacedId _system = new("engine:rng-draws");
 
     private ulong _sum;
+    private long _rangeSum;
 
     // The shape the whole goal's budget is written for: a million entities a tick, each with a source derived
     // for it alone. A source is a value and a draw is arithmetic, so neither may put a byte on the heap - one
@@ -36,6 +37,25 @@ public class RandomSourceAllocationTests
 
         Assert.That(allocated, Is.Zero);
         Assert.That(_sum, Is.Not.Zero);
+    }
+
+    // The range draw holds a 128-bit product and may draw a second word; neither may put a byte on the heap.
+    // The wide span is the one that makes the method redraw for about half of all keys, so the measured runs
+    // cover both the one-word path and the redraw.
+    [TestCase(1L, 7L)]
+    [TestCase(long.MinValue, 1L)]
+    public void NextLong_AfterWarmUpAllocatesNothing(long minimum, long maximum)
+    {
+        // The draws are folded with xor rather than added: over the wide span a sum would leave the range a
+        // long holds, and what the fold is for is only to stop the draw being optimised away.
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
+        {
+            var source = RandomSource.ForEntity(_seed, _system, entity: run, tick: 1_000);
+            _rangeSum ^= source.NextLong(minimum, maximum);
+        });
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(_rangeSum, Is.Not.Zero);
     }
 
     private void DrawTwiceForAnEntity(int run)

@@ -673,3 +673,171 @@ pins, so the Release build and the test's Debug build agree.
 - `RandomSource` is a mutable struct, so `readonly RandomSource` field or an `in` parameter would silently
   copy it on every draw and hand out the same numbers for ever. Nothing in the repo does that yet. If the
   engine grows a place where one could, a Roslyn analyzer for it would be worth more than a comment.
+
+## 2026-12-08 - T6: the range draw, a long in `[min, max)` with no modulo bias
+
+`RandomSource` gained `NextLong(long minimum, long maximum)`: a number at least the minimum and below the
+maximum, every value in the span as likely as every other, drawn by Lemire's nearly divisionless method.
+
+### Decision: which method draws a long in `[min, max)` without modulo bias (T6, 2026-12-08)
+
+**Options:**
+
+- **Lemire's multiply-and-reject ("nearly divisionless", arXiv:1805.10941 algorithm 5).** The 64-bit word times
+  the width is a 128-bit product; its high half is already a number in the span, and each value of the high half
+  stands for a block of 2^64 low halves. The first `2^64 mod width` low halves of every block hand their value
+  one preimage more than the rest, so refusing exactly those leaves every value with `floor(2^64 / width)`
+  preimages. The one division is the threshold, and it is computed only when the low half is below the width -
+  which for any span under about 2^62 never happens. The paper reports it "can be more than three times faster
+  than the Java version in the 64-bit case" and uses "the same number of L-bit uniformly-distributed random
+  words on average" as the OpenBSD and Java methods, with at most one remainder against OpenBSD's two.
+- **Bitmask with rejection (Apple's `arc4random_uniform`).** Mask the word down to the smallest power of two
+  that covers the span and redraw while the result is past the last value. No division or remainder at all, but
+  it throws words away: O'Neill measures it losing at a small constant span because it "rejects much more
+  often", and calls it a good all-rounder otherwise.
+- **Debiased modulo twice (OpenBSD's `arc4random_uniform`).** Threshold `(-width) % width`, redraw while the
+  word is below it, then `word % width`. Two divisions per draw. O'Neill's post and Lemire's paper both have it
+  as the slowest of the unbiased three in 64 bits.
+
+**Sources** (opened in this session): Lemire, *Fast Random Integer Generation in an Interval*,
+<https://arxiv.org/abs/1805.10941>, read in full at <https://arxiv.org/html/1805.10941v5> (algorithm 5, its
+lemma 4.1 for the unbiasedness, the word-consumption statements and the division-latency figures);
+M. E. O'Neill, *Efficiently Generating a Number in a Range*,
+<https://www.pcg-random.org/posts/bounded-rands.html> (the bitmask and OpenBSD listings, the bias figures for
+plain modulo, and the conclusion naming Lemire's optimised method "a new winner overall").
+
+**Measured on the owner's PC** (Ryzen 9 9950X3D, 16 logical cores, .NET 10.0.15, Release, one thread), all
+three methods over the same harness and the same stream this engine uses - the T1 fold plus `squares64` -
+one million fresh streams with one bounded draw each, median of 11 runs (`tmp/t6/measure`, throwaway):
+
+| span width | Lemire | bitmask | modulo twice | words per draw (Lemire / bitmask / modulo) |
+|-----------|--------|---------|--------------|--------------------------------------------|
+| 6 (a d6) | **4.37 ms** | 8.71 ms | 5.06 ms | 1.000000 (worst 1) / 1.334395 (worst 10) / 1.000000 (worst 1) |
+| 52 | **4.37 ms** | 7.28 ms | 5.05 ms | 1.000000 (worst 1) / 1.230050 (worst 9) / 1.000000 (worst 1) |
+| 1,000,000 | **4.37 ms** | 4.87 ms | 4.98 ms | 1.000000 (worst 1) / 1.048623 (worst 5) / 1.000000 (worst 1) |
+| 2^63 + 1 | 17.70 ms | **16.72 ms** | 17.28 ms | 2.001434 (worst 22) / 1.999234 (worst 21) / 2.000112 (worst 21) |
+| 2^64 - 1 | 4.58 ms | **4.29 ms** | 4.64 ms | 1.000000 (worst 1) / 1.000000 (worst 1) / 1.000000 (worst 1) |
+
+The same harness drawing 64 random bits and no range at all took 2.00 ms, so the range costs about 2.4 ms per
+million draws - about 2.4 ns a draw - over the bits it is built on.
+
+A chi-squared screen over the same million draws, one per fresh stream, bucketed into the span itself:
+
+| span | Lemire | bitmask | modulo twice | 99.9th percentile |
+|------|--------|---------|--------------|-------------------|
+| 6 | 4.34 | 2.43 | 4.59 | 20.5 (5 df) |
+| 52 | 52.75 | 63.99 | 41.92 | 92.0 (51 df) |
+| 256 | 249.16 | 244.58 | 244.58 | 330.5 (255 df) |
+
+**Chosen: Lemire's multiply-and-reject.** It is the fastest at every span a game actually asks for (31% faster
+than the next best at a d6 span, 50% faster than the bitmask), and it loses only by 1-6% at the two spans near
+2^64, which no game asks for. The deciding property beyond speed is the word count: it takes **exactly one**
+word of the stream for every span below about 2^62, worst case one, where the bitmask takes 1.33 words on
+average and up to 10 for a d6. A system's position in its stream therefore does not depend on the values it
+drew, which keeps a tick's draws easy to reason about and will matter when `m1-jobs` splits work into chunks.
+The 128-bit product is `UInt128`, which the engine already uses in `DMath` and `Fixed64`, so the banned
+`System.Math` is not reached and `quality/approved-exceptions.txt` is not needed.
+
+### What the tests hold it to
+
+The acceptance criteria against the tests that prove them (`RandomSourceRangeTests`, 22 cases):
+
+- **The redraw is reached.** `NextLong_OfTheKeyWhoseFirstWordIsRefused_TakesASecondWordAndStaysInTheSpan`.
+  The redraw only happens for a span wide enough that the threshold is large, so the test uses
+  `[long.MinValue, 1)` - width 2^63 + 1, threshold 2^63 - 1, which refuses about half of all first words
+  (4,973 of 10,000 keys, by the reference below). The test does not look inside the method: it reads how many
+  of the stream's words the draw took, through the public surface alone, by asking the source for its next
+  word afterwards and finding which word of a fresh sequence that is. Entity 3 takes two words and its result
+  is in the span; `NextLong_OfTheKeyWhoseFirstWordIsTaken_TakesOneWord` shows entity 0 takes one, so the first
+  test is known to be discriminating. `NextLong_FromASecondSourceWithTheSameKey_IsTheSameNumber` covers the
+  same key twice, over a redraw, as the acceptance asks.
+- **The edges.** `NextLong_OfASpanOfOneValue_IsThatValue` over 10,000 keys;
+  `NextLong_OfTheWholeSpanALongHolds_IsInThatSpan` and `...ReachesBothSignsOverTenThousandKeys` for
+  `[long.MinValue, long.MaxValue)`, which is 2^64 - 1 wide - one short of what an unsigned width can say, and
+  where a width computed with the wrong signedness shows.
+- **In the span, always.** `NextLong_OfEveryOneOfTenThousandKeys_IsInTheSpan` over five spans.
+- **Nearly divisionless.** `NextLong_OfASpanFarBelowTheWholeOne_TakesOneWordForEveryOneOfTenThousandKeys`.
+- **The empty span.** `NextLong_WhenTheMaximumIsNotAboveTheMinimum_ThrowsNamingTheDraw`, four cases
+  (`5,5`, `5,4`, `long.MinValue,long.MinValue`, `long.MaxValue,long.MinValue`), each an
+  `ArgumentOutOfRangeException` whose message names `NextLong`.
+- **Zero bytes.** `RandomSourceAllocationTests.NextLong_AfterWarmUpAllocatesNothing`, two cases - the d6 span
+  and the wide span, so the measured runs cover both the one-word path and the redraw - 1,000 warm-up and
+  100,000 measured runs through `Economicon.Testing.Allocation`.
+- The member is declared in `src/Economicon.Core/PublicAPI.Unshipped.txt` (the file goal.md grants).
+
+**The numbers are pinned by a second implementation, in another language.** As in T5: the method was written a
+second time in Python from the paper's listing (`tmp/t6/reference.py`, throwaway, questions.md A2), and its
+five numbers are the `[TestCase]` rows of
+`NextLong_OfAKeyNamedInTheTest_IsTheNumberEveryMachineAgreesOn` - spans `[7,8)`, `[1,7)`, `[0,1000000)`,
+`[-1000,1000)` and the whole span. The C# matched all five first time. The same reference found entity 3 and
+entity 0 under the wide span, so the redraw test's inputs are not numbers the C# chose for itself.
+
+**Each test was shown to have teeth.** Six mutations of `RandomSource.cs`, each built and run (and reverted):
+
+| Mutation | What the 42 RandomSource tests did |
+|----------|-------------------------------------|
+| the redraw loop never runs | 1 failed: the refused-first-word test (it read one word, not two) |
+| the high half replaced by `low % width` (plain modulo) | 4 failed, including four known-answer rows |
+| the width one too small | 2 failed: the one-value span and a known-answer row |
+| the guard reads `maximum < minimum`, letting an empty span through | 2 failed: two of the throw cases |
+| the minimum never added back | 9 failed |
+| the threshold one too low (`ulong.MaxValue % width`) | **0 failed** |
+
+The last one is honest and worth writing down: an off-by-one in the threshold leaves exactly one value in 2^64
+more likely than the rest, which no statistical test over any feasible sample and no key a test could find will
+ever reach. It is not held by a test. It is held by writing the line as the paper's own expression,
+`(-width) % width`, so a reader can match it to the listing, and by the Python reference computing
+`(1 << 64) % width` exactly and independently and agreeing on all five rows. The comment above the line says
+so.
+
+**Evidence.**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 8.4s` (build 3.3s, fast tests 4.3s, guard scan 0.8s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `GREEN in 80.4s` (build 7.8s, all tests 71.9s, guard scan
+  0.8s). T5 recorded 107.0s for the same gate; the machine was busier then, and the new tests are 22 fast
+  cases taking a few milliseconds, so this task's cost in gate time is not measurable against that noise.
+- `dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~RandomSource"`: 42 passed.
+
+**Looked at, not only tested.** Nothing here holds world state and goal.md puts an `econ` verb for draws out of
+scope, so the shipped type was run through a throwaway program against the Release build of `Economicon.Core`
+(`tmp/t6/look`, `dotnet run -c Release`):
+
+```
+a d6 (NextLong(1, 7)) for the first ten entities, seed 99, tick 1000
+  engine 6 1 6 5 5 6 3 5 2 6
+  mod    6 1 3 6 2 1 5 2 2 2
+four d6 from one entity's stream, and the same four from a second source
+  first  3 4 4 6
+  second 3 4 4 6
+the spans the tests name, entity 42
+  [7, 8) -> 7
+  [1, 7) -> 3
+  [0, 1000000) -> 391272
+  [-1000, 1000) -> -218
+  [-9223372036854775808, 9223372036854775807) -> -2005662148988930144
+how often each value of a d6 comes up over 6,000,000 entities (one draw each)
+  1:1000878  2:1000767  3:1000534  4:1000038  5:1000976  6:996807  (1,000,000 each if even)
+the empty span
+  ArgumentOutOfRangeException: RandomSource NextLong draws from a span that holds at least one number: the
+  maximum is not above the minimum, so there is nothing to draw. (Parameter 'maximum')
+1,000,000 fresh streams a tick, median of 11 Release runs
+  NextBits            3.14 ms   sum 47C2935360867E05
+  NextLong(1, 7)      5.53 ms   sum 3499254
+  NextLong(min, 1)   20.27 ms   sum 8036425315580851865 (the span that redraws for half the keys)
+```
+
+Which is what goal.md describes: the five spans give the numbers the Python reference pinned, two sources with
+the same key walk the same four d6, a mod's system rolls differently from an engine system under the same seed
+and tick, the six faces come up within about 0.3% of even over six million rolls (chi-squared 12.8 against the
+20.5 of its 99.9th percentile), and the empty span is refused with the draw named. The Release timings run
+through a delegate per entity, which is why they sit above the prototype's; the three methods were compared
+under one harness, so the choice stands on that table.
+
+### Follow-ups noticed
+
+- There is no draw for a `long` in a *closed* span `[min, max]`, so a caller wanting `[0, long.MaxValue]`
+  cannot say it (the exclusive maximum would have to be 2^63, which no long holds). Nothing in the repo wants
+  it; whoever first does should add it beside `NextLong` rather than make callers special-case the top value.
+- The range draw is not in a bench scenario: T14's `engine:rng-draws` measures `NextBits`, which goal.md's
+  *Performance* table defines. The 2.4 ns the range adds per draw is recorded here and in `tmp/t6/measure`;
+  if a later goal makes range draws a hot path, it should get its own scenario.
