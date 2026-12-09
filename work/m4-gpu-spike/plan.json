@@ -123,7 +123,7 @@
         "T4",
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4 (the measurement) and goal.md *Visibility* ('the frame-timing method and the frame times measured'). No test judges a real time against a number: the only timing assertion is the ordering in the first criterion, which holds by construction on any machine; the GPU-bound proof is the recorded run (A2). No budget and no baseline are recorded here (goal.md *Performance*). The GPU is shared with the owner's games: the full-size run is brief. Open file: `PublicAPI.Unshipped.txt` of the project that gains the public members, if any, with a reason in progress.md."
     },

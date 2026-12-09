@@ -329,3 +329,15 @@ in its job's log.
   option 3 the program's step still checks Windows and macOS, and Linux draws nowhere in CI.
 
 **Answer:** _(owner)_
+
+## A11 (T7, 2026-12-09): The test program's report lists both times of each frame it measured
+**Question:** What does the report carry for frame timing, and how is a frame given heavy GPU work?
+**Options:** (a) The method's name and, for each of the 16 measured frames, its CPU submit time and its frame
+time (previous frame's finish to this frame's finish), in milliseconds; heavy work is `--clears <n>`, that many
+full-target clears in the frame's one command buffer. (b) A summary only (median, 99th percentile, maximum):
+shorter, but the check that no frame is shorter than its own submit needs each frame, and 16 frames give no
+real 99th percentile. (c) Heavy work as full-target copies: needs a second texture; clears need nothing new.
+**Chosen:** (a), recorded with the measurement in progress.md (T7): 1000 clears make a 13.5 ms frame against
+0.64 ms of submit time on Direct3D 12, at 0 bytes per frame.
+**To change it later:** `FrameTiming` and the loop in `SmokeRun` are the program's own; a summary or a frame
+count option is a few lines there. `m4-render-core` builds the real frame report.

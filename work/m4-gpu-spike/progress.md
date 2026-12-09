@@ -856,3 +856,107 @@ allocated, the GPU class before and after), and the inheritance script's output.
   per pass (as opposed to per frame) cannot be measured through it; `SDL_WaitForGPUFences` holds the submit
   lock on Direct3D 12.
 - `m4-render-core`: choose the frames in flight for the offscreen bench with the numbers above.
+
+## 2026-12-09: T7, frame time measured where the GPU finishes each frame
+
+The spike's frame loop is now timed by the method T6 chose (`fence-wait`). `OffscreenTarget.ClearAndReadFrame`
+is one frame: N clears and the download in one command buffer, submitted with a fence, waited on, pixels copied
+out; it returns `FrameStamps` (start, submit returned, fence wait returned; `Stopwatch.GetTimestamp()`
+readings). The render smoke program's loop turns them into each measured frame's *submit time* and *frame time*
+(previous frame's finish to this frame's finish), puts both lists and the method's name in the report
+(`frameTiming`), and takes `--clears <per frame>` to give a frame heavy GPU work with no shader. No binding
+gap: every call T6 listed exists and works through `ppy.SDL3-CS`, so T6's second option was not needed.
+
+### Decision: where the three stamps are taken (T7, 2026-12-09)
+**Options:**
+(a) *One public method that is the whole frame and returns its stamps* (`ClearAndReadFrame` → `FrameStamps`).
+The fence is an SDL type and may not appear in a public signature, so the submit and the wait both have to be
+inside `Economicon.Render`; the stamp between them is taken there. One command buffer per frame, as T6's
+prototype had. 0 bytes per frame (a struct of three longs).
+(b) *The program stamps around the existing `Clear` and `ReadPixels`.* `ReadPixels` submits and waits in one
+call, so the submit time could not be told from the GPU's time; and heavy work would be N `Clear` calls, each
+its own submission: T6 measured 0.027 ms of CPU per one-clear frame on Direct3D 12, so 1000 of them are about
+27 ms of CPU against about 11 ms of GPU work, and the frame would no longer be GPU-bound.
+(c) *Split public steps* (submit a read, wait for it, copy it), stamped by the program: three calls that only
+work in one order, each with its own misuse cases to test, for a type `m4-render-core` replaces.
+**Sources:** T6's record and measurements above (the table, and `SDL_gpu.h` 4939-5034 for the fence calls); this
+task's runs below.
+**Chosen:** (a), the smallest that keeps SDL types out of the public API and the frame GPU-bound. The frame
+time is computed by the loop's owner (the program), not by `OffscreenTarget`, which keeps no state between
+frames. The report lists both times for each of its 16 measured frames rather than a summary: the list is
+bounded, and the one timing assertion (below) is about each frame.
+
+### The measurement (this PC, Release, offscreen 2560×1440, RTX 3090)
+`src/Economicon.RenderSmoke/bin/Release/net10.0/Economicon.RenderSmoke.exe --gpu-driver <direct3d12|vulkan>
+--clears <1|1000> --report runs/render-smoke/t7-<driver>-<clears>.json`, each exit code 0, every report with
+3 of 3 pixel checks passed, `allocatedBytesPerFrame` 0 and `frameTiming.method` `fence-wait`. 16 measured frames
+after 4 warm-up frames; times in ms, minimum / median / maximum of the 16:
+
+| Backend, clears per frame | CPU submit time | Frame time | Frames shorter than their submit |
+|---------------------------|-----------------|------------|----------------------------------|
+| Direct3D 12, 1 | 0.027 / 0.062 / 0.106 | 1.543 / 2.923 / 5.294 | 0 of 16 |
+| Direct3D 12, 1000 | 0.601 / 0.640 / 1.015 | 9.622 / 13.458 / 16.834 | 0 of 16 |
+| Vulkan, 1 | 0.043 / 0.059 / 0.071 | 1.522 / 3.095 / 4.067 | 0 of 16 |
+| Vulkan, 1000 | 1.285 / 1.349 / 1.520 | 6.661 / 10.174 / 14.974 | 0 of 16 |
+
+**A frame given heavy GPU work measures longer than its CPU submit time:** with 1000 full-target clears the
+median frame is 13.5 ms against 0.64 ms of submit on Direct3D 12 (21 times) and 10.2 ms against 1.35 ms on
+Vulkan (7.5 times). Going from 1 clear to 1000 adds 10.5 ms to the frame and 0.58 ms to the submit (Direct3D
+12): the added time is the GPU's, and the fence wait counts it. The 1-clear frame is itself about 2.9 ms, of
+which the CPU submits for 0.06 ms: the rest is the 14.7 MB download on the GPU and the copy of it into the
+caller's buffer, which falls between one frame's finish and the next one's start and so inside the next
+frame's time (frame time is finish to finish; nothing is left out).
+**What else was running:** the PC was in use. A snapshot right after the runs: a Java program (`javaw`) using
+29 % of the GPU's 3D engine, CPU at 7 %; Steam, Chrome, Discord and a QEMU virtual machine open. Judged as
+measured: the spread between minimum and maximum (9.6 to 16.8 ms) moves with that and judges nothing. No budget
+is judged and no baseline recorded.
+**The native build too:** `dotnet publish src/Economicon.RenderSmoke -c Release -r win-x64 -p:PublishAot=true
+-o tmp/t7/aot "-clp:Summary"` (Visual Studio's installer folder on `PATH`) ends `0 Warning(s)`, `0 Error(s)`;
+`tmp/t7/aot/Economicon.RenderSmoke.exe --clears 1000` exits 0 with `direct3d12`, `fence-wait`, median submit
+0.651 ms and frame 13.009 ms, 0 bytes per frame, and the same three pixel checksums as the regular build's run.
+
+### Evidence
+- Fast check at the start: `GREEN in 18.1s`. At the end: `GREEN in 34.1s` ([ok ] build 21.0s; [ok ] tests
+  (fast) 10.0s; [ok ] guard scan 3.0s).
+- `tests/Economicon.Render.Tests` (`OffscreenTargetTests`, 16 fast tests pass):
+  `ClearAndReadFrame_AfterAnotherColour_GivesTheFramesColourInEveryPixel(1|3)`,
+  `ClearAndReadFrame_StampsItsStartThenItsSubmitThenTheGpuFinishing_AllInsideTheCall`,
+  `ClearAndReadFrame_FrameAfterFrame_AllocatesNothing` (`Allocation.Measure`, exactly 0),
+  `ClearAndReadFrame_WithoutAClear_ThrowsArgumentOutOfRange(0|-1)`,
+  `ClearAndReadFrame_IntoABufferOfAnotherSize_ThrowsNamingTheSizeItNeeds`,
+  `ClearAndReadFrame_OfADisposedTarget_ThrowsObjectDisposed`.
+  Shown able to fail against a frame broken by hand (one clear left out, a `new byte[1]` in the frame, two
+  stamps swapped; reverted, never committed): `Expected: 0 But was: 14400` (wrong pixels), `Expected: 0 But
+  was: 512` (bytes allocated over 16 frames), `Expected: collection ordered`.
+- `tests/Economicon.RenderSmoke.Tests` (29 pass, slow ones included):
+  `On_ASmallTarget_ReportsTheFenceWaitMethodAndBothTimesOfEveryMeasuredFrame`,
+  `On_ASmallTarget_ReportsNoFrameShorterThanItsOwnSubmitTime` (the only assertion about a time; it holds by
+  construction on any machine),
+  `On_ASmallTarget_WithSeveralClearsPerFrame_ReportsThemAndStillEveryPixelRightAndNoBytesAllocated`,
+  `On_WithoutAClearPerFrame_ThrowsArgumentOutOfRange`, and the existing
+  `On_ASmallTarget_ReportsEveryPixelOfEachCheckRightAndNoBytesAllocatedPerFrame`, which now runs the timed loop.
+  Red first: both timing tests failed while the report had no `frameTiming`; with the two lists swapped by hand
+  the second failed with `Expected: all items not less than 0 But was: < -1.48, -0.09, ... >` (reverted).
+- Test changes, with reasons: the existing `SmokeRunTests` calls pass `clearsPerFrame: 1` (the method gained the
+  parameter); `Run_OnASmallTarget_ExitsZero_...` now passes `--clears 3` and also checks the report's method and
+  clears; the SDL-failure test also checks `frameTiming` is null; the usage test gained three `--clears` cases;
+  `SmokeReportTests.ReportOf` passes the new field. Nothing removed, renamed or loosened.
+- Notes for review, reason: `src/Economicon.Render/PublicAPI.Unshipped.txt` gains `FrameStamps` (a record
+  struct's members) and `OffscreenTarget.ClearAndReadFrame`, the timed frame this task adds.
+- CI: run 48305579361 (T6's record) is red on Linux and macOS only, as before, waiting on question 3; Windows
+  and `native-aot` are green. This task's pushes (runs 48306739618, 48307306198) were still running at the end
+  of the session; the next session's orient step reads them.
+
+**Looked at:** the four reports' `frameTiming` blocks (method, clears per frame, the 16 submit and 16 frame
+times each), their pixel checks and bytes per frame; the native binary's report beside the regular build's;
+the GPU-usage snapshot.
+
+**Follow-ups noticed:**
+- For T10: `quad-spike` is measured with this loop; 16 measured frames give a minimum, median and maximum but
+  no meaningful 99th percentile. If T10 wants one, the program needs a frame count option.
+- For T10's keep-or-switch record: no binding gap met in T7.
+- `m4-render-core`: the copy of a full-size readback (14.7 MB) costs about 3 ms a frame between frames; reads
+  on the frame path should not wait (A8's option b).
+
+**What is left:** T8 waits on question 3 (the build servers' drivers), T9 on question 2 (the shader tools), and
+T10 depends on both. No task can be worked until the owner answers; status.md reads `stuck`.
