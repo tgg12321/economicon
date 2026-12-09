@@ -1090,3 +1090,11 @@ measurement recorded in `src/Economicon.Core/DMath.Exp.cs:197-204` and `DMath.Lo
   `CultureSensitiveTextUse.cs` and `SystemRandomUse.cs` check by reading file text what three of the six
   rules now check through the compiler. All six rules exist now, so the question T2 and T3 left — whether
   those text checks should go — can be answered at finish, in one place.
+
+- CI on the goal branch for this task's rule, all four jobs green:
+  `https://github.com/tgg12321/economicon/actions/runs/48271870153` (commit `933277f`):
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`,
+  so the sixth rule loads into the compiler on all three OSes, the full gate passes there — the all-six
+  fixture build and the `ImmutableArray` tables included — and the native build still passes. The run on the
+  merge of `main`, `https://github.com/tgg12321/economicon/actions/runs/48267848364` (`0b9cbdb`), was green
+  too.
