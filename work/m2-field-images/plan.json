@@ -24,7 +24,7 @@
         "If no allocation-free compressor path exists, questions.md holds a question for the owner with the plain fields, the measurements and the options (goal.md, *Owner decides*), and T6 is marked blocked by it while every other task goes on; if one does exist, questions.md records the chosen path as an assumption."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 1, and the two risks that can stop the goal ('The zero-byte rule and .NET's compressor', 'Overflow in the mapping'). Kept as a task of its own because goal.md asks for it under *Risks and unknowns*, *Context size*: 'Plan the research spike and each implementation step as separate tasks.' No public surface is built here, so nothing but progress.md, questions.md and git-ignored `tmp/` changes. Placement today: `Economicon.Sim` is empty and `Economicon.Core` references no `System.IO.Hashing`, so a Core encoder means a hand-written CRC-32; the record decides it. Both projects are `<EconomiconSimTier>L`, so `.claude/rules/determinism.md` applies: integers and `Fixed64` only, no `System.Math`, culture-invariant formatting. `Economicon.Core` already writes JSON with `Utf8JsonWriter` (MetricJson.cs, ChromeTrace.cs), which is the no-reflection pattern T4 needs."
     },
@@ -114,7 +114,7 @@
         "T3"
       ],
       "passes": false,
-      "blocked_by": null,
+      "blocked_by": "Q1",
       "notes": "goal.md *Approach* 5; outcome 6, and the part of outcome 10 that can be checked before the three lane-gated tasks. T1 marks this task blocked if its spike shows .NET's compressor cannot be driven without allocating per image: that exemption is the owner's (goal.md, *Owner decides*). Writing a new baseline for a new scenario is ordinary; re-recording an existing one is the owner's. The budget may be tightened from T1's measurements and never loosened."
     },
     {

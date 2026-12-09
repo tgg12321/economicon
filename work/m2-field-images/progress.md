@@ -56,3 +56,304 @@ the integer mapping, the all-equal colour, the PNG colour type and bit depth, ro
 `IDAT` chunk size, the pixel-count limit, buffer reuse, placement, API and JSON names, exception types, how
 the goldens and fingerprint grids are generated, the bench's tick counts) is a T1 decision record or a choice
 inside the task that builds the surface. Nothing is parked for the owner at planning time.
+
+## T1 — spike and decision records (2026-12-09)
+
+The spike is a throwaway console program under git-ignored `tmp/spike/`, built and run in Release on the
+owner's PC (Ryzen 9 9950X3D, 16 logical processors, Windows 11 26200, .NET 10.0.15, workstation GC with
+background collection off). It answers the two risks goal.md says can stop the goal, times the encode, and
+checks the mapping's arithmetic over the whole `long` range. No file under `src/` or `tests/` changed in this
+task.
+
+### Decision: colour type, bit depth, row filter, compression level, `IDAT` chunk size, pixel limit, CRC-32 method and placement (T1, 2026-12-09)
+
+**Options:**
+
+*Colour type and bit depth.* The PNG specification allows greyscale (0), truecolour (2), indexed (3) and the
+two alpha forms (4, 6); truecolour and greyscale-with-alpha allow bit depths 8 and 16, indexed allows 1 to 8.
+Indexed colour at depth 8 would make the smallest files for a ramp of 256 colours, but it needs a `PLTE`
+chunk, a palette lookup per pixel and a second code path in the test-side reader, and it caps the ramp at 256
+distinct colours. Greyscale throws away the ramp. Truecolour at depth 8 is three bytes per pixel, needs no
+palette chunk, and is what the mapping already produces. Depth 16 doubles the bytes for colour detail no
+ramp of nine stops carries.
+
+*Row filter.* Measured on the 2,048 x 2,048 grid, each with level Optimal, to a file (100 runs, median / 99th
+percentile / maximum in ms, and the output size):
+
+| Filter | median | p99 | max | size |
+|---|---|---|---|---|
+| None | 44.1 | 67.3 | 72.5 | 61,252 B |
+| Sub | 57.5 | 60.4 | 66.7 | 22,143 B |
+| Up | 57.8 | 88.3 | 91.6 | 34,429 B |
+| Average | 60.3 | 68.2 | 68.5 | 34,692 B |
+| Paeth | 77.2 | 112.2 | 113.4 | 20,118 B |
+
+*Compression level.* With the Sub filter to a file: Fastest 56.7 ms median for 133,039 B; Optimal 57.5 ms for
+22,143 B; SmallestSize was measured in the first pass at 130.1 ms for 20,156 B; NoCompression writes the full
+12,589,252 B. Optimal costs about a millisecond over Fastest and makes the file six times smaller.
+
+*`IDAT` chunk size.* With Sub and Optimal to a file: 8 KiB staging gave 57.6 ms and 22,167 B, 64 KiB gave
+57.5 ms and 22,143 B, 256 KiB gave 57.9 ms and 22,143 B. The size and time differences are inside the noise.
+
+*Pixel-count limit.* goal.md requires at least 2,048 x 2,048 (4,194,304). The encoder's one large reusable
+buffer is `height x (1 + width x 3)` bytes, so the limit fixes the worst-case buffer: 2^22 pixels gives
+12.0 MiB, 2^24 gives 48.1 MiB, 2^26 gives 192 MiB.
+
+*CRC-32.* goal.md's rule: written by hand unless the hosting project already references `System.IO.Hashing`
+when the task starts. `src/Economicon.Core/Economicon.Core.csproj` references only
+`Microsoft.CodeAnalysis.PublicApiAnalyzers` and `Microsoft.Extensions.Logging.Abstractions`, so it does not.
+
+*Placement.* The dependency rule is Core -> Content -> Sim -> Persistence -> Net -> Session. The rasterizer,
+the mapping, the description and the encoder need only `Fixed64` (Core) and `System.IO.Compression`;
+`quality/BannedSymbols.Sim.txt` bans `System.Math`, `Stopwatch`, `Console` and the rest in a tier L assembly
+but bans neither streams nor `System.IO.Compression`. The grid-store call of T8 needs the table store and the
+world, which live in `Economicon.Sim`.
+
+**Sources:**
+- PNG specification, W3C Recommendation 24 June 2025: <https://www.w3.org/TR/png-3/>. Signature
+  `89 50 4E 47 0D 0A 1A 0A` (§5.2); a chunk is length, type, data, CRC, the length counting only the data and
+  not exceeding 2^31-1, and the CRC covering the type and data but not the length (§5.3); integers are
+  big-endian (§7.1); the CRC is initialized to all ones, processed least-significant bit first and inverted
+  on output (§5.5); `IHDR` is first and its width and height may not be zero; multiple `IDAT` chunks "shall
+  appear consecutively with no other intervening chunks" (§11.2.3); `IEND` has an empty data field (§11.2.4);
+  each scanline is preceded by a filter type byte and encoder-side filtering uses unsigned arithmetic modulo
+  256 (§7.3, §9.2).
+- ZLIB format, RFC 1950: <https://www.rfc-editor.org/rfc/rfc1950>. CMF/FLG, `CM = 8` for deflate with a
+  window up to 32K, the rule that `CMF*256 + FLG` is a multiple of 31, and Adler-32 as `s2*65536 + s1`
+  most-significant byte first with `s1` starting at 1 and both sums modulo 65521.
+- DEFLATE format, RFC 1951: <https://www.rfc-editor.org/rfc/rfc1951>. BFINAL and BTYPE, and the stored block
+  (BTYPE=00) with little-endian LEN and its one's complement NLEN, limited to 65,535 bytes.
+- GZIP format, RFC 1952: <https://www.rfc-editor.org/rfc/rfc1952>. The sample CRC-32 code, the reflected
+  polynomial constant `0xedb88320`, and that pre- and post-conditioning with `0xffffffff` happens inside the
+  function.
+- CRC catalogue, CRC-32/ISO-HDLC: <https://reveng.sourceforge.io/crc-catalogue/17plus.htm>. width=32,
+  poly=0x04c11db7, init=0xffffffff, refin=true, refout=true, xorout=0xffffffff, **check=0xcbf43926**,
+  residue=0xdebb20e3; aliases CRC-32, CRC-32/V-42, CRC-32/XZ, PKZIP.
+- .NET 10 API surface, checked in this session against the installed reference pack
+  `C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\10.0.15\ref\net10.0`: `ZLibStream`,
+  `DeflateStream` and `ZLibCompressionOptions` are present; `DeflateEncoder`, `ZLibEncoder` and `GZipEncoder`
+  are in no reference assembly in that pack (`BrotliEncoder` is, in `System.IO.Compression.Brotli.dll`, which
+  proves the probe finds such types when they exist).
+- The streamless encoders are .NET 11: <https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-11/libraries>
+  and <https://github.com/dotnet/runtime/pull/123145> ("Add span-based Deflate, ZLib and GZip encoder/decoder
+  APIs", merged into `dotnet/main` on 16 April 2026, after .NET 10 shipped). `ZLibStream` and `DeflateStream`
+  have no `Reset` in their .NET 10 documentation and cannot be reused for a second independent stream.
+
+**Chosen:**
+- **Truecolour (colour type 2) at bit depth 8**, no interlacing. Three bytes per pixel, no `PLTE` chunk, one
+  code path in the encoder and the reader. The independent decode below confirms the written files report
+  `Format24bppRgb`.
+- **The Sub row filter on every row.** It is the best of the five on this data: 2.8x smaller than None for
+  13 ms, 36 % smaller than Up and Average, and 28 % faster than Paeth for 10 % more bytes. It was also the
+  steadiest under load (60.4 ms at the 99th percentile against 88 to 112 for the others), which matters
+  because the owner games on this PC while agents work. Two further reasons: Sub reads only the three bytes
+  to its left, so the encoder needs no copy of the row above and the reader's reconstruction is one line; and
+  it needs no absolute value, so it does not want `System.Math`, which is banned in a tier L assembly.
+- **`CompressionLevel.Optimal`.** One millisecond over Fastest for a file six times smaller.
+- **64 KiB `IDAT` staging, so chunks of at most 65,536 bytes.** Time and size are flat across 8 KiB to
+  256 KiB, so the choice is made on two other grounds: 65,536 is under the 85,000-byte large-object-heap
+  threshold, so the staging buffer stays off that heap; and a fixed staging buffer lets the encoder stream to
+  a stream it cannot seek, which is what "the caller hands in the stream" requires. A 2,048 x 2,048 image
+  comes out as 1 chunk at this level; a NoCompression image would be 193.
+- **A limit of 2^24 = 16,777,216 pixels**, four times the bench's 2,048 x 2,048, bounding the one large
+  reusable buffer at 48.1 MiB. Width and height must each be at least 1; the pixel limit bounds each on its
+  own, so there is one rule and not three.
+- **The CRC-32 is written by hand**, under goal.md's rule, since `Economicon.Core` references no
+  `System.IO.Hashing`. The spike's 20-line table implementation already gives `CRC32("123456789") =
+  0xCBF43926` and `CRC32("IEND") = 0xAE426082`, the two published values goal.md names. If the project later
+  gains `System.IO.Hashing`, switching to its `Crc32` is allowed with the same tests and no
+  `PublicAPI.*.txt` line naming its types.
+- **The rasterizer, the mapping, the description and the PNG encoder go in `Economicon.Core`**; T8's
+  grid-store call goes in `Economicon.Sim`. Core is the lowest project in the dependency rule that can host
+  them, so every project above and every mod reaches them. Core is tier L, so the mapping is integer-only and
+  formatting is culture-invariant, which it has to be anyway. The compressed bytes are *not* promised across
+  .NET versions; that is not a determinism breach because no compressed byte is state, and every test
+  compares decoded pixels and headers instead.
+
+### Decision: the colour ramp, the integer mapping, its rounding and the all-equal colour (T1, 2026-12-09)
+
+**Options:** matplotlib's guidance is to use a perceptually uniform sequential colormap and to avoid jet and
+the rainbow family, whose lightness rises and falls so they cannot be read in greyscale and mislead the eye;
+it names viridis, plasma, inferno, magma and cividis as the perceptually uniform set, and advises against
+ramps mixing red and green for colour-blind readers. ColorBrewer's 9-class YlGnBu
+(255,255,217 ... 8,29,88) is marked colour-blind safe and is a well-attested cartographic ramp, but its
+palette values carry no separate licence statement and its lightness runs light-to-dark, the opposite of the
+convention that high values read bright. Crameri's scientific colour maps are perceptually uniform too, but
+the page states no licence by name. Viridis is stated by its authors to be "perfectly perceptually-uniform,
+both in regular form and also when converted to black-and-white" and "relatively friendly to common forms of
+colorblindness", and its data file is released under CC0.
+
+For the integer method, the difficulty goal.md names is that `max - min` over the whole `long` range does not
+fit in a `long`. Two candidates: an unchecked subtraction cast to `ulong` and scaling in `ulong`; or the same
+subtraction with the scaling done in `UInt128`.
+
+**Sources:**
+- <https://matplotlib.org/stable/users/explain/colors/colormaps.html>: "For many applications, a
+  perceptually uniform colormap is the best choice"; colormaps "which have monotonically increasing lightness
+  through the colormap will be better interpreted"; jet is "a poor choice for representing data for viewers
+  to see perceptually"; "avoiding colormaps with both red and green will avoid many problems in general".
+- <https://bids.github.io/colormap/>: viridis's design goals and its CC0 "no rights reserved" licence.
+- <https://raw.githubusercontent.com/BIDS/colormap/master/colormaps.py>: the 256-entry `_viridis_data` table,
+  whose header states the CC0 dedication. The nine float triples used below are verbatim from it.
+- <https://github.com/axismaps/colorbrewer> and its `colorbrewer_schemes.js`: the 9-class YlGnBu values and
+  the Apache-2.0 licence on the repository.
+- <https://www.fabiocrameri.ch/colourmaps/>: the scientific colour maps, no licence stated by name.
+- The experiment: `tmp/spike` printed the stops, the mapping over the whole `long` range, the halfway cases
+  and the `ulong` overflow, and wrote sample PNGs that an independent decoder read back (numbers below).
+
+**Chosen: nine stops of viridis, sampled from the 256-entry CC0 table at indices 0, 32, 64, 96, 128, 160,
+192, 224, 255**, converted to bytes by rounding `v x 255` half up. The spike computed them from the verbatim
+float triples:
+
+| Stop | Table index | Float triple | RGB | Hex |
+|---|---|---|---|---|
+| 0 | 0 | 0.267004, 0.004874, 0.329415 | 68, 1, 84 | `#440154` |
+| 1 | 32 | 0.278826, 0.175490, 0.483397 | 71, 45, 123 | `#472D7B` |
+| 2 | 64 | 0.229739, 0.322361, 0.545706 | 59, 82, 139 | `#3B528B` |
+| 3 | 96 | 0.172719, 0.448791, 0.557885 | 44, 114, 142 | `#2C728E` |
+| 4 | 128 | 0.127568, 0.566949, 0.550556 | 33, 145, 140 | `#21918C` |
+| 5 | 160 | 0.157851, 0.683765, 0.501686 | 40, 174, 128 | `#28AE80` |
+| 6 | 192 | 0.369214, 0.788888, 0.382914 | 94, 201, 98 | `#5EC962` |
+| 7 | 224 | 0.678489, 0.863742, 0.189503 | 173, 220, 48 | `#ADDC30` |
+| 8 | 255 | 0.993248, 0.906157, 0.143936 | 253, 231, 37 | `#FDE725` |
+
+This is a data ramp, not a game look: it is a published scientific colormap under CC0, used as published, and
+nothing about it is a number a game or a mod would tune. Nine stops is deliberate: an odd count means the
+value halfway between the minimum and the maximum lands exactly on the middle stop (see the rounding rule).
+
+**The mapping**, with `Segments = 8` (stops minus one) and `StepsPerSegment = 255`, so the ramp is
+`Scale = 2040` steps wide:
+
+1. `span = unchecked((ulong)max - (ulong)min)` — the exact difference, which fits in a `ulong` for every pair
+   of `long`s. The unchecked subtraction is deliberate and gets a comment saying so.
+2. If `span == 0`, every value is equal: return **the first stop**. The rule "the minimum maps to the first
+   stop" is the one that still applies when minimum and maximum are the same value, and it is what the
+   formula gives at `offset == 0` anyway, so there is no special case in the arithmetic, only an early return
+   that avoids dividing by zero.
+3. `offset = unchecked((ulong)value - (ulong)min)`.
+4. `t = (int)(((UInt128)offset * Scale + span / 2) / span)` — scaled in `UInt128` and **rounded half up**.
+5. `segment = t / 255`; at `segment == 8` return the last stop; otherwise interpolate between
+   `stops[segment]` and `stops[segment + 1]` with `frac = t - segment * 255`.
+6. Each channel is `(a * (255 - frac) + b * frac + 127) / 255`, a weighted average **rounded half up**, which
+   gives `a` exactly at `frac == 0` and `b` exactly at `frac == 255`.
+
+`UInt128` is required, not a precaution: the spike shows `offset * 2040` wrapping a `ulong` from an offset of
+2^53 upward against a span of 2^64-1, giving `t = 0` where the true answer is 1, 2, 1020 and 2040 at offsets
+2^53, 2^54, 2^63 and 2^64-1. Neither `UInt128` nor an unchecked cast is banned in a tier L assembly.
+
+Rounding half up at step 4 is what makes the halfway value exact. With truncation, a span that is odd (the
+whole `long` range is: 2^64-1) puts the halfway value one step below the middle stop. The spike confirms the
+chosen rule on seven ranges: `long.MinValue..long.MaxValue`, `0..8`, `0..2`, `0..1000`, `0..long.MaxValue`
+and `long.MinValue..0` all give the middle stop `(33, 145, 140)` exactly; `-100..101` gives
+`(33, 144, 140)`, one step off in green, because its span of 201 is small and odd, so the halfway value is
+genuinely not the midpoint. **Documented rule: the value halfway between the minimum and the maximum gets the
+middle stop `#21918C` exactly whenever the span is even or large; on a small odd span it is within one step
+of it.**
+
+Measured end to end, with the values the mapping produced read back by an independent decoder (see below):
+minimum -> `#440154`, maximum -> `#FDE725`, every-value-equal -> `#440154`, and `long.MinValue`,
+`-1`, `0`, `long.MaxValue` over the full range -> `#440154`, `#21918C`, `#21918C`, `#FDE725`.
+
+### The spike's measurements (T1, 2026-12-09)
+
+Owner's PC, Release, .NET 10.0.15, 2,048 x 2,048 `long` grid whose values are evenly spread over the whole
+`long` range so the whole ramp is used, written through reused buffers.
+
+**Bytes allocated per image on the calling thread** (3 warm-up runs, then 10 measured, by
+`GC.GetAllocatedBytesForCurrentThread` with background collection off, the same reading `Allocation.Measure`
+takes):
+
+| Path | B per image |
+|---|---|
+| rasterize + row filter only, no compressor | **0** |
+| rewind a reused `FileStream` and write 12 MB, no compressor | **0** |
+| hand-written zlib of deflate stored blocks, no .NET compressor | **0** |
+| `new ZLibStream(level: Fastest)` per image, whole PNG | 232 |
+| `new ZLibStream(level: Optimal)` per image, whole PNG | 232 |
+| `new ZLibStream(level: NoCompression)` per image, whole PNG | 232 |
+| `new ZLibStream(ZLibCompressionOptions)` per image, whole PNG | 232 |
+| `new ZLibStream` constructed and disposed, nothing written | 232 |
+| `new DeflateStream` constructed and disposed, nothing written | 200 |
+| whole PNG to a rewound `FileStream`, Fastest | 232 |
+
+**No path over .NET 10's zlib or deflate APIs reaches 0 bytes per image.** The 232 bytes are the
+`ZLibStream`, `DeflateStream`, `Deflater` and handle object graph; the figure does not move with the
+compression level, with `ZLibCompressionOptions`, or with whether anything is written, and it is exactly
+divisible by the run count, so it is per image and not one-off. `DeflateStream` with the two-byte zlib header
+and the Adler-32 written by hand saves 32 of those bytes and is still not 0. The cause is structural:
+.NET 10 has no streamless encoder, and `ZLibStream`/`DeflateStream` have no `Reset`, so a second image needs
+a second instance. This is parked for the owner as Q1; everything that does not depend on it goes on.
+
+**Encode time and size**, 100 runs each, the whole render-and-encode (rasterize, filter, compress, write):
+
+| Filter | Level | Destination | median | p99 | max | size |
+|---|---|---|---|---|---|---|
+| Sub | Optimal | file | **57.5** | **60.4** | **66.7** | 22,143 B |
+| Sub | Optimal | memory | 59.5 | 91.3 | 96.2 | 22,143 B |
+| Sub | Fastest | file | 56.7 | 87.8 | 94.0 | 133,039 B |
+| Up | Optimal | file | 57.8 | 88.3 | 91.6 | 34,429 B |
+| Paeth | Optimal | file | 77.2 | 112.2 | 113.4 | 20,118 B |
+| None | Optimal | memory | 44.1 | 67.3 | 72.5 | 61,252 B |
+| stored blocks by hand | n/a | memory | 97.7 | 111.2 | 111.8 | 12,588,255 B |
+
+Raw filtered bytes before compression: 12,584,960 (12.00 MiB), so the chosen settings compress 568-fold.
+Rasterize-and-filter alone, by filter: None 43.3 ms, Sub 58.3, Average 75.8, Up 81.5, Paeth 129.6.
+
+**Memory.** The encoder's own reusable buffers at 2,048 x 2,048 are the row buffer,
+`2048 x (1 + 2048 x 3) = 12,584,960` bytes (12.00 MiB, on the large object heap), plus 64 KiB of `IDAT`
+staging and under 100 bytes of chunk scratch: **about 12.07 MiB held for as long as the encoder lives**, and
+nothing per image. In the spike process, which also holds a 16 MiB grid and a 32 MiB sink the shipped code
+will not, the live managed heap after a full collection was 33,840,608 B (32.27 MiB), peak committed managed
+memory 47,939,584 B, and peak working set 150,372,352 B (143.41 MiB), with 4 gen-0, 4 gen-1 and 4 gen-2
+collections over the whole run.
+
+### Decision: the time budget for `engine:field-image` (T1, 2026-12-09)
+
+**Options:** keep goal.md's provisional 1 s for median, 99th percentile and maximum, or tighten it from the
+measurements. goal.md allows tightening and forbids loosening. The measured maximum for the chosen settings
+is 66.7 ms over 100 runs, and the worst single Sub run seen across both timing passes was 105.5 ms. The
+machine is not quiet: the owner games on it while agents work, and the spread on the slower filters reached
+307 ms under load in one pass.
+
+**Sources:** the measurements above, taken in this session on the owner's PC.
+
+**Chosen: 500 ms for median, 99th percentile and maximum**, half the provisional figure. That is about 7.5x
+the measured median and 4.7x the worst Sub run seen under load, which leaves room for a busy PC while still
+being a real check: a tenfold regression would fail it. It is not tightened further because a budget that
+only holds on an idle PC is wrong (workflow doc), and the slower filters' 307 ms outlier shows what this
+machine does under load.
+
+**Test tier.** The 2,048 x 2,048 round trip encodes in about 57 ms; with the test-side reader's inflate and
+unfilter on top it should stay well inside the gate's 1 s for a fast test, so T2 may leave it in the fast
+tier. If T2 measures it over about 500 ms, it moves to `[Category("Slow")]`.
+
+### What the spike built and what was seen (T1, 2026-12-09)
+
+The spike wrote real PNGs with the chosen settings and they were read back by **an independent decoder**
+(`System.Drawing.Bitmap` through PowerShell, not the spike's own code — `System.Drawing` is banned in the
+engine and is used here only to check the spike's output from outside):
+
+- `ramp-256x64.png`, a 256 x 64 image of the values 0 to 255, opened with the image viewer: a smooth
+  left-to-right ramp from dark purple through blue and teal to green and finally bright yellow-green, with no
+  banding and no reversal of lightness. That is viridis as published.
+- `diagonal-64x64.png`, values `x + y`, opened with the image viewer: dark purple in the top-left corner
+  running to bright yellow in the bottom-right, the diagonal bands even.
+- `orientation-3x2.png`, values 0 to 5 row-major, decoded: row 0 is
+  `(68,1,84) (64,67,133) (42,120,142)` and row 1 is `(39,168,130) (126,209,78) (253,231,37)`. Row 0 is the
+  top, x grows right, and index `y x 3 + x` is the value, which is the orientation goal.md asks for.
+- `long-extremes-4x1.png`, the values `long.MinValue, -1, 0, long.MaxValue`, decoded:
+  `(68,1,84) (33,145,140) (33,145,140) (253,231,37)` — both ends of the ramp hit, no overflow, and the two
+  middle values on the middle stop.
+- `all-equal-8x8.png`, every value 7, decoded: all 64 pixels `(68,1,84)`, the first stop.
+- All five decoded as `Format24bppRgb`, confirming colour type 2 at bit depth 8.
+
+This proves the whole layout end to end before T2 builds the shipped encoder: signature, `IHDR`, the CRC over
+type and data, `IDAT` chunking and `IEND` are all accepted by a decoder nobody here wrote.
+
+### Follow-ups noticed (not tasks)
+
+- The shipped Paeth filter would need an absolute value written by hand, since `System.Math` is banned in a
+  tier L assembly. Not needed: the Sub filter is chosen.
+- `.NET 11` shipped `ZLibEncoder`/`DeflateEncoder` with `Reset()` and no stream, which would make an
+  allocation-free encode possible. Moving the engine's target framework is the owner's call and is not this
+  goal's work; it is named in Q1 as one of the owner's options.
