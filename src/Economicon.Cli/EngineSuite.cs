@@ -139,6 +139,9 @@ public sealed class EngineSuite : IDisposable
         Percentile99: TimeSpan.FromMilliseconds(6.9),
         Maximum: TimeSpan.FromMilliseconds(13.8));
 
+    // The report's name for the one number hash-load counts.
+    private const string HashLoadUnwrittenStoreHashCountName = "unwrittenStoreHashCount";
+
     private const long World = 1;
 
     private Profiler? _diagLoadProfiler;
@@ -196,6 +199,12 @@ public sealed class EngineSuite : IDisposable
     /// </summary>
     public ulong HashLoadLastHash => _hashLoad?.LastHash ?? 0;
 
+    /// <summary>
+    /// How many times the ticks of the latest pass of <c>hash-load</c> hashed the store no tick writes; zero
+    /// until it has run, and zero after it too: a store nothing wrote since its last hash is not hashed again.
+    /// </summary>
+    public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
     [
@@ -228,6 +237,13 @@ public sealed class EngineSuite : IDisposable
             // and carries the one number a reader can compare between two machines
             // (work/m1-table-stores-hashing/goal.md, *Done when*, item 4).
             Produced = () => FormattableString.Invariant($"0x{HashLoadLastHash:X16}"),
+
+            // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
+            // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
+            Counts = () => new Dictionary<string, long>(StringComparer.Ordinal)
+            {
+                [HashLoadUnwrittenStoreHashCountName] = HashLoadUnwrittenStoreHashCount,
+            },
         },
     ];
 
@@ -291,8 +307,8 @@ public sealed class EngineSuite : IDisposable
         return _ => load.RunTick();
     }
 
-    // A pass of its own for every start, as the five above have: the 32 MB a pass writes are made in its own
-    // start, so a tick writes and hashes and does nothing else.
+    // A pass of its own for every start, as the five above have: the two 32 MB table stores of a pass are
+    // made in its own start, so a tick writes and hashes and does nothing else.
     private Action<long> StartHashLoad(TimeProvider time)
     {
         var load = new HashLoad();

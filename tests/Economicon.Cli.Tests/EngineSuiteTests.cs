@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -66,16 +67,20 @@ public class EngineSuiteTests
     private const ulong SumOfAPassOfEntityIds = 4_468_935_451_369_270_500;
     private const string SumOfAPassOfEntityIdsAsText = "0x3E04D91D9703ECE4";
 
-    // hash-load's first version (work/m1-table-stores-hashing/progress.md, T1). The tick counts are
+    // hash-load's definition (work/m1-table-stores-hashing/goal.md, *Performance*). The tick counts are
     // fixed-math's and for its reasons: a tick is milliseconds, an odd count of measured ticks puts the
     // median on the middle tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
     private const int HashLoadWarmUpTicks = 5;
     private const int HashLoadMeasuredTicks = 101;
 
-    // The hash a pass's last tick, number 105, leaves: computed by the scratch program that lays every cell
-    // out as eight little-endian bytes itself (tmp/t1; progress.md, T1), and the same on every machine.
-    private const ulong HashAfterAPassOfHashLoad = 0x7C00E362237A29D5;
-    private const string HashAfterAPassOfHashLoadAsText = "0x7C00E362237A29D5";
+    // The hash of the written table store a pass's last tick, number 105, leaves: computed by the scratch
+    // program that lays the table's byte form out itself, every value as eight little-endian bytes
+    // (tmp/t4/Reference; progress.md, T4), and the same on every machine.
+    private const ulong HashAfterAPassOfHashLoad = 0xDB34E59C3CEE6BE5;
+    private const string HashAfterAPassOfHashLoadAsText = "0xDB34E59C3CEE6BE5";
+
+    // The report's name for how many times a pass's ticks hashed the store no tick writes (progress.md, T4).
+    private const string UnwrittenStoreHashCount = "unwrittenStoreHashCount";
 
     [Test]
     public void Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget()
@@ -450,6 +455,28 @@ public class EngineSuiteTests
         Assert.That(produced, Is.EqualTo("0x0000000000000000"));
     }
 
+    // The scenario's own count, without running a pass: the store no tick writes was hashed by no tick.
+    [Test]
+    public void Scenarios_HashLoadBeforeAPass_CountsNoHashOfTheStoreNoTickWrites()
+    {
+        using var engine = new EngineSuite();
+
+        var counts = engine.Scenarios()[5].Counts?.Invoke();
+
+        Assert.That(counts, Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal) { [UnwrittenStoreHashCount] = 0 }));
+    }
+
+    // Nothing but hash-load counts anything beside its times.
+    [Test]
+    public void Scenarios_TheOtherFive_CountNothing()
+    {
+        using var engine = new EngineSuite();
+
+        var scenarios = engine.Scenarios();
+
+        Assert.That(scenarios[..5].Select(scenario => scenario.Counts), Is.All.Null);
+    }
+
     // The verb handed this scenario alone, as the tests above are: the hash checked below is of its own last
     // tick.
     [Test]
@@ -483,6 +510,43 @@ public class EngineSuiteTests
 
         // And the report says so: a reader of the report sees which pass ran without reading the suite.
         Assert.That(output.ToString(), Does.Contain($"produced {HashAfterAPassOfHashLoadAsText}"));
+
+        // Every one of the 106 ticks asked for the hash of the store no tick writes, and none hashed it.
+        Assert.That(engine.HashLoadUnwrittenStoreHashCount, Is.Zero);
+        Assert.That(output.ToString(), Does.Contain($"counted {UnwrittenStoreHashCount} 0"));
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // The same pass as JSON: the last tick's hash is the scenario's produced text, and the unwritten store's
+    // hash count is a number in a field of its own (goal.md, *Done when*, item 4).
+    [Test]
+    [Category("Slow")]
+    public void BenchJson_TheEnginesSuite_CarriesHashLoadsLastHash_AndTheUnwrittenStoresHashCountOfZero()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, HashLoadScenario, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--json", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [engine.Scenarios()[5]]);
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+
+        Assert.That(error.ToString(), Is.Empty);
+        Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(HashLoadScenario));
+        Assert.That(scenario.GetProperty("produced").GetString(), Is.EqualTo(HashAfterAPassOfHashLoadAsText));
+        Assert.That(scenario.GetProperty("counts").GetProperty(UnwrittenStoreHashCount).GetInt64(), Is.Zero);
+        Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
         Assert.That(exitCode, Is.Zero);
     }
 }

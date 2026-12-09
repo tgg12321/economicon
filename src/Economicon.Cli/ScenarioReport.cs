@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.ObjectModel;
+
 namespace Economicon.Cli;
 
 /// <summary>
 /// What <see cref="BenchReport"/> says about one scenario of the pass: the numbers the text report prints for
 /// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
 /// which are none and nothing when this machine has no baseline for it yet, what <c>--record</c> stored
-/// for it, which is none when nothing was recorded, and what the pass produced, which is none when the
-/// scenario says nothing beyond its times.
+/// for it, which is none when nothing was recorded, what the pass produced, which is none when the
+/// scenario says nothing beyond its times, and what the scenario counted in the pass, each count a field of
+/// its own under the scenario's name for it, which is none when it counts nothing.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -21,7 +24,8 @@ internal sealed record ScenarioReport(
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline,
     RecordedRun? Recorded,
-    string? Produced)
+    string? Produced,
+    IReadOnlyDictionary<string, long>? Counts)
 {
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
@@ -30,7 +34,8 @@ internal sealed record ScenarioReport(
     internal const string ReasonIndent = "        ";
 
     public static ScenarioReport Of(
-        ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null) =>
+        ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null,
+        IReadOnlyDictionary<string, long>? counts = null) =>
         new(
             judgement.Scenario,
             judgement.Passes,
@@ -43,7 +48,8 @@ internal sealed record ScenarioReport(
             judgement.Failures,
             judgement.AgainstTheBaseline,
             recorded,
-            produced);
+            produced,
+            counts is null ? null : ByName(counts));
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -83,7 +89,24 @@ internal sealed record ScenarioReport(
             output.WriteLine($"{ReasonIndent}produced {made}");
         }
 
+        foreach (var (name, count) in Counts ?? ReadOnlyDictionary<string, long>.Empty)
+        {
+            output.WriteLine($"{ReasonIndent}counted {name} {count}");
+        }
+
         WriteWhatRecordingDid(output, recording);
+    }
+
+    // By name, whatever order the scenario's own dictionary keeps: two runs print the same report.
+    private static SortedDictionary<string, long> ByName(IReadOnlyDictionary<string, long> counts)
+    {
+        var byName = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        foreach (var (name, count) in counts)
+        {
+            byName.Add(name, count);
+        }
+
+        return byName;
     }
 
     // The last line of a scenario's report: what --record stored for it, how far it got, or why a run of it

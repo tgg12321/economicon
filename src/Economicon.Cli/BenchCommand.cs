@@ -286,7 +286,7 @@ internal static class BenchCommand
             }
 
             // Read after the pass, so nothing a scenario does to say what it produced is measured.
-            var reported = ScenarioReport.Of(judgement, recorded, scenario.Produced?.Invoke());
+            var reported = ScenarioReport.Of(judgement, recorded, scenario.Produced?.Invoke(), scenario.Counts?.Invoke());
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
