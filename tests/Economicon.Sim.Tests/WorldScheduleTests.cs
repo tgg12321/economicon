@@ -25,15 +25,16 @@ public class WorldScheduleTests
     [Test]
     public void Build_WithASystemInEachPhaseAModuleMayUse_SchedulesThePhasesInTheirFixedOrder()
     {
+        using var host = new WorldHost();
         // Named so that ID order and phase order disagree: by ID alone this would run backwards.
-        var world = new WorldBuilder([new SystemsModule("a:mod",
+        var world = host.Build([new SystemsModule("a:mod",
         [
             ScheduleFixture.System("p:e", SystemPhase.ApplyCommands),
             ScheduleFixture.System("p:d", SystemPhase.PreUpdate),
             ScheduleFixture.System("p:c", SystemPhase.Update),
             ScheduleFixture.System("p:b", SystemPhase.PostUpdate),
             ScheduleFixture.System("p:a", SystemPhase.Publish),
-        ])]).Build();
+        ])]);
 
         Assert.That(ScheduledIds(world), Is.EqualTo(OnePerPhase));
     }
@@ -41,14 +42,15 @@ public class WorldScheduleTests
     [Test]
     public void Build_WithASystemInEachPhaseAModuleMayUse_SchedulesEachOneUnderItsOwnPhase()
     {
-        var world = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var world = host.Build([new SystemsModule("a:mod",
         [
             ScheduleFixture.System("p:e", SystemPhase.ApplyCommands),
             ScheduleFixture.System("p:d", SystemPhase.PreUpdate),
             ScheduleFixture.System("p:c", SystemPhase.Update),
             ScheduleFixture.System("p:b", SystemPhase.PostUpdate),
             ScheduleFixture.System("p:a", SystemPhase.Publish),
-        ])]).Build();
+        ])]);
 
         Assert.That(ScheduledPhases(world), Is.EqualTo(EveryPhaseAModuleMayUse));
     }
@@ -62,7 +64,8 @@ public class WorldScheduleTests
     public void Build_WithTheModulesInAnyOrder_SchedulesTheSystemsInTheOneOrderTheConstraintsGive(
         string first, string second, string third)
     {
-        var world = new WorldBuilder(ScheduleFixture.Modules(first, second, third)).Build();
+        using var host = new WorldHost();
+        var world = host.Build(ScheduleFixture.Modules(first, second, third));
 
         Assert.That(ScheduledIds(world), Is.EqualTo(ScheduleFixture.ExpectedOrder));
     }
@@ -76,7 +79,8 @@ public class WorldScheduleTests
     public void Build_WithEveryModulesSystemsRegisteredInReverse_SchedulesThemInThatSameOrder(
         string first, string second, string third)
     {
-        var world = new WorldBuilder(ScheduleFixture.Modules(first, second, third, inReverse: true)).Build();
+        using var host = new WorldHost();
+        var world = host.Build(ScheduleFixture.Modules(first, second, third, inReverse: true));
 
         Assert.That(ScheduledIds(world), Is.EqualTo(ScheduleFixture.ExpectedOrder));
     }
@@ -84,7 +88,8 @@ public class WorldScheduleTests
     [Test]
     public void Build_WithNoSystems_SchedulesNone()
     {
-        var world = new WorldBuilder([new SystemsModule("a:mod", [])]).Build();
+        using var host = new WorldHost();
+        var world = host.Build([new SystemsModule("a:mod", [])]);
 
         Assert.That(world.SystemCount, Is.Zero);
     }
@@ -92,8 +97,9 @@ public class WorldScheduleTests
     [Test]
     public void Advance_WithSystemsInManyPhases_RunsThemInTheOrderTheWorldSchedulesThem()
     {
+        using var host = new WorldHost();
         var ran = new List<NamespacedId>();
-        var world = new WorldBuilder(ScheduleFixture.Modules(Core, Engine, Mod, run: new RecordingSystem(ran))).Build();
+        var world = host.Build(ScheduleFixture.Modules(Core, Engine, Mod, run: new RecordingSystem(ran)));
 
         world.Advance();
 
@@ -103,8 +109,9 @@ public class WorldScheduleTests
     [Test]
     public void Advance_Twice_RunsEverySystemOnceATick()
     {
+        using var host = new WorldHost();
         var ran = new List<NamespacedId>();
-        var world = new WorldBuilder(ScheduleFixture.Modules(Core, Engine, Mod, run: new RecordingSystem(ran))).Build();
+        var world = host.Build(ScheduleFixture.Modules(Core, Engine, Mod, run: new RecordingSystem(ran)));
 
         world.Advance();
         world.Advance();
@@ -115,9 +122,10 @@ public class WorldScheduleTests
     [Test]
     public void Advance_WithASystem_RunsItOnTheThreadThatAdvanced()
     {
+        using var host = new WorldHost();
         var ran = new List<NamespacedId>();
         var system = new RecordingSystem(ran);
-        var world = new WorldBuilder([ModuleOfOneRecordingSystem(system)]).Build();
+        var world = host.Build([ModuleOfOneRecordingSystem(system)]);
 
         world.Advance();
 
@@ -127,9 +135,10 @@ public class WorldScheduleTests
     [Test]
     public void Advance_OfANewWorld_HandsItsSystemsTickZero()
     {
+        using var host = new WorldHost();
         var ran = new List<NamespacedId>();
         var system = new RecordingSystem(ran);
-        var world = new WorldBuilder([ModuleOfOneRecordingSystem(system)]).Build();
+        var world = host.Build([ModuleOfOneRecordingSystem(system)]);
 
         world.Advance();
 
@@ -139,9 +148,10 @@ public class WorldScheduleTests
     [Test]
     public void Advance_Twice_HandsItsSystemsTheSecondTicksNumber()
     {
+        using var host = new WorldHost();
         var ran = new List<NamespacedId>();
         var system = new RecordingSystem(ran);
-        var world = new WorldBuilder([ModuleOfOneRecordingSystem(system)]).Build();
+        var world = host.Build([ModuleOfOneRecordingSystem(system)]);
 
         world.Advance();
         world.Advance();
@@ -152,7 +162,8 @@ public class WorldScheduleTests
     [Test]
     public void Tick_AfterTwoAdvances_IsTwo()
     {
-        var world = new WorldBuilder([new SystemsModule("a:mod", [])]).Build();
+        using var host = new WorldHost();
+        var world = host.Build([new SystemsModule("a:mod", [])]);
 
         world.Advance();
         world.Advance();
@@ -163,7 +174,8 @@ public class WorldScheduleTests
     [Test]
     public void GetSystem_PastTheLastSystem_Throws()
     {
-        var world = new WorldBuilder([new SystemsModule("a:mod", [])]).Build();
+        using var host = new WorldHost();
+        var world = host.Build([new SystemsModule("a:mod", [])]);
 
         Assert.Throws<ArgumentOutOfRangeException>(() => world.GetSystem(0));
     }

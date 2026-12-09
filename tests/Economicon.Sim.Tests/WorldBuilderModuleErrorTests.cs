@@ -10,8 +10,9 @@ public class WorldBuilderModuleErrorTests
     [Test]
     public void Build_WithADependencyNoModuleProvides_FailsNamingBothModuleIds()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
-        var builder = new WorldBuilder([new RecordingModule("a:needs", registered, "a:absent")]);
+        var builder = host.Builder([new RecordingModule("a:needs", registered, "a:absent")]);
 
         var error = Assert.Throws<WorldLoadException>(() => builder.Build());
 
@@ -21,8 +22,9 @@ public class WorldBuilderModuleErrorTests
     [Test]
     public void Build_WithADependencyCycle_FailsListingTheCycleInOrder()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
-        var builder = new WorldBuilder(
+        var builder = host.Builder(
         [
             new RecordingModule("a:one", registered, "a:three"),
             new RecordingModule("a:two", registered, "a:one"),
@@ -39,8 +41,9 @@ public class WorldBuilderModuleErrorTests
     [Test]
     public void Build_WithTwoModulesOfTheSameId_FailsNamingThatId()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
-        var builder = new WorldBuilder(
+        var builder = host.Builder(
             [new RecordingModule("a:same", registered), new RecordingModule("a:same", registered)]);
 
         var error = Assert.Throws<WorldLoadException>(() => builder.Build());
@@ -51,8 +54,9 @@ public class WorldBuilderModuleErrorTests
     [Test]
     public void Build_WhenAModulesRegisterThrows_FailsNamingThatModuleAndKeepsTheCause()
     {
+        using var host = new WorldHost();
         var cause = new InvalidOperationException("the workshop has no bench");
-        var builder = new WorldBuilder([new ThrowingModule("a:breaks", cause)]);
+        var builder = host.Builder([new ThrowingModule("a:breaks", cause)]);
 
         var error = Assert.Throws<WorldLoadException>(() => builder.Build());
 
@@ -65,8 +69,9 @@ public class WorldBuilderModuleErrorTests
     [Test]
     public void Build_WhenAModuleIsMissingItsDependency_RegistersNoModule()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
-        var builder = new WorldBuilder(
+        var builder = host.Builder(
             [new RecordingModule("a:needs", registered, "a:absent"), new RecordingModule("a:other", registered)]);
 
         Assert.Throws<WorldLoadException>(() => builder.Build());
@@ -79,8 +84,9 @@ public class WorldBuilderModuleErrorTests
     [Test]
     public void Build_WithANullModuleInTheList_FailsSayingWhereItIs()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
-        var builder = new WorldBuilder([new RecordingModule("a:real", registered), null!]);
+        var builder = host.Builder([new RecordingModule("a:real", registered), null!]);
 
         var error = Assert.Throws<WorldLoadException>(() => builder.Build());
 
@@ -90,7 +96,8 @@ public class WorldBuilderModuleErrorTests
     [Test]
     public void WorldBuilder_WithNoModuleListAtAll_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new WorldBuilder(null!));
+        using var host = new WorldHost();
+        Assert.Throws<ArgumentNullException>(() => host.Builder(null!));
     }
 
     private sealed class ThrowingModule(string id, Exception cause) : IModule

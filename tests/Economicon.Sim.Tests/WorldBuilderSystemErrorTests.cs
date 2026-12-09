@@ -12,7 +12,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithAModulesSystemInTheEnginesPhase_FailsNamingTheSystemAndItsModule()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
             [ScheduleFixture.System("a:one", SystemPhase.ApplyStructuralChanges)])]);
 
         var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
@@ -24,7 +25,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithACycleOfConstraints_FailsListingTheCycleInOrder()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
         [
             ScheduleFixture.System("a:one", SystemPhase.Update, after: ["a:three"]),
             ScheduleFixture.System("a:two", SystemPhase.Update, after: ["a:one"]),
@@ -41,7 +43,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithACycleOfBeforeConstraints_Fails()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
         [
             ScheduleFixture.System("a:one", SystemPhase.Update, before: ["a:two"]),
             ScheduleFixture.System("a:two", SystemPhase.Update, before: ["a:one"]),
@@ -55,7 +58,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithASystemConstrainedAgainstItself_Fails()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
             [ScheduleFixture.System("a:one", SystemPhase.Update, after: ["a:one"])])]);
 
         var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
@@ -66,7 +70,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithTwoSystemsOfTheSameId_FailsNamingThatIdAndBothModules()
     {
-        var builder = new WorldBuilder(
+        using var host = new WorldHost();
+        var builder = host.Builder(
         [
             new SystemsModule("a:one", [ScheduleFixture.System("a:same", SystemPhase.Update)]),
             new SystemsModule("a:two", [ScheduleFixture.System("a:same", SystemPhase.Publish)]),
@@ -80,7 +85,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithAConstraintNamingASystemNoModuleRegistered_FailsNamingBothSystemsAndTheModule()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
             [ScheduleFixture.System("a:one", SystemPhase.Update, after: ["a:absent"])])]);
 
         var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
@@ -91,7 +97,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithABeforeConstraintNamingASystemNoModuleRegistered_Fails()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
             [ScheduleFixture.System("a:one", SystemPhase.Update, before: ["a:absent"])])]);
 
         var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
@@ -102,7 +109,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithAnAfterConstraintThePhaseOrderContradicts_FailsNamingBothSystemsAndPhases()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
         [
             ScheduleFixture.System("a:early", SystemPhase.PreUpdate, after: ["a:late"]),
             ScheduleFixture.System("a:late", SystemPhase.Publish),
@@ -117,7 +125,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithABeforeConstraintThePhaseOrderContradicts_Fails()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
         [
             ScheduleFixture.System("a:late", SystemPhase.Publish, before: ["a:early"]),
             ScheduleFixture.System("a:early", SystemPhase.PreUpdate),
@@ -131,7 +140,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void Build_WithAConstraintThePhaseOrderAlreadySatisfies_BuildsTheWorld()
     {
-        var builder = new WorldBuilder([new SystemsModule("a:mod",
+        using var host = new WorldHost();
+        var builder = host.Builder([new SystemsModule("a:mod",
         [
             ScheduleFixture.System("a:late", SystemPhase.Publish, after: ["a:early"]),
             ScheduleFixture.System("a:early", SystemPhase.PreUpdate, before: ["a:late"]),
@@ -145,7 +155,8 @@ public class WorldBuilderSystemErrorTests
     [Test]
     public void AddSystem_WithNoDeclaration_FailsNamingTheModule()
     {
-        var builder = new WorldBuilder([new NullAddingModule()]);
+        using var host = new WorldHost();
+        var builder = host.Builder([new NullAddingModule()]);
 
         var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
 

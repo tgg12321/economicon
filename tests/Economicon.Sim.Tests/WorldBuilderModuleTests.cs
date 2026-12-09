@@ -21,8 +21,9 @@ public class WorldBuilderModuleTests
     [TestCase(Zzz, Mmm, Aaa)]
     public void Build_WithModulesInAnyOrder_RegistersInDependencyOrderThenById(string first, string second, string third)
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
-        var builder = new WorldBuilder(ModulesNamed(registered, first, second, third));
+        var builder = host.Builder(ModulesNamed(registered, first, second, third));
 
         builder.Build();
 
@@ -32,10 +33,11 @@ public class WorldBuilderModuleTests
     [Test]
     public void Build_WithThreeModules_CallsEachModulesRegisterExactlyOnce()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
         var modules = ModulesNamed(registered, Aaa, Mmm, Zzz);
 
-        new WorldBuilder(modules).Build();
+        host.Build(modules);
 
         Assert.That(modules.Select(module => ((RecordingModule)module).RegisterCalls), Is.All.EqualTo(1));
     }
@@ -43,10 +45,11 @@ public class WorldBuilderModuleTests
     [Test]
     public void Build_WhenAModuleRegisters_TheBuilderNamesThatModule()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
         var module = new RecordingModule(Mmm, registered);
 
-        new WorldBuilder([module]).Build();
+        host.Build([module]);
 
         Assert.That(module.RegisteringModule, Is.EqualTo(new NamespacedId(Mmm)));
     }
@@ -54,9 +57,10 @@ public class WorldBuilderModuleTests
     [Test]
     public void Build_WithModules_ReturnsAWorld()
     {
+        using var host = new WorldHost();
         var registered = new List<NamespacedId>();
 
-        var world = new WorldBuilder(ModulesNamed(registered, Aaa, Mmm, Zzz)).Build();
+        var world = host.Build(ModulesNamed(registered, Aaa, Mmm, Zzz));
 
         Assert.That(world, Is.Not.Null);
     }

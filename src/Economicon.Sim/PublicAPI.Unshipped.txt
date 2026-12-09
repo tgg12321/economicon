@@ -8,7 +8,10 @@ Economicon.Sim.ISystem
 Economicon.Sim.ISystem.Run(in Economicon.Sim.SystemContext context) -> void
 Economicon.Sim.ModuleBuilder
 Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system) -> void
+Economicon.Sim.ModuleBuilder.Log.get -> Economicon.Core.JsonLinesLog!
+Economicon.Sim.ModuleBuilder.Metrics.get -> Economicon.Core.MetricSampler!
 Economicon.Sim.ModuleBuilder.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ModuleBuilder.Profiler.get -> Economicon.Core.Profiler!
 Economicon.Sim.ModuleVersion
 Economicon.Sim.ModuleVersion.Deconstruct(out int Major, out int Minor, out int Patch) -> void
 Economicon.Sim.ModuleVersion.Equals(Economicon.Sim.ModuleVersion other) -> bool
@@ -42,12 +45,30 @@ Economicon.Sim.SystemPhase.Publish = 5 -> Economicon.Sim.SystemPhase
 Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
 Economicon.Sim.World
 Economicon.Sim.World.Advance() -> void
+Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
 Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
 Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
+Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.World.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
 Economicon.Sim.World.SystemCount.get -> int
 Economicon.Sim.World.Tick.get -> long
+Economicon.Sim.World.TimestampFrequency.get -> long
 Economicon.Sim.WorldBuilder
 Economicon.Sim.WorldBuilder.Build() -> Economicon.Sim.World!
+Economicon.Sim.WorldBuilder.Log.get -> Economicon.Core.JsonLinesLog!
+Economicon.Sim.WorldBuilder.Log.init -> void
+Economicon.Sim.WorldBuilder.MaximumLiveEntityIds.get -> int
+Economicon.Sim.WorldBuilder.MaximumLiveEntityIds.init -> void
+Economicon.Sim.WorldBuilder.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.WorldBuilder.Metrics.init -> void
+Economicon.Sim.WorldBuilder.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Sim.WorldBuilder.Profiler.init -> void
+Economicon.Sim.WorldBuilder.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Sim.WorldBuilder.Seed.init -> void
+Economicon.Sim.WorldBuilder.Time.get -> System.TimeProvider!
+Economicon.Sim.WorldBuilder.Time.init -> void
 Economicon.Sim.WorldBuilder.WorldBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> void
 Economicon.Sim.WorldLoadException
 Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exception? innerException = null) -> void

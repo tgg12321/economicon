@@ -11,8 +11,39 @@ namespace Economicon.Sim;
 public sealed class World
 {
     private readonly Schedule _schedule;
+    private readonly TimeProvider _time;
 
-    internal World(Schedule schedule) => _schedule = schedule;
+    internal World(Schedule schedule, WorldBuilder built)
+    {
+        _schedule = schedule;
+        _time = built.Time;
+        Seed = built.Seed;
+        Log = built.Log;
+        Metrics = built.Metrics;
+        Profiler = built.Profiler;
+        Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
+    }
+
+    /// <summary>The world's random root: every draw its systems take is keyed by it.</summary>
+    public WorldSeed Seed { get; }
+
+    /// <summary>The entity IDs of this world, which no other world shares.</summary>
+    public EntityIdAllocator Entities { get; }
+
+    /// <summary>The log this world's lines go to, with the tick and system of each line set by the world.</summary>
+    public JsonLinesLog Log { get; }
+
+    /// <summary>The sampler this world's metrics are recorded on.</summary>
+    public MetricSampler Metrics { get; }
+
+    /// <summary>The profiler this world's zones are recorded in.</summary>
+    public Profiler Profiler { get; }
+
+    /// <summary>
+    /// Timestamp units per second of the clock the host handed in: what turns the world's own times into
+    /// seconds.
+    /// </summary>
+    public long TimestampFrequency => _time.TimestampFrequency;
 
     /// <summary>
     /// The number of the tick <see cref="Advance"/> runs next, which is also how many ticks this world has
