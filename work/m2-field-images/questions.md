@@ -62,7 +62,12 @@ compress with zlib/deflate without allocating per image. Which option does the o
    measured ticks allocate nothing. This passes the rule as written but moves the allocation rather than
    removing it, and it does not reflect real use: `m2-control-api` drawing between ticks would still allocate
    232 B per image. It is listed only so the option space is complete.
-**Answer:** _(owner)_
+**Answer:** Option 1 (recommended), decided 2026-12-09 by the orchestrating session under the owner's overnight
+delegation ("dont wait for my feedback, just proceed and i will review your decisions after the fact"): give
+`engine:field-image` a stated per-image allowance declared on the scenario (at most 512 B per measured tick),
+with the zero-byte rule unchanged for every other scenario. The bench addition in `m1-measurement`'s code is
+allowed for this. The owner reviews this choice afterwards; moving to .NET 11's streamless encoder later
+would let the allowance be removed.
 
 ## A1 (T2, 2026-12-09): The checksum stays inside the engine, and its own tests are let in to check it
 
