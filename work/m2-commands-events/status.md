@@ -1,3 +1,3 @@
-**Now:** Planned in 10 steps; starting with a quick speed trial of how orders are held
+**Now:** Speed trial done: orders cost about a third of the time allowed; building the order queue next
 **Health:** on-track
-**Updated:** 2026-12-09T19:02:40Z
+**Updated:** 2026-12-09T19:24:37Z

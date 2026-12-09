@@ -54,3 +54,17 @@ nothing.
 **Chosen:** (a). If the waiting children land in an order that leaves T10 blocked for long, T7's proof covers
 items 1 to 5 as they stand.
 **To change it later:** Nothing to redo.
+
+## A6 (T1, 2026-12-09): Orders are kept in order as they arrive; thousands held far ahead would slow new ones
+**Question:** The queue keeps its commands sorted by (target tick, player slot, sequence) as they are
+submitted. What does a submit cost when many queued commands apply after the new one?
+**Options:** (a) Keep the sorted array of slot numbers (progress.md, T1): a submit shifts 4 bytes per queued
+command that applies after it. Measured: nothing extra for a session's own submissions whatever its lookahead;
++0.11 ms per 1,000 submits behind 2,000 commands queued for a far later tick, +0.8 ms behind 12,000. (b) An
+unordered bag sorted when a tick drains it, with a hash index to refuse duplicates: a flat submit cost, but a
+scan of the whole queue every tick, a second index, and a sort for every snapshot read-back. (c) A gap kept
+in the sorted array where the last insert went: flat for clustered submissions, about 40 more lines.
+**Chosen:** (a). Nothing this goal builds queues thousands of commands for a far tick and then keeps
+submitting near ones in front of them, and (a) is the least code with one invariant.
+**To change it later:** Replace the queue's index (one internal class); the submit call, the order, the
+read-back and every test stay as they are.

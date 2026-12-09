@@ -23,7 +23,7 @@
         "progress.md records the time of `pwsh scripts/check.ps1 -Full` on this branch before the goal's first source change (the 'before' of goal.md's *Performance*), and `pwsh -NoProfile -File scripts/check.ps1` is green with nothing under `src/` changed by this task."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null
     },
     {
