@@ -194,3 +194,16 @@ Economicon.Core.EntityIdAllocator.LiveCount.get -> int
 Economicon.Core.EntityIdAllocator.Remove(Economicon.Core.EntityId id) -> void
 const Economicon.Core.EntityIdAllocator.AllocationsPerSlot = 2147483647 -> int
 static Economicon.Core.RandomSource.ForEntity(Economicon.Core.WorldSeed seed, Economicon.Core.NamespacedId system, Economicon.Core.EntityId entity, long tick) -> Economicon.Core.RandomSource
+Economicon.Core.Jobs.Chunk
+Economicon.Core.Jobs.Chunk.Chunk() -> void
+Economicon.Core.Jobs.Chunk.End.get -> int
+Economicon.Core.Jobs.Chunk.Index.get -> int
+Economicon.Core.Jobs.Chunk.Start.get -> int
+Economicon.Core.Jobs.Chunk.ThreadNumber.get -> int
+Economicon.Core.Jobs.ChunkJob
+Economicon.Core.Jobs.ChunkJob.ChunkJob() -> void
+abstract Economicon.Core.Jobs.ChunkJob.RunChunk(in Economicon.Core.Jobs.Chunk chunk) -> void
+Economicon.Core.Jobs.JobScheduler
+Economicon.Core.Jobs.JobScheduler.Dispose() -> void
+Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
+Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
