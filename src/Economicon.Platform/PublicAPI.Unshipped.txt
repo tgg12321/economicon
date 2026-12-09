@@ -7,3 +7,13 @@ Economicon.Platform.App.GpuDevice.get -> string?
 Economicon.Platform.PlatformException
 static Economicon.Platform.App.SdlVersion.get -> string!
 Economicon.Platform.PlatformException.PlatformException(string! message) -> void
+Economicon.Platform.Window
+Economicon.Platform.Window.DisplayScale.get -> float
+Economicon.Platform.Window.Dispose() -> void
+Economicon.Platform.Window.Height.get -> int
+Economicon.Platform.Window.HeightInPixels.get -> int
+Economicon.Platform.Window.Resize(int width, int height) -> void
+Economicon.Platform.Window.Visible.get -> bool
+Economicon.Platform.Window.Width.get -> int
+Economicon.Platform.Window.WidthInPixels.get -> int
+Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false) -> void
