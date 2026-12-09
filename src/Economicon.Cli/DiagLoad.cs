@@ -8,50 +8,55 @@ using Microsoft.Extensions.Logging;
 namespace Economicon.Cli;
 
 /// <summary>
-/// The <c>diag-load</c> scenario: a tick that does nothing but load the profiler, the metrics and the log with
-/// 1,000 zones, 1,000 metric values across 100 series and 100 log lines. It reaches the three only through
-/// Economicon.Core's public API, as a mod does. Public so the tests and the benchmark can run it.
+/// The <c>diag-load</c> scenario: ten systems of a world, each loading the profiler, the metrics and the log
+/// with 100 zones, 100 metric values across 10 series and 10 log lines, so a tick of the world is 1,000 zones,
+/// 1,000 values across 100 series and 100 log lines. It reaches the three only through Economicon.Core's
+/// public API, as a mod does; the world around it sets the log's tick and system, times each system and
+/// samples the tick's metrics. <see cref="DiagModule"/> is what a host registers.
 /// </summary>
-public sealed partial class DiagLoad
+internal sealed partial class DiagLoad
 {
-    /// <summary>The zones one tick opens: what a profiler must hold to keep a whole tick.</summary>
-    internal const int ZonesPerTick = Systems * StepsPerSystem;
+    /// <summary>The systems the load spreads its work over, each one a system of the world.</summary>
+    internal const int SystemCount = 10;
+
+    /// <summary>The zones one tick of the load itself opens, beside the one the world opens per system.</summary>
+    internal const int ZonesPerTick = SystemCount * StepsPerSystem;
 
     /// <summary>
-    /// The log lines one tick writes: what the limit of its log must allow for the load to write them all.
+    /// The log lines one tick of the load writes: what the limit of its world's log must allow for the load
+    /// to write them all.
     /// </summary>
-    public const int LinesPerTick = Systems * StepsPerSystem / StepsPerLogLine;
+    internal const int LinesPerTick = SystemCount * StepsPerSystem / StepsPerLogLine;
 
-    private const int Systems = 10;
     private const int StepsPerSystem = 100;
     private const int SeriesPerSystem = 10;
     private const int StepsPerLogLine = 10;
 
     private readonly Profiler _profiler;
-    private readonly MetricSampler _metrics;
-    private readonly JsonLinesLog _log;
     private readonly JsonLinesLogger _logger;
-    private readonly string[] _systemNames = new string[Systems];
+    private readonly string[] _systemNames = new string[SystemCount];
+
+    // The ID of each system, read once here: a tick never builds the text of a name.
+    private readonly NamespacedId[] _systemIds = new NamespacedId[SystemCount];
 
     // A system's series by turns: a counter, then a gauge, so both kinds of instrument carry half the values.
-    private readonly Counter<long>[] _counters = new Counter<long>[Systems * SeriesPerSystem / 2];
-    private readonly Gauge<long>[] _gauges = new Gauge<long>[Systems * SeriesPerSystem / 2];
+    private readonly Counter<long>[] _counters = new Counter<long>[SystemCount * SeriesPerSystem / 2];
+    private readonly Gauge<long>[] _gauges = new Gauge<long>[SystemCount * SeriesPerSystem / 2];
 
-    public DiagLoad(Profiler profiler, MetricSampler metrics, JsonLinesLog log)
+    internal DiagLoad(Profiler profiler, MetricSampler metrics, JsonLinesLog log)
     {
         ArgumentNullException.ThrowIfNull(profiler);
         ArgumentNullException.ThrowIfNull(metrics);
         ArgumentNullException.ThrowIfNull(log);
 
         _profiler = profiler;
-        _metrics = metrics;
-        _log = log;
         _logger = log.CreateLogger("diag.load");
 
-        var meter = metrics.CreateMeter("diag");
-        for (var system = 0; system < Systems; system++)
+        var meter = metrics.CreateMeter(DiagModule.Pack);
+        for (var system = 0; system < SystemCount; system++)
         {
             _systemNames[system] = string.Create(CultureInfo.InvariantCulture, $"system{system}");
+            _systemIds[system] = new NamespacedId($"{DiagModule.Pack}:{_systemNames[system]}");
             for (var series = 0; series < SeriesPerSystem; series += 2)
             {
                 _counters[PairOf(system, series)] = meter.CreateCounter<long>(SeriesName(system, series));
@@ -60,31 +65,29 @@ public sealed partial class DiagLoad
         }
     }
 
-    /// <summary>Runs every system's steps as <paramref name="tick"/> and closes the tick's metric samples.</summary>
-    public void RunTick(long tick)
+    /// <summary>The ID of the <paramref name="system"/>th system, which is also what its log lines carry.</summary>
+    internal NamespacedId SystemId(int system) => _systemIds[system];
+
+    /// <summary>
+    /// Runs the <paramref name="system"/>th system's hundred steps. The world has already set the log's tick
+    /// and system, and closes the tick's metric samples once every phase has run.
+    /// </summary>
+    internal void RunSystem(int system)
     {
-        // The benchmark and the tests call this with no run around it, so here it drives the tick itself.
-        _log.Tick = tick;
-        for (var system = 0; system < Systems; system++)
+        for (var step = 0; step < StepsPerSystem; step++)
         {
-            _log.System = _systemNames[system];
-            for (var step = 0; step < StepsPerSystem; step++)
+            using (_profiler.OpenZone(_systemNames[system]))
             {
-                using (_profiler.OpenZone(_systemNames[system]))
-                {
-                    RunStep(system, step);
-                }
+                RunStep(system, step);
             }
         }
-
-        _metrics.EndTick(tick);
     }
 
     // Where a series' instrument is in its array: a system has five pairs of a counter and the gauge after it.
     private static int PairOf(int system, int series) => (system * (SeriesPerSystem / 2)) + (series / 2);
 
     private string SeriesName(int system, int series) =>
-        string.Create(CultureInfo.InvariantCulture, $"diag:{_systemNames[system]}.series{series}");
+        string.Create(CultureInfo.InvariantCulture, $"{DiagModule.Pack}:{_systemNames[system]}.series{series}");
 
     private void RunStep(int system, int step)
     {

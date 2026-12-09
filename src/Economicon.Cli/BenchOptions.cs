@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Runtime.InteropServices;
-
 namespace Economicon.Cli;
 
-/// <summary>What one command line of <c>bench</c> asked for.</summary>
-// Nothing reads its bytes, so the runtime may lay the fields out as it likes.
-[StructLayout(LayoutKind.Auto)]
+/// <summary>What one command line of <c>bench</c> asked for, read from the words after the verb.</summary>
 internal readonly record struct BenchOptions(
     string Suite,
     string BaselineFilePath,
@@ -15,7 +11,7 @@ internal readonly record struct BenchOptions(
     bool Record,
     string? Against)
 {
-    /// <summary>The file the baselines are read from when the command line names none.</summary>
+    /// <summary>The file the baselines are read from when <c>--baselines</c> names none.</summary>
     internal static readonly string DefaultBaselineFile = Path.Combine("benchmarks", "baselines.jsonl");
 
     /// <summary>

@@ -7,10 +7,11 @@ using System.Text.Unicode;
 namespace Economicon.Core;
 
 /// <summary>
-/// The UTF-8 bytes of log lines on their way to the stream: handed over to the stream's writer whenever the
-/// buffer is full.
+/// The UTF-8 bytes of lines on their way to a stream. A log's are handed over to the stream's writer whenever
+/// the buffer is full, so the thread that logs never waits for the stream; a hash trail's are written to
+/// the stream there and then, by the one thread that writes the trail.
 /// </summary>
-internal sealed class LineBuffer(LogStreamWriter writer)
+internal sealed class LineBuffer
 {
     // long.MinValue, the longest: a sign and 19 digits.
     private const int LongestNumber = 20;
@@ -20,8 +21,18 @@ internal sealed class LineBuffer(LogStreamWriter writer)
         "\"\\\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u0009\u000a\u000b\u000c\u000d\u000e\u000f"
         + "\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f");
 
+    // One or the other: the writer whose thread writes a log's stream, or the stream itself.
+    private readonly LogStreamWriter? _writer;
+    private readonly Stream? _output;
+
     private byte[] _bytes = new byte[LogStreamWriter.BufferBytes];
     private int _length;
+
+    /// <summary>A buffer whose full buffers change hands with <paramref name="writer"/>, which writes them.</summary>
+    public LineBuffer(LogStreamWriter writer) => _writer = writer;
+
+    /// <summary>A buffer that writes <paramref name="output"/> itself, on the thread that fills it.</summary>
+    public LineBuffer(Stream output) => _output = output;
 
     private Span<byte> Free => _bytes.AsSpan(_length);
 
@@ -55,27 +66,44 @@ internal sealed class LineBuffer(LogStreamWriter writer)
             var escaped = text.IndexOfAny(MustEscape);
             if (escaped < 0)
             {
-                WriteClean(text);
+                WritePlain(text);
                 return;
             }
 
-            WriteClean(text[..escaped]);
+            WritePlain(text[..escaped]);
             WriteEscape(text[escaped]);
             text = text[(escaped + 1)..];
         }
     }
 
-    /// <summary>Hands the lines written so far over to the stream's writer, which may not have written them yet.</summary>
+    /// <summary>
+    /// Hands the lines written so far over to the stream's writer, which may not have written them yet. A
+    /// buffer with no writer puts them in the stream before this returns.
+    /// </summary>
     public void HandOver()
     {
-        if (_length > 0)
+        if (_length == 0)
         {
-            _bytes = writer.Exchange(_bytes, _length);
-            _length = 0;
+            return;
         }
+
+        if (_writer is null)
+        {
+            _output!.Write(_bytes, 0, _length);
+        }
+        else
+        {
+            _bytes = _writer.Exchange(_bytes, _length);
+        }
+
+        _length = 0;
     }
 
-    private void WriteClean(ReadOnlySpan<char> text)
+    /// <summary>
+    /// Writes <paramref name="text"/> as its UTF-8 bytes and nothing else: no escaping and no line ending. A
+    /// hash trail's lines are not JSON, and which characters they may hold is checked where they are written.
+    /// </summary>
+    public void WritePlain(ReadOnlySpan<char> text)
     {
         // Whatever does not fit stays unread, so a text longer than the buffer goes out in pieces.
         int read;

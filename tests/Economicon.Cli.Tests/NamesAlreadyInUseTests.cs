@@ -44,16 +44,20 @@ public class NamesAlreadyInUseTests
     }
 
     [Test]
-    public void MetricsOfTheEnginesDiagLoad_AreNamesTheIdRuleAllows()
+    public void MetricsAndSystemsOfTheEnginesDiagLoad_AreNamesTheIdRuleAllows()
     {
         using var metrics = new MetricSampler(capacity: 1);
         using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information);
-        _ = new DiagLoad(new Profiler(TimeProvider.System, capacity: 1), metrics, log);
+        var world = DiagWorld.Of(
+            TimeProvider.System, new Profiler(TimeProvider.System, capacity: 1), metrics, log);
 
         var names = SeriesNamesOf(metrics);
+        var systems = Enumerable.Range(0, world.SystemCount).Select(order => world.GetSystem(order).ToString()).ToArray();
 
         Assert.That(names, Has.Length.EqualTo(100));
         Assert.That(names.Select(TextOfTheIdRead), Is.EqualTo(names));
+        Assert.That(systems, Has.Length.EqualTo(DiagWorld.Systems));
+        Assert.That(systems.Select(TextOfTheIdRead), Is.EqualTo(systems));
     }
 
     [Test]

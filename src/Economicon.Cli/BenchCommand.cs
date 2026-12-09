@@ -208,16 +208,9 @@ internal static class BenchCommand
         var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
-            ScenarioMeasurement measurement;
-            try
+            if (Measured(scenario, time, error) is not { } measurement)
             {
-                measurement = ScenarioMeasurement.Of(scenario, time);
-            }
-            catch (Exception threw)
-            {
-                // A scenario is a mod's code or a game's and may throw anything, so anything is caught here
-                // and nowhere deeper: this pass is the verb's own boundary (.claude/rules/code-quality.md).
-                return AnEngineError(error, WhatTheScenarioThrew(scenario, threw));
+                return ExitCode.EngineError;
             }
 
             var judgement = JudgementOf(
@@ -237,11 +230,11 @@ internal static class BenchCommand
                 // The files were checked before the first tick, so only something that happened since can
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
-                ReportOf(scenario, judgement, recorded: null).WriteTo(text, recording: false);
+                WhatThePassLeft(scenario, judgement, recorded: null, time).WriteTo(text, recording: false);
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            var reported = ReportOf(scenario, judgement, recorded);
+            var reported = WhatThePassLeft(scenario, judgement, recorded, time);
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
@@ -268,14 +261,45 @@ internal static class BenchCommand
         return judgement;
     }
 
-    // What the scenario says about its own pass goes beside what the verb made of it. Read after the pass, so
-    // nothing a scenario does to say what it produced is measured.
-    private static ScenarioReport ReportOf(
-        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded) =>
-        ScenarioReport.Of(judgement, recorded, scenario.Produced?.Invoke()) with
+    // What the scenario says about its own pass goes beside what the verb made of it. All read after the
+    // pass, so nothing a scenario does to say what it produced, what it counted, what its systems took or
+    // what its world's state came to is measured. A scenario that ran a world hands over its systems' raw
+    // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
+    private static ScenarioReport WhatThePassLeft(
+        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
+        ScenarioReport.Of(
+            judgement,
+            recorded,
+            scenario.Produced?.Invoke(),
+            scenario.Counts?.Invoke(),
+            SystemsOf(scenario, time),
+            scenario.StateHashes?.Invoke()) with
         {
             ParallelWork = scenario.ParallelWork,
         };
+
+    // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
+    // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary
+    // (.claude/rules/code-quality.md).
+    private static ScenarioMeasurement? Measured(BenchmarkScenario scenario, TimeProvider time, TextWriter error)
+    {
+        try
+        {
+            return ScenarioMeasurement.Of(scenario, time);
+        }
+        catch (Exception threw)
+        {
+            error.WriteLine(WhatTheScenarioThrew(scenario, threw));
+            return null;
+        }
+    }
+
+    // What each system of the world a scenario ran took, or none when it ran no world or its world has no
+    // systems. The times come in the units of the clock the scenario was handed, which is this one.
+    private static List<SystemReport>? SystemsOf(BenchmarkScenario scenario, TimeProvider time) =>
+        scenario.Systems?.Invoke() is { Count: > 0 } systems
+            ? SystemReport.Of(systems, time.TimestampFrequency)
+            : null;
 
     // The last lines of a pass that got all the way through: how many of the suite's scenarios passed, and
     // with --json the one object that is then the whole of standard output.
@@ -310,8 +334,8 @@ internal static class BenchCommand
         // tells two sixteen-processor runs apart (work/bench-ab/progress.md, T9).
         text.WriteLine($"processors this run may use: {host.AllowedProcessors}");
         text.WriteLine(options.TheDefaultBaselineFile
-            ? $"baselines: {options.BaselineFilePath} (the default, '{BenchOptions.DefaultBaselineFile}' under the folder "
-                + "econ was run in)"
+            ? $"baselines: {options.BaselineFilePath} (the default, '{BenchOptions.DefaultBaselineFile}' under "
+                + "the folder econ was run in)"
             : $"baselines: {options.BaselineFilePath}");
         text.WriteLine(TheBaselineIsInformation);
         text.WriteLine();

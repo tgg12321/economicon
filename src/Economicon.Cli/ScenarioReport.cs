@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.ObjectModel;
 using Economicon.Core;
 
 namespace Economicon.Cli;
@@ -8,8 +9,11 @@ namespace Economicon.Cli;
 /// What <see cref="BenchReport"/> says about one scenario of the pass: the numbers the text report prints for
 /// it, whether it passed, what failed, the baseline it was read against and what it said about this pass,
 /// which are none and nothing when this machine has no baseline for it yet, what <c>--record</c> stored
-/// for it, which is none when nothing was recorded, and what the pass produced, which is none when the
-/// scenario says nothing beyond its times.
+/// for it, which is none when nothing was recorded, what the pass produced, which is none when the
+/// scenario says nothing beyond its times, what the scenario counted in the pass, each count a field of
+/// its own under the scenario's name for it, which is none when it counts nothing, what each system of
+/// the world it ran took, and that world's final state hash and each of its stores' last hash, in the order
+/// the final state hash combines them in, which are all none when the scenario runs no world.
 /// </summary>
 internal sealed record ScenarioReport(
     string Scenario,
@@ -23,7 +27,11 @@ internal sealed record ScenarioReport(
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline,
     RecordedRun? Recorded,
-    string? Produced)
+    string? Produced,
+    IReadOnlyDictionary<string, long>? Counts,
+    IReadOnlyList<SystemReport>? Systems,
+    string? FinalStateHash,
+    IReadOnlyList<StoreHashReport>? StoreHashes)
 {
     /// <summary>
     /// The parallel work the scenario says its tick does: the thread count, the chunk size and the chunk
@@ -44,7 +52,9 @@ internal sealed record ScenarioReport(
     internal const string ReasonIndent = "        ";
 
     public static ScenarioReport Of(
-        ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null) =>
+        ScenarioJudgement judgement, RecordedRun? recorded, string? produced = null,
+        IReadOnlyDictionary<string, long>? counts = null, IReadOnlyList<SystemReport>? systems = null,
+        ScenarioStateHashes? stateHashes = null) =>
         new(
             judgement.Scenario,
             judgement.Passes,
@@ -57,7 +67,11 @@ internal sealed record ScenarioReport(
             judgement.Failures,
             judgement.AgainstTheBaseline,
             recorded,
-            produced)
+            produced,
+            counts is null ? null : ByName(counts),
+            systems,
+            stateHashes is null ? null : StoreHashReport.Text(stateHashes.Final),
+            stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores))
         {
             MedianLimit = judgement.MedianLimit,
         };
@@ -107,7 +121,40 @@ internal sealed record ScenarioReport(
             output.WriteLine($"{ReasonIndent}produced {made}");
         }
 
+        foreach (var (name, count) in Counts ?? ReadOnlyDictionary<string, long>.Empty)
+        {
+            output.WriteLine($"{ReasonIndent}counted {name} {count}");
+        }
+
+        WriteWhatItsWorldDid(output);
         WriteWhatRecordingDid(output, recording);
+    }
+
+    // What a scenario that ran a world says about it, each in one bounded line for a world of any size: the
+    // JSON carries every system (progress.md, T8) and every store's hash.
+    private void WriteWhatItsWorldDid(TextWriter output)
+    {
+        if (Systems is { Count: > 0 } systems)
+        {
+            output.WriteLine(ReasonIndent + SystemReport.TheLineOf(systems));
+        }
+
+        if (FinalStateHash is { } final)
+        {
+            output.WriteLine($"{ReasonIndent}final state hash {final}, stores {StoreHashes?.Count ?? 0}");
+        }
+    }
+
+    // By name, whatever order the scenario's own dictionary keeps: two runs print the same report.
+    private static SortedDictionary<string, long> ByName(IReadOnlyDictionary<string, long> counts)
+    {
+        var byName = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        foreach (var (name, count) in counts)
+        {
+            byName.Add(name, count);
+        }
+
+        return byName;
     }
 
     // The last line of a scenario's report: what --record stored for it, how far it got, or why a run of it

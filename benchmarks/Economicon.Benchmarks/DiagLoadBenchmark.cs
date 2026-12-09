@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using Economicon.Cli;
 using Economicon.Core;
+using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Benchmarks;
@@ -18,18 +19,38 @@ public static class DiagLoadBenchmark
     private const int RingCapacity = 4_096;
 
     // Twice what a tick writes, as the engine suite's diag-load has it: the load runs below its log's limit.
-    private const int LogLinesPerTick = 2 * DiagLoad.LinesPerTick;
+    private const int LogLinesPerTick = 2 * DiagModule.LinesPerTick;
+
+    private const long WorldId = 1;
+
+    // Nothing in the load draws, so any seed does, and nothing spawns, so the world holds the fewest entity
+    // IDs an allocator is built with.
+    private const ulong Seed = 1;
+    private const int MaximumLiveEntityIds = 1;
 
     public static DiagLoadCost Run(int warmUpTicks, int measuredTicks)
     {
         var profiler = new Profiler(TimeProvider.System, RingCapacity) { Capturing = true };
         using var metrics = new MetricSampler(RingCapacity);
-        using var log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information, LogLinesPerTick);
-        var load = new DiagLoad(profiler, metrics, log);
+        using var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information, LogLinesPerTick);
+
+        // The same world econ bench runs the scenario in (EngineSuite), so the two programs time the same
+        // tick: the engine's diag module alone, and the world around it setting the log context, timing every
+        // system and sampling the tick's metrics.
+        var world = new WorldBuilder([new DiagModule()])
+        {
+            Seed = new WorldSeed(Seed),
+            Time = TimeProvider.System,
+            Log = log,
+            Metrics = metrics,
+            Profiler = profiler,
+            MaximumLiveEntityIds = MaximumLiveEntityIds,
+            TimedTickCapacity = measuredTicks,
+        }.Build();
         var tickTimes = new TimeSpan[measuredTicks];
         for (var tick = 0; tick < warmUpTicks; tick++)
         {
-            load.RunTick(tick);
+            world.Advance();
         }
 
         // The warm-up ticks are not timed, so the measured loop below would hold the process's first
@@ -43,7 +64,7 @@ public static class DiagLoadBenchmark
         for (var tick = 0; tick < measuredTicks; tick++)
         {
             var start = Stopwatch.GetTimestamp();
-            load.RunTick(warmUpTicks + tick);
+            world.Advance();
             tickTimes[tick] = Stopwatch.GetElapsedTime(start);
         }
 

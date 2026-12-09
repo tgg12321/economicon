@@ -116,9 +116,10 @@ public class WorkshopTests
         var profiler = new Profiler(TimeProvider.System, capacity: 8);
         using var metrics = new MetricSampler(capacity: 1);
         using var output = new MemoryStream();
-        var log = new JsonLinesLog(output, world: 1, LogLevel.Information) { Tick = 4, System = "mod" };
+        var log = new JsonLinesLog(output, world: 1, LogLevel.Information) { Tick = 4, System = "testmod:workshop" };
         var workshop = new Workshop(profiler, metrics, log);
 
+        // The world names the running system on the log (here by hand, as the tick would).
         workshop.RunTick(tick: 4);
         log.Flush();
 
@@ -126,7 +127,7 @@ public class WorkshopTests
         // (Workshop.LogWidgetsBuilt): tick 4 builds five widgets.
         Assert.That(Encoding.UTF8.GetString(output.ToArray()), Is.EqualTo(
             """
-            {"world":1,"tick":4,"system":"workshop","level":"info","category":"testmod.workshop","message":"Built 5 widgets"}
+            {"world":1,"tick":4,"system":"testmod:workshop","level":"info","category":"testmod.workshop","message":"Built 5 widgets"}
             """ + "\n"));
     }
 

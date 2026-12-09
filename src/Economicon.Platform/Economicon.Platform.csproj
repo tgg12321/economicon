@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Economicon.Platform</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Checks the public API against PublicAPI.Shipped.txt and PublicAPI.Unshipped.txt, which the package
+         finds beside the project: an undeclared, removed or changed public member fails the build. Private,
+         so projects that reference Economicon.Platform are not checked. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <!-- SDL3 and its C# bindings (design sections 10 and 11). No SDL type appears in a public signature. -->
+    <PackageReference Include="ppy.SDL3-CS" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Economicon.Render draws on the App's GPU device, which is an SDL type and so cannot be public. -->
+    <InternalsVisibleTo Include="Economicon.Render" />
+  </ItemGroup>
+</Project>

@@ -5,6 +5,9 @@
     <Project Path="src/Economicon.Testing/Economicon.Testing.csproj" />
     <Project Path="src/Economicon.Analyzers/Economicon.Analyzers.csproj" />
     <Project Path="src/Economicon.Sim/Economicon.Sim.csproj" />
+    <Project Path="src/Economicon.Platform/Economicon.Platform.csproj" />
+    <Project Path="src/Economicon.Render/Economicon.Render.csproj" />
+    <Project Path="src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj" />
     <Project Path="src/Economicon.Content/Economicon.Content.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
@@ -23,6 +26,9 @@
     <Project Path="tests/Economicon.Testing.Tests/Economicon.Testing.Tests.csproj" />
     <Project Path="tests/Economicon.Testing.BackgroundCollection.Tests/Economicon.Testing.BackgroundCollection.Tests.csproj" />
     <Project Path="tests/Economicon.Sim.Tests/Economicon.Sim.Tests.csproj" />
+    <Project Path="tests/Economicon.Platform.Tests/Economicon.Platform.Tests.csproj" />
+    <Project Path="tests/Economicon.Render.Tests/Economicon.Render.Tests.csproj" />
+    <Project Path="tests/Economicon.RenderSmoke.Tests/Economicon.RenderSmoke.Tests.csproj" />
     <Project Path="tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj" />
   </Folder>
 </Solution>
