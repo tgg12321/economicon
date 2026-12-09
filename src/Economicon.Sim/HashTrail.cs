@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Runtime.InteropServices;
+
 namespace Economicon.Sim;
 
 /// <summary>
@@ -30,6 +32,12 @@ public sealed class HashTrail
     /// <summary>How many of the latest hash ticks the trail keeps.</summary>
     public int TickCapacity { get; }
 
+    /// <summary>
+    /// How many stores each hash tick has an entry for: the world's stores, so the last this many entries are
+    /// the latest hash tick's.
+    /// </summary>
+    public int StoreCount => _stores.All.Length;
+
     /// <summary>How many entries the trail holds right now: one per store for every hash tick it keeps.</summary>
     public int Count => _ticksHeld * _stores.All.Length;
 
@@ -53,6 +61,27 @@ public sealed class HashTrail
             var store = index % stores.Length;
             return new HashTrailEntry(_ticks[slot], stores[store].Id, _hashes[(slot * stores.Length) + store]);
         }
+    }
+
+    /// <summary>
+    /// The latest hash tick's store hashes as one number: xxHash3 over them in the trail's order, each as its
+    /// eight little-endian bytes, so any xxHash3 tool reaches the same number from the entries the trail
+    /// gives (work/m1-table-stores-hashing/progress.md, T8).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The trail holds no hash tick yet.</exception>
+    internal ulong HashOfTheLatestTick()
+    {
+        if (_ticksHeld == 0)
+        {
+            throw new InvalidOperationException(
+                "The world has closed no hash tick yet, so it has no state hash: advance it first.");
+        }
+
+        // A hash tick's hashes are one run of the ring, so they are hashed where they lie. As they are in
+        // memory is little-endian wherever a store exists: a table refuses to be made on any other machine,
+        // and a world with no store hashes no bytes.
+        var newest = (_nextTick == 0 ? TickCapacity : _nextTick) - 1;
+        return StateHash.Of(MemoryMarshal.AsBytes(_hashes.AsSpan(newest * StoreCount, StoreCount)));
     }
 
     /// <summary>

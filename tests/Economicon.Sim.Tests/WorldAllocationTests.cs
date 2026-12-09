@@ -76,4 +76,31 @@ public class WorldAllocationTests
         Assert.That(world.HashTrail.Count, Is.EqualTo(HashTicksKept * 2));
         Assert.That(world.HashTrail[world.HashTrail.Count - 1].Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns - 1));
     }
+
+    /// <summary>
+    /// A host may ask for the world's state hash as often as every tick, to compare two runs as they go: it
+    /// hashes the latest hash tick's store hashes where the trail keeps them and copies nothing.
+    /// </summary>
+    [Test]
+    public void FinalStateHash_AfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(hashTicks: HashTicksKept);
+        var world = host.Build(
+            [new LedgerModule("a:bank", "a:ledger", LedgerRows), new LedgerModule("a:mint", "a:coins", LedgerRows)]);
+        world.Advance();
+        var asked = 0;
+        ulong latest = 0;
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            latest = world.FinalStateHash();
+            asked++;
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every run asked, and was given the hash of the one tick the world ran.
+        Assert.That(asked, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(latest, Is.EqualTo(world.FinalStateHash()).And.Not.Zero);
+    }
 }

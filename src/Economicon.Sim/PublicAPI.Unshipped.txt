@@ -150,3 +150,5 @@ static Economicon.Sim.HashTrailEntry.operator !=(Economicon.Sim.HashTrailEntry l
 static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
 ~override Economicon.Sim.HashTrailEntry.Equals(object obj) -> bool
 ~override Economicon.Sim.HashTrailEntry.ToString() -> string
+Economicon.Sim.HashTrail.StoreCount.get -> int
+Economicon.Sim.World.FinalStateHash() -> ulong

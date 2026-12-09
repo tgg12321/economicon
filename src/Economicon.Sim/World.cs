@@ -102,6 +102,15 @@ public sealed class World
     /// <summary>Every store's hash at each of the world's latest hash ticks.</summary>
     public HashTrail HashTrail { get; }
 
+    /// <summary>
+    /// The world's state as one number: the hashes its stores had when its latest hash tick closed, combined
+    /// in the <see cref="HashTrail"/>'s order. Two worlds that give the same number held the same store hashes
+    /// at that tick; when they give different ones, the trail says at which tick and in which store they
+    /// first differ.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
+    public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
+
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }
 
