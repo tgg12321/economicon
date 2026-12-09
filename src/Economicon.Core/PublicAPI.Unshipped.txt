@@ -253,3 +253,5 @@ static Economicon.Core.FieldRamp.Stops.get -> System.ReadOnlySpan<Economicon.Cor
 ~override Economicon.Core.FieldColour.ToString() -> string
 ~override Economicon.Core.FieldImageDescription.Equals(object obj) -> bool
 ~override Economicon.Core.FieldImageDescription.ToString() -> string
+Economicon.Core.FieldImageJson
+static Economicon.Core.FieldImageJson.Write(Economicon.Core.FieldImageDescription description, System.IO.Stream! output) -> void

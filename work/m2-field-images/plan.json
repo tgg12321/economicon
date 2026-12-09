@@ -75,7 +75,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 3; outcome 3. Declares the new public members in `PublicAPI.Unshipped.txt`, with a reason in progress.md. The field names are the agent's to choose (goal.md, *Agents decide*); once two later children point at these docs, renaming them costs those children a change, so pick them here and document them."
     },

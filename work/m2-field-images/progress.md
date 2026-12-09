@@ -504,3 +504,110 @@ image, the description, the colour and the element type, the public surface this
 (12 MiB at 2,048 x 2,048) until it is dropped, the same trade as the encoder's row buffer. The description
 cannot say "no stops": `default(FieldImageDescription)` has a null mapping and an empty stops list, which no
 code produces but which a caller could construct; T4's JSON writer should not be handed one.
+
+## T4 — the description as JSON, and the mapping in the public API docs (2026-12-09)
+
+`FieldImageJson.Write(description, stream)` in `Economicon.Core`, beside `MetricJson` and `ChromeTrace` and
+written the same way: `Utf8JsonWriter` straight to the caller's stream, no reflection, no serializer
+options, nothing source-generated to keep in step. One JSON object, seven fields in a fixed order:
+
+```json
+{"width":3,"height":2,"elementType":"long","minimum":0,"maximum":8,"mapping":"viridis-9",
+ "stops":["#440154","#472D7B","#3B528B","#2C728E","#21918C","#28AE80","#5EC962","#ADDC30","#FDE725"]}
+```
+
+**The field names, which two later children will point at.** `width`, `height`, `elementType`, `minimum`,
+`maximum`, `mapping`, `stops`: camel case, one word each where one word says it, matching `MetricJson`'s
+`ticks`/`series`/`name`/`values`. `elementType` says `"long"` or `"Fixed64"`, the names goal.md uses, not the
+enum member `Whole` that the naming rules forced on the C# side (T3). `stops` are `"#RRGGBB"` in upper case,
+the form `FieldRamp`'s own documentation and the viridis table use; the default JSON escaping leaves `#`
+alone, which the expected-text tests pin.
+
+### Decision: how the two ends of the range are written for each element type (T4, 2026-12-09)
+**Options:**
+- **Both as JSON numbers, a `Fixed64` as its ten-place decimal literal** (`"minimum":-1.5000000000`). Ten
+  decimal places are valid JSON number text - RFC 8259 §6's grammar is `number = [ minus ] int [ frac ] [ exp ]`
+  with `frac = decimal-point 1*DIGIT`, so a minus, `1`, and `.5000000000` is a number and needs no exponent -
+  which is why `Utf8JsonWriter.WriteRawValue` accepts it with its validation on, as it is called here: the
+  call is not given `skipInputValidation`, whose default is `false`, documented as "to validate if the input
+  is an RFC 8259-compliant JSON payload". Both element types then give `minimum` and `maximum` the same JSON
+  type, and a reader never has to parse a number out of a string. A `long` goes through
+  `WriteNumber(string, long)`, the overload that takes the integer itself, never a `double`.
+- **A `Fixed64` as a JSON string** (`"minimum":"-1.5000000000"`). Safe for a reader that parses every JSON
+  number as a `double` (a browser, say), but it makes one field's type depend on another field's value in a
+  worse way: a consumer must switch on `elementType` before it can even read the token, and `long` would
+  have to become a string too for consistency, which would cost every reader a parse.
+- **The raw count beside the decimal** (`minimum` and `minimumRaw`). Rejected: the raw count of 2⁻³² steps is
+  what `FieldRamp.ColourOf` takes, but the two later children have the description object itself in process
+  and read `Minimum`/`Maximum` from it; nothing needs the raw in the JSON, and a second pair of fields is a
+  speculative field pair (.claude/rules/code-quality.md, *Write less*).
+**Sources** (each opened in this session): RFC 8259 §6 "Numbers"
+(<https://www.rfc-editor.org/rfc/rfc8259#section-6>) for the grammar above and for the one caveat recorded
+below; `Utf8JsonWriter.WriteRawValue`
+(<https://learn.microsoft.com/en-us/dotnet/api/system.text.json.utf8jsonwriter.writerawvalue>), whose string
+overload is `WriteRawValue(string json, bool skipInputValidation = false)` and which throws `JsonException`
+when validation is on and the text is not a single complete JSON value;
+`Utf8JsonWriter.WriteNumber`
+(<https://learn.microsoft.com/en-us/dotnet/api/system.text.json.utf8jsonwriter.writenumber>), which lists the
+`WriteNumber(String, Int64)` overload beside separate `Double`, `Single` and `Decimal` ones. That page's own
+prose for the `Int64` overload could not be read word for word (the sibling `JsonEncodedText` overload says
+it writes the `Int64` with the default `G` format); the evidence that a `long` reaches the file digit for
+digit is this task's own test, which pins `-9223372036854775808` and `9223372036854775807` in the written
+text. The ten-place text itself is `Fixed64.ToString()`, whose rule (the fewest places that tells two values
+apart) is `work/m1-fixed-math/questions.md`, A30.
+**Chosen:** both as JSON numbers. It is the one that keeps `minimum` and `maximum` a single JSON type across
+both kinds of grid, writes a `long` exactly as goal.md asks, and writes a `Fixed64` in exactly the ten-place
+culture-invariant text goal.md asks for, with no second pair of fields.
+**The caveat this carries, from the same RFC.** §6 says "This specification allows implementations to set
+limits on the range and precision of numbers accepted" and that only integers within
+[-(2⁵³)+1, (2⁵³)-1] "are interoperable in the sense that implementations will agree exactly on their
+numeric values". A whole-number field whose range runs to `long.MinValue` or `long.MaxValue` is outside that,
+so a reader that parses every JSON number as a `double` - JavaScript's `JSON.parse`, say - would round those
+two ends. The text this writes is exact and the rounding is the reader's; a string form would only move the
+problem, since such a reader would then have to know to parse that one field with a big-integer parse
+instead. The engine's own readers (`m2-queries-watches`, `m2-control-api`) are .NET and read the `long`
+exactly. Worth knowing if a browser ever shows a field image's scale.
+
+**Both inputs are checked before a byte is written.** `Utf8JsonWriter` buffers and flushes when it is
+disposed, so a throw part way through would leave half an object in the caller's stream. The mapping check
+and the element-type lookup both run before the writer is made, and
+`Write_ADescriptionWithAnUnknownElementType_WritesNothingToTheStream` pins it: moving the lookup back to
+where the field is written failed that test and only that test. A description with no mapping is a
+`default(FieldImageDescription)` - the hole T3 noticed, which nothing in the engine produces - and it now
+throws an `ArgumentException` saying so instead of writing `"mapping":null`.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 8.6s` (build 3.6s, fast tests 4.3s, guard
+scan 0.7s), 12 new tests, all fast tier. `FieldImageJsonTests` checks the whole JSON text of a `long` grid
+(the 3 x 2 orientation grid) and of a `Fixed64` grid (-1.5 to 7) under the invariant, `en-US` and `tr-TR`
+cultures and gets the same text in all three; it also pins both ends of the whole `long` range digit for
+digit (`-9223372036854775808` and `9223372036854775807`), both ends of the whole `Fixed64` range to ten
+places (`-2147483648.0000000000` and `2147483647.9999999998`), the two input errors, and that the stream is
+left open and positioned after the last byte.
+
+**The tests were checked by breaking the code.** Writing a `Fixed64` end through `(double)` instead of its
+ten-place text failed 4 tests (the three `Fixed64` culture cases and the whole-`Fixed64`-range test). Writing
+the stops in lower-case hex failed 6. Looking up the element type at the field instead of before the writer
+failed the write-nothing-to-the-stream test.
+
+**What I looked at.** `tmp/t4/look` (git-ignored, throwaway) rendered four grids, wrote each as a PNG and as
+its JSON beside it, and printed the JSON. A whole-number grid: `{"width":3,"height":2,"elementType":"long",
+"minimum":0,"maximum":8,...}`. A `Fixed64` grid of prices: `"elementType":"Fixed64","minimum":-1.5000000000,
+"maximum":7.0000000000`. The whole `long` range: `"minimum":-9223372036854775808,
+"maximum":9223372036854775807`. A 192 x 128 bowl: `"minimum":0,"maximum":13312`. I opened `bowl.png` with my
+image viewer: a dark purple pool in the middle through blue and teal rings to green-yellow corners. That is
+the JSON's own scale read back off the picture - the centre is the minimum and takes the first stop
+`#440154`, the corners are the maximum and take the last - so a reader given the two together can say what
+any colour in the picture is worth.
+
+**Documentation.** `FieldImageJson`'s own XML doc lists all seven JSON fields and what each means, and points
+at `FieldRamp.ColourOf` for the mix between two stops and the all-equal colour. `FieldRamp`'s class doc now
+lists all nine stops in order rather than only the two ends, so a child that points a reader at these docs
+gives them the whole ramp. `FieldImageDescription` points at `FieldImageJson.Write` for the JSON.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `FieldImageJson` and its
+`Write`, the public surface this task builds.
+
+**Follow-ups noticed (not tasks):** a description built by hand with a mapping but no stops writes
+`"stops":[]`, which is honest and which nothing in the engine produces; only the fully default description is
+refused. `HexOf` allocates a 7-character string a stop, nine a call - the JSON path runs between ticks and
+is not the bench's path (the bench scenario is rasterize and encode), so it is not on the zero-byte path.

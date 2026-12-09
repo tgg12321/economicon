@@ -5,7 +5,9 @@ namespace Economicon.Core;
 /// <summary>
 /// The one colour ramp field images are drawn with: nine stops of viridis, a published perceptually uniform
 /// colormap (<see href="https://bids.github.io/colormap/">its authors' page</see>, dedicated CC0), sampled
-/// from its 256-entry table at every 32nd entry and the last. Dark blue-purple
+/// from its 256-entry table at every 32nd entry and the last. In order, lowest value first:
+/// <c>#440154</c>, <c>#472D7B</c>, <c>#3B528B</c>, <c>#2C728E</c>, <c>#21918C</c>, <c>#28AE80</c>,
+/// <c>#5EC962</c>, <c>#ADDC30</c>, <c>#FDE725</c>. Dark blue-purple
 /// <c>#440154</c> is the lowest value and bright yellow <c>#FDE725</c> the highest, with lightness rising all
 /// the way, so a picture reads the same in greyscale and to colour-blind readers. It is a scale for data and
 /// not a look for a game: nothing here is a number a game or a mod would tune.

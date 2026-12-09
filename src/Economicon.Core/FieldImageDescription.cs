@@ -7,7 +7,8 @@ namespace Economicon.Core;
 /// <summary>
 /// How a field image was drawn: its size, what kind of numbers its cells held, the range of values the ramp
 /// was stretched over, and the ramp that coloured them. A picture is never read without its scale, so
-/// whatever shows a field image shows this beside it.
+/// whatever shows a field image shows this beside it. <see cref="FieldImageJson.Write"/> writes it as JSON
+/// and documents every field of that JSON.
 /// </summary>
 /// <param name="Width">The image's width in pixels, one for each cell of a grid row.</param>
 /// <param name="Height">The image's height in pixels, one for each grid row.</param>
