@@ -134,6 +134,55 @@ public class EntityAllocationTests
     }
 
     /// <summary>
+    /// The world sorts the commands of every system each tick before it applies them, and drops a removal
+    /// of an entity an earlier command removed. The sort is over the buffer's own lists.
+    /// </summary>
+    [Test]
+    public void Advance_WithSeveralSystemsThatSpawnAndRemoveAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(timedTicks: 64);
+        var herd = new HerdModule();
+        var spawned = 0;
+
+        // The system of each turn replaces another quarter of every table, last row first, so no removal
+        // is recorded where the sort puts it; the last system also removes what the first one removed.
+        SystemDeclaration Churning(string id, int turn) =>
+            new(new NamespacedId(id), SystemPhase.Update, new ContextSystem((in SystemContext context) =>
+            {
+                foreach (var rows in herd.Placed)
+                {
+                    for (var row = rows.Ids.Length - 1; row >= 0; row--)
+                    {
+                        if (row % 4 == (context.Tick + turn) % 4)
+                        {
+                            context.Remove(rows.Ids[row]);
+                            context.Spawn(spawned++ % 2 == 0 ? herd.Trees : herd.Mules)
+                                .Set(herd.Place, new Place(context.Tick, row));
+                        }
+                        else if (turn == 2 && row % 4 == context.Tick % 4)
+                        {
+                            context.Remove(rows.Ids[row]);
+                        }
+                    }
+                }
+            }));
+
+        var world = host.Build(
+            [herd, new SystemsModule("b:churners", [Churning("b:churn0", 0), Churning("b:churn1", 1), Churning("b:churn2", 2)])]);
+        Spawn(world, herd, Trees);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick ran, three quarters of the entities were replaced in each, and
+        // as many are left.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(spawned, Is.EqualTo((WarmUpRuns + MeasuredRuns) * Trees * 3 / 4));
+        Assert.That(world.Entities.LiveCount, Is.EqualTo(Trees));
+    }
+
+    /// <summary>
     /// A system's query runs every tick over every table that has its components. The tables it matches
     /// are worked out when the world is built, and what it hands out are spans over the columns.
     /// </summary>

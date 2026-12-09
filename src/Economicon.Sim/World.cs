@@ -36,7 +36,8 @@ public sealed class World
         Profiler = built.Profiler;
         Entities = new EntityIdAllocator(built.MaximumLiveEntityIds);
         EntityTables = entities;
-        _commands = new EntityCommands(entities, built.StartingEntityCommands);
+        _commands = new EntityCommands(
+            entities, Entities, schedule.StructuralChangesAt, built.StartingEntityCommands);
         HashInterval = built.HashInterval;
         HashTrail = new HashTrail(stores, built.HashTickCapacity);
     }
@@ -164,7 +165,7 @@ public sealed class World
         // Where the engine's own phase begins (work/m1-entities/progress.md, T4): after the last system of
         // the phases before it and before any step a part added to it, so the steps and the Publish systems
         // run on the world the tick's spawns and removals made.
-        _commands.Apply(Entities);
+        _commands.Apply();
         RunSystems(changesAt, _schedule.Count, tick);
 
         // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
@@ -197,7 +198,7 @@ public sealed class World
             var name = _schedule.NameAt(order);
             Log.Tick = tick;
             Log.System = name;
-            var context = new SystemContext(tick, Seed, _schedule.IdAt(order), _commands);
+            var context = ContextAt(order);
             _access.Grant(order);
             try
             {
@@ -218,6 +219,9 @@ public sealed class World
             boundary = closed;
         }
     }
+
+    /// <summary>What the system a tick runs <paramref name="order"/>th is told when the next tick runs it.</summary>
+    internal SystemContext ContextAt(int order) => new(Tick, Seed, _schedule.IdAt(order), order, _commands);
 
     private int InRunOrder(int order)
     {

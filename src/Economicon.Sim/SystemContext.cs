@@ -14,13 +14,17 @@ public readonly struct SystemContext
 {
     private readonly EntityCommands _commands;
 
-    internal SystemContext(long tick, WorldSeed seed, NamespacedId system, EntityCommands commands)
+    internal SystemContext(long tick, WorldSeed seed, NamespacedId system, int order, EntityCommands commands)
     {
         _commands = commands;
         Tick = tick;
         Seed = seed;
         System = system;
+        Order = order;
     }
+
+    /// <summary>Where the system being run comes in the tick's run order, which its commands are sorted by.</summary>
+    internal int Order { get; }
 
     /// <summary>The number of the tick being run: 0 for a new world's first tick.</summary>
     public long Tick { get; }
@@ -43,12 +47,22 @@ public readonly struct SystemContext
     /// <see cref="SystemPhase.Publish"/> and of the next tick are the first to see it.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="archetype"/> was registered for another world.</exception>
-    public NewEntity Spawn(Archetype archetype) => _commands.Spawn(archetype);
+    /// <exception cref="InvalidOperationException">
+    /// The system runs after the world applied the tick's structural changes: in the engine's own phase
+    /// or in <see cref="SystemPhase.Publish"/>.
+    /// </exception>
+    public NewEntity Spawn(Archetype archetype) => _commands.Spawn(in this, archetype);
 
     /// <summary>
     /// Records the removal of <paramref name="entity"/> in the world's command buffer. Nothing changes yet:
     /// the entity keeps its row and its values until the world applies the tick's structural changes
-    /// (<see cref="SystemPhase.ApplyStructuralChanges"/>).
+    /// (<see cref="SystemPhase.ApplyStructuralChanges"/>). An entity removed more than once in a tick, by
+    /// one system or by several, is removed once.
     /// </summary>
-    public void Remove(EntityId entity) => _commands.Remove(entity);
+    /// <exception cref="ArgumentException"><paramref name="entity"/> is not alive.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The system runs after the world applied the tick's structural changes: in the engine's own phase
+    /// or in <see cref="SystemPhase.Publish"/>.
+    /// </exception>
+    public void Remove(EntityId entity) => _commands.Remove(in this, entity);
 }

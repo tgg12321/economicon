@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.CodeAnalysis;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -7,39 +8,60 @@ namespace Economicon.Sim;
 /// <summary>
 /// The command buffer of one world: the spawns and removals its systems have recorded and the world has
 /// still to apply (design section 4.4). Recording changes nothing a system can see; the world applies the
-/// lot at <see cref="SystemPhase.ApplyStructuralChanges"/>. Its lists are kept from tick to tick, so a tick
-/// that records no more than an earlier one allocates nothing.
+/// lot at <see cref="SystemPhase.ApplyStructuralChanges"/>, sorted by (system order, entity ID, sequence), so
+/// the result never depends on the order the commands were recorded in. Its lists are kept from tick to
+/// tick, so a tick that records no more than an earlier one allocates nothing.
 /// </summary>
 internal sealed class EntityCommands
 {
     // What a list that started empty grows to first.
     private const int FirstCommands = 16;
 
+    // A command's sort key is one number (work/m1-entities/progress.md, T5): the recording system's place
+    // in the run order above bit 32, then the spawn mark, then the removed entity's slot or, for a spawn,
+    // how many commands the tick had recorded before it. So a system's removals come in ascending entity
+    // ID order (live IDs differ in their slots) and its spawns after them, in the order it recorded them.
+    private const int OrderShift = 33;
+    private const ulong SpawnMark = 1UL << 32;
+
     private readonly EntityTables _tables;
+    private readonly EntityIdAllocator _ids;
+    private readonly int _appliedBefore;
 
+    private ulong[] _keys;
+    private EntityCommand[] _commands;
+    private int _count;
+
+    // The batch the tables take, filled as the sorted commands are applied.
     private EntityId[] _removed;
-    private int _removedCount;
-
-    // Each spawn's staged values and, once the allocator has handed it out, its ID at the same place.
     private StagedSpawn[] _spawned;
     private EntityId[] _spawnedIds;
-    private int _spawnedCount;
 
     /// <summary>
-    /// The buffer of the world whose entities live in <paramref name="tables"/>, with room for
-    /// <paramref name="startingCommands"/> spawns and as many removals before it grows.
+    /// The buffer of the world whose entities live in <paramref name="tables"/> under the IDs of
+    /// <paramref name="ids"/>, with room for <paramref name="startingCommands"/> spawns and as many removals
+    /// before it grows. The world applies it before it runs the system at <paramref name="appliedBefore"/>
+    /// in its run order, so that system and the ones after it may record nothing.
     /// </summary>
-    internal EntityCommands(EntityTables tables, int startingCommands)
+    internal EntityCommands(EntityTables tables, EntityIdAllocator ids, int appliedBefore, int startingCommands)
     {
         _tables = tables;
-        _removed = new EntityId[startingCommands];
-        _spawned = new StagedSpawn[startingCommands];
-        _spawnedIds = new EntityId[startingCommands];
+        _ids = ids;
+        _appliedBefore = appliedBefore;
+        var commands = checked(startingCommands * 2);
+        _keys = new ulong[commands];
+        _commands = new EntityCommand[commands];
+        _removed = new EntityId[commands];
+        _spawned = new StagedSpawn[commands];
+        _spawnedIds = new EntityId[commands];
     }
 
     /// <summary>Records the spawn of an entity of <paramref name="archetype"/>, every component zero.</summary>
     /// <exception cref="ArgumentException"><paramref name="archetype"/> was registered for another world.</exception>
-    internal NewEntity Spawn(Archetype archetype)
+    /// <exception cref="InvalidOperationException">
+    /// The system runs after the world applied the tick's spawns and removals.
+    /// </exception>
+    internal NewEntity Spawn(scoped in SystemContext recorder, Archetype archetype)
     {
         ArgumentNullException.ThrowIfNull(archetype);
         if (archetype.Tables != _tables)
@@ -50,56 +72,105 @@ internal sealed class EntityCommands
                 nameof(archetype));
         }
 
-        if (_spawnedCount == _spawned.Length)
+        if (recorder.Order >= _appliedBefore)
         {
-            var grown = Doubled(_spawned.Length);
-            Array.Resize(ref _spawned, grown);
-            Array.Resize(ref _spawnedIds, grown);
+            ThrowRecordedTooLate(in recorder, "spawn");
         }
 
         var staged = _tables.Stage(archetype);
-        _spawned[_spawnedCount++] = staged;
+        Record(KeyOf(in recorder) | SpawnMark | (uint)_count, new EntityCommand(staged));
         return new NewEntity(_tables, staged);
     }
 
     /// <summary>Records the removal of <paramref name="entity"/>.</summary>
-    internal void Remove(EntityId entity)
+    /// <exception cref="ArgumentException"><paramref name="entity"/> is not alive.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The system runs after the world applied the tick's spawns and removals.
+    /// </exception>
+    internal void Remove(in SystemContext recorder, EntityId entity)
     {
-        if (_removedCount == _removed.Length)
+        if (recorder.Order >= _appliedBefore)
         {
-            Array.Resize(ref _removed, Doubled(_removed.Length));
+            ThrowRecordedTooLate(in recorder, "remove");
         }
 
-        _removed[_removedCount++] = entity;
+        if (!_ids.IsAlive(entity))
+        {
+            ThrowNotAlive(in recorder, entity);
+        }
+
+        Record(KeyOf(in recorder) | (uint)entity.Slot, new EntityCommand(entity));
     }
 
     /// <summary>
-    /// Applies everything recorded since the last call and empties the buffer: <paramref name="ids"/> takes
-    /// the removed IDs back and hands out the new ones, and the tables take the batch.
+    /// Applies everything recorded since the last call, in the sorted order, and empties the buffer: the
+    /// allocator takes the removed IDs back and hands out the new ones, and the tables take the batch.
     /// </summary>
-    internal void Apply(EntityIdAllocator ids)
+    internal void Apply()
     {
-        if (_removedCount == 0 && _spawnedCount == 0)
+        if (_count == 0)
         {
             return;
         }
 
-        var removed = _removed.AsSpan(0, _removedCount);
-        foreach (var entity in removed)
+        var keys = _keys.AsSpan(0, _count);
+        var commands = _commands.AsSpan(0, _count);
+        keys.Sort(commands);
+
+        var removed = 0;
+        var spawned = 0;
+        for (var i = 0; i < commands.Length; i++)
         {
-            ids.Remove(entity);
+            if ((keys[i] & SpawnMark) != 0)
+            {
+                _spawned[spawned] = commands[i].Spawned;
+                _spawnedIds[spawned++] = _ids.Allocate();
+                continue;
+            }
+
+            // Every removal was of a live entity when it was recorded, and nothing but this loop has taken
+            // an ID back since: one that is not alive now was removed by an earlier command of this batch,
+            // and removing an entity twice removes it once.
+            var entity = commands[i].Removed;
+            if (_ids.IsAlive(entity))
+            {
+                _ids.Remove(entity);
+                _removed[removed++] = entity;
+            }
         }
 
-        var spawnedIds = _spawnedIds.AsSpan(0, _spawnedCount);
-        for (var i = 0; i < spawnedIds.Length; i++)
-        {
-            spawnedIds[i] = ids.Allocate();
-        }
-
-        _tables.Apply(removed, _spawned.AsSpan(0, _spawnedCount), spawnedIds);
-        _removedCount = 0;
-        _spawnedCount = 0;
+        _count = 0;
+        _tables.Apply(_removed.AsSpan(0, removed), _spawned.AsSpan(0, spawned), _spawnedIds.AsSpan(0, spawned));
     }
 
-    private static int Doubled(int capacity) => int.Max(FirstCommands, checked(capacity * 2));
+    private static ulong KeyOf(in SystemContext recorder) => (ulong)recorder.Order << OrderShift;
+
+    private void Record(ulong key, EntityCommand command)
+    {
+        if (_count == _keys.Length)
+        {
+            var grown = int.Max(FirstCommands, checked(_keys.Length * 2));
+            Array.Resize(ref _keys, grown);
+            Array.Resize(ref _commands, grown);
+            Array.Resize(ref _removed, grown);
+            Array.Resize(ref _spawned, grown);
+            Array.Resize(ref _spawnedIds, grown);
+        }
+
+        _keys[_count] = key;
+        _commands[_count++] = command;
+    }
+
+    [DoesNotReturn]
+    private static void ThrowRecordedTooLate(in SystemContext recorder, string act) =>
+        throw new InvalidOperationException(
+            FormattableString.Invariant(
+                $"System '{recorder.System}' cannot {act} an entity in tick {recorder.Tick}: it runs after the world has applied the tick's spawns and removals ({SystemPhase.ApplyStructuralChanges}). A system of an earlier phase records them."));
+
+    [DoesNotReturn]
+    private static void ThrowNotAlive(in SystemContext recorder, EntityId entity) =>
+        throw new ArgumentException(
+            FormattableString.Invariant(
+                $"System '{recorder.System}' cannot remove entity {entity} in tick {recorder.Tick}: it is not alive. It was removed in an earlier tick, it was never spawned, or it belongs to another world."),
+            nameof(entity));
 }

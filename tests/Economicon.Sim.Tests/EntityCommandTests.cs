@@ -2,6 +2,7 @@
 
 using Economicon.Core;
 using NUnit.Framework;
+using static Economicon.Sim.Tests.Herding;
 
 namespace Economicon.Sim.Tests;
 
@@ -137,7 +138,7 @@ public class EntityCommandTests
     {
         using var host = new WorldHost();
         var herd = new HerdModule();
-        var world = host.Build([herd, new SystemsModule("b:churner", [System("b:churn", SystemPhase.Update,
+        var world = host.Build([herd, new SystemsModule("b:churner", [Declared("b:churn", SystemPhase.Update,
             (in SystemContext context) =>
             {
                 context.Spawn(herd.Trees);
@@ -171,7 +172,7 @@ public class EntityCommandTests
         using var host = new WorldHost(startingEntityCommands: startingEntityCommands);
         var herd = new HerdModule();
         var old = Array.Empty<EntityId>();
-        var world = host.Build([herd, new SystemsModule("b:churner", [System("b:churn", SystemPhase.Update,
+        var world = host.Build([herd, new SystemsModule("b:churner", [Declared("b:churn", SystemPhase.Update,
             (in SystemContext context) =>
             {
                 foreach (var entity in old)
@@ -210,7 +211,7 @@ public class EntityCommandTests
         var herd = new HerdModule();
         host.Build([herd]);
         var stale = herd.Trees;
-        var world = host.Build([herd, new SystemsModule("b:sower", [System("b:sow", SystemPhase.Update,
+        var world = host.Build([herd, new SystemsModule("b:sower", [Declared("b:sow", SystemPhase.Update,
             (in SystemContext context) => context.Spawn(stale))])]);
 
         var failure = Assert.Throws<ArgumentException>(world.Advance);
@@ -225,7 +226,7 @@ public class EntityCommandTests
         var herd = new HerdModule();
         host.Build([herd]);
         var stale = herd.Age;
-        var world = host.Build([herd, new SystemsModule("b:sower", [System("b:sow", SystemPhase.Update,
+        var world = host.Build([herd, new SystemsModule("b:sower", [Declared("b:sow", SystemPhase.Update,
             (in SystemContext context) => context.Spawn(herd.Trees).Set(stale, SownAge))])]);
 
         var failure = Assert.Throws<ArgumentException>(world.Advance);
@@ -238,7 +239,7 @@ public class EntityCommandTests
     {
         using var host = new WorldHost();
         var herd = new HerdModule();
-        var world = host.Build([herd, new SystemsModule("b:sower", [System("b:sow", SystemPhase.Update,
+        var world = host.Build([herd, new SystemsModule("b:sower", [Declared("b:sow", SystemPhase.Update,
             (in SystemContext context) => context.Spawn(herd.Stones).Set(herd.Age, SownAge))])]);
 
         var failure = Assert.Throws<ArgumentException>(world.Advance);
@@ -248,7 +249,7 @@ public class EntityCommandTests
 
     /// <summary>A module whose one Update system records, in tick 0 alone, the spawn of a tree of <see cref="SownAge"/>.</summary>
     private static SystemsModule SowingAtTickZero(HerdModule herd) =>
-        new("b:sower", [System("b:sow", SystemPhase.Update, (in SystemContext context) =>
+        new("b:sower", [Declared("b:sow", SystemPhase.Update, (in SystemContext context) =>
         {
             if (context.Tick == 0)
             {
@@ -258,7 +259,7 @@ public class EntityCommandTests
 
     /// <summary>A module whose one Update system records, in tick 0 alone, the removal of <paramref name="felled"/>'s entity.</summary>
     private static SystemsModule FellingAtTickZero(EntityId[] felled) =>
-        new("b:feller", [System("b:fell", SystemPhase.Update, (in SystemContext context) =>
+        new("b:feller", [Declared("b:fell", SystemPhase.Update, (in SystemContext context) =>
         {
             if (context.Tick == 0)
             {
@@ -274,7 +275,7 @@ public class EntityCommandTests
         new("a:onlooker", [Looking(herd, phase, seen, sought)]);
 
     private static SystemDeclaration Looking(HerdModule herd, SystemPhase phase, List<Sight> seen, EntityId[]? sought) =>
-        System("a:look", phase, (in SystemContext context) =>
+        Declared("a:look", phase, (in SystemContext context) =>
             seen.Add(new Sight(
                 context.Tick,
                 AgesVisited(herd),
@@ -295,33 +296,6 @@ public class EntityCommandTests
         }
 
         return true;
-    }
-
-    private static SystemDeclaration System(string id, SystemPhase phase, ContextSystem.Act act) =>
-        new(new NamespacedId(id), phase, new ContextSystem(act));
-
-    /// <summary>Spawns a tree of each of <paramref name="ages"/> before the world's first tick; their IDs in that order.</summary>
-    private static EntityId[] SpawnTrees(World world, HerdModule herd, params long[] ages)
-    {
-        var staged = new StagedSpawn[ages.Length];
-        for (var i = 0; i < ages.Length; i++)
-        {
-            staged[i] = world.EntityTables.Stage(herd.Trees);
-            herd.Age.Stage(staged[i], ages[i]);
-        }
-
-        return StructuralChanges.Apply(world, [], staged);
-    }
-
-    private static long[] AgesVisited(HerdModule herd)
-    {
-        var ages = new List<long>();
-        foreach (var rows in herd.Aged)
-        {
-            ages.AddRange(herd.Age.Read(rows));
-        }
-
-        return [.. ages];
     }
 
     private static int LiveCount(EntityQuery everything)
