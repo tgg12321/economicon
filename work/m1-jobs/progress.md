@@ -929,3 +929,187 @@ bench tests were run with the slow tier. Its expected line gained `"jobThreads"`
 reads it (a note for review: the task changes what `econ info --json` prints). Nothing else failed in those
 runs: the `jobs-load` tests, the slow one included, passed on Windows, Linux and macOS.
 The push with the fix (`f16939c`) is green on the three OS jobs and NativeAOT.
+
+## T5: worker thread numbers in the trace, a log context per job (2026-12-09)
+
+**What changed.**
+- `Profiler` (`Economicon.Core`) keeps one ring of zones for each thread of a scheduler (`ZoneRing`, internal):
+  `new Profiler(time, capacity, threadCount)`, and `OpenZone(name, in chunk)` records the zone under
+  `chunk.ThreadNumber`. `OpenZone(name)` and the two-argument constructor are unchanged and are thread 0, the
+  thread the profiler belongs to. `ZoneRecord` gained `ThreadNumber`; `ChromeTrace.Write` writes it as
+  `tid` = thread number + 1, so the calling thread keeps `tid` 1 and every existing trace is the same bytes.
+  A chunk on a thread the profiler was not made for throws, naming both counts.
+- `JsonLinesLog` takes lines from any thread, one whole line at a time. A line's tick and system come from the
+  `LogContext` its logger was made with: `log.CreateLogger(category, context)` for a job, whose chunks write
+  through that logger; `log.CreateLogger(category)` still carries the log's own `Tick` and `System`.
+- `econ diag` runs a parallel load beside the built-in one (`ParallelDiagLoad`: 64 chunks a tick, one zone a
+  chunk named `diag.parallel`) on a job scheduler of `JobThreads.Default` threads, or of `--threads <count>`.
+  `DiagLoad` is untouched, and so are the run's log and metrics.
+
+**Evidence.** Fast check `GREEN in 14.8s`. With the slow tier: `Economicon.Core.Tests` 3,241,
+`Economicon.Cli.Tests` 327, `Economicon.Benchmarks.Tests` 23, and `PublicApiGateTests` + `EconProcessTests`
+(7; they run the gate in a copy of the repo and start the built `econ`).
+
+| Acceptance | Tests |
+|------------|-------|
+| a zone in a chunk is recorded with its thread's number; the caller's zones keep one number | `ChunkZoneTests.OpenZone_InsideAChunk_RecordsTheZoneUnderTheNumberOfTheThreadThatRanIt`, `OpenZone_MoreClosedOnAThreadThanCapacity_KeepsEachThreadsLatestOldestFirst`, `OpenZone_InsideAChunkOnAThreadTheProfilerWasNotMadeFor_ThrowsSayingSo` |
+| the written trace: valid JSON, every zone once, each with its thread's `tid`, no two threads on one `tid` | `ChunkZoneTests.Write_ZonesFromChunksOnEightThreads_GivesEachZoneTheTidOfItsThread_AndNoTwoThreadsOneTid` (8 threads, 64 chunks, the `Thread` objects compared) |
+| a line from a chunk carries its job's world, tick and system; whole lines from 8 threads while the caller logs too | `ChunkLogTests.Write_FromEveryChunkOnEightThreadsWhileTheCallingThreadLogsToo_WritesWholeLinesEachWithItsOwnContext` (two calls, ticks 42 and 43, 1,280 lines and the caller's, every line parsed), `Write_ThroughALoggerWithAContextOfItsOwn_CarriesThatContextAndNotTheLogs` |
+| 0 bytes for a zone and for a line on a worker | `ChunkDiagnosticsAllocationTests.OpenZone_InsideAChunkAfterWarmUp_...` (1, 8), `Write_InsideAChunkAfterWarmUp_...` (1, 8; the typed call and a generated method), `Write_WhileAnotherThreadHoldsTheLog_AllocatesNothingOnTheThreadThatWaits` |
+| `econ diag`'s trace holds zones from more than one worker, each on its own `tid`; log, metrics and trace still written | `DiagCommandTests.Diag_OnAGivenNumberOfThreads_WritesAZoneForEveryChunk_EachThreadsUnderATidOfItsOwn` (1, 4, 70 slow), `Diag_ToldNoThreadCount_RunsItsChunksOnTheDefaultNumberOfThreads` (slow), and the verb's existing tests |
+
+Red first: the zone tests against a profiler that ignored the chunk (every record under thread 0, and only 42
+of 65 zones held: eight threads writing one ring lose records); the log tests against a logger that ignored
+its context ("tick 1 system market" for 42 and pricing) and a log with no gate ("Destination is too short").
+Throwaway changes, each reverted: an object allocated in `ZoneRing.Close` gave 307,200 B on 1 thread and
+45,672 B on the caller plus 261,528 B on the workers on 8 (the same 200 calls x 64 zones x 24 B); the gate
+taken away from the typed line turned the 8-thread log test red 3 runs of 3; the parallel load without its
+meeting turned the verb's thread test red 10 runs of 10 (20 threads seen of 70).
+
+**`diag-load`** (owner's PC, Ryzen 9 9950X3D, Release, `econ bench engine`, processors 16-31, 9 `claude`
+sessions and about 7 % of the machine busy): three runs, each exit 0 and 0 bytes: median / 99th percentile /
+maximum 53.7 / 56.8 / 102.1 us, 54.1 / 58.0 / 129.0 us, 53.8 / 56.8 / 126.7 us, against the stored baseline of
+59.4 / 66.5 us (not re-recorded) and 52 to 54 us before this task (T4). `DiagLoad.cs` is not in the diff and
+`DiagLoadTests` pass unchanged: the same 1,000 zones and 100 lines a tick.
+
+**What I looked at.** `econ diag --json` (Release, the default of 15 threads): 10,640 events, `tid` 1 to 15;
+the built-in load's 10,000 zones all on `tid` 1, the 640 chunk zones spread over all fifteen (191 on the
+caller, 1 to 108 on each worker; three workers have exactly the one zone of the meeting). `--threads 4`:
+`tid` 1 to 4, chunk zones 298 / 145 / 97 / 100. Both runs: 1,000 log lines, 100 series, and `log.jsonl` the
+same bytes in both. A worker's event:
+`{"name":"diag.parallel","cat":"zone","ph":"X","pid":1,"tid":15,"ts":749341653033.3,"dur":508.3}`.
+
+### Decision: how a worker's thread number and a job's log context reach zone and log calls (T5, 2026-12-09)
+Nothing may be held per thread (no static, `[ThreadStatic]` or `ThreadLocal<T>`), so both travel with the work.
+**Options, thread number:**
+1. *The chunk itself is the argument*: `profiler.OpenZone(name, in chunk)`. Only the scheduler makes a
+   `Chunk`, so a zone cannot be given a number that is not its thread's.
+2. *A bare `int`.* Any caller can pass any number; two threads on one number write one ring.
+3. *A context object handed to each chunk beside the `Chunk`.* A second argument on every `RunChunk`, for one
+   number the chunk already carries (`Chunk.ThreadNumber`, T2).
+
+**Options, log context:**
+1. *The logger carries it*: `log.CreateLogger(category, context)` with a `LogContext` (tick, system) the job
+   owns; the world is the log's. The thread that makes the call sets the tick before the call (the
+   scheduler's publication of the call is the barrier a worker reads it behind). The logging package's
+   generated methods and the typed call both take the logger and nothing else, so both work in a chunk.
+   Serilog does the same: `var myLog = Log.ForContext<MyClass>();` and "both of the log events will carry
+   the `JobId` property".
+2. *A context argument on every log call.* The generated methods (`ILogger.Log<TState>`) have no place for
+   it, so they could not be used in a chunk, and the typed-log generator of `m1-determinism-analyzers` would
+   need a second shape.
+3. *A scope* (`BeginScope`, "an IDisposable ... returned by the BeginScope method", lasting "until it's
+   disposed"; Serilog's `LogContext` adds properties to "the ambient 'execution context'"): ambient state
+   the thread carries, which is what the rule bans. `JsonLinesLogger.BeginScope` still does nothing.
+
+**Sources** (each opened in this session through the page-fetching agent, which returned the quoted words):
+https://github.com/serilog/serilog/wiki/Writing-Log-Events , https://github.com/serilog/serilog/wiki/Enrichment ,
+https://learn.microsoft.com/en-us/dotnet/core/extensions/logging .
+**Chosen:** option 1 of each. Line and zone order between threads is not part of any result: nothing hashes
+or reads back a log or a trace (goal.md, *Decisions already made*), and a run's records are read after it.
+
+### Decision: how `Profiler` takes zones from several threads (T5, 2026-12-09)
+**Options** (spike under git-ignored `tmp/t5/spike/`, Release, processors 16-31, other lanes running; a tick
+closes 1,000 zones on each thread, as `diag-load` does on one; median tick of 20,000, three passes):
+
+| | 1 thread, us a tick | 8 threads, us a tick | 8 threads, 24 busy loops holding the 16 processors |
+|---|---:|---:|---:|
+| today (one ring, one thread only) | 33.1 to 34.2 | - | - |
+| a ring for each thread | 33.5 to 34.1 | 63 to 81 | 52 to 89 |
+| one ring, slot claimed with an interlocked add | 36.9 to 37.7 | 165 to 236 | 208 to 262 |
+| one ring under a lock | 41.3 to 47.7 | 844 to 889 | 669 to 855 |
+
+A ring for each thread costs the single thread nothing and is 2 to 3 times cheaper than the next option on 8.
+Tracy does the same in kind: its header includes `tracy_concurrentqueue.h`, each zone is queued through
+`tracy::GetToken()`, a `moodycamel::ConcurrentQueue<QueueItem>::ExplicitProducer*`, and only its fiber mode
+takes `m_serialLock`. Padding each ring's counters to a cache line of their own measured 51 to 78 us against
+57 to 82 us unpadded on 8 threads, inside the spread, so they are not padded.
+**Sources:** the spike; https://github.com/wolfpld/tracy/blob/master/public/client/TracyProfiler.hpp ;
+https://perfetto.dev/docs/getting-started/other-formats ("typically includes fields like `pid` (process ID),
+`tid` (thread ID), `ts` (timestamp in microseconds)", "`X` (complete) events as slices"). The trace format's
+own specification (the Google document Perfetto links) did not load its text, so nothing is quoted from it.
+**Chosen:** a ring for each thread number. `capacity` is per thread; records are read thread by thread, each
+thread's oldest first; totals are sums. A profiler belongs to one calling thread: every caller on a shared
+pool is thread 0 of its own calls, so two callers sharing a profiler would share a ring. Each world brings
+its own (design 4.1 lists profiler zones among a world's own services).
+
+### Decision: how `JsonLinesLog` takes lines from several threads (T5, 2026-12-09)
+**Options** (the same spike; a tick writes 100 lines on each thread, as `diag-load` does on one):
+
+| | 1 thread, us a tick | 8 threads, us a tick |
+|---|---:|---:|
+| today (no gate, one thread only) | 4.6 to 4.7 | - |
+| one buffer, a `System.Threading.Lock` held for a line | 5.2 to 5.3 | 89 to 93 |
+| one buffer, a monitor held for a line | 5.0 | 88 to 90 |
+| a buffer for each thread, a lock only to write it out | 4.6 to 4.7 | 10.4 to 11.7 |
+
+1. *One buffer, one gate held for a whole line.* 4 ns a line while one thread writes (0.4 us of `diag-load`'s
+   54 us tick); 0.9 us a line when eight threads do nothing but write. Any thread may write, through either
+   kind of log call, and the file is in the order the lines were written.
+2. *A buffer for each thread.* No gate on a line, 8 times faster when eight threads only write. But the
+   thread's number would have to reach every log call, which the generated methods cannot carry (a generated
+   method called in a chunk would write the caller's buffer unguarded), and a worker's lines would reach the
+   file a buffer at a time, far from the tick they were written in.
+3. *A gate per sink*, as spdlog's "thread safe sinks: sinks ending with `_mt`": option 1 with the gate
+   one level down; this log has one sink.
+
+**Which gate.** A thread's first blocking wait on a `System.Threading.Lock` allocates: 432 B, and 152 B for the
+next thread's (`tmp/t5/lockalloc/`, Release, twice the same); a monitor: 0 B and 0 B. That allocation would
+land on a worker at a moment nothing chooses, so the gate is a monitor, entered with `Monitor.Enter` and left
+in a `finally`. `Write_WhileAnotherThreadHoldsTheLog_...` makes the wait certain (the log is held by a thread
+writing to a stream that does not return) and read 56 B with `Lock`, 0 with the monitor.
+
+**On a machine with no free core** (24 busy loops on the 16 processors): eight threads writing 1,280 lines in
+80 calls took 1 to 2 s with `Lock` and 0.37 to 0.47 s with the monitor, against 0.03 s on free cores: a
+thread that waits for the log is slow to get a core back, and its call waits for it. Lines from chunks are
+meant to be few (T7 limits them per tick); if they turn out not to be, option 2 is what removes the wait.
+
+**Sources:** the two spikes; https://github.com/gabime/spdlog/wiki/Thread-Safety ;
+https://learn.microsoft.com/en-us/dotnet/api/system.threading.lock ("a mechanism for achieving mutual
+exclusion in regions of code between different threads").
+**Chosen:** option 1 with a monitor. An exception's text is made before the gate is taken. T6 moves the
+stream write to its own thread and decides the buffers; this decision's numbers are its starting point.
+
+**`econ diag`'s parallel load.** It opens zones and writes no line, because a run's `log.jsonl` is the same
+bytes every time (`Diag_RunTwiceWithTheSameArguments_WritesTheSameBytes`) and lines from several threads
+arrive in a different order each run. Which thread runs which chunk is chance, so the first chunk each thread
+runs waits (on a monitor, no sleep) until every thread has one; with more threads than a tick's 64 chunks, 64
+of them. `--threads <count>` was added so the verb's test names its thread count: the default is 1 to 3 on a
+build server. With every processor busy a run on the default 15 threads took 0.66 to 0.80 s against 0.10 to
+0.13 s on one thread and 2 s on 70 (the scheduler waking and waiting for threads that have no core), which
+made `Diag_RunTwice...` take 1.5 s inside `PublicApiGateTests`' copy of the gate and turn it red. So the
+verb's tests that are not about threads now pass `--threads 1`, and the 70-thread and default-thread cases
+are in the slow tier.
+
+**Notes for review.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `Profiler(time, capacity, threadCount)`,
+  `Profiler.OpenZone(name, in chunk)`, `ZoneRecord.ThreadNumber`, `LogContext` and
+  `JsonLinesLog.CreateLogger(category, context)` (granted by goal.md).
+- `DiagCommandTests.Diag_WritesEveryZoneOfTheWorkloadAsAChromeTraceEvent`: the trace now also holds the 640
+  chunk zones, so the test counts both and reads the built-in load's zones by name; its other expectations
+  are unchanged. The usage text gained `[--threads <count>]`. `TestModTests`: the built-in zone count is
+  10,640 for the same reason. The other `diag` tests gained `--threads 1` (above); none was removed.
+- `JsonLinesLog` enters its gate with `Monitor.Enter` on an `object`. The build's rule MA0158 asks for
+  `System.Threading.Lock` where an object is only ever locked; it was not suppressed or reconfigured. The
+  reason for the monitor is the measured allocation above, and the test that holds it there.
+
+**For T6 to T8.** The log's gate is held while the buffer is written to the stream; T6 takes that write off
+it. T7's capture switch goes in `ZoneRing.Open`/`Close` (one flag for all rings). T8: a world hands its
+systems a profiler made for the pool's thread count and loggers made with the system's `LogContext`; two
+worlds never share a profiler.
+
+**Follow-ups (not this goal's unless a later task needs them).**
+- `Profiler.OpenZone(name)` called inside a chunk on a worker writes the calling thread's ring unguarded;
+  nothing can tell without per-thread state. The system context of T8 can keep the bare call away from chunks.
+- Every thread's ring has the same capacity, so `econ diag` reserves about 0.66 MB a thread (10 MB on 15
+  threads) where a worker needs 640 records; a separate worker capacity would cut it. `--threads` has no
+  upper limit.
+- `ChunkCall._failureGate` and `JobScheduler._callsGate` are `System.Threading.Lock`s; both are taken only
+  where something is allocated anyway (a chunk's exception, a caller's first call), so they were left.
+- The trace does not name its tracks (a thread-name metadata event); the format's specification did not load
+  in this session, so it was not added from memory.
+- `econ diag --json` does not report the thread count it ran on; the trace's `tid`s show it.
+- `DiagWorkload` hands a mod no scheduler, so TestMod's chunk zones and lines in a `diag` run wait for the
+  world's system context (T8).
+
+Assumptions logged: questions.md A20 to A23.

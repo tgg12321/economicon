@@ -196,3 +196,46 @@ A separate verb or flag: goal.md names `econ info --json`.
 **Chosen:** (a). The count is the processors the process may use less one, at least 1; a scheduler's thread
 count includes the calling thread (A5), so 15 here means the sim thread and 14 workers.
 **To change it later:** One field of the info report and its test.
+
+## A20 (T5, 2026-12-09): Each piece of parallel work says which thread it is on; the engine's timings use that
+**Question:** How does a worker's thread number reach a zone, and a job's tick and system reach a log line,
+with nothing held per thread?
+**Options:** (a) The chunk is the argument of the zone call (`OpenZone(name, in chunk)`), and the logger a job
+hands its chunks carries the job's `LogContext`; both kinds of log call work in a chunk. (b) A bare thread
+number and a context argument on every log call: any number can be passed, and the logging package's
+generated methods have no place for a context. (c) A scope or a thread-local: banned. Sources in
+progress.md, T5.
+**Chosen:** (a).
+**To change it later:** Two public members (`Profiler.OpenZone(name, in chunk)`,
+`JsonLinesLog.CreateLogger(category, context)`) and whatever systems were written against them.
+
+## A21 (T5, 2026-12-09): Each thread keeps its own list of timings, so recording one never waits for another
+**Question:** How does a profiler written by one thread take zones from a scheduler's workers?
+**Options:** (a) A ring for each thread: 33.5 to 34.1 us for a thousand zones on one thread (33.1 to 34.2
+today), 63 to 81 us on eight. (b) One ring, slots claimed atomically: 36.9 to 37.7 and 165 to 236 us. (c) One
+ring under a lock: 41.3 to 47.7 and 844 to 889 us. Numbers in progress.md, T5.
+**Chosen:** (a). The capacity is per thread, and a profiler belongs to one calling thread: worlds on a shared
+pool each bring their own.
+**To change it later:** `Profiler` and `ZoneRing` only; the record's `ThreadNumber` and the trace's `tid`
+stay.
+
+## A22 (T5, 2026-12-09): Log lines from several threads take turns, one whole line at a time
+**Question:** How does a log written by one thread take lines from a scheduler's workers?
+**Options:** (a) One buffer and one gate held for a line: 4 ns a line more on one thread; 0.9 us a line when
+eight threads only write; with no free core a waiting thread can stall its call for milliseconds. (b) A
+buffer for each thread: no waiting (0.11 us a line on eight), but the generated log methods cannot be used in
+a chunk and a worker's lines reach the file far from their tick. The gate is a monitor because a first wait
+on `System.Threading.Lock` allocates 432 B. Numbers in progress.md, T5.
+**Chosen:** (a), with lines from chunks kept few by the per-tick limit of T7.
+**To change it later:** `JsonLinesLog` and `LineBuffer`, and for (b) the shape of a log call made in a chunk.
+T6 redoes the buffers in any case.
+
+## A23 (T5, 2026-12-09): The diagnostics run gained a parallel part and a way to say how many threads it uses
+**Question:** What does `econ diag` run so its trace shows the workers, and on how many threads?
+**Options:** (a) A loop of 64 chunks a tick beside the built-in load, one zone a chunk and no log line (a
+run's log stays the same bytes every time), on the default thread count or `--threads <count>`; each thread's
+first chunk waits until every thread has one, so every thread is in the trace on any machine. (b) Leave which
+threads appear to chance: 10 runs of 10 missed threads. (c) No option, the default only: the verb's test
+would see 1 to 3 threads on a build server.
+**Chosen:** (a).
+**To change it later:** `ParallelDiagLoad`, one option of the verb and its tests.
