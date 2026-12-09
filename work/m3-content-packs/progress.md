@@ -1825,3 +1825,179 @@ testmods/packs/testpack-mod-sorting-last --json` exits 0 with the three packs in
   held at most one at a time during reading. For 200 packs that is 200 handles, the same peak the load always
   had once it reached the lookup, so no limit is involved; a set of thousands of archives would be worth a
   limit of its own, and nothing in the engine reaches one.
+
+## T12: a pack file is read through a borrowed chunk, not a new one (2026-12-09)
+
+Found while measuring T10's last acceptance item. With the engine's own collector settings the
+`engine:pack-order` tick's median swung between 27 and 57 ms on an idle PC - 2 of 6 quiet runs over the
+50 ms budget - where the same 26 ticks in a workstation-collector process held 23 to 28 ms. The tick allocated
+14.3 MB, almost all of it 200 reads of a 200-byte manifest through a 64 KB buffer each (T10's first
+follow-up). A read now borrows that buffer: the tick allocates 1.15 MB, its median is 22.2 to 25.7 ms over
+eight runs and the swing is gone. T10's budget item is what earns this a task
+(docs/agents/workflow.md, *Keep the goal the size it was approved at*).
+
+### What changed
+
+- `src/Economicon.Content/ContentPack.cs`: `CopyWithinTheLimits` borrows the 64 KB chunk from
+  `ArrayPool<byte>.Shared` and gives it back in a `finally`; the copy itself moved to a private
+  `CopyThrough` that takes the chunk, so the borrow is a scope of three lines around it. Nothing else
+  changed: the bytes that arrive still decide where a read stops, the limits are still weighed after every
+  chunk, and the buffer handed back to the caller is still the `MemoryStream`'s own, never the borrowed one.
+- `tests/Economicon.Content.Tests/ContentPackAllocationTests.cs`: the allocation test, `[NonParallelizable]`
+  as `Allocation.Measure` requires.
+- `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj`: a reference to `Economicon.Testing` for
+  `Allocation.Measure`, and `ConcurrentGarbageCollection` off. The reason for both: `Allocation.Measure`
+  refuses to measure in a host that collects in the background, because a background collection charges the
+  thread up to 8 KB nobody allocated (`m1-measurement`, T2); `Economicon.Cli.Tests` carries the same two
+  lines for the same reason. Neither is a note the guard scan raises.
+
+### Decision: how the chunk a pack file is read through is held (T12, 2026-12-09)
+
+**Options:**
+(a) Borrow it from `ArrayPool<byte>.Shared` and give it back. The chunk stays 64 KB whatever the file, so a
+large file still reads in the same number of calls, and a read allocates only the bytes it keeps.
+(b) Size the chunk from the capacity the caller passes, floored at a few kilobytes: `Math.Min(ChunkBytes,
+Math.Max(capacityBytes, 4096))`. No pool and no borrow, but it still allocates 4 KB per small file - 800 KB
+for a 200-pack load - and the capacity a zip entry passes is a number the archive declares and may have
+lied about: a bomb declaring one byte would then be read in 4 KB steps where the limit expects 64 KB ones.
+(c) One chunk per pack, kept in the `ContentPack` and reused by its reads. No pool, but a pack would then
+hold 64 KB from the moment it opens until it closes, and a set of 200 packs is held open from the first
+manifest read to the last (T11), which is 12.8 MB of live buffers instead of 12.8 MB of garbage - and a
+field two reads could use at once where a game reads one pack from two jobs.
+
+**Sources:** the `ArrayPool<T>` documentation, read this session
+(learn.microsoft.com/en-us/dotnet/api/system.buffers.arraypool-1 and its `Shared`, `Rent` and `Return`
+pages): "Using the ArrayPool<T> class to rent and return buffers (using the Rent and Return methods) can
+improve performance in situations where arrays are created and destroyed frequently, resulting in
+significant memory pressure on the garbage collector" - which is this read exactly. The class "is
+thread-safe. All members may be used by multiple threads concurrently", so one pool serves a game loading
+packs from several jobs. The shared pool "may hand back a larger array than was actually requested, but it
+will never hand back a smaller array than was requested", and "The array returned by this method may not be
+zero-initialized", which is why the limits here are weighed on the bytes a read actually wrote and never on
+the buffer's length. `Return`'s `clearArray` defaults to false and is not passed: nothing is read out of the
+buffer that this read did not just write, so clearing would be work for nobody.
+The runtime's own `Stream.CopyTo(Stream, int)` does the same thing for the same job - copying one stream into
+another through a chunk - read this session at
+raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/IO/Stream.cs:
+it takes its buffer with `ArrayPool<byte>.Shared.Rent(bufferSize);`, reads into it until `Read` gives back 0,
+and gives it back with `ArrayPool<byte>.Shared.Return(buffer);` in a `finally`; `CopyToAsync` does likewise.
+Its own default chunk is `const int DefaultCopyBufferSize = 81920;`, picked as the largest multiple of 4,096
+under the 85 KB large-object threshold, so the 64 KB this engine already used sits inside the same reasoning.
+Measured here, on the owner's PC in Release, over the whole `engine:pack-order` pass: 299,542,488 bytes
+before and 24,179,736 after, and the figure is now the same byte count in every one of eight runs where
+before it moved by hundreds of bytes between runs.
+
+**Chosen:** (a). It is what the runtime's own stream copy does, it keeps the chunk size the limits were
+written against, and it is the only one of the three that leaves nothing per read on the heap. The borrowed
+buffer cannot reach a result: a read gives back only the bytes it has just written, so what the pool left in
+the array is never read (which is also why nothing has to be cleared, and why this is not a machine-dependent
+input in a tier-L assembly).
+
+### Evidence
+
+Red first: `Read_ASmallFileOverAndOver_AllocatesNoChunkBufferOfItsOwn` failed with `Expected: less than 16384,
+But was: 66192` - a 64 KB chunk plus the few hundred bytes of the read itself, on every read of a 60-byte
+manifest. Green after the change, and the bug it catches is exactly the one it found: a read whose buffer
+costs more than the file it reads, a hundred times over on a load.
+
+`pwsh -NoProfile -File scripts/check.ps1` - `[ok] build 5.4s`, `[ok] tests (fast) 6.5s`,
+`[ok] guard scan 2.4s`, `GREEN in 14.3s`. The two "Notes for review" lines are T4's and T8's
+`PublicAPI.Unshipped.txt` changes, with their reasons in those entries; this task added none, and no public
+API changed.
+
+Every test of `Economicon.Content` is green unchanged: **294 passed, 0 failed, 0 skipped** in Release
+(`dotnet test -c Release tests/Economicon.Content.Tests`), the fuzz targets and the limit tests among them.
+Those are what hold the second acceptance item. The limit tests are the ones that would fail if the borrowed
+buffer changed where a read stops: `FolderPackTests.Read_WithAFileTheSizeOfTheLimit_StopsOnlyWhenItIsOver`,
+`ZipPackTests.Read_WithAnEntryPastTheFileLimit_StopsAtTheLimitAndNamesIt`,
+`Read_WithHeadersDeclaringASizeFarPastTheLimit_ReadsTheBytesThatActuallyArrive` (the one that proves a
+declared size still decides nothing) and `Read_WithThePackUnpackingPastTheArchiveLimit_StopsAtTheLimitAndNamesIt`.
+`ContentReaderFuzzTests`, `PackManifestFuzzTests` and `ZipPackFuzzTests` put their generated inputs through
+this same method.
+
+### The measurement
+
+`dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine --json`, a new process per
+run, on the owner's PC (AMD Ryzen 9 9950X3D, x64, Windows, processors 16-31 - the half
+`scripts/agent-job.ps1` leaves to agents). The PC was quiet: 9 to 14 % average processor load, 2 to 6
+`dotnet` processes alive (another lane's gate), the owner's game closed; `engine:fixed-math` was within
+4.6 % of its baseline for this machine in every run, so none of these rows is a loaded machine's row.
+
+| Run | median | 99th percentile = maximum | hitches | bytes a pass | fixed-math median |
+|-----|--------|---------------------------|---------|--------------|-------------------|
+| 1 | 25.6 ms | 32.9 ms | 0 | 24,179,736 | 1.409 ms |
+| 2 | 22.5 ms | 35.7 ms | 0 | 24,179,736 | 1.411 ms |
+| 3 | 22.2 ms | 23.7 ms | 0 | 24,179,736 | 1.378 ms |
+| 4 | 25.1 ms | 29.5 ms | 0 | 24,179,736 | 1.417 ms |
+| 5 | 25.3 ms | 28.6 ms | 0 | 24,179,736 | 1.374 ms |
+| 6 | 25.7 ms | 39.1 ms | 0 | 24,179,736 | 1.359 ms |
+| 7 | 22.2 ms | 23.4 ms | 0 | 24,179,736 | 1.379 ms |
+| 8 | 22.8 ms | 23.3 ms | 0 | 24,179,736 | 1.405 ms |
+
+All eight runs exit 0 with all seven scenarios passing, and all 5,200 packs of the 26 ticks ordered in every
+run. Against eight runs of the same suite measured before the change on this machine - six of them quiet by
+the same witness (medians 27.1, 28.4, 30.1, 34.6, 56.1 and 56.5 ms, two of the six over the 50 ms budget with
+`econ bench` exiting 1) and two with the machine loaded (45.9 and 60.6 ms, the witness 12.9 % and 52.5 % over
+its baseline) - the median is now **22.2 to 25.7 ms**: a cut of about a fifth at best and more than half at
+worst, and a spread of 3.5 ms where the quiet runs alone spread 29 ms. The budget was not touched.
+
+Why the swing went with the allocation, which is what made this worth a task rather than a follow-up: the
+same 26 ticks measured in-process in a test host (workstation collector, no background collection) held a
+median of 23 to 28 ms through twelve passes, in the machine's temporary folder and in a clean folder alike,
+while the `econ` process (`ServerGarbageCollection`, `ConcurrentGarbageCollection`) was the one that swung.
+Running `econ bench` with `DOTNET_gcServer=0` and nothing else changed gave medians of 24.4, 24.6, 24.6, 25.8
+and 34.4 ms, against 27 to 60 ms with the server collector: 300 MB of garbage over 21 ticks across 16 server
+heaps was the variance, not the reading. The engine's collector settings are the ones a game ships with, so
+the allocation had to go rather than the setting. That probe was a throwaway test
+(`tests/Economicon.Cli.Tests/ZzProbeTests.cs`), deleted once it had answered, as questions.md A2 says.
+
+### What I looked at
+
+The suite's report for the scenario, as a reader of `econ bench` sees it, after the change:
+
+```
+$ econ bench engine
+...
+ok      engine:pack-order: median 29439000 ns, 99th percentile 43101900 ns, maximum 43101900 ns,
+        hitches 0, bytes 24179736
+        engine:pack-order: the median of 29439000 ns is -26.4 % against its baseline of 39994600 ns.
+        engine:pack-order: the 99th percentile of 43101900 ns is -26.4 % against its baseline of 58569200 ns.
+        produced 5200 packs ordered
+
+7 scenarios: 7 passed, 0 failed.                                                        (exit 0)
+```
+
+That is a later run than the eight in the table, taken while another lane's gate was building, which is why
+its median reads 29.4 ms rather than 22 to 26: the line to look at is `bytes 24179736`, the figure every run
+now reports, against the 299,542,488 of the run recorded under T11.
+
+And the packs themselves through the tool, so the bytes a read gives back are still what they were. Scratch
+packs under `tmp/t12` (a base pack and a mod that overrides one of its files):
+
+```
+$ econ content validate tmp/t12/mod tmp/t12/base --game 1.2.0
+2 packs in load order
+  1 base 1.0.0 id-tie-break code:no needs:-
+  2 alpha.mod 2.1.0 follows-dependency base code:no needs:base
+game versions: checked against 1.2.0
+no faults                                                                        (exit 0)
+
+$ econ content file --path defs/thing.json tmp/t12/base tmp/t12/mod
+defs/thing.json: alpha.mod, over base
+no faults                                                                        (exit 0)
+```
+
+And the three committed test packs through the same call:
+`econ content validate testmods/packs/testpack-base-game testmods/packs/testpack-mod-sorting-first
+testmods/packs/testpack-mod-sorting-last --json` exits 0 with the three in load order, their reasons
+unchanged (`id-tie-break`, `follows-dependency`, `id-tie-break`) and `carriesCode` true on the last - the
+same answer T8 and T11 recorded, through a read that no longer allocates a buffer per file.
+
+### Follow-ups noticed (not tasks)
+
+- The baseline for `engine:pack-order` is now 1.8 times the measurement (median 39,994,600 ns against 22 to
+  26 ms), so every run reports -36 % to -45 % against it. Recording it from the new measurement is T10's own
+  acceptance item and Q1's answer tells it to, so it belongs to T10, not here.
+- What a read still allocates is the `MemoryStream` it keeps the bytes in: 1.15 MB a tick for 200 manifests,
+  which is the bytes themselves plus a stream object per read. A load that handed the reader a buffer of its
+  own would come close to nothing, and no budget asks for it.

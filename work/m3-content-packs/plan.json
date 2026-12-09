@@ -209,7 +209,7 @@
       "depends": [
         "T11"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Found measuring T10's last acceptance item: with the CLI's server garbage collector the pack-order tick's median swings between 27 and 57 ms on an idle PC, where the same ticks in a workstation-collector process hold 24 to 34 ms, and the tick allocates 14 MB - 200 reads of a 200-byte manifest through a 64 KB buffer each (progress.md, T10, first follow-up). T10's budget item is not met without this, which is what earns it a task (docs/agents/workflow.md, *Keep the goal the size it was approved at*). The budget itself stays where it is; Q1's answer is the owner's standing instruction to remove measured waste rather than loosen it."
     }
