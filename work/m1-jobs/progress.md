@@ -1144,3 +1144,168 @@ each still runs in `check.ps1 -Full` and on the build server.
 **Follow-up.** Under that load the 8-thread scheduler tests are close to the fast tier's second (up to 1.0 s
 in one pass of three) when every fixture of the namespace runs at once; running those fixtures one at a time
 would give room, if a busy PC ever turns the fast gate red on them.
+
+## T6: the log's stream written by a thread of its own (2026-12-09)
+
+**What changed.**
+- `JsonLinesLog` owns a writer thread (`LogStreamWriter`, internal; the thread is named "Economicon log
+  writer"). A thread that logs copies its line into the buffer being filled, as before; when that buffer is
+  full it swaps it for an empty one and the writer thread writes the full one to the stream. The log's gate is
+  no longer held while the stream is written.
+- `Flush` hands over what is in the buffer and returns once every line written before it is in the stream.
+- `JsonLinesLog` is `IDisposable`: `Dispose` flushes, ends the writer thread and joins it; the stream stays
+  the host's. A line written after that throws `ObjectDisposedException`. Every place that builds a log
+  disposes it now (`DiagRun`, `EngineSuite`, `DiagLoadBenchmark`, TestMod's `WorkshopBenchmark`, the tests).
+- If the stream throws, the writer thread stops and the failure is thrown, as the stream threw it, by the
+  next hand-over, `Flush` or `Dispose` on the thread that makes it (left alone it would end the process from
+  the writer thread, where nothing can catch it).
+
+**Evidence.** Fast check `GREEN in 17.6s`. With their slow cases: `Economicon.Cli.Tests` diag, workshop,
+TestMod and scenario tests 83 passed; `Economicon.Core.Tests` log and chunk tests 192 passed.
+
+| Acceptance | Tests (`LogWriterThreadTests` unless named) |
+|------------|-------|
+| log calls return while the stream is held inside a write | `Write_WhileTheStreamIsHeldInsideAWrite_ReturnsAndNothingReachesTheStreamUntilItIsReleased` |
+| after release every line reaches the stream once, in the order each thread wrote them | `Write_FromTwoThreadsWhileTheStreamIsHeld_ReachesTheStreamOnceEachInTheOrderEachThreadWroteThem` (2 x 500 numbered lines, each parsed) |
+| `Flush` returns only when the lines before it are in the stream | `Flush_WhileTheStreamIsHeld_ReturnsOnlyOnceTheLinesBeforeItAreInTheStream`; every older test reads its stream right after `Flush` |
+| disposing writes everything, stops and joins the writer; the stream is written by the log's own thread | `Dispose_WithLinesNotYetInTheStream_WritesThemOnTheLogsOwnThreadAndEndsIt`, `Dispose_ASecondTime_DoesNothing`, `Write_AfterDispose_ThrowsObjectDisposedException` |
+| the fall-behind case: the thread waits and every line arrives | `Write_MoreThanTheBuffersHoldWhileTheStreamIsHeld_WaitsForTheWriterAndEveryLineArrives` (20,000 lines, twice what the buffers hold; the thread is seen waiting with some lines taken and none in the stream) |
+| 0 bytes on the thread that logs, hand-over included | `JsonLinesLogTests.Log_GeneratedMethod...AllocatesNothingPerCall` and `Write_AnIntegerAndAString...` (11,000 lines, 18 hand-overs), `ChunkDiagnosticsAllocationTests.Write_InsideAChunk...` (1, 8), `Write_WhileEveryBufferIsFull_AllocatesNothingOnTheThreadThatWaits` (the wait itself, its first included) |
+| a stream that fails | `Flush_AfterTheStreamFailedAWrite_ThrowsTheStreamsFailure_AndSoDoesDispose` |
+| `econ diag`'s log file is complete when the verb returns | the verb's existing tests (1,000 lines, the same bytes twice), and looked at below |
+
+Red first: the first, second and fourth test against the log as it was ("The log calls did not return while
+the stream was held", after 5 s; "Expected: in range (1,9999) But was: 0", no line taken before the thread
+waited). The others were written with their code, so each was seen red on a throwaway change, reverted:
+`Flush` without its wait ("Flush returned while the stream was held"), `Dispose` without its flush (no line in
+the stream, no writing thread), the disposed check removed ("no exception thrown"), the stream's failure not
+thrown ("no exception thrown").
+
+**`diag-load`** (owner's PC, Ryzen 9 9950X3D, Release, `econ bench engine --json`, processors 16-31, 9 `claude`
+sessions, 4 to 10 % of the machine busy when looked at). The build before this task (`b09aca5`, exported to
+git-ignored `tmp/t6/before/`) and this one, run in turn; median / 99th percentile / maximum, all 0 bytes;
+stored baseline 59.4 / 66.5 / 186.0 us, not re-recorded:
+
+| pair | before | after |
+|------|--------|-------|
+| 1 | 58.8 / 62.1 / 195.1 us, exit 0 | 59.3 / 62.9 / 119.3 us, exit 0 |
+| 2 | 58.9 / 63.4 / 125.6 us, exit 0 | 58.9 / 62.5 / 116.8 us, exit 0 |
+| 3 | 58.9 / 62.1 / 109.9 us, exit 0 | 59.8 / 63.8 / 116.9 us, exit 0 |
+
+The standalone program (`benchmarks/Economicon.Benchmarks`): 60.5 / 65.1 / 109.2 us, "0 B on the tick's
+thread, 0 B in the whole process", so the writer thread allocates nothing either. T5 measured 53.7 to 54.1 us
+on a quieter machine; the old build reads 58.8 to 58.9 now, so the difference is the machine.
+
+An earlier set of three pairs, with four buffers and a busier machine, is what led to sixteen (decision
+below): after 61.6 / 95.1 / 2233.6 (exit 1, the maximum over 2 ms), 59.5 / 77.1 / 169.8 (exit 0),
+68.4 / 114.1 / 2273.5 (exit 1); before 60.3 / 64.7 / 132.5, 59.7 / 63.2 / 129.4, 61.6 / 92.0 / 1011.9. In
+those same passes the old build failed `jobs-load-1-thread` twice (99th percentile 7.1 and 7.8 ms) and
+`entity-ids` once (a 2.8 ms tick), which have no log in them.
+
+**What I looked at.** `econ diag --json --threads 4`, twice: exit 0; `log.jsonl` 1,000 lines, 108,500 bytes,
+every line a JSON object, ticks 0 to 9, the last line "Step 90 of system9 done", and the same bytes in both
+runs. The file is written by `Dispose` before the file is closed (`DiagRun`), with no `Flush` call left.
+
+### Decision: how the log's bytes reach the writer thread (T6, 2026-12-09)
+**Options** (spike under git-ignored `tmp/t6/spike/`, Release, processors 16-31, other lanes running; a tick
+copies 100 lines of 110 bytes after 50 us of other work, which is `diag-load`'s pace; 10,000 ticks, three
+passes; median / 99th percentile / maximum in us a tick):
+
+| | to `Stream.Null` | to a file | to a stream that takes 2 ms a write |
+|---|---|---|---|
+| today: the thread that fills the buffer writes it | 51.4 / 51.5-51.8 / 71-107 | 51.4 / 94-98 / 133-238 | 51.4-51.6 / 2053 / 2059-2089 |
+| whole buffers swapped with a writer thread, 4 of them | 51.4 / 53-55 / 72-88 | 51.4-51.8 / 55.2-55.6 / 80-113 | 51.5-51.8 / 1759-1790 / 1808-10264 |
+| one ring of bytes (256 KiB), the writer thread writing from its tail | 52.6-52.7 / 56-57 / 73-98 | 52.6-52.7 / 57-60 / 91-3754 | 52.8-53.7 / 1749-1753 / 1797-1812 |
+
+1. *Whole buffers change hands.* The thread that fills a buffer swaps it for an empty one under a monitor and
+   the writer writes the full one: one copy of every byte, as today, and 1.7 us a hand-over at the median
+   (4.7 us at the 99th percentile; 17,162 hand-overs in 100,000 `diag-load` ticks of the real code). With a
+   file the 99th percentile falls from 94-98 to 55 us, which is the file write leaving the tick.
+2. *A ring of bytes.* No swap, but every write has to deal with the ring's end (a number is formatted into
+   one span, text is transcoded into one), and each line takes the writer's lock: twice the median when ticks
+   do nothing else (2.8 against 1.4 us), 1.2 us a tick more at `diag-load`'s pace.
+3. *A queue of messages the writer formats*, as spdlog has ("All the queue slots are pre-allocated on
+   thread-pool construction (each slot occupies ~256 bytes on 64bit systems)") and NLog and Serilog have (a
+   limit of 10,000 events). A line here is a template and a span of values of any length, or an exception; a
+   slot of fixed size cannot hold it, and the line's tick and system would have to be copied at the call.
+   Not measured: the tick already pays only for the copy.
+
+**How many buffers.** On free cores, to a file: with 2 a tick waited for the writer once in two passes of
+three, with 4, 8 and 16 never. With the real code under the load of the other lanes (`diag-load`, 100,000
+ticks, `Stream.Null`, a temporary counter in the writer, eight rounds in turn), waits for the writer in
+800,000 ticks: **351** with 4 buffers (per round 143, 92, 22, 54, 36, 0, 4, 0; a wait took 0.4 to 1.7 ms at
+the median, 50 ms at the longest), **37** with 16, **1** with 64. Those waits are the machine giving the
+writer thread no core, not the stream: in the same rounds 385 ticks were over 500 us with no wait at all.
+Three empty buffers last 17 `diag-load` ticks, 0.9 ms when ticks run back to back; fifteen last 5 ms.
+**Sources:** the spike and the probe (`tmp/t6/`);
+https://github.com/gabime/spdlog/wiki/Asynchronous-logging (the address with `6.-` in it gave the wiki's home
+page); https://github.com/NLog/NLog/wiki/AsyncWrapper-target ("Integer Default: `10000`", "Activates
+batch-writing of log events for even better performance");
+https://logging.apache.org/log4j/2.x/manual/async.html ("The RingBuffer will be pre-allocated at first use
+and will never grow or shrink"). Each opened in this session through the page-fetching agent.
+**Chosen:** option 1 with 16 buffers of 64 KiB: 1 MiB a log, made when the log is. 64 would be 4 MiB for
+every world. Empty buffers are taken last-returned first, so while the writer keeps up only two are ever
+touched. The log's gate (T5) still guards a line; the exchange has a monitor of its own, so a thread waiting
+for an empty buffer in the middle of a line keeps the log's gate and no other line can land inside its own.
+
+### Decision: what happens when the writer falls behind by more than the buffers hold (T6, 2026-12-09)
+**Options:**
+1. *The thread that logs waits* for the writer to free a buffer; every line arrives. spdlog's default
+   ("Block the caller until there is more room (default behaviour)") and Log4j's ("blocks the calling thread
+   until the event can be added to the queue"; "the application will end up logging at the speed of the
+   slowest appender").
+2. *Drop the line and count it.* Serilog's default ("The default memory buffer feeding the worker thread is
+   capped to 10,000 items, after which arriving events will be dropped", counted in `DroppedMessagesCount`)
+   and NLog's ("Default: Discard"; "it's possible that messages will be lost. This is intended behavior").
+   spdlog offers it as `overrun_oldest`, Log4j as `Discard`.
+
+**Measured** (the spike, with dropping as a switch; lines dropped):
+
+| | wait | drop |
+|---|---|---|
+| a stream that takes 2 ms a write, `diag-load`'s pace | the tick waits at every buffer: 99th percentile 1.76 to 1.80 ms (2.05 ms today) | 99th percentile 52.5 to 54.6 us; 842,920 to 844,705 of 1,000,000 lines lost |
+| a file, free cores | no wait with 4 buffers | 0, 145, 0 of 1,000,000 lost with 4 buffers |
+| a file, 24 busy loops on the 16 processors | 0 to 3 waits | 0, 95, 0 of 500,000 lost with 4 buffers; 0, 0, 1,455 with 16 |
+| 11,000 lines back to back into memory (the allocation tests' shape), busy | - | 520, 159, 0, 103, 0 of 11,000 lost with 4 buffers; none with 16 or 64 |
+
+Dropping keeps the tick's time whatever the disk does, and it loses lines whenever the writer thread has no
+core for a moment, on a disk that is perfectly well: a run's log, the byte counts the allocation tests
+assert, `econ diag`'s "same bytes twice" and the work `diag-load` is measured doing would then depend on how
+busy the PC was. Waiting costs the tick the disk's time only once the writer is a whole megabyte behind, and
+never more than today's write on the tick thread did (1.76 ms against 2.05 ms on the slow stream).
+**Sources:** the spike; the spdlog and Log4j pages above;
+https://raw.githubusercontent.com/serilog/serilog-sinks-async/dev/README.md ; the NLog page above.
+**Chosen:** option 1, wait. What it leaves open, said plainly: a disk that stops answering for longer than a
+megabyte of lines takes to write still stops the tick, as it does today. T7's limit on lines a tick bounds
+how fast that megabyte fills (at 60 ticks a second `diag-load`'s 100 lines a tick fill it in 1.4 s). If a
+stalled disk must never stop a tick, dropping (with T7's count of dropped lines to report it) is the change:
+`LogStreamWriter.Exchange` and a rule that a line is dropped whole.
+
+**Notes for review.**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `JsonLinesLog.Dispose()` (granted by goal.md).
+- `ChunkDiagnosticsAllocationTests.Write_WhileAnotherThreadHoldsTheLog_AllocatesNothingOnTheThreadThatWaits`
+  is now `Write_WhileEveryBufferIsFull_AllocatesNothingOnTheThreadThatWaits`: the old test staged its wait by
+  holding the log inside a stream write, and the log is no longer held there, so it could only hang. The new
+  one stages the one wait that is left for a thread that logs (every buffer full) and asserts the same thing,
+  0 bytes on the thread that waits, over 20,000 lines with the hand-overs before the wait included. Its
+  private `HeldStream` moved to `tests/Economicon.Core.Tests/HeldStream.cs`, shared with the new tests.
+- The tests that build a log gained `using`; `DiagLoadTests`, `NamesAlreadyInUseTests` and one `ChunkLogTests`
+  case name the log in a variable so it can be disposed. No expectation changed and no test was removed.
+
+**For T7 and T8.** The rate limit belongs in `JsonLinesLog.WriteLine`, before the line's first byte. A world
+that owns a log disposes it (T8); `Dispose` throws a stream's failure, so a host that wants to go on after a
+full disk catches it there.
+
+**Follow-ups (not this goal's unless a later task needs them).**
+- When every buffer is full and the writer is not inside a write (it has no core, the stream is fine), the
+  thread that logs could write the oldest buffer itself and not wait. Not tried: it puts the stream back on
+  the tick thread in exactly the case the goal moves it off, and sixteen buffers took the waits from 351 to 37.
+- Each log has a writer thread of its own (the goal's wording), asleep unless a buffer is waiting: 32 worlds
+  are 32 sleeping threads and 32 MiB of buffers. One writer for several logs would cut both.
+- `econ bench` counts the tick thread's bytes for `diag-load`, not the writer thread's; the standalone
+  program's whole-process count (0 B) is what shows the writer allocates nothing.
+- Lines reach the stream when a buffer is full or on `Flush`, as before: a log file being followed while a
+  game runs shows nothing until 64 KiB are written. A flush every N ticks from the world would fix it.
+- The half-written line of a call that throws from a hand-over (the stream failed) stays in the buffer.
+
+Assumptions logged: questions.md A24 to A26.

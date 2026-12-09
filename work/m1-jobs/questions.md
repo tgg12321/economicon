@@ -239,3 +239,37 @@ threads appear to chance: 10 runs of 10 missed threads. (c) No option, the defau
 would see 1 to 3 threads on a build server.
 **Chosen:** (a).
 **To change it later:** `ParallelDiagLoad`, one option of the verb and its tests.
+
+## A24 (T6, 2026-12-09): The log is written to disk by a helper thread, with 1 MB of room to run ahead of it
+**Question:** How do log lines get from the thread that writes them to the thread that writes the file?
+**Options:** (a) Whole 64 KiB buffers change hands: 1.7 us a hand-over, and with a file the tick's 99th
+percentile falls from 94-98 to 55 us. Sixteen buffers (1 MiB a log): under other lanes' load a tick waited
+for the writer 351 times in 800,000 with four, 37 with sixteen, once with sixty-four (4 MiB a log). (b) One
+ring of bytes: twice the cost when ticks do nothing else, and every write has to handle the ring's end. (c)
+A queue of unformatted messages, as other loggers have: a line here has no fixed size. Numbers and sources
+in progress.md, T6.
+**Chosen:** (a) with sixteen buffers.
+**To change it later:** One constant for the count; `LogStreamWriter` and `LineBuffer` for another scheme. No
+caller changes.
+
+## A25 (T6, 2026-12-09): If the disk cannot keep up, the game waits for it and no log line is lost
+**Question:** What happens when the writer thread is behind by more than the log's buffers hold?
+**Options:** (a) The thread that logs waits; every line arrives. A disk that stops for longer than 1 MiB of
+lines takes to fill still stops the tick, as it does today; never worse than today (1.76 against 2.05 ms a
+buffer on a stream that takes 2 ms a write). (b) Drop lines and count them: the tick never waits, but lines
+are lost whenever the writer thread gets no core for a moment (103 to 520 of 11,000 in a burst on a busy PC;
+84 % on the slow stream), so a log's contents would depend on how busy the machine was. Other loggers split
+both ways (progress.md, T6).
+**Chosen:** (a).
+**To change it later:** `LogStreamWriter.Exchange`, a rule that a line is dropped whole, and a line that
+reports the count (T7 builds one for its own limit); the two tests that fill every buffer.
+
+## A26 (T6, 2026-12-09): A log must now be closed when its owner is done, which writes out what is left
+**Question:** How does the writer thread end, and what does a failing disk do?
+**Options:** (a) `JsonLinesLog` is disposable: `Dispose` writes every line left, ends the thread and joins
+it; the thread is a background thread, so a host that forgets cannot hang at exit (it loses the lines not yet
+flushed, as an unflushed log always did). A failure of the stream is thrown by the next hand-over, `Flush` or
+`Dispose` on the calling thread. (b) A `Close` method beside `Flush`: the same, without `using`. (c) Let a
+failing stream end the process from the writer thread: nothing can catch it or test it.
+**Chosen:** (a).
+**To change it later:** One public member (`JsonLinesLog.Dispose`) and the callers that dispose a log.
