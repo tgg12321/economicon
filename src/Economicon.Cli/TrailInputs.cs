@@ -20,6 +20,12 @@ internal static class TrailInputs
     // the first of exactly the same set however many rows it takes.
     private const ulong WordsOfThePairStream = 1_000_000 * 4UL;
 
+    // The bound stream takes two words an input over the same million inputs, and the script's words start
+    // past them, so no word of the set serves two purposes.
+    private const ulong WordsOfTheBoundStream = 1_000_000 * 2UL;
+
+    private const ulong ScriptWordsFrom = WordsOfThePairStream + WordsOfTheBoundStream;
+
     // Both ends of the range and one step inside each, zero and a step either side, a half in both signs, one
     // and a step either side in both signs, and 2^30 and 2^62 as whole numbers. The generator draws from
     // these so the corners every operation gets wrong appear in the set rather than being left to chance.
@@ -63,6 +69,17 @@ internal static class TrailInputs
         var counter = WordsOfThePairStream + ((ulong)index * 2);
 
         return Shaped(Mixed(counter), Mixed(counter + 1));
+    }
+
+    /// <summary>
+    /// The two words step <paramref name="index"/> of the allocator's script takes: one to choose the action,
+    /// one to choose which live ID goes.
+    /// </summary>
+    public static (ulong Action, ulong Which) StepAt(int index)
+    {
+        var counter = ScriptWordsFrom + ((ulong)index * 2);
+
+        return (Mixed(counter), Mixed(counter + 1));
     }
 
     /// <summary>

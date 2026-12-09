@@ -29,6 +29,12 @@ public static class EngineTrail
     [
         SectionOf("fixed64", NumberRows.Fixed64Operations(), inputsPerRow, sampleLines),
         SectionOf("dmath", NumberRows.DMathFunctions(), inputsPerRow, sampleLines),
+        SectionOf("rng-draws", RandomRows.Draws(), inputsPerRow, sampleLines),
+
+        // The two sections whose results are not one operation over the input set: a fixed list of IDs, and
+        // one script the allocator is walked through. Each writes its own lines rather than a row's.
+        new($"{Name}:id-keys", IdKeys.WriteTo),
+        new($"{Name}:entity-ids", trail => AllocatorScript.WriteTo(trail, inputsPerRow, sampleLines)),
     ];
 
     /// <summary>

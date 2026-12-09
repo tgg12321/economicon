@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Economicon.Core;
@@ -25,6 +26,16 @@ public class EngineTrailTests
 
     private const string DMathSection = "engine:dmath";
 
+    private const string DrawsSection = "engine:rng-draws";
+
+    private const string IdKeysSection = "engine:id-keys";
+
+    private const string EntityIdsSection = "engine:entity-ids";
+
+    // The allocator script's bound, as the section writes it: 256 slots handed out over and over, so the row
+    // is as much about the order a freed slot comes back in as about the first ID of each slot.
+    private const int ScriptSlotBound = 256;
+
     // Every operation Fixed64FingerprintTests folds except "to double", which writes a double and so has no
     // place in a trail two machines compare (goal.md, *Done when*, **Content**).
     private static readonly string[] Fixed64Operations =
@@ -42,6 +53,38 @@ public class EngineTrailTests
         "max-fixed64", "clamp-long", "clamp-fixed64", "floor", "ceiling", "round", "truncate", "add-long",
         "subtract-long", "multiply-long", "scale", "sqrt", "exp", "log", "pow",
     ];
+
+    // Every draw kind RandomFingerprintTests folds, on each of the two streams a key can name: the kind and
+    // the stream together, because a stream that started salting its key differently would move one of the
+    // pair and leave the other where it was.
+    private static readonly string[] DrawKinds =
+    [
+        "entity-next-bits", "entity-next-long", "entity-next-fraction",
+        "chunk-next-bits", "chunk-next-long", "chunk-next-fraction",
+    ];
+
+    // The IDs whose keys are a line of their own, the fixed list RandomFingerprintTests already folds: the
+    // names the engine and the test mod give parts, two names a character apart, a pack and a name of one
+    // character, every character class the rule allows, and both ways to reach the 128-character limit.
+    private static readonly string[] Ids =
+    [
+        "a:b",
+        "engine:entity-ids",
+        "engine:rng-draws",
+        "engine:tick",
+        "engine:tock",
+        "economicon:diag-load",
+        "diag:system0.series0",
+        "diag:system9.series9",
+        "my_pack-2.0:some.name_1-x",
+        "testmod:pricing",
+        "0:0",
+        new string('z', 64) + ":" + new string('z', 63),
+        "pack:" + new string('a', 123),
+    ];
+
+    // The two things a step of the allocator's script does, each folded over the whole script.
+    private static readonly string[] ScriptActions = ["allocate", "remove"];
 
     private static readonly string[] NoValueAtAll = ["-"];
 
@@ -65,6 +108,7 @@ public class EngineTrailTests
     {
         yield return Case(Fixed64Section, Fixed64Operations);
         yield return Case(DMathSection, DMathFunctions);
+        yield return Case(DrawsSection, DrawKinds);
     }
 
     /// <summary>
@@ -75,12 +119,19 @@ public class EngineTrailTests
     {
         yield return Case(Fixed64Section, ["overflow", "divide-by-zero"]);
         yield return Case(DMathSection, ["overflow", "divide-by-zero", "refused"]);
+
+        // Only the span draw refuses, and it refuses the span that holds no number - the one failure the
+        // random source's contract names.
+        yield return Case(DrawsSection, ["refused"]);
     }
 
     private static IEnumerable<string> SectionNames()
     {
         yield return Fixed64Section;
         yield return DMathSection;
+        yield return DrawsSection;
+        yield return IdKeysSection;
+        yield return EntityIdsSection;
     }
 
     [TestCaseSource(nameof(SectionRows))]
@@ -138,6 +189,91 @@ public class EngineTrailTests
         var values = SampleLinesOf(section).Select(fields => fields[^1]);
 
         Assert.That(values.Where(value => !AValueOfTheTrail.IsMatch(value)), Is.Empty);
+    }
+
+    // The one input that chooses what is produced is the trail's name, and the sections it names are declared
+    // in one array beside the verb. This is what the comparing job in CI rests on without holding a list of
+    // its own: a section left out of that array, or added to it, shows up here and nowhere in the workflow.
+    [Test]
+    public void Trail_HoldsEverySectionTheEngineDeclares_InTheOrderTheyAreDeclaredIn()
+    {
+        var written = Encoding.UTF8.GetString(TheTrail)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split(' ')[0])
+            .Distinct(StringComparer.Ordinal);
+
+        Assert.That(
+            written,
+            Is.EqualTo(new[] { Fixed64Section, DMathSection, DrawsSection, IdKeysSection, EntityIdsSection }));
+    }
+
+    // The keys the IDs hash to are the other half of every draw above: a stream is keyed by the system that
+    // draws from it, so a key that hashed differently on one machine would move every draw on it. The list is
+    // short and fixed, so every ID gets a line of its own rather than a sample.
+    [Test]
+    public void IdKeys_HoldsALineForEveryIdOfTheFixedList_CarryingTheKeyNamespacedIdGives()
+    {
+        var lines = SampleLinesOf(IdKeysSection);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(lines.Select(fields => fields[2]), Is.EqualTo(Ids));
+            Assert.That(
+                lines.Select(fields => fields[^1]),
+                Is.EqualTo(Ids.Select(text => TrailRow.Hex(new NamespacedId(text).Key))));
+            Assert.That(
+                LinesOf(IdKeysSection)[^1],
+                Does.StartWith($"{IdKeysSection} key fold {Ids.Length} "));
+        });
+    }
+
+    // The allocator's own line of evidence, replayed against a real allocator: every ID the section says was
+    // handed out is the ID a fresh allocator hands out at that step, and every ID it says was taken back is
+    // one the allocator will take back. An allocator that reused a slot at a different moment, or bumped a
+    // reuse counter a different number of times, would fail here rather than only in the comparison.
+    [Test]
+    public void EntityIds_HoldsTheIdsAFreshAllocatorHandsOutAndTakesBack_InScriptOrder()
+    {
+        var allocator = new EntityIdAllocator(ScriptSlotBound);
+        var lines = SampleLinesOf(EntityIdsSection);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var fields in lines)
+            {
+                var id = IdOfTheLine(fields[^1]);
+                if (string.Equals(fields[1], "allocate", StringComparison.Ordinal))
+                {
+                    Assert.That(allocator.Allocate(), Is.EqualTo(id), fields[2]);
+                }
+                else
+                {
+                    Assert.That(allocator.IsAlive(id), Is.True, fields[2]);
+                    allocator.Remove(id);
+                }
+            }
+
+            Assert.That(lines, Has.Length.EqualTo(SampleLines));
+        });
+    }
+
+    // Each of the script's two actions folds its own results over the whole script, so a step that changed
+    // from one action to the other moves both counts, and a changed ID moves one fold.
+    [Test]
+    public void EntityIds_FoldsAllocationsAndRemovalsApart_OverEveryStepOfTheScript()
+    {
+        var folds = LinesOf(EntityIdsSection)
+            .Select(line => line.Split(' '))
+            .Where(fields => string.Equals(fields[2], "fold", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(folds.Select(fields => fields[1]), Is.EqualTo(ScriptActions));
+            Assert.That(
+                folds.Sum(fields => int.Parse(fields[3], CultureInfo.InvariantCulture)),
+                Is.EqualTo(ReducedInputs));
+        });
     }
 
     // What the trail is for: a CI log that says what moved. One operation's results taken one step off, and
@@ -219,6 +355,18 @@ public class EngineTrailTests
 
     private static string LastCharacterFlipped(string value) =>
         string.Concat(value.AsSpan(0, value.Length - 1), value[^1] == '0' ? "1" : "0");
+
+    /// <summary>
+    /// The ID a line of the allocator's section carries: its reuse counter above its slot, read back through
+    /// the text form <see cref="EntityId.Parse"/> takes, which is the only way to make one from outside the
+    /// engine.
+    /// </summary>
+    private static EntityId IdOfTheLine(string value)
+    {
+        var bits = ulong.Parse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+        return EntityId.Parse(FormattableString.Invariant($"{(int)(uint)bits}#{(uint)(bits >> 32)}"));
+    }
 
     private static string[] LinesWrittenBy(TrailRow[] rows)
     {
