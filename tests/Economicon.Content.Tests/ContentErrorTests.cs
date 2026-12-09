@@ -69,6 +69,20 @@ public class ContentErrorTests
     }
 
     [Test]
+    public void ToString_AFaultAboutAPathAcrossEveryPack_NamesThePathWithoutAPackBeforeIt()
+    {
+        // A path looked up across a load order belongs to no one pack, so there is no pack name to lead
+        // with and nothing for a separator to separate.
+        var error = new ContentError(
+            ContentErrorKind.FileNotInPack,
+            ContentStage.Reading,
+            new ContentLocation(string.Empty, "text/missing.json", 0, 0),
+            "no pack in the load order has a file at that path");
+
+        Assert.That(error.ToString(), Does.StartWith("text/missing.json: file-not-in-pack:"));
+    }
+
+    [Test]
     public void KindName_EveryKind_HasItsOwnName()
     {
         var kinds = Enum.GetValues<ContentErrorKind>();
