@@ -15,6 +15,30 @@ public class FloatingPointUseTests
         }
         """;
 
+    // Floating point with none of its names in sight: the three ways a literal is one by its own shape, and
+    // the hex and integer literals that look like one and are not. A grown array sized through a 2.0, as
+    // here, is the plausible version - nothing in the line says "double" and the rounding is the CPU's.
+    private const string MultipliesByAFloatingPointLiteral = """
+        namespace Scratch;
+
+        public static class Slots
+        {
+            public static long Grown(int slots) => (long)(slots * 2.0);
+
+            public static long Scaled(int slots) => (long)(slots * 1e3);
+
+            public static long Half(int slots) => (long)(slots * .5f);
+
+            public static long Doubled(int slots) => slots * 2;
+
+            public static ulong Mask => 0xFFFF_FFFFUL;
+
+            public static ulong Stride => 0x9E37_79B9_7F4A_7C15UL;
+        }
+        """;
+
+    private static readonly int[] TheThreeLiteralLines = [5, 7, 9];
+
     private const string TalksAboutFloatingPointInComments = """
         // A double carries 53 significant bits, so Math.Sqrt is not ours to call.
         /// <summary>Never a float, never a decimal.</summary>
@@ -49,6 +73,14 @@ public class FloatingPointUseTests
         var uses = FloatingPointUse.In("Rate.cs", DeclaresADouble);
 
         Assert.That(uses.Select(use => use.ToString()), Is.EqualTo(TheDoubleOnLineFive));
+    }
+
+    [Test]
+    public void In_ASourceThatMultipliesByAFloatingPointLiteral_NamesOnlyTheLinesThatHoldOne()
+    {
+        var uses = FloatingPointUse.In("Slots.cs", MultipliesByAFloatingPointLiteral);
+
+        Assert.That(uses.Select(use => use.Line), Is.EqualTo(TheThreeLiteralLines));
     }
 
     [Test]
