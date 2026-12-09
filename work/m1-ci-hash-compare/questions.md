@@ -470,3 +470,29 @@ complete run asked for before merge is therefore the goal branch's own head comm
 **To change it later:** one line of the workflow. Once the file is on the default branch the schedule and
 the button work there and the push trigger is only for trying changes to the job, so it could be dropped
 entirely - at the cost of having no way to see a change to it before merge.
+
+## A19 (T9, 2026-12-09): The deliberate slowdown slows the multiply, the one engine path a compared scenario is made of
+
+**Question:** Which engine path should the throwaway branch slow down so the nightly job goes red on a
+doubled median, and how?
+
+**Options:**
+- *A path only `engine:dmath`, `engine:entity-ids` or `engine:rng-draws` runs.* T8's own run is the evidence
+  against it: against a commit of the main line a day old those three are `notCompared`, measured by the head
+  alone, because they do not exist on that commit. A slowdown there moves no ratio.
+- *`Profiler`, `MetricSampler` or `JsonLinesLog`, under `engine:diag-load`.* Compared, but its 77 us tick is
+  three mechanisms at once, so a slowdown in one is a fraction of the tick.
+- *`Fixed64`'s 128-bit product, under `engine:fixed-math`.* Compared, and the scenario is a million
+  multiply-and-adds and nothing else, so the operation's factor is very nearly the median's factor.
+
+**Chosen:** `Fixed64.WidenedProduct`, with the one widening multiply replaced by binary long multiplication
+(64 shift-and-adds). The answer's every bit is unchanged - the scenario's produced sum, the hash trail's
+goldens and 1,623 `Fixed64` tests say so - so the slowdown moves the clock and nothing else. The measured
+ratio on the hosted runner was 83.7x, with `engine:diag-load` at 1.001x in the same run. A first attempt,
+turning the multiply's `AggressiveInlining` into `NoInlining`, measured 2.85x on the owner's PC but only
+1.357x on the runner: red, but short of the doubling the task asks for, which is why the work the answer
+depends on was made slower instead of leaving the choice to the JIT.
+
+**To change it later:** nothing on the goal branch depends on it - the change lives only on
+`nightly-try/doubled-fixed-math`, which is listed for the owner to delete. A future proof of the same kind
+needs a scenario the comparison actually compares, which is the part worth remembering.

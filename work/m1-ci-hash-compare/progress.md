@@ -1341,3 +1341,171 @@ workflow already does.
 
 T8 passes. Follow-up noticed, for the owner's list and not a task: once this file is on the default branch,
 the first scheduled run is the one that proves `schedule` itself fires - nothing before merge can.
+
+## 2026-12-09 - T9: the nightly job proved red, on a throwaway branch whose multiply crawls
+
+The branch is **`nightly-try/doubled-fixed-math`** (two commits, `85a3661` and `9aa3d5d`), pushed and never
+merged. It changes one engine file, `src/Economicon.Core/Fixed64.Multiply.cs`, and nothing else; it is listed
+for the owner to delete beside T6's `trail-differs/per-os-and-aot`.
+
+### Decision: which engine path carries the deliberate slowdown (T9, 2026-12-09)
+
+**Options:**
+- *A path only the newer scenarios run* (`DMath` for `engine:dmath`, `EntityIdAllocator` for
+  `engine:entity-ids`, `RandomSource` for `engine:rng-draws`). Ruled out by the run T8 already has: against a
+  commit of the main line a day old those three scenarios are `notCompared`, measured by the head alone,
+  because they do not exist on that commit - a slowdown there moves no ratio and the job stays green on the
+  comparison. Only `engine:diag-load` and `engine:fixed-math` are compared today.
+- *`Profiler`, `MetricSampler` or `JsonLinesLog`, which `engine:diag-load` runs.* Compared, but its tick is
+  77 us of three different mechanisms, so a slowdown in one of them is a fraction of the tick and the size of
+  the move is hard to predict.
+- *`Fixed64`'s multiply, which `engine:fixed-math` runs.* Compared, and the scenario is a million
+  multiply-and-adds and nothing else, so the tick is the multiply: a slowdown there moves the median by
+  nearly the whole factor it costs the operation.
+
+**Chosen:** `Fixed64`'s multiply, and inside it `WidenedProduct`, the 128-bit product. The one widening
+multiply is replaced by binary long multiplication - 64 shift-and-adds, skipping the zero bits of the right
+operand. Every bit of the answer is the same bit, which is what keeps the rest of the goal's proofs standing:
+`engine:fixed-math`'s `produced` sum is `192056.1716371523` before and after, the hash trail's goldens, the
+coverage test and the `Fixed64` suite are all untouched by it (1,623 `Fixed64` tests and the trail's 19 green
+on the branch, below). The work the answer depends on cannot be folded away by the JIT, which is why it was
+preferred to the first attempt:
+
+**The first attempt, and why it was not enough.** `85a3661` turned the multiply's
+`[MethodImpl(AggressiveInlining)]` into `NoInlining` - one word, undoing the inlining
+`work/m1-fixed-math/progress.md` T3 measured as 4.998 ms to 1.419 ms a tick. On this PC that was a median of
+2.144 ms to 6.120 ms, 2.85x, so it looked like enough. On the runner it was not: run
+[48303317010](https://github.com/tgg12321/economicon/actions/runs/48303317010) measured a median ratio of
+**1.357** (interval 1.356 to 1.365), red against the 5 % tolerance but not the doubling this task asks for -
+a slower CPU pays relatively less for a call it mispredicts nothing about. The lesson for anyone reading a
+ratio: a factor measured on the owner's PC is not the factor the runner measures, and the proof has to be read
+on the runner. `9aa3d5d` replaced it with the shift-and-add product, which is slower by construction rather
+than by the JIT's choice.
+
+### The red run
+
+Run **48304544019**: https://github.com/tgg12321/economicon/actions/runs/48304544019 - the `bench` job
+**red in 4m27s** (12:43:28Z to 12:47:55Z), on head commit `9aa3d5d`.
+
+- **The commit it resolved**, printed by the job: `07d796141553b44b7fa5d3f19fb1bd7b06ad8a56`
+  (`2026-12-08T06:36:30-06:00`, "docs: mark T10 done with the reference's final case count"), against a
+  cutoff of `2026-12-08T12:43:45Z`. `"baseCommit":"07d7961..."` in the report and `against.txt` beside it in
+  the `nightly-bench` artifact name the same sha; `"baseBuiltNow":true`, so the runner built that commit
+  itself.
+- **The report names the scenario**: `"passed":4,"failed":1`, and the only failing entry is
+  `engine:fixed-math` - `"withinTheTolerance":false`, base median 1,820,172 ns, head median 152,298,381 ns,
+  **median ratio 83.673** (interval 83.608 to 83.865) over 12 pairs against the 5 % tolerance. Its own
+  budgets break 36 ways beside it ("head run 1 of 12: the median of 152466850 ns is over its budget of
+  2500000 ns"), which the plan expected: a doubled median breaks the budget too, and the outcome asks only
+  that the job go red and name the scenario.
+- **Nothing else moved**: `engine:diag-load` is `"passes":true` at a median ratio of **1.001** (0.997 to
+  1.007), 87,737 ns against 87,859 ns - the slowdown is confined to the one scenario, measured in the same
+  run. `engine:dmath`, `engine:entity-ids` and `engine:rng-draws` are `notCompared` (they do not exist on a
+  commit of 2026-12-08) and pass their own budgets; `DMath` does not go through the `Fixed64` multiply
+  operator, which this PC's measurement shows too (5.907 ms to 5.456 ms a tick, unchanged).
+- **The job failed on the verb's own exit code** (`Process completed with exit code 1`) and still printed and
+  uploaded its report, as T8 built it to: the `nightly-bench` artifact is on the red run.
+- **No baseline was read or written** (`"worstAllocatedBytes":0`, no `recorded` field in a comparison, no
+  `--record` on the command line), and the tolerance was not touched.
+
+### The throwaway commit's diff
+
+The branch's whole change against the goal branch:
+
+```diff
+--- a/src/Economicon.Core/Fixed64.Multiply.cs
++++ b/src/Economicon.Core/Fixed64.Multiply.cs
+@@ -56,14 +56,36 @@
+     private static (long High, ulong Low) WidenedProduct(long left, long right)
+     {
+-        // The unsigned 64x64 product of the two bit patterns, then the two corrections that make it signed:
+-        // subtract the other operand from the high half once for each negative operand. That is what
+-        // Math.BigMul(long, long, out long) does, written out because System.Math is banned in tier L, and
+-        // UInt128's own multiply reaches the same single widening instruction on x64 and ARM64
+-        // (work/m1-fixed-math/progress.md, T1).
+-        var product = (UInt128)(ulong)left * (ulong)right;
+-        var high = unchecked((long)(ulong)(product >> 64) - ((left >> 63) & right) - ((right >> 63) & left));
++        // DELIBERATE SLOWDOWN, throwaway branch nightly-try/doubled-fixed-math, never to be merged
++        // (work/m1-ci-hash-compare, T9). The one widening multiply this took - UInt128's own, which is a
++        // single instruction on x64 and ARM64 (work/m1-fixed-math/progress.md, T1) - is replaced by binary
++        // long multiplication: 64 shift-and-adds of the same product. Every bit of the answer is the same
++        // bit, so nothing a Fixed64 computes changes and the hash trail, the goldens and the determinism
++        // tests are untouched; only the clock moves, and it moves by several times over, because the work
++        // the answer depends on cannot be folded away.
++        ulong carried = 0;
++        ulong low = 0;
++        for (var bit = 0; bit < 64; bit++)
++        {
++            if ((((ulong)right >> bit) & 1) == 0)
++            {
++                continue;
++            }
++
++            // The left operand shifted up to this bit, as its own two halves. Shifting a 64-bit value by 64
++            // is not a shift of 64 in C#, so the untouched case is its own.
++            var addedLow = bit == 0 ? (ulong)left : (ulong)left << bit;
++            var addedHigh = bit == 0 ? 0 : (ulong)left >> (64 - bit);
++
++            var summed = unchecked(low + addedLow);
++            carried = unchecked(carried + addedHigh + (summed < low ? 1UL : 0UL));
++            low = summed;
++        }
++
++        // The two corrections that make the unsigned product signed: subtract the other operand from the
++        // high half once for each negative operand, as Math.BigMul(long, long, out long) does.
++        var high = unchecked((long)carried - ((left >> 63) & right) - ((right >> 63) & left));
+ 
+-        return (high, (ulong)product);
++        return (high, low);
+     }
+ }
+```
+
+`85a3661`, the first attempt, is the same file's `AggressiveInlining` turned into `NoInlining`; the second
+commit restored that attribute, so the diff above is the branch's net change.
+
+**Branches for the owner to delete** (the summary lists both): `trail-differs/per-os-and-aot` (T6) and
+`nightly-try/doubled-fixed-math` (T9).
+
+### Looked at, not only tested
+
+The scenario measured on this PC in Release before and after the change, by hand, through the same verb the
+job runs (`econ bench engine --json`, written to git-ignored `tmp/t9/`): `engine:fixed-math` median
+**2.144 ms to 149.683 ms**, and the sum the scenario produces identical at `192056.1716371523` both times -
+the same sum the goldens hold, which is what says the products are unchanged. Every other scenario's median
+is within this machine's noise (`diag-load` 0.077 to 0.076 ms, `dmath` 5.907 to 5.456, `rng-draws` 3.880 to
+3.037, `entity-ids` 0.011 to 0.011). On the branch, `Fixed64`'s own suite and the trail's tests are green:
+`dotnet test tests/Economicon.Core.Tests --filter "FullyQualifiedName~Fixed64"` → `Passed! - Failed: 0,
+Passed: 1623`, and `tests/Economicon.Cli.Tests --filter "FullyQualifiedName~HashTrail"` → `Passed! - Failed:
+0, Passed: 19`. The branch's own `check` run is red for the reason A14 records and nothing else: a branch not
+named for this goal carries this goal's folder, which main's guard reads as an owner's file changed.
+
+### The full gate's time, after all of the goal's code
+
+Measured in this worktree on the goal branch at `55fbf0e`, with nothing else running:
+**`GREEN in 184.9s`** (build 10.5s, all tests 172.0s). The *before* number T2 recorded, at `f098850`, the
+last commit before any of the goal's code: `GREEN in 80.5s` (build 10.6s, all tests 69.3s). So the goal adds
+**about 1 minute 45 seconds** to the full gate, all of it in the slow tier: seven new test files carry
+`[Category("Slow")]` - the trail's cross-process and culture runs (`EngineTrailTests`,
+`HashTrailCommandTests`, `HashTrailJsonTests`, `TestModTrailTests`) and the three that drive real git
+repositories and a published `econ` (`CompareTrailsTests`, `ComparisonCommitTests`, `EconProcessTests`). The
+fast gate, which is what a session runs between steps, is unchanged at about 7 seconds. Minutes are worth
+saying out loud (workflow doc, *Keep the goal the size it was approved at*), so this goes in the summary for
+the owner; no budget covers the gate's own time.
+
+A first attempt at this measurement was spoiled and is not the number above: the full gate was started in the
+background while this session was still switching branches and building on the throwaway branch in the same
+worktree, and three of its tests (the two that drive git and `HEAD`, and one fast-tier timing test) failed on
+that interference. The gate was re-run alone on the goal branch for the number above. The lesson, for any
+session that does this: the full gate owns the worktree while it runs.
+
+### Follow-ups noticed, for the owner's list and not tasks
+
+- The `engine:dmath`, `engine:entity-ids` and `engine:rng-draws` scenarios will stay `notCompared` by the
+  nightly job until this goal's branch has been on `main` for a day. Nothing to do; it is what a comparison
+  against an older commit should say, and the first scheduled run after the merge-day will compare all five.
+- `engine:fixed-math`'s absolute budgets break on the hosted runner even without a deliberate slowdown when
+  the machine is noisy (T8's run saw `engine:rng-draws` do the same). The comparison's ratio is what judges,
+  by design, but a reader of a red run sees both lists; worth knowing before reading the first scheduled run.
+
+T9 passes.

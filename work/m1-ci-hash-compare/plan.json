@@ -155,7 +155,7 @@
       "depends": [
         "T8"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 6 and part of 9; goal.md's *Approach* step 7. A doubled median is a change to engine code, so the deliberate slowdown goes in an `Economicon.Core` path one `engine` scenario runs - it will turn that scenario's own budget red too, which is fine: the outcome asks only that the job go red and that the report name the scenario. If the run instead shows a false alarm (a scenario failing without any deliberate change), park the measurements in questions.md for the owner rather than tuning the tolerance, mark this task blocked and let the autopilot go on with others. The branch stays for the owner to delete. `finish-goal` then runs the adversary, the full gate and CI once, so no task of this plan re-runs them."
     }
