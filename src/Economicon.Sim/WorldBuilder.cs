@@ -23,15 +23,18 @@ public sealed class WorldBuilder
     /// Registers every module in dependency order and returns the world they built.
     /// </summary>
     /// <exception cref="WorldLoadException">
-    /// Two modules share an ID, a module depends on one that was not handed in, the dependencies form a cycle,
-    /// or a module threw while it registered. Nothing is built: the world does not exist to be half-loaded.
+    /// Two modules or two systems share an ID, a module depends on one that was not handed in, the
+    /// dependencies or a phase's before/after constraints form a cycle, a constraint names a system no module
+    /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
+    /// module threw while it registered. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     public World Build()
     {
         var ordered = ModuleOrder.Of(_modules);
+        var systems = new List<SystemRegistration>();
         foreach (var module in ordered)
         {
-            var builder = new ModuleBuilder(module.Id);
+            var builder = new ModuleBuilder(module.Id, systems);
 
             // The load boundary for a mod's code: whatever a module throws, the host is told which module it
             // was (the moddability rule: a bad mod fails loudly at load, naming its pack).
@@ -46,6 +49,6 @@ public sealed class WorldBuilder
             }
         }
 
-        return new World();
+        return new World(Schedule.Of(systems));
     }
 }

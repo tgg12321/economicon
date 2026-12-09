@@ -4,7 +4,10 @@ Economicon.Sim.IModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList
 Economicon.Sim.IModule.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.IModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
 Economicon.Sim.IModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.ISystem
+Economicon.Sim.ISystem.Run(in Economicon.Sim.SystemContext context) -> void
 Economicon.Sim.ModuleBuilder
+Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system) -> void
 Economicon.Sim.ModuleBuilder.Module.get -> Economicon.Core.NamespacedId
 Economicon.Sim.ModuleVersion
 Economicon.Sim.ModuleVersion.Deconstruct(out int Major, out int Minor, out int Patch) -> void
@@ -17,7 +20,32 @@ Economicon.Sim.ModuleVersion.ModuleVersion() -> void
 Economicon.Sim.ModuleVersion.ModuleVersion(int Major, int Minor, int Patch) -> void
 Economicon.Sim.ModuleVersion.Patch.get -> int
 Economicon.Sim.ModuleVersion.Patch.init -> void
+Economicon.Sim.SystemContext
+Economicon.Sim.SystemContext.System.get -> Economicon.Core.NamespacedId
+Economicon.Sim.SystemContext.SystemContext() -> void
+Economicon.Sim.SystemContext.Tick.get -> long
+Economicon.Sim.SystemDeclaration
+Economicon.Sim.SystemDeclaration.After.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.After.init -> void
+Economicon.Sim.SystemDeclaration.Before.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Before.init -> void
+Economicon.Sim.SystemDeclaration.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.SystemDeclaration.Phase.get -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemDeclaration.System.get -> Economicon.Sim.ISystem!
+Economicon.Sim.SystemDeclaration.SystemDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.SystemPhase phase, Economicon.Sim.ISystem! system) -> void
+Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.ApplyCommands = 0 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.ApplyStructuralChanges = 4 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.PostUpdate = 3 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.PreUpdate = 1 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.Publish = 5 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
 Economicon.Sim.World
+Economicon.Sim.World.Advance() -> void
+Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
+Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.SystemCount.get -> int
+Economicon.Sim.World.Tick.get -> long
 Economicon.Sim.WorldBuilder
 Economicon.Sim.WorldBuilder.Build() -> Economicon.Sim.World!
 Economicon.Sim.WorldBuilder.WorldBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> void

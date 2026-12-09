@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+
 namespace Economicon.Sim;
 
 /// <summary>
@@ -8,7 +10,54 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed class World
 {
-    internal World()
+    private readonly Schedule _schedule;
+
+    internal World(Schedule schedule) => _schedule = schedule;
+
+    /// <summary>
+    /// The number of the tick <see cref="Advance"/> runs next, which is also how many ticks this world has
+    /// run: 0 for a world that has not advanced.
+    /// </summary>
+    public long Tick { get; private set; }
+
+    /// <summary>How many systems the world's ticks run.</summary>
+    public int SystemCount => _schedule.Count;
+
+    /// <summary>
+    /// The ID of the system a tick runs <paramref name="order"/>th, so what the world will do can be read
+    /// off the world itself rather than watched happening.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
+    /// </exception>
+    public NamespacedId GetSystem(int order) => _schedule.IdAt(InRunOrder(order));
+
+    /// <summary>The phase of the system a tick runs <paramref name="order"/>th.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="order"/> is negative or is not under <see cref="SystemCount"/>.
+    /// </exception>
+    public SystemPhase GetPhase(int order) => _schedule.PhaseAt(InRunOrder(order));
+
+    /// <summary>
+    /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
+    /// all on the thread that called this.
+    /// </summary>
+    public void Advance()
     {
+        var tick = Tick;
+        for (var order = 0; order < _schedule.Count; order++)
+        {
+            var context = new SystemContext(tick, _schedule.IdAt(order));
+            _schedule.SystemAt(order).Run(in context);
+        }
+
+        Tick = tick + 1;
+    }
+
+    private int InRunOrder(int order)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(order);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(order, _schedule.Count);
+        return order;
     }
 }

@@ -11,8 +11,24 @@ namespace Economicon.Sim;
 /// </summary>
 public sealed class ModuleBuilder
 {
-    internal ModuleBuilder(NamespacedId module) => Module = module;
+    private readonly List<SystemRegistration> _systems;
+
+    internal ModuleBuilder(NamespacedId module, List<SystemRegistration> systems)
+    {
+        Module = module;
+        _systems = systems;
+    }
 
     /// <summary>The ID of the module whose <see cref="IModule.Register"/> is running.</summary>
     public NamespacedId Module { get; }
+
+    /// <summary>
+    /// Adds one of the module's systems to the world being built. Where it comes in the tick is worked out
+    /// once every module has registered, from its phase and its before/after constraints.
+    /// </summary>
+    public void AddSystem(SystemDeclaration system)
+    {
+        ArgumentNullException.ThrowIfNull(system);
+        _systems.Add(new SystemRegistration(system, Module));
+    }
 }
