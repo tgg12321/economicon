@@ -104,3 +104,20 @@ between ticks, is a better trade than a public `Dispose()` that does nothing. Q1
 suggested allowance were updated to the measured 280 B.
 **To change it later:** making `PngEncoder` disposable and holding the chunk writer in a field is a dozen
 lines, plus a `PublicAPI.Unshipped.txt` entry and a `using` at every call site.
+
+## A3 (T3, 2026-12-09): A value outside the scale takes the nearer end's colour instead of throwing
+
+**Question:** `FieldRamp.ColourOf(value, minimum, maximum)` is public and two later children call it with
+their own minimum and maximum. What should it do when the value is outside them?
+**Options:**
+- **Clamp to the ends**: a value at or below the minimum is the first stop, one at or above the maximum the
+  last. No exception on a path that runs once a pixel, and the rasterizer's own calls (whose minimum and
+  maximum come from the data) take the same two branches, which are the ones that must exist anyway: an
+  equal minimum and maximum would otherwise divide by zero.
+- **Throw**: catches a caller that passes a range the data does not fit, but puts a check on a per-pixel path
+  and makes the all-equal case a special case of its own rather than the natural result of the same branch.
+**Chosen:** clamp, documented on the method. A maximum below the minimum still throws, because that is a
+reversed scale and not a value outside one.
+**To change it later:** two early returns become throws, and `FieldRamp`'s XML docs and the two tests
+`ColourOf_AValueBelowTheMinimum_IsTheFirstStop` and `ColourOf_AValueAboveTheMaximum_IsTheLastStop` change
+with them. Nothing in the engine calls it with a value outside the range, so no caller would move.

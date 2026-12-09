@@ -425,3 +425,82 @@ names the filter it will not reconstruct; nothing in the repo writes the other t
 buffer grows to the largest image an encoder has written and is never released, which is what makes the reuse
 work; a caller that writes one huge image and then many small ones holds that buffer until it drops the
 encoder.
+
+## T3 — the rasterizer and the public per-value mapping (2026-12-09)
+
+What the engine gained, all public in `Economicon.Core` as T1's placement record decided:
+
+- `FieldRamp`: the mapping on its own, which `m2-queries-watches` and `m2-control-api` will check pixels
+  against. `FieldRamp.Name` ("viridis-9"), `FieldRamp.Stops` (the nine stops of T1's record, read-only) and
+  `FieldRamp.ColourOf(value, minimum, maximum)`, the integer-only function of T1's record: the exact distance
+  as an unchecked `ulong` subtraction, scaled in `UInt128` and rounded half up over a 2,040-step ramp, then a
+  weighted average of the two stops it falls between, rounded half up.
+- `FieldRasterizer`: `Render(width, height, ReadOnlySpan<long>)` and the same over `ReadOnlySpan<Fixed64>`,
+  which reads the raw counts in place (`MemoryMarshal.Cast`, a `Fixed64` is one `long`) so the two give
+  identical pixels for identical raws. It keeps the pixel buffer of the largest grid it has drawn and reuses
+  it, as the encoder does with its rows.
+- `FieldImage` (a `ref struct`): the pixels, which belong to the rasterizer, and the description. A ref struct
+  is what lets the reused buffer be handed out without copying it, which the zero-allocation path needs.
+- `FieldImageDescription`, `FieldColour`, `FieldElementType`: the width, the height, the element type, the
+  minimum, the maximum, the ramp's name and its stops. Its JSON is T4.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 37.2s` (build 22.6s, fast tests 12.6s,
+guard scan 2.0s; the build is a cold one, the warm runs were 7-9s), 50 new tests. `FieldRampTests` pins all
+nine stops, each end, the all-equal case, the halfway value on six ranges including the whole `long` range,
+the one-step-off case on a small odd span (`-100..101` gives `(33, 144, 140)`, exactly as T1's record says),
+`long.MinValue`/`-1`/`0`/`long.MaxValue` over the whole range, a mix part way along a segment
+(`ColourOf(1, 0, 16)` is `(70, 23, 104)`, computed by hand from the weights 127 and 128 of 255), values
+outside the scale, and a maximum below the minimum. `FieldRasterizerTests` pins the 3 x 2 orientation grid
+byte by byte (the highest value in the top-left corner, the lowest in the bottom-right, which no flip or
+transpose survives), the description, a single cell, an all-equal grid, the whole `long` range, negative
+values, a `Fixed64` grid against the `long` grid of the same raws, `Fixed64.MinValue`/`MaxValue`, a smaller
+grid drawn after a larger one, and a render written by `PngEncoder` and read back through the test-side
+reader. `FieldRasterizerErrorTests` covers both overloads' zero and negative dimensions, values of the wrong
+length and a grid over the pixel limit.
+
+**The tests were checked by breaking the code.** Dropping the half-up rounding of the step failed
+`ColourOf_AValuePartWayAlongASegment_MixesItsTwoStops` (the halfway tests survive it: one step off there
+rounds to the same three bytes, which is why the mix test is in). Scaling in `ulong` instead of `UInt128`
+failed 6 tests, all of them over the whole `long` range. Writing the pixels blue first failed 7. Changing one
+colour stop by one in green failed 11.
+
+**What I looked at.** `tmp/t3/look` (git-ignored, throwaway) rendered three grids through the rasterizer and
+wrote them with the shipped encoder, and I opened each with my image viewer:
+
+- `ramp-sweep.png`, 256 x 64 of a left-to-right sweep: dark purple on the left through blue, teal and green to
+  bright yellow on the right, lightness rising all the way and no band standing out, which is what a
+  perceptually uniform ramp should look like.
+- `bowl.png`, 128 x 128 of distance squared from the centre: a dark purple pool in the middle, blue then teal
+  rings around it and green-yellow corners. The rings are circular, so the mapping is a pure function of the
+  value and not of the position.
+- `orientation.png`, the tests' 3 x 2 grid at 20 pixels a cell: top row bright yellow, purple-blue, blue;
+  bottom row teal, teal, dark purple. The highest value is in the top-left corner and the lowest in the
+  bottom-right, so row 0 is the top of the image and x grows to the right.
+
+The run also printed the description of each (`min`, `max`, `ramp viridis-9`, `9 stops`) and the three colours
+of T1's record: minimum `(68, 1, 84)`, halfway `(33, 145, 140)`, maximum `(253, 231, 37)`.
+
+**Decisions.** Three were forced by the build's own rules, and are worth recording because they shape the
+public names two later children will use:
+
+- The element type's whole-number member is `FieldElementType.Whole`, not `Long`: `CA1720` (an identifier
+  containing a type name) is a build error here. The JSON of T4 is free to write it as `long`, which is what
+  goal.md asks the JSON to say.
+- `FieldImageDescription` holds the ramp's name and stops as data (`string Mapping`,
+  `ReadOnlyMemory<FieldColour> Stops`) rather than as properties that read `FieldRamp`: computed properties
+  that touch no instance data are `CA1822` errors. `ReadOnlyMemory` and not `ReadOnlySpan` because a struct
+  cannot hold a span; it wraps the same read-only table, so holding it allocates nothing.
+- British spelling in the identifiers (`FieldColour`, `ColourOf`), matching the repo's own
+  (`PngFile.ColourType`, T2) and the PNG specification's.
+
+The pixel limit is the encoder's `MaxPixels`, not a second constant: every field image is written through the
+encoder, so a grid it could not write is refused where it is drawn, with the cell count and the limit in the
+message. Assumption A3 in questions.md records what a value outside the scale does.
+
+**Notes for review.** `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares the rasterizer, the ramp, the
+image, the description, the colour and the element type, the public surface this task builds.
+
+**Follow-ups noticed (not tasks):** `FieldRasterizer` keeps the pixel buffer of the largest grid it has drawn
+(12 MiB at 2,048 x 2,048) until it is dropped, the same trade as the encoder's row buffer. The description
+cannot say "no stops": `default(FieldImageDescription)` has a null mapping and an empty stops list, which no
+code produces but which a caller could construct; T4's JSON writer should not be handed one.

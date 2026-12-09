@@ -58,7 +58,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 3; outcome 2, and the description's fields of outcome 3 (its JSON is T4). Declares the new public members in the hosting project's `PublicAPI.Unshipped.txt`, with a reason in progress.md. The mapping must stay public and callable on its own: `m2-queries-watches` and `m2-control-api` check pixels against it. Tier L rules apply (no `System.Math`, no float), which the ramp arithmetic already needs."
     },

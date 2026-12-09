@@ -52,7 +52,8 @@ public sealed class FieldRasterizer
         // A Fixed64 is one long and nothing else, so its raw counts are read in place rather than copied.
         Draw(width, height, MemoryMarshal.Cast<Fixed64, long>(values), FieldElementType.Fixed64);
 
-    private static void CheckGrid(int width, int height)
+    // The number of cells a grid of this size holds, refusing a size no field image can be drawn at.
+    private static long CheckGrid(int width, int height)
     {
         if (width < 1)
         {
@@ -74,6 +75,7 @@ public sealed class FieldRasterizer
                 + $"{PngEncoder.MaxPixels}.");
         }
 
+        return cells;
     }
 
     // The lowest and highest value in the grid, which the ramp is stretched between.
@@ -92,8 +94,7 @@ public sealed class FieldRasterizer
 
     private FieldImage Draw(int width, int height, ReadOnlySpan<long> values, FieldElementType elementType)
     {
-        CheckGrid(width, height);
-        var cells = (long)width * height;
+        var cells = CheckGrid(width, height);
         if (values.Length != cells)
         {
             throw new ArgumentException(
@@ -108,10 +109,10 @@ public sealed class FieldRasterizer
         for (var cell = 0; cell < values.Length; cell++)
         {
             var colour = FieldRamp.ColourOf(values[cell], minimum, maximum);
-            var pixel = pixels[(cell * BytesPerPixel)..];
-            pixel[0] = colour.Red;
-            pixel[1] = colour.Green;
-            pixel[2] = colour.Blue;
+            var pixel = cell * BytesPerPixel;
+            pixels[pixel] = colour.Red;
+            pixels[pixel + 1] = colour.Green;
+            pixels[pixel + 2] = colour.Blue;
         }
 
         return new FieldImage(

@@ -1,3 +1,3 @@
-**Now:** The picture file writer works and is tested; the colours come next
+**Now:** Grids now turn into coloured pictures; writing their scale out comes next
 **Health:** slowed
-**Updated:** 2026-12-09T11:30:00Z
+**Updated:** 2026-12-09T11:50:53Z
