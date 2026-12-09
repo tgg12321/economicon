@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -174,6 +175,11 @@ public class BenchSystemTimesTests
                 // Capturing, so the world's zone around each system reads the clock as a system's own
                 // time is counted here: twice a system, when it opens and when it closes.
                 Profiler = new Profiler(clock, capacity: 8) { Capturing = true },
+
+                // No system of this world splits its work: a scheduler of the calling thread alone makes no
+                // thread, so nothing is left to dispose.
+                Jobs = new JobScheduler(threadCount: 1),
+                ChunkSize = 1,
                 MaximumLiveEntityIds = 1,
                 TimedTickCapacity = TestBench.MeasuredTicks,
             }.Build();

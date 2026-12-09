@@ -34,6 +34,10 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
     // Nothing in the run spawns, so the world holds the fewest IDs an allocator is built with.
     private const int MaximumLiveEntityIds = 1;
 
+    // What a system that splits its work is handed for a chunk: the size the jobs-load scenario measured as
+    // the fastest (work/m1-jobs/progress.md, T1). None of the built-in load's does; a mod's may.
+    private const int ChunkSize = JobsLoad.ScenarioChunkSize;
+
     private const int RandomIdDigits = 6;
 
     /// <summary>
@@ -77,6 +81,8 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
                 Log = log,
                 Metrics = metrics,
                 Profiler = profiler,
+                Jobs = scheduler,
+                ChunkSize = ChunkSize,
                 MaximumLiveEntityIds = MaximumLiveEntityIds,
                 TimedTickCapacity = Ticks,
             }.Build();
@@ -84,8 +90,8 @@ internal sealed record DiagRun(string RunId, string Log, string Metrics, string 
             {
                 world.Advance();
 
-                // Beside the world and after its tick: the parallel load is the run's own and no system of
-                // the world, which hands its systems no scheduler yet.
+                // Beside the world and after its tick, on the scheduler the world's systems are handed: the
+                // parallel load makes every thread meet for the trace's sake, which is no system's work.
                 parallelLoad.RunTick();
             }
         }

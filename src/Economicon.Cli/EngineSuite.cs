@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -36,6 +37,10 @@ public sealed partial class EngineSuite : IDisposable
     // builds leaves out the check on which stores a system touches, which a test's and a development run's
     // world has on (work/m1-table-stores-hashing/progress.md, T6).
     private const bool ChecksStoreAccess = false;
+
+    // No system of the suite's worlds splits its work, so the scheduler they are handed is the calling thread
+    // alone and makes no thread.
+    private readonly JobScheduler _worldJobs = new(threadCount: 1);
 
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
@@ -210,6 +215,7 @@ public sealed partial class EngineSuite : IDisposable
         _scheduleLoadLog?.Dispose();
         _jobsLoadOnOneThread?.Dispose();
         _jobsLoadOnEightThreads?.Dispose();
+        _worldJobs.Dispose();
     }
 
     // One run of jobs-load. The report carries its thread count, chunk size and chunk count, the bytes of
@@ -265,6 +271,8 @@ public sealed partial class EngineSuite : IDisposable
             Log = log,
             Metrics = metrics,
             Profiler = profiler,
+            Jobs = _worldJobs,
+            ChunkSize = JobsLoad.ScenarioChunkSize,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = DiagLoadMeasuredTicks,
             ChecksStoreAccess = ChecksStoreAccess,
@@ -301,6 +309,8 @@ public sealed partial class EngineSuite : IDisposable
             Log = log,
             Metrics = metrics,
             Profiler = profiler,
+            Jobs = _worldJobs,
+            ChunkSize = JobsLoad.ScenarioChunkSize,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = ScheduleLoadMeasuredTicks,
             ChecksStoreAccess = ChecksStoreAccess,

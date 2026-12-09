@@ -154,3 +154,11 @@ Economicon.Sim.HashTrail.StoreCount.get -> int
 Economicon.Sim.World.FinalStateHash() -> ulong
 Economicon.Sim.WorldStateHashes
 static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!
+Economicon.Sim.SystemContext.ChunkSize.get -> int
+Economicon.Sim.SystemContext.ChunkStream(in Economicon.Core.Jobs.Chunk chunk) -> Economicon.Core.RandomSource
+Economicon.Sim.SystemContext.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
+Economicon.Sim.World.ChunkSize.get -> int
+Economicon.Sim.WorldBuilder.ChunkSize.get -> int
+Economicon.Sim.WorldBuilder.ChunkSize.init -> void
+Economicon.Sim.WorldBuilder.Jobs.get -> Economicon.Core.Jobs.JobScheduler!
+Economicon.Sim.WorldBuilder.Jobs.init -> void

@@ -20,7 +20,7 @@ public sealed class JobsLoad : IDisposable
 
     // The chunk size the spike measured fastest for this body (work/m1-jobs/questions.md, A9). A system is
     // handed its chunk size; the scenario has no world to hand it one, so it fixes this.
-    private const int ScenarioChunkSize = 1_024;
+    internal const int ScenarioChunkSize = 1_024;
 
     // The system whose draws these are: the scenario's own name, so the key the chunks' streams are folded
     // from is one a reader of the report can look up.

@@ -2,14 +2,16 @@
 
 using System.Text;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Microsoft.Extensions.Logging;
 
 namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// What a host hands a world, made once for a test: the world's seed, a clock that stands still, a log over a
-/// stream the test reads back, a metric sampler and a profiler. Tests build their worlds through this, so
-/// what every world is given is stated in one place and is disposed with the test.
+/// stream the test reads back, a metric sampler, a profiler, and the job scheduler and chunk size its systems
+/// split their work with. Tests build their worlds through this, so what every world is given is stated in
+/// one place and is disposed with the test.
 /// </summary>
 internal sealed class WorldHost : IDisposable
 {
@@ -21,10 +23,16 @@ internal sealed class WorldHost : IDisposable
     private readonly bool _checksStoreAccess;
     private readonly int _hashInterval;
     private readonly int _hashTicks;
+    private readonly int _chunkSize;
+
+    // The host's own scheduler; none when the test handed in a pool several worlds share, which stays the
+    // test's to dispose.
+    private readonly JobScheduler? _ownJobs;
 
     internal WorldHost(
         ulong seed = 20_261_209, int timedTicks = 8, long clockStep = 0, bool checksStoreAccess = true,
-        int hashInterval = 1, int hashTicks = 128)
+        int hashInterval = 1, int hashTicks = 128, int threads = 1, int chunkSize = 16, int ticksPerSample = 1,
+        JobScheduler? sharedJobs = null)
     {
         Seed = new WorldSeed(seed);
         Time = new FakeTime { Step = clockStep };
@@ -37,6 +45,10 @@ internal sealed class WorldHost : IDisposable
         _checksStoreAccess = checksStoreAccess;
         _hashInterval = hashInterval;
         _hashTicks = hashTicks;
+        _chunkSize = chunkSize;
+        _ownJobs = sharedJobs is null ? new JobScheduler(threads) : null;
+        Jobs = sharedJobs ?? _ownJobs!;
+        Metrics = new MetricSampler(capacity: 8, ticksPerSample);
     }
 
     internal WorldSeed Seed { get; }
@@ -45,9 +57,11 @@ internal sealed class WorldHost : IDisposable
 
     internal JsonLinesLog Log { get; }
 
-    internal MetricSampler Metrics { get; } = new(capacity: 8);
+    internal MetricSampler Metrics { get; }
 
     internal Profiler Profiler { get; }
+
+    internal JobScheduler Jobs { get; }
 
     /// <summary>A builder of a world with these things, for a test that wants to watch the build itself.</summary>
     internal WorldBuilder Builder(IReadOnlyList<IModule> modules) =>
@@ -58,6 +72,8 @@ internal sealed class WorldHost : IDisposable
             Log = Log,
             Metrics = Metrics,
             Profiler = Profiler,
+            Jobs = Jobs,
+            ChunkSize = _chunkSize,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = _timedTicks,
             ChecksStoreAccess = _checksStoreAccess,
@@ -77,6 +93,7 @@ internal sealed class WorldHost : IDisposable
     // The log before the stream it writes: its own thread ends once every line is in the stream.
     public void Dispose()
     {
+        _ownJobs?.Dispose();
         Metrics.Dispose();
         Log.Dispose();
         _written.Dispose();

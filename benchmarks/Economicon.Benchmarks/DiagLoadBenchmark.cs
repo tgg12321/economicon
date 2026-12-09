@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using Economicon.Cli;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -34,6 +35,9 @@ public static class DiagLoadBenchmark
         using var metrics = new MetricSampler(RingCapacity);
         using var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information, LogLinesPerTick);
 
+        // No system of the load splits its work, so its scheduler is the calling thread alone.
+        using var jobs = new JobScheduler(threadCount: 1);
+
         // The same world econ bench runs the scenario in (EngineSuite), so the two programs time the same
         // tick: the engine's diag module alone, and the world around it setting the log context, timing every
         // system and sampling the tick's metrics.
@@ -44,6 +48,8 @@ public static class DiagLoadBenchmark
             Log = log,
             Metrics = metrics,
             Profiler = profiler,
+            Jobs = jobs,
+            ChunkSize = 1,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = measuredTicks,
         }.Build();

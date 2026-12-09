@@ -2,13 +2,14 @@
 
 using System.Globalization;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 
 namespace Economicon.Sim;
 
 /// <summary>
 /// Builds a <see cref="World"/> from its modules and the things the host gives that one world: its seed, the
-/// clock to time its work by, the log, metric sampler and profiler its systems write into, and how many
-/// entity IDs it may hold. The modules may be handed in any order: the builder calls each one's
+/// clock to time its work by, the log, metric sampler and profiler its systems write into, the job scheduler
+/// and chunk size they split their work with, and how many entity IDs it may hold. The modules may be handed in any order: the builder calls each one's
 /// <see cref="IModule.Register"/> after the modules it depends on, and breaks a tie by module ID, so the same
 /// modules always register in the same order. Anything wrong with them is a <see cref="WorldLoadException"/>
 /// and no world is returned.
@@ -45,6 +46,20 @@ public sealed class WorldBuilder
 
     /// <summary>The profiler the world's zones are recorded in.</summary>
     public required Profiler Profiler { get; init; }
+
+    /// <summary>
+    /// The job scheduler the world's systems split their work across threads with, handed to each in its
+    /// <see cref="SystemContext"/>. It stays the host's: many worlds may be handed the same one, and the host
+    /// disposes it when the last of them is done.
+    /// </summary>
+    public required JobScheduler Jobs { get; init; }
+
+    /// <summary>
+    /// How many elements a chunk of a system's parallel work holds. It is part of what the world computes:
+    /// a chunk's random stream is keyed by the chunk's index, so the same world run with another chunk size
+    /// is another run. It never follows from the number of threads.
+    /// </summary>
+    public required int ChunkSize { get; init; }
 
     /// <summary>
     /// The most entity IDs the world may hold at once: the bound its <see cref="World.Entities"/> is built
@@ -90,7 +105,7 @@ public sealed class WorldBuilder
     /// registered or the phase order contradicts it, a module's system takes the engine's own phase, or a
     /// module threw while it registered, the world cannot keep <see cref="TimedTickCapacity"/> ticks of
     /// its systems' times or <see cref="HashTickCapacity"/> hash ticks of its stores' hashes, or
-    /// <see cref="HashInterval"/> is under 1. Nothing is built: the world does not exist to be half-loaded.
+    /// <see cref="HashInterval"/> or <see cref="ChunkSize"/> is under 1. Nothing is built: the world does not exist to be half-loaded.
     /// </exception>
     public World Build()
     {
@@ -136,6 +151,12 @@ public sealed class WorldBuilder
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A world must keep at least one tick of its systems' times, not {TimedTickCapacity}."));
+        }
+
+        if (ChunkSize < 1)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's chunk size must be 1 element or more, not {ChunkSize}."));
         }
 
         if (HashInterval < 1)

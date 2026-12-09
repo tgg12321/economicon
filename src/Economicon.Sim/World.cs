@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Core.Jobs;
 
 namespace Economicon.Sim;
 
@@ -14,6 +15,7 @@ public sealed class World
     private readonly WorldStores _stores;
     private readonly SystemStoreAccess _access;
     private readonly TimeProvider _time;
+    private readonly JobScheduler _jobs;
 
     // A ring of the latest ticks' per-system times, tick-major so a tick fills one run of it in run order.
     // Taken once: a tick writes into it and never grows it, which is what the world's 0 bytes a tick needs.
@@ -26,6 +28,8 @@ public sealed class World
         _stores = stores;
         _access = access;
         _time = built.Time;
+        _jobs = built.Jobs;
+        ChunkSize = built.ChunkSize;
         TimedTickCapacity = built.TimedTickCapacity;
         _times = new long[schedule.Count * built.TimedTickCapacity];
         Seed = built.Seed;
@@ -111,6 +115,12 @@ public sealed class World
     /// <exception cref="InvalidOperationException">The world has closed no hash tick yet.</exception>
     public ulong FinalStateHash() => HashTrail.HashOfTheLatestTick();
 
+    /// <summary>
+    /// How many elements a chunk of a system's parallel work holds: what its host built it with
+    /// (<see cref="WorldBuilder.ChunkSize"/>).
+    /// </summary>
+    public int ChunkSize { get; }
+
     /// <summary>How many of the latest ticks the world keeps every system's time for.</summary>
     public int TimedTickCapacity { get; }
 
@@ -142,7 +152,8 @@ public sealed class World
 
     /// <summary>
     /// Runs one tick: the six phases in their fixed order, and the systems of each phase one after another,
-    /// all on the thread that called this. Every line a system writes carries this tick and that system's ID.
+    /// each started on the thread that called this; a system may split its own work across the threads of
+    /// the scheduler its context hands it. Every line a system writes carries this tick and that system's ID.
     /// The tick ends by recording every store's hash in the <see cref="HashTrail"/> when it is a hash tick,
     /// and by closing the tick on the world's metrics, so what any phase recorded is in that tick's sample
     /// (design section 4.4).
@@ -160,7 +171,7 @@ public sealed class World
             var name = _schedule.NameAt(order);
             Log.Tick = tick;
             Log.System = name;
-            var context = new SystemContext(tick, Seed, _schedule.IdAt(order));
+            var context = new SystemContext(tick, Seed, _schedule.IdAt(order), _jobs, ChunkSize);
             _access.Grant(order);
             try
             {

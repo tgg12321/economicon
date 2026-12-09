@@ -357,6 +357,8 @@ public class WorldHashTrailTests
             Log = host.Log,
             Metrics = host.Metrics,
             Profiler = host.Profiler,
+            Jobs = host.Jobs,
+            ChunkSize = 1,
             MaximumLiveEntityIds = WorldHost.MaximumLiveEntityIds,
             TimedTickCapacity = 1,
         };
