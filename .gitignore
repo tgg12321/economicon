@@ -14,6 +14,9 @@ tmp/
 # A baseline still being recorded: econ bench --record keeps its runs here until the fifth writes the baseline
 *.recording.jsonl
 
+# What a golden test produced when it differed from its .verified file (Economicon.Testing's Golden)
+*.received.*
+
 # IDE
 .vs/
 .vscode/
