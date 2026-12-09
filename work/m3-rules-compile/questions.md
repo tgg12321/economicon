@@ -217,3 +217,49 @@ on a side of `and`/`or` that stopping early skips. A failed row's result means n
 failure (skip, log, a default) is the evaluating system's, in `m3-rules-world`.
 **To change it later:** `RuleStepFailures`, `FailureOf`, the fold of the generated rules' fingerprint and
 whatever `m3-rules-world` has bound; a new kind is one enum member and the operation that reports it.
+
+## A16 (T7, 2026-12-09): The speed check's formula reads its three fixed numbers as values, not as written numbers
+**Question:** `rules-load`'s formula was drawn up as `clamp(a * (1.0 + b) - c * d, 0.0, e) + max(f, 0.5)`, but a
+rule cannot hold a number with a fraction until T8 converts one exactly (A3). What does the scenario evaluate,
+given that its baseline is recorded once, here?
+**Options:** (a) The same 16 nodes with the three numbers as values that hold the same number on every row
+(`one`, `zero`, `half`): `clamp(a * (one + b) - c * d, zero, e) + max(f, half)`. It compiles today, it is the
+shape T5 and T6 timed, and the condition still has a written number (`n > 0`). It reads three more columns a
+tick than written numbers would, so it is the slightly harder case. (b) Wait for T8 and record the baseline
+then: T7 could not finish before T8, and T8 waits on two other goals. (c) Record now with values and switch to
+written numbers after T8: the baseline would then measure something else, and re-recording one is the owner's.
+**Chosen:** (a), and the scenario stays this way after T8. Its fold over a pass is `0x21FE8D3646E90A14`, the
+number T2's hand-built evaluators and hand-written C# reached for the formula with written numbers, so it
+computes the same results.
+**To change it later:** the formula's text in `RulesLoad`, three columns of its table, and a new baseline for
+the owner's PC, which only the owner re-records.
+
+## A17 (T7, 2026-12-09): A new command prints one check number for the rule maths, the same from every build
+**Question:** Where does the NativeAOT job evaluate the 10,000 generated rules, and how does it fail unless it
+reaches the tests' constant?
+**Options:** (a) A verb, `econ rules samples [--json]`: the binary compiles and evaluates the samples itself
+and prints `{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x6B7EAA2172098DAB"}`; the job
+runs it on the regular and the NativeAOT build, looks for the constant in the native output and compares the
+two outputs byte for byte, as it does for `info --json`. (b) A bench scenario whose produced value is the
+fingerprint: `econ bench` exits 1 on a machine with no baseline for the scenario, which a hosted runner never
+has, and compiling 10,000 rules is load-time work with no tick to budget. (c) A field in `info --json`: every
+`econ info` would compile and evaluate 10,000 rules.
+**Chosen:** (a). The constant is written twice, in `RuleSamplesTests` and in `.github/workflows/ci.yml`; a
+test holds the verb's output to the tests' constant, so the two can only part if the workflow file is left
+behind, and then the NativeAOT job is red.
+**To change it later:** the verb's two lines in `Program`, `RuleSamplesReport`, its tests and three steps of
+the workflow. Nothing in the engine's libraries depends on it.
+
+## A18 (T7, 2026-12-09): The speed check for rules must now finish in 2.9 ms, a little tighter than the 3 asked
+**Question:** goal.md's budget for `rules-load` is provisional (a median of at most 3 ms) and may be tightened
+from measurements, never loosened. What is it, and what are the limits goal.md does not name (the 99th
+percentile and the slowest tick)?
+**Options:** (a) The rule the suite's other budgets follow: the median at 1.9 times the slowest median of five
+Release runs on the owner's PC, the 99th percentile at 2.5 times the worst, the slowest tick at one frame
+(6.9 ms). From medians of 1.530 to 1.540 ms and 99th percentiles to 1.635 ms: 2.9 ms, 4.1 ms, 6.9 ms. (b) Keep
+3 ms and give the other two the frame: looser than the measurement supports. (c) Tighten to just above the
+measurement (say 1.7 ms): the owner's own game beside a run would fail it; passes with the PC 23 to 64 % busy
+measured 1.69 to 2.81 ms.
+**Chosen:** (a).
+**To change it later:** three numbers in `RulesLoad.Budget` and the test that holds them. Tightening further
+is free; loosening any of them is the owner's.
