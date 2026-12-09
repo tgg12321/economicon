@@ -757,7 +757,8 @@ public class EngineSuiteTests
 
     // The one scenario of the suite the zero-byte rule is relaxed for, and the only one: .NET 10 has no
     // deflater that can be reused for a second image, so a picture cannot be made without allocating the
-    // compressor's object graph (the owner's answer to Q1, work/m2-field-images/questions.md).
+    // compressor's object graph (Q1, work/m2-field-images/questions.md, chosen by the session under the owner's
+    // overnight delegation and waiting on his review).
     [Test]
     public void Scenarios_TheEnginesSuite_AllowFieldImageAloneAnyByteAtAll()
     {

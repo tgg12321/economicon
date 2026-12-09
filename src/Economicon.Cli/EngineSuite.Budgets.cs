@@ -185,8 +185,9 @@ public sealed partial class EngineSuite
     // The bytes a measured tick of field-image may allocate, the one relaxation of the bench's zero-byte
     // rule in the suite. .NET 10 has no deflater that can be reused for a second image and no streamless
     // encoder, so every picture allocates the compressor's object graph: measured at 280 B an image, which
-    // does not move with the compression level, the settings or the size of the picture. The owner allowed
-    // 512 B a picture (his answer to Q1, work/m2-field-images/questions.md), which leaves room above the
+    // does not move with the compression level, the settings or the size of the picture. 512 B a picture was
+    // chosen by the session under the owner's overnight delegation and waits on his review (Q1,
+    // work/m2-field-images/questions.md). It leaves room above the
     // measured figure without leaving room for a regression: anything that allocated per pixel, per row or
     // on the large object heap is thousands of times past it and still fails the scenario.
     private const int FieldImageBytesAllowedPerTick = 512;

@@ -10,7 +10,8 @@ namespace Economicon.Core.Tests;
 /// encoder keep the buffers of the largest picture they have been given, so every picture after it draws and
 /// filters into buffers that already exist. Encoding is not quite free, and cannot be: .NET 10 has no
 /// deflater that can be reused for a second stream and no streamless encoder, so each picture allocates the
-/// compressor's object graph (the owner's answer to Q1, work/m2-field-images/questions.md). What is held
+/// compressor's object graph (Q1, work/m2-field-images/questions.md, chosen by the session under the owner's
+/// overnight delegation and waiting on his review). What is held
 /// here is that the cost is a fixed scrap a picture and not a cost that grows with the picture.
 /// </summary>
 // Allocation.Measure counts the bytes of one thread, so nothing else may run beside this fixture.

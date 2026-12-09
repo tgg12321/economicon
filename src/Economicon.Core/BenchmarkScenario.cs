@@ -61,8 +61,9 @@ public sealed class BenchmarkScenario
     /// states an allowance only where the work it measures cannot reach zero on the runtime the engine is
     /// built for, and then only the bytes it cannot avoid - a regression that allocated per element, per row
     /// or on the large object heap is far past such an allowance and still fails. The engine's field-image
-    /// scenario is the only one that states one (<c>EngineSuite</c>; the owner's answer to Q1 of
-    /// work/m2-field-images/questions.md).
+    /// scenario is the only one that states one (<c>EngineSuite</c>; Q1 of
+    /// work/m2-field-images/questions.md, chosen by the session under the owner's overnight delegation and
+    /// waiting on his review).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Fewer bytes than none, which would be stricter than the rule this is an exception to.
