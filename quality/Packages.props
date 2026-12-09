@@ -15,5 +15,8 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <!-- The logging API (ILogger, the [LoggerMessage] source generator). Sinks are our own (design section 9). -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <!-- xxHash3 for state hashes (design sections 6 and 11), granted by the owner on 2026-12-09 for
+         Economicon.Sim alone. The version is the runtime's own, as the logging package's is. -->
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
   </ItemGroup>
 </Project>

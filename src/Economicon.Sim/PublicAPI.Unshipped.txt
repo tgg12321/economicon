@@ -1,1 +1,3 @@
 #nullable enable
+Economicon.Sim.StateHash
+static Economicon.Sim.StateHash.Of(System.ReadOnlySpan<byte> bytes) -> ulong
