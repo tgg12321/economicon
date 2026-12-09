@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+
 namespace Economicon.Core;
 
 /// <summary>
@@ -21,10 +23,11 @@ public static class FieldRamp
     // is 2,040 steps, and the mixing weights are over 255 too, so a step is one weight.
     private const int StepsPerSegment = 255;
 
-    // The stops in order, lowest value first. Read-only after construction, so a shared table is not mutable
-    // static state. An odd count is deliberate: the value halfway between the minimum and the maximum lands on
-    // the middle stop.
-    private static readonly FieldColour[] StopTable =
+    // The stops in order, lowest value first. An ImmutableArray because a static array's elements can be
+    // changed through it, which ECON0102 reports: the stops are constants, and the wrapper is what says so.
+    // An odd count is deliberate: the value halfway between the minimum and the maximum lands on the middle
+    // stop.
+    private static readonly ImmutableArray<FieldColour> StopTable =
     [
         new(68, 1, 84),
         new(71, 45, 123),
@@ -38,10 +41,10 @@ public static class FieldRamp
     ];
 
     /// <summary>The ramp's colour stops in order, from the lowest value's colour to the highest value's.</summary>
-    public static ReadOnlySpan<FieldColour> Stops => StopTable;
+    public static ReadOnlySpan<FieldColour> Stops => StopTable.AsSpan();
 
     // The same stops as memory, which a description can hold: a struct cannot hold a span.
-    internal static ReadOnlyMemory<FieldColour> StopMemory => StopTable;
+    internal static ReadOnlyMemory<FieldColour> StopMemory => StopTable.AsMemory();
 
     /// <summary>
     /// The colour the ramp gives <paramref name="value"/> on a scale running from
@@ -63,7 +66,8 @@ public static class FieldRamp
             throw new ArgumentOutOfRangeException(
                 nameof(maximum),
                 maximum,
-                $"A ramp runs upwards, and the maximum {maximum} is below the minimum {minimum}.");
+                FormattableString.Invariant(
+                    $"A ramp runs upwards, and the maximum {maximum} is below the minimum {minimum}."));
         }
 
         // Both ends first: they are the two cases the arithmetic below cannot do (an equal minimum and maximum

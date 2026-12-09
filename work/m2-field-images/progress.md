@@ -974,3 +974,16 @@ had 28 % of its budget to spare.
 - The engine on .NET 11 would let the allowance go back to 0: its `ZLibEncoder` is streamless and reusable
   through `Reset()`. Named in Q1 as one of the owner's options; moving the target framework is well outside
   this goal.
+
+## Merge of origin/main (m1-world-schedule, m1-table-stores-hashing, m1-ci-hash-compare, m4-gpu-spike)
+
+- `EngineSuite`: main's scenarios keep main's order (diag-load, fixed-math, dmath, rng-draws, entity-ids,
+  schedule-load, hash-load) and field-image runs after them, at index 7. Its tick counts, budget and byte
+  allowance moved unchanged into `EngineSuite.Budgets.cs`, beside main's. hash-load's and field-image's
+  entries moved out of `Scenarios()` into one method each, which the 50-line method limit needed.
+- `EngineSuiteTests`: every test from both sides kept; field-image's tests read index 7. The renamed note
+  `Scenarios_TheOtherSix_CountNothing` -> `Scenarios_TheOtherSeven_CountNothing`: field-image counts nothing
+  either, so the test now covers it too (and `Scenarios_ThatRunNoWorld_GiveNoStateHashes` covers it as well).
+- Main's determinism analyzers (ECON0102, ECON0105) flagged this goal's Core code: `Crc32`'s table and
+  `FieldRamp`'s stops became `ImmutableArray`, as `DMath`'s tables are, and the exception messages of
+  `PngEncoder` and `FieldRasterizer` format through `FormattableString.Invariant`. No behaviour changed.

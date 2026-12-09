@@ -13,7 +13,18 @@
     <!-- Pre-approved for use when first needed (see .claude/rules/tests.md). -->
     <PackageVersion Include="CsCheck" Version="5.0.2" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- The compiler surface the determinism analyzers and the log generator are written against. An
+         analyzer built against a newer compiler than the one running the build fails to load, an older one
+         loads, so this is the lowest version of the band the pinned SDK belongs to rather than the newest
+         released: global.json pins 10.0.100 and rolls forward, and the compiler of the 10.0.4xx SDK in use
+         reports 5.9.0. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <!-- The logging API (ILogger, the [LoggerMessage] source generator). Sinks are our own (design section 9). -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <!-- xxHash3 for state hashes (design sections 6 and 11), granted by the owner on 2026-12-09 for
+         Economicon.Sim alone. The version is the runtime's own, as the logging package's is. -->
+    <PackageVersion Include="System.IO.Hashing" Version="10.0.15" />
+    <!-- SDL3 with its C# bindings: the platform layer and SDL_gpu (design sections 10 and 11). -->
+    <PackageVersion Include="ppy.SDL3-CS" Version="2026.1002.1" />
   </ItemGroup>
 </Project>

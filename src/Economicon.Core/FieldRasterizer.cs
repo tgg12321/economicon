@@ -71,8 +71,9 @@ public sealed class FieldRasterizer
             throw new ArgumentOutOfRangeException(
                 nameof(width),
                 cells,
-                $"A grid of {width} by {height} holds {cells} cells; a field image holds at most "
-                + $"{PngEncoder.MaxPixels}.");
+                FormattableString.Invariant(
+                    $"A grid of {width} by {height} holds {cells} cells; a field image holds at most ")
+                + FormattableString.Invariant($"{PngEncoder.MaxPixels}."));
         }
 
         return cells;
@@ -98,7 +99,8 @@ public sealed class FieldRasterizer
         if (values.Length != cells)
         {
             throw new ArgumentException(
-                $"A grid of {width} by {height} needs {cells} values, one for each cell; {values.Length} were "
+                FormattableString.Invariant(
+                    $"A grid of {width} by {height} needs {cells} values, one for each cell; {values.Length} were ")
                 + "given.",
                 nameof(values));
         }

@@ -9,5 +9,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
+    <!-- The engine suite's hash-load scenario takes the state hash, so the NativeAOT publish of econ holds
+         the hashing code (work/m1-table-stores-hashing/goal.md, Done when, item 8). -->
+    <ProjectReference Include="../Economicon.Sim/Economicon.Sim.csproj" />
+    <ProjectReference Include="../Economicon.Content/Economicon.Content.csproj" />
   </ItemGroup>
 </Project>

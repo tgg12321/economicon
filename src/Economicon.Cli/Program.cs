@@ -3,6 +3,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -10,6 +11,9 @@ namespace Economicon.Cli;
 public static class Program
 {
     private const string DefaultRunsFolder = "runs";
+
+    // What every line of output a machine compares ends with, whatever the platform's own newline is.
+    private const char LineFeed = '\n';
 
     public static int Main(string[] args) => Run(args, Console.Out, Console.Error);
 
@@ -20,10 +24,10 @@ public static class Program
     /// <summary>
     /// Runs one command line with the given clock. The engine reads no clock itself; this program is where
     /// the real one is handed in. Until the mod loader exists (M6), it is also where a mod's code is handed in:
-    /// <paramref name="mods"/> take part in the run of <c>diag</c>.
+    /// <paramref name="mods"/> are modules of the world <c>diag</c> runs, in any order.
     /// </summary>
     public static int Run(
-        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<DiagWorkload> mods)
+        string[] args, TextWriter output, TextWriter error, TimeProvider time, params ReadOnlySpan<IModule> mods)
     {
         switch (args)
         {
@@ -34,15 +38,21 @@ public static class Program
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");
                 return ExitCode.Ok;
             case ["info", "--json"]:
-                output.WriteLine(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
+                // The line ends with the one byte this program writes and not with the newline the writer or
+                // the platform would choose: CI compares this output between Windows, Linux, macOS and the
+                // native build byte for byte (work/m0-build-guarantees/summary.md).
+                output.Write(JsonSerializer.Serialize(EngineDescription.OfThisBuild(), EconJsonContext.Default.EngineDescription));
+                output.Write(LineFeed);
                 return ExitCode.Ok;
             case ["info", ..]:
                 error.WriteLine($"Usage: econ info [--json]. Got: econ {string.Join(' ', args)}");
                 return ExitCode.UsageError;
             case ["diag", .. var options]:
                 return Diag(options, output, error, time, mods);
+            case ["hash-trail", .. var options]:
+                return HashTrailCommand.Run(options, output, error, default);
             default:
-                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, info");
+                error.WriteLine($"Unknown command '{args[0]}'. Commands: bench, diag, hash-trail, info");
                 return ExitCode.UsageError;
         }
     }
@@ -50,7 +60,7 @@ public static class Program
     /// <summary>
     /// Runs one command line with the given clock, a way to read the host a baseline is looked up under, and
     /// benchmark scenarios <c>bench</c> may run. Until the mod loader exists (M6), this is where a mod's
-    /// scenario is handed in, as a mod's workload is handed to <c>diag</c>. Any other command runs as above.
+    /// scenario is handed in, as a mod's module is handed to <c>diag</c>. Any other command runs as above.
     /// </summary>
     public static int Run(
         string[] args, TextWriter output, TextWriter error, TimeProvider time, Func<BenchmarkHost> host,
@@ -59,8 +69,19 @@ public static class Program
             ? BenchCommand.Run(options, output, error, time, host, scenarios)
             : Run(args, output, error, time);
 
+    /// <summary>
+    /// Runs one command line with hash trail sections a mod declared, which <c>hash-trail</c> writes after
+    /// the engine's own. Until the mod loader exists (M6), this is where a mod's section is handed in, as a
+    /// mod's scenario is handed to <c>bench</c>. Any other command runs as above.
+    /// </summary>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, params ReadOnlySpan<HashTrailSection> sections) =>
+        args is ["hash-trail", .. var options]
+            ? HashTrailCommand.Run(options, output, error, sections)
+            : Run(args, output, error, TimeProvider.System);
+
     private static int Diag(
-        string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<DiagWorkload> mods)
+        string[] options, TextWriter output, TextWriter error, TimeProvider time, ReadOnlySpan<IModule> mods)
     {
         var json = false;
         var runsFolder = DefaultRunsFolder;

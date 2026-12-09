@@ -1,1 +1,156 @@
 #nullable enable
+Economicon.Sim.IStateStore
+Economicon.Sim.IStateStore.Hash() -> ulong
+Economicon.Sim.IStateStore.HashCount.get -> long
+Economicon.Sim.IStateStore.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.IStateStore.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Economicon.Sim.StateHash
+Economicon.Sim.TableStore
+Economicon.Sim.TableStore.Hash() -> ulong
+Economicon.Sim.TableStore.HashCount.get -> long
+Economicon.Sim.TableStore.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.TableStore.Read<T>(int column) -> System.ReadOnlySpan<T>
+Economicon.Sim.TableStore.RowCount.get -> int
+Economicon.Sim.TableStore.TableStore(Economicon.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> void
+Economicon.Sim.TableStore.Write<T>(int column) -> System.Span<T>
+Economicon.Sim.TableStore.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+static Economicon.Sim.StateHash.Of(System.ReadOnlySpan<byte> bytes) -> ulong
+Economicon.Sim.IModule
+Economicon.Sim.IModule.DependsOn.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.IModule.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.IModule.Register(Economicon.Sim.ModuleBuilder! builder) -> void
+Economicon.Sim.IModule.Version.get -> Economicon.Sim.ModuleVersion
+Economicon.Sim.ISystem
+Economicon.Sim.ISystem.Run(in Economicon.Sim.SystemContext context) -> void
+Economicon.Sim.IWorldPart
+Economicon.Sim.IWorldPart.Build(Economicon.Sim.WorldPartBuilder! builder) -> void
+Economicon.Sim.IWorldPart.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ModuleBuilder
+Economicon.Sim.ModuleBuilder.AddPart(Economicon.Sim.IWorldPart! part) -> void
+Economicon.Sim.ModuleBuilder.AddSystem(Economicon.Sim.SystemDeclaration! system) -> void
+Economicon.Sim.ModuleBuilder.Log.get -> Economicon.Core.JsonLinesLog!
+Economicon.Sim.ModuleBuilder.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.ModuleBuilder.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.ModuleBuilder.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Sim.ModuleVersion
+Economicon.Sim.ModuleVersion.Deconstruct(out int Major, out int Minor, out int Patch) -> void
+Economicon.Sim.ModuleVersion.Equals(Economicon.Sim.ModuleVersion other) -> bool
+Economicon.Sim.ModuleVersion.Major.get -> int
+Economicon.Sim.ModuleVersion.Major.init -> void
+Economicon.Sim.ModuleVersion.Minor.get -> int
+Economicon.Sim.ModuleVersion.Minor.init -> void
+Economicon.Sim.ModuleVersion.ModuleVersion() -> void
+Economicon.Sim.ModuleVersion.ModuleVersion(int Major, int Minor, int Patch) -> void
+Economicon.Sim.ModuleVersion.Patch.get -> int
+Economicon.Sim.ModuleVersion.Patch.init -> void
+Economicon.Sim.RegisteredSystem
+Economicon.Sim.RegisteredSystem.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RegisteredSystem.Module.get -> Economicon.Core.NamespacedId
+Economicon.Sim.RegisteredSystem.Phase.get -> Economicon.Sim.SystemPhase
+Economicon.Sim.RegisteredSystem.RegisteredSystem() -> void
+Economicon.Sim.SystemContext
+Economicon.Sim.SystemContext.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Sim.SystemContext.System.get -> Economicon.Core.NamespacedId
+Economicon.Sim.SystemContext.SystemContext() -> void
+Economicon.Sim.SystemContext.Tick.get -> long
+Economicon.Sim.SystemDeclaration
+Economicon.Sim.SystemDeclaration.After.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.After.init -> void
+Economicon.Sim.SystemDeclaration.Before.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Before.init -> void
+Economicon.Sim.SystemDeclaration.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.SystemDeclaration.Phase.get -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemDeclaration.System.get -> Economicon.Sim.ISystem!
+Economicon.Sim.SystemDeclaration.SystemDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.SystemPhase phase, Economicon.Sim.ISystem! system) -> void
+Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.ApplyCommands = 0 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.ApplyStructuralChanges = 4 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.PostUpdate = 3 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.PreUpdate = 1 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.Publish = 5 -> Economicon.Sim.SystemPhase
+Economicon.Sim.SystemPhase.Update = 2 -> Economicon.Sim.SystemPhase
+Economicon.Sim.World
+Economicon.Sim.World.Advance() -> void
+Economicon.Sim.World.Entities.get -> Economicon.Core.EntityIdAllocator!
+Economicon.Sim.World.GetPhase(int order) -> Economicon.Sim.SystemPhase
+Economicon.Sim.World.GetSystem(int order) -> Economicon.Core.NamespacedId
+Economicon.Sim.World.GetSystemTime(int order, int timedTick) -> long
+Economicon.Sim.World.Log.get -> Economicon.Core.JsonLinesLog!
+Economicon.Sim.World.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.World.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Sim.World.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Sim.World.SystemCount.get -> int
+Economicon.Sim.World.Tick.get -> long
+Economicon.Sim.World.TimedTickCapacity.get -> int
+Economicon.Sim.World.TimedTickCount.get -> int
+Economicon.Sim.World.TimestampFrequency.get -> long
+Economicon.Sim.WorldBuilder
+Economicon.Sim.WorldBuilder.Build() -> Economicon.Sim.World!
+Economicon.Sim.WorldBuilder.Log.get -> Economicon.Core.JsonLinesLog!
+Economicon.Sim.WorldBuilder.Log.init -> void
+Economicon.Sim.WorldBuilder.MaximumLiveEntityIds.get -> int
+Economicon.Sim.WorldBuilder.MaximumLiveEntityIds.init -> void
+Economicon.Sim.WorldBuilder.Metrics.get -> Economicon.Core.MetricSampler!
+Economicon.Sim.WorldBuilder.Metrics.init -> void
+Economicon.Sim.WorldBuilder.Profiler.get -> Economicon.Core.Profiler!
+Economicon.Sim.WorldBuilder.Profiler.init -> void
+Economicon.Sim.WorldBuilder.Seed.get -> Economicon.Core.WorldSeed
+Economicon.Sim.WorldBuilder.Seed.init -> void
+Economicon.Sim.WorldBuilder.Time.get -> System.TimeProvider!
+Economicon.Sim.WorldBuilder.Time.init -> void
+Economicon.Sim.WorldBuilder.TimedTickCapacity.get -> int
+Economicon.Sim.WorldBuilder.TimedTickCapacity.init -> void
+Economicon.Sim.WorldBuilder.WorldBuilder(System.Collections.Generic.IReadOnlyList<Economicon.Sim.IModule!>! modules) -> void
+Economicon.Sim.WorldLoadException
+Economicon.Sim.WorldLoadException.WorldLoadException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.WorldPartBuilder
+Economicon.Sim.WorldPartBuilder.AddStep(Economicon.Sim.SystemDeclaration! step) -> void
+Economicon.Sim.WorldPartBuilder.Systems.get -> System.ReadOnlySpan<Economicon.Sim.RegisteredSystem>
+override Economicon.Sim.ModuleVersion.GetHashCode() -> int
+override Economicon.Sim.ModuleVersion.ToString() -> string!
+static Economicon.Sim.ModuleVersion.operator !=(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
+static Economicon.Sim.ModuleVersion.operator ==(Economicon.Sim.ModuleVersion left, Economicon.Sim.ModuleVersion right) -> bool
+~override Economicon.Sim.ModuleVersion.Equals(object obj) -> bool
+Economicon.Sim.WorldSystemTimes
+static Economicon.Sim.WorldSystemTimes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioSystemTimes![]!
+Economicon.Sim.ModuleBuilder.AddTableStore(Economicon.Core.NamespacedId id, int rowCount, params System.ReadOnlySpan<System.Type!> columnTypes) -> Economicon.Sim.TableStore!
+Economicon.Sim.World.GetStore(Economicon.Core.NamespacedId id) -> Economicon.Sim.IStateStore!
+Economicon.Sim.StoreAccessException
+Economicon.Sim.SystemDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Reads.init -> void
+Economicon.Sim.SystemDeclaration.Writes.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.SystemDeclaration.Writes.init -> void
+Economicon.Sim.World.ChecksStoreAccess.get -> bool
+Economicon.Sim.WorldBuilder.ChecksStoreAccess.get -> bool
+Economicon.Sim.WorldBuilder.ChecksStoreAccess.init -> void
+Economicon.Sim.StoreAccessException.StoreAccessException(string! message, System.Exception? innerException = null) -> void
+Economicon.Sim.HashTrail
+Economicon.Sim.HashTrail.Count.get -> int
+Economicon.Sim.HashTrail.TickCapacity.get -> int
+Economicon.Sim.HashTrail.this[int index].get -> Economicon.Sim.HashTrailEntry
+Economicon.Sim.HashTrailEntry
+Economicon.Sim.HashTrailEntry.Deconstruct(out long Tick, out Economicon.Core.NamespacedId Store, out ulong Hash) -> void
+Economicon.Sim.HashTrailEntry.Equals(Economicon.Sim.HashTrailEntry other) -> bool
+Economicon.Sim.HashTrailEntry.Hash.get -> ulong
+Economicon.Sim.HashTrailEntry.Hash.init -> void
+Economicon.Sim.HashTrailEntry.HashTrailEntry() -> void
+Economicon.Sim.HashTrailEntry.HashTrailEntry(long Tick, Economicon.Core.NamespacedId Store, ulong Hash) -> void
+Economicon.Sim.HashTrailEntry.Store.get -> Economicon.Core.NamespacedId
+Economicon.Sim.HashTrailEntry.Store.init -> void
+Economicon.Sim.HashTrailEntry.Tick.get -> long
+Economicon.Sim.HashTrailEntry.Tick.init -> void
+Economicon.Sim.World.HashInterval.get -> int
+Economicon.Sim.World.HashTrail.get -> Economicon.Sim.HashTrail!
+Economicon.Sim.WorldBuilder.HashInterval.get -> int
+Economicon.Sim.WorldBuilder.HashInterval.init -> void
+Economicon.Sim.WorldBuilder.HashTickCapacity.get -> int
+Economicon.Sim.WorldBuilder.HashTickCapacity.init -> void
+override Economicon.Sim.HashTrailEntry.GetHashCode() -> int
+static Economicon.Sim.HashTrailEntry.operator !=(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
+static Economicon.Sim.HashTrailEntry.operator ==(Economicon.Sim.HashTrailEntry left, Economicon.Sim.HashTrailEntry right) -> bool
+~override Economicon.Sim.HashTrailEntry.Equals(object obj) -> bool
+~override Economicon.Sim.HashTrailEntry.ToString() -> string
+Economicon.Sim.HashTrail.StoreCount.get -> int
+Economicon.Sim.World.FinalStateHash() -> ulong
+Economicon.Sim.WorldStateHashes
+static Economicon.Sim.WorldStateHashes.Of(Economicon.Sim.World! world) -> Economicon.Core.ScenarioStateHashes!

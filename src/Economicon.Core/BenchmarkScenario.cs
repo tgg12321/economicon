@@ -86,6 +86,33 @@ public sealed class BenchmarkScenario
     /// </summary>
     public Func<string>? Produced { get; init; }
 
+    /// <summary>
+    /// Whole numbers the latest pass left behind, each under a name the scenario gives it: how often
+    /// something happened that the times do not show, such as how many times a store was hashed. Each is a
+    /// field of its own in the report, a number where <see cref="Produced"/> is text. <c>econ bench</c> reads
+    /// it once, after the pass, so nothing it does is measured. None when the scenario counts nothing, which
+    /// is the default.
+    /// </summary>
+    public Func<IReadOnlyDictionary<string, long>>? Counts { get; init; }
+
+    /// <summary>
+    /// What each system of the world the latest pass ran took, tick by tick, in the clock's own units.
+    /// <c>econ bench</c> reads it once after the pass, as it reads <see cref="Produced"/>, so nothing it does
+    /// is measured, and takes the numbers it reports from the raw times itself. None for a scenario that runs
+    /// no world, which is the default; a scenario that runs one answers with <c>WorldSystemTimes.Of</c>
+    /// (Economicon.Sim), whether it is the engine's or a mod's.
+    /// </summary>
+    public Func<IReadOnlyList<ScenarioSystemTimes>>? Systems { get; init; }
+
+    /// <summary>
+    /// What the world the latest pass ran held when the pass ended, as hashes: its final state hash and each
+    /// store's hash. <c>econ bench</c> reads it once after the pass, as it reads <see cref="Produced"/>, so
+    /// nothing it does is measured. None for a scenario that runs no world, which is the default; a scenario
+    /// that runs one answers with <c>WorldStateHashes.Of</c> (Economicon.Sim), whether it is the engine's or
+    /// a mod's.
+    /// </summary>
+    public Func<ScenarioStateHashes>? StateHashes { get; init; }
+
     /// <summary>Makes the scenario new for one pass and returns its tick.</summary>
     public Action<long> Start(TimeProvider time) => _start(time);
 }

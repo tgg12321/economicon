@@ -64,8 +64,9 @@ public sealed class PngEncoder
         if (pixels.Length != needed)
         {
             throw new ArgumentException(
-                $"An image of {width} by {height} pixels needs {needed} bytes, three for each pixel; "
-                + $"{pixels.Length} were given.",
+                FormattableString.Invariant(
+                    $"An image of {width} by {height} pixels needs {needed} bytes, three for each pixel; ")
+                + FormattableString.Invariant($"{pixels.Length} were given."),
                 nameof(pixels));
         }
 
@@ -97,8 +98,9 @@ public sealed class PngEncoder
             throw new ArgumentOutOfRangeException(
                 nameof(width),
                 count,
-                $"An image of {width} by {height} pixels holds {count} pixels; this encoder writes at most "
-                + $"{MaxPixels}.");
+                FormattableString.Invariant(
+                    $"An image of {width} by {height} pixels holds {count} pixels; this encoder writes at most ")
+                + FormattableString.Invariant($"{MaxPixels}."));
         }
     }
 

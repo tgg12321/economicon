@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
+
 namespace Economicon.Core;
 
 /// <summary>
@@ -12,9 +14,10 @@ internal static class Crc32
     /// <summary>What a running checksum starts at, before the first byte is folded in.</summary>
     internal const uint Initial = 0xFFFFFFFFu;
 
-    // One entry per byte value, each the polynomial division of that byte. Read-only after construction, so a
-    // shared table is not mutable static state.
-    private static readonly uint[] Table = BuildTable();
+    // One entry per byte value, each the polynomial division of that byte. An ImmutableArray because a static
+    // array's elements can be changed through it, which ECON0102 reports: this table is a constant, and the
+    // wrapper is what says so.
+    private static readonly ImmutableArray<uint> Table = ImmutableArray.Create(BuildTable());
 
     /// <summary>The checksum of <paramref name="data"/> on its own.</summary>
     internal static uint Of(ReadOnlySpan<byte> data) => Finish(Fold(Initial, data));
@@ -24,7 +27,7 @@ internal static class Crc32
     {
         foreach (var value in data)
         {
-            running = Table[(running ^ value) & 0xFF] ^ (running >> 8);
+            running = Table[(int)((running ^ value) & 0xFF)] ^ (running >> 8);
         }
 
         return running;
