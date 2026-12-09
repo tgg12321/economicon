@@ -1,3 +1,3 @@
-**Now:** The speed check for making a big picture is in and passing; waiting on another part of the engine
-**Health:** slowed
-**Updated:** 2026-12-09T13:24:19Z
+**Now:** Map data can be marked as a grid; next the picture of one, 7 of 9 steps done
+**Health:** on-track
+**Updated:** 2026-12-09T19:38:00Z

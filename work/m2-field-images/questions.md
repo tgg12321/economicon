@@ -194,3 +194,22 @@ runtime change would read as what it is rather than as a broken test.
 **To change it later:** one assertion in `RenderAndWrite_SixteenTimesThePixels_CostsTheSameBytes` and the
 ceiling constant; once the engine is on a runtime with a reusable encoder, both tests become the plain zero
 the plan asked for.
+
+## A7 (T7, 2026-12-09): A speed test's "something is stuck" limit now matches the one the engine itself uses
+**Question:** The three tests that build an older engine and measure it timed out on every CI machine once
+this goal's picture scenario joined the suite. Should the 30-second limit move?
+**Options:**
+- **Raise the limit to the two minutes the engine's own comparison allows one measuring run.** It is a
+  stuck-detector, not a speed limit: nothing it checks changes, no budget moves, no baseline is re-recorded,
+  and the tests only run in the full check and on CI. The engine's own code has carried that two-minute
+  figure, with its reason, since the comparison was built; the test was stricter than the thing it stands in
+  for.
+- **Make the picture scenario measure fewer pictures.** Its counts are chosen so the middle run is the median
+  and the 99th percentile is not the slowest run, which needs at least 101 runs; fewer would lose that, and
+  the suite would still be far slower than the 30-second figure assumed.
+- **Leave it.** Every push stays red on three machines, and no later goal can tell a real failure from this
+  one.
+**Chosen:** the first. The measurements, the quoted reason from the engine's own code and the test names are
+in progress.md, T7, "The repo was red at orientation". The suite measured a second when the limit was written
+and 16.4 seconds now.
+**To change it later:** one constant in one test file, and the comment beside it.

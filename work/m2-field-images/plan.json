@@ -127,7 +127,7 @@
         "`m1-table-stores-hashing`'s fixed-input byte and hash constants are unchanged, and `engine:hash-load` still meets its budget against its stored baseline, which is not re-recorded; the measured numbers are in progress.md."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 6; outcome 7. Starts by merging `origin/main`; use the names `m1-table-stores-hashing` shipped, not the ones goal.md guesses (goal.md, *Decisions already made*). If its registration call cannot take a shape without changing the byte form, add the shape beside it (a separate registration option, say) and record why in progress.md. Declares the new public members in `src/Economicon.Sim/PublicAPI.Unshipped.txt`, with a reason. Clearing this `blocked_by` is the orientation step's job once that child is on `main` (goal.md, *Clearing a wait*), not an owner question."
     },

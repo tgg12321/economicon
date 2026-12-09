@@ -987,3 +987,195 @@ had 28 % of its budget to spare.
 - Main's determinism analyzers (ECON0102, ECON0105) flagged this goal's Core code: `Crc32`'s table and
   `FieldRamp`'s stops became `ImmutableArray`, as `DMath`'s tables are, and the exception messages of
   `PngEncoder` and `FieldRasterizer` format through `FormattableString.Invariant`. No behaviour changed.
+
+## T7 — the grid shape on table store registration (2026-12-09)
+
+`origin/main` was already merged (the previous session's merge commit), so `m1-table-stores-hashing` is in
+this worktree and T7 to T9 are unblocked. What it shipped, and what this task built on, are its names and not
+goal.md's guesses: `TableStore` (public, `Economicon.Sim`, `IStateStore`) with `RowCount`, `Read<T>(column)`,
+`Write<T>(column)`, `WriteBytes`, `Hash()` and `HashCount`, registered through
+`ModuleBuilder.AddTableStore(id, rowCount, params ReadOnlySpan<Type>)`.
+
+### The repo was red at orientation, on the branch's CI
+
+The fast check failed once locally on two fast-tier tests of main's (`EngineSources_NameTheStandInModNowhere`
+1.0 s, `Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` 1.2 s) and was green on a second run
+with nothing changed. The owner was gaming (Steam, a qemu VM, Minecraft, Discord, Chrome all burning CPU), and
+both tests measure 45 ms and well under a second in isolation here. Those two are a load flake, not a defect:
+noted as a follow-up below, nothing changed for them.
+
+CI was a real red, on the same three tests on all three runners, on both the T6 push and the merge push:
+
+```
+APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures:
+  System.TimeoutException : dotnet ... econ.dll bench engine --json --baselines ... was stopped after 00:00:30.
+Of_ACommitWithTheCacheFolderReachedThroughALink_BuildsAnEconThatMeasures: ... did not finish its pass within 00:00:30
+Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha: ... did not finish its pass within 00:00:30
+```
+
+**Cause.** `BaseBuildCacheTests` (from `m1-ci-hash-compare`) builds an econ from a commit and runs
+`bench engine --json` in it under a 30-second `PassTimeout`, whose own doc comment gave its basis: the
+`engine` suite "took about a second on the owner's PC". That suite now has eight scenarios and measures
+**16.4 s** here (timed in this session, `dotnet run -c Release ... bench engine --json`, machine loaded), of
+which T6's `engine:field-image` is about 6 s (106 ticks x 57 ms). A hosted runner is several times slower
+again, so a healthy pass no longer fitted in thirty seconds. Nothing was stuck; the stuck-detector was
+measuring a suite sixteen times the size it was set for.
+
+**Fix.** `PassTimeout` is two minutes, which is what production itself allows one pass:
+`BenchComparison.PassLimit` is `TimeSpan.FromMinutes(2)` with the reason written beside it — "a mod's suite is
+as long as the mod made it, and it is a stuck-detector and not a budget". The test was stricter than the code
+it stands in for; now it matches. No assertion changed, no budget moved, no baseline was re-recorded, and
+`BaseBuildCacheTests` is `[Category("Slow")]` already, so this is the full check and CI only. Its doc comment
+now carries the measured 16.4 s and why the old figure went stale. Commit `6acc312`; all seven
+`BaseBuildCacheTests` green here in 4 m 25 s.
+
+Not touched, because they measure scripted fixture passes of about 0.1 s and not the real suite:
+`ComparedBuildsTests.PassTimeout`, `BenchComparisonTests.PassTimeout`, `BenchPassTests.PassTimeout`.
+
+### Decision: how the shape is passed at registration, and where it is checked (T7, 2026-12-09)
+
+**Options:**
+
+1. *A shape that replaces the row count* - `AddTableStore(id, shape, params columnTypes)`, the row count being
+   `Width * Height`. The smallest surface, and a mismatch becomes impossible. Rejected: goal.md's *Done when*
+   and this task's acceptance both require that a shape whose cells are not the store's rows is refused with
+   an error naming all four numbers, **with a test**. An API where the case cannot be expressed cannot have
+   that test, and the error is what a modder reads when a shape is wrong.
+2. *An overload beside the row count* - `AddTableStore(id, rowCount, shape, params columnTypes)` and
+   `new TableStore(id, rowCount, shape, params columnTypes)`, with `TableStore.Shape` giving `GridShape?`.
+   The mismatch is expressible and refused where it is given.
+3. *A separate call after registration* - `store.WithShape(...)` or `builder.SetGridShape(id, w, h)`, which
+   goal.md allows ("add the shape beside it ... for example a separate registration option") if the
+   registration call could not take one. It can, and a second call makes the shape settable after the store
+   exists, which is mutable registration state nobody needs.
+
+**Sources:** the shipped surface in this worktree - `src/Economicon.Sim/ModuleBuilder.cs:74`
+(`AddTableStore`), `src/Economicon.Sim/TableStore.cs` (the byte form in its `<remarks>`, `Header()` and
+`Block()`), and `tests/Economicon.Sim.Tests/TableStoreByteFormTests.cs:20-32` (the fixed-input bytes and
+`HashOfTheSmallTable = 0x9B5BFBB9D00BCE89`, which no change here may move). No external source: this is a
+choice about a surface that exists only here.
+
+**Chosen:** option 2. The shape is given beside the row count, so the invariant "the grid's cells are the
+store's rows" is a checked promise with an error and a test rather than an unstated one, and the existing
+`AddTableStore` and `TableStore` constructor keep their exact signatures, so every M1 caller, test and
+constant is untouched. `params ReadOnlySpan<Type>` has to come last, so the shape goes before it.
+
+The check lives in the `TableStore` constructor, not in `GridShape`: what makes a shape wrong is the store it
+is given to, and the error has to name the store's `pack:name` and its row count, which `GridShape` does not
+know. `GridShape` stays a plain value of two ints. The product is taken as `(long)Width * Height`, because two
+`int` dimensions multiply past `int` and a wrapped product could land on the row count and let a wrong shape
+through.
+
+Exception types, under goal.md's default: a width or height under 1 is `ArgumentOutOfRangeException`, cells
+that are not the row count is `ArgumentException`, both with `ParamName` `shape`. Thrown out of
+`IModule.Register`, either fails the world's load naming the module, which is M1's existing behaviour and is
+what the registration test checks.
+
+### What changed
+
+- `src/Economicon.Sim/GridShape.cs` (new): `public readonly record struct GridShape(int Width, int Height)`,
+  row-major, with the XML docs saying the cell at (x, y) is row `y * Width + x` and that row 0 is the grid's
+  top row - the orientation T8's picture and `m2-control-api`'s pixel checks depend on.
+- `TableStore`: a constructor overload taking a `GridShape`, a public `GridShape? Shape`, and a private
+  constructor the two public ones share. The shape is set beside `RowCount` and read by nothing else: it is in
+  no byte of `Header()` and in no `Block()`, so `WriteBytes` and `Hash` cannot see it.
+- `ModuleBuilder`: an `AddTableStore` overload taking a `GridShape`.
+- `tests/Economicon.Sim.Tests/LedgerModule.cs`: its `<see cref="ModuleBuilder.AddTableStore"/>` became
+  the overload-qualified form, because a second overload made the bare cref a `CS0419` build error.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 41.0s` (build 28.9s, fast tests 10.3s, guard scan 1.8s).
+- `tests/Economicon.Sim.Tests/TableStoreGridShapeTests.cs`, 11 tests, all green:
+  `Shape_OfATableMadeWithOne_IsTheShapeItWasMadeWith`, `Shape_OfATableMadeWithoutOne_IsNone`,
+  `Constructor_GivenAShapeWhoseCellsAreNotTheRowCount_ThrowsNamingTheStoreTheShapeAndTheRowCount`,
+  `Constructor_GivenAShapeWithADimensionUnderOne_ThrowsNamingTheStoreTheShapeAndTheRowCount` (four cases:
+  zero width, zero height, negative width, negative height),
+  `AddTableStore_WithAGridShape_GivesTheWorldAStoreThatReportsThatShape`,
+  `Build_WhenAModuleRegistersAShapeThatIsNotItsRowCount_FailsNamingTheModuleTheStoreAndTheShape`,
+  `WriteBytes_OfATableWithAShape_AreTheBytesOfTheSameTableWithoutOne`,
+  `Hash_OfATableWithAShape_IsTheHashOfTheSameTableWithoutOne`.
+- The whole `Economicon.Sim.Tests` project: 227 passed, 0 failed, 134 ms. That includes
+  `TableStoreByteFormTests` with M1's fixed-input bytes and `0x9B5BFBB9D00BCE89`, and
+  `WorldHashTrailTests` - M1's constants are untouched, as the task required.
+
+### `engine:hash-load` after the change: 0.99x, measured paired
+
+A straight run against `benchmarks/baselines.jsonl` cannot be judged while the owner games on this PC: in two
+runs in this session **every** scenario was over its budget, including ones this change cannot reach
+(`engine:entity-ids` maximum 7.3 ms against a 0.3 ms budget, `engine:dmath` 99th percentile 10.8 ms against
+6.9 ms). T6 recorded the same ("The whole suite exits 0 once the machine is quiet").
+
+So the measurement is the engine's own paired A/B, which interleaves the two builds and cancels the load -
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --json --against 6acc312`, 12 pairs,
+seed 1914945875, 229 s, **exit 0, 8 scenarios compared, 0 failed, all inside the 5 % tolerance**:
+
+| Scenario | base median (ns) | this change (ns) | ratio | bounds | own budget | allocation |
+|---|---|---|---|---|---|---|
+| engine:hash-load | 1,958,700 | 1,945,600 | 0.99 | 0.95 - 1.10 | met | 0 B |
+| engine:field-image | 57,228,700 | 57,226,900 | 1.00 | 0.99 - 1.10 | met | allowance met |
+| engine:diag-load | 53,300 | 53,200 | 1.00 | 0.98 - 1.00 | - | 0 B |
+| engine:dmath | 4,250,000 | 4,254,100 | 1.00 | 0.99 - 1.01 | met | 0 B |
+| engine:entity-ids | 6,900 | 7,000 | 1.01 | 0.99 - 1.04 | met | 0 B |
+| engine:fixed-math | 1,406,800 | 1,408,700 | 1.00 | 1.00 - 1.01 | - | 0 B |
+| engine:rng-draws | 2,194,600 | 2,208,500 | 1.01 | 0.96 - 1.02 | met | 0 B |
+| engine:schedule-load | 11,400 | 11,400 | 1.00 | 0.99 - 1.01 | - | 0 B |
+
+`engine:hash-load` meets its own budget in that run and is 1 % *faster* than the commit before the change,
+which is as expected: the shape is one reference field set at construction and read by nothing in the tick,
+the hash or the byte form. `benchmarks/baselines.jsonl` is unchanged - no baseline was re-recorded.
+
+(In the same session's straight run, `engine:field-image` allocated 28,280 B over 101 measured ticks, exactly
+the 280 B an image T2 measured and the owner allowed 512 B for.)
+
+### What I looked at, not only the tests
+
+The engine has no `econ` verb that shows a store yet (`m2-queries-watches` adds `inspect`), so the look was a
+throwaway console program under git-ignored `tmp/t7/look/`, using the public API alone, as a mod would. It
+registered `look:heights` with 6 rows and a 3 x 2 shape and printed:
+
+```
+  "store": "look:heights",  "rowCount": 6,  "shape": "3 x 2",
+  "shapeOfTheSameStoreWithoutOne": "none",
+  "theSameBytes": true,  "theSameHash": true,  "hash": "0x5601FAC2F1BE1724",
+  "bytes": "01000000010000000600000000000000" + "0100000000000000" + "6400000000000000" + ... + "5802000000000000",
+  "cellsInGridOrder": [ "100 200 300", "400 500 600" ]
+```
+
+The grid order is the one the docs promise: rows 0 to 2 are the grid's top row left to right and rows 3 to 5
+its bottom row, and the byte form holds the version, one column, six rows and the six values - no width and no
+height anywhere in it. The same program printed the three errors as a modder would read them:
+
+```
+4 x 5:  ArgumentException: Table store 'look:heights' cannot have a grid shape of 4 x 5: its 20 cells are not the store's 6 rows.
+0 x 6:  ArgumentOutOfRangeException: Table store 'look:heights' cannot have a grid shape of 0 x 6: a shape's width and height are at least 1, and together they are the store's 6 rows.
+-1 x 6: ArgumentOutOfRangeException: Table store 'look:heights' cannot have a grid shape of -1 x 6: a shape's width and height are at least 1, and together they are the store's 6 rows.
+```
+
+Each names the store, the shape it was given and the store's row count, so an agent can correct the request
+without reading code.
+
+### Notes for review
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed (the declared public API): seventeen lines for
+  `GridShape` and its record members, `TableStore.Shape`, the `TableStore` constructor overload and the
+  `ModuleBuilder.AddTableStore` overload. That is this task's whole purpose - the grid shape is a public API
+  addition to M1's stores (goal.md, outcome 7).
+- The two older notes stand with their earlier reasons: `Scenarios_TheOtherSix_CountNothing` was renamed
+  `Scenarios_TheOtherSeven_CountNothing` in the merge of `origin/main` (field-image counts nothing either, so
+  the test now covers it too), and `src/Economicon.Core/PublicAPI.Unshipped.txt` and the three
+  `goldens/*.verified.png` files are T2 to T5's own work.
+
+### Follow-ups noticed (not tasks)
+
+- **Two of main's fast-tier tests sit on the one-second line on a busy PC.**
+  `Quality.EngineSourcesNameNoModTests.EngineSources_NameTheStandInModNowhere` reads every line of every file
+  under `src/` twice (once per test in the fixture, 215 files each time) and
+  `Benchmarks.DiagLoadBenchmarkTests.Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` runs 150
+  Debug ticks. Both are 45 ms and well under a second in isolation here and both went over one second in one
+  loaded run. Sharing the `src/` read between the fixture's two tests, and fewer ticks in the benchmark test,
+  would take the flake out. They belong to the goals that wrote them, and nothing here changed them.
+- **A subprocess pass timeout goes stale every time a scenario is added.** The 30-second figure was set when
+  the suite was one scenario and is the second timing failure this suite's growth has caused (T5 had the
+  other). A check that compares the suite's declared tick counts with the timeouts that run it would catch the
+  next one; the declared budgets are too generous to bound it directly, so it would need a measured figure.
