@@ -17,10 +17,18 @@ internal sealed class TallyPart : IWorldPart
     /// <summary>The ID of the step the part adds, which a test reads back off the world's run order.</summary>
     internal const string Step = "test:tally";
 
+    private readonly NamespacedId _step;
     private readonly List<NamespacedId> _declared = [];
 
     // Taken when the part is built, so a system reaching its own slot proves it reaches what the part built.
     private int[] _tallies = [];
+
+    /// <summary>A part with its own identity and its own step, so a world can hold two of them.</summary>
+    internal TallyPart(string id = "test:tally-part", string step = Step)
+    {
+        Id = new NamespacedId(id);
+        _step = new NamespacedId(step);
+    }
 
     /// <summary>The phase the part's step takes; the engine's own phase is open to a step.</summary>
     internal SystemPhase StepPhase { get; init; } = SystemPhase.Publish;
@@ -31,10 +39,10 @@ internal sealed class TallyPart : IWorldPart
     /// <summary>The systems the part's step runs before.</summary>
     internal IReadOnlyList<NamespacedId> StepBefore { get; init; } = [];
 
-    public NamespacedId Id { get; } = new("test:tally-part");
+    public NamespacedId Id { get; }
 
-    /// <summary>The IDs of the systems the world had when the part was built, in the order it saw them.</summary>
-    internal IReadOnlyList<NamespacedId> SystemsAtBuild { get; private set; } = [];
+    /// <summary>The systems the world had when the part was built, in the order it saw them.</summary>
+    internal IReadOnlyList<RegisteredSystem> SystemsAtBuild { get; private set; } = [];
 
     /// <summary>How many times the part's step has run.</summary>
     internal int StepRuns { get; private set; }
@@ -58,16 +66,11 @@ internal sealed class TallyPart : IWorldPart
     public void Build(WorldPartBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var seen = new NamespacedId[builder.Systems.Length];
-        for (var i = 0; i < seen.Length; i++)
-        {
-            seen[i] = builder.Systems[i].Id;
-        }
-
+        var seen = builder.Systems.ToArray();
         SystemsAtBuild = seen;
         foreach (var declared in _declared)
         {
-            if (Array.IndexOf(seen, declared) < 0)
+            if (!Array.Exists(seen, system => system.Id == declared))
             {
                 throw new InvalidOperationException(
                     $"The system '{declared}' was declared to the tally, but no module registered it.");
@@ -75,7 +78,7 @@ internal sealed class TallyPart : IWorldPart
         }
 
         _tallies = new int[_declared.Count];
-        builder.AddStep(new SystemDeclaration(new NamespacedId(Step), StepPhase, new TallyStep(this))
+        builder.AddStep(new SystemDeclaration(_step, StepPhase, new TallyStep(this))
         {
             After = StepAfter,
             Before = StepBefore,

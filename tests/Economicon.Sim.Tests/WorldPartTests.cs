@@ -7,6 +7,10 @@ namespace Economicon.Sim.Tests;
 
 public class WorldPartTests
 {
+    private static readonly string[] BothModulesSystems = ["a:one", "b:later-system"];
+    private static readonly string[] BothModulesAndTheFirstPartsStep = ["a:one", "b:one", TallyPart.Step];
+    private static readonly string[] BothModulesSystemsOnly = ["a:one", "b:one"];
+
     [Test]
     public void Build_WithAPartAModuleAdded_BuildsItOnceEveryModuleHasRegistered()
     {
@@ -21,8 +25,50 @@ public class WorldPartTests
         ]);
 
         Assert.That(
-            part.SystemsAtBuild,
-            Is.EquivalentTo(new[] { new NamespacedId("a:one"), new NamespacedId("b:later-system") }));
+            part.SystemsAtBuild.Select(system => system.Id.ToString()),
+            Is.EquivalentTo(BothModulesSystems));
+    }
+
+    [Test]
+    public void Build_WithAPartAModuleAdded_TellsItEachSystemsPhaseAndModule()
+    {
+        using var host = new WorldHost();
+        var part = new TallyPart();
+
+        host.Build([new TallyModule("a:tally", part, SystemPhase.PreUpdate, "a:one")]);
+
+        var seen = part.SystemsAtBuild[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(seen.Id, Is.EqualTo(new NamespacedId("a:one")));
+            Assert.That(seen.Phase, Is.EqualTo(SystemPhase.PreUpdate));
+            Assert.That(seen.Module, Is.EqualTo(new NamespacedId("a:tally")));
+        });
+    }
+
+    [Test]
+    public void Build_WithTwoParts_BuildsThemInTheOrderTheyWereAddedAndShowsTheSecondTheFirstsStep()
+    {
+        using var host = new WorldHost();
+        var first = new TallyPart();
+        var second = new TallyPart("test:second-part", "test:second");
+
+        host.Build(
+        [
+            new TallyModule("b:tally", second, SystemPhase.Update, "b:one"),
+            new TallyModule("a:tally", first, SystemPhase.Update, "a:one"),
+        ]);
+
+        Assert.Multiple(() =>
+        {
+            // 'a:tally' registers first, so its part builds first and the second part sees its step.
+            Assert.That(
+                second.SystemsAtBuild.Select(system => system.Id.ToString()),
+                Is.EquivalentTo(BothModulesAndTheFirstPartsStep));
+            Assert.That(
+                first.SystemsAtBuild.Select(system => system.Id.ToString()),
+                Is.EquivalentTo(BothModulesSystemsOnly));
+        });
     }
 
     [Test]
