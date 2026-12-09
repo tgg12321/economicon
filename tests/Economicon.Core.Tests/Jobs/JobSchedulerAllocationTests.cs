@@ -31,71 +31,96 @@ public class JobSchedulerAllocationTests
     public void Run_AfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker(int threadCount)
     {
         using var scheduler = new JobScheduler(threadCount);
-        var job = new MeasuredJob(threadCount);
+        var chunks = new MeasuredChunks(threadCount);
+        var job = new MeasuredJob(chunks);
 
-        var onTheCaller = Allocation.Measure(WarmUpRuns, MeasuredRuns, run => RunOneTick(scheduler, job, run));
+        var onTheCaller = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
+        {
+            chunks.BeforeCall(run);
+            scheduler.Run(job, Count, ChunkSize);
+        });
 
         Assert.Multiple(() =>
         {
             Assert.That(onTheCaller, Is.Zero);
-            Assert.That(job.Allocations.BytesOnWorkers, Is.Zero);
-
-            // What was measured is what was meant: every thread ran chunks inside the measured calls, and
-            // every chunk of every call did its work.
-            Assert.That(job.Allocations.ThreadsThatRanAChunk, Is.EqualTo(threadCount));
-            Assert.That(job.ChunksRun, Is.EqualTo((WarmUpRuns + MeasuredRuns) * ChunkCount));
+            AssertNothingOnTheWorkersAndEveryThreadMeasured(chunks, threadCount);
             Assert.That(job.Partials, Has.None.Zero);
         });
     }
 
-    private static void RunOneTick(JobScheduler scheduler, MeasuredJob job, int run)
+    // The reduction's own steps are inside the caller's count: sizing its partials (warm-up only), the fold
+    // and the hand-over of each partial.
+    [TestCase(1)]
+    [TestCase(8)]
+    public void Reduce_AfterWarmUp_AllocatesNothingOnTheCallerOrOnAnyWorker(int threadCount)
     {
-        if (run == WarmUpRuns)
-        {
-            job.StartMeasuring();
-        }
+        using var scheduler = new JobScheduler(threadCount);
+        var chunks = new MeasuredChunks(threadCount);
+        var reduction = new MeasuredReduction(chunks);
+        var sum = 0L;
 
-        if (run == LastRun)
+        var onTheCaller = Allocation.Measure(WarmUpRuns, MeasuredRuns, run =>
         {
-            Thread.SpinWait(SpinsWhileWorkersFallAsleep);
-            job.MeetAgain();
-        }
+            chunks.BeforeCall(run);
+            sum = scheduler.Reduce(reduction, Count, ChunkSize, initial: 0L);
+        });
 
-        job.Tick = run;
-        scheduler.Run(job, Count, ChunkSize);
+        Assert.Multiple(() =>
+        {
+            Assert.That(onTheCaller, Is.Zero);
+            AssertNothingOnTheWorkersAndEveryThreadMeasured(chunks, threadCount);
+            Assert.That(sum, Is.InRange(Count, Count * MeasuredChunks.LargestDraw));
+        });
+    }
+
+    // What was measured is what was meant: every thread ran chunks inside the measured calls, and every
+    // chunk of every call did its work.
+    private static void AssertNothingOnTheWorkersAndEveryThreadMeasured(MeasuredChunks chunks, int threadCount)
+    {
+        Assert.That(chunks.Allocations.BytesOnWorkers, Is.Zero);
+        Assert.That(chunks.Allocations.ThreadsThatRanAChunk, Is.EqualTo(threadCount));
+        Assert.That(chunks.ChunksRun, Is.EqualTo((WarmUpRuns + MeasuredRuns) * ChunkCount));
     }
 
     /// <summary>
-    /// The work design section 4.5 describes, in small: each chunk draws from its own stream and folds what it
-    /// draws into a partial of its own. Every thread takes part in the first call, in the first measured call
-    /// and in the last, so each has run the code before it is measured and each is measured.
+    /// The work design section 4.5 describes, in small: each chunk draws from its own stream and sums what it
+    /// draws. Every thread takes part in the first call, in the first measured call and in the last, so each
+    /// has run the code before it is measured and each is measured.
     /// </summary>
-    private sealed class MeasuredJob(int threadCount) : ChunkJob
+    private sealed class MeasuredChunks(int threadCount)
     {
+        public const long LargestDraw = 1_000;
+
         private static readonly WorldSeed Seed = new(7);
         private static readonly NamespacedId System = new("engine:measured-job");
 
         private readonly Rendezvous _rendezvous = new(threadCount);
         private bool _measuring;
+        private long _tick;
         private int _chunksRun;
 
         public ThreadAllocations Allocations { get; } = new(threadCount);
 
-        public long[] Partials { get; } = new long[ChunkCount];
-
-        public long Tick { get; set; }
-
         public int ChunksRun => _chunksRun;
 
-        public void StartMeasuring()
+        public void BeforeCall(int run)
         {
-            _measuring = true;
-            _rendezvous.Reset();
+            if (run == WarmUpRuns)
+            {
+                _measuring = true;
+                _rendezvous.Reset();
+            }
+
+            if (run == LastRun)
+            {
+                Thread.SpinWait(SpinsWhileWorkersFallAsleep);
+                _rendezvous.Reset();
+            }
+
+            _tick = run;
         }
 
-        public void MeetAgain() => _rendezvous.Reset();
-
-        public override void RunChunk(in Chunk chunk)
+        public long SumOfDraws(in Chunk chunk)
         {
             if (_measuring)
             {
@@ -103,19 +128,34 @@ public class JobSchedulerAllocationTests
             }
 
             _rendezvous.Arrive(chunk.ThreadNumber);
-            var source = RandomSource.ForChunk(Seed, System, chunk.Index, Tick);
+            var source = RandomSource.ForChunk(Seed, System, chunk.Index, _tick);
             var sum = 0L;
             for (var element = chunk.Start; element < chunk.End; element++)
             {
-                sum += source.NextLong(1, 1_000);
+                sum += source.NextLong(1, LargestDraw);
             }
 
-            Partials[chunk.Index] = sum;
             Interlocked.Increment(ref _chunksRun);
             if (_measuring)
             {
                 Allocations.ChunkEnds(chunk.ThreadNumber);
             }
+
+            return sum;
         }
+    }
+
+    private sealed class MeasuredJob(MeasuredChunks chunks) : ChunkJob
+    {
+        public long[] Partials { get; } = new long[ChunkCount];
+
+        public override void RunChunk(in Chunk chunk) => Partials[chunk.Index] = chunks.SumOfDraws(chunk);
+    }
+
+    private sealed class MeasuredReduction(MeasuredChunks chunks) : ChunkReduction<long>
+    {
+        protected override long ReduceChunk(in Chunk chunk) => chunks.SumOfDraws(chunk);
+
+        protected override long Combine(long combined, long chunkPartial) => DMath.Add(combined, chunkPartial);
     }
 }

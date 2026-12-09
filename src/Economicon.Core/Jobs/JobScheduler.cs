@@ -116,6 +116,21 @@ public sealed class JobScheduler : IDisposable
         }
     }
 
+    /// <summary>
+    /// Runs <paramref name="reduction"/> over the same chunks <see cref="Run"/> cuts, and returns
+    /// <paramref name="initial"/> with every chunk's partial combined into it in chunk order, on the calling
+    /// thread: the same value with any number of threads.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The scheduler has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The call was made from inside a chunk this scheduler is running, or the reduction is already running.
+    /// </exception>
+    public TPartial Reduce<TPartial>(ChunkReduction<TPartial> reduction, int count, int chunkSize, TPartial initial)
+    {
+        ArgumentNullException.ThrowIfNull(reduction);
+        return reduction.Run(this, count, chunkSize, initial);
+    }
+
     /// <summary>Stops every worker and waits for it to end.</summary>
     public void Dispose()
     {
@@ -141,7 +156,7 @@ public sealed class JobScheduler : IDisposable
     }
 
     // Written so that no step can pass what an int holds, whatever the count.
-    private static int ChunkCount(int count, int chunkSize) => ((count - 1) / chunkSize) + 1;
+    internal static int ChunkCount(int count, int chunkSize) => count == 0 ? 0 : ((count - 1) / chunkSize) + 1;
 
     // A worker runs nothing but chunks, and the thread that holds the call gate is running its own call's
     // chunks. A nested call would wait for threads that are waiting for the chunk it was made from.

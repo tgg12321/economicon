@@ -203,7 +203,12 @@ Economicon.Core.Jobs.Chunk.ThreadNumber.get -> int
 Economicon.Core.Jobs.ChunkJob
 Economicon.Core.Jobs.ChunkJob.ChunkJob() -> void
 abstract Economicon.Core.Jobs.ChunkJob.RunChunk(in Economicon.Core.Jobs.Chunk chunk) -> void
+Economicon.Core.Jobs.ChunkReduction<TPartial>
+Economicon.Core.Jobs.ChunkReduction<TPartial>.ChunkReduction() -> void
+abstract Economicon.Core.Jobs.ChunkReduction<TPartial>.Combine(TPartial combined, TPartial chunkPartial) -> TPartial
+abstract Economicon.Core.Jobs.ChunkReduction<TPartial>.ReduceChunk(in Economicon.Core.Jobs.Chunk chunk) -> TPartial
 Economicon.Core.Jobs.JobScheduler
+Economicon.Core.Jobs.JobScheduler.Reduce<TPartial>(Economicon.Core.Jobs.ChunkReduction<TPartial>! reduction, int count, int chunkSize, TPartial initial) -> TPartial
 Economicon.Core.Jobs.JobScheduler.Dispose() -> void
 Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
 Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
