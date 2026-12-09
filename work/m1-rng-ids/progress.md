@@ -1698,3 +1698,174 @@ goal.md provisionally set; T15 sets the budget from a real `econ bench` run.
 - The per-slot ceiling is reachable only because one slot can come back every cycle. If a later goal adds
   bitsquid's minimum-free threshold to the reuse order, that case has to become something else - which is
   one more reason T10's record argues the threshold's value cannot be justified by this engine's own use.
+
+---
+
+## 2026-12-09 - T13: the allocator in the fingerprint, and the ban on numbers the engine cannot repeat
+
+Two guards, no engine code changed:
+
+- **The allocator's row** in `RandomFingerprintTests`: a fixed script of 1,000,000 allocate-or-remove steps
+  over a world of 256 slots, every ID it hands out folded into one 64-bit number and compared with a
+  constant. A sibling case pins what the script reached, so the row cannot stay green over a script that
+  quietly stopped reusing slots.
+- **The ban on floating point and `System.Random`** in the five files every result of a world is made of -
+  `RandomSource`, `WorldSeed`, `NamespacedId`, `EntityId`, `EntityIdAllocator` - found by their declarations,
+  with the file, the line and the code of each use in the message.
+
+### Decision: what the allocator's fingerprint row folds, and over what script (T13, 2026-12-09)
+
+**Options:**
+- (a) **A short script, written out call by call.** T11 already has one
+  (`Allocate_OverAFixedScriptOfCalls_GivesTheIdsWrittenHere`, seven IDs), and it does catch a changed reuse
+  order - the mutation table below shows it catching the same bug this row caught. What it cannot say is that
+  a million steps agree: a seven-step script never reaches a second growth of the slot arrays, a reuse
+  counter past 3, or a free list more than a few deep, so the machine-to-machine claim it supports is thin.
+- (b) **A million steps over an unbounded world.** Every allocation would take a fresh slot and the row would
+  fold the numbers 1, 2, 3, ... with a reuse counter of 1 throughout: a test of the loop, not of the
+  allocator.
+- (c) **A million steps over a world of 256 slots** (chosen). With a bound that small the population walks
+  into both walls repeatedly, so the free list is driven to full depth and emptied, and every slot is handed
+  out thousands of times. Measured over the script: 500,090 allocations, 499,910 removals, all 256 slots,
+  reuse counters to 6,657, 993 steps with the world full and 3,718 with nothing alive. A random walk over a
+  range of 256 mixes in about 256^2 = 65,000 steps, so a million steps crosses the range many times over;
+  over 4,096 slots it would need 17,000,000 to do the same and would spend the run near one wall.
+
+**Sources:** no new source opened. The reuse order and the layout the row freezes are T10's record; the fold
+and the key generator are T8's (FNV-1a, RFC 9923 section 5; SplitMix64, Vigna's `splitmix64.c`). The evidence
+for (c) over (a) and (b) is the spread measured above and the mixing-time arithmetic for a walk over a range.
+
+**Chosen:** (c), with the script's two words a step continuing the same SplitMix64 stream where T8's key set
+ends (word 10,000,000 on), so no word of the generator serves two purposes. A removal takes the live ID the
+step's second word names and the last live ID takes its place, so which ID goes is a function of the step
+alone and not of the order the ones before it went - which is what lets the Python model replay it exactly.
+
+**To change it later:** the constant. The script's shape is pinned by
+`TheScript_HandsOutEverySlotManyTimesOverAndReachesBothEndsOfTheWorld`, so an edit to the recipe fails that
+case first and the constant second, which is the order that says what happened.
+
+### Decision: how the ban on floating point is read out of the sources (T13, 2026-12-09)
+
+The task asked for a test beside `NoFloatingPointInFixedMathTests`, finding new source files by their
+declarations. Reusing that fixture's scanner was the obvious move, and **the mutation run is what showed the
+scanner had a hole**: `FloatingPointUse` matched the *words* `float`, `double`, `decimal`, `Single`,
+`Double`, `Decimal`, `Math` and `MathF`, so the first planted bug walked straight through it.
+
+**Options:**
+- (a) **The word scan as it stood.** Planting `var doubled = (long)(_reuses.Length * 2.0);` in the
+  allocator's growth - a plausible bug, and double arithmetic with no floating-point word within a mile of it
+  - left the new test **green**. The same hole was in the fixed-math guard, which has shipped since
+  `m1-fixed-math`.
+- (b) **The word scan plus the literal shapes** (chosen): digits with a point, digits with an exponent, and
+  digits with an `f`, `d` or `m` suffix, plus a point in front of digits with no name before it. The planted
+  `2.0` now reads `src/Economicon.Core/EntityIdAllocator.cs:154: var doubled = (long)(_reuses.Length * 2.0);`.
+  A hex literal is not caught by it, which is right and not luck: its digits run straight on from the `0x`,
+  so there is no word boundary in front of the ones an `F` or a `D` could end. `FloatingPointUseTests` pins
+  both halves on a fixture holding `2.0`, `1e3`, `.5f`, `2`, `0xFFFF_FFFFUL` and
+  `0x9E37_79B9_7F4A_7C15UL`, and expects exactly the first three lines.
+- (c) **A semantic scan.** Compile Economicon.Core with Roslyn and ask the model for every expression whose
+  type is `Single`, `Double` or `Decimal`. It is the only form with no holes - it would catch a `var` whose
+  inferred type is a double, which (b) catches only where the literal is - but the repo has no Roslyn
+  workspace package (`quality/Packages.props` carries the three analyzer packages and no `CodeAnalysis.CSharp`),
+  adding one is the owner's call (design section 11), and a compilation of Core inside a fast test costs
+  seconds where the scan costs 26 ms for all 17 cases.
+
+**Sources:** no new source opened; the evidence is the mutation runs in this session, (a) green and (b) red on
+the same planted line.
+
+**Chosen:** (b). It is a strict widening of a guard that already shipped, so the fixed-math guard gained the
+same case for nothing: `FixedMathSources_NameFloatingPointOnlyWhereFixed64ConvertsOutForDisplay` still
+expects its one line and is still green, which says those sources hold no bare floating-point literal in
+code either. (c) is the right answer the day an analyzer project exists; it is a follow-up below, not a
+package decision taken here.
+
+### The cases turning red
+
+| Mutation | What failed |
+|---|---|
+| a freed slot put second in the free chain instead of first (least-recently-freed-ish reuse) | `IdsAnAllocatorHandsOut_OverTheFixedScript_FoldToTheirRecordedFingerprint`: `The allocator's IDs folded to 0xF729907C779D8D96`, and T11's `Allocate_OverAFixedScriptOfCalls_GivesTheIdsWrittenHere`: `Expected: "3#3" But was: "1#3"`. The other seven cases of the fixture stayed green, so the row names what moved |
+| `var doubled = (long)_reuses.Length * 2;` → `(long)(_reuses.Length * 2.0)` in `GrowSlots` | with the word scan: **nothing** (the hole above). With the literal shapes: `RandomAndIdSources_NameNoFloatingPointAndNoSystemRandom`: `src/Economicon.Core/EntityIdAllocator.cs:154: var doubled = (long)(_reuses.Length * 2.0);` |
+| a new source file `EntityIdSpan.cs` added to Economicon.Core, holding `(long)(Length * 0.5)` | `RandomAndIdSources_AreFoundByTheDeclarationRatherThanListed`: `Values differ at index [2] Expected: "NamespacedId.cs" But was: "EntityIdSpan.cs"`, and the scan itself: `src/Economicon.Core/EntityIdSpan.cs:17: public long Middle => (long)(Length * 0.5);`. A file nobody listed, written after the test, scanned the moment it existed |
+| `public double NextShare() => NextBits() / (double)ulong.MaxValue;` added to `RandomSource` | the **build**, before the test could run: `error RS0016: Symbol 'RandomSource.NextShare() -> double' is not part of the declared public API` |
+| `private int AnySlot() => new Random().Next(_slotCount);` added to the allocator | the **build**: `error RS0030: The symbol 'Random' is banned in this project: Use the engine's seeded RNG` |
+
+The last two are worth stating plainly: **`System.Math` and `System.Random` cannot reach these files at all.**
+Economicon.Core is tier L, and `quality/BannedSymbols.Sim.txt` bans both types there as build errors, which
+`SimBannedCallTests` already proves. The new scan is the second line, not the first: it is what catches them
+in a source that is not yet compiled, and it is the only check on the three floating-point keywords and on
+bare floating-point literals, which no analyzer in the repo bans.
+
+`WorldSeed` is in the scanned set although the goal item names only the streams, the IDs and the allocator: a
+seed is the first word of every stream's key, and a `double` seed would be the same bug in the same sentence.
+
+### The `git grep` the goal's summary will show
+
+```
+$ git grep -nE '\b(float|double|decimal|System\.Math|System\.Random)\b' -- \
+    src/Economicon.Core/RandomSource.cs src/Economicon.Core/WorldSeed.cs \
+    src/Economicon.Core/NamespacedId.cs src/Economicon.Core/EntityId.cs \
+    src/Economicon.Core/EntityIdAllocator.cs
+src/Economicon.Core/EntityIdAllocator.cs:29:    // arrays double from here up to that bound.
+```
+
+One hit in five files, and it is the word "double" in a comment about arrays doubling in size. The wider grep
+the test's regex uses (adding the framework type names, `Math`, `Random` and the literal shapes) flags 16
+lines across the five files - 3 in `EntityId.cs`, 4 in `EntityIdAllocator.cs`, 3 in `NamespacedId.cs`, 5 in
+`RandomSource.cs` and 1 in `WorldSeed.cs` - and every one of them is a comment or a doc line: section numbers
+(`section 4.5`), arXiv ids (`arXiv:2004.06278`), the SPDX header's `AGPL-3.0-only`, and T10's `0.26 ns`
+measurement. That gap is the whole reason the test scans the code with comments and literal text blanked
+(`CSharpCode`) rather than running a grep: a grep over these files cannot be clean and still be useful.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: GREEN in 16.2s (build 10.1s, fast tests 4.8s, guard scan 1.2s).
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: GREEN in 83.5s (build 10.3s, all tests 71.8s, guard scan
+  1.4s), against 84.2s at T12: the allocator's million steps cost nothing measurable, running beside the
+  other slow fixtures.
+- CI on `68334dd` (the allocator row): all four jobs green -
+  https://github.com/tgg12321/economicon/actions/runs/48208355565 - `check (windows-latest)`,
+  `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot`. The row's constant
+  `0x442D6ECBAAD2EA86` is the same on Windows x64, Linux x64 and macOS ARM64.
+- `dotnet test tests/Economicon.Core.Tests -c Release --filter "FullyQualifiedName~RandomFingerprintTests"`:
+  8 passed in 486 ms.
+- `dotnet test tests/Economicon.Quality.Tests -c Release --filter "FullyQualifiedName~FloatingPoint|FullyQualifiedName~OrdinalText"`:
+  17 passed in 26 ms.
+
+**Three implementations agree on the allocator row.** `tmp/t13/reference.py` models the allocator from T10's
+record rather than from `EntityIdAllocator.cs` - slot plus reuse counter, the counter bumped on allocation and
+on removal alike, most-recently-freed slot first - and replays the same script; `tmp/t13/look` replays it
+through the public API alone (`dotnet run -c Release --project tmp/t13/look`). Both land on
+`0x442D6ECBAAD2EA86`, the test's constant, with the same spread:
+
+```
+the IDs the script handed out fold to 0x442D6ECBAAD2EA86
+  allocations 500090, removals 499910, live at the end 180
+  steps with the world full 993, with nothing alive 3718
+  highest slot 255, highest reuse counter 6657
+  the first IDs: 0#1 0#3 1#1 2#1 3#1 4#1 1#3 3#3 0#5 0#7 0#9 4#3
+  every ID the script ever handed out is dead or live, never both: live count 180
+
+the files the scan finds by their declarations, and what it reads in each:
+  EntityId.cs                96 lines, 3 the raw grep flags
+  EntityIdAllocator.cs      166 lines, 4 the raw grep flags
+  NamespacedId.cs           173 lines, 3 the raw grep flags
+  RandomSource.cs           204 lines, 5 the raw grep flags
+  WorldSeed.cs               18 lines, 1 the raw grep flags
+```
+
+The first IDs read the reuse order out loud: slot 0 handed out, freed and handed out again as `0#3` before
+slot 1 is ever touched, then slots 1 to 4 taken in turn, then `1#3` and `3#3` as the two most recently freed
+come back - most-recently-freed first, as T10 chose, and the same twelve IDs in the Python.
+
+### Follow-ups noticed
+
+- **A semantic floating-point scan.** Option (c) above: with a Roslyn workspace, every expression of
+  floating-point type could be found rather than every line that names or spells one. It would catch a `var`
+  bound to a double-returning call in a file with no literal and no keyword - a case nothing in the repo
+  reaches today, since `System.Math` and `System.Random` are build errors and every other source of a double
+  would have to be written here. Needs a package, so it is the owner's call.
+- The declaration-based finder the three scans had each copied is now one helper, `CoreSources`. It walks
+  `src/Economicon.Core` only; a fourth scan over another project would want its folder as an argument.
+- `RandomAndIdSources`' declarations match by substring, so a new `EntityIdSpan` or `EntityIdRange` is
+  scanned along with `EntityId`. That is the safe direction - a new type beside an ID gets the ban rather
+  than escaping it - and the mutation above is what it looks like when it happens.
