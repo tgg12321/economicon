@@ -112,6 +112,27 @@ public class WorldStoreAccessTests
         Assert.That(module.Stores[0].Read<long>(StoresModule.Column)[0], Is.EqualTo(10));
     }
 
+    // A mod that reads and writes one store names it in both lists. The bug this catches: the read grant
+    // landing after the write grant, which would leave the store the system's only to read.
+    [Test]
+    public void Advance_WhenASystemDeclaredAStoreBothToReadAndToWrite_MayWriteIt()
+    {
+        using var host = new WorldHost();
+        var module = new StoresModule("a:bank", [Ledger], stores =>
+        [
+            StoresModule.System(
+                Posting,
+                _ => stores[0].Write<long>(StoresModule.Column)[0]++,
+                reads: [Ledger],
+                writes: [Ledger]),
+        ]);
+        var world = host.Build([module]);
+
+        world.Advance();
+
+        Assert.That(module.Stores[0].Read<long>(StoresModule.Column)[0], Is.EqualTo(1));
+    }
+
     // State changes inside a tick, by a system that said it would: a write from anywhere else is one no
     // declared write marks, and in a replay one nothing would make again.
     [Test]
