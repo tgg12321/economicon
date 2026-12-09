@@ -22,6 +22,10 @@ public class EntityHashTrailTests
     private const string Place = "a:place";
     private const string EntityIds = "engine:entity-ids";
 
+    // The kept world's final state hash after its hundred ticks, as this test first gave it: the same number
+    // in every run and on every machine, so CI holds Windows x64, Linux x64 and macOS ARM64 to it.
+    private const ulong FinalStateHashOfTheKeptWorld = 0xA0307C9C0D54D940;
+
     private static readonly string[] StoresInIdOrder = [Age, Load, Place, EntityIds];
 
     /// <summary>What one world does at one tick that the other does not.</summary>
@@ -87,6 +91,9 @@ public class EntityHashTrailTests
         // above: each store has another hash at every tick, because every tick wrote, removed and spawned.
         Assert.That(wanted, Has.Length.EqualTo(Ticks * StoresOfTheWorld));
         Assert.That(wanted.Select(static entry => entry.Hash).Distinct().Count(), Is.EqualTo(wanted.Length));
+
+        // And the same in any two runs of this test.
+        Assert.That(alone.FinalStateHash(), Is.EqualTo(FinalStateHashOfTheKeptWorld));
     }
 
     /// <summary>

@@ -1004,3 +1004,193 @@ Follow-ups noticed (not tasks):
   "is it alive" before `Remove` (the reporting lookup of A9 is that way).
 - If T9 shows the sort matters, spawns recorded by one thread are already in order and could skip it; at
   11 to 17 µs for 2,000 commands nothing suggests it does.
+
+## T6 (2026-12-09): components and the entity IDs as stores in the hash trail
+
+Every registered entity component is now a store of its world (`Component` implements `IStateStore`), and every
+world has one store more, its own: the state of its `EntityIdAllocator`, under `engine:entity-ids`
+(`EntityIdStore`, internal). Both are in `World.GetStore`, the `HashTrail` and the bench report's store hashes
+through the paths tables already used. `WorldStores`, `HashTrail` and `SystemStoreAccess` hold any store through
+a new internal interface, `IWorldStore`. New public members: `Component.Hash`, `Component.HashCount`,
+`Component.WriteBytes` (Economicon.Sim); `EntityIdAllocator.ReuseCounters`, `EntityIdAllocator.CopyFreeSlots`
+(Economicon.Core).
+
+### Decision: the component byte form in the hash, and how each value is tied to its entity (T6, 2026-12-09)
+**The question.** A component has one column per archetype table that has it. Which bytes does it hash and
+write, so that they are the same on every machine for the same entities and values, say which entity each
+value belongs to, and cost little at 100,000 entities hashed every tick?
+**Options, each measured** (T1's shape: 100,000 entities in 4 tables of 25,000, components `A` 8 bytes in all
+four, `B` 16 bytes in two, `C` 8 bytes in two; xxHash3 through the pinned package; median of 2,000 ticks after
+300, three passes; owner's PC, Release, other lanes running):
+- (a) **Per table that has the component, in the tables' one order: the row count, the table's entity ID
+  column, the value column, each appended where it lies.** Nothing is copied. **68.4, 68.1, 68.2 µs** for the
+  three components. The IDs of a table are hashed once per component of it.
+- (b) **Values only, and the IDs of each table hashed once as a store of their own.** **50.7, 50.9, 50.4 µs**:
+  17.5 µs less. But a component's bytes no longer say which entity a value belongs to (goal.md asks that they
+  do), a snapshot of one component could not be read without another store, and the world would have stores
+  no module registered, one per table, under IDs made from component IDs.
+- (c) **Records of (entity ID, value), gathered into a scratch buffer and hashed.** **292.8, 291.8, 331.4 µs**:
+  every value is copied every tick.
+**Sources:** the experiment (`tmp/t6/forms`, throwaway, git-ignored; `dotnet build -c Release tmp/t6/forms`,
+then `dotnet tmp/t6/forms/bin/Release/net10.0/Forms.dll`); T1's record measured (a) inside its whole tick at 71
+to 81 µs.
+**Chosen:** (a). **The form, version 1, every number little-endian:** the version (4 bytes), the bytes one
+value takes (4), the number of tables that have the component (8); then per table, in the order tables are
+visited in (T1): its row count (8), each row's entity ID in row order (8 each: slot, then reuse counter), each
+row's value in row order as it is in memory, zero bytes up to a multiple of 8. A table with no entity is there
+with a row count of 0, so the shape depends only on what the modules registered.
+- **Tied to its entity:** a row's ID and value are at the same place in their two blocks, and the rows are in
+  ascending ID order. The same values under another ID, or two entities' values swapped, are other bytes
+  (`Hash_OfTheSameValuesUnderAnotherEntityId_IsAnotherHash`, `Hash_WithTwoEntitiesValuesSwapped_IsAnotherHash`).
+- **Against `TableStore`'s version 1 form:** the same conventions (little-endian, the version first, blocks of
+  values starting at a multiple of 8, the store's ID not in the bytes, hashed where the columns lie) and a
+  version of its own: the two forms are told apart by what the ID is registered as, not by a code in the
+  bytes. A table's form has type codes because its columns are one of two types; a component's has the
+  value size, because its type is any struct on T2's list and the engine does not describe struct fields.
+- **For M2's snapshots:** `WriteBytes` writes exactly the hashed bytes. They are enough to rebuild the
+  columns and the `slot -> row` array given the registered archetypes; what a snapshot adds (which type and
+  which tables the bytes were written for) is M2's to decide and would be a new version or a wrapper.
+- **What costs a hash:** a component is hashed again after a value was handed out to write
+  (`Component<T>.Write`), after an entity came to or left one of its tables, and after the run of a system
+  that declared it in `Writes`; otherwise it gives the hash it has.
+
+### Decision: how padding bytes are kept out of the hash (T6, 2026-12-09)
+**Options:**
+- (a) **Refuse padded types when the component is registered**, which T2 built (`ComponentLayout`): then every
+  byte of a column is set by a value, and the column is hashed as it lies. `B`'s 50,000 values of 16 bytes
+  with their IDs: **22.5, 22.6, 24.2 µs**.
+- (b) **Hold any struct and write each value field by field** into a scratch buffer before hashing:
+  **74.7, 74.0, 107.3 µs** for the same values, three to four times (a), and it needs the engine to know every
+  field of every component type, which the trimming rules stop it reading for nested structs (T2).
+**Sources:** the same run of `tmp/t6/forms` ("B alone" lines).
+**Chosen:** (a). **The test that would catch padding:**
+`Build_WithAComponentTypeStorageCannotHold_FailsNamingTheModuleTheIdTheTypeAndWhy("padding")` (T2): a struct of
+an `int` then a `long` fails the world build with an error naming the module, the ID, the type and "padding".
+The zero bytes the form itself adds after a block are in the hash
+(`WriteBytes_OfValuesThatDoNotFillEightBytes_FillsEachTablesValuesUpWithZerosAndTheyAreHashed`).
+
+### Decision: the allocator state's byte form (T6, 2026-12-09)
+**Options, measured in the same run** (100,000 slots):
+- (a) **The state and nothing else:** the slot count, the free count, each slot's reuse counter where it
+  lies, then the free slots in the order the next allocations take them, copied out of the chain into a list
+  the store keeps. **7.6, 7.5, 8.0 µs** with no slot free; **10.6, 10.5, 10.5 µs** with 1,000 free.
+- (b) **Both of the allocator's arrays as they lie, and the chain's head:** **19.8, 19.8, 21.1 µs** (the
+  arrays are at their doubled capacity), and the bytes carry the links live slots left behind, so two
+  allocators in the same state could differ.
+**Chosen:** (a), as T1 proposed. **The form, version 1, little-endian:** the version (4 bytes), the number of
+free slots (4), the number of slots ever handed out (8), each slot's reuse counter in slot order (4 each, odd
+is alive), zero bytes up to a multiple of 8, the free slots next-to-be-handed-out first (4 each), zero bytes
+up to a multiple of 8. Not in it: the world's maximum live entities (a setting of the world, not state) and
+the links of live slots (`WriteBytes_OfAnAllocatorThatReachedTheSameStateByOtherCalls_AreTheSameBytes`). The
+free order is in it, because two worlds that would hand out different IDs next are not the same world
+(`Hash_OfTheSameSlotsFreedInAnotherOrder_IsAnotherHash`).
+- **The engine ID:** `engine:entity-ids`. A module's table or component under that ID fails the world build
+  naming the module and the ID (`Build_WithAModulesStoreUnderTheEntityIdStoresId_...`).
+- **The smallest addition to `EntityIdAllocator`:** two read-only members, declared in
+  `src/Economicon.Core/PublicAPI.Unshipped.txt`: `ReuseCounters` (the counters of the slots handed out so far,
+  as a span) and `CopyFreeSlots(Span<int>)` (the free slots in order; it returns their number and fails on a
+  span too short). Tests: `EntityIdAllocatorStateTests` (6).
+- **When it is hashed again:** after a tick whose commands the world applied
+  (`EntityCommands.Apply`), since every command hands an ID out or takes one back.
+
+### How things were done
+- **One internal interface for the world's side of a store.** `IWorldStore : IStateStore` has what
+  `SystemStoreAccess` and the hash need of any store (`CheckedBy`, `DeclaredAs`, `MarkWritten`); `TableStore`,
+  `Component` and `EntityIdStore` implement it explicitly, so nothing of it is public. `TableStore`'s three
+  internal members became those.
+- **Reading a component's or the entity IDs' hash or bytes is a declared read**, as a table's is
+  (`Advance_WhenASystemReadsAnEntityStoreItDidNotDeclare_...`, four cases). The checks on a component's
+  values, spawns and removals are T7's.
+- **The big-endian refusal moved to where it covers every store:** `WorldBuilder.Build` refuses to build a
+  world on a big-endian machine (`TableStore` still refuses for a table made outside a world). No test: no
+  CI machine is big-endian.
+- **`EntityIdStore.StoreId` is a `const string`**, not a static `NamespacedId`:
+  `EconomiconSim_HoldsNoStaticStateAWorldCouldReachOrChange` allows no static struct, and went red on it.
+- **The allocator is made by `WorldBuilder.Build`** (it was made by `World`), so the store exists when the
+  one ID space is checked. A bad `MaximumLiveEntityIds` fails with the same exception as before.
+
+### Existing tests this task rewrote, and why
+Every world has one store more, so every test that listed or counted a world's stores, trail entries or store
+hashes changed its expectation; none was catching a bug.
+- `WorldHashTrailTests`: `Advance_AtEveryTick_...`, `Advance_WithAHashIntervalOfFour_...`,
+  `Advance_PastTheHashTicksTheTrailKeeps_...` (an `engine:entity-ids` entry per hash tick);
+  `Advance_OfWorldsBuiltFromTheSameInputs_...` (`Ticks * 4` entries); `Advance_WhenOneStoreGetsOneOtherValue...`
+  (4 stores a tick); `HashTrail_ReadAtAnEntryItDoesNotHold_Throws` (case 2 is now 3);
+  `Build_WithMoreHashTicksThanOneArrayHolds_...` ("3 stores"); `Advance_OfAWorldWithNoStores_LeavesTheTrailEmpty`
+  renamed `Advance_OfAWorldWithNoModules_RecordsItsOwnStoreOfItsEntityIdsAlone`. Its trail helpers moved to
+  `Trail.cs`, shared with the new fixture.
+- `WorldFinalStateHashTests`: three stores where it said two; the two swapped stores are now second and third
+  from the end; `StoreCount` 3 and 1; `FinalStateHash_OfAWorldWithNoStores_IsTheHashOfNoBytes` renamed
+  `FinalStateHash_OfAWorldWithNoModules_IsTheHashOfItsEntityIdStoresHashAlone`.
+- `WorldStateHashesTests`: the entity IDs' hash listed last;
+  `Of_AWorldWithNoStores_GivesItsFinalStateHashAndNoStoreHash` renamed
+  `Of_AWorldWithNoModules_GivesItsFinalStateHashAndItsEntityIdStoresHashAlone`.
+- `WorldAllocationTests.Advance_OfAWorldWithRegisteredStoresAfterWarmUp_AllocatesNothing`: three entries a
+  hash tick.
+- `Economicon.Cli.Tests`: `BenchStateHashesTests` (two tests: the store listed first in the JSON, "stores 3");
+  `EngineSuiteTests` (`Scenarios_ThatRunAWorld_GiveItsStateHashesOnceATickHasRun`, two cases, and the text
+  report's "final state hash 0xE4F564B215F1AB88, stores 1"). Their constants are in `NoEntities.cs`.
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 23.6s` (build, fast tests, guard scan); 344 tests in
+  `Economicon.Sim.Tests`.
+- Acceptance 1 (records, padding test): the three decisions above.
+- Acceptance 2 (stores through `IStateStore`, fixed bytes and hashes): `GetStore_OfAComponentsId_...`,
+  `GetStore_OfTheEntityIdStoresId_GivesEveryWorldItsOwn`,
+  `Advance_OfAWorldWithEntities_RecordsEveryComponentAndTheEntityIdsUnderTheirIdsInIdOrder`;
+  `WriteBytes_OfASmallComponent_AreTheFormsBytesOnEveryMachine` and
+  `Hash_OfASmallComponent_IsTheSameNumberOnEveryMachine` (`0xD57DEB0FE5D626FA`);
+  `WriteBytes_OfASmallAllocator_...` and `Hash_OfASmallAllocator_...` (`0xDB9ADAE7219540E6`); an allocator that
+  handed out nothing (`0x26F2A1148CF52011`). Each hash constant was computed outside the engine:
+  `dotnet tmp/t6/forms/bin/Release/net10.0/Forms.dll hash <the hex text in the test>` (the package's
+  `XxHash3.HashToUInt64` over `Convert.FromHexString`), and agreed with what the store gave.
+- Acceptance 3 (same trail; one difference): `Advance_OfWorldsGivenTheSameSeedAndCommands_...` (four worlds,
+  100 ticks, 400 entries all distinct, and the final state hash pinned at `0xA0307C9C0D54D940`, the same in two
+  Debug runs and a Release run here); `Advance_WhenOneWorldDoesOneThingMoreAtOneTick_...` (a value moved, a
+  spawn more, a removal more: the first difference is at that tick, and the entity IDs differ only for the
+  last two).
+- Acceptance 4 (what is hashed): `Advance_WithEntitiesNoSystemWritesSpawnsOrRemoves_HashesEachOfTheirStoresOnceInAHundredTicks`,
+  `Advance_WithOneSpawnOrOneRemoval_HashesAgainTheComponentsOfThatArchetypeAndTheEntityIdsAndNoOther` (counts
+  2, 1, 2, 2: the load is not a tree's), `Advance_WithASystemThatDeclaredAComponentToWrite_...`.
+- Acceptance 5 (0 bytes): `Advance_WithSpawnsRemovalsUpdatesAndEveryStoreHashedAfterWarmUp_AllocatesNothing`
+  (2,100 ticks, every store hashed 2,100 times, a slot free at the close of every other tick).
+- Seen failing: the new tests passed on their first run, so each mechanism was broken in turn and the tests
+  run: no mark of the IDs' store at apply (5 red, "Expected: 400 But was: 301"); no mark of components at
+  merge (2); the IDs left out of a component's hash (5); `Write(rows)` and `Write(entity)` not marking (1, 2);
+  a declared write not marking a component (1); the read check off a component's hash and the IDs' bytes (1
+  each); the free slots left out of the allocator's hash (4); no engine ID clash check (2); a list taken
+  anew at every hash (the allocation test). Three breaks showed nothing at first (the zero bytes after a
+  block left out of each hash): the hash checks gained a one-byte component and an allocator of seven slots
+  with three free, and are now red on them ("Expected: 4582731676858485459 But was: 6544475197586732299").
+  The allocator's two members: 3 of their 6 tests red with the chain not walked and the span not cut.
+- Looked at: `dotnet run -c Release --project src/Economicon.Cli -- bench engine --json`, three runs, exit 0,
+  all seven scenarios pass at 0 bytes. `engine:diag-load` and `engine:schedule-load` each list
+  `engine:entity-ids` = `0x26F2A1148CF52011` under `storeHashes` and `finalStateHash` `0xE4F564B215F1AB88`, the
+  two constants computed by hand above. Their medians: diag-load 59.8, 59.1, 58.9 µs; schedule-load 13.2,
+  13.1, 13.5 µs. The commit before this task (`559ddfe`, built in a scratch worktree, two runs): 58.9, 58.7 and
+  13.3, 13.0 µs. The task added nothing a tick can measure.
+- The slow tests of the two projects whose worlds changed: `Economicon.Cli.Tests`, Release, `Category=Slow`:
+  30 passed (`Economicon.Sim.Tests` has none).
+- CI: the runs of this task's first three commits were cancelled by newer pushes in the hosted queue; run
+  48406930129 (the tests' commit) was queued when this was written.
+
+Notes for review, with reasons:
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: the allocator's two read-only members, which the store of
+  its state reads (goal.md, *Owner files this goal may change*).
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: `Component.Hash`, `HashCount` and `WriteBytes`, which
+  `IStateStore` asks of a store; the rest is T2 to T4's.
+- Three tests renamed (`..._OfAWorldWithNoStores_...`): a world with no modules now has one store, so each
+  asserts what such a world holds; see the list above.
+
+Follow-ups noticed (not tasks):
+- `World.Entities` is public: an ID handed out or taken back on it directly (not through a system's
+  commands) reaches neither the tables nor the mark that makes the IDs' store hash again. Nothing in the
+  repo does it outside the tests' seeding before the first tick.
+- The IDs of a table are hashed once per component of it: about 17.5 of 68 µs at 100,000 entities and three
+  components. If T9 shows hashing matters, option (b) of the first decision is the thing to weigh.
+- `engine:schedule-load`'s median is 13.0 to 13.5 µs against its stored baseline of 11.5 µs, before and after
+  this task, on a busy PC; inside its budget, and the baseline is information only.
+- The "hash only when written" lines are now in three stores (`TableStore`, `Component`, `EntityIdStore`),
+  about ten lines each.
+- Systems in T2 to T5's tests write components and spawn without declaring them; T7's check will ask those
+  tests to declare.

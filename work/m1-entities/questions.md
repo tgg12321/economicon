@@ -184,3 +184,27 @@ commands in every save.
 **Chosen:** (a). It replaces the last sentence of A11.
 **To change it later:** Allowing it later breaks no existing system; it would need the pending commands
 hashed and saved.
+
+## A16 (T6, 2026-12-09): A kind of data's fingerprint covers which thing holds each value, not only the values
+**Question:** Which bytes does an entity component hash and write, and how are padding bytes kept out?
+**Options:** (a) Per archetype table that has the component: the row count, the entity IDs, then the values,
+each hashed where it lies: 68 µs for three components of 100,000 entities. Padded types stay refused at
+registration (A7). (b) Values only, with the IDs of each table as a store of their own: 51 µs, but a
+component's bytes would not say whose each value is, and the world would have stores no module registered.
+(c) (ID, value) records copied out: 292 to 331 µs. Writing values field by field to tolerate padding: three
+to four times the cost. Numbers: progress.md, T6.
+**Chosen:** (a), as version 1 of a form of its own beside the table store's.
+**To change it later:** A new form is a new version number; every stored hash and every test constant of a
+component changes with it. Nothing saves these bytes before M2.
+
+## A17 (T6, 2026-12-09): Every world keeps its ID bookkeeping as a built-in store that no mod can replace
+**Question:** Where is the `EntityIdAllocator`'s state in the hash trail, and in which bytes?
+**Options:** (a) A store every world has, under the engine's ID `engine:entity-ids`: each slot's reuse
+counter and the free slots in the order they will be handed out; 8 to 11 µs at 100,000 slots. A module's
+store under that ID fails the load. (b) The allocator's arrays as they lie in memory: 20 µs, and two worlds
+in the same state could differ. (c) Folded into each component's bytes: slots no entity uses belong to no
+component.
+**Chosen:** (a). Every world's trail, final state hash and bench report therefore list one store more, also
+in worlds with no entities.
+**To change it later:** Renaming the store or changing its bytes changes every world's final state hash and
+the test constants that pin it; nothing else reads them yet.
