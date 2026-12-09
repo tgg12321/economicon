@@ -48,6 +48,15 @@ public struct RandomSource
         new(Fold(seed, system, entity, tick, EntitySalt));
 
     /// <summary>
+    /// The numbers <paramref name="system"/> draws for <paramref name="entity"/> on tick
+    /// <paramref name="tick"/> of the world seeded <paramref name="seed"/>. The ID enters the key as the
+    /// 64-bit number its slot and reuse counter make, so the entity that takes a slot over draws its own
+    /// numbers and not the ones the entity before it drew.
+    /// </summary>
+    public static RandomSource ForEntity(WorldSeed seed, NamespacedId system, EntityId entity, long tick) =>
+        ForEntity(seed, system, unchecked((long)entity.Bits), tick);
+
+    /// <summary>
     /// The numbers <paramref name="system"/> draws for the chunk numbered <paramref name="chunk"/> on tick
     /// <paramref name="tick"/> of the world seeded <paramref name="seed"/>. A chunk is a fixed slice of a job's
     /// work, so a chunk's draws are the same however many threads the job ran on.

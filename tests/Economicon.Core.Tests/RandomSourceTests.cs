@@ -177,6 +177,53 @@ public class RandomSourceTests
         Assert.That(chunks.Intersect(entities), Is.Empty);
     }
 
+    // An entity ID is what a system has in its hand when it draws for an entity, so the stream takes one
+    // directly. Two live entities must never share a stream: one town's harvest may not be the next town's.
+    [Test]
+    public void NextBits_OfTwoEntityIdsAliveAtOnce_AreDifferentNumbers()
+    {
+        var allocator = new EntityIdAllocator(8);
+        var first = allocator.Allocate();
+        var second = allocator.Allocate();
+
+        var draws = new[] { DrawFor(first), DrawFor(second) };
+
+        Assert.That(draws, Is.Unique);
+    }
+
+    // The entity that took a slot over is a new entity, not the one that was there: its draws must be its
+    // own, or a town rebuilt on a razed town's slot would roll the razed town's numbers.
+    [Test]
+    public void NextBits_OfTwoReusesOfOneSlot_AreDifferentNumbers()
+    {
+        var allocator = new EntityIdAllocator(8);
+        var before = allocator.Allocate();
+        allocator.Remove(before);
+        var now = allocator.Allocate();
+
+        var draws = new[] { DrawFor(before), DrawFor(now) };
+
+        Assert.That(draws, Is.Unique);
+    }
+
+    // How an ID enters the key: as the 64-bit number its slot and reuse counter make, the slot in the low
+    // half and the counter in the high one. Pinned against the entity number the same bits stand for, whose
+    // draws a second implementation of the fold already pinned above.
+    [Test]
+    public void NextBits_OfAnEntityId_IsWhatTheNumberItsSlotAndReuseMakeGives()
+    {
+        var id = EntityId.Parse("42#1");
+        var asANumber = RandomSource.ForEntity(
+            new WorldSeed(99), Systems[0], entity: 42L + (1L << 32), tick: 1_000);
+
+        var draw = DrawFor(id);
+
+        Assert.That(draw, Is.EqualTo(asANumber.NextBits()));
+    }
+
+    private static ulong DrawFor(EntityId entity) =>
+        RandomSource.ForEntity(new WorldSeed(99), Systems[0], entity, tick: 1_000).NextBits();
+
     private static ulong[] FirstDrawOfEachNeighbour(Func<long, RandomSource> sourceOf)
     {
         var draws = new ulong[Neighbours];
