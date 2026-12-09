@@ -8,7 +8,8 @@ namespace Economicon.Sim.Tests;
 /// <summary>
 /// A module whose two systems do their work on the scheduler their world hands them: one writes every row of
 /// a table store from a parallel loop, with a draw from each chunk's own stream and fixed-point arithmetic,
-/// and one folds that store into a second one with an ordered reduction whose combine depends on the order.
+/// and one folds that store into a second one with an ordered reduction whose combine depends on the place
+/// of every chunk.
 /// What a world's hash trail must hold the same on any number of threads.
 /// </summary>
 internal sealed class FieldsModule(int rows) : IModule
@@ -25,6 +26,7 @@ internal sealed class FieldsModule(int rows) : IModule
     internal static readonly NamespacedId SettleSystem = new("fields:settle");
 
     private static readonly Fixed64 Half = Fixed64.One / (Fixed64.One + Fixed64.One);
+    private static readonly Fixed64 Growth = Fixed64.One + Fixed64.FromRaw(Fixed64.One.Raw / 64);
 
     public NamespacedId Id { get; } = new("fields:mod");
 
@@ -105,8 +107,12 @@ internal sealed class FieldsModule(int rows) : IModule
             return sum;
         }
 
-        // Neither associative nor commutative: what the chunks before left is halved before this chunk's
-        // sum is added, so two partials folded the other way round give another total.
-        protected override Fixed64 Combine(Fixed64 combined, Fixed64 chunkPartial) => (combined * Half) + chunkPartial;
+        // Neither associative nor commutative: what the chunks before left grows by a sixty-fourth before
+        // this chunk's sum is added, so every chunk weighs differently in the total and any two partials
+        // folded the other way round give another one. Growing and not shrinking: a combine that halved
+        // would forget all but its last thirty-odd chunks, and a fold that misplaced an early one would
+        // pass (work/m1-jobs/progress.md, T8). Under 100,000 for the 157 chunks the sweep folds.
+        protected override Fixed64 Combine(Fixed64 combined, Fixed64 chunkPartial) =>
+            (combined * Growth) + chunkPartial;
     }
 }
