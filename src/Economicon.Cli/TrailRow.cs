@@ -17,7 +17,7 @@ namespace Economicon.Cli;
 /// The operation, as the text of its result. A failure leaves as the exception the engine's contract gives
 /// for it.
 /// </param>
-internal sealed record TrailRow(string Name, int Arity, Func<long, long, long, string> Run)
+public sealed record TrailRow(string Name, int Arity, Func<long, long, long, string> Run)
 {
     private const string Ok = "ok";
     private const string Overflow = "overflow";

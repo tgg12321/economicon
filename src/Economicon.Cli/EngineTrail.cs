@@ -27,8 +27,16 @@ public static class EngineTrail
     /// </summary>
     public static HashTrailSection[] Sections(int inputsPerRow = InputsPerRow, int sampleLines = SampleLines) =>
     [
-        new($"{Name}:fixed64", trail => WriteRows(trail, NumberRows.Fixed64Operations(), inputsPerRow, sampleLines)),
+        SectionOf("fixed64", NumberRows.Fixed64Operations(), inputsPerRow, sampleLines),
+        SectionOf("dmath", NumberRows.DMathFunctions(), inputsPerRow, sampleLines),
     ];
+
+    /// <summary>
+    /// One section of the engine's trail: the rows it writes, in the one order every machine writes them in.
+    /// </summary>
+    public static HashTrailSection SectionOf(
+        string name, TrailRow[] rows, int inputsPerRow = InputsPerRow, int sampleLines = SampleLines) =>
+        new($"{Name}:{name}", trail => WriteRows(trail, rows, inputsPerRow, sampleLines));
 
     private static void WriteRows(HashTrail trail, TrailRow[] rows, int inputsPerRow, int sampleLines)
     {

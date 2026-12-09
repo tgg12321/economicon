@@ -22,6 +22,8 @@ public class EngineTrailTests
 
     private const string Fixed64Section = "engine:fixed64";
 
+    private const string DMathSection = "engine:dmath";
+
     // Every operation Fixed64FingerprintTests folds except "to double", which writes a double and so has no
     // place in a trail two machines compare (goal.md, *Done when*, **Content**).
     private static readonly string[] Fixed64Operations =
@@ -30,7 +32,15 @@ public class EngineTrailTests
         "equal", "not-equal", "less", "less-or-equal", "greater", "greater-or-equal", "text",
     ];
 
-    private static readonly string[] TheFailuresTheseOperationsReach = ["overflow", "divide-by-zero"];
+    // Every function Fixed64FingerprintTests folds, each of the five taking both a long and a Fixed64 keeping
+    // its two rows: an overload that started picking the other argument would move one row and leave the
+    // other where it was.
+    private static readonly string[] DMathFunctions =
+    [
+        "abs-long", "abs-fixed64", "sign-long", "sign-fixed64", "min-long", "min-fixed64", "max-long",
+        "max-fixed64", "clamp-long", "clamp-fixed64", "floor", "ceiling", "round", "truncate", "add-long",
+        "subtract-long", "multiply-long", "scale", "sqrt", "exp", "log", "pow",
+    ];
 
     private static readonly string[] NoValueAtAll = ["-"];
 
@@ -42,41 +52,64 @@ public class EngineTrailTests
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture,
         TimeSpan.FromSeconds(5));
 
-    [Test]
-    public void Fixed64Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble()
+    /// <summary>The number sections and the rows each must hold.</summary>
+    private static IEnumerable<TestCaseData> SectionRows()
     {
-        var operations = LinesOf(Fixed64Section).Select(OperationOf).Distinct(StringComparer.Ordinal);
-
-        Assert.That(operations, Is.EquivalentTo(Fixed64Operations));
+        yield return Case(Fixed64Section, Fixed64Operations);
+        yield return Case(DMathSection, DMathFunctions);
     }
 
-    [Test]
-    public void Fixed64Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount()
+    /// <summary>
+    /// The failures each section's rows reach inside the reduced input set. A section that reached one its
+    /// rows cannot give, or missed one they do, would be as wrong as a result that moved.
+    /// </summary>
+    private static IEnumerable<TestCaseData> SectionFailures()
     {
-        var lines = LinesOf(Fixed64Section);
+        yield return Case(Fixed64Section, ["overflow", "divide-by-zero"]);
+        yield return Case(DMathSection, ["overflow", "divide-by-zero", "refused"]);
+    }
+
+    private static IEnumerable<string> SectionNames()
+    {
+        yield return Fixed64Section;
+        yield return DMathSection;
+    }
+
+    [TestCaseSource(nameof(SectionRows))]
+    public void Section_HoldsEveryOperationTheFingerprintTestsFoldExceptTheOneGivingADouble(
+        string section, string[] operations)
+    {
+        var written = LinesOf(section).Select(OperationOf).Distinct(StringComparer.Ordinal);
+
+        Assert.That(written, Is.EquivalentTo(operations));
+    }
+
+    [TestCaseSource(nameof(SectionRows))]
+    public void Section_GivesEachOperationItsSampleLinesAndOneFoldLineNamingTheInputCount(
+        string section, string[] operations)
+    {
+        var lines = LinesOf(section);
 
         Assert.Multiple(() =>
         {
-            foreach (var operation in Fixed64Operations)
+            foreach (var operation in operations)
             {
-                var ofTheOperation = lines
-                    .Where(line => string.Equals(OperationOf(line), operation, StringComparison.Ordinal))
-                    .ToArray();
+                var ofTheOperation = LinesOfTheOperation(lines, operation);
                 Assert.That(ofTheOperation, Has.Length.EqualTo(SampleLines + 1), operation);
                 Assert.That(
                     ofTheOperation[^1],
-                    Does.StartWith($"{Fixed64Section} {operation} fold {ReducedInputs} "),
+                    Does.StartWith($"{section} {operation} fold {ReducedInputs} "),
                     operation);
             }
         });
     }
 
-    // Proof that a failure is written as an outcome and never as a value: divide by zero and overflow both
-    // happen inside this prefix, and the line that records one carries no number at all.
-    [Test]
-    public void Fixed64Section_WritesAFailureAsItsOutcomeWordAndNoValue()
+    // Proof that a failure is written as an outcome and never as a value: every failure these rows give
+    // happens inside this prefix, and the line that records one carries no number at all.
+    [TestCaseSource(nameof(SectionFailures))]
+    public void Section_WritesAFailureAsItsOutcomeWordAndNoValue(string section, string[] failures)
     {
-        var failed = SampleLinesOf(Fixed64Section)
+        var failed = SampleLinesOf(section)
             .Where(fields => !string.Equals(fields[^2], "ok", StringComparison.Ordinal))
             .ToArray();
 
@@ -84,23 +117,23 @@ public class EngineTrailTests
         {
             Assert.That(
                 failed.Select(fields => fields[^2]).Distinct(StringComparer.Ordinal),
-                Is.EquivalentTo(TheFailuresTheseOperationsReach));
+                Is.EquivalentTo(failures));
             Assert.That(
                 failed.Select(fields => fields[^1]).Distinct(StringComparer.Ordinal),
                 Is.EqualTo(NoValueAtAll));
         });
     }
 
-    [Test]
-    public void Fixed64Section_WritesNoValueAFloatOrADoubleCouldHaveWritten()
+    [TestCaseSource(nameof(SectionNames))]
+    public void Section_WritesNoValueAFloatOrADoubleCouldHaveWritten(string section)
     {
-        var values = SampleLinesOf(Fixed64Section).Select(fields => fields[^1]);
+        var values = SampleLinesOf(section).Select(fields => fields[^1]);
 
         Assert.That(values.Where(value => !AValueOfTheTrail.IsMatch(value)), Is.Empty);
     }
 
     [Test]
-    public void Fixed64Section_WrittenTwiceInOneProcess_IsTheSameBytes()
+    public void Trail_WrittenTwiceInOneProcess_IsTheSameBytes()
     {
         var first = BytesOfTheTrail();
         var second = BytesOfTheTrail();
@@ -108,11 +141,16 @@ public class EngineTrailTests
         Assert.That(second, Is.EqualTo(first).And.Not.Empty);
     }
 
+    // The test goal.md asks to run in the Windows CI job, where a line ending is the one the platform would
+    // have chosen: over the reduced set, so the fast tier carries it on every push.
     [Test]
-    public void Fixed64Section_HoldsNoCarriageReturn()
+    public void Trail_HoldsNoCarriageReturn()
     {
         Assert.That(BytesOfTheTrail(), Has.None.EqualTo((byte)'\r'));
     }
+
+    private static TestCaseData Case(string section, string[] rowsOrFailures) =>
+        new TestCaseData(section, rowsOrFailures).SetArgDisplayNames(section);
 
     private static byte[] BytesOfTheTrail()
     {
@@ -127,6 +165,9 @@ public class EngineTrailTests
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Where(line => line.StartsWith(section + " ", StringComparison.Ordinal))
             .ToArray();
+
+    private static string[] LinesOfTheOperation(string[] lines, string operation) =>
+        lines.Where(line => string.Equals(OperationOf(line), operation, StringComparison.Ordinal)).ToArray();
 
     private static string OperationOf(string line) => line.Split(' ')[1];
 
