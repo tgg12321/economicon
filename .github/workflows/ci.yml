@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# The one input that chooses what the producing jobs write, and the only line a lane adding a section has to
+# look at. The comparing job holds no list of sections and no list of files.
+env:
+  TRAIL: engine
 # Agents push at every green step, so a branch's older run is superseded by its newer one; cancelling it keeps
 # the hosted queue (macOS above all) short while several goals run at once.
 concurrency:
@@ -16,6 +20,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
+        # The platform and build each trail is named for. macOS runners are ARM64, so the matrix is also the
+        # x64/ARM64 comparison (design section 5).
+        include:
+          - os: windows-latest
+            trail: windows-x64
+          - os: ubuntu-latest
+            trail: linux-x64
+          - os: macos-latest
+            trail: macos-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +48,23 @@ jobs:
         run: |
           git worktree add --detach "$env:RUNNER_TEMP/gate" origin/main
           & "$env:RUNNER_TEMP/gate/scripts/check.ps1" -Full
+      # The trail comes from the branch's own code, after main's gate has judged it. Its own step so the job
+      # log times it against the 60 s budget without an incremental build in the number.
+      - name: Build econ for the trail
+        shell: pwsh
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      - name: Write the hash trail
+        shell: pwsh
+        run: |
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll hash-trail $env:TRAIL --out "$env:RUNNER_TEMP/trail-${{ matrix.trail }}.txt"
+          Get-FileHash -LiteralPath "$env:RUNNER_TEMP/trail-${{ matrix.trail }}.txt" -Algorithm SHA256 | Format-List Hash, Path
+      - name: Upload the hash trail
+        uses: actions/upload-artifact@v7
+        with:
+          name: trail-${{ matrix.trail }}
+          path: ${{ runner.temp }}/trail-${{ matrix.trail }}.txt
+          # The default only warns, which would let the comparing job see three files and nobody ask why.
+          if-no-files-found: error
 
   # The engine must stay AOT-compatible (design section 12). This job publishes econ with NativeAOT, where
   # trim and AOT warnings are errors, and requires the native binary to print exactly what the
@@ -95,3 +125,40 @@ jobs:
       - name: Run the diag-load benchmark as a native binary
         run: |
           "$RUNNER_TEMP/bench-aot/Economicon.Benchmarks" --allocation-only
+      # The fourth trail: the same bytes, written by the build games ship as. No pipe after the binary, so
+      # the step fails on its own exit code.
+      - name: Write the hash trail from the native binary
+        run: |
+          "$RUNNER_TEMP/econ-aot/econ" hash-trail "$TRAIL" --out "$RUNNER_TEMP/trail-linux-x64-aot.txt"
+          sha256sum "$RUNNER_TEMP/trail-linux-x64-aot.txt"
+      - name: Upload the hash trail
+        uses: actions/upload-artifact@v7
+        with:
+          name: trail-linux-x64-aot
+          path: ${{ runner.temp }}/trail-linux-x64-aot.txt
+          if-no-files-found: error
+
+  # Design section 12's cross-platform hash comparison: the one job that puts four machines' bytes side by
+  # side. Windows, Linux, macOS ARM64 and the native build must have written the same trail to the byte.
+  compare-trails:
+    needs: [check, native-aot]
+    # Not a skip, and no step of it is allowed to fail: when a producing job fails, this job still runs and
+    # reports the trail that never arrived, so "all equal" can never mean "nothing was compared".
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Every trail into one folder under its own name. A pattern and not four names: the job compares
+      # whatever arrived. download-artifact v8 fails the step itself if a download's hash does not match.
+      - name: Download every trail
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/trails
+          pattern: trail-*
+          merge-multiple: true
+      # The reference is the Linux x64 regular build's (goal.md). Four, because four jobs produce one each.
+      - name: The four trails are the same bytes
+        shell: pwsh
+        run: >
+          ./.github/compare-trails.ps1
+          -Folder "$env:RUNNER_TEMP/trails" -Expected 4 -Reference "trail-linux-x64.txt"

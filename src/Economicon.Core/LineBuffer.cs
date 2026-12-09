@@ -55,11 +55,11 @@ internal sealed class LineBuffer(Stream output)
             var escaped = text.IndexOfAny(MustEscape);
             if (escaped < 0)
             {
-                WriteClean(text);
+                WritePlain(text);
                 return;
             }
 
-            WriteClean(text[..escaped]);
+            WritePlain(text[..escaped]);
             WriteEscape(text[escaped]);
             text = text[(escaped + 1)..];
         }
@@ -71,7 +71,11 @@ internal sealed class LineBuffer(Stream output)
         _length = 0;
     }
 
-    private void WriteClean(ReadOnlySpan<char> text)
+    /// <summary>
+    /// Writes <paramref name="text"/> as its UTF-8 bytes and nothing else: no escaping and no line ending. A
+    /// hash trail's lines are not JSON, and which characters they may hold is checked where they are written.
+    /// </summary>
+    public void WritePlain(ReadOnlySpan<char> text)
     {
         // Whatever does not fit stays unread, so a text longer than the buffer goes out in pieces.
         int read;
