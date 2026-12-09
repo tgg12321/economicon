@@ -78,6 +78,7 @@ public class CompilerWarmUp
         new AsyncInSimCodeAnalyzer(),
         new HashCodeInSimLogicAnalyzer(),
         new CultureDependentTextAnalyzer(),
+        new MutableStaticStateAnalyzer(),
     ];
 
     [OneTimeSetUp]
