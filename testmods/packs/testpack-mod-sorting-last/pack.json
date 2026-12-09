@@ -1,0 +1,10 @@
+// A mod whose ID sorts after the base pack's, depends on it, and says it carries code. Its data loads like
+// any other pack's; its code does not load at all, which is all "carries code" means until the mod loader
+// exists.
+{
+  "id": "testpack.z-mod",
+  "version": "0.3.1",
+  "gameVersions": "(,)",
+  "dependencies": ["testpack.base"],
+  "carriesCode": true
+}

@@ -9,4 +9,11 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!--
+      The committed test packs (ModPackTests): copied beside the tests so a load reads the same bytes on every
+      machine and from a path no checkout layout decides, as TestMod.dll is copied for the benchmark tests.
+    -->
+    <Content Include="../../testmods/packs/**/*" LinkBase="testpacks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,1 @@
+not an assembly: the engine reads a pack's code file as bytes like any other file and loads no code from it.
