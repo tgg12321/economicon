@@ -2217,3 +2217,52 @@ count as a failure; it was green on the run before this one (48352892423), whose
 only by that watchdog and the two budget numbers, neither of which is anything macOS does differently.
 Pushing this entry starts a fresh run, and `finish-goal` confirms the four jobs once more at the end, as it
 did for T3 and T8 whose runs sat in the same queue.
+
+### The last merge of `origin/main`, and the gates again after it
+
+`origin/main` moved 48 commits while the measurements above were being taken - `m1-ci-hash-compare` (the
+`hash-trail` verb, a nightly benchmark job) and `gate-nested-time-limit` landed - and the goal branch's CI
+went red on `check (windows-latest)` and `check (ubuntu-latest)` for run 48369701914, both in the step that
+runs **main's** gate against this branch. So `origin/main` was merged once more, at `2813ad6`, which is the
+merge this task's last acceptance item asks for.
+
+Four files conflicted, all of them the one line that lists the verbs `econ` has, where this goal added
+`content` and `m1-ci-hash-compare` added `hash-trail`. Both sides are kept in all four:
+`src/Economicon.Cli/Program.cs`, `src/Economicon.Cli/EconJsonContext.cs` (both `ContentReport` and
+`TrailSummary` are serializable), `tests/Economicon.Cli.Tests/DiagCommandTests.cs` and
+`tests/Economicon.Quality.Tests/EconProcessTests.cs` now read
+`Commands: bench, content, diag, hash-trail, info`. Nothing else conflicted; the merge changed neither the
+bench suite nor `benchmarks/baselines.jsonl`, so the baseline recorded above still stands as recorded.
+
+A note on the guard scan, because it looked alarming for a minute: with the merge resolved but **not yet
+committed**, the fast check was RED with `scripts/check.ps1`, `scripts/test-gates.sh` and
+`work/m1-ci-hash-compare/goal.md` reported as owner-controlled files this branch changed. They are main's own
+changes, not this branch's: the guard scan diffs against `git merge-base HEAD origin/main`
+(`scripts/check.ps1:182`), and until the merge is a commit that base is still the old one, so everything main
+changed looks like the branch's work. Committing the merge made the same scan green with nothing to say. No
+process file was touched by this goal.
+
+After the merge, on the owner's PC:
+
+- `pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 31.9s**.
+- `pwsh -NoProfile -File scripts/check.ps1 -Full` on this branch: `[ok] build 21.4s`,
+  `[ok] tests (all) 195.5s`, `[ok] guard scan 3.4s`, **GREEN in 220.3s**. Against `origin/main` at `2813ad6`
+  in a worktree of its own, minutes later on the same machine: `[ok] build 24.8s`, `[ok] tests (all) 152.6s`,
+  `[ok] guard scan 0.7s`, **GREEN in 178.1s**. This goal costs about **+42 s** of the full gate, the same
+  figure as before the merge; main's own gate has grown from 133.7s to 178.1s in the meantime, which is
+  `m1-ci-hash-compare`'s tests and not this goal's.
+- `../tradegame-game`'s full gate against this worktree: `[ok] build 6.1s`, `[ok] tests (all) 2.2s`,
+  `[ok] guard scan 0.2s`, **GREEN in 8.6s**, and `git -C ../tradegame-game status --porcelain` printed
+  nothing.
+- Three more quiet bench passes on the merged tree, to be sure the merge changed no number: `engine:pack-order`
+  medians **26.603, 24.503 and 24.661 ms** with 99th percentiles 46.970, 29.411 and 27.060 ms, all 0 hitches,
+  all 24,179,736 bytes, all 5,200 packs ordered - the same load as before the merge, inside both the 50 ms
+  median and the new 150 ms tail. Two of the three exit 0 with all seven scenarios passing. The third is
+  `engine:rng-draws`, another goal's scenario, 7.6 % over its own 99th-percentile budget in that one pass and
+  green in the other two on the same machine: not this goal's number and not touched here.
+
+### Follow-up noticed in the last merge (not a task)
+
+- `engine:rng-draws` went over its own 99th percentile and maximum budgets in one of three quiet passes
+  (6.779 ms against 6.3 ms, 7.038 ms against 6.9 ms) while its witness was within tolerance. That is
+  `m1-rng-ids`' scenario and its own goal's business, recorded here only because this session saw it.
