@@ -130,11 +130,21 @@ public sealed class EngineSuite : IDisposable
     private const int ScheduleLoadWarmUpTicks = 100;
     private const int ScheduleLoadMeasuredTicks = 10_001;
 
-    // The epic's provisional budget, set without a measurement (goal.md, *Performance*). What the owner's PC
-    // measured, and whether this can be tightened, is in work/m1-world-schedule/progress.md, T8.
+    // The epic's provisional budget was a median of 50 us, a 99th percentile of 100 us and a slowest tick of
+    // 1 ms, set without a measurement (goal.md, *Performance*). Six Release runs on the owner's PC, with
+    // other lanes building beside them, measured medians of 11.4 to 11.7 us and 99th percentiles of 13.5 to
+    // 13.9 us (work/m1-world-schedule/progress.md, T8), so the median is tightened to 1.9x the slowest
+    // median measured and the 99th percentile to 2.5x the worst, the multipliers the other scenarios' budgets
+    // use.
+    //
+    // The slowest tick stays where the epic set it. Those runs' worst ticks were 17.5 to 87.8 us, a spread of
+    // five: at 11.5 us a tick the worst of ten thousand is the operating system taking the core away and not
+    // the work, and the maximum is also what counts a hitch (ScenarioMeasurement), so a maximum drawn from
+    // those numbers would report hitches that are nothing of the sort while the owner's own game runs beside
+    // the pass. A provisional budget may be tightened and never loosened (goal.md, *Performance*).
     private static readonly TickBudget ScheduleLoadBudget = new(
-        Median: TimeSpan.FromMicroseconds(50),
-        Percentile99: TimeSpan.FromMicroseconds(100),
+        Median: TimeSpan.FromMicroseconds(22),
+        Percentile99: TimeSpan.FromMicroseconds(35),
         Maximum: TimeSpan.FromMilliseconds(1));
 
     private const long WorldId = 1;

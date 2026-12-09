@@ -309,8 +309,8 @@ internal static class BenchCommand
         }
     }
 
-    // What each system of the world a scenario ran took, or none when it ran no world. The times come in the
-    // units of the clock the scenario was handed, which is this one.
+    // What each system of the world a scenario ran took, or none when it ran no world or its world has no
+    // systems. The times come in the units of the clock the scenario was handed, which is this one.
     private static List<SystemReport>? SystemsOf(BenchmarkScenario scenario, TimeProvider time) =>
         scenario.Systems?.Invoke() is { Count: > 0 } systems
             ? SystemReport.Of(systems, time.TimestampFrequency)

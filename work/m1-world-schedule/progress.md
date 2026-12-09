@@ -1232,3 +1232,231 @@ scenarios are untouched code and came in at ratios 0.997 to 1.005.
 - `DiagRun` hands the world a seed of 1 and room for one entity ID, because nothing in the diag load draws or
   spawns. When a later child gives `econ diag` something that does, those become real numbers the verb needs
   options for.
+
+## T8 `engine:schedule-load`, and each system's run order and times in `econ bench --json` (2026-12-09)
+
+**What changed:** `econ bench --json` now carries, for every scenario that runs a world, the systems in the
+order they ran, each with its ID, its phase and the median, 99th percentile and maximum of its own measured
+ticks. The path is one new optional member on `BenchmarkScenario` (`Systems`, a `Func` read once after the
+pass, as `Produced` is), one new public type in `Economicon.Core` (`ScenarioSystemTimes`: an ID, a phase and
+the raw per-tick times), one public helper in `Economicon.Sim` (`WorldSystemTimes.Of`, which every world
+scenario answers with) and one nullable field on `ScenarioReport` (`Systems`, a list of the new internal
+`SystemReport`). No existing member of `BenchmarkScenario` or `ScenarioReport` changed, so
+`m1-table-stores-hashing` and `m1-jobs` add their own fields beside these. `ScheduleLoadModule` (new, public,
+in `Economicon.Cli`) brings the scenario's two hundred systems that do nothing, and `EngineSuite` declares
+`engine:schedule-load` beside the other five.
+
+**Evidence:** `pwsh -NoProfile -File scripts/check.ps1` - `GREEN in 12.0s` (build 4.5s, tests (fast) 5.4s,
+guard scan 2.1s). The tests that carry T8's criteria:
+
+| Criterion | Tests |
+|---|---|
+| the scenario is 200 systems over the five phases a module may use | `ScheduleLoadTests.Build_OfTheScheduleLoadModule_SpreadsItsSystemsOverTheFivePhasesAModuleMayUse` (40 in each), `..._RunsEachChainedPairLaterSystemFirstAndThePairsByTheirIds` |
+| the suite holds it at its size and budget | `EngineSuiteTests.Scenarios_TheEnginesSuite_HoldScheduleLoadAtTwoHundredSystemsAndTheEpicsBudget` |
+| the JSON carries every system, in run order, with its phase and its three numbers | `BenchSystemTimesTests.BenchJson_AScenarioThatRunsAWorld_HoldsEverySystemInRunOrderWithItsPhaseAndItsOwnNumbers`, under a fake clock with known per-system times |
+| the three numbers are three numbers, over the measured ticks alone | the same test: the third system's last measured tick is 100 us longer (its maximum, not its 99th percentile), and the first system's long tick is a warm-up tick, which none of its numbers knows about |
+| the times come from the world in run order | `WorldSystemTimesTests` (three), `ScenarioSystemTimesTests` (three) |
+| a scenario that runs no world reports no systems | `BenchSystemTimesTests.BenchJson_AScenarioThatRunsNoWorld_HasNoSystemsOfItsOwn` |
+| the text report stays bounded | `BenchSystemTimesTests.Bench_AScenarioThatRunsAWorld_SaysHowManySystemsItHadAndWhichWereSlowest`, and the slow suite test's 200-system line, both read to the end of the line |
+| 0 bytes a tick of the scenario's world | `ScheduleLoadTests.Advance_AfterWarmUp_AllocatesNothing`: 100 warm-up then 100 measured ticks, **0 bytes**, 40,000 zones closed |
+| the whole pass through the verb | `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfScheduleLoad_AndReportsEverySystemWithNoByteAllocated` (slow tier): 10,101 ticks, 0 bytes, exit 0 |
+
+**That each test catches the bug it is for.** `ScheduleLoadTests`, `WorldSystemTimesTests`,
+`ScenarioSystemTimesTests` and `BenchSystemTimesTests` were all written before the code they read existed and
+were red on it (`The name 'ScheduleLoadModule' does not exist`, `The name 'WorldSystemTimes' does not exist`,
+and the JSON tests on their assertions). The assertions written after the code (the suite's two
+`engine:schedule-load` tests) and every invariant the first run passed were put to mutations of the
+production code, one at a time, each restored by writing the file back (T7's lesson):
+
+| Mutation of the production code | Result |
+|---|---|
+| each pair of systems chained the other way round | `Failed: 1` - `..._RunsEachChainedPairLaterSystemFirstAndThePairsByTheirIds` |
+| every system registered in `Update` | `Failed: 2` - both `Build_OfTheScheduleLoadModule_...` tests |
+| a system's median is its slowest tick | `Failed: 2` - the JSON test and the text-line test |
+| a system's times read against half the clock's frequency | `Failed: 2` - the same two |
+| the text line names four systems, not three | `Failed: 1` - the slow suite test (the three-system test cannot see a fourth name) |
+| the slowest systems named without the ID tie-break | `Failed: 1` - the slow suite test |
+| every system reports the `Update` phase | `Failed: 1` - `WorldSystemTimesTests.Of_AWorldThatHasRun_...` |
+
+Two mutations could not be compiled, which is the gate doing its job: dropping every constraint from the
+module (`IDE0060`, `system` then unused) and leaving a system's times in the clock's own units (`IDE0060`,
+`timestampFrequency` then unused). The first two rows of the table are the second attempt at those two,
+written so they compile.
+
+### Decision: how `econ bench` learns a scenario's systems and times (T8, 2026-12-09)
+**Options:**
+- **The scenario hands over the raw per-system times after its pass; the verb takes the numbers.** One
+  optional `Func` on `BenchmarkScenario`, read once after the pass beside `Produced`, answering with a
+  `ScenarioSystemTimes` per system: an ID, a phase and the per-tick times in the clock's own units. The verb
+  turns them into nanoseconds and takes the median, 99th percentile and maximum with the same nearest-rank
+  rule it takes a tick's by (`ScenarioMeasurement.AtPercent`), so every number in any report of this engine
+  comes from one rule and a mod's world scenario cannot report a median taken another way.
+- **The scenario reports the three numbers itself.** `Economicon.Core` would carry no times, only statistics,
+  and `Economicon.Sim` (or each mod) would have to repeat the percentile rule. Two implementations of one
+  rule, and a report whose numbers the verb does not own.
+- **The verb reaches into the `World` itself.** Impossible as declared: `BenchmarkScenario` is in
+  `Economicon.Core`, which cannot see `Economicon.Sim` (goal.md, *Agents decide*), and a mod's world
+  scenario would need the same door anyway.
+
+**Sources:** Bevy's profiling documentation, read this session
+(docs.rs/crate/bevy/0.18.1/source/docs/profiling.md): its per-system timings exist only as `tracing` spans -
+"Enable the `trace` cargo feature to enable Bevy's built-in spans", "You also need to select a `tracing`
+backend" - and the per-system statistics a reader gets ("a button to display statistics of mean time per call
+(MTPC) for all systems") are Tracy's, not the engine's. That is exactly the shape this goal rejected for
+per-system timing, a capture that can be off, and it is why the numbers are taken from the world's own arrays
+here and reported by the benchmark verb rather than by a profiler.
+pytest-benchmark's usage page, read this session
+(pytest-benchmark.readthedocs.io/en/stable/usage.html): `--benchmark-json PATH` "will include the complete
+data (all the timings, not just the stats)", while the terminal table shows a chosen set of columns
+(`--benchmark-columns`, default "min, max, mean, stddev, median, iqr, outliers, ops, rounds, iterations") and
+its cProfile integration prints only the rows asked for (`--benchmark-cprofile-top COUNT`, "How many rows to
+display"). The established split is the one taken below: the machine-readable report carries everything, the
+human one a bounded summary.
+In this repo: `ScenarioMeasurement.AtPercent` (the nearest-rank rule, "always a time something really took"),
+`BenchmarkScenario.Produced` (the precedent for a member read once after a pass), `World.GetSystemTime` (the
+world's own ring).
+
+**Chosen:** the first. `Economicon.Core` gains one type that carries times and no statistics;
+`Economicon.Sim` gains `WorldSystemTimes.Of`, the one path every world scenario reports through, so a mod's
+world scenario is three lines and its numbers mean what the engine's mean. The cross-check that it is really
+the tick being reported: on the owner's PC, `diag-load`'s ten per-system medians sum to 58.0 us against the
+tick's own median of 57.8 us (the run below).
+
+### Decision: the bounded form of the text report (T8, 2026-12-09)
+**Options:**
+- **One line: how many systems, and the three slowest by median, slowest first.** Fixed width whatever the
+  world holds - 10 systems or 200 read the same - and it answers the question a reader of the text report has
+  ("where did the tick go?") without hiding that there is more. Ordered by median and then by ID, because
+  `List` of `T`'s sort is not stable and two runs of one pass would otherwise name different systems.
+- **A line per system.** 200 lines for one scenario of a six-scenario suite buries everything else the pass
+  said, and `.claude/rules/visibility.md` asks for bounded output ("Compact by default, with a limit, a total
+  and a way to page").
+- **Nothing in the text report.** A reader would have to run the verb again with `--json` to see any of it.
+
+**Sources:** `.claude/rules/visibility.md`, "Output is bounded"; pytest-benchmark's `--benchmark-cprofile-top`
+and `--benchmark-json` split above.
+
+**Chosen:** the first, with three systems named. The JSON carries all of them, which is where an agent reads
+them anyway.
+
+### `schedule-load`'s shape (T8, 2026-12-09)
+Two hundred systems that do nothing (`ScheduleLoadModule`), `engine:system000` to `engine:system199`, in the
+pack the suite itself is named in. What the choices were:
+
+- **Spread:** forty in each of the five phases a module may use, so a tick pays for every phase boundary the
+  schedule has and no system sits in `ApplyStructuralChanges`, which a module's system may not take.
+- **Constraints:** half the systems carry one. Within a phase, the system at an even place runs *after* the
+  one at the place above it, which turns each pair around; nothing orders one pair against another, so the
+  pairs fall in ordinal ID order. So the schedule exercises both halves of the sort - constraints that
+  reorder, and the tie-break that settles the rest - and a dropped constraint shows in a test (the mutation
+  table above). A chain of forty per phase was the other option: the sort would have no tie to break and
+  nothing in the fixture would catch the tie-break going wrong.
+- **IDs** are zero-padded to three digits, so a system's place in ordinal ID order is its number and the run
+  order a reader of the report sees is the one they expect.
+- **Tick counts:** 100 warm-up, 10,001 measured, `diag-load`'s and `entity-ids`' order of magnitude because
+  the tick is tens of microseconds; an odd measured count puts the median on the middle tick. The world keeps
+  the measured ticks' times, so once the warm-up has rolled through the ring it holds exactly the ticks the
+  report judges - 200 systems by 10,001 ticks is 16 MB, taken once at world build and never per tick.
+
+### `econ bench engine` on the owner's PC (T8, 2026-12-09)
+AMD Ryzen 9 9950X3D, x64, windows, 16 logical processors, processors 16-31 (the agent job's mask), Release,
+`dotnet run -c Release --no-build --project src/Economicon.Cli -- bench engine`. Load at the time: eight
+other Claude sessions on the machine (the parallel lanes) and the CPU at 6.8-8 % over two one-second samples;
+the owner was not gaming.
+
+The first run, before the baseline existed, exits 1 because that scenario's baseline is missing while
+everything else is ok:
+
+```
+FAILED  engine:schedule-load: median 11500 ns, 99th percentile 13800 ns, maximum 17500 ns, hitches 0, bytes 0
+        systems 200, slowest by median: engine:system000 (ApplyCommands) 100 ns, ...
+```
+
+Then the five `--record` runs that make a baseline (the median of five, each its own process):
+
+| Run | Median | 99th percentile | Maximum |
+|---|---|---|---|
+| plain | 11500 ns | 13800 ns | 17500 ns |
+| record 1 | 11500 ns | 13500 ns | 59700 ns |
+| record 2 | 11500 ns | 13700 ns | 78500 ns |
+| record 3 | 11700 ns | 13900 ns | 87800 ns |
+| record 4 | 11400 ns | 13500 ns | 34600 ns |
+| record 5 | 11600 ns | 13700 ns | 19000 ns |
+
+`recorded the baseline of engine:schedule-load from 5 runs: median 11500 ns, 99th percentile 13700 ns,
+maximum 59700 ns`, committed in `benchmarks/baselines.jsonl`. **This is a first baseline, not a re-recording**
+(goal.md, *Owner decides*, grants recording it on a busy PC).
+
+The judging run after it, with the tightened budget built in. **Exit 0, 6 of 6 scenarios passed:**
+
+```
+ok      engine:schedule-load: median 11700 ns, 99th percentile 13900 ns, maximum 60500 ns, hitches 0, bytes 0
+        engine:schedule-load: the median of 11700 ns is +1.7 % against its baseline of 11500 ns.
+        engine:schedule-load: the 99th percentile of 13900 ns is +1.5 % against its baseline of 13700 ns.
+        systems 200, slowest by median: engine:system000 (ApplyCommands) 100 ns, engine:system001 (PreUpdate) 100 ns, engine:system002 (Update) 100 ns
+```
+
+**The budget is tightened** from the epic's provisional median of 50 us to 22 us (1.9x the slowest of the six
+medians above) and the 99th percentile from 100 us to 35 us (2.5x the worst), the multipliers the other
+scenarios' budgets use. The slowest tick stays at the epic's 1 ms: the worst tick of the six runs ranged from
+17.5 to 87.8 us, a spread of five, because at 11.5 us a tick the worst of ten thousand is the operating
+system taking the core away and not the work - and the maximum is also what counts a hitch, so a maximum
+drawn from those numbers would report hitches that are nothing of the sort while the owner's game runs beside
+the pass. A provisional budget may be tightened and never loosened (goal.md, *Performance*). `diag-load` was
+untouched by this task and its numbers held: median 58600 ns against its 200 us budget, 0 bytes, and -1.3 %
+against the baseline T7 left alone.
+
+**What I looked at, not only tests.** The same verb with `--json`, written to git-ignored `tmp/t8/bench.json`
+(30 KB, exit 0, nothing on standard error), read back as JSON:
+
+- Six scenarios, `passed 6, failed 0`. The two that run a world carry a `systems` array - `engine:diag-load`
+  10 entries, `engine:schedule-load` 200 - and the four that do not carry `null`.
+- `engine:diag-load`: all ten systems `diag:system0` to `diag:system9`, phase `Update`, each with median
+  5800 ns, 99th percentile 6000-6100 ns and maxima 49100-89900 ns. **The ten medians sum to 58.0 us against
+  the tick's own median of 57.8 us**: the per-system numbers really are the tick, split ten ways.
+- `engine:schedule-load`: 200 entries, 40 in each of `ApplyCommands`, `PreUpdate`, `Update`, `PostUpdate` and
+  `Publish`. The run order the JSON lists them in starts `engine:system005`, `engine:system000`,
+  `engine:system015`, `engine:system010`: each chained pair turned around, the pairs in ID order, which is
+  what the fixture's own test asserts.
+- Every one of those 200 medians is exactly 100 ns, and their sum (20 us) is more than the tick's median
+  (12.6 us on that run). That is the host clock's resolution, not a bug: the system clock on Windows counts
+  in 100 ns units, and a system that does nothing takes about 60 ns, so its span reads as 0 or 100 ns and its
+  median rounds up to one unit. Per-system numbers are therefore meaningful from about a microsecond up,
+  which is where every real system lives (`diag-load`'s are 5.8 us). The follow-up below records it.
+
+### What T8 left for the tasks after it
+- `BenchmarkScenario.Systems` and `ScenarioReport.Systems` are the pattern the sibling lanes copy: a new
+  optional `Func` on the scenario read once after the pass, and a new nullable field on the report.
+  `m1-table-stores-hashing`'s hash count and state hashes and `m1-jobs`' thread count, chunk size and ratio
+  go in beside them; nothing existing changed, so the merge keeps both sides.
+- `WorldSystemTimes.Of` is the only thing a world scenario needs for the systems half of its report, the
+  engine's and a mod's alike.
+- `ScheduleLoadModule` is public, as `DiagModule` is, so T9's and a later child's tests can build a world of
+  two hundred systems without the suite.
+- `econ bench engine` now has six scenarios: a test that records baselines for the whole suite has to record
+  one for `engine:schedule-load` too.
+
+**Notes for review:**
+- `src/Economicon.Core/PublicAPI.Unshipped.txt` changed - it declares `ScenarioSystemTimes`, its three
+  members and `BenchmarkScenario.Systems`, which the analyzer requires of every public symbol.
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt` changed - it declares `WorldSystemTimes` and its one method,
+  for the same reason.
+- `benchmarks/baselines.jsonl` changed - one line added, the first baseline of `engine:schedule-load` for the
+  owner's PC, recorded by `econ bench engine --record` five times. No existing line was touched.
+
+**Tests rewritten, with the reason:**
+- `EngineSuiteTests.Scenarios_TheEnginesSuite_HoldDiagLoadAtItsM0SizeAndBudget` reads the suite's whole list
+  of scenario names, which gained `engine:schedule-load`.
+- `EngineSuiteTests.Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` runs the
+  whole suite, so it records a baseline for the new scenario as it does for the other five; without that line
+  the pass exits 1 on a missing baseline. Nothing else about it changed, and nothing was loosened.
+
+**Follow-ups:**
+- Per-system times are quantized to the host clock's resolution (100 ns on Windows), so a system faster than
+  one unit reads as one unit and a sum of such medians overstates the tick. Nothing in the repo needs
+  sub-microsecond per-system numbers, and the alternative (timing a system over several ticks) would not be
+  the per-tick number the goal asks for, so this earns no task; a later child that wants nanosecond detail
+  for a single system should time a batch of its ticks rather than one.
+- The "against the baseline" line prints `-+0.0 %` when a median is a hair under its baseline (seen on
+  `engine:fixed-math` in the run above): the sign is written by hand and then again by the format. It is
+  cosmetic, in code this task did not touch, so it earns no task.
