@@ -168,8 +168,9 @@ public class RuleParserTests
     [TestCase("a - 1", "(a - 1)")]
     [TestCase("a -1", "(a - 1)")]
     [TestCase("a * -1", "(a * -1)")]
-    [TestCase("-(1)", "(-1)")]
-    [TestCase("- -1", "(--1)")]
+    [TestCase("-(1)", "(-(1))")]
+    [TestCase("- -1", "(-(-1))")]
+    [TestCase("-(2.5)", "(-(2.5))")]
     [TestCase("max(a + b, c * d) - 1", "(max((a + b), (c * d)) - 1)")]
     [TestCase("min(max(a, b), c)", "min(max(a, b), c)")]
     [TestCase(

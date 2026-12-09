@@ -16,6 +16,12 @@ public sealed class RuleUnary : RuleSyntax
 
     public RuleSyntax Operand { get; }
 
-    public override string ToString() =>
-        Operator == RuleUnaryOperator.Negate ? $"(-{Operand})" : $"(not {Operand})";
+    // A minus straight before a number reads back as that number's sign, so a negated number keeps its own
+    // parentheses: (-(5)) is this node, (-5) would be the literal.
+    public override string ToString() => Operator switch
+    {
+        RuleUnaryOperator.Not => $"(not {Operand})",
+        _ when Operand is RuleLongLiteral or RuleFixedLiteral => $"(-({Operand}))",
+        _ => $"(-{Operand})",
+    };
 }
