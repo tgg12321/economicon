@@ -83,7 +83,7 @@ public sealed class PackSet : IDisposable
             return Faulted(ContentError.ByPlace(faults));
         }
 
-        var order = PackOrder.Of(manifests.DrainToImmutable(), game, playerOrder);
+        var order = PackOrder.Of(Named(manifests), game, playerOrder);
         return order.Ok ? Loaded(order, sourceOfId, limits) : Faulted(order.Errors);
     }
 
@@ -135,6 +135,21 @@ public sealed class PackSet : IDisposable
         }
 
         return (manifests, sourceOfId, faults);
+    }
+
+    /// <summary>
+    /// The manifests as ordering sees them: each named by the ID it declares, now that reading has found
+    /// every ID and agreed that no two packs claim one.
+    /// </summary>
+    private static ImmutableArray<PackManifest> Named(ImmutableArray<PackManifest>.Builder manifests)
+    {
+        var named = ImmutableArray.CreateBuilder<PackManifest>(manifests.Count);
+        foreach (var manifest in manifests)
+        {
+            named.Add(manifest.UnderTheIdItDeclares());
+        }
+
+        return named.MoveToImmutable();
     }
 
     private static PackManifestResult ManifestOf(string source, ContentLimits? limits)

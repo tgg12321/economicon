@@ -131,6 +131,41 @@ public class PackSetTests
         });
     }
 
+    // A load-order fault is about packs, which by then are known by the IDs they declare: that is what a
+    // mod screen shows and what a tool reading the output matches on, not the folder a download landed in.
+    [Test]
+    public void Open_APackInAFolderNamedSomethingElse_NamesItsOrderingFaultsByTheIdItDeclares()
+    {
+        using var folder = TestFolder.Create();
+        var renamed = FolderPackAt(folder, "downloaded-42", Manifest("alpha.mod", dependencies: "nobody"));
+
+        using var packs = PackSet.Open([renamed]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Errors[0].Kind, Is.EqualTo(ContentErrorKind.MissingDependency));
+            Assert.That(packs.Errors[0].Where.Pack, Is.EqualTo("alpha.mod"));
+            Assert.That(packs.Errors[0].Where.Path, Is.EqualTo(PackManifest.FileName));
+        });
+    }
+
+    // Two packs claiming one ID is the one fault that ID cannot name: it says which folders they were in.
+    [Test]
+    public void Open_TwoPacksClaimingOneId_NamesTheFoldersTheyWereFoundIn()
+    {
+        using var folder = TestFolder.Create();
+        var one = FolderPackAt(folder, "downloaded-1", Manifest("same"));
+        var other = FolderPackAt(folder, "downloaded-2", Manifest("same"));
+
+        using var packs = PackSet.Open([one, other]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(packs.Errors[0].Where.Pack, Is.EqualTo("downloaded-1"));
+            Assert.That(packs.Errors[0].Also!.Value.Pack, Is.EqualTo("downloaded-2"));
+        });
+    }
+
     [Test]
     public void Open_EveryKindOfReadingFaultOnePerPack_ReportsThemAllInOneRun()
     {

@@ -75,6 +75,31 @@ public sealed class PackManifest
     /// </summary>
     public ContentLocation GameVersionsWhere { get; }
 
+    /// <summary>
+    /// The same manifest with every place it holds named by the ID the pack declares rather than the folder
+    /// or archive it was found in. A pack is known by its ID from the moment its manifest has been read, so
+    /// every later fault names it that way; the one fault that cannot is two packs claiming one ID, which is
+    /// found before this and says which folders they were in.
+    /// </summary>
+    internal PackManifest UnderTheIdItDeclares()
+    {
+        var dependencies = ImmutableArray.CreateBuilder<PackDependency>(Dependencies.Length);
+        foreach (var dependency in Dependencies)
+        {
+            dependencies.Add(dependency with { Where = dependency.Where with { Pack = Id } });
+        }
+
+        return new PackManifest(
+            Id,
+            Version,
+            GameVersions,
+            dependencies.MoveToImmutable(),
+            CarriesCode,
+            Where with { Pack = Id },
+            IdWhere with { Pack = Id },
+            GameVersionsWhere with { Pack = Id });
+    }
+
     /// <summary>Reads the manifest a pack declares itself in.</summary>
     public static PackManifestResult ReadFrom(ContentPack pack)
     {
