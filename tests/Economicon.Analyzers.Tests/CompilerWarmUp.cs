@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Analyzers.Tests;
+
+/// <summary>
+/// Runs every rule, and the log generator, over a throwaway source before any test does. The costs this pays are the compiler being
+/// loaded and jitted rather than anything a rule does, and each is paid once per process: creating the first
+/// compilation, reading the engine's metadata to find the tier stamp, starting the compiler's analyzer driver,
+/// and binding a document's semantic model. Measured on the owner's PC they are about 450 ms, 190 ms, 520 ms
+/// and 400 ms; every compilation after them is a few milliseconds. Paid here they belong to the harness, so no
+/// test carries them and none of them can push a fast test over the gate's one-second limit on a cold or
+/// loaded machine - which a rule's first run did on ubuntu-latest in CI run 48255320934 before this ran every
+/// rule rather than one.
+/// </summary>
+[SetUpFixture]
+public class CompilerWarmUp
+{
+    // Stamped and breaking every rule there is, so the warm-up walks the whole path a test walks: the stamp is
+    // read, the analyzer driver starts, the semantic model binds and a diagnostic is reported by each rule.
+    // It is written in the shapes the tests use - a struct with a conversion operator, a property, a local, a
+    // cast, arithmetic, a switch expression, an await - because the compiler jits a binder for each kind of
+    // construct the first time it meets one, and a kind left out of here is paid by whichever test meets it
+    // first - a call, a method handed on as a delegate and a semantic model of its own among them. The two
+    // fields that hold floating point without naming it are here for the same reason: reading a framework
+    // type's fields out of metadata is paid once (T8). The record struct is here because the compiler writes a
+    // record's Equals, GetHashCode, ToString, Deconstruct and copy constructor the first time it meets one:
+    // measured on the owner's PC, with everything else already warm, the first record declaration costs 72 ms
+    // against 1 ms for every one after it, which is what took a record test to 1.6 s on macos-latest in CI run
+    // 48287158365.
+    private const string BreaksEveryRule = """
+        namespace WarmUp;
+
+        internal struct Held
+        {
+            internal float Share;
+        }
+
+        internal readonly record struct Zone(string Name, long Start);
+
+        internal readonly struct Rate
+        {
+            private readonly double _raw;
+            private readonly System.Numerics.Vector3 _heading;
+            private readonly Held _held;
+
+            internal Rate(double raw) => _raw = raw;
+
+            internal double Raw { get; }
+
+            public static explicit operator double(Rate value) => value._raw / 2.0;
+
+            internal static async System.Threading.Tasks.Task Nothing() =>
+                await System.Threading.Tasks.Task.Yield();
+
+            internal string Show(string text) =>
+                $"{_raw} {text.ToUpper()} {string.Compare(text, "a")}"
+                + new System.Globalization.CultureInfo("de-DE").Name
+                + System.StringComparison.CurrentCulture.ToString();
+
+            internal long Walk(System.Collections.Generic.Dictionary<string, long> holdings)
+            {
+                long total = 0;
+                foreach (var holding in holdings)
+                {
+                    total += holding.Value;
+                }
+
+                return total;
+            }
+
+            internal long Scale(long amount)
+            {
+                var rate = (double)this;
+                System.Func<int> hash = "good".GetHashCode;
+
+                return (long)(amount * rate) + (amount switch { 0 => 1L, _ => 2L })
+                    + "good".GetHashCode() + hash();
+            }
+        }
+        """;
+
+    // One attributed method, so the generator's whole path is walked: the attribute is found in the engine's
+    // metadata, the declaration is read, a source is written and the compiler parses it.
+    private const string ALogMethod = """
+        internal static partial class WarmUpLog
+        {
+            [Economicon.Core.LogMessage(Microsoft.Extensions.Logging.LogLevel.Information, "Warm {Count}")]
+            internal static partial void Warm(Economicon.Core.JsonLinesLogger logger, long count);
+        }
+        """;
+
+    [OneTimeSetUp]
+    public void RunEveryRuleAndTheGeneratorOnce()
+    {
+        foreach (var rule in EveryDeterminismRule.Instances)
+        {
+            ReportedByRule.Over(rule, BreaksEveryRule, tier: "L");
+        }
+
+        // The generator's own first run: starting the compiler's generator driver and parsing what it wrote.
+        GeneratedByLogMessages.Over(ALogMethod, tier: "L");
+    }
+}

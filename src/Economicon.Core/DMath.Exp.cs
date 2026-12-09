@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Economicon.Core;
@@ -197,9 +198,11 @@ public static partial class DMath
     /// Read once per call and never written, which is why a field holds it rather than a
     /// <see cref="ReadOnlySpan{T}"/> property: the compiler only lays a span of constants out in the
     /// assembly for single-byte types, and for a span of <see cref="ulong"/> it hands out a fresh array on
-    /// every call - 144 bytes a call across the two tables here, which the allocation test caught.
+    /// every call - 144 bytes a call across the two tables here, which the allocation test caught. The
+    /// field is an <see cref="ImmutableArray{T}"/> because a static array's elements can be changed
+    /// through it, which ECON0102 reports: this one is a constant, and the wrapper is what says so.
     /// </remarks>
-    private static readonly ulong[] ExponentialsOfSixtyFourths =
+    private static readonly ImmutableArray<ulong> ExponentialsOfSixtyFourths =
     [
         0x8000000000000000, 0x8204055AAEF1C8BD, 0x84102B00893F64C7,
         0x862491B414F45E15, 0x88415ABBE9A76BEB, 0x8A66A7E4C4E6B22B,
@@ -220,9 +223,10 @@ public static partial class DMath
 
     /// <summary>
     /// One over each of the first eight factorials, at 2⁻⁶³: the coefficients of the series above, in
-    /// order, so the first is one over one factorial. A field for the same reason as the table above.
+    /// order, so the first is one over one factorial. A field, and an <see cref="ImmutableArray{T}"/>,
+    /// for the same reasons as the table above.
     /// </summary>
-    private static readonly ulong[] FactorialReciprocals =
+    private static readonly ImmutableArray<ulong> FactorialReciprocals =
     [
         0x8000000000000000, 0x4000000000000000, 0x1555555555555555,
         0x0555555555555555, 0x0111111111111111, 0x002D82D82D82D82E,

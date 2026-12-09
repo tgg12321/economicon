@@ -48,10 +48,12 @@ public sealed partial class Workshop
             var widgets = tick + 1;
             _widgets.Add(widgets);
             _earnings.Add(_pricing.Sell(widgets));
-            LogWidgetsBuilt(_logger);
+            LogWidgetsBuilt(_logger, widgets);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Widgets built")]
-    private static partial void LogWidgetsBuilt(ILogger logger);
+    // Declared the way a mod declares one: the build writes the body as one typed call, so the line costs
+    // the tick no allocation (Economicon.Core, LogMessageAttribute).
+    [LogMessage(LogLevel.Information, "Built {Widgets} widgets")]
+    private static partial void LogWidgetsBuilt(JsonLinesLogger logger, long widgets);
 }

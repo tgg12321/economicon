@@ -201,3 +201,7 @@ Economicon.Core.ScenarioSystemTimes.Id.get -> string!
 Economicon.Core.ScenarioSystemTimes.Phase.get -> string!
 Economicon.Core.ScenarioSystemTimes.ScenarioSystemTimes(string! id, string! phase, long[]! timestamps) -> void
 Economicon.Core.ScenarioSystemTimes.Timestamps.get -> System.ReadOnlySpan<long>
+Economicon.Core.LogMessageAttribute
+Economicon.Core.LogMessageAttribute.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Economicon.Core.LogMessageAttribute.LogMessageAttribute(Microsoft.Extensions.Logging.LogLevel level, string! template) -> void
+Economicon.Core.LogMessageAttribute.Template.get -> string!
