@@ -1,0 +1,72 @@
+name: nightly
+
+# Design section 9's nightly benchmark job. It judges the head commit against a commit of the main line a
+# day old, so it runs once a night and can be started by hand. 09:20 UTC and not on the hour: "The schedule
+# event can be delayed during periods of high loads of GitHub Actions workflow runs. High load times include
+# the start of every hour. ... To decrease the chance of delay, schedule your workflow to run at a different
+# time of the hour" (GitHub, events that trigger workflows).
+on:
+  schedule:
+    - cron: '20 9 * * *'
+  workflow_dispatch:
+  # Until this file is on the default branch neither of those fires: "Scheduled workflows will only run on
+  # the default branch" and "This event will only trigger a workflow run if the workflow file exists on the
+  # default branch" (the same page, for both events). A branch pattern is how the job is seen before then -
+  # and this pattern alone, because a benchmark of minutes must not run on every push of every branch. No
+  # paths filter beside it: "If you use both the branches filter and the paths filter, the workflow will only
+  # run when both filters are satisfied", so a filter on this file would stop the job running on the try
+  # branch that proves it goes red, whose change is to engine code.
+  push:
+    branches: ['nightly-try/**']
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # --against builds the comparison commit in a worktree of this checkout, so its history has to be
+          # here: a shallow checkout knows no commit of the main line a day old.
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # Before the build, so a scheduled run of a main line that has gained nothing in a day costs a
+      # checkout and nothing else.
+      - name: Which commit to judge against
+        id: against
+        shell: pwsh
+        run: >
+          ./.github/comparison-commit.ps1
+          -Repository . -Branch origin/main -HoursOld 24 -Head "${{ github.sha }}"
+          ${{ github.event_name == 'schedule' && '-SkipWhenItIsTheHead' || '' }}
+      # econ refuses to measure a build the JIT did not optimise, so the head commit is built the way a game
+      # ships it. The comparison builds the other commit itself, in a worktree of its own.
+      - name: Build econ for the head commit
+        if: steps.against.outputs.skip != 'true'
+        run: dotnet build src/Economicon.Cli -c Release --nologo
+      # No pipe after econ: the step fails on the verb's own exit code - a slowdown past the tolerance, a
+      # byte allocated on the tick's thread, or a crash. No --record and no --baselines: a comparison reads
+      # no stored baseline, and this job never writes one (goal.md, *Decisions already made*).
+      - name: Judge the engine suite against ${{ steps.against.outputs.against }}
+        if: steps.against.outputs.skip != 'true'
+        env:
+          AGAINST: ${{ steps.against.outputs.against }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/nightly"
+          echo "$AGAINST" > "$RUNNER_TEMP/nightly/against.txt"
+          dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --against "$AGAINST" --json > "$RUNNER_TEMP/nightly/report.json"
+      # The report in the log of the run as well, whether the benchmark passed or failed: an artifact is no
+      # use to whoever opens a red run to see which scenario moved.
+      - name: The report
+        if: ${{ !cancelled() && steps.against.outputs.skip != 'true' }}
+        run: cat "$RUNNER_TEMP/nightly/report.json"
+      - name: Upload the report
+        if: ${{ !cancelled() && steps.against.outputs.skip != 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-bench
+          # against.txt beside the report names the commit the build was judged against, so the artifact
+          # says so even on a run where econ failed before it could write a report.
+          path: ${{ runner.temp }}/nightly
+          if-no-files-found: error

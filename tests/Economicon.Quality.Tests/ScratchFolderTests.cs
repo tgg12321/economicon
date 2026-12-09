@@ -4,6 +4,12 @@ using NUnit.Framework;
 
 namespace Economicon.Quality.Tests;
 
+// Apart from the fixtures that run in parallel: the hold is let go of by a timer, and a timer's callback needs
+// a thread-pool thread. The fixtures beside this one can be using every one of them - on Windows each program
+// one of them runs keeps two for as long as it runs - and the callback then came after the window Dispose
+// waits, which took CI's Windows gate down twice (work/m1-ci-hash-compare/progress.md, *The Windows gate and
+// the timer that fired late*).
+[NonParallelizable]
 [Category("Slow")]
 public class ScratchFolderTests
 {
