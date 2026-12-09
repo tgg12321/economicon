@@ -502,9 +502,13 @@ public class EngineSuiteTests
         Assert.That(scenarios[6].MeasuredTicks, Is.EqualTo(RulesLoadMeasuredTicks));
         Assert.That(RulesLoad.EvaluationsPerTick, Is.EqualTo(100_000));
 
+        // Tightened from the goal's provisional median of 3 ms to 1.9x the slowest median of five Release runs
+        // on the owner's PC, and the 99th percentile to 2.5x the worst, as the other scenarios' budgets are;
+        // the slowest tick keeps the whole frame. A budget may be tightened and never loosened
+        // (work/m3-rules-compile/goal.md, *Performance*; progress.md, T7).
         Assert.That(scenarios[6].Budget, Is.EqualTo(new TickBudget(
-            Median: TimeSpan.FromMilliseconds(3),
-            Percentile99: TimeSpan.FromMilliseconds(6.9),
+            Median: TimeSpan.FromMilliseconds(2.9),
+            Percentile99: TimeSpan.FromMilliseconds(4.1),
             Maximum: TimeSpan.FromMilliseconds(6.9))));
     }
 

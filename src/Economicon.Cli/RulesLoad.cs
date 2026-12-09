@@ -46,10 +46,19 @@ public sealed class RulesLoad
 
     private const long FixedOne = 1L << 32;
 
-    /// <summary>What a measured tick may cost (work/m3-rules-compile/goal.md, <c>Performance</c>).</summary>
+    /// <summary>
+    /// What a measured tick may cost. The goal's provisional budget was a median of 3 ms
+    /// (work/m3-rules-compile/goal.md, <c>Performance</c>). Five Release runs on the owner's PC measured
+    /// medians of 1.530 to 1.540 ms, 99th percentiles to 1.635 ms and a slowest tick of 2.237 ms
+    /// (work/m3-rules-compile/progress.md, T7), so the median is tightened to 1.9x the slowest median measured
+    /// and the 99th percentile set at 2.5x the worst, the multipliers the suite's other budgets use, which
+    /// leave room for the owner's own game beside the run. The slowest tick keeps the frame at 144 fps:
+    /// 100,000 rule results may not cost a whole frame, however loaded the machine. A provisional budget may
+    /// be tightened and never loosened.
+    /// </summary>
     public static readonly TickBudget Budget = new(
-        Median: TimeSpan.FromMilliseconds(3),
-        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Median: TimeSpan.FromMilliseconds(2.9),
+        Percentile99: TimeSpan.FromMilliseconds(4.1),
         Maximum: TimeSpan.FromMilliseconds(6.9));
 
     private static readonly RuleValueCatalogue Catalogue = new(
