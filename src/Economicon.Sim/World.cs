@@ -173,8 +173,10 @@ public sealed class World
         _commands.Apply();
         RunSystems(changesAt, _schedule.Count, tick);
 
-        // A line written between two ticks belongs to no system, so the tick takes its system back off the log.
+        // A line written between two ticks belongs to no system and to no entity, so the tick takes both
+        // back off the log.
         Log.System = "";
+        Log.Entity = default;
 
         // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
         // system, so a hash is of everything the tick did. The hash tick is worked out from the tick's
@@ -203,6 +205,10 @@ public sealed class World
             var name = _schedule.NameAt(order);
             Log.Tick = tick;
             Log.System = name;
+
+            // A line of this system is about no entity until the system says so: whatever the system before
+            // it logged about is not this one's (work/m1-entities/progress.md, T8).
+            Log.Entity = default;
             var context = ContextAt(order);
             _access.Grant(order);
             try
@@ -226,7 +232,7 @@ public sealed class World
     }
 
     /// <summary>What the system a tick runs <paramref name="order"/>th is told when the next tick runs it.</summary>
-    internal SystemContext ContextAt(int order) => new(Tick, Seed, _schedule.IdAt(order), order, _commands);
+    internal SystemContext ContextAt(int order) => new(Tick, Seed, _schedule.IdAt(order), order, _commands, Log);
 
     private int InRunOrder(int order)
     {

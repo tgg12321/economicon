@@ -72,7 +72,7 @@ public class WorkshopTests
         // (Workshop.LogWidgetsBuilt): tick 4 builds five widgets.
         Assert.That(Encoding.UTF8.GetString(output.ToArray()), Is.EqualTo(
             """
-            {"world":1,"tick":4,"system":"testmod:workshop","level":"info","category":"testmod.workshop","message":"Built 5 widgets"}
+            {"world":1,"tick":4,"system":"testmod:workshop","entity":"","level":"info","category":"testmod.workshop","message":"Built 5 widgets"}
             """ + "\n"));
     }
 

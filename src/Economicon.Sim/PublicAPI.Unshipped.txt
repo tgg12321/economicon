@@ -186,3 +186,4 @@ Economicon.Sim.WorldBuilder.StartingEntityCommands.init -> void
 Economicon.Sim.Component.Hash() -> ulong
 Economicon.Sim.Component.HashCount.get -> long
 Economicon.Sim.Component.WriteBytes(System.Buffers.IBufferWriter<byte>! writer) -> void
+Economicon.Sim.SystemContext.LogAbout(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity

@@ -177,7 +177,7 @@ public class TestModTests
         Assert.That(
             lines.Where(line => line.Contains("testmod", StringComparison.Ordinal)),
             Is.EqualTo(Enumerable.Range(0, Ticks).Select(tick =>
-                $$"""{"world":1,"tick":{{tick}},"system":"{{WorkshopModule.System}}","level":"info","category":"testmod.workshop","message":"Built {{tick + 1}} widgets"}""")));
+                $$"""{"world":1,"tick":{{tick}},"system":"{{WorkshopModule.System}}","entity":"","level":"info","category":"testmod.workshop","message":"Built {{tick + 1}} widgets"}""")));
     }
 
     [Test]

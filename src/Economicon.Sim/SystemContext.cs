@@ -13,10 +13,13 @@ namespace Economicon.Sim;
 public readonly struct SystemContext
 {
     private readonly EntityCommands _commands;
+    private readonly JsonLinesLog _log;
 
-    internal SystemContext(long tick, WorldSeed seed, NamespacedId system, int order, EntityCommands commands)
+    internal SystemContext(
+        long tick, WorldSeed seed, NamespacedId system, int order, EntityCommands commands, JsonLinesLog log)
     {
         _commands = commands;
+        _log = log;
         Tick = tick;
         Seed = seed;
         System = system;
@@ -38,6 +41,13 @@ public readonly struct SystemContext
 
     /// <summary>The ID of the system being run, so what it logs and draws is keyed by its own identity.</summary>
     public NamespacedId System { get; }
+
+    /// <summary>
+    /// The scope in which the lines this system writes carry <paramref name="entity"/>:
+    /// <c>using var _ = context.LogAbout(cart);</c>. Outside one, a line carries no entity, and the world
+    /// takes the entity back off the log before the next system runs, so no line is about the wrong thing.
+    /// </summary>
+    public LoggedEntity LogAbout(EntityId entity) => _log.ForEntity(entity);
 
     /// <summary>
     /// Records the spawn of an entity of <paramref name="archetype"/> in the world's command buffer. The

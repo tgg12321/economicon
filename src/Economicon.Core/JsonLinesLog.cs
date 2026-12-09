@@ -30,6 +30,19 @@ public sealed class JsonLinesLog
     /// <summary>The system the lines written from now on carry.</summary>
     public string System { get; set; } = "";
 
+    /// <summary>
+    /// The entity the lines written from now on carry. The default ID, which no allocator hands out, is the
+    /// "no entity" of a line about the world rather than about one thing in it. Set through
+    /// <see cref="ForEntity"/> rather than by hand, so what is set is always taken back.
+    /// </summary>
+    public EntityId Entity { get; set; }
+
+    /// <summary>
+    /// The scope in which the lines written carry <paramref name="entity"/>:
+    /// <c>using var _ = log.ForEntity(cart);</c>. A system reaches it through its context.
+    /// </summary>
+    public LoggedEntity ForEntity(EntityId entity) => new(this, entity);
+
     /// <summary>A logger whose lines carry <paramref name="category"/>.</summary>
     public JsonLinesLogger CreateLogger(string category)
     {
@@ -89,6 +102,15 @@ public sealed class JsonLinesLog
         _lines.WriteNumber(Tick);
         _lines.WriteRaw(",\"system\":\""u8);
         _lines.WriteText(System);
+
+        // The one place the entity reaches a line (work/m1-entities/progress.md, T8): the ID's own two
+        // numbers, never a text a caller formatted, and nothing at all for the default ID.
+        _lines.WriteRaw("\",\"entity\":\""u8);
+        if (Entity != default)
+        {
+            Entity.WriteTo(_lines);
+        }
+
         _lines.WriteRaw("\",\"level\":\""u8);
         _lines.WriteRaw(LevelText(level));
         _lines.WriteRaw("\",\"category\":\""u8);

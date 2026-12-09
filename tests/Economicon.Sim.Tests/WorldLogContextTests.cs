@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json;
+using Economicon.Core;
 using NUnit.Framework;
 
 namespace Economicon.Sim.Tests;
 
 public class WorldLogContextTests
 {
+    private static readonly string[] TheCartThenNothing = ["3#5", "", ""];
     private static readonly string[] TheTwoSystems = [LoggingModule.First, LoggingModule.Second];
     private static readonly string[] TwoTicksOfTwoLines = ["0", "0", "1", "1"];
 
@@ -43,6 +45,45 @@ public class WorldLogContextTests
         world.Advance();
 
         Assert.That(host.Log.System, Is.Empty);
+    }
+
+    // The three lines of a tick: the one inside the first system's scope, the one it writes after the scope
+    // closed, and the next system's. Only the first is about an entity.
+    [Test]
+    public void Advance_WithASystemThatLogsInsideAnEntityScope_SetsTheEntityOnThatLineAlone()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new EntityLoggingModule()]);
+
+        world.Advance();
+
+        Assert.That(FieldOnEachLine(host, "entity"), Is.EqualTo(TheCartThenNothing));
+    }
+
+    // A line written between two ticks belongs to no entity: the world leaves no entity behind on the log,
+    // even when the tick's last system left one there.
+    [Test]
+    public void Advance_WhenTheTickIsOver_LeavesTheLogWithNoEntity()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new LeakingEntityModule("z:dropping")]);
+
+        world.Advance();
+
+        Assert.That(host.Log.Entity, Is.EqualTo(default(EntityId)));
+    }
+
+    // A system that forgot to close its scope cannot leak its entity onto the next system's lines: the world
+    // takes the entity off the log before each system runs.
+    [Test]
+    public void Advance_AfterASystemLeftAnEntityOnTheLog_LeavesTheNextSystemsLineWithNoEntity()
+    {
+        using var host = new WorldHost();
+        var world = host.Build([new LeakingEntityModule("a:dropping"), new EntityLoggingModule()]);
+
+        world.Advance();
+
+        Assert.That(FieldOnEachLine(host, "entity"), Is.EqualTo(TheCartThenNothing));
     }
 
     private static string[] FieldOnEachLine(WorldHost host, string field)

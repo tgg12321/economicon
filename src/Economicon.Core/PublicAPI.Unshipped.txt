@@ -235,3 +235,9 @@ static Economicon.Core.ScenarioStoreHash.operator ==(Economicon.Core.ScenarioSto
 ~override Economicon.Core.ScenarioStoreHash.ToString() -> string
 Economicon.Core.EntityIdAllocator.CopyFreeSlots(System.Span<int> destination) -> int
 Economicon.Core.EntityIdAllocator.ReuseCounters.get -> System.ReadOnlySpan<uint>
+Economicon.Core.JsonLinesLog.Entity.get -> Economicon.Core.EntityId
+Economicon.Core.JsonLinesLog.Entity.set -> void
+Economicon.Core.JsonLinesLog.ForEntity(Economicon.Core.EntityId entity) -> Economicon.Core.LoggedEntity
+Economicon.Core.LoggedEntity
+Economicon.Core.LoggedEntity.Dispose() -> void
+Economicon.Core.LoggedEntity.LoggedEntity() -> void
