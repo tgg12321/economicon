@@ -1583,3 +1583,46 @@ bindings return `SDLBool` from the two environment calls, converted to `bool` fo
 **Follow-ups noticed:** none.
 
 **What is left:** nothing; every task passes. `finish-goal` is next (round 2 re-checks finding 1).
+
+## 2026-12-09: Adversary round 2
+
+**Before the review:** every task in plan.json passed (T1 to T11); `pwsh -NoProfile -File scripts/check.ps1 -Full`
+on `10b42e1`: `GREEN in 184.6s` ([ok ] build 22.5s; [ok ] tests (all) 160.5s; [ok ] guard scan 1.5s), the PC busy
+with other lanes. status.md rewritten and committed (`2bb2a9e`) before the adversary ran. Round 2 re-checked
+round 1's one finding and the diff since round 1 (`git diff bf58277..2bb2a9e`), nothing else.
+
+**Verdict: SHIP.** No findings. The adversary re-ran the full gate on `2bb2a9e` in its own worktree
+(`GREEN in 187.2s`; [ok ] build 20.0s; [ok ] tests (all) 162.8s; [ok ] guard scan 4.4s), with no "Notes for
+review" entry beyond the ones round 1 accounted for.
+
+**Round 1's finding 1 (A6 held by no test): resolved.** All run by the adversary, in its worktree:
+- As committed, `dotnet test tests/Economicon.Platform.Tests -c Release`: `Passed! - Failed: 0, Passed: 14`.
+- With `App.cs:59` mutated to `SDL_SetHint(SDL_HINT_GPU_DRIVER, gpuDriver)`: `Failed
+  Create_WithAGpuDriver_WinsOverTheDriverSdlsEnvironmentVariableNames`, "SDL_HINT_GPU_DRIVER no-such-driver
+  unsupported!", `Failed: 1, Passed: 13`; and with `SDL_GPU_DRIVER=vulkan` in the shell the new test alone:
+  `Failed: 1, Passed: 0`. So it holds A6 in both shell states. Mutation reverted, never committed.
+- It leaves nothing behind: a probe test that ran the new test, re-read SDL's environment and created a fresh
+  `App` printed `before=[null] backendAfter=direct3d12` with the variable unset and `before=[vulkan]
+  backendAfter=vulkan` with it set; the whole project with `SDL_GPU_DRIVER=vulkan`: 15 of 15 (14 and the probe).
+- The behaviour in the program: `SDL_GPU_DRIVER=no-such-driver` with `--gpu-driver direct3d12 --size 32x32`
+  gives `"gpuBackend": "direct3d12"`, `"allocatedBytesPerFrame": 0`, `"error": null`, exit 0; without
+  `--gpu-driver` it gives SDL's "no-such-driver unsupported!" error.
+- T11's four acceptance items each met; the diff since round 1 is 39 added lines in one test file plus `work/`
+  files: no `src/`, `quality/`, CI or process file.
+
+**Notes (none blocks; follow-ups, in the summary):**
+- `Create_AfterAFailedCreate_Works` creates its `App` inside an assert-that-throws lambda and never disposes it;
+  if the throw ever stops happening the device leaks and every later test reports "SDL is already running in
+  this process" (seen only under the mutation with `SDL_GPU_DRIVER=vulkan`: 10 failures cascade from one).
+- `SetSdlEnvironmentVariable` asserts inside the new test's `finally`, so a failed restore would hide the first
+  failure's message.
+- The new test names back to `App` the backend SDL picked on its own; on a system where that name is not one
+  `SDL_GPU_DRIVER` accepts it would fail for a reason that is not A6's. Not so on any system CI runs it on.
+- A shell that sets `SDL_GPU_DRIVER` to a driver SDL does not have fails the new test at its first `new App()`,
+  as it already fails most tests in the project.
+
+**Not run by the adversary in round 2:** macOS CI for the head (queued; it holds this test project out, A12),
+`../tradegame-game`, the native publish and large-size smoke runs (round 1 ran the first three; nothing under
+`src/` changed since).
+
+**Next:** wait for CI on the branch head, then the summary and the pull request.
