@@ -14,7 +14,7 @@ namespace Economicon.Content;
 public abstract class ContentPack : IDisposable
 {
     // Reading a file in one piece would mean trusting the length it reports before a byte of it has arrived.
-    internal const int ChunkBytes = 64 * 1024;
+    private const int ChunkBytes = 64 * 1024;
 
     private protected ContentPack(string pack, ImmutableArray<string> files, ContentLimits limits)
     {

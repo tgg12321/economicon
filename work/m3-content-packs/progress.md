@@ -821,9 +821,10 @@ names and contents including a bomb). Every case must give a pack or one content
 for a pack: no more entries than the limit, every path sound, every read within the file limit and the
 total within the archive limit. Measured here: **2,378 of 10,000 cases opened as packs**, so the checks on a
 pack the reader kept are really exercised, and the test asserts at least 100 so a generator that rots into
-noise fails rather than passes quietly. The run takes about a minute, nearly all of it in the file system
-(0.8 ms per case to write an archive and open it again, against 0.06 ms for the open alone, both measured
-in the probe); the per-case limit of one second is what catches a read that stops making progress, and the
+noise fails rather than passes quietly. The run took 65 s on its own from cold and about 20 s as part of the
+slow tier (the whole slow tier of this project: 5 tests, 30 s), nearly all of it in the file system - 0.8 ms
+per case to write an archive and open it again, against 0.06 ms for the open alone, both measured in the
+probe. The per-case limit of one second is what catches a read that stops making progress, and the
 whole-run watchdog is ten minutes because a build runner may be several times slower. CsCheck prints the
 seed of a failing case, which is how the two faults found while writing the target were reproduced.
 
