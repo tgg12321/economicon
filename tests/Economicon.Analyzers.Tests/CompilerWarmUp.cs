@@ -40,6 +40,11 @@ public class CompilerWarmUp
             internal static async System.Threading.Tasks.Task Nothing() =>
                 await System.Threading.Tasks.Task.Yield();
 
+            internal string Show(string text) =>
+                $"{_raw} {text.ToUpper()} {string.Compare(text, "a")}"
+                + new System.Globalization.CultureInfo("de-DE").Name
+                + System.StringComparison.CurrentCulture.ToString();
+
             internal long Scale(long amount)
             {
                 var rate = (double)this;
@@ -60,6 +65,7 @@ public class CompilerWarmUp
         new FloatingPointInTierLAnalyzer(),
         new AsyncInSimCodeAnalyzer(),
         new HashCodeInSimLogicAnalyzer(),
+        new CultureDependentTextAnalyzer(),
     ];
 
     [OneTimeSetUp]
