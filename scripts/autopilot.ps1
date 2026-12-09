@@ -167,7 +167,7 @@ try {
     if (-not (Test-Path $contractFile)) { Get-TaskContract (Get-Plan) | Set-Content $contractFile }
     $contract = Get-Content $contractFile -Raw
 
-    # The goal statement, and with it the owner files it grants, must stay exactly as it was approved.
+    # The goal statement must stay exactly as it was approved.
     $goalFile = Join-Path $goalDir 'goal.md'
     $goalHash = (Get-FileHash -LiteralPath $goalFile).Hash
 
