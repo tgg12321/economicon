@@ -2648,8 +2648,10 @@ to the owner.
   their tests pin would move with them (T14, T15).
 
 **For `m1-entities`** (the storage that will read these IDs)
-- The allocator cannot say how many IDs are live or what its highest slot is, which a slot-indexed store will
-  want (T10, T11).
+- The allocator says how many IDs are live (`LiveCount`, T15) but not what its highest slot is, which a
+  slot-indexed store will want so it can size its rows (T10, T11).
+- The allocator exposes no way to read back or restore its own state (the reuse counters, the free-list head,
+  the slot count), so `m1-table-stores-hashing` and M2's snapshots will have to add members to it (round 1).
 - T10's ID-to-row and is-alive numbers are a prototype's loops, not real storage; re-measure them on the real
   rows, where the 7.2x gap between a slot index and a hash lookup is the part that will not move (T10).
 - A narrower *stored* form of an entity ID (4 bytes instead of 8) can be derived from the 64-bit ID without
@@ -2658,6 +2660,10 @@ to the owner.
   applying known-live IDs would not need; the 3.7 ns a call measured here includes it (T15).
 - `engine:entity-ids` churns at the allocator's exact ceiling, so it never measures `GrowSlots` or a
   never-used slot; a growing world is a different scenario shape and belongs with that child's numbers (T15).
+- A spent slot is never retired: after the per-slot ceiling throws, the spent slot stays at the head of the
+  free list, so every later `Allocate` throws even with free and never-used slots left. T10's record names the
+  fix (retire the exhausted slot and take a fresh one); nothing in the repo reaches a slot's two-billionth
+  allocation (T10, round 1).
 - `RandomSource.ForEntity(..., long entity, ...)` stays beside the `EntityId` overload (A10); narrow it if
   nothing but a chunk ever needs a bare number (T11).
 
@@ -2700,6 +2706,12 @@ green on every other run; section 4 has the runs)
   entries (+2.4 ns a range draw, 2.39 ms against 2.35 ms for a million fractions) (T6, T7).
 - `MetricSampler.CreateMeter`'s meter name is a pack name that nothing validates; it belongs with whatever
   first gives a pack an identity (T4).
+- `engine:entity-ids`' maximum budget is 41x its median because a 7 µs tick sits near the timer's resolution,
+  and the maximum is also what counts a hitch, so a hitch under 300 µs reads as none. A tighter maximum for
+  the short scenarios wants the bench harness to measure a hitch against the median instead (T15, round 1).
+- `NamespacedId` checks the length before the characters, so an over-long name that also holds an illegal
+  character reports only the length; reporting every fault at once would want a collected message (T2,
+  round 1).
 - A `readonly RandomSource` field or an `in RandomSource` parameter would silently copy the struct and repeat
   its draws; nothing in the repo does it, and an analyzer would be worth more than a comment (T5).
 - TestMod's sampling does not take part in `econ diag`; adding it would change a recorded baseline, which is
@@ -2742,3 +2754,106 @@ one number `engine:rng-draws` reports to prove every draw ran (A11). **No questi
   million-key fingerprint and a million-cycle soak for +1.5 s, because the parallel fixtures hide behind
   `Economicon.Core.Tests`' longest one. That also means the next goal's slow tests are free only until they
   become the longest fixture, at which point the full tier jumps by whatever that fixture costs alone.
+
+## 2026-12-09 - Adversary round 1
+
+**Verdict: FIX FIRST.** The gate was green here before the review (`check.ps1 -Full`: GREEN in 70.3s) and
+green again in the reviewer's own worktree (GREEN in 79.9s, exit 0). The review ran 15 mutations of the
+goal's production code against the full Release suite; **13 were caught** by the suite as it stands (the
+`squares64` output bit, the counter stride, the fold dropping the tick, the fold dropping the entity/chunk
+salt, Lemire's rejection removed, the ID key without its finalizer, the fraction taken from the wrong word,
+the removal bumping the counter twice, the allocator never reusing a slot, the entity-ID order without its
+reuse tiebreak, and the ID length limit removed). **Two survived**, both in `EntityIdAllocator.IsAlive`.
+Everything else the reviewer raised is a NOTE or a follow-up.
+
+### Finding 1 (blocking, untested): both guards of `IsAlive` survive mutation
+
+`src/Economicon.Core/EntityIdAllocator.cs:134-143`. Two one-character mutations leave
+`check.ps1 -Full` fully green:
+
+- dropping the parity half of `return reuse == id.Reuse && (reuse & 1) == 1;`. That half is what makes the
+  layout need no live-flag array at all (T10's record), and without it `IsAlive` says yes to an ID whose
+  counter is the *free* (even) counter of its slot - so `Remove` accepts it too, writes an odd counter back
+  into a free slot and pushes that slot onto the free list a second time, after which two live IDs share one
+  slot. The suite misses it because every case it has uses an ID the allocator itself handed out, whose
+  counter differs from the free one, so the first half of the compare is enough on its own.
+- widening the slot bound `if ((uint)slot >= (uint)_slotCount)` to `>`. `IsAlive` then throws
+  `IndexOutOfRangeException` for a slot one past the end - which is exactly the case `Remove`'s own message
+  names ("or it belongs to another world"), reachable by asking one world about another world's ID.
+
+The shipped code is right in both places; what is missing is the test that holds it there. *Done when* item 2
+rests on it ("a removed ID reads as not alive", "the default value ... reads as not alive"), and
+`m1-entities` and M2's hashing will read `IsAlive` on IDs they did not allocate, so this is a task, not a
+follow-up: **T19**, with the reviewer's three probes as its acceptance. No production change.
+
+### What the review proved held
+
+- An **independent Python reimplementation** of `squares64` from the five-round listing in arXiv:2004.06278,
+  with the documented fold, Lemire bound and FNV-1a+Moremur key, reproduces **every pinned constant** exactly:
+  the three ID keys, the first and second bits draws, the seed-0/entity-0/tick-0 and maximum-seed/-1/maximum-tick
+  rows, both chunk constants, all five `NextLong` constants including `[long.MinValue, long.MaxValue)` =
+  -2005662148988930144, and the fraction's raw `0x642A74E6`. The constants are therefore the algorithm's
+  output and not whatever this code happened to print.
+- **Stream separation**, checked against the fold's arithmetic rather than by sampling: an exact two-stream
+  collision needs an entity-lane delta of 2,903,665,777 *together with* a tick delta of 378,684,245
+  (Gauss-reduced basis of the lattice); the chunk salt lands on the entity salt only at a lane delta of
+  5,117,314,309,545,539,306. Over every lane and tick delta up to 300,000 the nearest two stream starts are
+  68,424,948 counter steps apart, so no two reachable streams overlap within any plausible draw count.
+- **Scale**, at 1x, 4x and 16x the scenarios' sizes, 0 bytes at every size: `rng-draws` 1.99 / 7.96 / 34.4 ms
+  median; allocator churn 7.4 µs at 100k live, 111 µs at 1M, 456 µs at 4M; `testmod:sampling` 16.6 / 142.1 /
+  1421.4 µs - linear in the work, no steady-state allocation, no worst tick beyond about 1.6x its median.
+- `econ bench engine --json`: 5 of 5 pass, 0 bytes and 0 hitches each, both of the goal's scenarios inside
+  budget, and the folds `0xD1E940238A00AE71` / `0x3E04D91D9703ECE4` identical to the committed baselines and
+  to the constants `EngineSuiteTests` pins.
+- **The guardrails**: the only protected path touched is the granted `PublicAPI.Unshipped.txt`;
+  `benchmarks/baselines.jsonl` gains exactly three lines with no deletion and no modification; nothing under
+  `quality/`, `.github/`, `scripts/`, `.claude/` or `docs/agents/` changed; the three existing tests this goal
+  edited got **stricter**, and so did the floating-point scan.
+- **The decision records**: every mechanism the goal chose has one with at least two real options, sources
+  opened in session and its own measurements, and the numbers do separate the candidates (Philox-4x64-10 at
+  9.15 ms misses the frame; the unmixed fold and a one-round mixer score 1e7 against a 330.6 limit on the
+  joint-neighbour screen).
+
+### NOTES from round 1, and where each went
+
+None of these blocks (workflow doc: wording, comments, naming and notes never block). Two were fixed in this
+session, the rest are follow-ups the summary will carry.
+
+Fixed here:
+- The `m1-entities` follow-up above said the allocator "cannot say how many IDs are live"; `LiveCount` landed
+  in T15, so the line now names only the highest slot. Its sibling line about reading back the allocator's
+  state for snapshots is new.
+
+Follow-ups (each already in section 6 of T18, or added there now):
+- A `readonly RandomSource` field or an `in RandomSource` parameter copies the struct before every call, so it
+  redraws its first word forever. Deterministic but silently wrong, and neither the API nor the gate catches
+  it. Already a follow-up under T5; the reviewer's probe confirms it, and an analyzer is still worth more than
+  a comment.
+- A spent slot is never retired: once the per-slot ceiling throws, the spent slot stays at the head of the
+  free list, so every later `Allocate` throws even with free and never-used slots left. T10's record already
+  names "retire the exhausted slot and allocate a fresh one" as the fix; nothing in the repo reaches a slot's
+  two-billionth allocation.
+- `econ bench testmod` exits 2 ("Unknown suite 'testmod'"), so goal.md's *How the owner will check it* step 2
+  reads `bench engine --json` for the two engine scenarios; the mod's scenario still needs a throwaway host
+  until the mod loader lands in M6. Already a follow-up under T16 and T17; the summary will say which command
+  the owner runs.
+- `default(NamespacedId)` has key 0 and keys a perfectly usable stream, so two systems that forgot to set
+  their ID would share one. Already a follow-up under T5: the place to refuse it is where a system is handed
+  its sources, not in the engine's hottest path.
+- `engine:entity-ids`' maximum budget (300 µs) is 41x its median, and the maximum is also what counts a hitch,
+  so a hitch under 300 µs would be reported as none. The scenario's comment argues the trade-off (a 7 µs tick
+  is at the timer's resolution); a tighter maximum for the short scenarios is a follow-up.
+- `NamespacedId`'s length check runs before its character check, so an over-long name that also holds an
+  illegal character reports only the length. Both messages quote the text and name a reason, which is what
+  *Done when* item 1 asks; reporting the first fault only is ordinary validation.
+
+### Risks the reviewer leaves on the record
+
+- Stream separation rests on a linear fold into one shared counter space. Sound for every key this goal and
+  the children named in its *Out* can reach (the lattice numbers above), but worth re-checking if a later
+  child keys a lane by bits spanning 2^32 while ticks run into the billions.
+- Cross-machine identity is proven by CI's three OS jobs; the reviewer could run only Windows x64 locally.
+  The fingerprint constants make drift red, so anything CI does not cover is unproven rather than wrong.
+- The live-ID ceiling is a constructor argument with no default (A9), so every later caller picks that number
+  and under-stating it surfaces as an exception mid-tick. With the spent-slot note, both of the allocator's
+  refusals are terminal for the world that hits them.

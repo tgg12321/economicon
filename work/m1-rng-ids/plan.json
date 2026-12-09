@@ -268,6 +268,21 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T19",
+      "title": "Hold the allocator's liveness guards: a counter that is the free one, and a slot past the end",
+      "acceptance": [
+        "A test shows `IsAlive` is false for an ID whose slot is live-or-free but whose reuse counter is that slot's free (even) counter, and false for the counter of a slot never handed out: with `new EntityIdAllocator(4)`, one `Allocate` and one `Remove`, `IsAlive(EntityId.Parse(\"0#2\"))` and `IsAlive(EntityId.Parse(\"0#0\"))` are both false. The test fails when the parity half of `IsAlive`'s compare (`(reuse & 1) == 1`) is dropped, and progress.md records it failing on that mutation.",
+        "A test shows `Remove` refuses such an ID with an `ArgumentException` rather than corrupting the allocator: after the same setup, `Remove(EntityId.Parse(\"0#2\"))` and `Remove(EntityId.Parse(\"9#1\"))` each throw and `LiveCount` is still zero. The test fails under the same mutation (without the parity half, `Remove` writes an odd counter into a free slot and pushes that slot onto the free list twice, so two live IDs would later share one slot), and progress.md records that.",
+        "A test shows `IsAlive` is false and does not throw for a slot one past the end - the cross-world case `Remove`'s own message names: with an allocator of exactly 16 (`FirstSlots`, so its arrays are full) and 16 allocations, `IsAlive(EntityId.Parse(\"16#1\"))` and `IsAlive(EntityId.Parse(\"2147483647#4294967295\"))` are both false. The test fails with `IndexOutOfRangeException` when the slot bound `(uint)slot >= (uint)_slotCount` is widened to `>`, and progress.md records that.",
+        "The three tests live in `tests/Economicon.Core.Tests/EntityIdAllocatorTests.cs` beside the existing liveness cases, no production file changes, and `pwsh -NoProfile -File scripts/check.ps1 -Full` is green."
+      ],
+      "depends": [
+        "T12"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
