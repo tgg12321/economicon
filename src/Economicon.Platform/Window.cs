@@ -19,10 +19,12 @@ public sealed unsafe class Window : IDisposable
 
     /// <summary>
     /// Creates the window at a size in logical units, which the display scale turns into pixels, hidden
-    /// unless <paramref name="visible"/> says otherwise.
+    /// unless <paramref name="visible"/> says otherwise. A window that is not <paramref name="focusable"/>
+    /// never takes the keyboard from whatever the person is doing, which is what a window shown beside
+    /// another application wants.
     /// </summary>
     /// <exception cref="PlatformException">SDL could not create the window.</exception>
-    public Window(App app, string title, int width, int height, bool visible = false)
+    public Window(App app, string title, int width, int height, bool visible = false, bool focusable = true)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentException.ThrowIfNullOrEmpty(title);
@@ -30,8 +32,11 @@ public sealed unsafe class Window : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         app.RequireOwningThread(nameof(Window));
 
+        var flags = (visible ? NoFlag : SDL_WindowFlags.SDL_WINDOW_HIDDEN)
+            | (focusable ? NoFlag : SDL_WindowFlags.SDL_WINDOW_NOT_FOCUSABLE);
+
         _app = app;
-        _window = SDL_CreateWindow(title, width, height, visible ? NoFlag : SDL_WindowFlags.SDL_WINDOW_HIDDEN);
+        _window = SDL_CreateWindow(title, width, height, flags);
         if (_window is null)
         {
             throw new PlatformException(
@@ -56,6 +61,9 @@ public sealed unsafe class Window : IDisposable
 
     /// <summary>Whether it is on screen: false for a window created hidden.</summary>
     public bool Visible => (SDL_GetWindowFlags(Handle) & SDL_WindowFlags.SDL_WINDOW_HIDDEN) == NoFlag;
+
+    /// <summary>Whether it may hold the keyboard focus.</summary>
+    public bool Focusable => (SDL_GetWindowFlags(Handle) & SDL_WindowFlags.SDL_WINDOW_NOT_FOCUSABLE) == NoFlag;
 
     /// <summary>
     /// How many pixels the display it is on puts on one logical unit: 1 where nothing is scaled, 1.5 on a

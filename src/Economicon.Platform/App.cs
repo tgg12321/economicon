@@ -39,8 +39,13 @@ public sealed unsafe class App : IDisposable
     /// but no GPU device is created and nothing can be drawn. A device takes a moment to create and needs a
     /// driver the machine may not have, so work that never draws does without one.
     /// </param>
+    /// <param name="videoDriver">
+    /// SDL's name of the video driver to use (windows, x11, wayland, cocoa, offscreen), or null for a window
+    /// that is nowhere on screen and so needs no display. A window a person is to look at needs the system's
+    /// own driver, which SDL lists first in SDL_GetVideoDriver.
+    /// </param>
     /// <exception cref="PlatformException">SDL could not start or could not create a GPU device.</exception>
-    public App(string? gpuDriver = null, bool createGpuDevice = true)
+    public App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null)
     {
         // Dispose shuts all of SDL down, so a second App would lose SDL when the first is disposed.
         if (SDL_WasInit(EverySubsystem) != default)
@@ -49,16 +54,7 @@ public sealed unsafe class App : IDisposable
                 "SDL is already running in this process: only one App may exist at a time. Dispose the other first.");
         }
 
-        // A GPU device needs SDL's video subsystem even with no window (SDL_GPUSelectBackend). With no window,
-        // SDL's offscreen video driver is enough, and unlike the system's it needs no display (a build server
-        // has none). macOS is the exception: Metal draws only through the Cocoa driver (METAL_PrepareDriver),
-        // which exists only there and only on the main thread, so it is tried first. A driver named in SDL's
-        // SDL_VIDEODRIVER environment variable wins over this.
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "cocoa,offscreen"u8);
-        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
-        {
-            throw ShutDownAfter("SDL could not start its video subsystem");
-        }
+        StartVideo(videoDriver);
 
         // SDL's window and event functions belong to the thread that started its video subsystem, which SDL
         // itself calls the main thread (SDL_IsMainThread). A host that called them from another thread would
@@ -67,30 +63,10 @@ public sealed unsafe class App : IDisposable
         _owningThread = Environment.CurrentManagedThreadId;
         _running = true;
 
-        if (!createGpuDevice)
+        if (createGpuDevice)
         {
-            return;
+            (GpuBackend, GpuDevice) = CreateDevice(gpuDriver);
         }
-
-        // SDL takes the driver from its hint, which its environment variable fills, before the name passed to
-        // it. Only an overriding hint puts the caller's choice first.
-        if (gpuDriver is not null)
-        {
-            SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
-        }
-
-        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: false, name: (byte*)null);
-        if (_device is null)
-        {
-            throw ShutDownAfter("SDL could not create a GPU device");
-        }
-
-        GpuBackend = SDL_GetGPUDeviceDriver(_device) ?? throw ShutDownAfter("SDL did not name the GPU backend");
-
-        // SDL calls every device property optional, and this one is only ever shown to a person.
-        GpuDevice =
-            SDL_GetStringProperty(SDL_GetGPUDeviceProperties(_device), SDL_PROP_GPU_DEVICE_NAME_STRING, default_value: default)
-            ?? UnnamedDevice;
     }
 
     /// <summary>
@@ -147,6 +123,54 @@ public sealed unsafe class App : IDisposable
                 + $"thread {Environment.CurrentManagedThreadId}. SDL's window and event functions belong to "
                 + "the thread that started its video subsystem.");
         }
+    }
+
+    // A GPU device needs SDL's video subsystem even with no window (SDL_GPUSelectBackend). With no window,
+    // SDL's offscreen video driver is enough, and unlike the system's it needs no display (a build server has
+    // none). macOS is the exception: Metal draws only through the Cocoa driver (METAL_PrepareDriver), which
+    // exists only there and only on the main thread, so it is tried first. A driver the caller names wins
+    // over the environment, the way a named GPU driver does; with no name, a driver in SDL's SDL_VIDEODRIVER
+    // environment variable still wins over the two below.
+    private void StartVideo(string? videoDriver)
+    {
+        if (videoDriver is not null)
+        {
+            SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, videoDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
+        }
+        else
+        {
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "cocoa,offscreen"u8);
+        }
+
+        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
+        {
+            throw ShutDownAfter("SDL could not start its video subsystem");
+        }
+    }
+
+    private (string Backend, string Device) CreateDevice(string? gpuDriver)
+    {
+        // SDL takes the driver from its hint, which its environment variable fills, before the name passed to
+        // it. Only an overriding hint puts the caller's choice first.
+        if (gpuDriver is not null)
+        {
+            SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, gpuDriver, SDL_HintPriority.SDL_HINT_OVERRIDE);
+        }
+
+        _device = SDL_CreateGPUDevice(ShaderFormats, debug_mode: false, name: (byte*)null);
+        if (_device is null)
+        {
+            throw ShutDownAfter("SDL could not create a GPU device");
+        }
+
+        var backend = SDL_GetGPUDeviceDriver(_device) ?? throw ShutDownAfter("SDL did not name the GPU backend");
+
+        // SDL calls every device property optional, and this one is only ever shown to a person.
+        var device =
+            SDL_GetStringProperty(SDL_GetGPUDeviceProperties(_device), SDL_PROP_GPU_DEVICE_NAME_STRING, default_value: default)
+            ?? UnnamedDevice;
+
+        return (backend, device);
     }
 
     private Exception NothingToDrawOn() =>
