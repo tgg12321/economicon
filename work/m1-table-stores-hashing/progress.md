@@ -552,3 +552,219 @@ property: it does work, and from T4 it counts.
   hashes too, the hasher that takes pieces wants one home. T4 removes `StateHash.Of` or keeps it, once
   `hash-load` runs on a table.
 - `WriteBytes` has no allocation test: nothing calls it per tick until M2's snapshots.
+
+## T4: the skip for an unwritten store, and `hash-load` in its final shape (2026-12-09)
+
+**What changed.** `origin/main` fetched at orientation: nothing new, `m1-world-schedule` is not on it, so
+T5 to T9 still wait.
+
+- **The hash count and the skip.** `IStateStore` gains `long HashCount { get; }`: how many times the store
+  was really hashed. It is on the interface, not only on the table, because the skip is design §6's rule
+  for every store and the trail (T7) holds stores through the interface. `TableStore.Write<T>` marks the
+  table written before it returns the span (after the column and type checks, so a refused call marks
+  nothing). `TableStore.Hash()` hashes only a marked table (a new table starts marked: it has no hash to
+  give), counts that hash, clears the mark, and otherwise returns the hash it has. `Read<T>` and
+  `WriteBytes` neither mark nor count. The cost is one flag per column handed out, as T1's record chose.
+- **`engine:hash-load` in its final shape.** `HashLoad` now holds two table stores of 1,000,000 rows × 4
+  `long` columns, `engine:hash-load-written` and `engine:hash-load-unwritten`, reached through
+  `Economicon.Sim`'s public API alone. Every tick takes each column of the written store with `Write<long>`,
+  writes every row (the tick number plus the cell's own number, so no two ticks and no two columns hash the
+  same bytes) and hashes the store; then it asks the unwritten store for its hash. The unwritten store's
+  one hash is taken in the constructor, which is setup, as a world takes every store's hash on its first
+  hash tick; `UnwrittenStoreHashCount` is the count since then, so it is the hashes the ticks caused.
+  `Produced` is still the last tick's hash of the written store as `0x` and 16 uppercase hex digits.
+- **The report field.** `BenchmarkScenario` gains `Counts`, a `Func<IReadOnlyDictionary<string, long>>?`:
+  whole numbers a pass left behind, each under the scenario's own name for it. `econ bench --json` carries
+  them per scenario as `"counts": { "<name>": <number> }` (names in ordinal order; `null` for a scenario
+  that counts nothing, as `produced` is), and the text report prints `counted <name> <number>` under the
+  `produced` line. `hash-load` reports **`counts.unwrittenStoreHashCount`**, a JSON number, which is 0.
+- **The budget**, from the measurements below: median 3.3 ms (from the provisional 6.9 ms), 99th percentile
+  4.8 ms, slowest tick 6.9 ms.
+- **The first baseline** for this PC is committed: one new line in `benchmarks/baselines.jsonl`.
+- `StateHash.Of` stays (T3 left the choice here): nothing in `src/` calls it now, but removing it removes
+  the four tests that hold the hash to xxHash3's published values, and entity storage (`m1-entities`) is
+  the next thing that hashes and wants one home for it. A follow-up, below.
+
+**Evidence.**
+- Fast check: `GREEN in 11.5s`.
+- `TableStoreHashSkipTests` (7 cases, `Economicon.Sim.Tests`, fast). Red three ways before green: against
+  a count that never moved, 5 failed (`Expected: 2 But was: 0`, `Expected: 1 But was: 0`); counting every
+  hash with no skip, `Hash_OfAStoreNotWrittenSinceItsLastHash_...`: `Expected: 1 But was: 101` and
+  `Hash_AfterReadsAndAfterItsBytesWereWrittenOut_IsNotHashedAgain`: `Expected: 1 But was: 2`; the skip
+  with no mark in `Write`, a stale hash in seven tests of the project (`Expected: 7312154508572302372 But
+  was: 8715414019578335196`; T3's `Hash_OneValueChanged...` cases: `Expected: not equal to
+  17867394111807680044 But was: 17867394111807680044`). Then `Passed: 55` in the project.
+  - `HashCount_OfAStoreNobodyAskedForAHashOf_IsZero`, `HashCount_AfterOnlyItsBytesWereWrittenOut_IsStillZero`.
+  - `Hash_OfAStoreNotWrittenSinceItsLastHash_IsThatHashAHundredTimesMore_AndItIsNotHashedAgain`: 100 more
+    requests through `IStateStore`, all the first hash, the count still 1.
+  - One case per write call (`Write<T>` is the table's one write call, with one case per element type):
+    `Hash_AfterAWriteToALongColumn_IsHashedOnceMore_AndIsTheHashOfANewStoreOfTheSameValues` and
+    `Hash_AfterAWriteToAFixed64Column_...`: the count goes from 1 to 2 and the hash equals that of a newly
+    built table holding the same values.
+  - `Hash_AfterAColumnWasHandedOutToWriteAndNoValueChanged_IsHashedOnceMore_AndIsTheSameHash` (the mark is
+    the access handed out, not a comparison) and `Hash_AfterReadsAndAfterItsBytesWereWrittenOut_IsNotHashedAgain`.
+- `HashLoadTests` (8 cases; one slow). The hash constants were computed outside the code under test: a
+  scratch program (git-ignored `tmp/t4/Reference`) lays the table's byte form out itself (the header by
+  hand, every value with `BinaryPrimitives`) and hands the bytes to the package. The loop reached all of
+  them on its first run. Red for the count: before the unwritten store was hashed in setup,
+  `RunTick_EveryTick_IsGivenTheHashOfTheStoreNoTickWrites_AndNeverHashesThatStore`: `Expected: 0 But was: 1`.
+  - Ticks 0, 1 and 2 at 1,000 rows (`0x93B71E0D7957EA58`, `0xC6326EDBCEF26F15`, `0x7464B76375F3EBC7`), the
+    unwritten store's hash (`0xC8CC42D234F4BAFB`) with a count of 0 after three ticks, and (slow) ticks 0
+    and 1 at the scenario's million rows (`0xFCA69FA6E4A7B6D0`, `0x6D902E527911B67B`; unwritten
+    `0xE5FA2825BD257B67`, count 0).
+  - `RunTick_AfterWarmUp_AllocatesNothing`: exactly 0 bytes, fast, at 1,000 rows (the loop is the same at
+    any size); the slow suite tests below hold 0 bytes at the million.
+- `BenchJsonReportTests`: `BenchJson_AScenarioThatCountsWhatItsPassDid_CarriesEachCountInAFieldOfItsOwn_AndSoDoesTheTextReport`
+  (two counts handed in against the order of their names, one `long.MaxValue`: numbers in the JSON, ordinal
+  order, and the two `counted` lines) and `BenchJson_AScenarioThatCountsNothing_CarriesNoCounts`. Red first:
+  `KeyNotFoundException` for `counts` in both.
+- `EngineSuiteTests`: `Scenarios_HashLoadBeforeAPass_CountsNoHashOfTheStoreNoTickWrites` (red: `Expected:
+  < ["unwrittenStoreHashCount", 0] > But was: null`), `Scenarios_TheOtherFive_CountNothing`,
+  `Scenarios_TheEnginesSuite_HoldHashLoadAtAMillionRowsOfFourColumnsAndItsMeasuredBudget` (red: `Expected:
+  TickBudget { Median = 00:00:00.0033000, ... } But was: TickBudget { Median = 00:00:00.0069000, ... }`),
+  and slow: `Bench_TheEnginesSuite_RunsEveryTickOfHashLoad_AndReportsItWithNoByteAllocated` (106 ticks, 0
+  bytes, `produced 0xDB34E59C3CEE6BE5`, `counted unwrittenStoreHashCount 0`; red: `Expected: String
+  containing "counted unwrittenStoreHashCount 0"`) and
+  `BenchJson_TheEnginesSuite_CarriesHashLoadsLastHash_AndTheUnwrittenStoresHashCountOfZero` (the same pass
+  as JSON: `produced`, `counts.unwrittenStoreHashCount` 0, `allocatedBytes` 0). The slow tests of the three
+  fixtures were run here: `Passed: 39`.
+
+**The measurements** (Release, the owner's PC, Ryzen 9 9950X3D, this session confined to processors 16-31,
+other lanes running; each run a new process; `engine:hash-load`, 5 warm-up and 101 measured ticks).
+
+Five runs of `src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine`, before a budget or a baseline
+was set (each failed only on "the baseline for this machine is missing"):
+
+| Run | Median (ns) | 99th percentile (ns) | Maximum (ns) | Hitches | Bytes | Produced | Unwritten store hashed |
+|-----|-------------|----------------------|--------------|---------|-------|----------|------------------------|
+| 1 | 1,681,600 | 1,742,900 | 1,768,900 | 0 | 0 | `0xDB34E59C3CEE6BE5` | 0 |
+| 2 | 1,582,800 | 1,836,600 | 1,925,700 | 0 | 0 | `0xDB34E59C3CEE6BE5` | 0 |
+| 3 | 1,738,100 | 1,900,000 | 1,943,600 | 0 | 0 | `0xDB34E59C3CEE6BE5` | 0 |
+| 4 | 1,695,800 | 1,836,100 | 1,968,200 | 0 | 0 | `0xDB34E59C3CEE6BE5` | 0 |
+| 5 | 1,642,300 | 1,764,400 | 1,790,200 | 0 | 0 | `0xDB34E59C3CEE6BE5` | 0 |
+
+**The budget, and why.** The same rule as `fixed-math` and `rng-draws`: the median at 1.9x the slowest
+median measured (1.9 × 1.738 = 3.30 ms → **3.3 ms**), the 99th percentile at 2.5x the worst (2.5 × 1.900 =
+4.75 ms → **4.8 ms**), and the slowest tick keeps the frame, **6.9 ms** (the worst tick measured in fifteen
+runs was 2.562 ms). The median is tightened from the provisional 6.9 ms and nothing is loosened. 3.3 ms is
+also under what the same bytes cost when they are copied before they are hashed (3.9 to 4.4 ms, T1's
+option A1), so a copy that crept into the hash fails the budget instead of hiding in it. The scenario
+moves 32 MB a tick and so shares memory bandwidth with whatever else runs; these runs were taken with
+other lanes running, and the epic's rule (a miss under load is measured again on a quieter PC) covers the
+rest.
+
+**The baseline.** Five runs of `src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine --record --json`
+(the five engine scenarios that already have a baseline were measured and left alone; a stored baseline is
+never written over):
+
+| Run | Median (ns) | 99th percentile (ns) | Maximum (ns) |
+|-----|-------------|----------------------|--------------|
+| 1 | 1,685,800 | 1,813,200 | 1,844,600 |
+| 2 | 1,636,900 | 1,720,000 | 1,723,700 |
+| 3 | 1,615,000 | 1,836,200 | 2,561,900 |
+| 4 | 1,675,700 | 1,817,300 | 1,829,400 |
+| 5 | 1,698,100 | 2,085,700 | 2,328,300 |
+
+The fifth run wrote the median of each number: `{"scenario":"engine:hash-load","cpu":"AMD Ryzen 9 9950X3D
+16-Core Processor","architecture":"x64","os":"windows","logicalProcessors":16,"medianNanoseconds":1675700,
+"percentile99Nanoseconds":1817300,"maximumNanoseconds":1844600}`. `git diff` of `benchmarks/baselines.jsonl`
+is that one added line; no existing entry changed and no recording file is left. It was recorded on a busy
+PC, which the epic's amendment allows for a first baseline; re-recording it in a quiet window is the
+owner's.
+
+**Looked at it.** `src/Economicon.Cli/bin/Release/net10.0/econ.exe bench engine --json`, run from the
+worktree's root after the baseline was committed: exit 0, `"passed": 6, "failed": 0`, processors
+`16-31 (mask 0xFFFF0000)`. The scenario's object, whole:
+
+```json
+{"scenario": "engine:hash-load", "passes": true, "medianNanoseconds": 1772000, "percentile99Nanoseconds": 1951300,
+ "maximumNanoseconds": 1957700, "hitches": 0, "allocatedBytes": 0,
+ "baseline": {"medianNanoseconds": 1675700, "percentile99Nanoseconds": 1817300, "maximumNanoseconds": 1844600},
+ "failures": [],
+ "againstTheBaseline": ["engine:hash-load: the median of 1772000 ns is +5.7 % against its baseline of 1675700 ns.",
+                        "engine:hash-load: the 99th percentile of 1951300 ns is +7.4 % against its baseline of 1817300 ns."],
+ "recorded": null, "produced": "0xDB34E59C3CEE6BE5", "counts": {"unwrittenStoreHashCount": 0}}
+```
+
+The other five in the same report, all passing at 0 bytes with `"counts": null`: `diag-load` median
+59,400 ns, `fixed-math` 1,384,200 ns, `dmath` 4,273,900 ns, `rng-draws` 2,466,000 ns, `entity-ids`
+7,700 ns. The text report of a further run (`... bench engine`):
+
+```
+ok      engine:hash-load: median 1636200 ns, 99th percentile 1782200 ns, maximum 1790000 ns, hitches 0, bytes 0
+        engine:hash-load: the median of 1636200 ns is -2.4 % against its baseline of 1675700 ns.
+        engine:hash-load: the 99th percentile of 1782200 ns is -1.9 % against its baseline of 1817300 ns.
+        produced 0xDB34E59C3CEE6BE5
+        counted unwrittenStoreHashCount 0
+
+6 scenarios: 6 passed, 0 failed.
+```
+
+`0xDB34E59C3CEE6BE5` is the number `tmp/t4/Reference` computed for tick 105 from bytes it laid out itself.
+A second 32 MB store sits beside the written one and is asked for its hash 106 times; the tick costs what
+T1 measured for one store (1.56 to 1.74 ms), which is the skip seen at size.
+
+**Settings, declared files and tests changed, with reasons.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `IStateStore.HashCount` and `TableStore.HashCount`,
+  the count item 3 asks to be readable through the public API.
+- `src/Economicon.Core/PublicAPI.Unshipped.txt`: declares `BenchmarkScenario.Counts` (get and init), the
+  way a scenario, the engine's or a mod's, hands the report a number in a field of its own (item 4).
+- `econ bench --json`: every scenario object gains `counts` (`null` unless the scenario counts something).
+  No golden file holds the report; `EconJsonContext` needed no new line (the generator follows
+  `ScenarioReport`'s property types).
+- `benchmarks/baselines.jsonl`: one added line, `hash-load`'s first baseline (goal.md allows recording it).
+- `HashLoadTests`: the four hash constants change and two tests are renamed
+  (`RunTick_OneTick_HashesEveryCellItWroteAsLittleEndianBytes` → `..._HashesTheTableStoreOfEveryRowItWrote`,
+  `LastHash_BeforeAnyTick_IsZero` → `LastHashAndUnwrittenStoreHash_BeforeAnyTick_AreZero`) because the task
+  changes what the scenario hashes: a table's byte form (a header, then four column blocks), not one bare
+  block. `EngineSuiteTests`: the pass's last hash changes for the same reason, and the budget test is
+  renamed (`...AndTheFramesBudget` → `...AndItsMeasuredBudget`) with the budget it now pins.
+
+### Decision: how a scenario's extra number reaches the report (T4, 2026-12-09)
+
+**The question.** Item 4 wants the unwritten store's hash count "in a report field of its own" under
+`econ bench --json`. A scenario could so far say one thing beyond its times, the text `Produced`. How does
+it hand the report a number, and where does the number sit?
+
+**Options.**
+- **A. Named counts in an object of their own**: the scenario declares `Counts`, a function giving a
+  dictionary of name to whole number; the report carries `"counts": {"unwrittenStoreHashCount": 0}` per
+  scenario. .NET's JSON serializer lists `IReadOnlyDictionary<TKey,TValue>` and `Dictionary<TKey,TValue>`
+  as supported with string keys, so the generated (reflection-free) serializer writes it with no extra
+  code. A name a mod picks cannot collide with one of the report's own fields (`passes`, `hitches`).
+- B. The counts flattened onto the scenario's object, beside `medianNanoseconds`. This is what Google
+  Benchmark does: a benchmark sets `state.counters["Foo"] = numFoos;` and "user counters ... are emitted
+  as additional numeric fields on the benchmark object". In .NET it needs an extension-data member, which
+  must be `IDictionary<string, object>`, `IDictionary<string, JsonElement>` or `JsonObject` ("the
+  extension data key value pairs become JSON properties"): boxed or pre-built JSON values in a report type
+  that is otherwise plain numbers, and the page says nothing protects a declared property from a counter
+  of the same name, so names would have to be checked against the report's own.
+- C. A field `unwrittenStoreHashCount` on the report, filled from a property of that name on
+  `BenchmarkScenario`: a public engine type naming one scenario's number, and nothing a mod's scenario
+  could use for its own.
+- (Criterion, the other tool looked at, has no such mechanism: "only timing measurements are supported,
+  and only a single measurement can be used for one benchmark".)
+
+**Sources** (opened in this session):
+- https://raw.githubusercontent.com/google/benchmark/main/docs/user_guide.md (Custom Counters; the page
+  was read up to about two thirds, which holds that section).
+- https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/handle-overflow
+- https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/supported-types
+- https://bheisler.github.io/criterion.rs/book/user_guide/custom_measurements.html
+
+**Chosen: A.** One public member, usable by a mod's scenario exactly as by the engine's, written by the
+generated serializer the NativeAOT build already uses, and with no way for a scenario's name to shadow a
+field of the report. The count is a JSON number at `scenarios[i].counts.unwrittenStoreHashCount`. The
+names are written in ordinal order whatever order the scenario's dictionary keeps, so two runs print the
+same report. It is read once, after the pass, like `Produced`, so nothing it does is measured. T8's fields
+(the final state hash and each store's last hash) are hashes of a world, not counts; that task decides
+their shape and may sit beside `counts` without changing it.
+
+**Follow-ups noticed.**
+- `StateHash.Of` has no caller in `src/` now. `m1-entities` either uses it or the piecewise hasher gets
+  one home and `Of` goes, with its tests moved to whatever replaces it.
+- `econ bench --against` (the comparison report) carries neither `produced` nor `counts`; it never
+  carried `produced`.
+- The guard scan lists a changed `PublicAPI` file but not the added baseline line; the adversary may want
+  to look at `benchmarks/baselines.jsonl` in the goal's diff (one added line).
+- `hash-load`'s baseline was recorded with other lanes running; a quiet-window re-record is the owner's.

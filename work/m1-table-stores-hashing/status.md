@@ -1,3 +1,3 @@
-**Now:** Each data table now has its fingerprint; skipping unchanged tables comes next
-**Health:** on-track
-**Updated:** 2026-12-09T08:29:17Z
+**Now:** Unchanged data is now skipped; the next steps wait for another part of the engine to land
+**Health:** slowed
+**Updated:** 2026-12-09T08:46:26Z

@@ -119,3 +119,39 @@ hashed: the same message, later, in the middle of a run.
 on is big-endian (every supported target is little-endian), and a seam to fake it would need a way into
 internals the repo does not give tests.
 **To change it later:** Move one check; nothing else changes.
+
+## A11 (T4, 2026-12-09): A speed test can report its own counts, each as a number under its own name
+**Question:** Where in `econ bench --json` does the unwritten store's hash count go, and how does a
+scenario hand it over?
+**Options:** (progress.md, T4, the decision record) (a) `BenchmarkScenario.Counts`, a dictionary of name
+to whole number, carried per scenario as `"counts": {"unwrittenStoreHashCount": 0}`; written by the
+generated serializer, and a scenario's name cannot shadow a field of the report. (b) The counts flattened
+onto the scenario's object, as Google Benchmark's user counters are: needs boxed or pre-built JSON values
+and a check against the report's own field names. (c) One fixed field for this one scenario: nothing a
+mod's scenario could use.
+**Chosen:** (a). The text report prints `counted <name> <number>`; a scenario that counts nothing has
+`"counts": null`.
+**To change it later:** `BenchmarkScenario.Counts` (unshipped public API), `ScenarioReport`, the two JSON
+report tests and anything that reads `counts` from a report. No hash, baseline or budget changes.
+
+## A12 (T4, 2026-12-09): The big-table speed limit is set at about twice what your PC measured
+**Question:** What budget does `engine:hash-load` get, given a provisional median of 6.9 ms?
+**Options:** Five Release runs on the owner's PC with other lanes running measured medians of 1.583 to
+1.738 ms, 99th percentiles to 1.900 ms and a slowest tick of 1.968 ms, at 0 bytes. (a) The rule
+`fixed-math` and `rng-draws` use: median 1.9x the slowest median (3.3 ms), 99th percentile 2.5x the worst
+(4.8 ms), slowest tick the frame (6.9 ms). (b) Keep 6.9 / 6.9 / 13.8 ms: four times the measured cost, so
+a copy before the hash (3.9 to 4.4 ms, measured in T1) would pass unnoticed.
+**Chosen:** (a). Tightened, never loosened. The first baseline (1,675,700 / 1,817,300 / 1,844,600 ns, the
+median of five recorded runs) is committed; it was recorded on a busy PC, which the epic allows for a
+first baseline.
+**To change it later:** Tightening further is a constant and its test. Loosening it, or re-recording the
+baseline in a quiet window, is the owner's.
+
+## A13 (T4, 2026-12-09): Every kind of world data counts how often it was really fingerprinted
+**Question:** Is the hash count a member of the store interface or of the table store only?
+**Options:** (a) `IStateStore.HashCount`: the skip is the design's rule for every store, and the trail
+(T7) and the reports hold stores through the interface, so entity storage (`m1-entities`) shows the same
+proof. (b) `TableStore.HashCount` only: one member fewer on the interface, and a caller holding a store by
+its interface cannot see whether the skip worked.
+**Chosen:** (a). A new table starts as written, so its first hash request hashes it and counts 1.
+**To change it later:** One interface member and its implementations; no bytes or hashes change.
