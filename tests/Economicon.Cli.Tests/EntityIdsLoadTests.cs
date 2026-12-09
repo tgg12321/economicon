@@ -107,6 +107,7 @@ public class EntityIdsLoadTests
     }
 
     [Test]
+    [Category("Slow")] // 100,000 live IDs: 1.1 s on CI's macOS runner, over the fast tier's second.
     public void Live_AfterATick_HoldsAHundredThousandDifferentIdsAndNoDefaultOne()
     {
         var load = new EntityIdsLoad();
