@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Platform;
 using Economicon.Testing;
 using NUnit.Framework;
@@ -92,6 +93,76 @@ public class OffscreenTargetTests
 
         // The last frame's pixels: proof the measured loop really cleared and read back.
         Assert.That(Pixels.CountOtherThan(_pixels, 32, 64, WarmUpFrames + MeasuredFrames - 1, 255), Is.Zero);
+    }
+
+    // Another colour first: a frame that drew nothing, or did not read back, cannot pass. One clear and
+    // several: a frame that left one out would keep the other colour in the first case.
+    [TestCase(1)]
+    [TestCase(3)]
+    public void ClearAndReadFrame_AfterAnotherColour_GivesTheFramesColourInEveryPixel(int clears)
+    {
+        _target.Clear(200, 100, 50, 25);
+
+        _target.ClearAndReadFrame(32, 64, 128, 255, clears, _pixels);
+
+        Assert.That(Pixels.CountOtherThan(_pixels, 32, 64, 128, 255), Is.Zero);
+    }
+
+    // The order holds on any machine: the stamps are readings of one clock that never runs backwards.
+    [Test]
+    public void ClearAndReadFrame_StampsItsStartThenItsSubmitThenTheGpuFinishing_AllInsideTheCall()
+    {
+        var before = Stopwatch.GetTimestamp();
+        var frame = _target.ClearAndReadFrame(32, 64, 128, 255, clears: 1, _pixels);
+        var after = Stopwatch.GetTimestamp();
+
+        Assert.That(new[] { before, frame.Started, frame.Submitted, frame.Finished, after }, Is.Ordered);
+    }
+
+    [Test]
+    public void ClearAndReadFrame_FrameAfterFrame_AllocatesNothing()
+    {
+        // As few as the untimed loop above, for the same reason.
+        const int WarmUpFrames = 4;
+        const int MeasuredFrames = 16;
+
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            frame => _target.ClearAndReadFrame(32, 64, (byte)frame, 255, clears: 2, _pixels));
+
+        Assert.That(allocated, Is.Zero);
+        Assert.That(Pixels.CountOtherThan(_pixels, 32, 64, WarmUpFrames + MeasuredFrames - 1, 255), Is.Zero);
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void ClearAndReadFrame_WithoutAClear_ThrowsArgumentOutOfRange(int clears)
+    {
+        Assert.That(
+            () => _target.ClearAndReadFrame(32, 64, 128, 255, clears, _pixels),
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void ClearAndReadFrame_IntoABufferOfAnotherSize_ThrowsNamingTheSizeItNeeds()
+    {
+        var tooSmall = new byte[_pixels.Length - 1];
+
+        Assert.That(
+            () => _target.ClearAndReadFrame(32, 64, 128, 255, clears: 1, tooSmall),
+            Throws.ArgumentException.With.Message.Contains($"{_pixels.Length} bytes"));
+    }
+
+    [Test]
+    public void ClearAndReadFrame_OfADisposedTarget_ThrowsObjectDisposed()
+    {
+        var target = new OffscreenTarget(_app, SmallWidth, SmallHeight);
+        target.Dispose();
+
+        Assert.That(
+            () => target.ClearAndReadFrame(32, 64, 128, 255, clears: 1, _pixels),
+            Throws.InstanceOf<ObjectDisposedException>());
     }
 
     [Test]

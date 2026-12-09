@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using Economicon.Platform;
 using SDL;
 using static SDL.SDL3;
@@ -78,22 +79,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
     {
         ObjectDisposedException.ThrowIf(_texture is null, this);
         var commands = AcquireCommands();
-        var target = new SDL_GPUColorTargetInfo
-        {
-            texture = _texture,
-            clear_color = new SDL_FColor
-            {
-                r = red / ChannelMax,
-                g = green / ChannelMax,
-                b = blue / ChannelMax,
-                a = alpha / ChannelMax,
-            },
-            load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR,
-            store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE,
-        };
-
-        // A render pass with nothing drawn in it: the clear is what the pass does when it begins.
-        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, null));
+        RecordClear(commands, red, green, blue, alpha);
         if (!SDL_SubmitGPUCommandBuffer(commands))
         {
             throw Failure("submit the clear");
@@ -108,23 +94,38 @@ public sealed unsafe class OffscreenTarget : IDisposable
     public void ReadPixels(Span<byte> pixels)
     {
         ObjectDisposedException.ThrowIf(_texture is null, this);
-        if (pixels.Length != _byteCount)
+        ThrowIfNotTheTargetsSize(pixels);
+
+        WaitFor(SubmitWithDownload(AcquireCommands()));
+        CopyDownloaded(pixels);
+    }
+
+    /// <summary>
+    /// One frame, timed where the GPU finishes it: clears the target <paramref name="clears"/> times and
+    /// downloads it, all in one submission, waits for the GPU to finish that, then copies the pixels out as
+    /// <see cref="ReadPixels"/> does. Each further clear is work for the GPU and next to none for the CPU.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not hand the frame to the GPU or download the pixels.</exception>
+    public FrameStamps ClearAndReadFrame(byte red, byte green, byte blue, byte alpha, int clears, Span<byte> pixels)
+    {
+        ObjectDisposedException.ThrowIf(_texture is null, this);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clears);
+        ThrowIfNotTheTargetsSize(pixels);
+
+        var started = Stopwatch.GetTimestamp();
+        var commands = AcquireCommands();
+        for (var clear = 0; clear < clears; clear++)
         {
-            throw new ArgumentException(
-                $"A {Width} by {Height} target reads back into {_byteCount} bytes, not {pixels.Length}.",
-                nameof(pixels));
+            RecordClear(commands, red, green, blue, alpha);
         }
 
-        WaitFor(SubmitDownload());
+        var fence = SubmitWithDownload(commands);
+        var submitted = Stopwatch.GetTimestamp();
+        WaitFor(fence);
+        var finished = Stopwatch.GetTimestamp();
 
-        var downloaded = SDL_MapGPUTransferBuffer(_app.Device, _download, cycle: false);
-        if (downloaded == 0)
-        {
-            throw Failure("map the download buffer");
-        }
-
-        new ReadOnlySpan<byte>((void*)downloaded, _byteCount).CopyTo(pixels);
-        SDL_UnmapGPUTransferBuffer(_app.Device, _download);
+        CopyDownloaded(pixels);
+        return new(started, submitted, finished);
     }
 
     public void Dispose()
@@ -142,9 +143,39 @@ public sealed unsafe class OffscreenTarget : IDisposable
         }
     }
 
-    private SDL_GPUFence* SubmitDownload()
+    private void ThrowIfNotTheTargetsSize(Span<byte> pixels)
     {
-        var commands = AcquireCommands();
+        if (pixels.Length != _byteCount)
+        {
+            throw new ArgumentException(
+                $"A {Width} by {Height} target reads back into {_byteCount} bytes, not {pixels.Length}.",
+                nameof(pixels));
+        }
+    }
+
+    private void RecordClear(SDL_GPUCommandBuffer* commands, byte red, byte green, byte blue, byte alpha)
+    {
+        var target = new SDL_GPUColorTargetInfo
+        {
+            texture = _texture,
+            clear_color = new SDL_FColor
+            {
+                r = red / ChannelMax,
+                g = green / ChannelMax,
+                b = blue / ChannelMax,
+                a = alpha / ChannelMax,
+            },
+            load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR,
+            store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE,
+        };
+
+        // A render pass with nothing drawn in it: the clear is what the pass does when it begins.
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, null));
+    }
+
+    // Ends the commands with the download of the target and hands them to the GPU.
+    private SDL_GPUFence* SubmitWithDownload(SDL_GPUCommandBuffer* commands)
+    {
         var copy = SDL_BeginGPUCopyPass(commands);
         var source = new SDL_GPUTextureRegion { texture = _texture, w = (uint)Width, h = (uint)Height, d = 1 };
         var destination = new SDL_GPUTextureTransferInfo { transfer_buffer = _download };
@@ -153,6 +184,18 @@ public sealed unsafe class OffscreenTarget : IDisposable
 
         var fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
         return fence is not null ? fence : throw Failure("submit the download");
+    }
+
+    private void CopyDownloaded(Span<byte> pixels)
+    {
+        var downloaded = SDL_MapGPUTransferBuffer(_app.Device, _download, cycle: false);
+        if (downloaded == 0)
+        {
+            throw Failure("map the download buffer");
+        }
+
+        new ReadOnlySpan<byte>((void*)downloaded, _byteCount).CopyTo(pixels);
+        SDL_UnmapGPUTransferBuffer(_app.Device, _download);
     }
 
     // The download buffer holds the pixels only once the GPU has run the copy, which the fence tells.
