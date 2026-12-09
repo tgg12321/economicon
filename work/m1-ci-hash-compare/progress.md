@@ -1689,6 +1689,84 @@ merge or the tier L fix is in it: the three other legs, which build and test the
 of the four trails, are green.
 
 Re-running the failed jobs of a run is the owner's (the agent's `gh` set covers reading runs and creating a
-pull request, nothing else), so the re-run is this commit: a push is what starts a run, and GitHub created no
-run for `f2aad26`, the docs commit before it. The run on this commit is the head's run, and the one the
-summary links.
+pull request, nothing else), so the re-run is a new push. Run **48311458638**, on the docs commit `f2aad26`,
+went red the same way (the Windows leg on the inner fast tier's one-second rule, `compare-trails` on the
+Windows trail that never arrived); the push of this commit is the next re-run, and the head's run is the one
+the summary links.
+
+## 2026-12-09 - Adversary round 2
+
+**Verdict: SHIP.** No finding blocks. Round 2 re-checked round 1's findings only, as the finish-goal skill
+asks, and could not break the fix T10 made.
+
+The review ran the full gate itself at `37d5e33` in a throwaway worktree: `GREEN in 145.0s` (build 15.5s, all
+tests 126.4s, guard scan 3.0s), with this goal's five "Notes for review" and nothing else. The gate in this
+worktree at the same commit: `GREEN in 153.0s` (build 37.8s, all tests 113.3s, guard scan 1.9s).
+
+### Round 1's blocking finding is closed
+
+Each part was probed, not read:
+
+- `origin/main` is fully merged: `merge-base HEAD origin/main` equals `origin/main` (`dbd9eae`) and
+  `git log HEAD..origin/main` is empty. Only `.github/workflows/ci.yml` and
+  `src/Economicon.Core/PublicAPI.Unshipped.txt` were touched by both sides, and the PublicAPI resolution is the
+  exact union of the two (202 + 200 lines in, 206 out, no line of either side dropped, no line from neither).
+  main's `VSTEST_CONNECTION_TIMEOUT: 300` and all of this goal's workflow additions are both present.
+- The tier L fix is held by the analyzer, not by a suppression: restoring
+  `private static readonly long[] Batches` in `testmods/TestMod/WidgetTrail.cs` turns the build red on
+  `ECON0102` again. The whole goal diff (`dbd9eae..HEAD`) adds no `#pragma warning`, no `SuppressMessage`, no
+  `NoWarn`, and changes nothing under `quality/`, no `.editorconfig`, no `Directory.Build.*` and no
+  `global.json`.
+- The recorded reason for choosing a span over `ImmutableArray<long>` is true: swapping it back makes
+  `TestModTests.TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` fail with
+  `Extra (1): < "System.Collections.Immutable" >`. The allowed-reference list is untouched by this goal.
+- No trail byte moved: a Release build at head on this PC writes 410,715 bytes, sha256
+  `6210feb7ec8c6c582024d113bc4824d4b1cbfe15e8d866c09b918535ad582fc6` - the value recorded pre-merge, and the
+  value the Linux, macOS and NativeAOT legs logged post-merge in runs 48310323771 and 48311458638. All four
+  platforms agree on the merged tree even before one run gathers four files.
+- The merge commit itself builds (`f710bde:testmods/TestMod/WidgetTrail.cs` already carries the span), so no
+  commit on the branch is red history.
+- No test of this goal was lost or weakened by the merge; the CI-side suites run 14/14 green and the goal's
+  slow tier is in the green full gate.
+- Q1's reading is honest. The adversary read run 48311458638's failed log itself: the inner `check.ps1` fast
+  tier inside `PublicApiGateTests` blew the one-second rule on three tests that belong to other goals
+  (`ReadFrom_ALineThatIsNotJson_ThrowsNamingTheFile` at 3.5s then 1.5s, `DiagJson_ExitsZero_...` at 2.4s,
+  `Of_AMachineOrScenarioWithNoEntry_IsNone` at 5.6s), and the public-API assertion was the consequence.
+  `compare-trails` was red only because the Windows producer never ran ("Expected 4 trail files, 3 arrived"),
+  which is the job doing its job. The same Windows leg is green on the next commit's run. No real failure is
+  written off as Q1.
+- Post-merge behaviour was looked at by hand as well: `econ info --json` 125 bytes with no `\r`,
+  `hash-trail --json` with five sections whose line counts sum to the trail's 5,820, and exit codes 2 and 3 on
+  a bad trail name, a directory, a missing directory and an illegal path character.
+
+### Round 1's other items, re-judged
+
+Both items round 1 fixed in session are fixed: progress.md names the three throwaway branches that actually
+exist (`git ls-remote` shows exactly `throwaway/m1-trail-drift`, `nightly-try/doubled-fixed-math`,
+`nightly-try/m1-ci-hash-compare`), and status.md is `slowed` with Q1 parked.
+
+All five of round 1's follow-up classifications hold; none is reached by a *Done when* item. The adversary
+reproduced each: `--out ""` exits 127 on an unhandled `ArgumentException` (no path the goal reaches passes an
+empty string, and every exit code *Visibility* names has its test); the single trail name is enough for
+`m1-acceptance`'s recorded path; a declared section that writes no lines leaves `--json` silent (probe:
+`Program.Run` with an empty section exits 0 and lists the five engine sections); a section that keeps the
+writer past `Write` mislabels its lines. On `testmod:pricing` as a fixed hash input in
+`src/Economicon.Cli/IdKeys.cs:33` and `RandomRows.cs:21`, the adversary agrees it is a follow-up - no engine
+file references, registers against or compiles against the mod, and the mod's section reaches the verb only
+through the public overload - and adds that it is cheapest to change now, since changing it moves the trail's
+bytes and the recorded hash, which `m1-acceptance` will build on.
+
+### Fixed in this session (a note, no third review)
+
+T10's record said GitHub created no run for the docs commit `f2aad26`. It did: run 48311458638, red the same
+way as the merge commit's. The record now says so; the conclusion it supported (the re-run is a new push, and
+the head's run is the one the summary links) is unchanged.
+
+### New follow-ups from round 2
+
+- Give a mod an error, or a `lines: 0` entry, when a declared section writes nothing. Reachable only once the
+  mod loader lands (M6).
+- `econ bench engine` plain, on this PC with the owner gaming, exits 1 on 99th-percentile and maximum budgets
+  (medians fine, zero bytes allocated). `--against` mode is built not to fail on those, so the first scheduled
+  nightly run on a noisy runner is the thing to watch - not the merge. Any false alarm is parked with its
+  numbers, never tuned away (goal.md, *Owner decides*).
