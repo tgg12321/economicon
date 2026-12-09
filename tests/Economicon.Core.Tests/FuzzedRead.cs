@@ -6,8 +6,9 @@ using NUnit.Framework;
 namespace Economicon.Core.Tests;
 
 /// <summary>
-/// One read the fuzz tests run on bytes that may come from anyone: a kind of the byte format, or a record of
-/// every kind, with the bytes the writer gives for generated values of it, which the tests then damage.
+/// One read the fuzz tests run on bytes that may come from anyone: a kind of the byte format, the generated
+/// reader of a marked struct, or a record of all of them, with the bytes the writer gives for generated
+/// values of it, which the tests then damage.
 /// </summary>
 public sealed record FuzzedRead(string Name, CopyKind Copy, Gen<WrittenSample> Samples)
 {
@@ -35,6 +36,7 @@ public sealed record FuzzedRead(string Name, CopyKind Copy, Gen<WrittenSample> S
         Of(FixedSizeKind.OfInt64),
         Of(VariableSizeKind.OfNamespacedId),
         Of(FixedSizeKind.OfUInt64),
+        OfAMarkedStruct,
         Of(FixedSizeKind.OfBool),
         OfRawBytes,
         Of(FixedSizeKind.OfFixed64),
@@ -80,6 +82,14 @@ public sealed record FuzzedRead(string Name, CopyKind Copy, Gen<WrittenSample> S
                     writer.WriteInt64(element);
                 }
             }).Select(static bytes => new WrittenSample(bytes, [0])));
+
+    // The reader the build writes for a marked struct (Order, with a Crate inside it), which a loader hands
+    // the same bytes from anyone as it hands a read written by hand.
+    private static FuzzedRead OfAMarkedStruct => new(
+        "MarkedStruct",
+        static (ref reader, _, writer) => Order.Write(writer, Order.Read(ref reader)),
+        ByteFormatGens.Written(ByteFormatGens.AnyOrder, static (writer, order) => Order.Write(writer, order))
+            .Select(static bytes => new WrittenSample(bytes, [])));
 
     /// <summary>
     /// A value of every kind, one after another, and then the end of the input: what a hand-written reader of

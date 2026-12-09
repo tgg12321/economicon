@@ -17,10 +17,10 @@ namespace Economicon.Core.Tests;
 [NonParallelizable]
 public class ByteFormatFuzzTests
 {
-    // A read, in the fast tier: with eighteen reads, 9,000 cases at every check.
+    // A read, in the fast tier: with nineteen reads, 9,500 cases at every check.
     private const int FastCases = 500;
 
-    // A read, in the slow tier: 1,800,000 cases in all, in a few seconds.
+    // A read, in the slow tier: 1,900,000 cases in all, in a few seconds.
     private const int SlowCases = 100_000;
 
     // What one case may allocate. Whatever the input: a refusal's exception, message and stack trace, about
