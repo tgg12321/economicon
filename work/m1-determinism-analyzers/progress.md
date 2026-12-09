@@ -911,3 +911,9 @@ measurements above.
 - The rule reports an order-independent aggregate and a set operation (above). If a later goal finds a real
   case, the narrower boundary to add is a list of members whose result cannot depend on the order, not a
   loosening of the forms.
+
+- CI on the goal branch for this task's rule, all four jobs green:
+  `https://github.com/tgg12321/economicon/actions/runs/48266039626` (commit `27c116c`):
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all `success`,
+  so the rule loads into the compiler on all three OSes, the full gate passes there — no existing slow test
+  broke under the new build error — and the native build still passes.
