@@ -82,4 +82,31 @@ public enum ContentErrorKind
 
     /// <summary>One file of the pack holds more bytes than a pack's file may.</summary>
     FileTooLarge = 24,
+
+    /// <summary>The pack holds no manifest, so nothing says what pack it is.</summary>
+    ManifestMissing = 25,
+
+    /// <summary>The manifest names a field no manifest has.</summary>
+    UnknownField = 26,
+
+    /// <summary>A field of the manifest holds something of the wrong kind.</summary>
+    WrongFieldType = 27,
+
+    /// <summary>The manifest leaves out a field every pack must declare.</summary>
+    MissingField = 28,
+
+    /// <summary>A pack ID that does not follow the rule every engine and mod name follows.</summary>
+    MalformedPackId = 29,
+
+    /// <summary>A version that is not written as three numbers.</summary>
+    MalformedVersion = 30,
+
+    /// <summary>A range of game versions that is not written as a range, or that no version could match.</summary>
+    MalformedGameVersions = 31,
+
+    /// <summary>A content pack claims a pack ID the engine keeps for itself.</summary>
+    ReservedPackId = 32,
+
+    /// <summary>Two packs of one set call themselves the same thing.</summary>
+    DuplicatePackId = 33,
 }

@@ -42,6 +42,15 @@ public sealed record ContentError
         "link-in-pack",
         "paths-differ-only-in-case",
         "file-too-large",
+        "manifest-missing",
+        "unknown-field",
+        "wrong-field-type",
+        "missing-field",
+        "malformed-pack-id",
+        "malformed-version",
+        "malformed-game-versions",
+        "reserved-pack-id",
+        "duplicate-pack-id",
     ];
 
     // Indexed by ContentStage, for the same reason.
