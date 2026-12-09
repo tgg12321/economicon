@@ -11,8 +11,11 @@ namespace Economicon.RenderSmoke;
 /// </summary>
 public static class SmokeRun
 {
-    private const int WarmUpFrames = 8;
-    private const int MeasuredFrames = 64;
+    // Few, because a frame is slow where the GPU is software: on the Windows build server 72 frames of a
+    // 160 by 90 target took 1.0 to 1.4 s inside a loaded gate, over a fast test's 1 s. Nothing is lost: over
+    // 10,000 frames only the very first allocated, on Direct3D 12 and on Vulkan (work/m4-gpu-spike/progress.md, T4).
+    private const int WarmUpFrames = 4;
+    private const int MeasuredFrames = 16;
 
     // What every frame of the loop clears to, but for its blue.
     private const byte FrameRed = 32;

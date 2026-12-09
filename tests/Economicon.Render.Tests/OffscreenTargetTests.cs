@@ -72,8 +72,11 @@ public class OffscreenTargetTests
     [Test]
     public void ClearAndReadPixels_FrameAfterFrame_AllocatesNothing()
     {
-        const int WarmUpFrames = 8;
-        const int MeasuredFrames = 64;
+        // Few, because a frame is slow where the GPU is software: on the Windows build server 72 frames took
+        // 1.1 to 1.4 s inside a loaded gate, over a fast test's 1 s. Nothing is lost: over 10,000 frames only
+        // the very first allocated, on Direct3D 12 and on Vulkan (work/m4-gpu-spike/progress.md, T4).
+        const int WarmUpFrames = 4;
+        const int MeasuredFrames = 16;
 
         // The frame's blue is its number, so every frame's pixels differ from the frame before.
         var allocated = Allocation.Measure(
