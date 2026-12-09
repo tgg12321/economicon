@@ -289,6 +289,23 @@ project, and the test suite runs dozens of scratch builds at once in a process e
 - Slow tests through a real build: `AsyncInSimCodeBuildTests.Build_OfATierLProjectWithAnAsyncMethod_FailsWith`
   `OnlyECON0103NamingTheMethod` and `Build_OfAProjectWithNoTierAndTheSameSource_Succeeds`.
 
+- CI on the goal branch, all four jobs green, twice:
+  `https://github.com/tgg12321/economicon/actions/runs/48250995049` (commit `f8f2eb7`, the wiring) and
+  `https://github.com/tgg12321/economicon/actions/runs/48251758216` (commit `e4b63b5`, the branch's state at
+  the end of this session, with `main` merged in): `check (windows-latest)`, `check (ubuntu-latest)`,
+  `check (macos-latest)` and `native-aot` all `success`. Windows and Ubuntu are the two jobs the reverted
+  attempt failed, and `native-aot` is the one that failed before the publishing-properties fix, which this
+  wiring keeps.
+- The guard against a stale build folder: with a `.cs` file planted in `src/Economicon.Analyzers/obj/Debug/`,
+  `dotnet build src/Economicon.Analyzers` reports 0 errors. Without `DefaultItemExcludes`, the same planted
+  file is compiled a second time and the build fails with `CS0579`, because the SDK excludes a project's
+  `obj/` only when that is where it writes, and these settings send this one's output elsewhere.
+- Looked at through the CLI (visibility rule): `dotnet run --project src/Economicon.Cli -- info --json` gives
+  `{"engine":"Economicon","contractVersion":0,"assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"econ","tier":null}]}`
+  - the same stamp the rule reads at build time, so what the engine calls simulation code and what the rule
+  holds to the rule are one list: `Economicon.Core` is tier L and gets the rules, `econ` has no tier and does
+  not.
+
 **Notes for review, with their reasons.**
 - `quality/Economicon.props` (two lines naming `IsAotCompatible`, one of them in a comment): the owner's answer
   to Q2 — a compiler extension targets netstandard2.0, where ahead-of-time analysis cannot run, so the setting
