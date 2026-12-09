@@ -73,8 +73,11 @@ public sealed class PackOrderLoad
 
         // A recursive delete cannot be undone, so the path is checked here, before anything is written or
         // removed: the machine's temporary folder and this class's own prefix (CLAUDE.md, on deleting files).
+        // Resolved first, so a path that climbs back out of that folder is refused rather than spelled past
+        // the check.
         var mine = Path.Combine(Path.GetTempPath(), FolderPrefix);
-        if (!folder.StartsWith(mine, StringComparison.Ordinal))
+        var full = Path.GetFullPath(folder);
+        if (!full.StartsWith(mine, StringComparison.Ordinal))
         {
             throw new ArgumentException(
                 $"The load writes and removes its packs, so '{folder}' must be a folder of its own, under "
@@ -82,7 +85,7 @@ public sealed class PackOrderLoad
                 nameof(folder));
         }
 
-        Folder = folder;
+        Folder = full;
         var manifests = Manifests();
         WrotePacks = !AlreadyWritten(manifests);
         if (WrotePacks)

@@ -753,3 +753,45 @@ change that would cut a latency-bound cost by much, is barred: `Economicon.Conte
 `Parallel` and `Task.Run` are banned there. (d) Leave the scenario failing its budget: `econ bench engine`
 exits 1 on every pass, which is the outcome Q1 already rejected for this same scenario.
 **Answer:** The owner, 2026-12-09 (in session): (c) now, and work around the scanner without an exclusion for now; he may add one later. So: (1) take out the two avoidable calls per pack (the redundant `Directory.Exists` and the per-entry link-target open). (2) Give the scenario ONE fixed fixture folder (a stable name, not a random one per run), written once and reused on later passes when its contents still match (check them, rewrite only when they do not), so a pass reads files that have sat on disk the way a player's mods have; this also lets the owner exclude that one path later. (3) Keep the 50 ms budget: loosening it stays the owner's and he did not choose it. A pass that had to (re)write the fixture says so in its report line. If the median of a reused-fixture pass is still over 50 ms after (1) and (2), park it again with the new numbers. Re-recording the committed baseline after (1) is approved, from passes that reuse the fixture.
+
+## A41 (T13, 2026-12-09): The bench's packs are reused only when all 200 manifests are byte for byte right
+**Question:** The owner's answer to Q2 gives the loading scenario one fixed folder, "written once and reused
+on later passes when its contents still match (check them, rewrite only when they do not)". What counts as
+matching, and how much may the check cost?
+**Options:** (a) Read all 200 manifests and compare the bytes, and require the folder to hold the 200 pack
+folders and nothing else, one file in each. The check costs about 5 ms of the start, which is not timed
+(measured: a pass that reuses the fixture is 15 ms of tick against 35 to 40 s of whole-suite pass), and no
+pass can measure a fixture that is not the 200 packs the scenario is defined as. (b) Trust the folder: 200
+sub-folders with a `pack.json` in each is enough. Cheaper by the 200 reads, but a half-written fixture (a
+killed pass, a changed generator, a file a tool dropped in) would be measured as if it were the scenario, and
+the scenario is the thing every other number here is read against. (c) A stamp file holding a hash of what
+was written, checked instead of the files. One read instead of 200, but it believes its own stamp: a fixture
+edited after the stamp was written still passes, which is the case (b) already fails.
+**Chosen:** (a). The measurement is only worth what the fixture is, and 5 ms of an untimed start buys
+certainty that the 200 packs read are the 200 packs the baseline was recorded over. A mismatch rewrites the
+whole folder rather than repairing the part that is wrong, so a fixture is always all of one generation.
+**To change it later:** `PackOrderLoad.AlreadyWritten` and `Holds`, and the four tests that break a fixture
+one way each (`PackOrderLoadTests`). Nothing else reads the folder.
+
+## A42 (T13, 2026-12-09): A folder a caller has already found is opened without asking the disk again
+**Question:** Reading a pack folder asked the file system two questions it did not need: `Directory.Exists`
+in `FolderPack.Open` where `PackSet.OpenAs` had just asked the same question to tell a folder from an
+archive, and the link target of every entry the walk enumerated. How should each come out without changing
+what a broken pack reports?
+**Options (the folder check):** (a) An internal `FolderPack.OpenTheFolderThatIsThere` the set calls, with
+the public `Open` keeping its own check for every other caller. No behavior changes at all, and the public
+fault for a missing folder stays exactly where it was. (b) Drop the check and let the enumeration report it:
+measured this session, a missing folder throws `DirectoryNotFoundException` and a *file* given as the root
+throws `IOException` ("The parameter is incorrect"), so it would take two catches, one of them of a type a
+real disk error also throws - a genuine I/O fault would be reported to a modder as "there is no folder for
+this pack to read". `EnumerationOptions.IgnoreInaccessible` does not help: measured, it throws just the same.
+**Options (the link target):** (a) Ask only when the entry's `ReparsePoint` attribute, which the enumeration
+already handed over, says there can be a link. The attribute decides nothing on its own: a reparse point that
+is not a link (a cloud-storage placeholder, a de-duplicated file) has no link target and stays an ordinary
+file, so a pack in a synced folder reads as it did. (b) Treat the attribute itself as "this is a link". One
+condition less, but it would refuse a pack whose files are cloud placeholders, which is where a modder's
+download folder often is.
+**Chosen:** (a) and (a). Together they take 4.4 ms and 5.7 ms out of a tick that was 23 ms at the settled
+price, measured in T13's step table, with no change to any fault any pack reports.
+**To change it later:** One internal method in `FolderPack` and its one caller in `PackSet.OpenAs`; one
+condition in `FolderPack.Gather`.

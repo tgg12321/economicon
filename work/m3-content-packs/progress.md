@@ -335,6 +335,20 @@ three OS checks and NativeAOT - succeeded, so the full check including the 20,00
 Windows, Linux and macOS alike. The run before it (`87bf9f0`, the reader and the fuzz target) was green the
 same way.
 
+### The full gate was red before this task touched anything
+
+`pwsh -NoProfile -File scripts/check.ps1 -Full` failed in `Economicon.Quality.Tests`: every fixture that
+builds a scratch project under the repo's git-ignored `tmp/` died with `NETSDK1013: The TargetFramework value
+'' was not recognized`. The cause was two empty files an earlier session left at `tmp/Directory.Build.props`
+and `tmp/Directory.Build.targets`, written at 13:38 today so that its throwaway probe projects under
+`tmp/t13/` would not inherit the repo's settings. MSBuild stops walking up at the first
+`Directory.Build.props` it finds, so those two files cut every scratch project in `tmp/quality-tests/` off
+from `quality/Economicon.props`, where `TargetFramework` is. Both were removed - two empty `<Project/>` files
+under the throwaway folder, verified by their full path and their content first (CLAUDE.md, on deleting
+files) - and the full gate is green: build, all tests in 154.2 s, guard scan, **GREEN in 160.5s**. The
+probes under `tmp/t13/` are the earlier session's throwaway code and are not committed (questions.md, A2);
+anything that builds one again has to give it its own settings file rather than one over the whole of `tmp/`.
+
 ### Notes for review this task added
 
 - `src/Economicon.Content/PublicAPI.Unshipped.txt` : the reader's declared public surface, which goal.md
@@ -2683,3 +2697,197 @@ is a quarter of an hour.
   (run 48394393941, this task's commit) was **green on all five jobs** - the three OS checks, `native-aot`
   and `compare-trails` - which is the evidence that the earlier red was that timeout on a stalled runner and
   nothing of this goal's.
+
+## T13 (continued): the two avoidable calls are out and the bench keeps its packs (2026-12-09)
+
+**The owner answered Q2 with (c) plus a fixed fixture: take the two avoidable file-system calls per pack out
+of the load, give the scenario one folder it reuses, keep the 50 ms budget, and re-record the baseline from
+passes that reuse the fixture.** All of that is done and measured below.
+
+### What changed
+
+- `FolderPack.OpenTheFolderThatIsThere`, an internal open for a caller that has already found the folder.
+  `PackSet.OpenAs` asks `Directory.Exists` to tell a folder pack from an archive and then called
+  `FolderPack.Open`, which asked the same question again: 22 µs a pack, 4.4 ms of a 200-pack tick. The public
+  `FolderPack.Open` keeps its own check, so nothing a direct caller sees changes (questions.md, A42).
+- `FolderPack.Gather` asks an entry for its link target only when the `ReparsePoint` attribute the
+  enumeration already handed over says there can be one. On Windows the link-target question opens the file
+  again: 5.7 ms of a tick. The target still decides, so a reparse point that is not a link (a cloud-storage
+  placeholder) stays an ordinary file (questions.md, A42).
+- `PackOrderLoad` keeps its 200 packs in one folder of the machine under a fixed name
+  (`%TEMP%\economicon-bench-pack-order`), checks all 200 manifests byte for byte in the scenario's untimed
+  start, and writes them only when they are not what it would write (questions.md, A41). It is no longer
+  `IDisposable`: the packs stay for the next pass on purpose. A pass that had to write them says so in its
+  report line - `5200 packs ordered, packs written by this pass`.
+### What the two calls were worth, measured on the same binary
+
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`, Release, processors 16-31, the
+PC in its ordinary state. The compute witness (`engine:fixed-math`, baseline 1,355,100 ns) is in every row:
+a pass whose witness is outside +10 % was not measured on a quiet enough machine to mean anything.
+
+| What was measured | pack-order median | 99th percentile | witness drift | exit |
+|---|---|---|---|---|
+| the committed build, a folder written for each pass (the state the goal was parked in) | 61.71 ms | 73.73 ms | +4.3 % | 1 |
+| this build, the pass that wrote the fixture (`packs written by this pass`) | 79.24 ms | 217.15 ms | +4.5 % | 1 |
+| this build, the fixture 6 s old | 45.51 ms | 92.96 ms | +4.9 % | 0 |
+| this build, the fixture 69 s old | 50.84 ms | 54.10 ms | +2.2 % | 1 |
+| this build, the fixture 193 s old | 54.08 ms | 57.87 ms | +2.3 % | 1 |
+| this build, the fixture 445 s old | 231.29 ms | 654.09 ms | **+51.6 %** | 1 |
+| this build, a fixture an earlier process wrote and never read, about 40 s old | **15.15 ms** | 16.70 ms | +3.1 % | 0 |
+
+Two things come out of it.
+
+**The two calls are worth what T13 measured.** Against the committed build's 61.71 ms, the same pass with the
+two calls out and its packs written moments earlier reads 45.51 ms: **16 ms**, which is the 4.4 ms of
+`Directory.Exists` plus the enumeration's link-target opens at the just-written price (12.9 ms against
+7.2 ms for the attribute, T13's step table). The tick is the same work in both: every pass ordered 5,200
+packs and allocated the same bytes.
+
+**The sixth row is why every row carries the witness.** The pass at 445 s measured 231 ms, four times the row
+above it, with the witness 51.6 % over its baseline: the PC was not quiet, so the row says nothing about the
+load and is kept here as the reading it is. The other rows have the witness within +5 %.
+### The fixture, and what a pass measures now
+
+The scenario's start checks the machine's fixture and writes it only when it is not the 200 packs the
+scenario is defined as, so one pass in the life of a machine writes them and every pass after that reads
+files that were already on the disk. What that is worth, measured on this PC:
+
+| The packs a pass read | pack-order median | report line |
+|---|---|---|
+| written by the pass itself | 79.24 ms | `5200 packs ordered, packs written by this pass` |
+| written by the pass before it, seconds to minutes earlier, that pass having read them 5,200 times | 45 to 54 ms | `5200 packs ordered` |
+| written by another process and left alone, ten minutes to an hour old | **15 to 18 ms** | `5200 packs ordered` |
+
+The middle row is the one to know about: a fixture the bench itself wrote **and read in the same pass** stays
+dear for as long as it was watched (T13's first entry measured the same thing from the other side - 2,500
+opens of each file over 236 s never got cheaper). A fixture written and then left alone reads at the settled
+price. The gate writes the fixture without reading it (`Folder_TheLoadEveryPassMeasures...` constructs the
+load and nothing else), so on this PC the ordinary order of work - gate, then bench - leaves the bench a
+fixture in the right state. A pass that had to write its own packs says so in its report line, and its number
+is not the load's.
+
+**The tick also allocates 907,200 bytes less**: 23,272,536 bytes against the 24,179,736 every pass reported
+before. That is the link-target string the walk no longer asks for, one per entry: 400 entries x 26 ticks is
+10,400 strings of about 87 bytes.
+
+### The baseline, re-recorded from passes that reuse the fixture
+
+The owner's answer to Q2 approves re-recording after the load was made cheaper. The stored entry was removed
+and `econ bench engine --record` run five times (`benchmarks/baselines.jsonl` is not a protected path; the
+approval is the owner's answer, quoted in questions.md, Q2):
+
+| Recording run | median | 99th percentile | witness drift |
+|---|---|---|---|
+| 1 | 17.12 ms | 22.71 ms | +1.3 % |
+| 2 | 16.77 ms | 18.52 ms | +4.3 % |
+| 3 | 18.93 ms | 24.55 ms | +3.1 % |
+| 4 | 16.31 ms | 27.94 ms | +6.6 % |
+| 5 | 17.11 ms | 22.59 ms | **+55.9 %** |
+
+**Recorded: median 17,106,300 ns, 99th percentile and maximum 22,709,300 ns**, the median of the five, in
+place of the 22,673,000 ns the file held. Run 5's witness says the PC was not quiet for it; its median
+(17.11 ms) sits in the middle of the other four, and a baseline is the median of five runs, so one noisy run
+cannot carry it. Every run reused the fixture (`5200 packs ordered`, no `packs written`).
+### Five passes in a row, every scenario green
+
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`, five new processes, each one
+started only after the PC had been under 7 % processor load for three samples. What else was running: the
+owner's Steam, Discord, Chrome and the rest of his usual programs idle, no game running, no other lane's gate
+in flight (the machine load samples and the witness are the evidence), and `%TEMP%` holding the one bench
+fixture, 17 minutes old.
+
+| Pass | pack-order median | 99th percentile | maximum | hitches | bytes | against the new baseline | witness drift | every scenario green | exit |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 15.22 ms | 17.32 ms | 17.32 ms | 0 | 23,272,536 | -11.0 % | +1.3 % | yes | 0 |
+| 2 | 15.31 ms | 16.23 ms | 16.23 ms | 0 | 23,272,536 | -10.5 % | +1.8 % | yes | 0 |
+| 3 | 14.96 ms | 15.69 ms | 15.69 ms | 0 | 23,272,536 | -12.5 % | +1.7 % | yes | 0 |
+| 4 | 15.36 ms | 17.13 ms | 17.13 ms | 0 | 23,272,536 | -10.2 % | +2.3 % | yes | 0 |
+| 5 | 15.19 ms | 17.30 ms | 17.30 ms | 0 | 23,272,536 | -11.2 % | +1.9 % | yes | 0 |
+
+**`econ bench engine` exits 0 five times out of five, with all seven scenarios passing**: the median is
+15.0 to 15.4 ms against the 50 ms the owner approved, the 99th percentile and the maximum 15.7 to 17.3 ms
+against their 150 ms, no hitch, and every pass ordered its 5,200 packs and allocated the same bytes doing it.
+The goal's *Benchmark* item holds.
+
+Two things the five passes also say:
+
+- **The quiet state is about 15 ms and the baseline was recorded at 17.1 ms**, so these five sit 10 to 12 %
+  under it. The recording runs were taken on a PC that was quiet but less quiet than this (their witnesses
+  ran to +6.6 %, one to +55.9 %). A baseline 2 ms high gives a regression 2 ms of room to hide in, which is
+  the price of recording it from the machine in its ordinary state rather than from its quietest minute; it
+  is read against a tolerance for being *over*, so nothing goes red for being under it.
+- **Fifteen earlier passes measured while other lanes were building** read pack-order at 14.96 to 25.97 ms
+  and it passed its budget in all fifteen, while other scenarios' tails (`engine:dmath`'s 99th percentile at
+  7.3 to 11.0 ms against 6.9 ms, `engine:entity-ids`'s and `engine:schedule-load`'s maximum, `engine:diag-load`'s
+  maximum) failed in four of them. Those are the operating system taking a core on a machine with a build
+  running, in scenarios this goal did not write; the witness was +19 % to +56 % in the worst of them. Nothing
+  was changed for them: it is a reading of the machine, not of the engine.
+### What one file-system call costs, and the one machine setting behind it
+
+`fsutil behavior query disablelastaccess` on this PC reads **`DisableLastAccess = 2 (System Managed, Last
+Access Time Updates ENABLED)`**: every open of a file here may write that file's last-access time back to the
+volume, which Windows defers to about once an hour per file but which still makes an open of a file a write
+in the file system's eyes. `Get-MpPreference` cannot be read without an administrator, so the scanner's
+exclusions on this PC are still not visible to an agent; real-time monitoring is on
+(`DisableRealtimeMonitoring: False`).
+
+### The task's own acceptance, item by item
+
+1. **The drift measured step by step, in both states.** The first T13 entry above holds it: the step that
+   grew is reading the 200 manifests (10.9 ms to 36.5 ms), ordering is 0.17 ms of a 58 ms tick, and one open
+   of a file written moments earlier costs 128 to 140 µs against 21 to 31 µs for one that has been on the
+   disk. This entry adds what the two calls were worth on the same binary.
+2. **The processor half as a cause.** Ruled out in the first entry, by measurements the confinement allows: a
+   pass measured, on the same cores in the same process, 27.8 µs for an open of a settled file while the tick
+   read 50 to 66 ms, and busy cores made the open cost worse, not better. The comparison the item asked for
+   (processors 16-31 against no affinity) cannot be run by an agent at all: `scripts/agent-job.ps1` confines
+   every agent process to 16-31 with a job limit a child cannot widen, and auto mode refused the attempt.
+   It stays the owner's to run; nothing in the five passes below depends on it.
+3. **Five passes in a row, exit 0, witness inside tolerance.** Below.
+4. **A question parked if the work honestly costs more than 50 ms.** Not needed: the median holds the budget
+   the owner approved, so nothing was loosened and nothing is parked.
+5. **The baseline describes the load as it runs.** Re-recorded, which the owner's answer to Q2 approves.
+6. **A probe a later session can run to tell the two states apart,** the full gate, and CI. Below.
+### Telling the two states apart later
+
+Three things, all of them in the repo or in the report:
+
+1. **The report line.** `econ bench engine` says of every pass whether it wrote its packs:
+   `produced 5200 packs ordered, packs written by this pass` is a pass whose number is not the load's.
+2. **The fixture's age.** `(Get-Item (Join-Path $env:TEMP 'economicon-bench-pack-order\000\pack.json')).LastWriteTime`
+   against the clock says how long the packs a pass read have been on the disk.
+3. **The two commands recorded in T13's first entry** still read what one open costs for a file written a
+   moment ago against one that has been on the disk, and the scenario itself is the other.
+### Notes for review this task added
+
+None: the change touches `src/` and one test file only. The two notes the gate prints
+(`src/Economicon.Content/PublicAPI.Unshipped.txt` and `src/Economicon.Core/PublicAPI.Unshipped.txt` changed)
+are T4's and T2's, already explained in their entries; this task declares nothing new as public API, and the
+new open is `internal`.
+
+### What I looked at
+
+- `econ bench engine --json` in Release, every pass of it read back as JSON: the loading scenario's median,
+  99th percentile, maximum, hitches, allocated bytes, the packs it ordered, the line it produced, and the
+  compute witness against its baseline. The report line is where the fixture now shows itself to an agent:
+  `produced 5200 packs ordered, packs written by this pass` on a pass that had to write, and
+  `produced 5200 packs ordered` on one that reused them (.claude/rules/visibility.md).
+- The fixture on disk: 200 folders, one `pack.json` each, all 200 bytes-equal to what the load would write,
+  and the folder's own timestamp as the age of the packs a pass read.
+### Follow-ups noticed (not tasks)
+
+- `PackOrderLoad` writes the whole fixture again when any part of it is wrong, and two bench processes that
+  both find no fixture would write it at the same moment: one of them fails loudly on the other's file rather
+  than measuring something wrong. The gate runs its tests in one process and the benchmark is run by hand, so
+  nothing in the repo reaches that today (questions.md, A41).
+- `%TEMP%` on this PC holds folders from earlier runs of several test fixtures
+  (`economicon-content-tests-*`, `t13*`). Nothing cleans them up; the bench's own fixture is now one fixed
+  folder, which is one fewer thing to leave behind.
+- Last-access time updates are on for this volume (`DisableLastAccess = 2`), so every open of a file here is
+  also a metadata write. Turning them off is a machine setting only an administrator can make, and it would
+  change a cost every file-system measurement on this PC pays. It is the owner's, and it is written down here
+  rather than asked: the scenario holds its budget without it.
+- A test fixture that builds a scratch project under `tmp/` is at the mercy of anything a throwaway spike
+  leaves in that folder, as the gate failure above shows. `ScratchFolder` could write a
+  `Directory.Build.props` of its own that imports the repo's by full path, or build somewhere else entirely.
+  Nothing in this goal reaches it, so it is a follow-up and not a task.

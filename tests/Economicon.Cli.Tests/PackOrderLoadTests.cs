@@ -201,9 +201,15 @@ public class PackOrderLoadTests
     // A recursive delete cannot be undone, so the load refuses a folder that is not one of its own
     // (CLAUDE.md, on deleting files): writing the fixture removes whatever is at that path first.
     [Test]
-    public void Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused()
+    [TestCase(
+        "economicon-something-else",
+        TestName = "Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused(another folder)")]
+    [TestCase(
+        "economicon-bench-pack-order/../..",
+        TestName = "Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused(climbing back out of it)")]
+    public void Constructor_WithAFolderThatIsNotTheBenchsOwn_IsRefused(string relativePath)
     {
-        var elsewhere = Path.Combine(Path.GetTempPath(), "economicon-something-else");
+        var elsewhere = Path.Combine(Path.GetTempPath(), relativePath);
 
         Assert.That(
             () => new PackOrderLoad(elsewhere),
