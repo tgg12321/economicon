@@ -284,3 +284,17 @@ hashes. (c) Return 0: a number that looks like a hash and compares equal between
 **Chosen:** (a). Tick 0 is always a hash tick, so one `Advance` is enough. Between hash ticks the number
 stays the latest hash tick's.
 **To change it later:** One condition and one test.
+
+## A24 (T9, 2026-12-09): The test mod keeps its own world data in a part separate from its workshop
+**Question:** Where in TestMod do the table store and its system live, and how does TestMod bring a system
+that writes a store it did not declare?
+**Options:** (a) A second module, `StockroomModule`, with no dependency, whose one system is registered
+without its declared write when the module is built with `declaresItsWrite: false`. A test builds a world
+from it alone, and the workshop's existing tests (exact zone, line and metric counts of an `econ diag` run)
+are untouched. (b) The store and system added to `WorkshopModule`: every `econ diag` run with the mod gains
+a system and a store, so seven existing tests' expectations would be rewritten for no gain. (c) A second,
+separate module holding the undeclared writer: a module cannot reach a store another module registered, so
+it could not write the stockroom at all.
+**Chosen:** (a). The undeclared writer is the same system with the declaration left out, which is exactly
+the mistake a mod makes; the switch is a constructor argument of test-only code under `testmods/`.
+**To change it later:** One file in TestMod and one test file; nothing in the engine.

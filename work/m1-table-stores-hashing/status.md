@@ -1,3 +1,3 @@
-**Now:** Reports now show each world's overall fingerprint; next, a mod adding its own world data
+**Now:** Every planned step is built, a mod's own world data included; the final review is next
 **Health:** on-track
-**Updated:** 2026-12-09T17:01:24Z
+**Updated:** 2026-12-09T17:17:36Z

@@ -1598,3 +1598,114 @@ recorded.
 - `econ bench --against` carries no state hashes, as it carries neither `produced` nor `counts`.
 - CI: the runs of this branch's last pushes were queued or cancelled by the hosted queue at orientation;
   none had failed.
+
+## T9: a mod's own table store and system, and the sibling game repo (2026-12-09)
+
+**What changed.** `origin/main` merged first (one docs commit, `bdeed76`; no code).
+- `testmods/TestMod/StockroomModule.cs`: a second module of the stand-in mod, `testmod:stockroom`, with no
+  dependency. It registers the table store `testmod:stock` (4 rows, one `long` column) through
+  `ModuleBuilder.AddTableStore` and adds the system `testmod:delivery` (`Update`), which declares
+  `Writes = [testmod:stock]` and writes the store every third tick, tick 0 first. Built with
+  `declaresItsWrite: false` the same system is registered with no declared write: the mistake the access
+  check exists for. Public API of `Economicon.Core` and `Economicon.Sim` alone: TestMod's project file is
+  unchanged (it already referenced both), and `TestMod_ReferencesTheTwoEngineAssembliesAModSeesAndNoOther`,
+  `TestMod_DeclaresAReferenceToEconomiconCoreAndEconomiconSimAlone` and
+  `TheEngineAssembliesAModSees_ShowTestModNoInternals` still hold. No project reference was added.
+- `tests/Economicon.Cli.Tests/StockroomTests.cs` (the project that already tests TestMod), five tests over a
+  world built with `WorldBuilder` from the mod's module alone, the access check on (the default).
+- `tests/Economicon.Quality.Tests/EngineSourcesNameNoModTests.cs`: no existing test held "no file under
+  `src/` names the mod", so this one does: every file under `src/` outside `bin` and `obj`, any casing of
+  `testmod`, with a companion test that the search really reads the engine's sources.
+- No engine file changed in this task.
+
+**Evidence.**
+- Fast check: `GREEN in 32.4s`. Full check here (`pwsh -NoProfile -File scripts/check.ps1 -Full`, at
+  `a59569d`): `[ok] build 23.1s`, `[ok] tests (all) 187.3s`, `[ok] guard scan 3.5s`, `GREEN in 214.0s`.
+- Criterion 1 and 2: `World_OfTheModsStockroom_RecordsTheModsStoreInItsHashTrailAtEveryTick` (an entry for
+  `testmod:stock` at each of ticks 0 to 6), `..._ChangesTheStoresHashOnTheTicksTheModsSystemWritesAndOnNoOther`
+  (the hash differs from the entry before it at ticks 0, 3 and 6 only; tick 0 against the store's hash read
+  before any tick), `..._HoldsWhatTheModsSystemWrote` (`[3, 6, 9, 12]` after three deliveries),
+  `Advance_OfAWorldWithTheModsStockroom_AfterWarmUp_AllocatesNothing` (0 bytes over 1,000 ticks).
+- Criterion 3: `Advance_WhenTheModsSystemWritesItsStoreWithoutDeclaringIt_FailsNamingTheSystemTheStoreAndTheWrite`:
+  `StoreAccessException`, the type and the message parts `WorldStoreAccessTests` asserts for an engine
+  system. The message, from the look below: `System 'testmod:delivery' writes store 'testmod:stock' without
+  declaring it: a system names every store it reads or writes when it is declared.`
+- Criterion 4: `EngineSources_NameTheStandInModNowhere`, `EngineSources_OfTheTableStore_AreAmongTheLinesSearched`.
+- **Seen red.** With the delivery made every tick: the hash test failed (`Expected: 3 But was: 1`, the
+  ticks that changed) and the values test (`Expected: 3 But was: 7`). With the declared write and the
+  undeclared one swapped: all five failed, the access test with `Expected:
+  <Economicon.Sim.StoreAccessException> But was: null`. With a file `src/Economicon.Sim/Probe.md` holding "A
+  note that names TestMod.": `Expected: <empty> But was: < "Economicon.Sim\Probe.md: A note that names
+  TestMod." >`. Each probe was removed again.
+
+**Looked at, not only tests.** A throwaway console under git-ignored `tmp/t9/Look/`, referencing TestMod,
+public API only:
+```
+before any tick: testmod:stock rows 4 hash 0x426B0599DF483E63 crates [0, 0, 0, 0]
+trail: tick 0 testmod:stock 0xE656B0945E1AAEEE crates [1, 2, 3, 4] hashed 2 times
+trail: tick 1 testmod:stock 0xE656B0945E1AAEEE crates [1, 2, 3, 4] hashed 3 times
+trail: tick 2 testmod:stock 0xE656B0945E1AAEEE crates [1, 2, 3, 4] hashed 4 times
+trail: tick 3 testmod:stock 0xA55E1070C7483167 crates [2, 4, 6, 8] hashed 5 times
+trail: tick 4 testmod:stock 0xA55E1070C7483167 crates [2, 4, 6, 8] hashed 6 times
+trail: tick 5 testmod:stock 0xA55E1070C7483167 crates [2, 4, 6, 8] hashed 7 times
+trail: tick 6 testmod:stock 0xAA1D0101B8A6BE2B crates [3, 6, 9, 12] hashed 8 times
+report: final 0x9FE19BA88CABC43A; testmod:stock 0xAA1D0101B8A6BE2B
+undeclared write: StoreAccessException: System 'testmod:delivery' writes store 'testmod:stock' without declaring it: a system names every store it reads or writes when it is declared.
+```
+The `report:` line is `WorldStateHashes.Of(world)`, what a mod's bench scenario hands `econ bench --json`.
+The store is hashed again at every tick, though its hash stands still on five of the seven: its system
+declared the write and ran (design section 6, T6's record marks from declared writes, not from values).
+The unwritten hash equals the one T8's look printed for a 4-row, one-column store under another ID: a
+store's ID is not in its hash (T5).
+
+**The game repo's gate against this worktree.** `../tradegame-game` on `main` at `89dfc51`,
+`git status --porcelain` empty before. With the environment variable `EngineRoot` set to this worktree's
+path with its trailing slash and the working directory in that repo, `pwsh -NoProfile -File
+scripts/check.ps1 -Full`: `[ok] build 8.0s`, `[ok] tests (all) 2.4s`, `[ok] guard scan 0.2s`, `GREEN in
+10.6s`, exit 0; `git status --porcelain` empty after, no file changed and no commit there. That it was
+this worktree's engine: the game's `src/Game/bin/Release/net10.0/Economicon.Core.dll` and this worktree's
+`src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` are both MD5
+`B841C9829C19A060F8661682ACE1BFE6`; the main checkout's is `953D2B473BE81033161B1BF000B85640`. The game
+references `Economicon.Core` alone, so its gate builds none of `Economicon.Sim`. Side effect, as earlier
+goals recorded: that repo's git-ignored `bin/Release` now holds an engine built from this worktree until
+its next build.
+
+**The full gate's time, before and after the goal** (this PC, other lanes running both times):
+- Before: `origin/main` at `bdeed76` in a scratch worktree under `tmp/t9/` (removed afterwards):
+  `[ok] build 25.9s`, `[ok] tests (all) 168.1s`, `GREEN in 194.8s`. This task's own test builds ran beside
+  it. That `main` already holds `m1-world-schedule` and the analyzers, so it is the gate without this
+  goal, not the gate of the day the goal started.
+- After: this branch at `a59569d`: `[ok] build 23.1s`, `[ok] tests (all) 187.3s`, `GREEN in 214.0s`.
+- About 19 s more of tests, on a machine whose load differed between the two runs.
+
+**`m1-determinism-analyzers` is on `main`** (its `work/` folder has a `summary.md` there) and was already
+in this branch before this task. `Economicon.Sim` and TestMod are tier L projects and build clean under
+its six rules (ECON0100 to ECON0105) in the Debug and Release builds above. No suppression: no `#pragma
+warning`, `[SuppressMessage]` or `NoWarn` in either project (searched), and nothing for the rules in
+`quality/` or `.editorconfig`. That the rules really run there: a probe file with `internal static double
+Half(double whole) => whole / 2;` put in each project in turn failed each build with `error ECON0100: The
+return type of 'Half' is a double, which tier L state must not be ...` (three errors a project); both
+probes were removed and the builds are clean again.
+
+**Decisions.** One assumption, A24 in questions.md: the store lives in a module of its own beside the
+workshop's, and the undeclared write is the same system registered without its declaration. No mechanism
+was chosen in this task (the module, store, system and check are T5 to T7's), so there is no decision
+record.
+
+**Notes for review.** This task added none: no settings, public API, golden or baseline file changed, and
+no test was removed or renamed. The four notes the check prints are T1's to T8's, each with its reason in
+its own entry.
+
+**Follow-ups noticed.**
+- No TestMod bench scenario runs a world, so `econ bench --json` still shows a store's hash only for
+  scenarios with no store (T8's follow-up). A scenario over the stockroom's world would show
+  `testmod:stock` there; it needs a budget and a place in the mod's suite, and no *Done when* item asks
+  for it.
+- `../tradegame-game`'s `Directory.Packages.props` imports the main checkout's `quality/Packages.props`
+  whatever `EngineRoot` says, and its `scripts/check.ps1` runs the main checkout's script. Harmless today
+  (the game references `Economicon.Core` alone); once a game references `Economicon.Sim`, a gate run
+  against a worktree whose package list differs from `main`'s will not see that worktree's versions.
+- A module cannot reach a store another module registered (goal.md leaves that out); the stand-in's
+  undeclared writer is therefore a system of the module that owns the store.
+- CI: at the end of this task the run for `a59569d` was still queued by the hosted queue; the three before
+  it were cancelled by the queue, none failed. `finish-goal` confirms the four jobs.
