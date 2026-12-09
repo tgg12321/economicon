@@ -149,3 +149,71 @@ stricter than the platform on purpose, which is why the fuzz target lists it amo
 rejection the engine alone makes is expected.
 **To change it later:** One check and its three tests; files that were accepted would stay accepted, because
 nothing valid is refused by it.
+
+## A11 (T3, 2026-12-09): A file's path means exactly what it says, capital letters and all
+**Question:** How are two paths in one pack compared, and what happens when two differ only in case?
+**Options:** (a) Ordinal and case-sensitive, with two paths in one pack that differ only in case refused as a
+fault of the pack. One rule on Windows, Linux and macOS, so a mod asking for `Defs/Goods.json` is told it is
+not there everywhere rather than getting a file on Windows and nothing on Linux. (b) Case-insensitive, which
+would make a mod written on Windows appear to work and then fail on a player's Linux machine, and would have
+to pick a case-folding table that is the same on every machine (the file systems' own tables are not). (c)
+Case-sensitive but allowing the pair, which would give the same pack two files on Linux and one on Windows
+and so a different load on different machines - the thing design section 5 forbids.
+**Chosen:** (a). Measured in this session: Windows folds the second name onto the first, so a folder there
+cannot hold the pair at all; only Linux can, and there the pack is refused. The comparison that detects the
+pair is .NET's ordinal case-insensitive one, which is a fixed table built into the runtime rather than the
+file system's, so the answer does not change with the machine.
+**To change it later:** The comparison used for the file list, the lookup and the clash check is one rule in
+one place, but a mod that relied on case-insensitive lookup would be a change players would notice, and every
+pack already written would have to be re-checked for clashes.
+
+## A12 (T3, 2026-12-09): A pack's files come back in one order, whatever order the folder gives them in
+**Question:** In what order are a pack's files listed, and which fault does a pack with several report?
+**Options:** (a) Sorted by the whole path, ordinal, before anything else happens: both the list a caller sees
+and the order the pack's own entries are judged in. The list is the same whatever order the file system
+enumerated them, and the one fault a broken pack reports is the fault of its ordinally first bad entry - the
+same fault on every machine. (b) The order the file system returns, which differs between Windows, Linux and
+macOS and even between two folders on one machine, so def loading would read files in a different order on a
+player's machine than on the author's. (c) Sorted for the caller but judged in enumeration order, which would
+give the same broken pack different errors on different machines, and a modder a different thing to fix
+depending on where the pack was opened.
+**Chosen:** (a). Sorting first costs one sort of a list the pack has to build anyway, and it is what makes
+both the file list and the error of a broken pack a function of the pack alone. Ordinal means a capital sorts
+before a lower-case letter (`Zeta.json` before `alpha.json`), which is not how a person would read a list but
+is the only order that needs no language or culture to define it.
+**To change it later:** The order is one comparer in one place; a different one would change the order def
+loading reads files in, which `m3-defs-binding` and the content fingerprint both depend on.
+
+## A13 (T3, 2026-12-09): A pack holds files, never a shortcut to a file somewhere else
+**Question:** How are symbolic links and junctions found in a folder pack, and are any of them allowed?
+**Options:** (a) Any entry whose link target is set is refused, whether it points out of the pack or into it,
+and the walk never follows one. .NET reports a link the same way on all three systems - a non-null link
+target - so one check covers a symbolic link on Linux and macOS and both a symbolic link and a junction on
+Windows. (b) Refuse only a link whose resolved target lies outside the pack. That is the smaller rule goal.md
+asks for, but a link into the pack would list one file twice, and a zip pack cannot express a link at all, so
+the folder and zip forms of one pack would stop giving the same file list. (c) Follow links and check nothing,
+which is what .NET's own recursive enumeration does: measured in this session, `Directory.EnumerateFiles` with
+`AllDirectories` walked straight through a junction and listed a file outside the pack.
+**Chosen:** (a), refusing every link. It satisfies what goal.md asks for and keeps the folder and zip forms of
+a pack identical, which goal.md also asks for; a pack author loses nothing, since the file can simply be put
+in the pack.
+**To change it later:** One check. Allowing links that stay inside the pack would need a target resolution, a
+decision about the same file appearing under two paths, and a rule for what the zip form of that pack is.
+
+## A14 (T3, 2026-12-09): One file of a pack may hold 64 MB, and its path 200 characters
+**Question:** What are the limits on one file of a pack and on the length of a path inside it?
+**Options:** (a) 64 MB a file and 200 characters a path. The largest content file measured for this engine is
+6.5 MB (20,000 defs), so the file limit is ten times the real case and still comfortably past the largest
+asset a pack carries - a music track or a 4096 by 4096 texture - while small enough that one file can never
+exhaust a small PC's memory. Windows cannot open a path past 260 characters without long paths switched on,
+and the pack's own folder takes the rest of that, so 200 keeps every pack readable on all three systems and
+also bounds how deep a folder walk can go. (b) No path limit, which goal.md's list of limits does not name:
+then a path too long for the file system reaches it and comes back as an exception, which design section 8
+forbids for untrusted input. (c) A much larger file limit, say 1 GB, which no content needs and which lets one
+pack file take a player's memory.
+**Chosen:** (a). Both are enforced while reading: the file limit on the bytes that actually arrive, never on
+the length the file system or an archive reports, and the path limit before a path reaches the file system at
+all.
+**To change it later:** Two constants and their tests. Raising the file limit would need a measurement of what
+a pack file that size costs to read; raising the path limit would need long paths switched on, which is not
+something the engine can ask of a player's Windows.

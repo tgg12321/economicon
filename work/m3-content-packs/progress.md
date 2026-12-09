@@ -360,3 +360,150 @@ A10 half a surrogate pair is a fault of its own.
 - The reader takes the file's bytes and keeps them, so a caller that writes to that array afterwards changes
   what the tree says. Documented on `Read`; a stage that reads files from an archive into a pooled buffer
   would have to copy first.
+
+## T3 - Folder packs: the file list every machine agrees on, and nothing read outside the pack (2026-12-09)
+
+`Economicon.Content` now reads a pack held as a folder. `FolderPack.Open(pack, root)` gives either the pack or
+the one fault that stopped it; the pack answers with `Files` (every file, relative to the pack root, forward
+slashes, ordinal order) and `Read(path)` (the file's bytes, or a fault). Six fault kinds joined the content
+error type, all in stage *reading*: `pack-not-found`, `file-not-in-pack`, `path-not-inside-pack`,
+`link-in-pack`, `paths-differ-only-in-case` and `file-too-large`. The pack's whole surface is the three things
+the plan asked for - list the files, read one, say it is not there - so T4's manifests, T5's zip packs and
+T6's lookup all sit on the same three.
+
+### Decision: how a pack's files are named, compared and ordered (T3, 2026-12-09)
+
+**Options:**
+
+- **The file system's own rules**: enumerate and hand back what comes, compare paths the way the local file
+  system does. Nothing to write, and wrong on every count: enumeration order differs between Windows, Linux
+  and macOS and between two folders on one machine; Windows and macOS ignore case while Linux does not; and a
+  Linux file name may hold characters (`\`, `:`) that no Windows file name can.
+- **One rule of the engine's own**, applied to every path a pack holds and every path a caller asks for:
+  relative to the pack root with `/` separators, compared ordinally and case-sensitively, sorted ordinally
+  before anything is judged, and refused outright when it is not a path a pack may hold (empty, absolute,
+  holding a drive letter or `:`, a `\`, a control character, an empty folder name, a `.` or `..` segment, a
+  trailing `/`, or longer than 200 characters).
+
+**Sources and measurements** (all run in this session from `tmp/t3`, throwaway, questions.md A2):
+
+- `Directory.EnumerateFiles(pack, "*", SearchOption.AllDirectories)` **walked through a junction** and listed
+  `junction\secret.json`, a file outside the pack. .NET's own recursive enumeration is therefore not safe for
+  untrusted input; the pack does its own walk and never follows a link.
+- A link is reported identically on all three systems: `FileSystemInfo.LinkTarget` is non-null, and
+  `Attributes` carries `ReparsePoint` on Windows. The junction made in the probe reported
+  `attrs=Directory, ReparsePoint`, `linkTarget=...\outside`, and `ResolveLinkTarget(true)` resolved it.
+- `File.CreateSymbolicLink` and `Directory.CreateSymbolicLink` **both failed on the owner's PC**:
+  `IOException: A required privilege is not held by the client`. `cmd /c mklink /J` made a junction with exit
+  code 0 in the same unelevated session. So the link test makes a junction on Windows and a symbolic link on
+  Linux and macOS, as goal.md suggested, and fails the attempt rather than skipping.
+- Writing `A.json` beside an existing `a.json` on Windows **overwrote it**: the folder listed `a.json` alone.
+  A folder pack on Windows (and on macOS) therefore cannot hold two paths that differ only in case; only Linux
+  can, and there the pack is refused.
+- A file named `go\ods.json` **cannot be created on Windows** at all (`DirectoryNotFoundException`: the
+  backslash is read as a separator). The same name is an ordinary file name on Linux.
+- Deleting a folder that holds a junction needs the junction removed as a link first:
+  `Directory.Delete(root, recursive: true)` threw `UnauthorizedAccessException` on it. `TestFolder` does that,
+  so no test leaves a junction behind.
+
+**Chosen:** the engine's own rule. The four choices it settles are written up for the owner as questions.md
+**A11** (ordinal, case-sensitive, and the clashing pair refused), **A12** (sorted ordinally before anything is
+judged, so both the list and the fault of a broken pack are the same on every machine), **A13** (every link
+refused, not only one pointing out of the pack) and **A14** (64 MB a file, 200 characters a path, both
+enforced on what actually arrives).
+
+Two consequences worth naming. **The sort comes before the judging**, not after: a pack with two faults reports
+the fault of its ordinally first bad entry, so a modder is told the same thing to fix wherever the pack is
+opened. And **the path length limit bounds the folder walk**: a folder whose accumulated path passes 200
+characters is not descended into, so a hostile folder tree cannot drive the walk deep enough to run the stack
+out - no separate depth limit is needed on the folder side.
+
+### How each test runs on every machine, and never skips
+
+`check.ps1` fails a skipped or inconclusive test, and three of T3's behaviours can only be *created* on one
+kind of file system. Each test asks the file system which world it is in rather than skipping:
+
+- **The link test** makes a junction on Windows (`cmd /c mklink /J`) and a symbolic link elsewhere, and
+  `TestFolder.LinkFolder` throws with the tool's own output when it cannot, so a machine that refuses makes the
+  test fail rather than pass quietly.
+- **The case-clash test** writes both names and asks whether the file system kept two files. Where it folded
+  them (Windows, macOS) the pack must list exactly one file, which is the same promise by another route; where
+  both exist (Linux) the pack must refuse them and name both paths.
+- **The forbidden-name test** writes `defs/go\ods.json` with no folder made for it, so the file system decides
+  whether the backslash is a name or a separator, and asserts the matching answer.
+
+The two Linux-only branches are therefore proven by CI's Linux job, not locally. Reading my own diff found a
+real bug in one of them: the case-clash test expected the error to lead with `defs/goods.json` and also name
+`defs/Goods.json`, but the pack lists ordinally, so it reaches the capital first and leads with that. The test
+had never run on this PC, so nothing had caught it; the expectation is now the way round the implementation
+actually answers, and A12 says why that way round is the deterministic one. Commit `fix: name the ordinally
+first path when two differ only in case`.
+
+### Evidence
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `build 39.1s, tests (fast) 16.1s, guard scan 2.9s, GREEN in
+  58.6s`. 21 tests in `FolderPackTests`, all in the fast tier.
+- Red seen before each green. The path rule: with the check removed, 11 of the 12 path cases failed with
+  `Expected: PathNotInsidePack / But was: FileNotInPack`. The link rule: with directory links followed instead
+  of refused, `Open_WithAFolderLinkPointingOutsideThePack_IsRefusedNamingThePackAndThePath` failed with
+  `Expected: null / But was: <Economicon.Content.FolderPack>` - that is, the pack opened, and its list held a
+  file from outside it. The first cycle was red as a compile failure (`FolderPack` did not exist), then the
+  listing test failed on its own expectation.
+- Key tests: `Open_WithFilesInFolders_ListsThemRelativeToTheRootInOrdinalOrder`,
+  `Read_WithAListedPath_GivesExactlyThatFilesBytes`,
+  `Read_WithAPathThePackDoesNotHave_GivesAContentErrorRatherThanAnException`,
+  `Read_WithAPathThatDiffersOnlyInCase_GivesAContentError`,
+  `Open_WithNoFolderAtTheRoot_GivesAContentErrorRatherThanAnException`,
+  `Read_WithAPathThatIsNotInsideThePack_IsRefusedNamingThePackAndThePath` (10 cases),
+  `Read_WithAPathLongerThanThePackPathLimit_IsRefusedRatherThanReachingTheFileSystem`,
+  `Open_WithAFolderLinkPointingOutsideThePack_IsRefusedNamingThePackAndThePath`,
+  `Open_WithANameThePackPathRuleForbids_IsRefused`,
+  `Open_WithTwoPathsDifferingOnlyInCase_IsRefusedNamingBoth`,
+  `Read_WithAFileAtTheFileSizeLimit_ReadsIt`, `Read_WithAFileOverTheFileSizeLimit_StopsAtTheLimitAndNamesIt`.
+- The two size-limit tests are in the **slow** tier. The file is made by setting its length rather than by
+  writing 64 MB of bytes, which costs **39 ms and 35 ms** on the owner's PC, so they started in the fast
+  tier; CI's macOS runner then took **1.1 s** for the over-the-limit one and `check.ps1` failed it for being
+  over the fast tier's one second (run 48297052283, `check (macos-latest)`). Reading 64 MB is not work a fast
+  test can promise to finish in a second on a disk it does not own, so both moved to `[Category("Slow")]`,
+  where `check.ps1 -Full` and CI run them. The reason is the test's own speed, not a failure being hidden:
+  both pass, and the same assertions run on every push.
+
+### What was looked at, not only tested
+
+`econ content` does not exist until T8, so `tmp/t3/look` (throwaway, git-ignored) stands in for it: it builds
+a four-file folder pack and prints the list and every fault through `ContentError.WriteJson`, the same JSON
+T8 will print. Seen:
+
+- The pack listed as `art/Atlas.png`, `defs/buildings/mill.json`, `defs/goods.json`, `pack.json` - ordinal
+  order, capital first, deepest path not last, forward slashes on Windows.
+- `defs/goods.json` read back as its exact 27 bytes.
+- `art/atlas.png` (the wrong case) and `defs/missing.json` both `file-not-in-pack`, with pack and path.
+- `..`, `defs/../../away/hidden.json`, `/etc/passwd`, `C:/Windows/win.ini` and `defs\goods.json` each
+  `path-not-inside-pack`, each with a message naming the rule it broke (`'.' or '..'`, `cannot start with
+  '/'`, `cannot name a drive or a stream`, `separates folders with '/', never '\'`).
+- A pack with no folder: `pack-not-found`, with the pack ID in `ids`.
+- A pack holding a junction to a folder outside it: `link-in-pack` at `defs/elsewhere`, and no file from
+  outside the pack in the list - the junction's target held `hidden.json`, and the pack never reached it.
+- A 64 MB + 1 file: `file-too-large`, message `a file of a pack cannot hold more than 67108864 bytes`.
+
+### Notes for review this task added
+
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` : the folder pack's declared public surface
+  (`FolderPack`, `PackOpenResult`, `PackFileResult`, `ContentLimits` and the six new error kinds), which
+  goal.md grants this goal under *Owner files this goal may change* and T3's note asks for by name. The
+  entries are the ones the public API analyzer itself named, added with a throwaway script, not a hand-kept
+  list.
+
+### Follow-ups noticed (not tasks)
+
+- `FolderPack.Read` hands back the buffer it filled rather than a copy of it, which means a caller that writes
+  to those bytes changes nothing the pack keeps but does change what a tree built from them says. The same
+  caveat the reader already documents; worth one sentence on `Read` if a later stage pools buffers.
+- An input or output failure while reading a file that was in the list (the file deleted between opening the
+  pack and reading it, a disk fault) still comes back as an exception, which design section 9 counts as an
+  engine error, exit 3 - not a content fault. Nothing in this goal reaches it; the archive reader in T5 is
+  where a damaged source has to become a content error.
+- `Open` walks the folder and reads no file, so a pack whose files are all too large still opens. The size
+  limit is a fault of reading one file, which is what the acceptance asks for; if a later stage wants to
+  refuse such a pack up front it would need the walk to look at lengths, and those are exactly the numbers
+  design section 8 says not to trust.

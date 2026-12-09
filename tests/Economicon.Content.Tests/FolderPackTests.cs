@@ -192,8 +192,9 @@ public class FolderPackTests
     }
 
     [Test]
-    // The file is made by setting its length, not by writing its bytes, so a file the size of the limit
-    // costs the test about 40 ms rather than the seconds that writing 64 MB would.
+    // Slow: the file is made by setting its length rather than by writing 64 MB of bytes, which costs about
+    // 40 ms on the owner's PC, but a build runner's disk took 1.1 s for it - past the fast tier's limit.
+    [Category("Slow")]
     [TestCase(0, false, TestName = "Read_WithAFileAtTheFileSizeLimit_ReadsIt")]
     [TestCase(1, true, TestName = "Read_WithAFileOverTheFileSizeLimit_StopsAtTheLimitAndNamesIt")]
     public void Read_WithAFileTheSizeOfTheLimit_StopsOnlyWhenItIsOver(int overTheLimit, bool refused)

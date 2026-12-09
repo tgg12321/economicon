@@ -60,7 +60,7 @@
       "depends": [
         "T2"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Part of outcome 4 (the folder half) and the base every later task reads files through; goal.md, *Approach* step 3, and the risks 'Different machines, different file systems' and 'Link tests on every machine'. The pack source this task builds is what T4's manifests, T5's zip packs and T6's lookup all sit on, so keep its surface to what a pack needs: list the files, open one, say it is not there. Windows needs rights for a symbolic link that a CI runner or a busy PC may not have, so goal.md suggests a junction on Windows and a symbolic link elsewhere; a test that cannot create one must still fail the attempt, never skip. Public parts in `src/Economicon.Content/PublicAPI.Unshipped.txt`. Merge `origin/main` first."
     },
