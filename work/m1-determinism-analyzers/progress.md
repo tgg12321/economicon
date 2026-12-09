@@ -399,6 +399,8 @@ exactly 69,000 ticks either way.
 - Fast gate: `GREEN in 7.7s` warm (build 1.9s, tests (fast) 4.9s, guard 0.9s), against `GREEN in 8.0s` warm at
   the end of T1 (build 2.1s, 5.0s, 0.8s). The rule and its 26 new fast tests cost nothing above the run-to-run
   spread on a machine the owner also games on.
+- Full gate: `pwsh scripts/check.ps1 -Full` `GREEN in 132.6s` (build 19.4s, tests (all) 112.3s, guard 0.9s),
+  run after the warm-up fix below, because that is the gate CI was red on.
 - 26 fast tests in `FloatingPointInTierLAnalyzerTests`, all under 100 ms: the message names the field, the
   tier's state and what to use instead; the same state written in `Fixed64` and `DMath.Scale` reports nothing;
   tier A reports nothing and no tier reports nothing; and one case per construct the repo or a mod would use —
@@ -511,6 +513,35 @@ to use operation blocks for executable code, and for the ordering quotes above;
 `testmods/TestMod/PricingBenchmark.cs:30-33` and
 `tests/Economicon.Quality.Tests/NoFloatingPointInFixedMathTests.cs` (the text-based ban this rule now
 supersedes for tier L, read this session); the measurements above.
+
+### Decision: how is a new rule's first run kept off the fast tests? (T2, 2026-12-09)
+**What happened:** CI run `https://github.com/tgg12321/economicon/actions/runs/48255320934` was red on
+`check (ubuntu-latest)` with `Over_AConstructTheRuleDoesNotClassify_IsReportedNamingTheConstruct: took 1.1s;
+fast tests must take <= 1s`, inside `PublicApiGateTests`' nested gate in a repo copy on a loaded runner. This
+is the same failure T1's warm-up decision was written for, returning because the warm-up ran one rule and the
+new rule takes a path that one does not: `ECON0100` asks the semantic model for the type of each expression,
+and binding a document's semantic model is about 400 ms the first time in a process.
+**Options:**
+- **Warm every rule, over a source written in the shapes the tests use** (chosen). Measured here, slowest fast
+  test in the suite and the suite's own total: one rule warmed, a plain source — 247 ms, 814 ms; every rule
+  warmed, a plain source — 113 ms, 405 ms; every rule warmed, a source holding a struct with a conversion
+  operator, a property, a local, a cast, arithmetic, a `switch` expression and an `await` — **58 ms, 166 ms**.
+  The compiler jits a binder the first time it meets each kind of construct, so a kind left out of the warm-up
+  is paid by whichever test meets it first. The loaded runner that failed was about three times slower than
+  this PC (16.5 s for the fast suite against 5 s here), which puts the slowest fast test near 170 ms there.
+- **Find the rules by reflection** rather than listing them. Rejected, and not by preference: walking an
+  assembly's types is unsafe under trimming and these settings hold every project to it
+  (`IL2026`, `IL2067` on `Assembly.GetTypes()` and `Activator.CreateInstance`), and the only way past that
+  would be a suppression, which goal.md forbids. The list is written out, and
+  `AnalyzerReleases.Unshipped.md` — which the build already forces every rule into (RS2008) — now says in its
+  header that a rule added there belongs in the warm-up too.
+- **Mark the rule tests slow.** Rejected for T1's reason: the per-construct tests are what the TDD loop runs,
+  and they are milliseconds each once the compiler is warm.
+**Sources:** CI run `https://github.com/tgg12321/economicon/actions/runs/48255320934` (the failure);
+`scripts/check.ps1:22` (`$FastTestLimitSeconds = 1.0`), read this session; the per-test TRX durations measured
+this session, quoted above.
+**Chosen:** warm every rule along the shapes the tests use. T3, T4 and T5 each add their rule to
+`tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs` as they land.
 
 **Follow-ups noticed.**
 - `System.Runtime.InteropServices.NFloat` is a floating-point type the rule does not name. Nothing in the repo

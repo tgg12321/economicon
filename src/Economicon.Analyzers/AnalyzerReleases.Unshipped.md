@@ -1,5 +1,7 @@
 ; Unshipped analyzer releases
 ; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+; A rule added here belongs in tests/Economicon.Analyzers.Tests/CompilerWarmUp.cs too, or its first run lands
+; on whichever fast test the compiler happens to run first and can take that test over the gate's limit.
 
 ### New Rules
 
