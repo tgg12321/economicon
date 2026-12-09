@@ -737,3 +737,16 @@ timing belongs. The comment above it now gives both timings. `pwsh scripts/check
 
 **Notes for review.** A test moved from the fast tier to the slow tier, reason above: it takes 1.1 to 1.5 s on
 CI's runners against the fast tier's one-second limit, and nothing about what it checks changed.
+
+**CI, all green on the same constants.** Run 48303480146 on `goal/m2-field-images` (commit `f07918b`):
+`check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` and `native-aot` all succeeded.
+The fingerprint tests are fast tier, so every one of the three runners folded the fourteen grids and the
+whole set and matched the constants recorded above, Windows x64, Linux x64 and macOS ARM64 alike, and each
+re-rendered the three goldens and compared them with the committed files. (The two runs before it were red on
+the fast-tier timing above, each on whichever runner happened to be slow; macOS was cancelled by the hosted
+queue after 30 minutes on one of them, which is a queue cancellation and not a result.)
+
+**No task is left to work.** T6 is blocked by Q1, the owner's decision on the bench's zero-byte rule, and T7
+to T9 wait on `m1-table-stores-hashing` reaching `main`. status.md says `stuck`: the next session clears a
+task only when the owner answers Q1 or that child lands, which the orientation step checks by merging
+`origin/main`.

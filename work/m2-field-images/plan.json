@@ -94,7 +94,7 @@
         "T3",
         "T4"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "goal.md *Approach* 4; outcomes 4 and 5. CI already runs the full gate on all three runners (`.github/workflows/ci.yml`), so no workflow change should be needed; if one is, `.github/` is an open path and the reason goes in progress.md. Name the goldens `*.verified.png` so the guard's open golden-file pattern covers any later intended re-record (`quality/protected-paths.txt`). The cross-machine check is the fingerprint alone: compressed bytes are not promised across .NET versions or platforms."
     },
