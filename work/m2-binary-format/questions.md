@@ -283,3 +283,27 @@ the native `econ`: it judges times, which a shared runner cannot, and prints no 
 verb, which goal.md leaves out.
 **Chosen:** (a). The same golden file is checked by a test in the regular build on all three systems.
 **To change it later:** One class, one flag and one CI step; no bytes change.
+
+## A28 (T9, 2026-12-09): The sample mod's saved data is one sale of widgets, tested beside its other tests
+**Question:** Which struct does TestMod mark, and where is it tested?
+**Options:** Struct: (a) a record of one sale (`WidgetSale`: the buyer, the widgets, the price of one, the
+money earned), the mod's own domain and four members of three kinds; (b) a struct of every kind, which the
+engine's own tests already have (`Order`). Test: (a) in `tests/Economicon.Cli.Tests`, where the mod's seven
+other test files are and which already references the golden helper; (b) a test project inside `testmods/`,
+which A2 ruled out. A record's own equality uses `EqualityComparer`, so the mod's assembly now references
+the runtime library `System.Collections`; the test that lists what a mod references allows runtime
+libraries by its own comment and gained that one name. No engine assembly was added.
+**Chosen:** (a) and (a). The test names each member when it builds the value, so two members of one size
+swapped in the declaration change the golden bytes (seen red under that swap).
+**To change it later:** One struct, one test file and one golden file; nothing in the engine names them.
+
+## A29 (T9, 2026-12-09): The full check's time was compared in two fresh copies, and the build timed alone
+**Question:** How is "the full gate's time before the generator and after it" measured on a PC that is
+never quiet?
+**Options:** (a) One run of the full check at each commit: the test step of the same code moved by 43 s
+between two runs, more than any difference to be found. (b) Both commits in fresh copies, the full check
+run alternately, and the build step, the only one the generator runs in, timed three more times each way.
+**Chosen:** (b). The whole check took 122 to 153 s before and 156 to 164 s after, inside the PC's own
+noise; a build with nothing changed takes 2.5 to 3.2 s either way, and a full recompile 14.7 to 16.1 s
+before and 15.3 to 22.6 s after, with everything else the goal added compiled too. Numbers: progress.md, T9.
+**To change it later:** Nothing to redo.

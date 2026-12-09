@@ -1420,3 +1420,142 @@ The native binary's two streams, as above.
   inside their budgets there. Nothing in `work/` mentions it; the build games ship as is the native one.
 - `serialize-load` in the native build is 17.3 to 18.0 µs against 14.5 µs on the regular runtime.
 - T9's `git grep` over the generated code can use the scenario's two structs as well as the tests'.
+
+## T9: TestMod marks a struct of its own; the gate's time and the game repo's gate (2026-12-09)
+
+`origin/main` first: nothing new on it (`dbd9eae`, already an ancestor of the branch after a fetch). Built
+test-first. No mechanism was chosen in this task, so it has no decision record; A28 and A29 record its two
+choices.
+
+**What changed.**
+- `testmods/TestMod/WidgetSale.cs`: `[ByteFormat] public readonly partial record struct WidgetSale(EntityId
+  Buyer, long Widgets, Fixed64 Price, long Earned)`, 32 bytes. TestMod's project file is unchanged: it
+  references `Economicon.Core` alone, and the generator reaches it the way the log generator already did
+  (T5's record), so `quality/Economicon.props` did not change either.
+- `tests/Economicon.Cli.Tests/WidgetSaleTests.cs` (3 tests) and the golden file
+  `tests/Economicon.Cli.Tests/WidgetSale.verified.txt`.
+- `tests/Economicon.Cli.Tests/TestModTests.cs`: `WhatAModReferences` gained `System.Collections`.
+
+**Acceptance, each against its test.**
+- *TestMod marks a struct of its own, through the public API alone:* the struct above, and the three tests
+  that were already there: `TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` (the assembly's own
+  references, read from its metadata), `TestMod_DeclaresAReferenceToEconomiconCoreAlone`,
+  `EconomiconCore_ShowsTestModNoInternals`.
+- *Round trip, golden bytes, a truncated input naming the mod's struct and member:*
+  `Read_OfASaleTheModWrote_IsTheSaleWithNothingLeftOver` (a sale priced by `WidgetPricing.PriceOf`, read back
+  equal, then `ExpectEnd`), `Write_OfASale_GivesTheBytesOfTheGoldenFile` (the default sale, 32 bytes of `00`,
+  and one whose bytes count up `01` to `20`, read by hand before the file was committed),
+  `Read_OfASaleCutShortInsideAMember_IsRefusedNamingTheModsStructAndMember` (`At byte 16, reading
+  WidgetSale.Price (Fixed64): needs 8 bytes, 3 left.`).
+- *No file under `src/` names the mod:* `git grep -n -i -E "TestMod|WidgetSale|testmods" -- src` prints
+  nothing (exit 1).
+- *The recorded evidence:* the three sections below.
+
+**Red first.** The three tests failed to compile (`CS0246: The type or namespace name 'WidgetSale' could not
+be found`). With the struct in place the golden test was red for want of its file. Then
+`TestMod_ReferencesEconomiconCoreAndNoOtherEngineAssembly` was red: `Extra (1): < "System.Collections" >`
+(see *Notes for review*). A mutation found a weak test: with `Widgets` and `Earned` swapped in the
+declaration all three tests stayed green, because the test built its value by position and the values moved
+with the members. The test now names each member, and the same swap is red: `Line 2 is '... 09 0a 0b 0c 0d
+0e 0f 10 11 ... 18 19 1a 1b 1c 1d 1e 1f 20' but the test produced '... 19 1a 1b 1c 1d 1e 1f 20 11 ... 18 09
+0a 0b 0c 0d 0e 0f 10'`. That is A16's warning for a mod (two members of one size swapped read old values
+back swapped), caught by the mod's own golden file. The struct was restored (`git status` clean for it).
+
+### No float, `System.Math`, `System.Random` or reflection in the reader, the writer or generated code
+
+The pattern, for `git grep -n -E`:
+`\b(float|double|decimal|Single|Double|Decimal)\b|System\.Math|\bMath(F)?\.|System\.Random|\bRandom\b|System\.Reflection|\btypeof\b|GetType\(|\bActivator\b|\bdynamic\b`.
+Each of these printed nothing (exit 1):
+- the reader, the writer and what they throw and take: `src/Economicon.Core/ByteReader.cs`, `ByteWriter.cs`,
+  `ByteFormatException.cs`, `ByteFormatRefusal.cs`, `ByteLimits.cs`, `ByteFormatAttribute.cs`;
+- the committed generated code and the marked structs outside the tests:
+  `tests/Economicon.Analyzers.Tests/ByteFormatGenerator.Order.verified.txt`, `...Crate.verified.txt`,
+  `testmods/TestMod/WidgetSale.cs`, `src/Economicon.Cli/SerializeLoadRecord.cs`, `SerializeLoadPayload.cs`;
+- the generated code the real builds write, emitted once into a scratch folder (`dotnet build <project>
+  -p:EmitCompilerGeneratedFiles=true -p:CompilerGeneratedFilesOutputPath=tmp/t9-generated/<project>` for
+  `testmods/TestMod`, `tests/Economicon.Core.Tests` and `src/Economicon.Cli`; `git grep --no-index`): all five
+  `*.ByteFormat.g.cs` files (`WidgetSale`, `Order`, `Crate`, `SerializeLoadRecord`, `SerializeLoadPayload`).
+The pattern does find what it looks for: the same command over `EconJsonContext.Double.g.cs` (System.Text.Json's
+generated code in the same scratch folder) counts 6 lines.
+
+### The full gate's time before the generator and after it
+
+**Machine:** the owner's PC, AMD Ryzen 9 9950X3D, Windows 11, .NET 10.0.15 x64, other agents' builds and
+the owner's own programs running on and off. **Before:** `43f7a39`, the merge of `origin/main` just ahead of
+T6's first commit (the analyzers and the log generator, no byte-format generator). **After:** `38a6260`, this
+task's code. Each in a fresh worktree of its own (`git worktree add --detach tmp/t9-before|t9-after`,
+removed afterwards), so both start with nothing built; `pwsh -NoProfile -File scripts/check.ps1 -Full` run
+before, after, before, after, one at a time. All four `GREEN`.
+
+| Run | Build | Tests (all) | Guard scan | Whole gate |
+|-----|-------|-------------|------------|------------|
+| Before, nothing built | 15.7 s | 105.6 s | 1.1 s | 122.4 s |
+| After, nothing built | 16.7 s | 145.8 s | 1.6 s | 164.1 s |
+| Before, again | 2.7 s | 148.9 s | 1.8 s | 153.4 s |
+| After, again | 7.4 s | 147.0 s | 1.6 s | 156.1 s |
+
+The test step of the same tree moved by 43 s between its two runs (105.6 s and 148.9 s before the
+generator), so the whole gate's time on this PC says more about what else the PC is doing than about the
+generator; T8's full check of nearly the same code took 130.7 s. What the generator can cost is the build,
+so the build alone was timed, the gate's own command (`dotnet build Economicon.slnx -c Release --nologo -v q
+-clp:NoSummary`), three times each, alternating:
+
+| Build | Before | After |
+|-------|--------|-------|
+| Everything recompiled (`--no-incremental`) | 15.6, 16.1, 14.7 s | 22.6, 20.6, 15.3 s |
+| Nothing changed | 2.9, 3.2, 2.5 s | 2.6, 2.6, 2.5 s |
+
+A build with nothing changed costs the same, so the 7.4 s above was the machine. A full recompile is 0.6 to
+7 s slower after, and "after" compiles more than the generator's output: the generator itself, the reader's
+and writer's later kinds' tests, the fuzz tests, `serialize-load` and its check, and TestMod's struct. The
+generator writes five files in the whole solution. Seconds, not minutes (workflow doc, *Keep the goal the
+size it was approved at*): no task and no question.
+
+### `../tradegame-game` built against this worktree
+
+That repo on `main` at `89dfc51`, `git -C ../tradegame-game status --porcelain` empty before and after. With
+the environment variable `EngineRoot` set to `C:/Users/Trenton/source/repos/economicon--m2-binary-format/`
+and the working directory in that repo, its own `pwsh -NoProfile -File scripts/check.ps1 -Full`, run at
+`38a6260`:
+
+```
+[ok  ] build             7.3s
+[ok  ] tests (all)       1.8s
+[ok  ] guard scan        0.2s
+GREEN in 9.2s
+```
+
+exit 0. The engine it built is this worktree's: `tradegame-game/src/Game/bin/Release/net10.0/Economicon.Core.dll`
+has the same SHA-256 (`217E8CD7...`) as `src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` here,
+written in the same second, and holds the name `ByteFormatAttribute`, which `main` does not have. No file in
+that repo changed and no commit was made there.
+
+**Looked at.** The code the build wrote into the mod, `TestMod.WidgetSale.ByteFormat.g.cs` from the scratch
+folder: `Write` makes four calls in the declaration's order (`WriteEntityId(value.Buyer)`,
+`WriteInt64(value.Widgets)`, `WriteFixed64(value.Price)`, `WriteInt64(value.Earned)`), `Read` sets the four
+members from reads named `"WidgetSale.Buyer"` to `"WidgetSale.Earned"`, both asked to inline, the same shape
+as the engine's `Order` in its golden file. The golden file's two lines. This task adds no state and no verb,
+so there is nothing new for `econ` to show (goal.md, *Visibility*).
+
+**Notes for review, one reason each.**
+- `tests/Economicon.Cli.Tests/WidgetSale.verified.txt`: new golden file, the bytes of the mod's struct
+  (goal.md, *A mod can use it*).
+- Not in the check's list: `TestModTests.WhatAModReferences` gained `System.Collections`. A record's
+  compiler-written equality compares members through `EqualityComparer<T>`, which lives in that runtime
+  library; the list's own comment says a runtime library the stand-in comes to use is added and an engine
+  assembly never is. The test still fails on any engine assembly other than `Economicon.Core`.
+
+**Decisions logged as assumptions:** A28 (which struct, where its test lives), A29 (how the gate's time was
+measured).
+
+**Evidence.** Fast check after the task: `GREEN in 16.6s` (build, fast tests, guard scan ok).
+`Economicon.Cli.Tests`, `WidgetSaleTests` and `TestModTests`: 10 passed. The full check was green four times
+in this task, twice on this task's code (`38a6260`, the fresh worktree in the table above: `GREEN in 164.1s`
+and `GREEN in 156.1s`). CI run https://github.com/tgg12321/economicon/actions/runs/48331965814 (`38a6260`)
+was still in the hosted queue when this was written, as was T8's last (48331087338); the last finished run,
+48329132583 (`d0107a9`), is green. `finish-goal` reads the runs of the branch's last push for the *Gates*
+item.
+
+**Follow-ups noticed.**
+- None new. The scratch worktrees and the emitted files under `tmp/` were removed; `tmp/t1-spike`,
+  `tmp/t5-spike` and `tmp/quality-tests` are earlier sessions' and were left.
