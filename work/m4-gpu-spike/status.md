@@ -1,3 +1,3 @@
-**Now:** The build games ship as draws the same picture; Linux needs a driver, so your answers are needed
+**Now:** How to time the graphics card is settled and gets built next; two of your answers are still needed
 **Health:** slowed
-**Updated:** 2026-12-09T12:36:00Z
+**Updated:** 2026-12-09T12:48:55Z

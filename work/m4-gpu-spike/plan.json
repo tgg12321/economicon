@@ -106,7 +106,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 4 (the record) and 5. Research apart from implementation, as goal.md's risk 'Context size' asks: T7 builds what this chooses. The epic's definition of frame time is in `work/m4-platform-2d/goal.md`, *Performance* (GPU included; CPU-side time is frame start to submit). A throwaway prototype on top of T3's types is fine and is not committed (A3). Applying a GPU priority to the agents' job is the owner's (`scripts/agent-job.ps1` is a process file): the record is what he needs to decide, and no question is parked for it unless the record shows a choice with a real cost that he must make now. An experiment that needs administrator rights or changes a system setting is not run; say so in the record instead. No owner file is touched."
     },

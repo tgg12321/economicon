@@ -677,3 +677,182 @@ and is left alone.
   beside `Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (T4). Neither is this goal's; the
   goal's last item needs a green Windows job, so a re-run at finish may be needed.
 - T10 repeats the publish and the comparison with the quad in the program.
+
+## 2026-12-09: T6, how GPU work can be timed, and whether Windows lets a process lower its GPU priority
+
+Research only: nothing under `src/`, no test, no owner file. Two records. **Frame time:** SDL_gpu has fences and
+nothing else for timing; a frame's time is taken where its fence signals, and T7 builds the blocking form.
+**GPU priority:** Windows lets a process lower its own GPU scheduling priority with one call and no special
+rights; on this PC it moved GPU time toward the other process but did not give it all back. Nothing is applied.
+The prototype and the experiment script are throwaway, under git-ignored `tmp/t6/` (A3).
+
+### Decision: how a frame's time is taken where the GPU finishes it (T6, 2026-12-09)
+**What SDL_gpu exposes.** Fences only. `SDL_gpu.h` declares `SDL_SubmitGPUCommandBufferAndAcquireFence`,
+`SDL_WaitForGPUFences`, `SDL_QueryGPUFence`, `SDL_ReleaseGPUFence` and `SDL_WaitForGPUIdle` (lines 4939-5034),
+and `SDL_SetGPUAllowedFramesInFlight` for swapchains (4710-4737: default 2, range 1 to 3). It has **no GPU
+timestamp or query of any kind**: the words "timestamp", "timer" and "GPUQuery" do not occur in the header, and
+none of the three backends uses a timestamp query (`QueryHeap`, `vkCmdWriteTimestamp`, `GPUStartTime`,
+`GPUEndTime` and `addCompletedHandler` do not occur in them). The device's properties are four strings
+(`SDL_PROP_GPU_DEVICE_NAME_STRING` and three driver strings, 2679-2682): no native device or queue handle comes
+out, so the backends' own timestamps cannot be reached around SDL either.
+What a fence is in each backend: Direct3D 12 signals an `ID3D12Fence` on the command queue right after the
+frame's command list (`SDL_gpu_d3d12.c` 8037), waited on with `SetEventOnCompletion` and
+`WaitForMultipleObjects` (8244-8257) and polled with `GetCompletedValue` (1584); Vulkan uses the submit's
+`VkFence` with `vkWaitForFences` (`SDL_gpu_vulkan.c` 10701) and `vkGetFenceStatus` (9766); Metal waits with
+`waitUntilCompleted` and polls the command buffer's status (`SDL_gpu_metal.m` 3596-3615). So on all three a
+fence tells when the GPU has finished that submission.
+**What the bindings expose (2026.1002.1, by reflection from `SDL3-CS.dll`):** all of it, with the header's
+shapes: `SDL_SubmitGPUCommandBufferAndAcquireFence(SDL_GPUCommandBuffer*)`, `SDL_WaitForGPUFences(SDL_GPUDevice*,
+SDLBool, SDL_GPUFence**, UInt32)`, `SDL_QueryGPUFence`, `SDL_ReleaseGPUFence`, `SDL_WaitForGPUIdle`,
+`SDL_SetGPUAllowedFramesInFlight`; and SDL's clocks `SDL_GetTicksNS`, `SDL_GetPerformanceCounter`,
+`SDL_GetPerformanceFrequency`. **No binding gap.** The missing GPU timestamps are SDL_gpu's own limit, listed
+for the keep-or-switch record (T10).
+**Options** (each stamps with `Stopwatch.GetTimestamp()`, the system's high-resolution counter, no allocation):
+(a) *Fence, waited on by the frame thread.* Submit the frame with a fence, `SDL_WaitForGPUFences`, stamp when it
+returns, release. Frame time is the interval between consecutive stamps. Cost: one kernel wait per frame and no
+frame in flight (the CPU cannot start frame N+1 while the GPU works on N). 0 bytes per frame, measured.
+(b) *Fences in a small ring (frames in flight).* Keep up to K fences; at each frame's start retire the signaled
+ones with `SDL_QueryGPUFence`, and block on the oldest only when the ring is full. Cost: a poll per frame (9 ns
+a call on Direct3D 12, 409 ns on Vulkan, measured) and K fences held. 0 bytes per frame, measured. The stamp is
+exact when the GPU is the limit (it comes from the blocking wait) and is taken at the next frame's start when
+the CPU is the limit, where the frame interval is the CPU's cadence anyway.
+(c) *A second thread that waits on each fence.* Ruled out by SDL's source: `D3D12_WaitForFences` holds the
+device's `submitLock` for the whole wait (`SDL_gpu_d3d12.c` 8239-8283), and `D3D12_Submit` takes the same lock,
+so the frame thread's next submit would queue behind the waiter. No frame in flight is gained on Direct3D 12,
+and a thread is added.
+(d) *GPU timestamps.* Not available through SDL_gpu (above); it would take a patched SDL.
+(e) *`SDL_WaitForGPUIdle` each frame.* The same wait as (a), but for everything the device was given by anyone.
+**Measurements** (`tmp/t6/timing`, Release, this PC, RTX 3090, offscreen 2560×1440, 1.5 s each, the PC in use by
+other programs; a frame is N full-target clears in one command buffer; times in ms, median / 99th / max):
+
+| Backend, load, method | CPU submit | Frame time | Frames per second | Bytes per frame |
+|-----------------------|-----------|------------|-------------------|-----------------|
+| Direct3D 12, 1 clear, (a) | 0.027 / 0.097 / 0.184 | 0.081 / 2.869 / 3.257 | 3729 | 0 |
+| Direct3D 12, 200 clears, (a) | 0.298 / 0.425 / 0.512 | 2.701 / 5.205 / 5.311 | 367 | 0 |
+| Direct3D 12, 1000 clears, (a) | 1.154 / 1.666 / 1.670 | 11.853 / 15.842 / 15.866 | 83 | 0 |
+| Direct3D 12, 1000 clears, (b) K=2 | (includes the wait) | 10.773 / 20.403 / 48.166 | 97 | 0 |
+| Direct3D 12, 1000 clears, (b) K=3 | (includes the wait) | 10.330 / 13.367 / 14.504 | 100 | 0 |
+| Vulkan, 1 clear, (a) | 0.023 / 0.061 / 2.354 | 0.057 / 1.605 / 2.902 | 5111 | 0 |
+| Vulkan, 1000 clears, (a) | 1.802 / 16.075 / 17.392 | 8.528 / 33.439 / 40.727 | 104 | 0 |
+| Vulkan, 1000 clears, (b) K=2 | (includes the wait) | 7.763 / 45.688 / 52.141 | 101 | 0 |
+
+A frame of 1000 clears takes the GPU about 10.8 ms (Direct3D 12) and 6.9 ms (Vulkan) after a CPU submit of 1.2
+and 1.8 ms: **a fence-timed frame counts GPU-bound work**, about ten times its submit time here. Polling the
+fence in a tight loop instead of waiting (same load, Direct3D 12) sees it finish at a median 10.73 ms after
+submit against 10.83 ms for the blocking wait: the wait's wake-up costs about 0.1 ms. No frame's completion
+came before its own submit in any run. The 99th percentiles and maxima move with whatever else used the GPU
+and judge nothing.
+**Sources (opened in this session):** `include/SDL3/SDL_gpu.h`, `src/gpu/d3d12/SDL_gpu_d3d12.c`,
+`src/gpu/vulkan/SDL_gpu_vulkan.c`, `src/gpu/metal/SDL_gpu_metal.m` from
+https://raw.githubusercontent.com/libsdl-org/SDL/main/ (fetched into `tmp/t6/sdl-src/`, line numbers as
+fetched); the bindings read by reflection from the package's `lib/net8.0/SDL3-CS.dll`; the epic's definition
+(`work/m4-platform-2d/goal.md`, *Performance*); the experiment above.
+**Chosen:** fences, because nothing else exists, and of the two usable forms **(a) for the spike**. It is exact,
+the smallest, and the spike's loop already waits on a fence for its readback. **What T7 builds and measures:**
+a timed frame in the spike's loop that stamps (1) the frame's start, (2) the return of its last submit, (3) the
+return of the wait on its fence. *CPU submit time* is (2) − (1). *Frame time* is the interval from the previous
+frame's (3) to this frame's (3), and for a loop's first frame (3) − (1). Since a frame starts after the one
+before it has finished, no frame's time can be shorter than its own submit time on any machine, which is the
+one timing assertion T7's tests make. Heavy GPU work with no shader: N clears of the target in one command
+buffer before the fence (1000 at 2560×1440 is about 10 ms on this PC). The report names the method
+(`fence-wait`) and carries both times per frame; the loop must stay at 0 bytes per frame.
+**For `m4-render-core`** (not built here): (b) is the same mechanism with frames in flight. It gave 17 to 20 %
+more frames on Direct3D 12 when the GPU was the limit and none on Vulkan, and its stamps stay "where the GPU
+finishes". On a window, SDL keeps its own in-flight fences per swapchain (`SDL_SetGPUAllowedFramesInFlight`).
+(c) is closed on Direct3D 12 for as long as SDL waits under its submit lock.
+
+### Record: can a Windows process lower its own GPU scheduling priority, and at what cost (T6, 2026-12-09)
+**Yes, with one call and no special rights.** `D3DKMTSetProcessSchedulingPriorityClass(process, class)`,
+exported by `gdi32.dll`, "sets the scheduling priority for a process"; the classes are idle, below normal,
+normal, above normal, high and realtime (values 0 to 5 in that order, read back on this PC), and
+`D3DKMTGetProcessSchedulingPriorityClass` reads it. Microsoft documents both since Windows Vista, in the driver
+reference (not the application reference), and the pages state no privilege, no default and no effect; what
+follows about those is from the experiment.
+**What else was read, and why it does not serve:**
+- `IDXGIDevice::SetGPUThreadPriority` (−7 "Idle priority" to 7, 0 the default; "can impede rendering speed and
+  result in a poor user experience" if misused): a method of a DXGI device object, which SDL does not hand out.
+- `D3D12_COMMAND_QUEUE_PRIORITY`: normal, high and global realtime only, nothing below normal; SDL creates its
+  queue with priority 0 (`SDL_gpu_d3d12.c` 9834) and offers no property for it.
+- Vulkan `VK_EXT_global_priority` ("a mechanism for callers to set their system-wide priority", with a low
+  level; only requests above the default may be refused for want of privileges): SDL's Vulkan backend does not
+  use it (the words do not occur in `SDL_gpu_vulkan.c`; it asks for an ordinary queue priority of 1.0, 12549).
+- `ID3D12Device6::SetBackgroundProcessingMode` is about the driver's background shader work, not scheduling.
+- The CPU priority class says nothing of the GPU (Microsoft's *Scheduling Priorities* page does not mention it),
+  and the experiment agrees: this session runs inside the agents' job at CPU priority BelowNormal and every
+  process in it read GPU class normal.
+- Microsoft's page on hardware-accelerated GPU scheduling returned 404, so how the classes are honoured with it
+  on (it is on here: `HwSchMode` 2) is not read from a source.
+So the process-wide call is the only way that needs no change to SDL: it works from outside the GPU library.
+**Experiment** (this PC, RTX 3090, Windows 11, not elevated; `tmp/t6/timing` and `tmp/t6/inherit.ps1`):
+- A process sets its own class to idle or below normal: status 0, and it reads back. It is **not inherited**: a
+  child started by an idle parent reads normal. A parent **can** set it on a child it started (status 0, reads
+  back). Not elevated, a process could also raise itself to high (status 0, read back 4, then put back): the
+  call is not guarded here, in either direction.
+- The cost, two loads side by side through Direct3D 12 at 2560×1440, 4 to 5 s a run, three rounds. A stand-in
+  for the game (200 clears a frame, class normal) beside a stand-in for an agent's render (1000 clears a frame):
+
+| Agent's GPU class | Stand-in game: frames per second, median frame | Agent: frames per second |
+|-------------------|------------------------------------------------|--------------------------|
+| normal | 132, 97, 114; 6.3, 6.1, 6.4 ms | 46, 32, 39 |
+| below normal (one run) | 124; 6.2 ms | 39 |
+| idle | 128, 129, 168; 5.4, 5.6, 5.3 ms | 26, 28, 30 |
+| (each alone) | 199, 148; 4.4, 4.6 ms | 62 at normal, 49 at idle |
+
+  **Idle moves GPU time toward the other process, and does not give it all back**: the stand-in game's median
+  frame went from 6.1-6.4 ms to 5.3-5.6 ms (4.4-4.6 ms alone), and the idle process lost about a third of its
+  own throughput. Below normal showed no difference in its one run. The PC was in use throughout (the stand-in
+  alone ran 367 frames per second minutes earlier and 148 to 199 during these runs; 99th percentiles of 20 to
+  66 ms in every run, alone included), so the numbers are judged as measured: the direction held in all three
+  rounds, the size is rough.
+- Limits of the experiment: the stand-in is not a game (no window, never the focused program; whether Windows
+  favours the focused program's GPU work was not read from a source), and the agent's frame was one 10 ms
+  command buffer of clears, harder to interrupt than many small draws. No experiment needed administrator
+  rights or changed a system setting; the classes set were this prototype's own and ended with its processes.
+**What the owner would have to change to apply it** (nothing is applied; `scripts/` is his): the agents' job
+limits CPU priority and processor affinity through a Windows job object (`scripts/agent-job.ps1`), and the GPU
+class is neither part of what that script sets nor inherited, so it has to be set on each process that draws.
+Two ways: (1) `scripts/agent-job.ps1` sets the idle class on the processes in the job (it already lists them)
+when they appear, which covers test hosts and the render smoke program without touching the engine; (2) a
+program that renders sets its own class when told to by its environment, which is engine code and would reach
+games too, so it is a design choice and not proposed here. Cost to the agents under (1): GPU tests and
+measurements slow down while a game runs (about a third here), and **a frame time measured by an agent at idle
+class would be meaningless while the owner plays**, as it already is on a busy GPU; `m4-frame-bench` measures
+"in a quiet window". No question is parked: nothing has to be chosen now, and the record is in the summary's
+list for the owner.
+**Sources (opened in this session):**
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtsetprocessschedulingpriorityclass,
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ne-d3dkmthk-_d3dkmt_schedulingpriorityclass,
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtgetprocessschedulingpriorityclass,
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtsetcontextschedulingpriority,
+https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtsetcontextinprocessschedulingpriority,
+https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgidevice-setgputhreadpriority,
+https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_command_queue_priority,
+https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_command_queue_desc,
+https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device6-setbackgroundprocessingmode,
+https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities,
+https://learn.microsoft.com/en-us/windows-hardware/drivers/display/gpu-preemption (says only that work that
+cannot be interrupted delays high-priority GPU work),
+https://docs.vulkan.org/refpages/latest/refpages/source/VK_EXT_global_priority.html (where the Khronos registry
+link redirects), SDL's sources as above, `scripts/agent-job.ps1` (read, not changed). Not loaded:
+https://learn.microsoft.com/en-us/windows-hardware/drivers/display/hardware-accelerated-gpu-scheduling (404).
+Native Claude connectors were checked first (owner's global rule): none covers Microsoft's or SDL's
+documentation.
+
+### Evidence
+- Fast check at the start of the session: `GREEN in 44.1s` ([ok ] build 25.2s; [ok ] tests (fast) 14.8s;
+  [ok ] guard scan 4.0s). No code changed in this task.
+- CI at the start: run 48303270297 (T5's record) queued; the two before it red on Linux and macOS as before,
+  waiting on question 3.
+- The prototype's commands: `tmp/t6/timing/bin/Release/net10.0/timing.exe <direct3d12|vulkan> 2560 1440
+  <clears> <block|spin|ring2|ring3> <seconds> <keep|0|1> <label>`, and
+  `pwsh -NoProfile -File tmp/t6/inherit.ps1 -Exe <timing.exe>`.
+
+**Looked at:** the prototype's printed lines for every run above (backend, device, the three time rows, bytes
+allocated, the GPU class before and after), and the inheritance script's output.
+
+**Follow-ups noticed:**
+- **For the owner's list:** the GPU-priority record above, and what applying it would take in the agents' job.
+- For T10's keep-or-switch record: SDL_gpu has no GPU timestamps and hands out no native handles, so GPU time
+  per pass (as opposed to per frame) cannot be measured through it; `SDL_WaitForGPUFences` holds the submit
+  lock on Direct3D 12.
+- `m4-render-core`: choose the frames in flight for the offscreen bench with the numbers above.

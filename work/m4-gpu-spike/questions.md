@@ -112,6 +112,20 @@ or an allocating frame, 2 usage, 3 SDL's failure, whose text is in the report an
 job. `m4-render-core` replaces `OffscreenTarget`, so it rewrites or removes the program's one use of it;
 `m4-sample-ci` may replace the program with the sample's render.
 
+## A10 (T6, 2026-12-09): A frame's time is taken when the graphics card reports the frame finished
+**Question:** How is frame time measured "where the GPU finishes each frame", given what SDL_gpu offers?
+**Options:** (a) Submit each frame with a fence, wait on it on the frame thread and stamp the clock when it
+signals; frame time is the interval between consecutive stamps. Exact, 0 bytes per frame, no frame in flight.
+(b) The same fences kept in a small ring and polled, blocking only when the ring is full: 17 to 20 % more
+frames on Direct3D 12 when the GPU is the limit, none on Vulkan. (c) A second thread waiting on the fences:
+SDL's Direct3D 12 backend holds its submit lock during the wait, so nothing is gained. (d) GPU timestamps:
+SDL_gpu has none and hands out no native handle to take them with.
+**Chosen:** fences, in form (a) for the spike (T7), recorded with sources and measurements in progress.md
+(T6): a frame of heavy GPU work measured 11.9 ms against 1.2 ms of CPU submit time.
+**To change it later:** The timed loop is the spike's own. `m4-render-core` builds the public frame-time
+measurement and may take (b) with the frames in flight it chooses; per-pass GPU times would need a change to
+SDL itself.
+
 ## Q1 (T1, 2026-12-09): May the engine's on-screen parts build on each other in a set order?
 **Decision:** Do you approve how the engine's on-screen parts depend on each other, with a new part that hosts the game?
 **Why it matters:** The design puts the on-screen parts side by side, so none may use another. Drawing needs the window layer. Work goes on under this order while you review; changing it later means moving code.
