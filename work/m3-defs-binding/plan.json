@@ -41,7 +41,7 @@
       "depends": [
         "T1"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 1 (*Exact numbers*) and the number-text half of outcome 6 (*Untrusted files*); goal.md *Approach* step 2. The cross-machine constant is the cheapest proof that the parser is integer-only in fact and not just by inspection. Comparing the constant between the JIT and NativeAOT builds is out of scope (goal.md *Out*): the NativeAOT job only has to be green."
     },

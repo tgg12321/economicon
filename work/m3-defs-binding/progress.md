@@ -244,6 +244,30 @@ than the buffer has.
   100,000 iterations` in 1 s. Seen failing by removing the digit limit: `Set seed: "dP0MNd09JVJ1" or -e
   CsCheck_Seed=dP0MNd09JVJ1 to reproduce (14 shrinks, 97,566 skipped, 100,000 total)` - so a failure names the
   seed that reproduces it, and the shrinker gets to a small text.
+- CI on the goal branch, the run that carries the constant (commit `605f057`,
+  https://github.com/tgg12321/economicon/actions/runs/48319598362): `success`, all four jobs green -
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)` (ARM64) and `native-aot`. Each of
+  the three operating-system jobs runs the full gate, so each of them reached `8699905869311167563` from the
+  same texts on a different operating system and processor. That is the criterion the constant exists for.
+- The run that also carries the fuzz half (commit `cf8db2f`,
+  https://github.com/tgg12321/economicon/actions/runs/48320267068): `check (windows-latest)`,
+  `check (ubuntu-latest)` and `native-aot` green, so the hundred thousand fuzzed texts pass on two operating
+  systems and the AOT build. Its macOS job was still waiting in the hosted queue when this entry was written,
+  over an hour after the push - the queue was running the branch's four pushes one at a time. Nothing is
+  waiting on it: the criterion is the constant, and the run above has all four jobs green with it.
+- One later run on the branch, the docs-only commit `a7b2f19`
+  (https://github.com/tgg12321/economicon/actions/runs/48322565391), went red on the Windows job alone, with
+  Ubuntu, macOS and NativeAOT green. Neither failure is this goal's and neither reproduces: they are
+  `ScratchFolderTests.Dispose_OfAFolderReleasedWhileItWaits_RemovesItWithoutThrowing` (Windows still holding
+  `held.txt` when the folder is removed) and
+  `ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame` (`git add --all` stopped after
+  60 s), both in `Economicon.Quality.Tests` and both about the runner rather than the engine. The same tree of
+  code was green on all four jobs one run earlier; locally the dispose test passes four times out of four and
+  the release-build test passes, and the full gate here is green. The workflow already documents this class of
+  failure ("Tests that spawn `dotnet build` can starve the next test host on a two-core hosted runner past
+  vstest's default 90 s connection limit (four of six Windows runs on m1-determinism-analyzers)"), and
+  `dbd9eae` raised the connection limit to 300 s for it; main's gate itself took 351 s on that runner. Left as
+  a follow-up below rather than fixed here: it is main's code, not this goal's.
 - Gate time. The fast tier gained exactly one test, measured between 97 and 260 ms over the session's runs,
   and 44 cases measured together at 44 ms; everything else T2 adds is in the slow tier. That is below this machine's run-to-run noise: the same
   fast tier of `Economicon.Core.Tests` ran in 2.56 / 1.59 / 1.76 s with T2's tests and 1.92 / 2.94 / 2.39 s
@@ -342,6 +366,12 @@ than guessed.
 - `ExactlyWhatTheTextNames` is the second opinion three sweeps now share. When T6 reports faults with a pack,
   file and line, the same regular expression is the natural reference for the grammar half of those errors;
   worth reusing rather than writing a third reading of the rule.
+- The Windows gate on hosted runners is flaky in two pre-existing tests, both about the runner and not the
+  engine: a folder still locked by Windows when `ScratchFolder.Dispose` removes it, and a 60 s timeout on
+  `git add --all` inside `ReleaseBuild_WithTheEngineRootGivenFromOutside_ShipsTheEngineBesideTheGame`. Neither
+  is this goal's code and neither reproduces locally, but both will keep turning the branch's Windows job red
+  at random, which is the goal's *Gates* item. Worth a retry or a longer timeout in those two tests - main's
+  code, so a change the owner's own branch should carry rather than this one.
 - The fuzz half asserts the outcome agrees with the grammar, but not the exact value an accepted text reads
   as - that is the fixed set's slow-tier sweeps, which are 100,038 texts rather than generated ones. A fuzz
   arm that also checked the value over `BigInteger` would be stronger; it was left out because 100,000
