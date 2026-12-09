@@ -7,7 +7,9 @@ argument-hint: <goal-folder-name>
 # Finish a goal
 
 1. Confirm every task in `work/$ARGUMENTS/plan.json` passes and `pwsh -NoProfile -File scripts/check.ps1 -Full`
-   is green on `goal/$ARGUMENTS`.
+   is green on `goal/$ARGUMENTS`. CI on the branch head must be green too before you write the summary; do
+   not wait for it here, the adversary runs meanwhile (re-run a job the hosted queue cancelled; a real
+   failure becomes a task, as in step 3).
 2. Rewrite `status.md` first (workflow doc, *Write for the owner*; e.g. `**Now:** In final review before it
    comes to you`), and commit it, so the adversary checks it with the rest. Then run the `adversary` agent on
    the goal, in the foreground, and wait for its report. Give it the goal folder
@@ -34,7 +36,9 @@ argument-hint: <goal-folder-name>
    Go on to step 5 when the adversary says SHIP, when its remaining findings are all recorded disagreements,
    or when this was the second round. After a second round that still found real problems, add no tasks: list
    the findings in the summary and give it the status "needs owner".
-5. Write `work/$ARGUMENTS/summary.md` for the owner. Under its `# ` title (the goal's plain *Name*) it starts
+5. First wait for CI on the branch head (`gh run watch`). If a job really failed, add a task for it and end
+   the session as in step 4 (after round 2: list it in the summary with the status "needs owner").
+   Then write `work/$ARGUMENTS/summary.md` for the owner. Under its `# ` title (the goal's plain *Name*) it starts
    with the owner layer, in plain words (workflow doc, *Write for the owner*):
 
    ```
