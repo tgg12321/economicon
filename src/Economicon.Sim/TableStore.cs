@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers;
+using System.Buffers.Binary;
+using System.IO.Hashing;
+using System.Runtime.InteropServices;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -9,10 +13,33 @@ namespace Economicon.Sim;
 /// section 4.3). A column holds <see cref="long"/> or <see cref="Fixed64"/> values, the two types whose bytes
 /// are the same on every machine (work/m1-table-stores-hashing/progress.md, T1).
 /// </summary>
+/// <remarks>
+/// Its byte form, version 1, every number little-endian: the version (4 bytes), the column count (4), the
+/// row count (8), one type code per column, zero bytes up to a multiple of 8, then each column's values in
+/// row order as they are in memory. The store's ID is not in it.
+/// </remarks>
 public sealed class TableStore : IStateStore
 {
+    private const uint FormVersion = 1;
+    private const int ColumnCountOffset = 4;
+    private const int RowCountOffset = 8;
+    private const int TypeCodesOffset = 16;
+
+    // Every column block starts at a multiple of this, so a reader can map a block straight into an array.
+    private const int BlockAlignment = 8;
+
+    private const byte LongCode = 1;
+    private const byte Fixed64Code = 2;
+
     private readonly Type[] _columnTypes;
     private readonly Array[] _columns;
+
+    // The form's header. The row count and the columns never change, so neither does it.
+    private readonly byte[] _header;
+
+    // Takes the form piece by piece, so no copy of the columns is made to hash them. One per store, never
+    // shared: the world owns its state.
+    private readonly XxHash3 _hasher = new();
 
     /// <summary>
     /// A table of <paramref name="rowCount"/> rows with one column per type in
@@ -22,8 +49,18 @@ public sealed class TableStore : IStateStore
     /// <exception cref="ArgumentException">
     /// A type in <paramref name="columnTypes"/> is neither <see cref="long"/> nor <see cref="Fixed64"/>.
     /// </exception>
+    /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public TableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
     {
+        // Here, not where the bytes are written: a table that cannot give the form's bytes is never made, and
+        // the tick pays nothing for the check.
+        if (!BitConverter.IsLittleEndian)
+        {
+            throw new PlatformNotSupportedException(
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot be made on a big-endian machine: a table's byte form is its columns as they are in memory, and that form is little-endian."));
+        }
+
         if (rowCount < 0)
         {
             throw new ArgumentOutOfRangeException(
@@ -42,6 +79,8 @@ public sealed class TableStore : IStateStore
                     $"Table store '{id}' cannot have a column of {_columnTypes[column]} (column {column}): a column holds {typeof(long)} or {typeof(Fixed64)}."),
                 nameof(columnTypes));
         }
+
+        _header = Header();
     }
 
     public NamespacedId Id { get; }
@@ -61,6 +100,30 @@ public sealed class TableStore : IStateStore
     public Span<T> Write<T>(int column)
         where T : unmanaged => Column<T>(column);
 
+    public void WriteBytes(IBufferWriter<byte> writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+
+        writer.Write(_header);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            writer.Write(Block(column));
+        }
+    }
+
+    /// <summary>xxHash3 with seed 0 over the byte form, hashed where the columns are: nothing is copied.</summary>
+    public ulong Hash()
+    {
+        _hasher.Reset();
+        _hasher.Append(_header);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            _hasher.Append(Block(column));
+        }
+
+        return _hasher.GetCurrentHashAsUInt64();
+    }
+
     // Null for a type that is not on the list. One array per column, exactly as long as the table has rows.
     private static Array? NewColumn(Type type, int rowCount)
     {
@@ -76,6 +139,27 @@ public sealed class TableStore : IStateStore
 
         return null;
     }
+
+    private byte[] Header()
+    {
+        var unpadded = TypeCodesOffset + _columns.Length;
+        var header = new byte[(unpadded + BlockAlignment - 1) / BlockAlignment * BlockAlignment];
+        BinaryPrimitives.WriteUInt32LittleEndian(header, FormVersion);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(ColumnCountOffset), (uint)_columns.Length);
+        BinaryPrimitives.WriteUInt64LittleEndian(header.AsSpan(RowCountOffset), (ulong)RowCount);
+        for (var column = 0; column < _columns.Length; column++)
+        {
+            header[TypeCodesOffset + column] = _columnTypes[column] == typeof(long) ? LongCode : Fixed64Code;
+        }
+
+        return header;
+    }
+
+    // A column's block of the form: its values' bytes as they are in memory.
+    private ReadOnlySpan<byte> Block(int column) =>
+        _columnTypes[column] == typeof(long)
+            ? MemoryMarshal.AsBytes<long>((long[])_columns[column])
+            : MemoryMarshal.AsBytes<Fixed64>((Fixed64[])_columns[column]);
 
     private T[] Column<T>(int column)
         where T : unmanaged
