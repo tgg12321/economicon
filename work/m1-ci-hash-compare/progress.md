@@ -1168,3 +1168,176 @@ Two green runs in a row on the branch, so the only reds this task saw were Q1's 
 this goal never touched) and the one fast test of mine that cost too much, now 5 ms.
 
 T7 passes.
+
+## 2026-12-09 - T8: the nightly benchmark workflow, and a complete run before it is on `main`
+
+What it does: `.github/workflows/nightly.yml` runs once a night (09:20 UTC), can be started by hand, and
+runs on a push to `nightly-try/**`. It checks out with `fetch-depth: 0`, resolves the commit to judge
+against, builds the head commit in Release and runs `econ bench engine --against <commit> --json` on one
+Ubuntu runner, printing the report in the log and uploading it with the commit beside it.
+
+`.github/comparison-commit.ps1` is the part with a decision in it, and it is a file of its own for the reason
+A10 gives for `compare-trails.ps1`: the job's own logic is then run by the test suite, not only by a push.
+`ComparisonCommitTests` drives it five ways over a history whose dates the test chose (`GitHistory`).
+
+### Decision: how the commit to judge against is found (T8, 2026-12-09)
+
+**Options:**
+- *From git's log of where a branch pointed* (`main@{24 hours ago}`). gitrevisions, read in this session, on
+  `[<refname>]@{<date>}`: it "specifies the value of the ref at a prior point in time", "This suffix may only
+  be used immediately following a ref name and the ref must have an existing log (*$GIT_DIR/logs/ref*)", and
+  "Note that this looks up the state of your **local** ref at a given time". A CI checkout's local log holds
+  one entry - the checkout itself.
+- *From history* (`git rev-list --max-count=1 --before=<cutoff> origin/main`). git-rev-list, read in this
+  session, on `--until=<date>` / `--before=<date>`: "Show commits older than *<date>*", and on
+  `-n <number>` / `--max-count=<number>`: "Limit the output to the first *<number>* commits that would be
+  shown". rev-list walks from the branch's tip backwards, so the first commit older than the cutoff is the
+  newest one old enough.
+
+**Sources:** https://git-scm.com/docs/gitrevisions and https://git-scm.com/docs/git-rev-list, both opened in
+this session. Measured here as well, in a fresh clone of this repository (`git clone --branch main` into a
+throwaway folder, the state a CI checkout is in):
+
+```
+$ git rev-parse main@{24.hours.ago}
+warning: log for 'main' only goes back to Wed, 9 Dec 2026 06:06:47 -0600
+376945356d9aa3252013d793086b42050c9b354e      <- the clone's own head: main as it is now
+$ git rev-parse origin/main@{24.hours.ago}
+fatal: ambiguous argument 'origin/main@{24.hours.ago}': unknown revision or path not in the working tree.
+$ git rev-list -1 --before=2026-12-08T12:06:40Z main
+840363ba07fb9fbc94390a908062cbed34b90ab9      <- a commit of 2026-12-08T05:56 -0600
+```
+
+So the log form fails two ways on a fresh clone: on the local branch it answers the head commit with a
+warning, and on the remote-tracking ref it is a fatal error. The first is the dangerous one - the job would
+judge the main line against itself, pass every scenario by construction and never go red.
+
+**Chosen:** from history. The script computes the cutoff as now minus `-HoursOld` hours (24 in the workflow)
+and takes `rev-list --max-count=1 --before=<cutoff> <branch>`, validates what git answered against
+`^[0-9a-f]{40}$` before it becomes a command line, resolves `-Head` to a sha the same way, and prints both
+with their dates and subjects. A branch with no commit that old is **exit 1 and not a skip**: nothing was
+measured and nobody asked for that, and the likeliest cause is a checkout that fetched too little history.
+`ComparisonCommit_InACloneWhoseLogOnlyKnowsTheClone_AnswersFromHistoryAndNotFromTheLog` is the test that
+holds this: it asserts both answers at once, the script's and the log's, so the two can never be confused
+again.
+
+### Decision: when and where the nightly job runs, and how it is seen before merge (T8, 2026-12-09)
+
+**Options**, against GitHub's events-that-trigger-workflows page, opened in this session:
+- *Schedule and the button alone.* "Scheduled workflows will only run on the default branch", "Scheduled
+  workflows run on the latest commit on the default branch" and, for both `schedule` and
+  `workflow_dispatch`, "This event will only trigger a workflow run if the workflow file exists on the
+  default branch". So neither fires before the owner merges, and goal.md asks for a complete run before
+  then.
+- *goal.md's default: a push to `nightly-try/**` **and** a push that changes the workflow's own file.* The
+  same page, under the `push` event: "If you use both the `branches` filter and the `paths` filter, the
+  workflow will only run when both filters are satisfied". The two halves of that default are one `push`
+  trigger with both filters, and GitHub ands them: a try branch whose change is to engine code - which is
+  exactly what T9's deliberate slowdown is - would then not run the job at all. The two halves cannot be
+  ored in one workflow.
+- *A branch pattern alone.* `branches: ['nightly-try/**']` with no paths filter. Every push of a branch
+  named for trying this job runs it, and no push of any other branch does. goal.md's own rule: "A benchmark
+  must not run on every push of every branch."
+
+**Chosen:** `schedule` at `20 9 * * *`, `workflow_dispatch`, and `push` on `branches: ['nightly-try/**']`
+alone - a departure from the second half of goal.md's default, on the evidence above that keeping it would
+cost T9 its proof. 09:20 UTC is 03:20 the owner's time and deliberately not on the hour: "The `schedule`
+event can be delayed during periods of high loads of GitHub Actions workflow runs. High load times include
+the start of every hour. ... To decrease the chance of delay, schedule your workflow to run at a different
+time of the hour." The runner is `ubuntu-latest`, goal.md's default: the comparison needs one runner, and
+Ubuntu is the cheapest and the shortest queue of the three.
+
+**What this costs:** the complete run asked for before merge is a run of the goal branch's own head commit,
+pushed a second time under `nightly-try/m1-ci-hash-compare` so the trigger reaches it. The run's head commit
+is the goal branch's tip; the branch it is reported under is the try branch. That branch joins the list for
+the owner to delete. The `check` workflow also fires on it and goes red there for the reason A14 records (a
+branch not named for this goal carrying this goal's folder is an owner's file changed, to main's gate) -
+which says nothing about the nightly job and is why the two are separate workflows.
+
+**Sources:** https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
+opened in this session.
+
+### What the job does about the three things that would make it say nothing
+
+- **A run with nothing new.** On a `schedule` run the script is given `-SkipWhenItIsTheHead`, so when the
+  newest commit of `origin/main` at least 24 hours old *is* the run's own head commit it prints "Nothing
+  new: ... Skipping the benchmark - measuring one commit twice says nothing about a slowdown", writes
+  `skip=true`, and the build and the benchmark steps do not run. A run started by hand or on a try branch
+  gets no switch and measures one commit twice on purpose: the pairs' own ratio is then what the runner's
+  noise looks like, which is the number a reader of a false alarm needs.
+- **A failure that looks like a pass.** No pipe after `econ`, so the step fails on the verb's own exit code:
+  a slowdown past `--against`'s tolerance, a byte allocated on the tick's thread, or a crash. The report is
+  printed and uploaded under `if: ${{ !cancelled() && ... }}`, so a red run still carries its numbers, and
+  no step uses `continue-on-error` (`CiWorkflowTests`).
+- **A baseline quietly recorded.** The command line carries no `--record` and no `--baselines`, and
+  `CiWorkflowTests.Workflows_RecordNoBaseline` now fails the build if any workflow line outside a comment
+  ever does. Shown to catch it: with `--record` added to the nightly command line the test failed naming
+  `nightly.yml:58`; the flag was removed and it passes.
+
+### Notes for review added by this task
+
+- `.github/workflows/nightly.yml` (new): the nightly benchmark job itself, which is this task.
+- `.github/comparison-commit.ps1` (new): the commit it judges against, in a file the test suite can run.
+
+### Evidence
+
+Fast gate in this worktree: `GREEN in 9.2s` (build 4.1s, tests (fast) 4.1s, guard scan 1.0s).
+
+New tests, all green (`dotnet test tests/Economicon.Quality.Tests --filter "FullyQualifiedName~ComparisonCommitTests"`:
+`Passed! - Failed: 0, Passed: 5`):
+
+- `ComparisonCommit_OfABranchWhoseNewestCommitIsTooYoung_AnswersTheNewestOneOldEnough` - over a history of
+  three commits (72 h, 36 h and 1 h old) the answer is the 36 h one: not the oldest, not the head.
+- `ComparisonCommit_InACloneWhoseLogOnlyKnowsTheClone_AnswersFromHistoryAndNotFromTheLog` - the one above.
+- `ComparisonCommit_WhenTheCommitItAnswersIsTheRunsOwnHead_OnAScheduledRun_SkipsAndSaysSo`
+- `ComparisonCommit_WhenTheCommitItAnswersIsTheRunsOwnHead_AndNothingAsksToSkip_DoesNot`
+- `ComparisonCommit_WhenNoCommitOfTheBranchIsOldEnough_ExitsRed_NamingTheBranchAndTheAge` - exit 1 naming
+  the branch and "8760 hours".
+- `CiWorkflowTests.Workflows_RecordNoBaseline` - shown red on a planted `--record`, above.
+
+Looked at, not only tested: the script run by hand in this worktree against this repository's real history,
+with `-Repository . -Branch origin/main -HoursOld 24 -Head <the branch's head>`:
+
+```
+The newest commit of 'origin/main' dated before 2026-12-08T12:13:48Z (24 hours before now):
+  against : 840363ba07fb9fbc94390a908062cbed34b90ab9  2026-12-08T05:56:53-06:00  test: reach the reference power ...
+  head    : 4fff27cabe6faf93096b46403333fbbda4583e55  2026-12-09T06:01:58-06:00  docs: record the two green runs ...
+exit=0
+against=840363ba07fb9fbc94390a908062cbed34b90ab9
+skip=false
+```
+
+the same commit the hand-run `git rev-list -1 --before=<cutoff> origin/main` answered above.
+
+### The complete run
+
+Run **48299847715**: https://github.com/tgg12321/economicon/actions/runs/48299847715 - the `bench` job
+**green in 1m22s**, on head commit `5df342e` (the goal branch's tip, pushed as
+`nightly-try/m1-ci-hash-compare` so the trigger reaches it).
+
+- **The commit it resolved**, printed by the job: `840363ba07fb9fbc94390a908062cbed34b90ab9`
+  (`2026-12-08T05:56:53-06:00`), against a cutoff of `2026-12-08T12:17:18Z` - the same commit the hand run
+  in this worktree resolved four minutes earlier, which is what a day-old commit of the main line was at
+  that hour.
+- **The report names it too**: `"baseCommit":"840363ba07fb9fbc94390a908062cbed34b90ab9"`,
+  `"baseBuiltNow":true` - the runner had to build it, which is most of the job's time. `against.txt` sits
+  beside the report in the `nightly-bench` artifact with the same sha.
+- **The verdict**: `"passed":5,"failed":0`, 12 pairs a scenario, tolerance 5 %.
+  `engine:diag-load` median ratio 0.996 (interval 0.982 to 1.004) and `engine:fixed-math` 1.019 (1.014 to
+  1.028), both inside the tolerance. `engine:dmath`, `engine:entity-ids` and `engine:rng-draws` are
+  `notCompared`, measured by the head alone: they do not exist on a commit of 2026-12-08, which is exactly
+  what a comparison against an older commit should say about a scenario added since.
+- **No baseline was read or written**, and the zero-byte rule held on every head run
+  (`"worstAllocatedBytes":0`). `engine:rng-draws` reported two broken absolute budgets on head run 9 of 12
+  (a 99th percentile of 7.98 ms against 6.3 ms) and still passed, which is `--against` mode as goal.md
+  decided it: on a shared runner the absolute times are reported and the ratio is what judges.
+- **Timing**: the whole job 1m22s - checkout 5 s, SDK 7 s, resolving the commit 4 s, the head build 8 s, and
+  the benchmark itself 46 s (both builds and 24 passes). No budget covers this job; goal.md asks only that
+  it be reported.
+
+The Node 20 deprecation annotation on `actions/checkout@v4` and `actions/setup-dotnet@v4` is the M0
+follow-up goal.md's *Scope* puts out of this goal: this workflow uses the same two actions the `check`
+workflow already does.
+
+T8 passes. Follow-up noticed, for the owner's list and not a task: once this file is on the default branch,
+the first scheduled run is the one that proves `schedule` itself fires - nothing before merge can.

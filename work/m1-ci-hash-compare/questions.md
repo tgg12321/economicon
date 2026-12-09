@@ -423,3 +423,50 @@ moved on one machine moves the money row and leaves the price row where it was.
 **To change it later:** the order is one line of the verb (`[.. EngineTrail.Sections(), .. mods]`). Sorting
 the sections instead would move no engine line today, but would let a mod's name decide where its section
 lands, which is the property this avoids.
+
+## A17 (T8, 2026-12-09): The commit the speed check compares against is found in the history, never in git's own log
+
+**Question:** How does the nightly job find "the newest commit of the main line at least 24 hours old"?
+
+**Options:**
+- *Git's log of where a branch pointed* (`main@{24 hours ago}`). gitrevisions: "the ref must have an
+  existing log (`$GIT_DIR/logs/<ref>`)" and it "looks up the state of your **local** ref at a given time". A
+  CI checkout's log holds one entry, the checkout itself.
+- *The history itself* (`git rev-list --max-count=1 --before=<cutoff> origin/main`). git-rev-list:
+  `--before=<date>` is "Show commits older than <date>", and rev-list walks from the tip backwards, so the
+  first one is the newest one old enough.
+
+**Chosen:** the history. Measured in a fresh clone of this repository, the state a CI checkout is in:
+`git rev-parse main@{24.hours.ago}` answered the clone's own head commit with a warning, and
+`origin/main@{24.hours.ago}` was a fatal error, while `rev-list --before` answered a commit of the day
+before. The first of those is the dangerous one: the job would judge the main line against itself, pass
+every scenario by construction and never go red. A branch with no commit that old fails the job rather than
+skipping it, because the likeliest cause is a checkout that fetched too little history.
+
+**To change it later:** one command in `.github/comparison-commit.ps1`, and the test that holds both answers
+at once (`ComparisonCommit_InACloneWhoseLogOnlyKnowsTheClone_AnswersFromHistoryAndNotFromTheLog`). Nothing
+outside the nightly job depends on it.
+
+## A18 (T8, 2026-12-09): The nightly check is tried before merge on branches named for it, and not on its own file
+
+**Question:** goal.md's default for seeing the nightly job before it is on the default branch is "a push to
+a branch matching `nightly-try/**`, and on a push that changes its own file". Can both be had?
+
+**Options:**
+- *Both, as the default says.* They are one `push` trigger with a `branches` filter and a `paths` filter,
+  and GitHub's events page says: "If you use both the `branches` filter and the `paths` filter, the workflow
+  will only run when both filters are satisfied". Anded, not ored - so a try branch whose change is to
+  engine code, which is exactly what T9's deliberate slowdown is, would not run the job at all.
+- *The branch pattern alone.* Every push of a branch named for trying this job runs it; no push of any other
+  branch does, which is goal.md's rule that a benchmark must not run on every push of every branch.
+- *The own-file filter alone.* The slowdown throwaway would never fire it, so T9 could not be proved.
+
+**Chosen:** the branch pattern alone, `branches: ['nightly-try/**']`, beside `schedule` at 09:20 UTC
+(03:20 the owner's time, deliberately not on the hour: GitHub's page warns the schedule event is delayed at
+the start of every hour) and `workflow_dispatch`. The runner is `ubuntu-latest`, goal.md's default. The
+complete run asked for before merge is therefore the goal branch's own head commit pushed a second time as
+`nightly-try/m1-ci-hash-compare`; that branch is listed for the owner to delete.
+
+**To change it later:** one line of the workflow. Once the file is on the default branch the schedule and
+the button work there and the push trigger is only for trying changes to the job, so it could be dropped
+entirely - at the cost of having no way to see a change to it before merge.

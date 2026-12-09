@@ -139,7 +139,7 @@
         "progress.md links one complete run on the goal branch, with the commit it resolved and the job's own duration."
       ],
       "depends": [],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 6; goal.md's *Approach* step 7. Independent of the trail: it needs only `econ bench engine --against`, which is on `main` already (`work/bench-ab/`), so it can be worked at any point - it sits here so the trail lands first. `--against` runs `git rev-parse` and adds a worktree for the comparison commit, which is why `fetch-depth: 0` is required (goal.md's risk '`--against` needs history'). Read `src/Economicon.Cli/BenchCommand.cs` for what `--against` does and prints, and `EngineSuite.cs` for the scenarios it runs. `schedule` fires only on the default branch and the run-by-hand button appears only there; starting a workflow from the `gh` CLI is outside the guard's allowed set, so the extra push trigger is how this is seen before merge. A benchmark must not run on every push of every branch. Never record or re-record a baseline, and never loosen `--against`'s tolerance: if a same-commit run fails, park the measurements in questions.md as a question for the owner (goal.md, *Owner decides*) - that kind is excluded from the orchestrating session's overnight delegation, because answering it would loosen a budget."
     },
