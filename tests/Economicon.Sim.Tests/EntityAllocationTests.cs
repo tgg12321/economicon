@@ -183,6 +183,45 @@ public class EntityAllocationTests
     }
 
     /// <summary>
+    /// The whole of a tick with entities in it: a system updates values, removes and spawns, the world
+    /// applies the commands, and when the tick closes every component and the entity IDs are hashed where
+    /// they lie. The free slots are copied into a list the IDs' store keeps from hash to hash.
+    /// </summary>
+    [Test]
+    public void Advance_WithSpawnsRemovalsUpdatesAndEveryStoreHashedAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(timedTicks: 64);
+        var herd = new HerdModule();
+
+        // One mule more comes on every odd tick and one goes on every even one, so every other tick closes
+        // with a slot free for the IDs' store to copy.
+        var world = host.Build([herd, new SystemsModule("b:keepers", [Herding.Keeping(herd, (in SystemContext context) =>
+        {
+            if (context.Tick % 2 == 1)
+            {
+                context.Spawn(herd.Mules);
+                return;
+            }
+
+            var mules = herd.Aged.GetEnumerator();
+            mules.MoveNext();
+            context.Remove(mules.Current.Ids[(int)((context.Tick + 1) % mules.Current.Ids.Length)]);
+        })])]);
+        NamespacedId[] stores = [HerdModule.AgeId, HerdModule.LoadId, HerdModule.PlaceId, NoEntities.StoreId];
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => world.Advance());
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every tick ran, every store was hashed at every one of them, and the herd
+        // is the size it began at with the one mule more of the last, odd tick.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(
+            stores.Select(store => world.GetStore(store).HashCount), Is.All.EqualTo((long)(WarmUpRuns + MeasuredRuns)));
+        Assert.That(world.Entities.LiveCount, Is.EqualTo(Herding.MulesKept + Herding.TreesKept + 1));
+    }
+
+    /// <summary>
     /// A system's query runs every tick over every table that has its components. The tables it matches
     /// are worked out when the world is built, and what it hands out are spans over the columns.
     /// </summary>

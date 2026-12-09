@@ -28,7 +28,7 @@ public class WorldHashTrailTests
         world.Advance();
 
         // The same entries whichever store the module registered first: the order is the stores' IDs'.
-        Assert.That(EntriesOf(world), Is.EqualTo(new[]
+        Assert.That(Trail.EntriesOf(world), Is.EqualTo(new[]
         {
             new HashTrailEntry(0, Id(Ledger), HashOfATableWhoseFirstValueIs(1)),
             new HashTrailEntry(0, Id(Vault), HashOfATableWhoseFirstValueIs(0)),
@@ -57,14 +57,14 @@ public class WorldHashTrailTests
         var first = firstHost.Build([Bank([Ledger, Vault]), Mint()]);
         var second = secondHost.Build([Bank([Ledger, Vault]), Mint()]);
 
-        AdvanceTicks(alone, Ticks);
-        AdvanceTicks(after, Ticks);
-        AdvanceInTurn(first, second, Ticks);
+        Trail.AdvanceTicks(alone, Ticks);
+        Trail.AdvanceTicks(after, Ticks);
+        Trail.AdvanceInTurn(first, second, Ticks);
 
-        var wanted = EntriesOf(alone);
-        Assert.That(EntriesOf(after), Is.EqualTo(wanted));
-        Assert.That(EntriesOf(first), Is.EqualTo(wanted));
-        Assert.That(EntriesOf(second), Is.EqualTo(wanted));
+        var wanted = Trail.EntriesOf(alone);
+        Assert.That(Trail.EntriesOf(after), Is.EqualTo(wanted));
+        Assert.That(Trail.EntriesOf(first), Is.EqualTo(wanted));
+        Assert.That(Trail.EntriesOf(second), Is.EqualTo(wanted));
 
         // A world that had recorded nothing would pass every comparison above: the modules' three stores
         // and the world's own store of its entity IDs, at every tick.
@@ -114,10 +114,10 @@ public class WorldHashTrailTests
             }
         })]);
 
-        AdvanceTicks(world, Ticks);
-        AdvanceTicks(other, Ticks);
+        Trail.AdvanceTicks(world, Ticks);
+        Trail.AdvanceTicks(other, Ticks);
 
-        var firstDifference = FirstDifference(EntriesOf(world), EntriesOf(other));
+        var firstDifference = Trail.FirstDifference(Trail.EntriesOf(world), Trail.EntriesOf(other));
         Assert.That(firstDifference, Is.EqualTo((TickOfTheOtherValue * StoresOfTheWorld) + LedgerAmongTheStores));
         Assert.That(other.HashTrail[firstDifference].Tick, Is.EqualTo(TickOfTheOtherValue));
         Assert.That(other.HashTrail[firstDifference].Store, Is.EqualTo(Id(Ledger)));
@@ -130,9 +130,9 @@ public class WorldHashTrailTests
         using var host = new WorldHost();
         var world = host.Build([Bank([Ledger, Vault])]);
 
-        AdvanceTicks(world, Ticks);
+        Trail.AdvanceTicks(world, Ticks);
 
-        var ofTheVault = Array.FindAll(EntriesOf(world), static entry => entry.Store == Id(Vault));
+        var ofTheVault = Array.FindAll(Trail.EntriesOf(world), static entry => entry.Store == Id(Vault));
         Assert.That(ofTheVault, Has.Length.EqualTo(Ticks));
         Assert.That(ofTheVault, Is.All.Property(nameof(HashTrailEntry.Hash)).EqualTo(HashOfATableWhoseFirstValueIs(0)));
         Assert.That(world.GetStore(Id(Vault)).HashCount, Is.EqualTo(1));
@@ -153,9 +153,9 @@ public class WorldHashTrailTests
         using var host = new WorldHost(hashInterval: 4);
         var world = host.Build([Bank([Ledger])]);
 
-        AdvanceTicks(world, Ticks);
+        Trail.AdvanceTicks(world, Ticks);
 
-        Assert.That(EntriesOf(world), Is.EqualTo(new[]
+        Assert.That(Trail.EntriesOf(world), Is.EqualTo(new[]
         {
             new HashTrailEntry(0, Id(Ledger), HashOfATableWhoseFirstValueIs(1)),
             new HashTrailEntry(0, NoEntities.StoreId, NoEntities.Hash()),
@@ -173,9 +173,9 @@ public class WorldHashTrailTests
         using var host = new WorldHost(hashTicks: 2);
         var world = host.Build([Bank([Ledger, Vault])]);
 
-        AdvanceTicks(world, 5);
+        Trail.AdvanceTicks(world, 5);
 
-        Assert.That(EntriesOf(world), Is.EqualTo(new[]
+        Assert.That(Trail.EntriesOf(world), Is.EqualTo(new[]
         {
             new HashTrailEntry(3, Id(Ledger), HashOfATableWhoseFirstValueIs(4)),
             new HashTrailEntry(3, Id(Vault), HashOfATableWhoseFirstValueIs(0)),
@@ -195,7 +195,7 @@ public class WorldHashTrailTests
 
         world.Advance();
 
-        Assert.That(EntriesOf(world), Is.EqualTo(new[] { new HashTrailEntry(0, NoEntities.StoreId, NoEntities.Hash()) }));
+        Assert.That(Trail.EntriesOf(world), Is.EqualTo(new[] { new HashTrailEntry(0, NoEntities.StoreId, NoEntities.Hash()) }));
     }
 
     [TestCase(-1)]
@@ -317,47 +317,6 @@ public class WorldHashTrailTests
         return table.Hash();
     }
 
-    private static HashTrailEntry[] EntriesOf(World world)
-    {
-        var entries = new HashTrailEntry[world.HashTrail.Count];
-        for (var i = 0; i < entries.Length; i++)
-        {
-            entries[i] = world.HashTrail[i];
-        }
-
-        return entries;
-    }
-
-    // The index of the first entry two trails differ in, or -1 when they do not.
-    private static int FirstDifference(HashTrailEntry[] trail, HashTrailEntry[] other)
-    {
-        for (var i = 0; i < trail.Length && i < other.Length; i++)
-        {
-            if (trail[i] != other[i])
-            {
-                return i;
-            }
-        }
-
-        return trail.Length == other.Length ? -1 : int.Min(trail.Length, other.Length);
-    }
-
-    private static void AdvanceTicks(World world, int ticks)
-    {
-        for (var tick = 0; tick < ticks; tick++)
-        {
-            world.Advance();
-        }
-    }
-
-    private static void AdvanceInTurn(World first, World second, int ticks)
-    {
-        for (var tick = 0; tick < ticks; tick++)
-        {
-            first.Advance();
-            second.Advance();
-        }
-    }
 
     // A builder with everything a world must be given and neither of the two hash settings.
     private static WorldBuilder NamingNoHashSettings(WorldHost host) =>

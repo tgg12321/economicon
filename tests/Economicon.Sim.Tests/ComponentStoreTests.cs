@@ -62,7 +62,7 @@ public class ComponentStoreTests
     }
 
     [Test]
-    public void WriteBytes_OfValuesThatDoNotFillEightBytes_FillsEachTablesValuesUpWithZeros()
+    public void WriteBytes_OfValuesThatDoNotFillEightBytes_FillsEachTablesValuesUpWithZerosAndTheyAreHashed()
     {
         using var host = new WorldHost();
         Component<byte> mark = null!;
@@ -79,6 +79,9 @@ public class ComponentStoreTests
         StructuralChanges.Apply(world, [], staged);
 
         Assert.That(Convert.ToHexString(BytesOfAnyStore(mark)), Is.EqualTo(BytesOfThreeMarks));
+
+        // The zeros are hashed too: the hash is of exactly the bytes written.
+        Assert.That(mark.Hash(), Is.EqualTo(XxHash3.HashToUInt64(BytesOfAnyStore(mark))));
     }
 
     // The place has a table with no entity in it (the stones), the load one table, the age two.
