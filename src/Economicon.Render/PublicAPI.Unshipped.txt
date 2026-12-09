@@ -26,3 +26,7 @@ static Economicon.Render.FrameStamps.operator ==(Economicon.Render.FrameStamps l
 ~override Economicon.Render.FrameStamps.ToString() -> string
 Economicon.Render.CompiledShader
 static Economicon.Render.CompiledShader.Load(string! shader, string! gpuBackend) -> byte[]!
+Economicon.Render.OffscreenTarget.DrawQuadAndReadFrame(byte red, byte green, byte blue, byte alpha, Economicon.Render.TexturedQuad! quad, System.Span<byte> pixels) -> Economicon.Render.FrameStamps
+Economicon.Render.TexturedQuad
+Economicon.Render.TexturedQuad.Dispose() -> void
+Economicon.Render.TexturedQuad.TexturedQuad(Economicon.Platform.App! app, int textureWidth, int textureHeight, System.ReadOnlySpan<byte> texturePixels) -> void

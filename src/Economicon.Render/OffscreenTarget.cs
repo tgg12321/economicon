@@ -16,6 +16,10 @@ public sealed unsafe class OffscreenTarget : IDisposable
     /// <summary>Red, green, blue and alpha, one byte each, in that order.</summary>
     public const int BytesPerPixel = 4;
 
+    // Plain 8-bit RGBA, which every backend can draw to: the bytes read back are the colour's own, in the
+    // order a picture file keeps them, with no sRGB curve in between.
+    internal const SDL_GPUTextureFormat Format = SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
     // The largest value of a colour channel, which the GPU takes as a fraction of it.
     private const float ChannelMax = byte.MaxValue;
 
@@ -36,12 +40,10 @@ public sealed unsafe class OffscreenTarget : IDisposable
         Height = height;
         _byteCount = checked(width * height * BytesPerPixel);
 
-        // Plain 8-bit RGBA, which every backend can draw to: the bytes read back are the colour's own, in
-        // the order a picture file keeps them, with no sRGB curve in between.
         var texture = new SDL_GPUTextureCreateInfo
         {
             type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
-            format = SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+            format = Format,
             usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
             width = (uint)width,
             height = (uint)height,
@@ -128,6 +130,33 @@ public sealed unsafe class OffscreenTarget : IDisposable
         return new(started, submitted, finished);
     }
 
+    /// <summary>
+    /// One frame, timed as <see cref="ClearAndReadFrame"/> times its own: clears the target to a colour, draws
+    /// the quad over it and downloads the result, all in one submission, then copies the pixels out.
+    /// </summary>
+    /// <exception cref="PlatformException">SDL could not hand the frame to the GPU or download the pixels.</exception>
+    public FrameStamps DrawQuadAndReadFrame(byte red, byte green, byte blue, byte alpha, TexturedQuad quad, Span<byte> pixels)
+    {
+        ObjectDisposedException.ThrowIf(_texture is null, this);
+        ArgumentNullException.ThrowIfNull(quad);
+        quad.ThrowIfDisposed();
+        ThrowIfNotTheTargetsSize(pixels);
+
+        var started = Stopwatch.GetTimestamp();
+        var commands = AcquireCommands();
+        var pass = BeginClearedPass(commands, red, green, blue, alpha);
+        quad.Draw(pass);
+        SDL_EndGPURenderPass(pass);
+
+        var fence = SubmitWithDownload(commands);
+        var submitted = Stopwatch.GetTimestamp();
+        WaitFor(fence);
+        var finished = Stopwatch.GetTimestamp();
+
+        CopyDownloaded(pixels);
+        return new(started, submitted, finished);
+    }
+
     public void Dispose()
     {
         if (_download is not null)
@@ -153,7 +182,11 @@ public sealed unsafe class OffscreenTarget : IDisposable
         }
     }
 
-    private void RecordClear(SDL_GPUCommandBuffer* commands, byte red, byte green, byte blue, byte alpha)
+    // A render pass with nothing drawn in it: the clear is what the pass does when it begins.
+    private void RecordClear(SDL_GPUCommandBuffer* commands, byte red, byte green, byte blue, byte alpha) =>
+        SDL_EndGPURenderPass(BeginClearedPass(commands, red, green, blue, alpha));
+
+    private SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands, byte red, byte green, byte blue, byte alpha)
     {
         var target = new SDL_GPUColorTargetInfo
         {
@@ -168,9 +201,7 @@ public sealed unsafe class OffscreenTarget : IDisposable
             load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR,
             store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE,
         };
-
-        // A render pass with nothing drawn in it: the clear is what the pass does when it begins.
-        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, null));
+        return SDL_BeginGPURenderPass(commands, &target, 1, null);
     }
 
     // Ends the commands with the download of the target and hands them to the GPU.
