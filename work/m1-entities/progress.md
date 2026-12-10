@@ -1596,6 +1596,12 @@ and `diag-load` at median 53,000 ns against its stored 59,400 ns baseline (T8's 
 - Looked at, not only tested: the `--json` report quoted above and the text report's `entity-load` lines -
   the two systems with their phases, the four store hashes, the live count, and `0 bytes`.
 
+### The existing test this task changed, and why
+`Bench_TheEnginesSuite_RunsEveryTickOfDiagLoad_AndReportsItWithNoByteAllocated` runs the whole suite against
+baselines of nothing that it records itself, one per scenario, so the eighth scenario needed its line too; CI
+caught it (the verb exits 1 when a scenario has no baseline for the machine), where the fast check does not
+run it. The test's shape and what it asserts are unchanged.
+
 ### Why the JSON and the public surface changed, one line each
 - **`src/Economicon.Cli`'s new public types** (`EntityLoadModule`, `Extent`, `EngineSuite.EntityLoadLiveCount`):
   the suite and its tests build and read the scenario's world, and `Economicon.Cli` has no declared public API

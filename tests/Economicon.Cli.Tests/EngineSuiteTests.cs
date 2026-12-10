@@ -313,6 +313,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, EntityIds, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ScheduleLoad, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, HashLoadScenario, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, EntityLoad, new ScenarioBaseline(0, 0, 0));
         using var engine = new EngineSuite();
         using var output = new StringWriter();
         using var error = new StringWriter();
