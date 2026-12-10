@@ -368,18 +368,19 @@ public class EngineSuiteTests
     }
 
     [Test]
-    public void Bench_ASuiteNothingBelongsTo_NamesTheEnginesSuiteAsTheOneTheVerbRuns()
+    public void Bench_ASuiteNothingBelongsTo_NamesBothSuitesTheVerbRuns()
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
 
         // The overload the program itself calls: no scenario is handed in, so the suites it knows are the
-        // engine's own. It measures nothing, so the clock standing still says nothing about the test.
+        // engine's own two. It measures nothing, so the clock standing still says nothing about the test.
         var exitCode = Program.Run(["bench", "nosuchsuite"], output, error, new StandingClock());
 
         Assert.That(exitCode, Is.EqualTo(UsageError));
         Assert.That(
-            error.ToString(), Does.StartWith($"Unknown suite 'nosuchsuite'. Suites: {EngineSuite.Name}"));
+            error.ToString(),
+            Does.StartWith($"Unknown suite 'nosuchsuite'. Suites: {EngineSuite.Name}, {PresentationSuite.Name}"));
         Assert.That(output.ToString(), Is.Empty);
     }
 

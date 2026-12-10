@@ -47,7 +47,7 @@ public static class Program
         switch (args)
         {
             case ["bench", .. var options]:
-                return BenchCommand.OfTheEnginesSuite(options, output, error, time);
+                return BenchSuites.Bench(options, output, error, time, BenchmarkHost.OfThisProcess);
             case [] or ["info"]:
                 output.WriteLine($"{EngineInfo.Name} (contract v{EngineInfo.ContractVersion})");
                 output.WriteLine($"Runtime: {RuntimeInformation.FrameworkDescription}, {Environment.ProcessorCount} logical cores");

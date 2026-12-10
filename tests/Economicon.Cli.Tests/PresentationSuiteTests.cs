@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.Json;
+using NUnit.Framework;
+
+namespace Economicon.Cli.Tests;
+
+/// <summary>
+/// The engine's presentation benchmark suite: what <c>econ bench presentation</c> holds, that the engine's own
+/// suite holds none of it, and what one pass of its frame scenario really runs.
+/// </summary>
+// SDL's state is process-wide and one App may exist at a time, so the pass below never runs beside another
+// fixture; the byte count of a measured frame is exact only there too
+// (work/m1-measurement/progress.md, T2).
+[NonParallelizable]
+public class PresentationSuiteTests
+{
+    private const string InputFrame = "presentation:input-frame";
+
+    [Test]
+    public void Scenarios_OfThePresentationSuite_AreTheFrameOfInput()
+    {
+        using var presentation = new PresentationSuite();
+
+        Assert.That(presentation.Scenarios().Select(scenario => scenario.Name), Is.EqualTo([InputFrame]));
+    }
+
+    // econ bench engine must stay free of SDL, so the frame scenario is in no suite of the headless engine's
+    // (goal.md, *Decisions already made*).
+    [Test]
+    public void Scenarios_OfTheEnginesSuite_NameNoPresentationScenario()
+    {
+        using var engine = new EngineSuite();
+
+        Assert.That(
+            engine.Scenarios().Select(scenario => scenario.Name),
+            Has.None.StartsWith($"{PresentationSuite.Name}:"));
+    }
+
+    // The budget the epic set for a frame of input: a median of a tenth of a millisecond and no byte
+    // allocated (goal.md, *Performance*).
+    [Test]
+    public void InputFrame_StatesTheEpicsBudgetAndAllowsNoByte()
+    {
+        using var presentation = new PresentationSuite();
+
+        var scenario = presentation.Scenarios().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(scenario.Budget.Median, Is.LessThanOrEqualTo(TimeSpan.FromMilliseconds(0.1)));
+            Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+            Assert.That(scenario.MayAllocate, Is.False);
+        });
+    }
+
+    /// <summary>
+    /// What <c>econ bench presentation --json</c> reports for the frame scenario: its median, 99th
+    /// percentile, maximum and the bytes a frame, judged against the baseline stored for the machine, as
+    /// every scenario of the engine's own suite is. The clock stands still, so every frame reads as no time
+    /// at all and nothing here is judged on the speed of the machine the tests run on.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void Bench_ThePresentationSuite_ReportsTheFramesFourNumbersAgainstTheStoredBaseline()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, InputFrame, new ScenarioBaseline(0, 0, 0));
+        using var presentation = new PresentationSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", PresentationSuite.Name, "--baselines", path, "--json"],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            presentation.Scenarios());
+
+        using var report = JsonDocument.Parse(output.ToString());
+        var scenario = report.RootElement.GetProperty("scenarios")[0];
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.Zero, error.ToString());
+            Assert.That(scenario.GetProperty("scenario").GetString(), Is.EqualTo(InputFrame));
+            Assert.That(scenario.GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
+            Assert.That(scenario.GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
+            Assert.That(scenario.GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+            Assert.That(scenario.GetProperty("allocatedBytes").GetInt64(), Is.Zero);
+            Assert.That(scenario.GetProperty("passes").GetBoolean(), Is.True);
+
+            // The frames of the pass, in the field a scenario says what it produced in.
+            Assert.That(
+                scenario.GetProperty("produced").GetString(),
+                Does.StartWith($"{PresentationSuite.InputFrameFrames} frames, "));
+        });
+    }
+
+    /// <summary>
+    /// One real pass of the frame scenario: every frame drains the burst the scenario injects before it, and
+    /// the thread that pumps allocates nothing. The pass opens a hidden window and starts SDL, which takes
+    /// about a second for the machine's gamepads, so this is of the slow tier.
+    /// </summary>
+    [Test]
+    [Category("Slow")]
+    public void InputFrame_OnePass_PumpsEveryFrameOfItsBurstAndAllocatesNothing()
+    {
+        using var presentation = new PresentationSuite();
+        var scenario = presentation.Scenarios().Single();
+
+        var measurement = ScenarioMeasurement.Of(scenario, TimeProvider.System);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(measurement.AllocatedBytes, Is.Zero);
+            Assert.That(measurement.MedianNanoseconds, Is.Positive);
+
+            // The frames of the latest pass and the last one's input state: a pass that skipped a frame
+            // would reach another count, and a burst that stopped arriving another state. The last measured
+            // frame is an odd-numbered one, which pushes the pad's left stick right over and lets its
+            // button go; the window's own two events end the frame, so the keyboard is lost and every held
+            // key reads released.
+            var produced = scenario.Produced?.Invoke();
+            Assert.That(produced, Does.StartWith($"{scenario.WarmUpTicks + scenario.MeasuredTicks} frames, "));
+            Assert.That(produced, Does.Contain($"\"frame\":{scenario.WarmUpTicks + scenario.MeasuredTicks + 1}"));
+            Assert.That(produced, Does.Contain("\"focused\":false").And.Contain("\"closeRequested\":true"));
+            Assert.That(produced, Does.Contain("\"keys\":{\"held\":[],\"pressed\":[\"A\",\"D\",\"Q\",\"S\",\"W\",\"Space\",\"LeftShift\"]"));
+            Assert.That(produced, Does.Contain("\"x\":64,\"y\":28").And.Contain("\"wheelY\":2"));
+            Assert.That(produced, Does.Contain($"\"name\":\"{PresentationSuite.InputFramePadName}\"").And.Contain("\"leftX\":1"));
+        });
+    }
+}
