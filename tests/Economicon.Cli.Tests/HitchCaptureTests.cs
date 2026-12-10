@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Core.Jobs;
@@ -188,6 +189,37 @@ public class HitchCaptureTests
     }
 
     /// <summary>
+    /// A world whose system splits its work keeps a ring for every thread the run was given, not for as
+    /// many as the machine would have chosen: a run told to use more than that would otherwise fail the
+    /// moment a chunk on one of the extra threads opened a zone.
+    /// </summary>
+    [Test]
+    public void Report_OfARunOfMoreThreadsThanTheMachinesDefault_HoldsTheZonesOfTheChunksOnEveryThread()
+    {
+        const int Ticks = 2;
+        var threads = JobThreads.Default + 1;
+        var path = _scenarios.Write(ScenarioOfChunkedTicks(Ticks));
+        using var written = new StringWriter();
+        using var problems = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["run", path, "--runs", _runs.Path, "--threads", threads.ToString(CultureInfo.InvariantCulture)],
+            written, problems, TimeProvider.System, new ModuleCatalog(() => new ChunkedZoneModule()));
+
+        var hitches = TheHitches();
+        Assert.Multiple(() =>
+        {
+            Assert.That((exitCode, problems.ToString()), Is.EqualTo((Ok, string.Empty)));
+            Assert.That(TheCapture().GetProperty("total").GetInt32(), Is.EqualTo(Ticks));
+            Assert.That(hitches, Has.Length.EqualTo(Ticks));
+            Assert.That(ZoneNamesOf(hitches[0]), Does.Contain(ChunkedZoneModule.ZoneName));
+            Assert.That(
+                hitches[0].GetProperty("zones").EnumerateArray().Select(zone => zone.GetProperty("thread").GetInt32()),
+                Is.All.InRange(0, threads - 1));
+        });
+    }
+
+    /// <summary>
     /// A tick that closed more zones than its thread's ring holds keeps the latest and says how many went,
     /// so a report never claims a captured tick's zones are all of them.
     /// </summary>
@@ -301,6 +333,20 @@ public class HitchCaptureTests
             "hitchBudgetMicroseconds": {{budgetMicroseconds}},
             "hitchLimit": {{hitchLimit}}
           }
+        }
+        """;
+
+    // Every tick a hitch, with no clock to stand in: a budget of one microsecond is under what any real tick
+    // of chunked work takes, so the hitch is the tick itself and not a number a test moved.
+    private static string ScenarioOfChunkedTicks(int ticks) =>
+        $$"""
+        {
+          "formatVersion": 1,
+          "name": "test:chunked-ticks",
+          "modules": [{ "id": "{{ChunkedZoneModule.Named}}", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": {{ticks}},
+          "settings": { "checkpointInterval": 1, "hitchBudgetMicroseconds": 1 }
         }
         """;
 

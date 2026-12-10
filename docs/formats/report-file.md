@@ -72,7 +72,18 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
     }
   ],
   "metrics": [{ "name": "diag:series0", "last": 100, "least": 100, "greatest": 100 }],
-  "errors": []
+  "errors": [],
+  "hitchCapture": { "budgetMicroseconds": 13900, "limit": 64, "captured": 1, "total": 1 },
+  "hitches": [
+    {
+      "tick": 4,
+      "durationNanoseconds": 21043200,
+      "zonesLost": 0,
+      "zones": [
+        { "name": "diag:system0", "thread": 0, "startNanoseconds": 1200, "durationNanoseconds": 20980000 }
+      ]
+    }
+  ]
 }
 ```
 
@@ -91,6 +102,8 @@ holds `log.jsonl` and no `report.json`: a run folder without a report is a run t
 | `systems` | Every system the world ran, in the order it ran them, each with the module that brought it, the phase it runs in, and its own three times. The module is what says which module - the engine's or a mod's - spent the tick. |
 | `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
 | `errors` | The engine errors the run met, each with the tick, the system, that system's module and what the exception said. A run with any of these exits 3. |
+| `hitchCapture` | The budget a tick had to pass to be a hitch, how many hitches the report holds in full, how many it holds and how many there were in all. `null` for a run that captured no hitches at all (`--no-hitches`), and then `hitches` is empty. |
+| `hitches` | The ticks that went over the budget, in the order they came, the `limit` earliest of them. |
 
 ### How the times are taken
 
@@ -102,6 +115,24 @@ part in 128 of the times in it, and the number reported is the longest time its 
 time is never under the real one and never more than that one part over it. The maximum is kept exactly as
 it was measured.
 
+### What a hitch holds
+
+A hitch is a tick whose whole time passed `hitchBudgetMicroseconds`. It holds the tick, what it took in
+nanoseconds, the zones of work that were open in it and how many zones it lost:
+
+| Field | What it is |
+|-------|------------|
+| `tick` | The tick that went over the budget. |
+| `durationNanoseconds` | What the whole tick took, the same number `tickTimes` is taken from. |
+| `zonesLost` | Zones the tick closed that the profiler no longer held when the hitch was written. Each thread keeps its latest 2,048 zones in a ring of its own, so a tick of more zones than that loses the earliest of them; a captured tick never claims its zones are all of them. |
+| `zones` | Each zone the tick closed and the profiler still held, oldest first, thread by thread: its `name` (the system's ID, or whatever the system named its own zone), the `thread` that closed it (0 for the thread that runs the systems, 1 and up for the workers its chunks ran on), `startNanoseconds` from the start of the tick and `durationNanoseconds`. |
+
+Only the `limit` earliest hitches are held in full; past it a tick over the budget is counted in
+`hitchCapture.total` and nothing more, so a run that hitches on every tick leaves a report of the same size
+as one that hitches once. A hitch goes onto a file of its own as the tick closes and is spliced into the
+report when the run ends, so neither the report nor the writer grows with how many hitches there were; a run
+folder a reader sees never holds that file.
+
 ### What two runs of one scenario may differ in
 
 Two runs of one scenario on one machine leave `log.jsonl` byte for byte the same, and `report.json` the same
@@ -110,7 +141,8 @@ but for:
 - `run`: the run's ID, its folder, and so the paths it holds;
 - `tickTimes` and each entry of `systems`, but for `tickTimes.ticks` and each system's `system`, `module` and
   `phase`: a time is what the machine did, not what the world computed;
-- the hitches a run captured, once hitch capture is in the report.
+- `hitchCapture` and `hitches`: which ticks went over the budget is what the machine did, not what the world
+  computed.
 
 Everything else - the format, the engine, the scenario, `pass`, `assertions`, `metrics`, `hashTrail` and
 `errors` - is the run's result and is the same on every run and every machine.
