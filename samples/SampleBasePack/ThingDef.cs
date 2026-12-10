@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Content;
 using Economicon.Core;
 
 namespace SampleBasePack;
@@ -31,6 +32,12 @@ public sealed record ThingDef
 
     /// <summary>A nested record.</summary>
     public required MeasureDef Measure { get; init; }
+
+    /// <summary>
+    /// A formula giving a fixed-point number, which the rules stage parses, checks and compiles at load. A
+    /// def file may leave it out.
+    /// </summary>
+    public StepFormula? Output { get; init; }
 
     /// <summary>A field a def file may leave out, which then reads as nothing.</summary>
     public string? Note { get; init; }

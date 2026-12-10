@@ -71,6 +71,21 @@ public class RuleStageTests
         });
     }
 
+    // Compiled at load, and ready to evaluate: the def's own field is folded in, so the rule gives the same
+    // number for every row without the value access being asked for anything.
+    [Test]
+    public void Of_ARuleOfTheDefsOwnFields_CompilesToARuleThatGivesWhatTheFieldHolds()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = Opened(folder, ADefWith(@"""output"": ""self.base * 2.0"""));
+
+        var load = ContentLoad.Of(packs, Rules.Registered(), Registered);
+
+        Assert.That(load.Errors, Is.Empty, Faults(load));
+        var results = Compiled.Evaluate(load.Rules.Rules[0].Rule, SampleRows.OfTheCatalogue, SampleRows.Count);
+        Assert.That(results, Is.All.EqualTo(Fixed64.FromRaw(5L << 32).Raw), "two and a half times two");
+    }
+
     [Test]
     public void Of_ADefWhoseRuleIsNotWrittenAsARuleIs_ReportsOneSyntaxFaultAtTheFaultyCharacter()
     {
@@ -126,6 +141,22 @@ public class RuleStageTests
             Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.RuleType));
             Assert.That(load.Errors[0].Message, Does.Contain(said));
             Assert.That(load.Errors[0].Where.Line, Is.EqualTo(8));
+        });
+    }
+
+    // A rule lives in a JSON string, so a character written as an escape is one character of the rule and
+    // several columns of the file: the fault after it is at the column of the faulty character itself
+    // (progress.md, T8). Here the '*' is written as an escape of six columns.
+    [Test]
+    public void Of_ARuleWithAnEscapeBeforeTheFault_ReportsTheColumnOfTheFaultyCharacterInTheFile()
+    {
+        var load = Loaded(@"""output"": ""self.rate " + Backslash + @"u002a % 2.0""");
+
+        Assert.That(load.Errors, Has.Length.EqualTo(1), Faults(load));
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors[0].Kind, Is.EqualTo(ContentErrorKind.RuleSyntax));
+            Assert.That(load.Errors[0].Where, Is.EqualTo(new ContentLocation("base", Defs, 8, 31)));
         });
     }
 
@@ -218,6 +249,12 @@ public class RuleStageTests
           "modifiers": [{ "target": "sample.rate", "kind": "add", "value": "self.base" }],
           "effects": [{ "target": "sample.stock", "kind": "add", "value": "-self.minimum", "when": "sample.closed" }]
         """;
+
+    /// <summary>
+    /// A backslash, written as its own code point so that nothing between this file and the compiler reads
+    /// what follows it as an escape.
+    /// </summary>
+    private static string Backslash => ((char)92).ToString();
 
     private static ContentLoad Loaded(string rules)
     {
