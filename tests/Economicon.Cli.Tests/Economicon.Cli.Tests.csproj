@@ -14,5 +14,8 @@
     <ProjectReference Include="../../src/Economicon.Cli/Economicon.Cli.csproj" />
     <ProjectReference Include="../../src/Economicon.Testing/Economicon.Testing.csproj" />
     <ProjectReference Include="../../testmods/TestMod/TestMod.csproj" />
+    <!-- The sample base pack: its def types are what the content verb's stage-(b) tests hand in, through the
+         same public registry a mod's def type goes through. No engine project names it. -->
+    <ProjectReference Include="../../samples/SampleBasePack/SampleBasePack.csproj" />
   </ItemGroup>
 </Project>

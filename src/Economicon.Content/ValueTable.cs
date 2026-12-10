@@ -5,14 +5,19 @@ namespace Economicon.Content;
 /// <summary>
 /// Builds a file's table of values. A container's children are gathered on a stack while it is open and
 /// copied into one contiguous run when it closes, so walking a container's children touches one stretch of
-/// memory. The arrays are trimmed when the file is finished, so what a read file keeps is what it holds and
-/// not the capacity it grew through.
+/// memory. The arrays are handed to the finished file as they are, with the count of what is in them: a copy
+/// to trim them costs as much as building them, and a tree is read, bound and dropped one file at a time, so
+/// the slack of the one file being read is never memory a load keeps
+/// (work/m3-defs-binding/progress.md, T10).
 /// </summary>
 internal sealed class ValueTable
 {
-    // A content file runs about one value per 12 bytes of source (T1, measured on the 6.9 MB file at
-    // content-read size), so starting there costs no doubling on a typical file and little on any file.
-    private const int SourceBytesPerValue = 12;
+    // A content file runs about one value per 10 bytes of source, measured over the def files of the
+    // content-read shape (580,001 values in 5,867 kB) and of the sample base pack. Sized a little under
+    // that, so the arrays are allocated once for a file of ordinary defs rather than doubling their way up
+    // from a low estimate: a read of the content-read shape allocated 3.9 times the table it kept while the
+    // estimate was 12 bytes a value and the arrays were trimmed on the way out (T10).
+    private const int SourceBytesPerValue = 8;
 
     private ContentNode[] _nodes;
     private int[] _children;
@@ -80,10 +85,6 @@ internal sealed class ValueTable
         _openCount = mark;
     }
 
-    internal ContentFile Finish(string pack, string path, ReadOnlyMemory<byte> source)
-    {
-        Array.Resize(ref _nodes, _nodeCount);
-        Array.Resize(ref _children, _childCount);
-        return new ContentFile(pack, path, source, _nodes, _children);
-    }
+    internal ContentFile Finish(string pack, string path, ReadOnlyMemory<byte> source) =>
+        new(pack, path, source, _nodes, _nodeCount, _children);
 }

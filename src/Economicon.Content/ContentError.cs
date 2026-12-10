@@ -60,10 +60,15 @@ public sealed record ContentError
         "dependency-cycle",
         "game-version-mismatch",
         "player-order-breaks-dependency",
+        "unknown-def-type",
+        "def-id-twice-in-pack",
+        "reserved-field-name",
+        "list-too-long",
+        "text-too-long",
     ];
 
     // Indexed by ContentStage, for the same reason.
-    private static readonly ImmutableArray<string> StageNames = ["none", "reading", "ordering"];
+    private static readonly ImmutableArray<string> StageNames = ["none", "reading", "ordering", "binding"];
 
     /// <summary>Reports a fault.</summary>
     /// <param name="kind">What is wrong.</param>
@@ -82,8 +87,12 @@ public sealed record ContentError
     /// <summary>What is wrong.</summary>
     public ContentErrorKind Kind { get; }
 
-    /// <summary>The loading stage that found the fault.</summary>
-    public ContentStage Stage { get; }
+    /// <summary>
+    /// The loading stage that found the fault. Settable with <c>with</c> because reading a file's bytes and
+    /// its JSON is work a later stage also does: a def file is read on stage (b)'s behalf, so what is wrong
+    /// with it is stage (b)'s finding and not stage (a)'s.
+    /// </summary>
+    public ContentStage Stage { get; init; }
 
     /// <summary>Where the fault is.</summary>
     public ContentLocation Where { get; }

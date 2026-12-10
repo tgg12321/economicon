@@ -14,7 +14,14 @@ namespace Economicon.Cli;
 /// </summary>
 internal static class ContentCommand
 {
-    public static int Run(string[] options, TextWriter output, TextWriter error)
+    /// <summary>
+    /// Runs one <c>econ content</c> command line. <paramref name="defTypes"/> are the def types the packs'
+    /// defs are checked against, or null when none were handed in: without them nothing says what fields a
+    /// def has, so stage (b) is reported as not run rather than reporting every def of every pack as one of a
+    /// type nobody registered.
+    /// </summary>
+    public static int Run(
+        string[] options, TextWriter output, TextWriter error, DefTypeRegistry? defTypes = null)
     {
         if (ContentOptions.Parse(options) is not { } asked)
         {
@@ -44,7 +51,13 @@ internal static class ContentCommand
 
         using (packs)
         {
-            var report = Reported(asked, packs);
+            // Stage (b) only where the def types are known, and only for validate: the layered answer for one
+            // path is about the files of a pack set and says nothing about its defs.
+            var load = defTypes is not null && asked.Verb == ContentVerb.Validate
+                ? ContentLoad.Of(packs, defTypes)
+                : null;
+
+            var report = Reported(asked, packs, load);
             if (asked.Json)
             {
                 output.WriteLine(JsonSerializer.Serialize(report, EconJsonContext.Default.ContentReport));
@@ -54,20 +67,21 @@ internal static class ContentCommand
                 WriteText(report, output);
             }
 
-            return packs.Ok ? ExitCode.Ok : ExitCode.ContentFaults;
+            return report.Ok ? ExitCode.Ok : ExitCode.ContentFaults;
         }
     }
 
-    private static ContentReport Reported(ContentOptions asked, PackSet packs) => new()
+    private static ContentReport Reported(ContentOptions asked, PackSet packs, ContentLoad? load) => new()
     {
-        Ok = packs.Ok,
+        Ok = load?.Ok ?? packs.Ok,
         GameVersion = asked.Game?.ToString(),
         GameVersionsChecked = asked.Game is not null,
+        DefsChecked = load?.DefsChecked ?? false,
         Packs = asked.Verb == ContentVerb.Validate ? Listed(packs.Packs, asked) : null,
 
         // A pack set with a fault has no load order, so there is no layered view to answer over either.
         File = asked.Verb == ContentVerb.File && packs.Ok ? Answered(asked, packs) : null,
-        Errors = Reported(packs.Errors, asked),
+        Errors = Reported(load?.Errors ?? packs.Errors, asked),
     };
 
     private static PackListing Listed(ImmutableArray<OrderedPack> packs, ContentOptions asked)
@@ -128,6 +142,9 @@ internal static class ContentCommand
             output.WriteLine(report.GameVersion is { } version
                 ? $"game versions: checked against {version}"
                 : "game versions: not checked, no game version was given");
+            output.WriteLine(report.DefsChecked
+                ? "defs: read and checked against the def types this run knows"
+                : "defs: not checked, no def types reached this run");
         }
 
         if (report.File is { } file)
