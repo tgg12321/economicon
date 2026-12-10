@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
@@ -12,14 +13,27 @@ namespace Economicon.Content;
 /// fault has been found. After the first fault nothing more is written - the hand-off is thrown away -
 /// while the walk goes on, so the def's remaining fields are still checked.
 /// </summary>
-internal sealed class DefBinding(
-    JsonSerializerOptions options,
-    Utf8JsonWriter writer,
-    NamespacedId typeId,
-    NamespacedId id)
+internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8JsonWriter writer)
 {
+    // The place an item of a list is written at, as a path says it: made once for the first few dozen
+    // indices, because every item of every list of every def names one and a pack of 20,000 defs holds
+    // hundreds of thousands of them (progress.md, T9).
+    private static readonly ImmutableArray<string> ItemIndices = Indices();
+
+    // Room for the longest number a def file may hold: the 256 digits the grammar allows, a sign, a point
+    // and a little over (NumberText; questions.md, A2). Anything longer is refused whatever it says.
+    private const int LongestNumberText = 288;
+
     private readonly List<ContentError> _faults = [];
     private readonly List<BoundField> _positions = [];
+
+    // What a C# type holds, and the fields of one record type by name: both read off the generated metadata,
+    // which never changes, so they are worked out once for a load rather than once per def (progress.md, T9).
+    private readonly Dictionary<Type, DefFieldType> _kinds = [];
+    private readonly Dictionary<JsonTypeInfo, DefField[]> _fieldsOf = [];
+
+    private NamespacedId _typeId;
+    private NamespacedId _id;
 
     // The names written, record by record: a record's own run starts where it was entered, so judging a
     // required field's presence costs ordinal comparisons rather than reading each name off the file
@@ -27,6 +41,21 @@ internal sealed class DefBinding(
     private readonly List<string> _written = [];
 
     public bool IsClean { get; private set; } = true;
+
+    /// <summary>
+    /// Makes the walk ready for the next def. The lists are cleared and kept, so a load of 20,000 defs
+    /// allocates one of each rather than 20,000; what a finished def took away - its positions and its
+    /// faults - was copied out of them before this is called (<see cref="DefBinder"/>).
+    /// </summary>
+    public void StartOver(NamespacedId typeId, NamespacedId id)
+    {
+        _typeId = typeId;
+        _id = id;
+        _faults.Clear();
+        _positions.Clear();
+        _written.Clear();
+        IsClean = true;
+    }
 
     public ImmutableArray<BoundField> Positions => [.. _positions];
 
@@ -71,8 +100,38 @@ internal sealed class DefBinding(
     /// <summary>One field as a def or a nested record of it wrote it.</summary>
     private void CheckField(JsonTypeInfo defType, ContentValue member, string path)
     {
-        var name = member.Text;
         var value = member.Child(0);
+
+        // By the file's own bytes, so the name of a field costs no string: a pack of 20,000 defs writes
+        // hundreds of thousands of them (progress.md, T9). A field of a def type can never be one of the
+        // names below, because the registry refuses a def type that declares one, so a name that is found
+        // here needs none of those checks.
+        var field = FieldNamed(defType, member.RawText);
+        if (field is null)
+        {
+            CheckUnknownField(member, value, path);
+            return;
+        }
+
+        var fieldPath = Join(path, field.Name);
+        _written.Add(field.Name);
+        _positions.Add(new BoundField(fieldPath, value.Where));
+        if (IsClean)
+        {
+            // The name as UTF-8, worked out with the table: the writer would otherwise encode the same
+            // dozen names once for every def of the pack.
+            writer.WritePropertyName(field.Written);
+        }
+
+        WriteField(field.Field.PropertyType, fieldPath, value);
+    }
+
+    // A name no field of the def type carries: one of the two the loader itself read, one kept for a feature
+    // still to come, or a mistake. Off the walk's own path, because it is the one place a field's name has to
+    // become a string and nothing in a pack that loads ever reaches it.
+    private void CheckUnknownField(ContentValue member, ContentValue value, string path)
+    {
+        var name = member.Text;
 
         // Only on the def itself: inside a nested record these are fields like any other, so a
         // stray one is reported rather than quietly passed over.
@@ -92,24 +151,10 @@ internal sealed class DefBinding(
             return;
         }
 
-        var property = PropertyNamed(defType, name);
-        if (property is null)
-        {
-            // The def type as the file names it, not the name of the record it binds to: a modder has
-            // read the one and never the other. The field path says which record of the def it is in.
-            Fault(ContentErrorKind.UnknownField, value.Where, Join(path, name),
-                $"'{name}' is not a field of '{typeId}'");
-            return;
-        }
-
-        _written.Add(property.Name);
-        _positions.Add(new BoundField(Join(path, name), value.Where));
-        if (IsClean)
-        {
-            writer.WritePropertyName(property.Name);
-        }
-
-        WriteField(property.PropertyType, Join(path, name), value);
+        // The def type as the file names it, not the name of the record it binds to: a modder has
+        // read the one and never the other. The field path says which record of the def it is in.
+        Fault(ContentErrorKind.UnknownField, value.Where, Join(path, name),
+            $"'{name}' is not a field of '{_typeId}'");
     }
 
     // A field that is there but wrong is never also reported missing: presence is the name being written,
@@ -121,214 +166,9 @@ internal sealed class DefBinding(
             if (property.IsRequired && !WasWritten(property.Name, mark))
             {
                 Fault(ContentErrorKind.MissingField, written.Where, Join(path, property.Name),
-                    $"a def of '{typeId}' needs a field '{Join(path, property.Name)}' and this one has none");
+                    $"a def of '{_typeId}' needs a field '{Join(path, property.Name)}' and this one has none");
             }
         }
-    }
-
-    // Every kind the registry accepts, and it accepts nothing else, so there is no other case to meet.
-    private void WriteField(Type fieldType, string path, ContentValue value)
-    {
-        var field = DefFieldType.Of(fieldType, options);
-        switch (field.Kind)
-        {
-            case DefFieldKind.Whole:
-                WriteWhole(path, value);
-                break;
-
-            case DefFieldKind.Step:
-                WriteStep(path, value);
-                break;
-
-            case DefFieldKind.Truth:
-                WriteTruth(path, value);
-                break;
-
-            case DefFieldKind.Text:
-                WriteText(path, value);
-                break;
-
-            case DefFieldKind.Reference:
-                WriteReference(path, value);
-                break;
-
-            case DefFieldKind.List:
-                WriteList(field.Element!, path, value);
-                break;
-
-            default:
-                WriteRecord(options.GetTypeInfo(fieldType), path, value);
-                break;
-        }
-    }
-
-    private void WriteRecord(JsonTypeInfo record, string path, ContentValue value)
-    {
-        if (value.Kind != ContentValueKind.Record)
-        {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-                $"a record was wanted, {Written(value.Kind)} is here");
-            return;
-        }
-
-        Check(record, new WrittenFields(value), path);
-    }
-
-    private void WriteList(Type itemType, string path, ContentValue value)
-    {
-        if (value.Kind != ContentValueKind.Array)
-        {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-                $"a list was wanted, {Written(value.Kind)} is here");
-            return;
-        }
-
-        if (value.ChildCount > DefSet.MaxListLength)
-        {
-            Fault(ContentErrorKind.ListTooLong, value.Where, path,
-                FormattableString.Invariant(
-                    $"a list holds at most {DefSet.MaxListLength} items; this one holds {value.ChildCount}"));
-            return;
-        }
-
-        if (IsClean)
-        {
-            writer.WriteStartArray();
-        }
-
-        for (var index = 0; index < value.ChildCount; index++)
-        {
-            var item = value.Child(index);
-            var itemPath = FormattableString.Invariant($"{path}[{index}]");
-            _positions.Add(new BoundField(itemPath, item.Where));
-            WriteField(itemType, itemPath, item);
-        }
-
-        if (IsClean)
-        {
-            writer.WriteEndArray();
-        }
-    }
-
-    private void WriteWhole(string path, ContentValue value)
-    {
-        if (!IsNumber(path, value))
-        {
-            return;
-        }
-
-        if (!NumberText.TryParseWhole(value.Text, out var whole, out var reason))
-        {
-            Fault(ContentErrorKind.MalformedNumber, value.Where, path,
-                $"'{value.Text}' is not a count: {NumberText.SaidPlainly(reason)}");
-            return;
-        }
-
-        if (IsClean)
-        {
-            writer.WriteNumberValue(whole);
-        }
-    }
-
-    private void WriteStep(string path, ContentValue value)
-    {
-        if (!IsNumber(path, value))
-        {
-            return;
-        }
-
-        if (!NumberText.TryParseFixed64(value.Text, out var step, out var reason))
-        {
-            Fault(ContentErrorKind.MalformedNumber, value.Where, path,
-                $"'{value.Text}' is not a number here: {NumberText.SaidPlainly(reason)}");
-            return;
-        }
-
-        // The raw step, so the converter on the other side reads one integer and no text twice.
-        if (IsClean)
-        {
-            writer.WriteNumberValue(step.Raw);
-        }
-    }
-
-    private void WriteTruth(string path, ContentValue value)
-    {
-        if (value.Kind is not (ContentValueKind.True or ContentValueKind.False))
-        {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-                $"true or false was wanted, {Written(value.Kind)} is here");
-            return;
-        }
-
-        if (IsClean)
-        {
-            writer.WriteBooleanValue(value.Kind == ContentValueKind.True);
-        }
-    }
-
-    private void WriteText(string path, ContentValue value)
-    {
-        if (value.Kind != ContentValueKind.Text)
-        {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-                $"text was wanted, {Written(value.Kind)} is here");
-            return;
-        }
-
-        var written = value.QuotedText;
-        var bytes = written.Length - 2;
-        if (bytes > DefSet.MaxTextBytes)
-        {
-            Fault(ContentErrorKind.TextTooLong, value.Where, path,
-                FormattableString.Invariant(
-                    $"a text value holds at most {DefSet.MaxTextBytes} bytes; this one holds {bytes}"));
-            return;
-        }
-
-        // The text exactly as the file wrote it, quotes and escapes included: the escapes are the
-        // platform's to resolve when the hand-off is read, so no text is escaped or unescaped twice and
-        // a value with no escape in it is copied straight across.
-        if (IsClean)
-        {
-            writer.WriteRawValue(written);
-        }
-    }
-
-    private void WriteReference(string path, ContentValue value)
-    {
-        if (value.Kind != ContentValueKind.Text)
-        {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-                $"a reference of the form 'pack:name' was wanted, {Written(value.Kind)} is here");
-            return;
-        }
-
-        var written = value.Text;
-        var reason = NamespacedId.ReasonItIsNotAnId(written);
-        if (reason is not null)
-        {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-                $"'{written}' is not a reference of the form 'pack:name': {reason}");
-            return;
-        }
-
-        // An ID holds no character that JSON escapes, so what is written here is what the file wrote.
-        if (IsClean)
-        {
-            writer.WriteStringValue(written);
-        }
-    }
-
-    private bool IsNumber(string path, ContentValue value)
-    {
-        if (value.Kind == ContentValueKind.Number)
-        {
-            return true;
-        }
-
-        Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-            $"a number was wanted, {Written(value.Kind)} is here");
-        return false;
     }
 
     private bool WasWritten(string name, int mark)
@@ -349,7 +189,7 @@ internal sealed class DefBinding(
         IsClean = false;
         _faults.Add(new ContentError(kind, ContentStage.Binding, where, message)
         {
-            Ids = [typeId.ToString(), id.ToString(), fieldPath],
+            Ids = [_typeId.ToString(), _id.ToString(), fieldPath],
         });
     }
 
@@ -362,29 +202,52 @@ internal sealed class DefBinding(
         => string.Equals(name, ReservedFieldNames.Type, StringComparison.Ordinal)
         || string.Equals(name, ReservedFieldNames.Id, StringComparison.Ordinal);
 
-    private static JsonPropertyInfo? PropertyNamed(JsonTypeInfo defType, string name)
+    // The field of a record type whose name is these bytes, or none. The table is worked out the first time
+    // that type is met: a dozen span comparisons cost nothing beside the string a name would otherwise
+    // become, and a mismatch is settled by the first byte (progress.md, T9).
+    private DefField? FieldNamed(JsonTypeInfo defType, ReadOnlySpan<byte> name)
     {
-        foreach (var property in defType.Properties)
+        if (!_fieldsOf.TryGetValue(defType, out var fields))
         {
-            if (string.Equals(property.Name, name, StringComparison.Ordinal))
+            fields = [.. defType.Properties.Select(static property => new DefField(property))];
+            _fieldsOf[defType] = fields;
+        }
+
+        foreach (var field in fields)
+        {
+            if (name.SequenceEqual(field.Utf8Name))
             {
-                return property;
+                return field;
             }
         }
 
         return null;
     }
 
+    // The first indices a list item is written at, as text. Past them the path is built as it was.
+    private static ImmutableArray<string> Indices()
+    {
+        var indices = ImmutableArray.CreateBuilder<string>(64);
+        for (var index = 0; index < 64; index++)
+        {
+            indices.Add(index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return indices.MoveToImmutable();
+    }
+
     private static string Join(string path, string name) => path.Length == 0 ? name : $"{path}.{name}";
 
-    private static string Written(ContentValueKind kind) => kind switch
+    // One field of a def type, with its name in the two forms the walk needs it in: the file's bytes to
+    // match against, and the encoded form the hand-off is written with.
+    private sealed class DefField(JsonPropertyInfo field)
     {
-        ContentValueKind.Record => "a record",
-        ContentValueKind.Array => "a list",
-        ContentValueKind.Text => "text",
-        ContentValueKind.Number => "a number",
-        ContentValueKind.True => "true",
-        ContentValueKind.False => "false",
-        _ => "nothing at all",
-    };
+        public JsonPropertyInfo Field { get; } = field;
+
+        public string Name { get; } = field.Name;
+
+        public byte[] Utf8Name { get; } = Encoding.UTF8.GetBytes(field.Name);
+
+        public JsonEncodedText Written { get; } = JsonEncodedText.Encode(field.Name);
+    }
 }

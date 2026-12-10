@@ -19,7 +19,7 @@ namespace Economicon.Content;
 /// init-only property throws by design - so a half-built def never exists and no fault can follow from
 /// another.
 /// </remarks>
-internal sealed class DefBinder
+internal sealed class DefBinder : IDisposable
 {
     // One def of the content-read shape is about 300 bytes on the hand-off; the buffer grows to the largest
     // def a pack holds and is then reused for every def after it.
@@ -28,6 +28,12 @@ internal sealed class DefBinder
     private readonly JsonSerializerOptions _options;
     private readonly Dictionary<NamespacedId, Type> _defTypes;
     private readonly ArrayBufferWriter<byte> _handOff = new(InitialHandOffBytes);
+
+    // One writer and one walk for every def of a load, reset between defs rather than made again. A pack of
+    // 20,000 defs is 20,000 of each otherwise, and what they allocate is what the content-read scenario
+    // measured as the larger half of its time (work/m3-defs-binding/progress.md, T9).
+    private readonly Utf8JsonWriter _writer;
+    private readonly DefBinding _binding;
 
     /// <summary>
     /// A binder over the def types of one registry, created by <see cref="DefTypeRegistry.Binder"/>: the
@@ -38,7 +44,12 @@ internal sealed class DefBinder
     {
         _options = options;
         _defTypes = new Dictionary<NamespacedId, Type>(defTypes);
+        _writer = new Utf8JsonWriter(_handOff);
+        _binding = new DefBinding(options, _writer);
     }
+
+    /// <summary>Returns the writer the hand-off is written through.</summary>
+    public void Dispose() => _writer.Dispose();
 
     /// <summary>Whether a def type is registered under this type ID, which a def file may name anything in.</summary>
     public bool Knows(NamespacedId typeId) => _defTypes.ContainsKey(typeId);
@@ -60,8 +71,9 @@ internal sealed class DefBinder
         var typeInfo = _options.GetTypeInfo(defType);
 
         _handOff.ResetWrittenCount();
-        using var writer = new Utf8JsonWriter(_handOff);
-        var binding = new DefBinding(_options, writer, typeId, id);
+        _writer.Reset(_handOff);
+        var binding = _binding;
+        binding.StartOver(typeId, id);
         binding.Check(typeInfo, def, string.Empty);
         if (!binding.IsClean)
         {
@@ -73,7 +85,7 @@ internal sealed class DefBinder
             return null;
         }
 
-        writer.Flush();
+        _writer.Flush();
         var reader = new Utf8JsonReader(_handOff.WrittenSpan);
         return new BoundDef(
             typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, typeInfo)!, binding.Positions);

@@ -73,7 +73,7 @@ public sealed class DefSet
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(defTypes);
 
-        var binder = defTypes.Binder();
+        using var binder = defTypes.Binder();
         var defs = ImmutableArray.CreateBuilder<BoundDef>();
         var faults = ImmutableArray.CreateBuilder<ContentError>();
 

@@ -59,6 +59,14 @@ public readonly record struct ContentValue
     /// <see cref="ContentValueKind.Text"/> or a <see cref="ContentValueKind.Member"/> starts one byte past
     /// its opening quote and ends at its closing one, so the quotes are the bytes on either side of it.
     /// </summary>
+    /// <summary>
+    /// The text of this value as the file holds it, in the file's own bytes: a field's name, or the digits of
+    /// a number. Nothing is copied or decoded, so a stage that reads thousands of names and numbers out of
+    /// one file reads the file's memory rather than making a string of each (work/m3-defs-binding/progress.md,
+    /// T9).
+    /// </summary>
+    internal ReadOnlySpan<byte> RawText => File.Source.Span.Slice(Node.TextStart, Node.TextLength);
+
     internal ReadOnlySpan<byte> QuotedText =>
         File.Source.Span.Slice(Node.TextStart - 1, Node.TextLength + 2);
 
