@@ -665,3 +665,6 @@ Fixes the merge needed, each minimal:
 - `PublicAPI.Unshipped.txt` (Sim and Testing): the union of both sides; no entry left whose member is gone.
 
 Fast check after the merge: `GREEN`.
+## Merge hygiene (orchestrator note, 2026-12-10T18:15Z)
+
+Three lanes merge into main in parallel. Put any new benchmark scenario in its own `src/Economicon.Cli/EngineSuite.<Scenario>.cs` partial, and keep edits to shared lists (engine suite scenario list, PublicAPI files, baselines.jsonl, .github/macos-gate.slnf) to appended lines.
