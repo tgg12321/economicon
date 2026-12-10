@@ -1695,3 +1695,49 @@ T9 and run the autopilot for this goal.
 
 **Evidence:** fast check `GREEN in 14.0s` with the same three notes for review as before (reasons under T3 to
 T7). `EngineSuiteTests`, `RulesLoad*`, `RulesCommand*` and `DiagCommandTests` including the slow ones: 66 passed.
+
+## Merge of main with defs-binding and jobs (2026-12-10)
+
+**In one line:** `origin/main` merged (`fdb7971`: `m3-defs-binding`, `m1-jobs`); both goals T8 and T9 waited on
+are now on `main`, so nothing blocks them (`blocked_by` was already null on both since the last merge).
+
+**Conflicts, each kept from both sides**
+- `PublicAPI.Unshipped.txt` (Content and Core): union of both sides' lines, no duplicate line.
+- `Economicon.Content.Tests.csproj`: main's `SampleBasePack` reference and reflection-off setting plus this
+  goal's Testing reference comment.
+- `EngineSuite.cs`: main's `entity-load` and `content-read` kept, `rules-load` appended after them in the
+  tick-thread list (main moved the jobs-load and core-load-worlds variants to lists of their own after it).
+  The file stays at 399 lines, so nothing moved.
+- `EngineSuiteTests.cs`: main's version plus this goal's constants, the name in the suite's list, the zero
+  baseline in the whole-suite test and the two rules-load tests, found by name. No expectation changed.
+
+**What `m3-defs-binding` shipped that T8 should use** (its `summary.md` has the rest)
+- `DefTypeRegistry` (Content, public): `new DefTypeRegistry()`, `Add<TDef>(NamespacedId typeId,
+  IJsonTypeInfoResolver metadata)`; field kinds `long`, `Fixed64`, `bool`, text, `pack:name` reference, lists
+  and nested records. The kind enum and field table (`DefFieldKind`, `DefFieldType`, `DefBinding.DefField`)
+  are internal: T8's rule field kind is added there and surfaced through the registry.
+- `DefSet.Of(ContentLookup files, DefTypeRegistry defTypes)` binds `defs/` files: `Defs`, `Errors`, `Ok`;
+  limits `MaxListLength`, `MaxTextBytes`. The binder is `DefBinder`/`DefBinding` (internal, source-generated
+  System.Text.Json, no reflection; the Content test project runs with reflection off).
+- `BoundDef`: `Id`, `TypeId`, `Value`, `Fields` (`BoundField(Path, Where)`), `Where`, and `WhereOf(fieldPath)`
+  -> `ContentLocation(Pack, Path, Line, Column)`: the position a rule in a field is parsed at.
+- `ContentLoad.Of(PackSet packs, DefTypeRegistry defTypes, params ReadOnlySpan<ContentCheck> later)`:
+  `Defs`, `Errors`, `Ok`, `DefsChecked`. `ContentCheck(ImmutableArray<BoundDef> defs,
+  ICollection<ContentError> faults)` is the hook for a later stage: rules are stage (d), run only when binding
+  found no fault. Stages so far: `ContentStage.Reading`, `Ordering`, `Binding`.
+- `ContentError(kind, stage, where, message)` with `Ids`, `Also`; new kinds up to `TextTooLong = 47`.
+- `NumberText` (Core): `TryParseFixed64(span, out Fixed64, out NumberTextFault)`, `TryParseWhole(...)`,
+  `SaidPlainly(fault)`, `MaxDigits = 256`: the exact decimal parser for fractional literals (A3).
+- `econ content validate` calls `ContentCommand` with an optional `DefTypeRegistry`; with none it reports
+  `"defsChecked":false` (defs-binding A8). `samples/SampleBasePack` and `testmods/TestMod` register def types
+  through the public registry; `ContentReadLoad.DefTypeRegistry()` in the CLI is an example.
+
+**Merge hygiene** (three lanes merge into `main` in parallel)
+- A new benchmark scenario goes in its own `EngineSuite.<Scenario>.cs` partial, one line in the scenario list.
+- Edits to shared lists (the scenario list, `PublicAPI.*.txt`, `benchmarks/baselines.jsonl`,
+  `.github/macos-gate.slnf`) stay appended lines; never reorder or rewrap existing ones.
+
+**Evidence:** fast check `GREEN in 28.2s`. Its three notes for review are the same as before the merge, with
+their reasons already under T3 to T7: `ci.yml` (T7, the NativeAOT fingerprint step) and the two
+`PublicAPI.Unshipped.txt` files (T3 to T6 declared the rules API and the non-throwing Core forms; this merge
+only adds main's lines beside them).
