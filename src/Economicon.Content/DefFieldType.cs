@@ -15,29 +15,9 @@ internal readonly record struct DefFieldType(DefFieldKind Kind, Type? Element)
     /// <summary>The kind of field a C# type is, and for a list the C# type of its items.</summary>
     public static DefFieldType Of(Type fieldType, JsonSerializerOptions options)
     {
-        if (fieldType == typeof(long))
+        if (KindOfOneValue(fieldType) is { } kind)
         {
-            return new DefFieldType(DefFieldKind.Whole, null);
-        }
-
-        if (fieldType == typeof(Fixed64))
-        {
-            return new DefFieldType(DefFieldKind.Step, null);
-        }
-
-        if (fieldType == typeof(bool))
-        {
-            return new DefFieldType(DefFieldKind.Truth, null);
-        }
-
-        if (fieldType == typeof(string))
-        {
-            return new DefFieldType(DefFieldKind.Text, null);
-        }
-
-        if (fieldType == typeof(NamespacedId))
-        {
-            return new DefFieldType(DefFieldKind.Reference, null);
+            return new DefFieldType(kind, null);
         }
 
         // Anything else is a list or a nested record only if the compiler wrote metadata for it, which is
@@ -56,4 +36,51 @@ internal readonly record struct DefFieldType(DefFieldKind Kind, Type? Element)
             ? new DefFieldType(DefFieldKind.Record, null)
             : new DefFieldType(DefFieldKind.Unsupported, null);
     }
+
+    /// <summary>
+    /// The kind of the C# types a def file writes one value of, or null for a list or a nested record, which
+    /// are told apart by the metadata the compiler wrote and not by the type alone.
+    /// </summary>
+    private static DefFieldKind? KindOfOneValue(Type fieldType)
+    {
+        if (fieldType == typeof(long))
+        {
+            return DefFieldKind.Whole;
+        }
+
+        if (fieldType == typeof(Fixed64))
+        {
+            return DefFieldKind.Step;
+        }
+
+        if (fieldType == typeof(bool))
+        {
+            return DefFieldKind.Truth;
+        }
+
+        if (fieldType == typeof(string))
+        {
+            return DefFieldKind.Text;
+        }
+
+        if (fieldType == typeof(NamespacedId))
+        {
+            return DefFieldKind.Reference;
+        }
+
+        if (fieldType == typeof(RuleModifier))
+        {
+            return DefFieldKind.Modifier;
+        }
+
+        return fieldType == typeof(RuleEffect) ? DefFieldKind.Effect : KindOfARule(fieldType);
+    }
+
+    // The four kinds of rule, each written as one text value the binder copies across. Which of them a field
+    // holds is what says the result its rule must give.
+    private static DefFieldKind? KindOfARule(Type fieldType) =>
+        fieldType == typeof(StepFormula) || fieldType == typeof(WholeFormula)
+            || fieldType == typeof(RuleCondition) || fieldType == typeof(TargetFormula)
+            ? DefFieldKind.Rule
+            : null;
 }

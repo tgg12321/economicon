@@ -45,16 +45,34 @@ public static partial class DMath
     /// </exception>
     public static Fixed64 Pow(Fixed64 value, Fixed64 exponent)
     {
-        if (value.Raw < 0)
+        if (!TryPow(value, exponent, out var power))
         {
-            ThrowPowOutsideItsDomain(nameof(value));
+            ThrowPowFailed(nameof(value), value.Raw);
         }
 
-        // Zero is the one base with no logarithm, so it is answered apart. A base of one needs no such
-        // case: its logarithm is exactly zero, and the exponential of zero is exactly one.
+        return power;
+    }
+
+    /// <summary>
+    /// <see cref="Pow"/> for a caller that may not throw: false, and a power of zero, where that one throws.
+    /// A negative <paramref name="value"/> is the base with no real power; a zero one is the one over zero;
+    /// any other failure is a result outside the range.
+    /// </summary>
+    public static bool TryPow(Fixed64 value, Fixed64 exponent, out Fixed64 power)
+    {
+        power = Fixed64.Zero;
+        if (value.Raw < 0)
+        {
+            return false;
+        }
+
+        // Zero is the one base with no logarithm, so it is answered apart: zero to a positive power, one to
+        // the zeroth as every power function has it, and one over zero below that. A base of one needs no
+        // such case: its logarithm is exactly zero, and the exponential of zero is exactly one.
         if (value.Raw == 0)
         {
-            return ZeroToThePowerOf(exponent.Raw);
+            power = exponent.Raw == 0 ? Fixed64.One : Fixed64.Zero;
+            return exponent.Raw >= 0;
         }
 
         var logarithm = LogarithmOf(value.Raw);
@@ -70,31 +88,12 @@ public static partial class DMath
         // under half a step that zero is the nearest value.
         if (BitsOf((ulong)(magnitude >> 64)) + BitsOf(steps) > BitsTheEndsOfTheExponentialLeave)
         {
-            if (!belowOne)
-            {
-                ThrowExponentialOverflowed("Pow");
-            }
-
-            return Fixed64.Zero;
+            return belowOne;
         }
 
         var product = (Int128)ScaledByTheExponent(magnitude, steps);
 
-        return ExponentialOf(belowOne ? -product : product, "Pow");
-    }
-
-    /// <summary>
-    /// Zero raised to the power whose raw count of 2⁻³² steps is <paramref name="exponentRaw"/>: zero to a
-    /// positive power, one to the zeroth as every power function has it, and one over zero below that.
-    /// </summary>
-    private static Fixed64 ZeroToThePowerOf(long exponentRaw)
-    {
-        if (exponentRaw < 0)
-        {
-            ThrowPowOfZeroToANegativePower();
-        }
-
-        return exponentRaw == 0 ? Fixed64.One : Fixed64.Zero;
+        return TryExponentialOf(belowOne ? -product : product, out power);
     }
 
     /// <summary>
@@ -114,17 +113,26 @@ public static partial class DMath
 
     private static int BitsOf(ulong value) => 64 - BitOperations.LeadingZeroCount(value);
 
-    // The parameter name is passed in rather than written here, as DMath's other guards do it: the name an
-    // ArgumentOutOfRangeException carries has to be a parameter of the method that throws it.
+    // Pow fails in three ways and the base says which. The parameter name is passed in rather than written
+    // here, as DMath's other guards do it: the name an ArgumentOutOfRangeException carries has to be a
+    // parameter of the method that throws it.
     [DoesNotReturn]
-    private static void ThrowPowOutsideItsDomain(string parameter) =>
-        throw new ArgumentOutOfRangeException(
-            parameter,
-            "DMath Pow is defined for a base at or above zero: a negative base has no real power at a "
-            + "fractional exponent, and a Fixed64 exponent is fractional in general.");
+    private static void ThrowPowFailed(string parameter, long valueRaw)
+    {
+        if (valueRaw < 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                parameter,
+                "DMath Pow is defined for a base at or above zero: a negative base has no real power at a "
+                + "fractional exponent, and a Fixed64 exponent is fractional in general.");
+        }
 
-    [DoesNotReturn]
-    private static void ThrowPowOfZeroToANegativePower() =>
-        throw new DivideByZeroException(
-            "DMath Pow of zero to a negative power asks for one over zero, which no value stands for.");
+        if (valueRaw == 0)
+        {
+            throw new DivideByZeroException(
+                "DMath Pow of zero to a negative power asks for one over zero, which no value stands for.");
+        }
+
+        ThrowExponentialOverflowed("Pow");
+    }
 }

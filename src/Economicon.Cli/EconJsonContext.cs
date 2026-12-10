@@ -15,4 +15,5 @@ namespace Economicon.Cli;
 [JsonSerializable(typeof(ComparisonReport))]
 [JsonSerializable(typeof(ContentReport))]
 [JsonSerializable(typeof(TrailSummary))]
+[JsonSerializable(typeof(RuleSamplesReport))]
 internal sealed partial class EconJsonContext : JsonSerializerContext;

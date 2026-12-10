@@ -16,7 +16,10 @@ public class HashTrailJsonTests
 {
     // The engine trail's sections, in the order the verb writes them (EngineTrail).
     private static readonly string[] EngineSections =
-        ["engine:fixed64", "engine:dmath", "engine:rng-draws", "engine:id-keys", "engine:entity-ids"];
+    [
+        "engine:fixed64", "engine:dmath", "engine:rng-draws", "engine:id-keys", "engine:entity-ids",
+        "engine:core-load",
+    ];
 
     // What a 64-bit fingerprint reads as wherever the trail writes one: the 16 hex digits of TrailRow.Hex.
     private static readonly Regex SixteenHexDigits =

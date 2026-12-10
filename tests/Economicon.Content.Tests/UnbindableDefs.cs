@@ -19,4 +19,5 @@ namespace Economicon.Content.Tests;
 [JsonSerializable(typeof(Unbindable.ReplaceNameDef))]
 [JsonSerializable(typeof(Unbindable.PatchNameDef))]
 [JsonSerializable(typeof(Unbindable.RemoveNameDef))]
+[JsonSerializable(typeof(Unbindable.TargetValueDef))]
 internal sealed partial class UnbindableDefs : JsonSerializerContext;

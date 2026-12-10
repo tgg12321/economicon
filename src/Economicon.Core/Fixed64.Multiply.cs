@@ -22,6 +22,20 @@ public readonly partial struct Fixed64
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixed64 operator *(Fixed64 left, Fixed64 right)
     {
+        if (!TryMultiply(left, right, out var product))
+        {
+            ThrowOverflow("multiply");
+        }
+
+        return product;
+    }
+
+    /// <summary>
+    /// The multiply for a caller that may not throw: false, and a product of zero, where the operator throws.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryMultiply(Fixed64 left, Fixed64 right, out Fixed64 product)
+    {
         var (high, low) = WidenedProduct(left.Raw, right.Raw);
 
         // Half a step added before the shift turns the shift's floor into rounding half up, for a tenth of
@@ -36,7 +50,8 @@ public readonly partial struct Fixed64
 
         if (high != (int)high)
         {
-            ThrowOverflow("multiply");
+            product = Zero;
+            return false;
         }
 
         var raw = (high << 32) | (long)(rounded >> 32);
@@ -49,7 +64,8 @@ public readonly partial struct Fixed64
             raw--;
         }
 
-        return FromRaw(raw);
+        product = FromRaw(raw);
+        return true;
     }
 
     // The full 128-bit product of two raw values, as its high and low halves. A Q32.32 product carries 64

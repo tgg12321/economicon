@@ -37,6 +37,10 @@ internal sealed record ContentReport
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LayeredFileAnswer? File { get; init; }
 
+    /// <summary>The compiled rules the set's defs carry. Left out where the rules were not asked about.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RuleListing? Rules { get; init; }
+
     /// <summary>Every fault of the pack set.</summary>
     public required FaultListing Errors { get; init; }
 }

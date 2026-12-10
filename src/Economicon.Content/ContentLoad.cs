@@ -13,9 +13,14 @@ namespace Economicon.Content;
 /// </summary>
 public sealed class ContentLoad
 {
-    private ContentLoad(ImmutableArray<BoundDef> defs, ImmutableArray<ContentError> errors, bool defsChecked)
+    private ContentLoad(
+        ImmutableArray<BoundDef> defs,
+        CompiledRules rules,
+        ImmutableArray<ContentError> errors,
+        bool defsChecked)
     {
         Defs = defs;
+        Rules = rules;
         Errors = errors;
         DefsChecked = defsChecked;
     }
@@ -25,6 +30,11 @@ public sealed class ContentLoad
     /// content a stage refused.
     /// </summary>
     public ImmutableArray<BoundDef> Defs { get; }
+
+    /// <summary>
+    /// Every rule those defs carry, compiled. Empty when a stage found a fault, as <see cref="Defs"/> is.
+    /// </summary>
+    public CompiledRules Rules { get; }
 
     /// <summary>The faults of the first stage that found any, in that stage's own fixed order.</summary>
     public ImmutableArray<ContentError> Errors { get; }
@@ -43,37 +53,54 @@ public sealed class ContentLoad
     /// </summary>
     /// <param name="packs">The packs of this load, read and ordered.</param>
     /// <param name="defTypes">The def types this load knows, as the engine, a sample pack and a mod registered them.</param>
+    /// <param name="values">
+    /// The values the rules of this content may name, as the modules of the game registered them. An empty
+    /// catalogue loads content that carries no modifier and no effect, and no rule that reads a registered
+    /// value: a tool that only validates def files hands one in.
+    /// </param>
     /// <param name="later">
     /// The stages after binding, in the order they run. Each runs only when every stage before it found
     /// nothing.
     /// </param>
     public static ContentLoad Of(
-        PackSet packs, DefTypeRegistry defTypes, params ReadOnlySpan<ContentCheck> later)
+        PackSet packs,
+        DefTypeRegistry defTypes,
+        RuleValueCatalogue values,
+        params ReadOnlySpan<ContentCheck> later)
     {
         ArgumentNullException.ThrowIfNull(packs);
         ArgumentNullException.ThrowIfNull(defTypes);
+        ArgumentNullException.ThrowIfNull(values);
 
         if (!packs.Ok)
         {
-            return new ContentLoad([], packs.Errors, defsChecked: false);
+            return new ContentLoad([], CompiledRules.None(), packs.Errors, defsChecked: false);
         }
 
         var defs = DefSet.Of(packs.Lookup, defTypes);
         if (!defs.Ok)
         {
-            return new ContentLoad([], defs.Errors, defsChecked: true);
+            return new ContentLoad([], CompiledRules.None(), defs.Errors, defsChecked: true);
         }
 
         var faults = ImmutableArray.CreateBuilder<ContentError>();
+        var rules = DefRules.Of(defs.Defs, defTypes, values, faults);
+        if (faults.Count > 0)
+        {
+            // In the order the rules were met: the defs in load order, and one def's own faults by their
+            // line, as the binding stage reports a def's fields.
+            return new ContentLoad([], CompiledRules.None(), faults.DrainToImmutable(), defsChecked: true);
+        }
+
         foreach (var check in later)
         {
             check(defs.Defs, faults);
             if (faults.Count > 0)
             {
-                return new ContentLoad([], faults.DrainToImmutable(), defsChecked: true);
+                return new ContentLoad([], CompiledRules.None(), faults.DrainToImmutable(), defsChecked: true);
             }
         }
 
-        return new ContentLoad(defs.Defs, [], defsChecked: true);
+        return new ContentLoad(defs.Defs, rules, [], defsChecked: true);
     }
 }

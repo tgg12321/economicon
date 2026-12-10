@@ -1,3 +1,3 @@
-**Now:** Many cores, same result is finished; the full-size proof on every system is next
+**Now:** The full-size proof on every system is finished; the whole simulation is ready for you
 **Health:** on-track
-**Updated:** 2026-12-10T07:50:23Z
+**Updated:** 2026-12-10T14:20:00Z

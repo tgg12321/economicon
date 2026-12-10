@@ -216,6 +216,9 @@ Economicon.Core.Jobs.JobScheduler.Reduce<TPartial>(Economicon.Core.Jobs.ChunkRed
 Economicon.Core.Jobs.JobScheduler.Dispose() -> void
 Economicon.Core.Jobs.JobScheduler.JobScheduler(int threadCount) -> void
 Economicon.Core.Jobs.JobScheduler.Run(Economicon.Core.Jobs.ChunkJob! job, int count, int chunkSize) -> void
+Economicon.Core.Jobs.WorkerBytes
+Economicon.Core.Jobs.WorkerBytes.Read() -> long
+Economicon.Core.Jobs.WorkerBytes.WorkerBytes(Economicon.Core.Jobs.JobScheduler! jobs, int threadCount) -> void
 Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.get -> System.Func<long>?
 Economicon.Core.BenchmarkScenario.AllocatedOnOtherThreads.init -> void
 Economicon.Core.BenchmarkScenario.AddedCostLimit.get -> Economicon.Core.AddedCostLimit?
@@ -470,4 +473,15 @@ Economicon.Core.FieldImageDescription.Column.get -> int
 Economicon.Core.FieldImageDescription.Column.init -> void
 Economicon.Core.FieldImageDescription.Store.get -> Economicon.Core.NamespacedId
 Economicon.Core.FieldImageDescription.Store.init -> void
+static Economicon.Core.DMath.TryAbs(long value, out long distance) -> bool
+static Economicon.Core.DMath.TryAdd(long left, long right, out long sum) -> bool
+static Economicon.Core.DMath.TryClamp(long value, long minimum, long maximum, out long clamped) -> bool
+static Economicon.Core.DMath.TryExp(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 exponential) -> bool
+static Economicon.Core.DMath.TryLog(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 logarithm) -> bool
+static Economicon.Core.DMath.TryMultiply(long left, long right, out long product) -> bool
+static Economicon.Core.DMath.TryPow(Economicon.Core.Fixed64 value, Economicon.Core.Fixed64 exponent, out Economicon.Core.Fixed64 power) -> bool
+static Economicon.Core.DMath.TrySqrt(Economicon.Core.Fixed64 value, out Economicon.Core.Fixed64 root) -> bool
+static Economicon.Core.DMath.TrySubtract(long left, long right, out long difference) -> bool
+static Economicon.Core.Fixed64.TryDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
+static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 product) -> bool
 static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!

@@ -267,7 +267,9 @@ internal sealed partial class DefBinding(JsonSerializerOptions options, Utf8Json
             var field = DefFieldType.Of(held, options);
             Kind = field.Kind;
             Item = field.Kind == DefFieldKind.List ? new DefValue(field.Element!, options) : null;
-            Record = field.Kind == DefFieldKind.Record ? options.GetTypeInfo(held) : null;
+            Record = field.Kind is DefFieldKind.Record or DefFieldKind.Modifier or DefFieldKind.Effect
+                ? options.GetTypeInfo(held)
+                : null;
         }
 
         public DefFieldKind Kind { get; }

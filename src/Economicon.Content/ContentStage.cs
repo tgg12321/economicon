@@ -27,4 +27,11 @@ public enum ContentStage
     /// could be read and ordered, because a pack with no known ID has no defs to name.
     /// </summary>
     Binding = 3,
+
+    /// <summary>
+    /// Reading the rules the bound defs carry: parsing each one, checking its types against the def that
+    /// carries it and the values the caller registered, and compiling it. It runs only when every def of
+    /// every pack bound, because a rule reads the fields of its own def and a def that did not bind has none.
+    /// </summary>
+    Rules = 4,
 }

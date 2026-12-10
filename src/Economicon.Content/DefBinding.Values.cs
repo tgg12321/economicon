@@ -29,7 +29,14 @@ internal sealed partial class DefBinding
                 break;
 
             case DefFieldKind.Text:
-                WriteText(at, value);
+                WriteText(at, value, "text");
+                break;
+
+            // A rule is one text value whatever it says, also when it is a single number, so there is one
+            // path and one position rule for every rule a pack writes (progress.md, T1). Parsing it is
+            // stage (d)'s, which runs when every def of the set has bound.
+            case DefFieldKind.Rule:
+                WriteText(at, value, "a rule, written as text,");
                 break;
 
             case DefFieldKind.Reference:
@@ -40,6 +47,8 @@ internal sealed partial class DefBinding
                 WriteList(holds.Item!, at, value);
                 break;
 
+            // A modifier and an effect are records of a target, a kind, a value and an optional gate, so the
+            // walk that checks a nested record checks them too and each of their parts keeps its own place.
             default:
                 WriteRecord(holds.Record!, at, value);
                 break;
@@ -150,12 +159,12 @@ internal sealed partial class DefBinding
         }
     }
 
-    private void WriteText(FieldPath at, ContentValue value)
+    private void WriteText(FieldPath at, ContentValue value, string wanted)
     {
         if (value.Kind != ContentValueKind.Text)
         {
             Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
-                $"text was wanted, {Written(value.Kind)} is here");
+                $"{wanted} was wanted, {Written(value.Kind)} is here");
             return;
         }
 

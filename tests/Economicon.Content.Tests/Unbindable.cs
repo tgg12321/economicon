@@ -98,6 +98,15 @@ internal static class Unbindable
         public required string Removed { get; init; }
     }
 
+    /// <summary>
+    /// A field holding the value of a modifier or an effect, which takes its type from the value it changes:
+    /// on a def field there is nothing for it to take a type from.
+    /// </summary>
+    internal sealed record TargetValueDef
+    {
+        public required TargetFormula Amount { get; init; }
+    }
+
     /// <summary>A def type whose assembly never told the compiler to write its metadata.</summary>
     internal sealed record UndeclaredDef
     {

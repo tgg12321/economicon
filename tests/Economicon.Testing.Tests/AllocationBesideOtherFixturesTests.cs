@@ -19,6 +19,19 @@ public class AllocationBesideOtherFixturesTests
         Assert.That(runs, Is.Zero);
     }
 
+    // The reading of the other threads is no reason to measure where a count cannot be exact: both members
+    // refuse the same host and the same fixture.
+    [Test]
+    public void MeasureEveryThread_InAFixtureThatRunsBesideOthers_RefusesNamingNonParallelizableAndRunsNothing()
+    {
+        var runs = 0;
+
+        Assert.That(
+            () => Allocation.MeasureEveryThread(warmUpRuns: 1, measuredRuns: 1, _ => runs++, static () => 0),
+            Throws.InvalidOperationException.With.Message.Contains("[NonParallelizable]"));
+        Assert.That(runs, Is.Zero);
+    }
+
     // Code NUnit did not start has no worker to ask about, so the helper measures there without that check
     // (work/m1-measurement/questions.md, A7). The test's own worker would have been refused, as above.
     [Test]

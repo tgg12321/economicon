@@ -32,12 +32,14 @@ public class NamesAlreadyInUseTests
     public void ScenariosOfTheStandInMod_AreNamesTheIdRuleAllows()
     {
         using var workshop = new WorkshopBenchmark();
+        using var nightShift = new NightShiftBenchmark();
 
         var names = new[]
         {
             workshop.Scenario().Name,
             new PricingBenchmark().Scenario().Name,
             new SamplingBenchmark().Scenario().Name,
+            nightShift.Scenario().Name,
         };
 
         Assert.That(names.Select(TextOfTheIdRead), Is.EqualTo(names));

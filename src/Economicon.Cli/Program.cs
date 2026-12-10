@@ -69,9 +69,33 @@ public static class Program
                 return Diag(options, output, error, time, mods);
             case ["hash-trail", .. var options]:
                 return HashTrailCommand.Run(options, output, error, default);
+            case ["rules", .. var options]:
+                return Rules(options, output, error);
             default:
                 error.WriteLine(
-                    $"Unknown command '{args[0]}'. Commands: bench, content, diag, hash-trail, info");
+                    $"Unknown command '{args[0]}'. Commands: bench, content, diag, hash-trail, info, rules");
+                return ExitCode.UsageError;
+        }
+    }
+
+    // What this build makes of the engine's generated sample rules. The NativeAOT check runs it on both
+    // builds: the rules are compiled and evaluated by the binary that prints them.
+    private static int Rules(string[] options, TextWriter output, TextWriter error)
+    {
+        switch (options)
+        {
+            case ["samples"]:
+                output.WriteLine(RuleSamplesReport.OfEverySample().AsText());
+                return ExitCode.Ok;
+            case ["samples", "--json"]:
+                // Ended with the one byte, as info --json is: a machine compares this line between builds.
+                output.Write(JsonSerializer.Serialize(
+                    RuleSamplesReport.OfEverySample(), EconJsonContext.Default.RuleSamplesReport));
+                output.Write(LineFeed);
+                return ExitCode.Ok;
+            default:
+                error.WriteLine(
+                    $"Usage: econ rules samples [--json]. Got: econ rules{string.Concat(options.Select(option => $" {option}"))}");
                 return ExitCode.UsageError;
         }
     }
