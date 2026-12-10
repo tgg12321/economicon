@@ -1085,3 +1085,14 @@ and T7 is what gives it a source.
 - `FrameReport.ToJson` returns a string. T8 has to put the last frame's report inside `econ bench --json`,
   whose other shapes are source-generated; it will need either a writer that takes a `Utf8JsonWriter` or a
   DTO of its own. Nothing is built for that here.
+
+### CI after T4: the Windows job is red on main's allocation flake, not on this goal
+Run 48668322294 (T4's push): `native-aot`, `check (ubuntu-latest)` and `check (macos-latest)` **green**, so
+the frame report draws and times right on Vulkan and Metal too. `check (windows-latest)` **failed** inside its
+nested "Check (full), with main's gate" step, on
+`Economicon.Sim.Tests.WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
+("Expected: 0 But was: 240"), which made the nested gate red and so failed the wrapper
+`PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_...` and then `compare-trails`. That
+test is `main`'s own and does not reproduce here (1 passed); it is the loaded-runner allocation flake recorded
+at T2 and in Q1's context, a different symptom of the same red Windows job Q1 parks. Nothing in this task
+touches `Economicon.Sim`. T5's own run (48671490811) was in progress when this task ended.
