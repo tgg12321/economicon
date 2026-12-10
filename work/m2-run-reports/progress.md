@@ -501,3 +501,170 @@ game and the other lanes are on the PC, on tests nothing in this goal touches
 suite green either side). A per-test wall-clock limit on a PC the owner games on is a check that only holds
 on a quiet machine, which the workflow doc says is the wrong kind of check; whether it should be measured
 some other way is the owner's call, not this goal's.
+
+## 2026-12-10: T3 - claims about the world hash and about table-store values, through one selector
+
+A scenario now says what its run must come to, and the run answers: `assertions` holds claims about the
+world hash at a tick and about one value of the world's state at a tick, named by a selector
+(`pack:name/row/field`). Every claim is in `report.json` with what was expected, what was there and whether
+it held; a run whose claims all hold exits 0 and one with a claim that did not exits 1. A claim about state
+the world does not have is refused before a single tick runs, naming the selector and the part that is wrong.
+
+**What changed**
+
+- `src/Economicon.Cli/StateSelector.cs`: the selector, `pack:name/row/field`, and the one place that says
+  why a text is not one, naming the part.
+- `src/Economicon.Cli/ScenarioAssertion.cs`: the file's claim, now checked as far as the file alone can - the
+  selector's form, the hash's sixteen digits, the tick against the run's length.
+- `src/Economicon.Cli/ScenarioAssertions.cs`: every claim resolved against the world that answers them, and
+  the walk that answers the claims of a tick. `JudgedAssertion.cs` is one resolved claim and what it came
+  to; `AssertedKind.cs` is which of the three kinds of value it is (a hash, a whole number, an exact
+  fraction), which says how it is read from the file and written into the report.
+- `src/Economicon.Cli/ScenarioFile.cs`: the claim fields are read into those forms; a claim's tick defaults
+  to the run's last.
+- `src/Economicon.Cli/RunReport.cs`: the `assertions` array, after `pass`.
+- `src/Economicon.Cli/ScenarioRun.cs`: claims resolved before the report is opened, judged as each tick
+  closes, and the exit code they earn (an engine error still wins).
+- `src/Economicon.Cli/RunCommand.cs`: a refused claim exits 2 with its message, and the verb prints a page of
+  the claims that did not hold and then how many there were in all.
+- `src/Economicon.Sim/World.cs`: `StoreCount` and `GetStore(order)`, so whatever names state can walk a
+  world's stores; `src/Economicon.Sim/TableStore.cs`: `ColumnCount` and `ColumnTypeAt` are public, which is
+  how a selector knows a field is there and what type it holds.
+- `docs/formats/scenario-file.md`: the selector, how an expected value of each field type is written, what a
+  claim is judged against, and the two new refusal reasons. `docs/formats/report-file.md`: the `assertions`
+  array and the example.
+
+**Evidence**
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 27.7s` (build 17.9s, fast tests 7.9s, guard scan 1.9s).
+  Its one note for review is T2's declared-API line, with this task's two additions reasoned below.
+- `tests/Economicon.Cli.Tests/ScenarioAssertionTests.cs`, 21 cases: a claim that holds and the report entry
+  it leaves (`Run_WithAClaimOnATableFieldThatHolds_ExitsZero_AndTheReportHoldsTheClaim`), one that does not
+  (`..._ExitsOne_AndTheReportHoldsBothValues`), a claim at a tick of its own judged as that tick closed
+  (`Run_WithAClaimAtATickOfItsOwn_JudgesItAsThatTickClosed`, `..._ThatDoesNotHold_ExitsOne`), a field of
+  exact fractions read as a decimal (`Run_WithAClaimOnAFieldOfExactFractions_ReadsItsValueAsADecimal`,
+  `..._ThatDoesNotHold_ExitsOne`), the world hash written from one run and claimed by the next
+  (`Run_WithAClaimOnTheWorldHashTheRunReaches_ExitsZero`,
+  `Run_WithAClaimOnAWorldHashTheRunDoesNotReach_ExitsOne_AndTheReportHoldsBothHashes`,
+  `Run_WithAClaimOnTheWorldHashAtACheckpointTick_IsJudgedAgainstTheTrail`), a claim an engine error never
+  reached (`Run_WithAClaimAtATickAnEngineErrorNeverReached_ExitsThree_AndTheClaimHoldsNoValue`), the printed
+  page and total (`Run_WithMoreFailedClaimsThanAPageHolds_PrintsAPageOfThemAndTheTotal`), one case per part
+  of a selector the world has to have (`Run_WithAClaimOnStateTheWorldHasNot_ExitsTwo_NamingTheSelectorAndThePart`:
+  a store, a row, a field, a store that is no table), one per expected value the field cannot hold
+  (`Run_WithAnExpectedValueTheFieldCannotHold_ExitsTwo_NamingTheSelector`: not a number, not even a number, a
+  decimal for a field of whole numbers, a power of ten), and that such a scenario leaves no report and runs
+  no tick (`..._LeavesNoReport`, `..._RunsNoTick`).
+- `tests/Economicon.Cli.Tests/RunCommandTests.cs`, 12 new cases over what the file alone refuses: a selector
+  of too few or too many parts, a store that is not namespaced, a row or a field that is not a whole number,
+  a negative row, a hash that is not sixteen hexadecimal digits, a hash written as a hex literal, and a tick
+  past the tick count or below zero.
+- `tests/Economicon.Cli.Tests/RunAllocationTests.cs`:
+  `AdvanceTick_WithAClaimOnEveryTick_AllocatesNothingOnTheThreadThatRunsTheTick` - 0 bytes a tick over 400
+  measured ticks of a scenario that claims something of all 500 of them, half world hashes and half table
+  fields.
+- Looked at by hand, not only through the tests
+  (`dotnet src/Economicon.Cli/bin/Debug/net10.0/econ.dll run tmp/t3/diag-claims.json --runs tmp/t3/runs --threads 1`),
+  a scenario claiming the hash of tick 5 (right) and of the last tick (wrong): exit 1,
+  `Ran 'test:by-hand': 10 of 10 ticks of 10 systems, seed 1. Fail.`,
+  `Claim 'hash' at tick 9: expected 0000000000000000, was e4f564b215f1ab88`,
+  `1 of 2 claims did not hold, 1 of them listed.` The report held
+  `"assertions": [{"select":"hash","tick":5,"expected":"e4f564b215f1ab88","actual":"e4f564b215f1ab88","pass":true},
+  {"select":"hash","tick":9,"expected":"0000000000000000","actual":"e4f564b215f1ab88","pass":false}]`
+  and `"pass": false`, with the trail's tick 5 and tick 9 both `e4f564b215f1ab88` - the same hash the claim
+  was judged against. The three selector refusals by hand, through the binary's own catalog:
+  `it claims 'nope:store/0/0', and the world has no store 'nope:store'. It has: engine:entity-ids.`,
+  `it claims 'engine:entity-ids/0/0', and store 'engine:entity-ids' is not a table store: a selector names a
+  row and a field of a table.`, each exit 2.
+
+### Decision: what text form names one value of a world's state? (T3, 2026-12-10)
+
+**Options:** (a) A slash-separated path of three parts, `pack:name/row/field`, as JSON Pointer names a value
+inside a document: the store's ID, the row, the field. (b) A bracketed query over a root, as JSONPath writes
+one (`$['testmod:stock'][1][0]`), which is the shape a general query language takes. (c) Named fields rather
+than numbered ones (`testmod:stock/1/crates`), which reads better than a number.
+**Sources** (both read this session): RFC 6901, JSON Pointer - "A JSON Pointer is a Unicode string ...
+containing a sequence of zero or more reference tokens, each prefixed by a '/' (%x2F) character" (section 3),
+with an array index as "'0', or digits without a leading '0'" (section 3), and the escaping rule that makes
+the separator usable in a name: "'~' needs to be encoded as '~0' and '/' needs to be encoded as '~1' when
+these characters appear in a reference token" (section 3). On a pointer that names nothing, section 7: "A
+pointer that references a nonexistent value" is an error condition, and "This specification does not define
+how errors are handled. An application of JSON Pointer SHOULD specify the impact and handling of each type of
+error." RFC 9535, JSONPath - a query is "root-identifier segments" (section 2.1.1) beginning with `$`
+(section 2.2.1), a child segment "selects zero or more children of a node" (table 1), and a selector that
+names nothing is not an error: "Nothing is selected, and it is not an error, if the index lies outside the
+range of the array" (section 2.3.3.2), a missing member "selects nothing if there is no such member value"
+(section 2.3.1.2), and "An empty nodelist is a valid query result" (section 2.1.2). In this repo: a field
+image already names a column by its number
+(`src/Economicon.Sim/GridStoreImage.cs`, `GridStoreImage.Of(..., NamespacedId store, int column)`), and a
+table store's columns have numbers and no names at all (`src/Economicon.Sim/TableStore.cs`: the constructor
+takes `params ReadOnlySpan<Type> columnTypes`, and `ColumnTypeAt` is the only thing that names one).
+**Chosen:** (a), with the nonexistent-value rule taken from JSON Pointer and not from JSONPath: a selector
+that names a store, a row or a field the world has not is refused before any tick, naming the part that is
+wrong, because a claim nothing can answer would otherwise read as a claim that held - exactly the mistake a
+scenario exists to catch. No escaping is needed, since `/` is in neither a `pack:name` ID
+(`src/Economicon.Core/NamespacedId.cs`: letters, digits, `_`, `-`, `.` and one colon) nor a whole number, so
+the three parts can never be ambiguous. (b) was rejected for now: its shape is for selecting many nodes, and
+`m2-queries-watches` can grow this one into it the way JSONPath's own segments do - a row becomes a range or
+a star, a field becomes a list - without the scenarios written against this form having to change. (c) was
+rejected because nothing registers a column name: adding one is a change to every store a module registers
+and to the save format, which is not this goal's, and a mod would still have to read the number to know what
+it registered.
+**To change it later:** one reader (`StateSelector.ReasonItIsNotASelector`), the cases that hold it, and the
+documented form.
+
+### Decision: how is a claim's expected value written, and which claims are there? (T3, 2026-12-10)
+
+**Options for the value:** (a) The field's own type says how it is written: a JSON whole number for a field of
+counts, a JSON decimal for a field of exact fractions, read by `NumberText`, which is what a def file's
+numbers are read by. (b) The raw 64 bits of the value as a whole number, which needs no decimal reader and is
+exactly what the store holds - a price of 1.5 would be written `6442450944`. (c) The value as a JSON string in
+the text the engine prints it in, compared as text.
+**Sources:** `src/Economicon.Core/NumberText.cs`, already in the repo for exactly this job - "Every digit is
+read over whole numbers, so `0.1` arrives at the same step on every machine, and a text no value can hold is
+refused naming the reason rather than quietly rounded. This is the inverse of `Fixed64.ToString`: the text
+that prints is the text that reads back" - with `TryParseWhole` and `TryParseFixed64` giving the reason a text
+was refused (`NumberTextFault`, `SaidPlainly`); `src/Economicon.Content/DefBinding.Values.cs:133`, where a
+def file's numbers go through the same reader; `src/Economicon.Core/Fixed64.Display.cs`, whose ten places are
+"the fewest that gives every one of the 2⁶⁴ values its own text".
+**Chosen:** (a). A claim is read as the type of the field it is about, so `{ "select": "testmod:prices/0/2",
+"expected": 1.5 }` means the price a person would write, the report prints the same text back, and no claim is
+rounded into holding or out of it. A value of the wrong shape for its field - text, a boolean, a decimal where
+the field holds counts, a power of ten - is refused before any tick, naming the selector and what the field
+holds. (b) was rejected because a scenario is written and read by hand and by a mod: a price as
+`6442450944` is unreadable and a typo in it is unnoticeable. (c) was rejected because it makes every claim a
+string, so the report would print counts as text too, and a reader could not tell a number from a name.
+**The claims there are:** equality alone, of the world hash and of one selected value. Nothing in this goal's
+own scenarios needs another: `core-load` and TestMod's scenario both say what the world must come to, which
+is an equality, and the hash trail is what proves a run is the run it was. A range or a bound would be a
+claim whose failure is a judgement call, and `m2-queries-watches` is where a watch over many rows is designed.
+**To change it later:** one reader (`ScenarioAssertions.Expected`) and the report's writer
+(`RunReport.WriteTheValue`), plus whatever scenarios had been written in the other form.
+
+**Notes for review (reasons)**
+
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: declares `World.StoreCount` and `World.GetStore(int order)`,
+  which is how anything that names state walks a world's stores - here to say which stores a world has when
+  a selector names one it has not, and in ordinal ID order so the same number is the same store on every
+  machine; and `TableStore.ColumnCount` and `TableStore.ColumnTypeAt`, which is how a selector knows a field
+  is there and which type its expected value is read as. Both were already there for the engine's own use
+  (`ColumnTypeAt` was internal, for field images) and are what a mod needs to be reached by a selector.
+
+**Test changes (reasons)**
+
+- `RunCommandTests`: the two assertion-shape cases from T1 held the placeholder selector
+  `diag:widgets/0/built`, which this task gives a form; they now hold `diag:widgets/0/1`, so each still fails
+  for the reason it names (both a hash and a selector; a selector with no expected value) and not for the
+  selector's form, which has twelve cases of its own.
+
+**Follow-ups noticed** (not tasks)
+
+- A claim about a tick an engine error never reached is in the report with `actual` null and `pass` false.
+  That is honest, but a reader has to know that a run which exited 3 says nothing about those ticks; whether
+  the report should mark them "not reached" rather than "did not hold" is a wording question for whoever
+  writes the `--json` summary (T4).
+- A world's stores can be listed through `World.StoreCount` now, but no verb lists them: a scenario whose
+  selector names the wrong store is told what the world has, and nothing else is. `econ inspect`
+  (`m2-snapshots`) is where listing them belongs.
+- Two claims about one tick are judged in the order the file wrote them, which costs a comparison delegate
+  once per run at setup. A scenario of very many claims would sort them faster with keys, which nothing
+  reaches.

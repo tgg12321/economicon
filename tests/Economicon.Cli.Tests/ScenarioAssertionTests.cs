@@ -302,6 +302,23 @@ public class ScenarioAssertionTests
         Assert.That(Directory.GetFiles(_runs.Runs()[0]).Select(Path.GetFileName), Does.Not.Contain("report.json"));
     }
 
+    // Refused before any tick runs: the world is built, since only a world says what state there is, but not
+    // one tick of it goes by on a scenario whose claims could never be answered.
+    [Test]
+    public void Run_WithAClaimOnStateTheWorldHasNot_RunsNoTick()
+    {
+        var ticked = 0;
+        var path = _scenarios.Write(ScenarioOf(
+            Modules(Stockroom, CountingModule.Named), Claim("nope:store/0/0", 1)));
+
+        var exitCode = RunTheVerb(
+            path,
+            new ModuleCatalog(() => new TestMod.StockroomModule(), () => new CountingModule(() => ticked++)),
+            out _, out _);
+
+        Assert.That((exitCode, ticked), Is.EqualTo((UsageError, 0)));
+    }
+
     private static ModuleCatalog TheStockroom => new(() => new TestMod.StockroomModule());
 
     private static ModuleCatalog TheScales => new(() => new ScalesModule());
@@ -407,6 +424,34 @@ public class ScenarioAssertionTests
         {
             public void Run(in SystemContext context) =>
                 scales.Write<Fixed64>(0)[0] = Fixed64.FromRaw(ThreeHalves);
+        }
+    }
+
+    /// <summary>
+    /// A test-only module whose one system counts the ticks it runs, so a test can see whether a tick ran at
+    /// all.
+    /// </summary>
+    private sealed class CountingModule(Action onTick) : IModule
+    {
+        public const string Named = "countmod:mod";
+
+        public NamespacedId Id { get; } = new(Named);
+
+        public ModuleVersion Version => new(1, 0, 0);
+
+        public IReadOnlyList<NamespacedId> DependsOn => [];
+
+        public void Register(ModuleBuilder builder)
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+
+            builder.AddSystem(new SystemDeclaration(
+                new NamespacedId("countmod:counter"), SystemPhase.Update, new Counter(onTick)));
+        }
+
+        private sealed class Counter(Action onTick) : ISystem
+        {
+            public void Run(in SystemContext context) => onTick();
         }
     }
 
