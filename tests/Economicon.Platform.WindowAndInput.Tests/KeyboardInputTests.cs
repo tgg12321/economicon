@@ -16,6 +16,10 @@ public class KeyboardInputTests
     // a game binds (SDL_scancode.h, SDL_SCANCODE_MEDIA_PLAY).
     private const Key AKeyTheEngineDoesNotName = (Key)262;
 
+    // A frame drains everything waiting, so two or three frames carry the whole burst even when the other
+    // thread is slow; a thousand is far past anything a working pump needs.
+    private const int MostFramesTheInjectionShouldNeed = 1000;
+
     private App _app;
     private Window _window;
     private EventPump _pump;
@@ -274,5 +278,91 @@ public class KeyboardInputTests
             Assert.That(pressedInTheFrameAfterTheKey, Is.True);
             Assert.That(_pump.Input.WasKeyPressed(Key.W), Is.False);
         });
+    }
+
+    // The risk the goal names: a tool, and later the control API, inject while a frame loop owns the pump's
+    // thread. Every event must land in exactly one frame - never lost, never seen twice - or a player would
+    // see a key swallowed or an action fired twice.
+    [Test]
+    public void PressKey_InjectedFromAnotherThreadWhileThePumpRuns_LandsEveryKeyInExactlyOneFrame()
+    {
+        var keys = EveryKeyTheEngineNames();
+        var presses = new Dictionary<Key, int>();
+        var releases = new Dictionary<Key, int>();
+
+        // A thread of the test's own, not the pool's: the pool may hand back the very thread NUnit runs on.
+        var injecting = new Thread(() => PressAndReleaseEvery(keys));
+        injecting.Start();
+        var frames = PumpUntilNothingArrives(keys, presses, releases, injecting);
+
+        Assert.Multiple(() =>
+        {
+            // The pump went quiet, so everything injected had arrived: a frame still reporting keys at the
+            // cap would mean a key is seen again and again.
+            Assert.That(frames, Is.LessThan(MostFramesTheInjectionShouldNeed));
+            Assert.That(presses, Has.Count.EqualTo(keys.Length));
+            Assert.That(presses.Values, Is.All.EqualTo(1));
+            Assert.That(releases, Has.Count.EqualTo(keys.Length));
+            Assert.That(releases.Values, Is.All.EqualTo(1));
+        });
+    }
+
+    private static Key[] EveryKeyTheEngineNames() =>
+        Enum.GetValues<Key>().Where(key => key != Key.Unknown).ToArray();
+
+    private void PressAndReleaseEvery(Key[] keys)
+    {
+        foreach (var key in keys)
+        {
+            _injected.PressKey(key);
+            _injected.ReleaseKey(key);
+        }
+    }
+
+    // Pumps while the other thread injects and for two quiet frames after it finished, counting how often
+    // each key was pressed and released, and gives back how many frames that took. The cap is what keeps a
+    // pump that reports the same key for ever a failure rather than a test that never ends.
+    private int PumpUntilNothingArrives(
+        Key[] keys,
+        Dictionary<Key, int> presses,
+        Dictionary<Key, int> releases,
+        Thread injecting)
+    {
+        var frames = 0;
+        var quietFrames = 0;
+
+        while (quietFrames < 2 && frames < MostFramesTheInjectionShouldNeed)
+        {
+            _pump.NextFrame();
+            frames++;
+            var arrived = CountWhatArrived(keys, presses, releases);
+            quietFrames = arrived == 0 && !injecting.IsAlive ? quietFrames + 1 : 0;
+        }
+
+        injecting.Join();
+
+        return frames;
+    }
+
+    private int CountWhatArrived(Key[] keys, Dictionary<Key, int> presses, Dictionary<Key, int> releases)
+    {
+        var arrived = 0;
+
+        foreach (var key in keys)
+        {
+            if (_pump.Input.WasKeyPressed(key))
+            {
+                presses[key] = presses.GetValueOrDefault(key) + 1;
+                arrived++;
+            }
+
+            if (_pump.Input.WasKeyReleased(key))
+            {
+                releases[key] = releases.GetValueOrDefault(key) + 1;
+                arrived++;
+            }
+        }
+
+        return arrived;
     }
 }

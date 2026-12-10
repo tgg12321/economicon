@@ -74,4 +74,49 @@ public class EventPumpAllocationTests
             Assert.That(_pump.Input.WindowFocused, Is.False);
         });
     }
+
+    // The burst a frame of play really carries: several keys going down and coming up, the system repeating
+    // a held key, the mouse moving, a click, the wheel and the window's own events. Reading a key or button
+    // name, or boxing an event, would show up here as bytes a frame.
+    [Test]
+    public void NextFrame_WithKeysMouseAndWheelWaitingEveryFrame_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(WarmUpFrames, MeasuredFrames, _ => InjectAFrameOfPlay());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allocated, Is.Zero);
+
+            // The last frame's state: proof the measured frames really drained what was injected.
+            Assert.That(_pump.Input.IsKeyHeld(Key.W), Is.True);
+            Assert.That(_pump.Input.WasKeyReleased(Key.Space), Is.True);
+            Assert.That(_pump.Input.IsMouseButtonHeld(MouseButton.Left), Is.True);
+            Assert.That(_pump.Input.MouseX, Is.EqualTo(64));
+            Assert.That(_pump.Input.MouseMovementX, Is.EqualTo(8));
+            Assert.That(_pump.Input.WheelY, Is.EqualTo(2));
+        });
+    }
+
+    private void InjectAFrameOfPlay()
+    {
+        _injected.GainFocus();
+
+        _injected.PressKey(Key.W);
+        _injected.PressKey(Key.LeftShift);
+        _injected.RepeatKey(Key.W);
+        _injected.PressKey(Key.Space);
+        _injected.ReleaseKey(Key.Space);
+        _injected.ReleaseKey(Key.LeftShift);
+
+        _injected.MoveMouse(x: 56, y: 24, movementX: 4, movementY: 2);
+        _injected.MoveMouse(x: 60, y: 26, movementX: 2, movementY: 1);
+        _injected.MoveMouse(x: 64, y: 28, movementX: 2, movementY: 1);
+        _injected.PressMouseButton(MouseButton.Left, x: 64, y: 28);
+        _injected.PressMouseButton(MouseButton.Right, x: 64, y: 28);
+        _injected.ReleaseMouseButton(MouseButton.Right, x: 64, y: 28);
+        _injected.ScrollWheel(x: 0, y: 1);
+        _injected.ScrollWheel(x: 0, y: 1);
+
+        _pump.NextFrame();
+    }
 }
