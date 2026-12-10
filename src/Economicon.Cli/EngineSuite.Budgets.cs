@@ -289,11 +289,18 @@ public sealed partial class EngineSuite
 
     // The epic's provisional budget for the scenario, the owner's (2026-12-06): a median of 4 ms, a 99th
     // percentile of 6.9 ms - the whole frame at 144 fps - and a slowest tick of 13.9 ms, two frames and the
-    // most any frame may cost during play (docs/design, section 9). Five Release runs on the owner's PC
-    // measured it inside all three (progress.md, T2), and it is left where the owner set it rather than
-    // tightened: the owner's games and other lanes ran on this PC throughout those runs, so the numbers say
-    // the budget holds and not how fast the work is at rest. A provisional budget may be tightened and never
-    // loosened (goal.md, *Performance*).
+    // most any frame may cost during play (docs/design, section 9). Sixteen Release runs on the owner's PC
+    // measured medians of 1.999 to 2.229 ms and 99th percentiles of 2.229 to 2.673 ms, with three runs whose
+    // worst tick reached 14.0 to 19.6 ms while the owner's games ran beside them (progress.md, T2).
+    //
+    // All three numbers are left where the owner set them. 1.9x the slowest median measured, the multiplier
+    // the suite's other budgets were tightened by, is 4.2 ms - above his own 4 ms - so the median cannot be
+    // tightened by that rule at all; and 2.5x the worst quiet 99th percentile is 6.7 ms, a tightening of
+    // 3 % that would turn those loaded runs from one failure into two. The maximum is the design's own
+    // ceiling for a frame and the line that counts a hitch (ScenarioMeasurement), and a quieter re-measure
+    // of each miss came back inside it, which is how a miss measured beside other lanes is judged (goal.md,
+    // *Decisions already made*). A provisional budget may be tightened and never loosened (goal.md,
+    // *Performance*).
     private static readonly TickBudget CoreLoadBudget = new(
         Median: TimeSpan.FromMilliseconds(4),
         Percentile99: TimeSpan.FromMilliseconds(6.9),
