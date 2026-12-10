@@ -6,7 +6,8 @@ using static SDL.SDL3;
 namespace Economicon.Platform;
 
 /// <summary>
-/// The one owner of SDL's process-wide state: SDL itself and the GPU device, with no window. Whoever builds
+/// The one owner of SDL's process-wide state: SDL itself, the GPU device and, when it is asked for them, the
+/// machine's gamepads, with no window. Whoever builds
 /// the host creates it and hands it on; nothing reaches it through a static. One may exist in a process at a
 /// time.
 /// </summary>
@@ -39,13 +40,24 @@ public sealed unsafe class App : IDisposable
     /// but no GPU device is created and nothing can be drawn. A device takes a moment to create and needs a
     /// driver the machine may not have, so work that never draws does without one.
     /// </param>
+    /// <param name="readGamepads">
+    /// True for an App that reads gamepads, which a game host wants: with it false the input state carries no
+    /// gamepad whatever is plugged in, and no device can be injected. It is off by default because finding
+    /// the machine's devices takes SDL about a second even when none is plugged in (measured on the owner's
+    /// PC, work/m4-platform-input/progress.md, T4), which work that only draws, or only reads the keyboard
+    /// and mouse, should not pay.
+    /// </param>
     /// <param name="videoDriver">
     /// SDL's name of the video driver to use (windows, x11, wayland, cocoa, offscreen), or null for a window
     /// that is nowhere on screen and so needs no display. A window a person is to look at needs the system's
     /// own driver, which SDL lists first in SDL_GetVideoDriver.
     /// </param>
     /// <exception cref="PlatformException">SDL could not start or could not create a GPU device.</exception>
-    public App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null)
+    public App(
+        string? gpuDriver = null,
+        bool createGpuDevice = true,
+        string? videoDriver = null,
+        bool readGamepads = false)
     {
         // Dispose shuts all of SDL down, so a second App would lose SDL when the first is disposed.
         if (SDL_WasInit(EverySubsystem) != default)
@@ -54,7 +66,7 @@ public sealed unsafe class App : IDisposable
                 "SDL is already running in this process: only one App may exist at a time. Dispose the other first.");
         }
 
-        StartVideo(videoDriver);
+        StartSdl(videoDriver, readGamepads);
 
         // SDL's window and event functions belong to the thread that started its video subsystem, which SDL
         // itself calls the main thread (SDL_IsMainThread). A host that called them from another thread would
@@ -132,7 +144,7 @@ public sealed unsafe class App : IDisposable
     // over the environment, the way a named GPU driver does; with no name, a driver in SDL's SDL_VIDEO_DRIVER
     // environment variable still wins over the two below (measured: that variable set to windows puts a
     // window on screen on the owner's PC, where this default would have given the offscreen driver).
-    private void StartVideo(string? videoDriver)
+    private void StartSdl(string? videoDriver, bool readGamepads)
     {
         if (videoDriver is not null)
         {
@@ -143,9 +155,25 @@ public sealed unsafe class App : IDisposable
             SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "cocoa,offscreen"u8);
         }
 
-        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO))
+        var subsystems = SDL_InitFlags.SDL_INIT_VIDEO;
+
+        if (readGamepads)
         {
-            throw ShutDownAfter("SDL could not start its video subsystem");
+            // Without this, SDL drops every gamepad button going down while the process has a window that
+            // does not hold the keyboard, and keeps the ones coming up: a hidden window never holds it, so no
+            // press would be seen at all. It has to be set before the gamepad subsystem starts, which reads
+            // it through a callback registered at its own start (work/m4-platform-input/progress.md, T1). Set
+            // at the normal priority, so SDL's own environment variable for it still wins (SDL_hints.c,
+            // SDL_GetHint).
+            SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"u8);
+            subsystems |= SDL_InitFlags.SDL_INIT_GAMEPAD;
+        }
+
+        if (!SDL_InitSubSystem(subsystems))
+        {
+            throw ShutDownAfter(readGamepads
+                ? "SDL could not start its video and gamepad subsystems"
+                : "SDL could not start its video subsystem");
         }
     }
 

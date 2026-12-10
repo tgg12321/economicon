@@ -1,6 +1,6 @@
 #nullable enable
 Economicon.Platform.App
-Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null) -> void
+Economicon.Platform.App.App(string? gpuDriver = null, bool createGpuDevice = true, string? videoDriver = null, bool readGamepads = false) -> void
 Economicon.Platform.App.Dispose() -> void
 Economicon.Platform.App.GpuBackend.get -> string?
 Economicon.Platform.App.GpuDevice.get -> string?
@@ -271,3 +271,57 @@ Economicon.Platform.InjectedInput.MoveMouse(float x, float y, float movementX, f
 Economicon.Platform.InjectedInput.PressMouseButton(Economicon.Platform.MouseButton button, float x, float y) -> void
 Economicon.Platform.InjectedInput.ReleaseMouseButton(Economicon.Platform.MouseButton button, float x, float y) -> void
 Economicon.Platform.InjectedInput.ScrollWheel(float x, float y) -> void
+Economicon.Platform.Gamepad
+Economicon.Platform.Gamepad.Axis(Economicon.Platform.GamepadAxis axis) -> float
+Economicon.Platform.Gamepad.Connected.get -> bool
+Economicon.Platform.Gamepad.Id.get -> Economicon.Platform.GamepadId
+Economicon.Platform.Gamepad.IsButtonHeld(Economicon.Platform.GamepadButton button) -> bool
+Economicon.Platform.Gamepad.Name.get -> string!
+Economicon.Platform.Gamepad.WasAdded.get -> bool
+Economicon.Platform.Gamepad.WasButtonPressed(Economicon.Platform.GamepadButton button) -> bool
+Economicon.Platform.Gamepad.WasButtonReleased(Economicon.Platform.GamepadButton button) -> bool
+Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.LeftTrigger = 4 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.LeftX = 0 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.LeftY = 1 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.RightTrigger = 5 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.RightX = 2 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.RightY = 3 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadAxis.Unknown = -1 -> Economicon.Platform.GamepadAxis
+Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Back = 4 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadDown = 12 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadLeft = 13 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadRight = 14 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.DpadUp = 11 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.East = 1 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Guide = 5 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.LeftShoulder = 9 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.LeftStick = 7 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.North = 3 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.RightShoulder = 10 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.RightStick = 8 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.South = 0 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Start = 6 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.Unknown = -1 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadButton.West = 2 -> Economicon.Platform.GamepadButton
+Economicon.Platform.GamepadId
+Economicon.Platform.GamepadId.Equals(Economicon.Platform.GamepadId other) -> bool
+Economicon.Platform.GamepadId.GamepadId() -> void
+Economicon.Platform.GamepadId.GamepadId(uint number) -> void
+Economicon.Platform.GamepadId.Number.get -> uint
+Economicon.Platform.InjectedDevice
+Economicon.Platform.InjectedDevice.Id.get -> Economicon.Platform.GamepadId
+Economicon.Platform.InjectedDevice.InjectedDevice(Economicon.Platform.App! app, string! name, bool asGamepad = true) -> void
+Economicon.Platform.InjectedDevice.MoveAxis(Economicon.Platform.GamepadAxis axis, float value) -> void
+Economicon.Platform.InjectedDevice.PressButton(Economicon.Platform.GamepadButton button) -> void
+Economicon.Platform.InjectedDevice.ReleaseButton(Economicon.Platform.GamepadButton button) -> void
+Economicon.Platform.InjectedDevice.Unplug() -> void
+Economicon.Platform.InputState.FindGamepad(Economicon.Platform.GamepadId id) -> Economicon.Platform.Gamepad?
+Economicon.Platform.InputState.GamepadAt(int index) -> Economicon.Platform.Gamepad!
+Economicon.Platform.InputState.GamepadCount.get -> int
+override Economicon.Platform.GamepadId.Equals(object? obj) -> bool
+override Economicon.Platform.GamepadId.GetHashCode() -> int
+override Economicon.Platform.GamepadId.ToString() -> string!
+static Economicon.Platform.GamepadId.operator !=(Economicon.Platform.GamepadId left, Economicon.Platform.GamepadId right) -> bool
+static Economicon.Platform.GamepadId.operator ==(Economicon.Platform.GamepadId left, Economicon.Platform.GamepadId right) -> bool

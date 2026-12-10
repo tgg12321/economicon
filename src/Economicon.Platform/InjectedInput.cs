@@ -6,9 +6,10 @@ using static SDL.SDL3;
 namespace Economicon.Platform;
 
 /// <summary>
-/// Puts window, keyboard, mouse and gamepad events into the queue the <see cref="EventPump"/> reads, so a
-/// test, a tool or the control API can drive a host with no hand on the keyboard. Each event goes in exactly
-/// where the system's own would, and is seen only once the pump has run. It may be used from any thread.
+/// Puts window, keyboard and mouse events into the queue the <see cref="EventPump"/> reads, so a test, a tool
+/// or the control API can drive a host with no hand on the keyboard. Each event goes in exactly where the
+/// system's own would, and is seen only once the pump has run. It may be used from any thread. A gamepad is
+/// plugged in as an <see cref="InjectedDevice"/>, because it belongs to the process rather than to a window.
 /// </summary>
 public sealed unsafe class InjectedInput
 {

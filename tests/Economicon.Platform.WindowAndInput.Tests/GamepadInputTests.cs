@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using NUnit.Framework;
+
+namespace Economicon.Platform.WindowAndInput.Tests;
+
+// SDL's state is process-wide and one App may exist at a time, so this fixture never runs beside another.
+[NonParallelizable]
+public class GamepadInputTests
+{
+    private const string Title = "Economicon gamepad test";
+    private const int Width = 320;
+    private const int Height = 180;
+
+    private const string PadName = "Economicon test pad";
+
+    private readonly List<InjectedDevice> _pluggedIn = [];
+
+    private App _app;
+    private Window _window;
+    private EventPump _pump;
+
+    [OneTimeSetUp]
+    public void CreateTheAppAHiddenWindowAndThePump()
+    {
+        _app = new App(createGpuDevice: false, readGamepads: true);
+        _window = new Window(_app, Title, Width, Height);
+        _pump = new EventPump(_app);
+    }
+
+    [OneTimeTearDown]
+    public void DisposeTheWindowAndTheApp()
+    {
+        _window.Dispose();
+        _app.Dispose();
+    }
+
+    // Every test leaves the next one a state with no device plugged in and nothing waiting.
+    [TearDown]
+    public void UnplugEveryDeviceTheTestPluggedIn()
+    {
+        foreach (var device in _pluggedIn)
+        {
+            device.Unplug();
+        }
+
+        _pluggedIn.Clear();
+        _pump.NextFrame();
+        _pump.NextFrame();
+    }
+
+    [Test]
+    public void AddGamepad_InTheFirstFrameAfterIt_IsConnectedUnderItsIdWithItsName()
+    {
+        var pad = AddGamepad(PadName);
+
+        _pump.NextFrame();
+
+        var arrived = _pump.Input.FindGamepad(pad.Id);
+        Assert.That(arrived, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(arrived.Id, Is.EqualTo(pad.Id));
+            Assert.That(arrived.Name, Is.EqualTo(PadName));
+            Assert.That(arrived.Connected, Is.True);
+            Assert.That(arrived.WasAdded, Is.True);
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void AddGamepad_UntilThePumpRuns_IsInNoInputState()
+    {
+        var pad = AddGamepad(PadName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_pump.Input.GamepadCount, Is.Zero);
+            Assert.That(_pump.Input.FindGamepad(pad.Id), Is.Null);
+        });
+    }
+
+    // A pad pulled out while a game runs: whoever reads the state must see it go once, with nothing of it
+    // left held, or a character would run on because a stick was last reported pushed over.
+    [Test]
+    public void Unplug_InTheFirstFrameAfterIt_ReadsDisconnectedWithItsButtonsReleasedAndItsAxesAtZero()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+        pad.PressButton(GamepadButton.South);
+        pad.MoveAxis(GamepadAxis.LeftX, 1f);
+        _pump.NextFrame();
+
+        Unplug(pad);
+        _pump.NextFrame();
+
+        var gone = _pump.Input.FindGamepad(pad.Id);
+        Assert.That(gone, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(gone.Connected, Is.False);
+            Assert.That(gone.IsButtonHeld(GamepadButton.South), Is.False);
+            Assert.That(gone.WasButtonReleased(GamepadButton.South), Is.True);
+            Assert.That(gone.Axis(GamepadAxis.LeftX), Is.Zero);
+        });
+    }
+
+    [Test]
+    public void Unplug_InTheFrameAfterThatOne_IsGoneFromTheState()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+        Unplug(pad);
+        _pump.NextFrame();
+
+        _pump.NextFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_pump.Input.FindGamepad(pad.Id), Is.Null);
+            Assert.That(_pump.Input.GamepadCount, Is.Zero);
+        });
+    }
+
+    // The same pad plugged back in is a new pad to the engine, because the system never gives one device's
+    // id to another: a host that kept the old id finds nothing under it rather than the wrong pad.
+    [Test]
+    public void AddGamepad_AfterTheSameDeviceWasUnplugged_ArrivesAgainUnderANewId()
+    {
+        var first = AddGamepad(PadName);
+        _pump.NextFrame();
+        Unplug(first);
+        _pump.NextFrame();
+        _pump.NextFrame();
+
+        var again = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        var arrived = _pump.Input.FindGamepad(again.Id);
+        Assert.That(arrived, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(again.Id, Is.Not.EqualTo(first.Id));
+            Assert.That(arrived.WasAdded, Is.True);
+            Assert.That(_pump.Input.FindGamepad(first.Id), Is.Null);
+        });
+    }
+
+    [Test]
+    public void PressButton_WithTwoPadsPluggedIn_HoldsItOnThatPadAlone()
+    {
+        var one = AddGamepad("First test pad");
+        var two = AddGamepad("Second test pad");
+        _pump.NextFrame();
+
+        one.PressButton(GamepadButton.South);
+        _pump.NextFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_pump.Input.GamepadCount, Is.EqualTo(2));
+            Assert.That(_pump.Input.FindGamepad(one.Id)!.IsButtonHeld(GamepadButton.South), Is.True);
+            Assert.That(_pump.Input.FindGamepad(two.Id)!.IsButtonHeld(GamepadButton.South), Is.False);
+            Assert.That(_pump.Input.FindGamepad(two.Id)!.Name, Is.EqualTo("Second test pad"));
+        });
+    }
+
+    [Test]
+    public void PressButton_UntilThePumpRuns_IsInNoInputState()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        pad.PressButton(GamepadButton.South);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_pump.Input.FindGamepad(pad.Id)!.WasButtonPressed(GamepadButton.South), Is.False);
+            Assert.That(_pump.Input.FindGamepad(pad.Id)!.IsButtonHeld(GamepadButton.South), Is.False);
+        });
+    }
+
+    [Test]
+    public void PressButton_InTheFirstFrameAfterIt_IsPressedAndHeld()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        pad.PressButton(GamepadButton.South);
+        _pump.NextFrame();
+
+        var pushed = _pump.Input.FindGamepad(pad.Id)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(pushed.WasButtonPressed(GamepadButton.South), Is.True);
+            Assert.That(pushed.IsButtonHeld(GamepadButton.South), Is.True);
+            Assert.That(pushed.WasButtonReleased(GamepadButton.South), Is.False);
+            Assert.That(pushed.IsButtonHeld(GamepadButton.North), Is.False);
+            Assert.That(pushed.IsButtonHeld(GamepadButton.Unknown), Is.False);
+        });
+    }
+
+    [Test]
+    public void IsButtonHeld_InTheFrameAfterThePress_StaysHeldAndIsNoLongerPressed()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+        pad.PressButton(GamepadButton.South);
+        _pump.NextFrame();
+
+        _pump.NextFrame();
+
+        var pushed = _pump.Input.FindGamepad(pad.Id)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(pushed.IsButtonHeld(GamepadButton.South), Is.True);
+            Assert.That(pushed.WasButtonPressed(GamepadButton.South), Is.False);
+        });
+    }
+
+    [Test]
+    public void ReleaseButton_InTheFirstFrameAfterIt_IsReleasedAndNoLongerHeld()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+        pad.PressButton(GamepadButton.South);
+        _pump.NextFrame();
+
+        pad.ReleaseButton(GamepadButton.South);
+        _pump.NextFrame();
+
+        var pushed = _pump.Input.FindGamepad(pad.Id)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(pushed.WasButtonReleased(GamepadButton.South), Is.True);
+            Assert.That(pushed.IsButtonHeld(GamepadButton.South), Is.False);
+        });
+    }
+
+    // Each button the engine names has to reach its own place in the state: a mapping off by one would read
+    // every binding as the button beside it.
+    [TestCase(GamepadButton.South)]
+    [TestCase(GamepadButton.North)]
+    [TestCase(GamepadButton.Guide)]
+    [TestCase(GamepadButton.LeftShoulder)]
+    [TestCase(GamepadButton.DpadRight)]
+    public void PressButton_ForAnyButtonTheEngineNames_HoldsThatButtonAloneAndNoOther(GamepadButton button)
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        pad.PressButton(button);
+        _pump.NextFrame();
+
+        var pushed = _pump.Input.FindGamepad(pad.Id)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(pushed.IsButtonHeld(button), Is.True);
+            Assert.That(pushed.IsButtonHeld(GamepadButton.East), Is.EqualTo(button == GamepadButton.East));
+            Assert.That(pushed.IsButtonHeld(GamepadButton.Start), Is.EqualTo(button == GamepadButton.Start));
+        });
+    }
+
+    [TestCase(GamepadAxis.LeftX, 1f)]
+    [TestCase(GamepadAxis.LeftY, -1f)]
+    [TestCase(GamepadAxis.RightX, 0.5f)]
+    [TestCase(GamepadAxis.RightY, -0.5f)]
+    [TestCase(GamepadAxis.LeftTrigger, 1f)]
+    [TestCase(GamepadAxis.RightTrigger, 0f)]
+    [TestCase(GamepadAxis.LeftTrigger, 0.25f)]
+    public void MoveAxis_InTheFirstFrameAfterIt_StandsWhereItWasMoved(GamepadAxis axis, float value)
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        pad.MoveAxis(axis, value);
+        _pump.NextFrame();
+
+        // One step of the system's own whole numbers: it reports an axis as a whole number of 32767ths.
+        Assert.That(_pump.Input.FindGamepad(pad.Id)!.Axis(axis), Is.EqualTo(value).Within(1f / 32767f));
+    }
+
+    [Test]
+    public void Axis_ForAnAxisTheEngineDoesNotName_ReadsZero()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        pad.MoveAxis(GamepadAxis.LeftX, 1f);
+        _pump.NextFrame();
+
+        Assert.That(_pump.Input.FindGamepad(pad.Id)!.Axis(GamepadAxis.Unknown), Is.Zero);
+    }
+
+    // A button injected between two frames belongs to the first frame begun after it and to no later one.
+    [Test]
+    public void PressButton_BetweenTwoFrames_IsPressedInTheFirstFrameAfterItAndNeverLater()
+    {
+        var pad = AddGamepad(PadName);
+        _pump.NextFrame();
+
+        pad.PressButton(GamepadButton.South);
+        _pump.NextFrame();
+        var pressedInTheFrameAfterIt = _pump.Input.FindGamepad(pad.Id)!.WasButtonPressed(GamepadButton.South);
+
+        _pump.NextFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pressedInTheFrameAfterIt, Is.True);
+            Assert.That(_pump.Input.FindGamepad(pad.Id)!.WasButtonPressed(GamepadButton.South), Is.False);
+        });
+    }
+
+    // Plugged in through injection and unplugged when the test ends, so a pad never outlives its test.
+    private InjectedDevice AddGamepad(string name)
+    {
+        var device = new InjectedDevice(_app, name);
+        _pluggedIn.Add(device);
+        return device;
+    }
+
+    // Unplugged here rather than when the test ends, so that the test's own frames see the pad go.
+    private void Unplug(InjectedDevice device)
+    {
+        device.Unplug();
+        _pluggedIn.Remove(device);
+    }
+}
