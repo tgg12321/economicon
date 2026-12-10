@@ -146,7 +146,7 @@ public sealed partial class PlaySession
         {
             throw new ArgumentException(
                 $"This session carries no command type '{type}': it carries "
-                + $"{string.Join(", ", _types)}.",
+                + $"{(_types.Length == 0 ? "none" : string.Join(", ", _types))}.",
                 nameof(type));
         }
 
@@ -314,14 +314,11 @@ public sealed partial class PlaySession
         }
     }
 
+    // None is a session of a world whose modules register no command type - the engine's benchmark worlds
+    // are such worlds, and every world of a run is played inside a session - and it carries no command:
+    // Submit refuses every type, and so does a command message off the transport.
     private static (ulong[] Keys, NamespacedId[] Types) SortedByKey(IReadOnlyList<NamespacedId> types)
     {
-        if (types.Count == 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(types), types.Count, "A session carries at least one command type.");
-        }
-
         var keys = new ulong[types.Count];
         var sorted = new NamespacedId[types.Count];
         for (var i = 0; i < types.Count; i++)

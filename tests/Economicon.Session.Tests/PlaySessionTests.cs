@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Persistence;
 using NUnit.Framework;
 
 namespace Economicon.Session.Tests;
@@ -132,6 +133,47 @@ public class PlaySessionTests
         {
             Assert.That(session.LastGatheredTurnTick, Is.EqualTo(TicksRunFirst - 1));
             Assert.That(session.Tick, Is.EqualTo(TicksRunFirst));
+        });
+    }
+
+    // Every world of a run is played inside a session, and a world whose modules register no command type is
+    // one of them: the engine's own benchmark worlds register none, and nothing about turns or ticks needs a
+    // command type to exist.
+    [Test]
+    public void TryAdvance_OfASessionCarryingNoCommandType_RunsItsTicks()
+    {
+        using var host = new WorldHost();
+        var world = host.Build();
+        var session = Plays.Builder(world, Plays.Network().PeerAt(0), commandTypes: []).Build();
+
+        Plays.Run(session, TicksRunFirst);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.EqualTo(TicksRunFirst));
+            Assert.That(session.LastGatheredTurnTick, Is.EqualTo(TicksRunFirst - 1));
+        });
+    }
+
+    // And its command log is a log of no commands: a header naming no type, which a reader takes.
+    [Test]
+    public void TryAdvance_OfASessionCarryingNoCommandTypeWithACommandLog_RecordsALogOfNoCommands()
+    {
+        using var host = new WorldHost();
+        using var written = new MemoryStream();
+        using var log = new CommandLogWriter(
+            written, [], PlaySessionBuilder.DefaultCommandPayloadByteLimit,
+            CommandLogWriter.DefaultBufferByteCapacity);
+        var session = Plays.Builder(
+            host.Build(), Plays.Network().PeerAt(0), commandTypes: [], commandLog: log).Build();
+
+        Plays.Run(session, TicksRunFirst);
+        log.Flush();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Plays.CommandsLoggedIn(written.ToArray()), Is.Empty);
+            Assert.That(new CommandLogReader(written.ToArray()).CommandTypes, Is.Empty);
         });
     }
 

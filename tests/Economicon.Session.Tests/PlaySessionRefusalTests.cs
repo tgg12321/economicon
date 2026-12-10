@@ -100,6 +100,20 @@ public class PlaySessionRefusalTests
                 .Contains("no command type 'play:unregistered'").And.Message.Contains(OrdersModule.Post));
     }
 
+    // A session of a world that registers no command type carries none, so every command is refused, and the
+    // refusal says so rather than naming an empty list of types.
+    [Test]
+    public void Submit_ToASessionCarryingNoCommandType_SaysItCarriesNone()
+    {
+        using var host = new WorldHost();
+        var session = Plays.Builder(host.Build(), Plays.Network().PeerAt(0), commandTypes: []).Build();
+
+        Assert.That(
+            () => session.Submit(0, new NamespacedId(OrdersModule.Post), Plays.PayloadOf(new Order(0, 1))),
+            Throws.InstanceOf<ArgumentException>().With.Message
+                .Contains($"no command type '{OrdersModule.Post}'").And.Message.Contains("carries none"));
+    }
+
     [Test]
     public void Submit_OfAPayloadOverTheLimit_NamesTheSizeAndTheLimit()
     {
