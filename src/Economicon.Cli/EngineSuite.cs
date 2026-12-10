@@ -198,6 +198,7 @@ public sealed partial class EngineSuite : IDisposable
         EntityLoadScenario(),
         ContentReadScenario(),
         RulesLoadScenario(),
+        DefsLookupScenario(),
     ];
 
     // A pass's schedulers and its logs have threads of their own, which end with the suite.

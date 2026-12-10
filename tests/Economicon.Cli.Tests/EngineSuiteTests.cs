@@ -41,6 +41,20 @@ public class EngineSuiteTests
     private const string SerializeLoad = "engine:serialize-load";
     private const string RulesLoadName = "engine:rules-load";
     private const string ContentRead = "engine:content-read";
+    private const string DefsLookup = "engine:defs-lookup";
+
+    // defs-lookup's definition: a million reads of a def field by its slot a tick, out of the database
+    // content-read's 20,000 defs leave behind. The tick counts are fixed-math's and for its reasons: a tick
+    // is milliseconds rather than microseconds, an odd count of measured ticks puts the median on the middle
+    // tick, and 101 is the first odd count whose 99th percentile is not the slowest tick.
+    private const int DefsLookupWarmUpTicks = 5;
+    private const int DefsLookupMeasuredTicks = 101;
+
+    // The goal's provisional median and the 99th percentile and slowest tick T4 set from its measurements, in
+    // milliseconds (work/m3-defs-database/goal.md, *Performance*; progress.md, T4).
+    private const double DefsLookupMedianBudgetMilliseconds = 2;
+    private const double DefsLookupPercentile99BudgetMilliseconds = 2.5;
+    private const double DefsLookupMaximumBudgetMilliseconds = 6.9;
 
     // content-read's definition: 20,000 defs of four types in one pack, 10 fields and 2 references each,
     // read, bound and validated a tick. An odd count of measured ticks puts the median on the middle tick,
@@ -176,8 +190,8 @@ public class EngineSuiteTests
             Is.EqualTo(new[]
             {
                 DiagLoad, FixedMath, DMath, RngDraws, EntityIds, ScheduleLoad, HashLoadScenario, FieldImage,
-                SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, JobsLoadOnOneThread,
-                JobsLoadOnEightThreads, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
+                SerializeLoad, PackOrder, EntityLoad, ContentRead, RulesLoadName, DefsLookup,
+                JobsLoadOnOneThread, JobsLoadOnEightThreads, WithNoDiagnostics, WithCaptureOff, WithCaptureOn,
             }));
         Assert.That(Named(scenarios, DiagLoad).WarmUpTicks, Is.EqualTo(WarmUpTicks));
         Assert.That(Named(scenarios, DiagLoad).MeasuredTicks, Is.EqualTo(MeasuredTicks));
@@ -387,6 +401,7 @@ public class EngineSuiteTests
         baselines.Record(TestBench.Machine, WithCaptureOn, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, ContentRead, new ScenarioBaseline(0, 0, 0));
         baselines.Record(TestBench.Machine, RulesLoadName, new ScenarioBaseline(0, 0, 0));
+        baselines.Record(TestBench.Machine, DefsLookup, new ScenarioBaseline(0, 0, 0));
 
         // One picture of the scenario's own grid, so the pass's whole output can be checked below without a
         // size written down here: a picture's compressed length is not promised between .NET versions or
@@ -1272,6 +1287,79 @@ public class EngineSuiteTests
         Assert.That(output.ToString(), Does.Contain($"produced {engine.ContentReadDefsBound} defs bound"));
         Assert.That(exitCode, Is.Zero);
     }
+
+    [Test]
+    public void Scenarios_TheEnginesSuite_HoldDefsLookupAtAMillionReadsATickAndItsBudget()
+    {
+        using var engine = new EngineSuite();
+
+        var scenario = DefsLookupOf(engine);
+
+        Assert.That(scenario.WarmUpTicks, Is.EqualTo(DefsLookupWarmUpTicks));
+        Assert.That(scenario.MeasuredTicks, Is.EqualTo(DefsLookupMeasuredTicks));
+        Assert.That(DefsLookupLoad.ReadsPerTick, Is.EqualTo(1_000_000));
+
+        // A tick and not a load: the reads it measures are the ones a system does inside a tick, so one byte
+        // allocated fails it, where content-read's bytes are only reported.
+        Assert.That(scenario.MayAllocate, Is.False);
+        Assert.That(scenario.BytesAllowedPerTick, Is.Zero);
+
+        // The goal's provisional median, with the 99th percentile and the slowest tick set from T4's
+        // measurements; a budget may be tightened and never loosened (work/m3-defs-database/goal.md,
+        // *Performance*; progress.md, T4).
+        Assert.That(scenario.Budget, Is.EqualTo(new TickBudget(
+            Median: TimeSpan.FromMilliseconds(DefsLookupMedianBudgetMilliseconds),
+            Percentile99: TimeSpan.FromMilliseconds(DefsLookupPercentile99BudgetMilliseconds),
+            Maximum: TimeSpan.FromMilliseconds(DefsLookupMaximumBudgetMilliseconds))));
+    }
+
+    // The verb handed this scenario alone, as the tests above are: the reads counted below are its own 106
+    // ticks'. Slow: its start reads and binds 20,000 defs, and 106 million reads are seconds of a Debug build.
+    [Test]
+    [Category("Slow")]
+    public void Bench_TheEnginesSuite_RunsEveryTickOfDefsLookup_AndReportsItWithNoByteAllocated()
+    {
+        using var folder = BaselinesFolder.Create();
+        var path = folder.FilePath("baselines.jsonl");
+
+        BaselineFile.ReadFrom(path).Record(TestBench.Machine, DefsLookup, new ScenarioBaseline(0, 0, 0));
+        using var engine = new EngineSuite();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = Program.Run(
+            ["bench", "engine", "--baselines", path],
+            output,
+            error,
+            new StandingClock(),
+            TestBench.Host,
+            [DefsLookupOf(engine)]);
+
+        Assert.That(error.ToString(), Is.Empty);
+
+        // Not one byte over the pass's 106 ticks, which is the rule for a tick scenario: a read by slot
+        // allocates nothing (goal.md, *Lookup with no allocation*).
+        Assert.That(
+            output.ToString(),
+            Does.Contain(
+                $"ok      {DefsLookup}: median 0 ns, 99th percentile 0 ns, maximum 0 ns, hitches 0, bytes 0"));
+
+        // Every read of every tick the pass runs, warm-up and measured: a pass that skipped a tick, ran one
+        // twice or dropped part of one reaches another number.
+        Assert.That(
+            engine.DefsLookupReads,
+            Is.EqualTo((long)DefsLookupLoad.ReadsPerTick * (DefsLookupWarmUpTicks + DefsLookupMeasuredTicks)));
+
+        // And the report says so: a reader of the report sees which pass ran without reading the suite.
+        Assert.That(output.ToString(), Does.Contain($"produced {engine.DefsLookupReads} fields read"));
+        Assert.That(engine.DefsLookupAccumulated, Is.Not.Zero, "the fold of the fields the pass read");
+        Assert.That(exitCode, Is.Zero);
+    }
+
+    // By its name and not its place in the suite, as the scenarios above are.
+    private static BenchmarkScenario DefsLookupOf(EngineSuite engine) =>
+        engine.Scenarios().Single(scenario =>
+            string.Equals(scenario.Name, DefsLookup, StringComparison.Ordinal));
 
     private static BenchmarkScenario ContentReadOf(EngineSuite engine) =>
         engine.Scenarios().Single(scenario =>
