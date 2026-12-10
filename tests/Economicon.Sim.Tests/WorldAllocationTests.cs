@@ -34,6 +34,13 @@ public class WorldAllocationTests
     private const int CartCommandsATick = 3;
     private const int CartTicks = 2_000;
 
+    // The events a failing tick publishes before it throws, and how many such ticks are measured: enough
+    // runs that a byte of one would show on the count, few enough that the throws stay inside the fast
+    // tier's second.
+    private const int EventsOfAFailingTick = 8;
+    private const int FailingWarmUpRuns = 50;
+    private const int FailingRuns = 500;
+
     // A queue that is full whenever the host has submitted: every tick applies a tick's worth of commands
     // and the host submits as many for the last tick the queue reaches.
     private const int CommandsATick = 16;
@@ -519,6 +526,53 @@ public class WorldAllocationTests
         });
     }
 
+    /// <summary>
+    /// The reset that closes a tick which threw costs nothing: a world whose ticks sometimes fail must no
+    /// more collect than one whose ticks all pass. The throw itself allocates, and no test can take that
+    /// off a count, so what is measured is the difference between a tick that fails with a tick's events to
+    /// drop and the same tick failing with none: the same exception from the same line in both, which leaves
+    /// the bytes of the events dropped alone on the count. The walk over the world's event types is the one
+    /// every tick that closes makes, which the measurements above hold at zero. The other two parts of the
+    /// reset are measured where they already run - the
+    /// commands a failed tick applied leave the queue through the call every passing tick makes
+    /// (SubmitAndAdvance_WithTheCommandQueueFilledToCapacityAfterWarmUp_AllocateNothing), and dropping what
+    /// the tick's systems recorded sets a count to zero in the buffer and in each table.
+    /// </summary>
+    [Test]
+    public void Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating()
+    {
+        var published = EventsOfAFailingTick;
+        using var host = new WorldHost(timedTicks: 64, eventCapacity: EventsOfAFailingTick);
+        var world = host.Build([new SignalsModule("a:signals", posted =>
+        [
+            new SystemDeclaration(new NamespacedId("a:publish"), SystemPhase.Update,
+                new ContextSystem((in SystemContext context) =>
+                {
+                    for (var each = 0; each < published; each++)
+                    {
+                        posted.Publish(in context, new Signal(each, each));
+                    }
+
+                    throw new InvalidOperationException(FailingPostingAction.Failure);
+                })),
+        ], outbound: true)]);
+
+        var withEventsToDrop = Allocation.Measure(FailingWarmUpRuns, FailingRuns, _ => FailATick(world));
+        published = 0;
+        var withNothingToDrop = Allocation.Measure(FailingWarmUpRuns, FailingRuns, _ => FailATick(world));
+
+        Assert.That(withEventsToDrop - withNothingToDrop, Is.Zero);
+
+        // Nothing was skipped: every run's tick threw, so the world never closed one, and every one of them
+        // left the queue empty and the host reading no tick of events.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.Zero);
+            Assert.That(world.EventQueueIsEmpty, Is.True);
+            Assert.That(withEventsToDrop, Is.Not.Zero);
+        });
+    }
+
     // The commands of one tick: the first cart is loaded and then replaced, and a cart that is gone is named
     // by a third, which the engine rejects. Submitted for the tick about to run, as a session's own commands
     // are once their target tick has come.
@@ -543,6 +597,20 @@ public class WorldAllocationTests
         for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
         {
             world.Submit(type, sequence % PlayerSlots, targetTick, sequence, in posting, Posting.Write);
+        }
+    }
+
+    // One tick of a world whose system throws, measured with the failure caught where a host would catch it:
+    // the exception is the tick's own and says nothing about the reset being measured.
+    private static void FailATick(World world)
+    {
+        try
+        {
+            world.Advance();
+        }
+        catch (InvalidOperationException)
+        {
+            // The system threw on purpose; what is measured is what the world does with the tick's leftovers.
         }
     }
 
