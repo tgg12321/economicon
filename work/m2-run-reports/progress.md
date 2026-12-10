@@ -1114,3 +1114,157 @@ questions.md (A6, A7).
 - A hitch's zones are read off the rings on the tick's thread, which is right while a tick is the only thing
   running. `econ sweep` (T9) runs many worlds on one pool, and each world brings a profiler of its own, so
   nothing is shared - but T9 should check that a sweep's hitches name the right threads.
+
+## 2026-12-10: T7 - the mod ships a scenario of its own and reaches the whole run path
+
+What changed:
+
+- `testmods/TestMod/scenarios/stockroom.json`, the mod's own scenario file: format 1, name
+  `testmod:stockroom-deliveries`, module `testmod:stockroom` 1.0.0, seed 11, ten ticks, settings of its own
+  (checkpoint 5, budget 13,900 us, hitch limit 16, page size 10) and two claims on the mod's own table store
+  by `testmod:` selectors - `testmod:stock/0/0` is 4 at the last tick and `testmod:stock/3/0` is 8 at tick 5.
+  Nothing in it names C# code, and the mod wrote it against the documented format alone.
+- `TestMod.csproj` publishes `scenarios/*.json` into `testmod/scenarios/` beside whatever binary references
+  the mod, so the mod's files travel with the mod and never land among the engine's (decision below).
+- `StockroomModule` registers one metric series, `testmod:crates`, through `ModuleBuilder.Metrics` - the same
+  public instrument API the engine's own modules use - and its delivery system counts the crates a delivery
+  brought in (10: one crate for the first shelf, two for the second, and so on). It had none before; the
+  mod's other metric series belong to `WorkshopModule`, which cannot run without an engine module.
+  `StockroomModule.Named` is new too, so a test names the module by the same constant the mod does.
+- `docs/formats/scenario-file.md` says where a mod's scenarios live and that a scenario naming a mod's
+  module runs only where a host has that module in the catalog.
+
+Evidence:
+
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 40.9s` (build 23.9s, fast tests 14.5s, guard scan 2.4s).
+- `tests/Economicon.Cli.Tests/TestModScenarioTests.cs`, five tests, one per acceptance item:
+  `Run_WithTheScenarioTheModShips_AndTheModInTheCatalog_ExitsZero`,
+  `..._AttributesTheModsSystemTimeToTheModsModule` (system `testmod:delivery`, module `testmod:stockroom`),
+  `..._ListsTheModsMetricSeries` (`testmod:crates`, greatest and last 10, least 0),
+  `Run_WithTheModsScenarioWhoseExpectedValueWasChanged_ExitsOne_AndNamesThatClaim`,
+  `Run_WithTheModsScenario_AndTheCatalogTheBinaryRunsWith_ExitsTwo_NamingTheModAndItsVersion`.
+- Red before green, measured: with the shipped file moved aside and the counter adding nothing, all five
+  failed; with the file back and the counter still adding nothing, the metric test alone failed (`Expected: 10,
+  But was: 0`). The existing `StockroomTests` allocation test and `RunAllocationTests` stay green, so the
+  counter costs the tick nothing.
+- `git grep -i testmod -- src`: no output. No engine file names the mod.
+
+**What an agent looked at, not only the tests**
+
+Three runs by hand at the command line. The mod's file through the `econ` binary's own catalog:
+
+```
+$ dotnet run --project src/Economicon.Cli -- run testmods/TestMod/scenarios/stockroom.json --runs tmp/t7/runs --json
+Scenario 'testmod:stockroom-deliveries' of 'testmods/TestMod/scenarios/stockroom.json' names module
+'testmod:stockroom' 1.0.0, which this program does not have. It has: diag:load 1.0.0, engine:schedule-load 1.0.0.
+exit=2
+```
+
+The same file through a throwaway host under git-ignored `tmp/` that hands `Program.Run` a catalog of the
+mod's module (eight lines, not committed), which is how a mod takes part until the mod loader exists:
+`exit=0`, and its `report.json` (times trimmed):
+
+```json
+{
+  "formatVersion": 1,
+  "engine": { "name": "Economicon", "contractVersion": 0 },
+  "run": { "id": "20261210-183841-aec5e2", "log": "log.jsonl", "report": "report.json", "trace": null },
+  "scenario": {
+    "name": "testmod:stockroom-deliveries", "seed": 11, "ticks": 10,
+    "modules": [{ "id": "testmod:stockroom", "version": "1.0.0" }],
+    "settings": { "checkpointInterval": 5, "hitchBudgetMicroseconds": 13900, "hitchLimit": 16, "pageSize": 10 }
+  },
+  "hashTrail": [
+    { "tick": 0, "hash": "258e1bcb045b9f14" },
+    { "tick": 5, "hash": "0d631ce3c1203a0d" },
+    { "tick": 9, "hash": "19a577a355072972" }
+  ],
+  "pass": true,
+  "assertions": [
+    { "select": "testmod:stock/0/0", "tick": 9, "expected": 4, "actual": 4, "pass": true },
+    { "select": "testmod:stock/3/0", "tick": 5, "expected": 8, "actual": 8, "pass": true }
+  ],
+  "tickTimes": { "ticks": 10, "medianNanoseconds": 4127, "maximumNanoseconds": 7306600 },
+  "systems": [
+    { "system": "testmod:delivery", "module": "testmod:stockroom", "phase": "Update", "medianNanoseconds": 1103 }
+  ],
+  "metrics": [{ "name": "testmod:crates", "last": 10, "least": 0, "greatest": 10 }],
+  "errors": [],
+  "hitchCapture": { "budgetMicroseconds": 13900, "limit": 16, "captured": 0, "total": 0 },
+  "hitches": []
+}
+```
+
+The mod's system time and the mod's metric series are in the report under the mod's own module and pack, with
+nothing of the engine's in either list. The same file with its one expected value changed to 5:
+
+```
+Ran 'testmod:stockroom-deliveries': 10 of 10 ticks of 1 systems, seed 11. Fail.
+Claim 'testmod:stock/0/0' at tick 9: expected 5, was 4
+1 of 2 claims did not hold, 1 of them listed.
+exit=1
+```
+
+The run folder held `log.jsonl` and `report.json` and nothing else; `log.jsonl` is empty, because the
+stockroom's system writes no log lines.
+
+### Decision: where does a mod's scenario file live, and how does it reach a run? (T7, 2026-12-10)
+
+**Options:**
+- *A folder of the mod's own, published under the mod's name* (`testmods/TestMod/scenarios/stockroom.json`
+  published as `testmod/scenarios/stockroom.json`, through a `Content` item of `TestMod.csproj` with
+  `CopyToOutputDirectory`). MSBuild carries a referenced project's content items into the referencing
+  project's output, which is how the engine's own `scenarios/*.json` already reach `econ`'s output folder and
+  the test assembly's (`src/Economicon.Cli/Economicon.Cli.csproj`, and `RunCommandTests`
+  `Run_WithTheScenarioTheEngineShips_RunsIt` reads them from `AppContext.BaseDirectory`). Two packs' files
+  cannot collide, and the mod's data travels with the mod's assembly, which is what a published mod will be.
+- *Into the engine's `scenarios/` folder beside the engine's own.* One folder to look in, and the published
+  layout is flatter - but two packs that both ship `stockroom.json` would overwrite each other silently, and
+  the folder would stop saying who shipped what. The pack system (M3) keeps every pack's files under the
+  pack's own folder for the same reason.
+- *Not published at all: the test finds the file in the repository.* `Economicon.Content.Tests` copies
+  `testmods/packs/**` that way. It would need no build wiring, but a scenario a mod ships has to be
+  reachable where the mod is deployed, not only where it was built, and the engine's own scenarios already
+  travel with the binary.
+
+**Sources:** `src/Economicon.Cli/Economicon.Cli.csproj` (the engine's own `Content` item and its comment),
+`tests/Economicon.Cli.Tests/RunCommandTests.cs:301-314` (the shipped-scenario test reading
+`AppContext.BaseDirectory/scenarios`), `tests/Economicon.Content.Tests/Economicon.Content.Tests.csproj:30`
+(the test packs copied by the test project), and the run itself: the five tests read the file from
+`AppContext.BaseDirectory/testmod/scenarios/stockroom.json`, which only the mod's own project put there.
+
+**Chosen:** the first. It costs five lines in the mod's project, matches how the pack system will lay out a
+mod's files, and is the only one of the three where two mods can both ship a scenario of the same file name.
+
+### Decision: which of the mod's modules does its scenario name, and what series does it register? (T7, 2026-12-10)
+
+**Options:**
+- *`testmod:stockroom` alone, with one metric series added to it.* The module needs no engine module, so the
+  scenario names one module and the report's system and metric lists hold nothing but the mod's. Its table
+  store is what the `testmod:` selector already reads in T3's tests.
+- *`testmod:mod` (the workshop), which already registers two series.* It would need no new series - but it
+  depends on `diag:load`, so the scenario would have to name an engine module too, the report's lists would
+  mix the engine's systems with the mod's, and the module has no table store for a selector to read.
+- *Both, plus `diag:load`.* Proves nothing the first does not, and makes the shipped file depend on an engine
+  module's ID and version.
+
+**Sources:** `testmods/TestMod/StockroomModule.cs`, `WorkshopModule.cs` (`DependsOn = [diag:load]`) and
+`Workshop.cs` (the two series it registers); `src/Economicon.Core/MetricSampler.cs` and `MetricSeries.cs`
+(a counter's sample is what the ticks since the last sample added, so the series reads 10 on a delivery tick
+and 0 between two); the hand run's `report.json` above.
+
+**Chosen:** the first, with `testmod:crates` added to the stockroom. goal.md asks for one series "if it has
+none yet", and this module had none.
+
+**Notes for review this change adds**
+
+None. The two notes the check lists (`PublicAPI.Unshipped.txt` of Core and Sim) are T6's, with their reason
+in that entry.
+
+**Follow-ups noticed** (not tasks)
+
+- The mod's scenario claims no world hash, only store values. A hash claim in a shipped file would have to be
+  re-recorded whenever the engine's hashing changes, which is the owner's call on a golden file; T10's
+  `core-load` file faces the same question.
+- `log.jsonl` of this run is empty. Nothing is wrong with it - the stockroom writes no lines - but a mod
+  proving the log path would need a module that logs, which `testmod:mod` does and T9's sweep could use.
