@@ -12,7 +12,7 @@ namespace Economicon.Content;
 internal sealed partial class DefBinding
 {
     // Every kind the registry accepts, and it accepts nothing else, so there is no other case to meet.
-    private void WriteField(Type fieldType, string path, ContentValue value)
+    private void WriteField(Type fieldType, FieldPath at, ContentValue value)
     {
         if (!_kinds.TryGetValue(fieldType, out var field))
         {
@@ -23,59 +23,59 @@ internal sealed partial class DefBinding
         switch (field.Kind)
         {
             case DefFieldKind.Whole:
-                WriteWhole(path, value);
+                WriteWhole(at, value);
                 break;
 
             case DefFieldKind.Step:
-                WriteStep(path, value);
+                WriteStep(at, value);
                 break;
 
             case DefFieldKind.Truth:
-                WriteTruth(path, value);
+                WriteTruth(at, value);
                 break;
 
             case DefFieldKind.Text:
-                WriteText(path, value);
+                WriteText(at, value);
                 break;
 
             case DefFieldKind.Reference:
-                WriteReference(path, value);
+                WriteReference(at, value);
                 break;
 
             case DefFieldKind.List:
-                WriteList(field.Element!, path, value);
+                WriteList(field.Element!, at, value);
                 break;
 
             default:
-                WriteRecord(options.GetTypeInfo(fieldType), path, value);
+                WriteRecord(options.GetTypeInfo(fieldType), at, value);
                 break;
         }
     }
 
-    private void WriteRecord(JsonTypeInfo record, string path, ContentValue value)
+    private void WriteRecord(JsonTypeInfo record, FieldPath at, ContentValue value)
     {
         if (value.Kind != ContentValueKind.Record)
         {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
+            Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
                 $"a record was wanted, {Written(value.Kind)} is here");
             return;
         }
 
-        Check(record, new WrittenFields(value), path);
+        Check(record, new WrittenFields(value), at);
     }
 
-    private void WriteList(Type itemType, string path, ContentValue value)
+    private void WriteList(Type itemType, FieldPath at, ContentValue value)
     {
         if (value.Kind != ContentValueKind.Array)
         {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
+            Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
                 $"a list was wanted, {Written(value.Kind)} is here");
             return;
         }
 
         if (value.ChildCount > DefSet.MaxListLength)
         {
-            Fault(ContentErrorKind.ListTooLong, value.Where, path,
+            Fault(ContentErrorKind.ListTooLong, value.Where, at.Text,
                 FormattableString.Invariant(
                     $"a list holds at most {DefSet.MaxListLength} items; this one holds {value.ChildCount}"));
             return;
@@ -89,11 +89,9 @@ internal sealed partial class DefBinding
         for (var index = 0; index < value.ChildCount; index++)
         {
             var item = value.Child(index);
-            var itemPath = index < ItemIndices.Length
-                ? string.Concat(path, "[", ItemIndices[index], "]")
-                : FormattableString.Invariant($"{path}[{index}]");
-            _positions.Add(new BoundField(itemPath, item.Where));
-            WriteField(itemType, itemPath, item);
+            var itemAt = at.Item(index);
+            _positions.Add(new BoundField(itemAt.Text, item.Where));
+            WriteField(itemType, itemAt, item);
         }
 
         if (IsClean)
@@ -102,17 +100,16 @@ internal sealed partial class DefBinding
         }
     }
 
-    private void WriteWhole(string path, ContentValue value)
+    private void WriteWhole(FieldPath at, ContentValue value)
     {
-        if (!IsNumber(path, value))
+        if (!IsNumber(at, value))
         {
             return;
         }
 
-        Span<char> digits = stackalloc char[LongestNumberText];
-        if (!NumberText.TryParseWhole(TextOf(value, digits), out var whole, out var reason))
+        if (!NumberText.TryParseWhole(TextOf(value), out var whole, out var reason))
         {
-            Fault(ContentErrorKind.MalformedNumber, value.Where, path,
+            Fault(ContentErrorKind.MalformedNumber, value.Where, at.Text,
                 $"'{value.Text}' is not a count: {NumberText.SaidPlainly(reason)}");
             return;
         }
@@ -123,17 +120,16 @@ internal sealed partial class DefBinding
         }
     }
 
-    private void WriteStep(string path, ContentValue value)
+    private void WriteStep(FieldPath at, ContentValue value)
     {
-        if (!IsNumber(path, value))
+        if (!IsNumber(at, value))
         {
             return;
         }
 
-        Span<char> digits = stackalloc char[LongestNumberText];
-        if (!NumberText.TryParseFixed64(TextOf(value, digits), out var step, out var reason))
+        if (!NumberText.TryParseFixed64(TextOf(value), out var step, out var reason))
         {
-            Fault(ContentErrorKind.MalformedNumber, value.Where, path,
+            Fault(ContentErrorKind.MalformedNumber, value.Where, at.Text,
                 $"'{value.Text}' is not a number here: {NumberText.SaidPlainly(reason)}");
             return;
         }
@@ -145,11 +141,11 @@ internal sealed partial class DefBinding
         }
     }
 
-    private void WriteTruth(string path, ContentValue value)
+    private void WriteTruth(FieldPath at, ContentValue value)
     {
         if (value.Kind is not (ContentValueKind.True or ContentValueKind.False))
         {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
+            Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
                 $"true or false was wanted, {Written(value.Kind)} is here");
             return;
         }
@@ -160,11 +156,11 @@ internal sealed partial class DefBinding
         }
     }
 
-    private void WriteText(string path, ContentValue value)
+    private void WriteText(FieldPath at, ContentValue value)
     {
         if (value.Kind != ContentValueKind.Text)
         {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
+            Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
                 $"text was wanted, {Written(value.Kind)} is here");
             return;
         }
@@ -173,7 +169,7 @@ internal sealed partial class DefBinding
         var bytes = written.Length - 2;
         if (bytes > DefSet.MaxTextBytes)
         {
-            Fault(ContentErrorKind.TextTooLong, value.Where, path,
+            Fault(ContentErrorKind.TextTooLong, value.Where, at.Text,
                 FormattableString.Invariant(
                     $"a text value holds at most {DefSet.MaxTextBytes} bytes; this one holds {bytes}"));
             return;
@@ -188,21 +184,22 @@ internal sealed partial class DefBinding
         }
     }
 
-    private void WriteReference(string path, ContentValue value)
+    private void WriteReference(FieldPath at, ContentValue value)
     {
         if (value.Kind != ContentValueKind.Text)
         {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
+            Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
                 $"a reference of the form 'pack:name' was wanted, {Written(value.Kind)} is here");
             return;
         }
 
-        var written = value.Text;
-        var reason = NamespacedId.ReasonItIsNotAnId(written);
+        // Checked as the characters of the file's own bytes: a pack of 20,000 defs holds tens of thousands
+        // of references, and a string of each is a string a load pays a collection for (progress.md, T10).
+        var reason = NamespacedId.ReasonItIsNotAnId(TextOf(value));
         if (reason is not null)
         {
-            Fault(ContentErrorKind.WrongFieldType, value.Where, path,
-                $"'{written}' is not a reference of the form 'pack:name': {reason}");
+            Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
+                $"'{value.Text}' is not a reference of the form 'pack:name': {reason}");
             return;
         }
 
@@ -214,28 +211,29 @@ internal sealed partial class DefBinding
         }
     }
 
-    // A number's digits as characters, in the caller's own buffer where they fit, so reading 200,000 numbers
-    // out of a pack makes no string at all. A text too long for the buffer is past every limit the parser
-    // allows and is going to be refused, so there it is copied once and refused in the ordinary way.
-    private static ReadOnlySpan<char> TextOf(ContentValue value, Span<char> buffer)
+    // A value's text as characters, in the walk's own buffer where it fits, so reading 200,000 numbers and
+    // tens of thousands of references out of a pack makes no string at all. A text too long for the buffer
+    // is past every limit the grammar allows and is going to be refused, so there it is copied once and
+    // refused in the ordinary way.
+    private ReadOnlySpan<char> TextOf(ContentValue value)
     {
         var written = value.RawText;
-        if (written.Length > buffer.Length)
+        if (written.Length > _text.Length)
         {
             return value.Text;
         }
 
-        return buffer[..Encoding.UTF8.GetChars(written, buffer)];
+        return _text.AsSpan(0, Encoding.UTF8.GetChars(written, _text));
     }
 
-    private bool IsNumber(string path, ContentValue value)
+    private bool IsNumber(FieldPath at, ContentValue value)
     {
         if (value.Kind == ContentValueKind.Number)
         {
             return true;
         }
 
-        Fault(ContentErrorKind.WrongFieldType, value.Where, path,
+        Fault(ContentErrorKind.WrongFieldType, value.Where, at.Text,
             $"a number was wanted, {Written(value.Kind)} is here");
         return false;
     }

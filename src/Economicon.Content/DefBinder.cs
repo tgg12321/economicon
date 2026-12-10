@@ -2,6 +2,7 @@
 
 using System.Buffers;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Economicon.Core;
 
 namespace Economicon.Content;
@@ -25,8 +26,20 @@ internal sealed class DefBinder : IDisposable
     // def a pack holds and is then reused for every def after it.
     private const int InitialHandOffBytes = 1024;
 
-    private readonly JsonSerializerOptions _options;
-    private readonly Dictionary<NamespacedId, Type> _defTypes;
+    /// <summary>
+    /// How the hand-off is written. Nothing checks the shape of what the walk writes, because the walk is
+    /// what checks it: it writes a value only for a field its def type has, in the kind that field holds,
+    /// and stops writing at the first fault. Letting the writer check as well cost 3 ms of the
+    /// <c>content-read</c> load for a second opinion on a tree that had already been checked
+    /// (work/m3-defs-binding/progress.md, T10).
+    /// </summary>
+    internal static JsonWriterOptions HandOffWriting() => new() { SkipValidation = true };
+
+    // What a def type needs, worked out once for the load: the metadata the compiler wrote for its record
+    // type, and the first of the places its fields are reported under. Asking the options for a def type's
+    // metadata once per def, and building the places again for every def, is work a pack of 20,000 defs
+    // pays 20,000 times over for an answer that never changes (progress.md, T10).
+    private readonly Dictionary<NamespacedId, DefKind> _defTypes = [];
     private readonly ArrayBufferWriter<byte> _handOff = new(InitialHandOffBytes);
 
     // One writer and one walk for every def of a load, reset between defs rather than made again. A pack of
@@ -40,12 +53,16 @@ internal sealed class DefBinder : IDisposable
     /// options carry the generated metadata of those types and nothing else, so nothing but a registered def
     /// type can be bound and no contract is ever collected by reflection.
     /// </summary>
-    internal DefBinder(JsonSerializerOptions options, Dictionary<NamespacedId, Type> defTypes)
+    // defTypes comes in registration order, so what a binder learns does not depend on a hash table.
+    internal DefBinder(JsonSerializerOptions options, List<(NamespacedId TypeId, Type Record)> defTypes)
     {
-        _options = options;
-        _defTypes = new Dictionary<NamespacedId, Type>(defTypes);
-        _writer = new Utf8JsonWriter(_handOff);
+        _writer = new Utf8JsonWriter(_handOff, HandOffWriting());
         _binding = new DefBinding(options, _writer);
+        foreach (var (typeId, record) in defTypes)
+        {
+            _defTypes.Add(
+                typeId, new DefKind(options.GetTypeInfo(record), new DefBinding.FieldPath(string.Empty)));
+        }
     }
 
     /// <summary>Gives back what the writer of the hand-off holds. One binder is one load.</summary>
@@ -63,17 +80,15 @@ internal sealed class DefBinder : IDisposable
     public BoundDef? Bind(
         NamespacedId typeId, NamespacedId id, WrittenFields def, ICollection<ContentError> faults)
     {
-        if (!_defTypes.TryGetValue(typeId, out var defType))
+        if (!_defTypes.TryGetValue(typeId, out var kind))
         {
             throw new ArgumentException($"No def type '{typeId}' is registered.", nameof(typeId));
         }
 
-        var typeInfo = _options.GetTypeInfo(defType);
-
         _handOff.ResetWrittenCount();
         _writer.Reset(_handOff);
         _binding.StartOver(typeId, id);
-        _binding.Check(typeInfo, def, string.Empty);
+        _binding.Check(kind.Record, def, kind.Fields);
         if (!_binding.IsClean)
         {
             foreach (var fault in _binding.Faults())
@@ -87,6 +102,10 @@ internal sealed class DefBinder : IDisposable
         _writer.Flush();
         var reader = new Utf8JsonReader(_handOff.WrittenSpan);
         return new BoundDef(
-            typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, typeInfo)!, _binding.Positions);
+            typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, kind.Record)!, _binding.Positions);
     }
+
+    // One registered def type: the metadata its record binds through, and the place its own fields hang
+    // under, which is where every path of a def of it is kept.
+    private readonly record struct DefKind(JsonTypeInfo Record, DefBinding.FieldPath Fields);
 }

@@ -158,7 +158,12 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
     /// Every name the engine or a mod gives a part follows this one rule, and each says what is wrong with
     /// the name its own caller chose rather than only that it is wrong.
     /// </summary>
-    public static string? ReasonItIsNotAnId(string text)
+    /// <remarks>
+    /// Characters rather than a string, so a reader that has an ID in a buffer of its own - the content
+    /// loader checking the references of 20,000 defs, say - can check it without making a string first
+    /// (work/m3-defs-binding/progress.md, T10). A string is one of these, so every caller reads the same.
+    /// </remarks>
+    public static string? ReasonItIsNotAnId(ReadOnlySpan<char> text)
     {
         if (text.Length > MaxLength)
         {
@@ -171,7 +176,7 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
             return "it has no colon";
         }
 
-        if (text.IndexOf(':', colon + 1) >= 0)
+        if (text[(colon + 1)..].Contains(':'))
         {
             return "it has more than one colon";
         }
@@ -189,7 +194,7 @@ public readonly struct NamespacedId : IEquatable<NamespacedId>, IComparable<Name
         return ReasonACharacterIsForbidden(text, colon);
     }
 
-    private static string? ReasonACharacterIsForbidden(string text, int colon)
+    private static string? ReasonACharacterIsForbidden(ReadOnlySpan<char> text, int colon)
     {
         for (var i = 0; i < text.Length; i++)
         {

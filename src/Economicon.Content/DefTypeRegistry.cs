@@ -17,8 +17,10 @@ namespace Economicon.Content;
 /// </remarks>
 public sealed class DefTypeRegistry
 {
-    // Registration order, so the resolver a load binds through is the same whatever a dictionary would do.
+    // Registration order, so the resolver a load binds through, and the order a binder learns the def types
+    // in, are the same whatever a dictionary would do.
     private readonly List<IJsonTypeInfoResolver> _metadata = [];
+    private readonly List<(NamespacedId TypeId, Type Record)> _inOrder = [];
     private readonly Dictionary<NamespacedId, Type> _defTypes = [];
 
     /// <summary>
@@ -44,13 +46,14 @@ public sealed class DefTypeRegistry
                 $"The def type '{typeId}' is already registered, as {registered.Name}.", nameof(typeId));
         }
 
-        var reason = ReasonItCannotBind(typeof(TDef), OptionsOver(metadata));
+        var reason = ReasonItCannotBind(typeof(TDef), ReadWith(metadata));
         if (reason is not null)
         {
             throw new ArgumentException($"The def type '{typeId}' cannot be loaded: {reason}", nameof(typeId));
         }
 
         _defTypes.Add(typeId, typeof(TDef));
+        _inOrder.Add((typeId, typeof(TDef)));
         if (!_metadata.Contains(metadata))
         {
             _metadata.Add(metadata);
@@ -61,7 +64,7 @@ public sealed class DefTypeRegistry
     /// A binder over the def types registered so far. Registration happens before a load, so a def type added
     /// after this call belongs to the next load's binder and not to this one.
     /// </summary>
-    internal DefBinder Binder() => new(OptionsOver(JsonTypeInfoResolver.Combine([.. _metadata])), _defTypes);
+    internal DefBinder Binder() => new(ReadWith(JsonTypeInfoResolver.Combine([.. _metadata])), _inOrder);
 
     /// <summary>
     /// Why no def file could be bound to this record, or null when one can: a field of a C# type the binder
@@ -146,7 +149,7 @@ public sealed class DefTypeRegistry
     /// How every def file is read: the camel-case names a def file writes, matched case-sensitively, and the
     /// engine's own converters for the two value types a def type is made of, so a def type declares neither.
     /// </summary>
-    private static JsonSerializerOptions OptionsOver(IJsonTypeInfoResolver metadata)
+    internal static JsonSerializerOptions ReadWith(IJsonTypeInfoResolver metadata)
     {
         var options = new JsonSerializerOptions
         {
