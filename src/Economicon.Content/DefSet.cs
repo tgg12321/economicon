@@ -102,8 +102,13 @@ public sealed partial class DefSet
         // acting on one of the same name is how a mod changes the base game, while one pack mentioning one
         // ID twice is a fault.
         var claimed = new Dictionary<(string Pack, NamespacedId Id), ContentLocation>();
+
+        // Which pack was read first, second and so on, so the resolving stage can report its faults in the
+        // order the packs were read as every other stage does. By lookup only.
+        var readAt = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var file in files.Files)
         {
+            readAt.TryAdd(file.Pack.Pack, readAt.Count);
             if (IsADefFile(file.Path) && Parsed(file, readTheFile, faults) is { } read)
             {
                 Read(read, binder, claimed, entries, bound, faults);
@@ -116,6 +121,12 @@ public sealed partial class DefSet
         if (faults.Count == 0)
         {
             Resolve(entries, binder, bound, faults);
+
+            // The stage finds its faults in two passes, so they are put back into the order every stage
+            // reports in: pack by pack in load order, file by file, and down each file.
+            return new DefSet(
+                Bound(bound),
+                ContentError.InReadOrder(faults, pack => readAt.GetValueOrDefault(pack, int.MaxValue)));
         }
 
         return new DefSet(Bound(bound), faults.DrainToImmutable());

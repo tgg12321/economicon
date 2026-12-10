@@ -153,24 +153,24 @@ internal sealed class DefOperations
         }
     }
 
+    // With the operation among the IDs as well as in the sentence, so a tool reading the JSON knows which
+    // of the four was written without reading the message (goal.md, "Precise errors, stage (c)").
     private ContentError NotThere(DefEntry entry)
     {
         var operation = ReservedFieldNames.NameOf(entry.Operation);
-        if (_removed.TryGetValue(entry.Id, out var gone))
-        {
-            return Fault(
+        var told = _removed.TryGetValue(entry.Id, out var gone)
+            ? Fault(
                 ContentErrorKind.OperationOnMissingDef,
                 entry.Where,
                 $"this entry would {operation} '{entry.Id}', and the pack '{gone.Pack}' removed it",
                 entry) with
-            { Also = gone };
-        }
-
-        return Fault(
-            ContentErrorKind.OperationOnMissingDef,
-            entry.Where,
-            $"this entry would {operation} '{entry.Id}', and no pack of this set declares a def called that",
-            entry);
+            { Also = gone }
+            : Fault(
+                ContentErrorKind.OperationOnMissingDef,
+                entry.Where,
+                $"this entry would {operation} '{entry.Id}', and no pack of this set declares a def called that",
+                entry);
+        return told with { Ids = [.. told.Ids, operation] };
     }
 
     // A def ID means one thing across a pack set, so an entry that calls it something else is naming the
