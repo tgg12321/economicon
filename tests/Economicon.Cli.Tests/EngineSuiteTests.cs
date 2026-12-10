@@ -272,10 +272,14 @@ public class EngineSuiteTests
                 "        systems 200, slowest by median: engine:system000 (ApplyCommands) 0 ns, "
                 + "engine:system001 (PreUpdate) 0 ns, engine:system002 (Update) 0 ns" + Environment.NewLine));
 
-        // And says what the world's state came to: it has no store, so that is the hash of no bytes.
+        // And says what the world's state came to: no module of it registered a store, so the one it has is
+        // its own store of its entity IDs, which it never spawned into (work/m1-entities/progress.md, T6).
         Assert.That(
             output.ToString(),
-            Does.Contain("        final state hash 0x2D06800538D394C2, stores 0" + Environment.NewLine));
+            Does.Contain(
+                FormattableString.Invariant(
+                    $"        final state hash 0x{NoEntities.FinalStateHashOfAWorldWithNoOtherStore:X16}, stores 1")
+                + Environment.NewLine));
         Assert.That(exitCode, Is.Zero);
     }
 
