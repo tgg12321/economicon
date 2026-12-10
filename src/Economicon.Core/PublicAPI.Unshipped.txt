@@ -369,6 +369,7 @@ Economicon.Core.ByteReader.ReadUInt64(string! name) -> ulong
 Economicon.Core.ByteReader.Remaining.get -> int
 Economicon.Core.ByteWriter
 Economicon.Core.ByteWriter.ByteWriter(int limit) -> void
+Economicon.Core.ByteWriter.ByteWriter(int limit, int firstCapacity) -> void
 Economicon.Core.ByteWriter.WriteBool(bool value) -> void
 Economicon.Core.ByteWriter.WriteByte(byte value) -> void
 Economicon.Core.ByteWriter.WriteEntityId(Economicon.Core.EntityId value) -> void

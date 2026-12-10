@@ -41,7 +41,7 @@ public sealed class CommandLogWriter : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(commandPayloadByteLimit);
         RefuseABufferNoRecordFitsIn(commandPayloadByteLimit, bufferByteCapacity);
         _output = output;
-        _buffered = new ByteWriter(bufferByteCapacity);
+        _buffered = new ByteWriter(bufferByteCapacity, bufferByteCapacity);
         BufferByteCapacity = bufferByteCapacity;
         CommandPayloadByteLimit = commandPayloadByteLimit;
         WriteTheHeader(commandTypes);
