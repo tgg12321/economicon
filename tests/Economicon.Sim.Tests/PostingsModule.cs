@@ -15,6 +15,12 @@ internal sealed class PostingsModule(Func<TableStore, SystemDeclaration[]>? syst
     /// <summary>The ID of the posting action, and of the command type that runs it.</summary>
     internal const string Post = "a:post";
 
+    /// <summary>
+    /// The ID of the action that posts only to a row nothing has posted to yet, and of its command type: the
+    /// validation that reads what the tick's earlier commands left.
+    /// </summary>
+    internal const string PostToAnEmptyRow = "a:post-to-an-empty-row";
+
     internal const int Rows = 4;
 
     /// <summary>The one column the ledger has.</summary>
@@ -43,6 +49,14 @@ internal sealed class PostingsModule(Func<TableStore, SystemDeclaration[]>? syst
                 Writes = [new NamespacedId(Ledger)],
             });
         builder.AddCommandType(new NamespacedId(Post), post, Posting.TryRead);
+
+        var postToAnEmptyRow = builder.AddAction(
+            new ActionDeclaration<Posting>(
+                new NamespacedId(PostToAnEmptyRow), new EmptyRowPostingAction(ledger))
+            {
+                Writes = [new NamespacedId(Ledger)],
+            });
+        builder.AddCommandType(new NamespacedId(PostToAnEmptyRow), postToAnEmptyRow, Posting.TryRead);
 
         foreach (var system in systems?.Invoke(ledger) ?? [])
         {

@@ -16,6 +16,11 @@ internal static class Commands
         world.Submit(
             new Command(new NamespacedId(PostingsModule.Post), slot, tick, sequence, new Posting(row, amount).ToBytes()));
 
+    /// <summary>Submits a command of the test module's post-to-an-empty-row type.</summary>
+    internal static void PostToAnEmptyRow(World world, long tick, int slot, long sequence, int row, long amount) =>
+        world.Submit(new Command(
+            new NamespacedId(PostingsModule.PostToAnEmptyRow), slot, tick, sequence, new Posting(row, amount).ToBytes()));
+
     /// <summary>Submits the postings of <paramref name="orders"/> at the indices given, in that order.</summary>
     internal static void PostAll(World world, PostingOrder[] orders, params ReadOnlySpan<int> submitted)
     {
