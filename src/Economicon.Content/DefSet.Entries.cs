@@ -52,6 +52,83 @@ public sealed partial class DefSet
     }
 
     /// <summary>
+    /// What the entry asks for and the record of fields it is about, or null when its form is one this
+    /// engine refuses (progress.md, T1): a def writes no operation field and is its own record of fields,
+    /// and each of the four operations writes one field holding a record of the fields it is about.
+    /// </summary>
+    private static WrittenOperation? OperationOf(
+        ContentValue written,
+        NamespacedId typeId,
+        NamespacedId id,
+        ImmutableArray<ContentError>.Builder faults)
+    {
+        var found = new WrittenOperation(DefOperation.Declare, written);
+        for (var at = 0; at < written.ChildCount; at++)
+        {
+            var member = written.Child(at);
+            if (ReservedFieldNames.TheOperationNamed(member.RawText) is not { } named)
+            {
+                continue;
+            }
+
+            if (found.Kind != DefOperation.Declare)
+            {
+                faults.Add(Fault(ContentErrorKind.WrongFieldType, member.Where,
+                    "an entry of a def file does one thing: it is a def, or it writes one of "
+                    + $"'{string.Join("', '", ReservedFieldNames.Operations)}' and no other",
+                    [typeId.ToString(), id.ToString()]));
+                return null;
+            }
+
+            found = new WrittenOperation(named, member.Child(0));
+        }
+
+        return found.Kind == DefOperation.Declare || TheBodyHolds(found, typeId, id, faults) ? found : null;
+    }
+
+    /// <summary>
+    /// Whether an operation's field holds what an operation is about: the fields of the def, as a record,
+    /// and none of the names the loader reads off the entry itself. A remove is about no field at all.
+    /// </summary>
+    private static bool TheBodyHolds(
+        WrittenOperation operation,
+        NamespacedId typeId,
+        NamespacedId id,
+        ImmutableArray<ContentError>.Builder faults)
+    {
+        var name = ReservedFieldNames.NameOf(operation.Kind);
+        var ids = ImmutableArray.Create(typeId.ToString(), id.ToString(), name);
+        var body = operation.Body;
+        if (body.Kind != ContentValueKind.Record)
+        {
+            faults.Add(Fault(ContentErrorKind.WrongFieldType, body.Where,
+                $"a '{name}' holds the fields it is about as a record of them, in braces", ids));
+            return false;
+        }
+
+        if (operation.Kind == DefOperation.Remove && body.ChildCount > 0)
+        {
+            faults.Add(Fault(ContentErrorKind.WrongFieldType, body.Where,
+                $"a '{name}' takes the whole def away, so it holds no fields: write it as empty braces", ids));
+            return false;
+        }
+
+        for (var at = 0; at < body.ChildCount; at++)
+        {
+            var member = body.Child(at);
+            if (ReservedFieldNames.AreTheLoaders(member.RawText))
+            {
+                faults.Add(Fault(ContentErrorKind.WrongFieldType, member.Where,
+                    $"'{member.Text}' is written on the entry itself and not inside a '{name}', which holds "
+                    + "the def's own fields", ids));
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The ID a def writes in one of the two fields the loader reads off every def, or null when it is not
     /// there or is not an ID.
     /// </summary>

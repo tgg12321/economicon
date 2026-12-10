@@ -33,6 +33,7 @@ internal sealed class DefParents
     public const int MaxDepth = 16;
 
     private readonly List<DeclaredDef> _declared;
+    private readonly DefOperations _operations;
     private readonly ICollection<ContentError> _faults;
 
     // Every def by its ID, which is how a parent field finds one: by the ID alone, whatever pack declared
@@ -51,9 +52,11 @@ internal sealed class DefParents
     // One list for the whole load rather than one per def.
     private readonly List<int> _path = [];
 
-    private DefParents(List<DeclaredDef> declared, ICollection<ContentError> faults)
+    private DefParents(DefOperations operations, ICollection<ContentError> faults)
     {
+        var declared = operations.Defs;
         _declared = declared;
+        _operations = operations;
         _faults = faults;
         _at = new Dictionary<NamespacedId, int>(declared.Count);
         _standing = new Standing[declared.Count];
@@ -61,24 +64,27 @@ internal sealed class DefParents
         _above = new int[declared.Count];
         for (var def = 0; def < declared.Count; def++)
         {
-            // The last def declared under an ID is the one a parent field finds, which is what a def of a
-            // later pack standing in for an earlier one of the same name means.
+            // One def per ID: the operations of every pack have been applied already, so a def an earlier
+            // pack declared and a later one replaced is gone by now (DefOperations).
             _at[declared[def].Id] = def;
         }
     }
 
     /// <summary>
-    /// Resolves every def that names a parent and binds it into <paramref name="bound"/> at the place it was
-    /// declared at, reporting what cannot be resolved to <paramref name="faults"/>. A def that names no
-    /// parent is its own resolved form and was bound as its file wrote it.
+    /// Resolves every def that names a parent and binds every def into <paramref name="bound"/> at the place
+    /// it was declared at, reporting what cannot be resolved to <paramref name="faults"/>. A def that names
+    /// no parent is its own resolved form, and binds here only when a later pack's operation changed it:
+    /// otherwise the record it bound to in the binding stage stands.
     /// </summary>
     public static void Resolve(
-        List<DeclaredDef> declared,
+        DefOperations operations,
         DefBinder binder,
         List<BoundDef?> bound,
         ICollection<ContentError> faults)
     {
-        var parents = new DefParents(declared, faults);
+        ArgumentNullException.ThrowIfNull(operations);
+
+        var parents = new DefParents(operations, faults);
         parents.ResolveEach();
         parents.BindTheResolved(binder, bound);
     }
@@ -89,7 +95,7 @@ internal sealed class DefParents
         {
             if (_declared[def].Parent is null)
             {
-                _resolved[def] = new WrittenFields(_declared[def].Written);
+                _resolved[def] = _declared[def].Fields;
                 _standing[def] = Standing.Resolved;
             }
         }
@@ -155,12 +161,7 @@ internal sealed class DefParents
         var parent = def.Parent!.Value;
         if (!_at.TryGetValue(parent.Id, out var found))
         {
-            _faults.Add(Fault(
-                ContentErrorKind.MissingParent,
-                parent.Where,
-                $"'{def.Id}' names '{parent.Id}' as its parent, and no pack of this set declares a def "
-                + "called that",
-                [def.TypeId.ToString(), def.Id.ToString(), parent.Id.ToString()]));
+            _faults.Add(NoSuchParent(def, parent));
             GiveUpOn(_path.Count - 1);
             return null;
         }
@@ -174,13 +175,36 @@ internal sealed class DefParents
                 + "its parent: a def inherits from a def of its own type",
                 [def.TypeId.ToString(), def.Id.ToString(), parent.Id.ToString()]) with
             {
-                Also = _declared[found].Written.Where,
+                Also = _declared[found].Fields.Where,
             });
             GiveUpOn(_path.Count - 1);
             return null;
         }
 
         return found;
+    }
+
+    // A parent that is not there because a pack took it away names that pack, so a modder who removed a def
+    // other defs inherit from is told what his remove did rather than only that something is missing.
+    private ContentError NoSuchParent(DeclaredDef def, DefParent parent)
+    {
+        var ids = ImmutableArray.Create(
+            def.TypeId.ToString(), def.Id.ToString(), parent.Id.ToString());
+        if (_operations.RemovedAt(parent.Id) is { } gone)
+        {
+            return Fault(
+                ContentErrorKind.MissingParent,
+                parent.Where,
+                $"'{def.Id}' names '{parent.Id}' as its parent, and the pack '{gone.Pack}' removed it",
+                ids) with
+            { Also = gone };
+        }
+
+        return Fault(
+            ContentErrorKind.MissingParent,
+            parent.Where,
+            $"'{def.Id}' names '{parent.Id}' as its parent, and no pack of this set declares a def called that",
+            ids);
     }
 
     // Every def of the walked chain merged over the resolved def it ends at, the highest one first, so each
@@ -203,7 +227,7 @@ internal sealed class DefParents
 
             // At the def's own line, so a field its resolved form still lacks is reported where the def is
             // written and not in the file of an ancestor it never read.
-            if (MergedFields.Of(def.Written.Where, under, def.Written, _faults) is not { } merged)
+            if (MergedFields.Of(def.Fields.Where, under, def.Fields, _faults) is not { } merged)
             {
                 GiveUpOn(step);
                 return;
@@ -227,17 +251,22 @@ internal sealed class DefParents
     }
 
     // In the order the defs were declared, which is the order the packs were read: a def's place in the
-    // result does not depend on how deep its parent chain is.
+    // result does not depend on how deep its parent chain is or on what a later pack changed about it.
     private void BindTheResolved(DefBinder binder, List<BoundDef?> bound)
     {
         for (var def = 0; def < _declared.Count; def++)
         {
-            if (_declared[def].Parent is not null && _standing[def] == Standing.Resolved)
+            if (_standing[def] != Standing.Resolved)
             {
-                var declared = _declared[def];
-                bound[declared.Slot] =
-                    binder.BindResolved(declared.TypeId, declared.Id, _resolved[def], _faults);
+                continue;
             }
+
+            var declared = _declared[def];
+
+            // A def that inherits nothing and that no operation touched already bound to the record its own
+            // file holds whole, so it is not walked a second time for the same answer.
+            bound[declared.Slot] = declared.Whole
+                ?? binder.BindResolved(declared.TypeId, declared.Id, _resolved[def], _faults);
         }
     }
 
@@ -256,7 +285,7 @@ internal sealed class DefParents
         var first = _declared[_path[closedAt]];
         return Fault(
             ContentErrorKind.ParentCycle,
-            first.Written.Where,
+            first.Fields.Where,
             "these defs name each other as parent in a circle, so none of them has a parent to resolve "
             + $"from: {string.Join(", ", inIt)}",
             [first.TypeId.ToString(), .. inIt]);
@@ -264,7 +293,7 @@ internal sealed class DefParents
 
     private static ContentError TooDeep(DeclaredDef def) => Fault(
         ContentErrorKind.ParentChainTooLong,
-        def.Written.Where,
+        def.Fields.Where,
         $"'{def.Id}' has more defs above it in its parent chain than the "
         + $"{MaxDepth.ToString(CultureInfo.InvariantCulture)} a def may inherit through",
         [def.TypeId.ToString(), def.Id.ToString()]);

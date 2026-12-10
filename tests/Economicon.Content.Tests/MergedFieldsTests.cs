@@ -140,13 +140,13 @@ public class MergedFieldsTests
         var twice = MergedFields.Of(
             once!.Where,
             new WrittenFields(once),
-            Def("late", "defs/late.json", """
+            new WrittenFields(Def("late", "defs/late.json", """
                 [
                   {
                     "rate": 0.25
                   }
                 ]
-                """),
+                """)),
             faults);
 
         Assert.That(faults, Is.Empty);
@@ -199,7 +199,7 @@ public class MergedFieldsTests
     private const string ModPath = "defs/patch.json";
 
     private static MergedFields? Merge(ContentValue under, ContentValue over, ICollection<ContentError> faults)
-        => MergedFields.Of(under.Where, new WrittenFields(under), over, faults);
+        => MergedFields.Of(under.Where, new WrittenFields(under), new WrittenFields(over), faults);
 
     private static BoundDef? BindMerged(string under, string over, ICollection<ContentError> faults)
     {

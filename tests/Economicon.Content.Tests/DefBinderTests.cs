@@ -135,7 +135,8 @@ public class DefBinderTests
         var faults = new List<ContentError>();
 
         var bound = BindWith(
-            new WrittenFields(MergedFields.Of(fromBase.Where, new WrittenFields(fromBase), fromPatch, faults)!),
+            new WrittenFields(MergedFields.Of(
+                fromBase.Where, new WrittenFields(fromBase), new WrittenFields(fromPatch), faults)!),
             faults);
 
         Assert.That(faults, Is.Empty);

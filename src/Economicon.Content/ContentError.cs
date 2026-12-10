@@ -70,6 +70,8 @@ public sealed record ContentError
         "missing-parent",
         "parent-cycle",
         "parent-chain-too-long",
+        "operation-on-missing-def",
+        "def-id-already-declared",
     ];
 
     // Indexed by ContentStage, for the same reason.

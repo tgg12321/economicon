@@ -21,6 +21,8 @@ public class DefSetTests
 
     private static readonly string[] OnlyTheSecondThing = ["sample:thing-002"];
 
+    private static readonly string[] OnlyTheMod = ["mod"];
+
     private static readonly string[] OnlyTheFirstThing = ["sample:thing-001"];
 
     private static readonly ContentErrorKind[] OnlyFileTooLarge = [ContentErrorKind.FileTooLarge];
@@ -302,8 +304,10 @@ public class DefSetTests
                 + "else refer to a def by its ID alone");
     }
 
+    // One name means one def across a pack set: the later pack's stands in for the earlier pack's rather
+    // than both being loaded (goal.md of work/m3-inheritance-patching, "Operations across packs").
     [Test]
-    public void Of_TheSameDefIdInTwoPacks_IsNoFaultAtAll()
+    public void Of_TheSameDefIdInTwoPacks_LeavesOnlyTheLaterPacksDef()
     {
         using var folder = TestFolder.Create();
         var basePack = TestPacks.PackAt(folder, "base", null, (Defs, $"[{OneDef("sample:thing-001")}]"));
@@ -315,8 +319,7 @@ public class DefSetTests
         Assert.Multiple(() =>
         {
             Assert.That(defs.Errors, Is.Empty, Faults(defs));
-            Assert.That(defs.Defs, Has.Length.EqualTo(2),
-                "a def of a later pack overrides one of the same name, which is the next child's work");
+            Assert.That(defs.Defs.Select(def => def.Where.Pack), Is.EqualTo(OnlyTheMod));
         });
     }
 

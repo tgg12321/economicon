@@ -33,9 +33,14 @@ internal static class ReservedFieldNames
     /// <summary><see cref="Parent"/> as a def file's own bytes, for the same reason.</summary>
     public static ReadOnlySpan<byte> ParentInBytes => "parent"u8;
 
+    /// <summary>
+    /// The four names a pack writes an operation under, in the order <see cref="DefOperation"/> lists them,
+    /// so the name of one is that value less its first, which is no operation at all.
+    /// </summary>
+    public static readonly ImmutableArray<string> Operations = ["add", "replace", "patch", "remove"];
+
     /// <summary>Every reserved name, for a message that has to list them.</summary>
-    public static readonly ImmutableArray<string> All =
-        [Type, Id, Parent, "add", "replace", "patch", "remove"];
+    public static readonly ImmutableArray<string> All = [Type, Id, Parent, .. Operations];
 
     /// <summary>Whether a field name as a def type declares it is one of the reserved ones.</summary>
     public static bool Includes(string fieldName) => All.Contains(fieldName, StringComparer.Ordinal);
@@ -49,8 +54,19 @@ internal static class ReservedFieldNames
         => fieldName.SequenceEqual(TypeInBytes)
         || fieldName.SequenceEqual(IdInBytes)
         || fieldName.SequenceEqual(ParentInBytes)
-        || fieldName.SequenceEqual("add"u8)
-        || fieldName.SequenceEqual("replace"u8)
-        || fieldName.SequenceEqual("patch"u8)
-        || fieldName.SequenceEqual("remove"u8);
+        || TheOperationNamed(fieldName) is not null;
+
+    /// <summary>
+    /// The operation a member name asks for, or null when the name is not one of the four. By the file's
+    /// bytes for the same reason as the rest.
+    /// </summary>
+    public static DefOperation? TheOperationNamed(ReadOnlySpan<byte> fieldName)
+        => fieldName.SequenceEqual("add"u8) ? DefOperation.Add
+        : fieldName.SequenceEqual("replace"u8) ? DefOperation.Replace
+        : fieldName.SequenceEqual("patch"u8) ? DefOperation.Patch
+        : fieldName.SequenceEqual("remove"u8) ? DefOperation.Remove
+        : null;
+
+    /// <summary>The name a pack writes an operation under, as a message names it.</summary>
+    public static string NameOf(DefOperation operation) => Operations[(int)operation - 1];
 }

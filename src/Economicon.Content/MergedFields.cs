@@ -52,32 +52,35 @@ internal sealed class MergedFields
     /// </summary>
     /// <param name="where">Where the merged def or record itself is (<see cref="Where"/>).</param>
     /// <param name="under">The fields being written over, themselves a file's record or an earlier merge.</param>
-    /// <param name="over">The record of a file written over them: a def's own fields, or a patch body.</param>
+    /// <param name="over">
+    /// The fields written over them: a def's own fields or a patch body as a file wrote them, or either of
+    /// those after an earlier merge of its own.
+    /// </param>
     /// <param name="faults">Where a pair the rules do not merge is reported.</param>
     public static MergedFields? Of(
-        ContentLocation where, WrittenFields under, ContentValue over, ICollection<ContentError> faults)
+        ContentLocation where, WrittenFields under, WrittenFields over, ICollection<ContentError> faults)
     {
         var before = faults.Count;
 
         // The fields underneath in their own order, with the overriding tree's new ones after them, so one
         // pack set always merges to one order whatever order the trees were read in.
-        var fields = ImmutableArray.CreateBuilder<MergedField>(under.Count + over.ChildCount);
+        var fields = ImmutableArray.CreateBuilder<MergedField>(under.Count + over.Count);
         for (var at = 0; at < under.Count; at++)
         {
             fields.Add(under.At(at));
         }
 
-        for (var at = 0; at < over.ChildCount; at++)
+        for (var at = 0; at < over.Count; at++)
         {
-            var member = over.Child(at);
-            var found = IndexOfFieldNamed(fields, member.RawText);
+            var field = over.At(at);
+            var found = IndexOfFieldNamed(fields, field.Member.RawText);
             if (found < 0)
             {
-                fields.Add(new MergedField(member, null));
+                fields.Add(field);
                 continue;
             }
 
-            fields[found] = Written(fields[found], member, faults);
+            fields[found] = Written(fields[found], field, faults);
         }
 
         // Nothing merged from a pair the rules cannot merge: a half-merged def would bind to a record whose
@@ -85,31 +88,32 @@ internal sealed class MergedFields
         return faults.Count == before ? new MergedFields(where, fields.DrainToImmutable()) : null;
     }
 
-    /// <summary>One field of the tree underneath with the overriding tree's member written over it.</summary>
-    private static MergedField Written(
-        MergedField under, ContentValue over, ICollection<ContentError> faults)
+    /// <summary>One field of the tree underneath with the overriding tree's field written over it.</summary>
+    private static MergedField Written(MergedField under, MergedField over, ICollection<ContentError> faults)
     {
-        // A merged field is already known to be a record; an unmerged one is one as its file wrote it.
-        var wasARecord = under.Nested is not null || under.Member.Child(0).Kind == ContentValueKind.Record;
-        var written = over.Child(0);
-        if (wasARecord && written.Kind == ContentValueKind.Record)
+        if (IsARecord(under) && IsARecord(over))
         {
-            var inside = under.Nested is { } merged
-                ? new WrittenFields(merged)
-                : new WrittenFields(under.Member.Child(0));
-            return new MergedField(over, Of(written.Where, inside, written, faults));
+            var written = over.Member.Child(0);
+            return new MergedField(over.Member, Of(written.Where, Inside(under), Inside(over), faults));
         }
 
-        if (wasARecord || written.Kind == ContentValueKind.Record)
+        if (IsARecord(under) || IsARecord(over))
         {
-            faults.Add(CannotBeMerged(under, over));
+            faults.Add(CannotBeMerged(under, over.Member));
             return under;
         }
 
         // Everything else is the overriding tree's value with its own place: a value is written over, and a
         // list is replaced whole rather than item by item.
-        return new MergedField(over, null);
+        return over;
     }
+
+    // A merged field is already known to be a record; an unmerged one is one as its file wrote it.
+    private static bool IsARecord(MergedField field) =>
+        field.Nested is not null || field.Member.Child(0).Kind == ContentValueKind.Record;
+
+    private static WrittenFields Inside(MergedField field) =>
+        field.Nested is { } merged ? new WrittenFields(merged) : new WrittenFields(field.Member.Child(0));
 
     /// <summary>
     /// A record written over something that is not one, or the other way round: field by field is impossible

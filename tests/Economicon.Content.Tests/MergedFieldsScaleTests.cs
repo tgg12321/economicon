@@ -92,7 +92,7 @@ public class MergedFieldsScaleTests
             {
                 var at = root + level;
                 resolved[at] = new WrittenFields(
-                    MergedFields.Of(defs[at].Where, resolved[at - 1], defs[at], faults)!);
+                    MergedFields.Of(defs[at].Where, resolved[at - 1], new WrittenFields(defs[at]), faults)!);
                 merges++;
             }
         }
@@ -101,7 +101,7 @@ public class MergedFieldsScaleTests
         {
             var at = patch * EveryNthDef;
             resolved[at] = new WrittenFields(
-                MergedFields.Of(resolved[at].Where, resolved[at], patches[patch], faults)!);
+                MergedFields.Of(resolved[at].Where, resolved[at], new WrittenFields(patches[patch]), faults)!);
             merges++;
         }
 

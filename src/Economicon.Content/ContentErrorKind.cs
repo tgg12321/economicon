@@ -173,4 +173,10 @@ public enum ContentErrorKind
 
     /// <summary>A def has more defs above it in its parent chain than a def may inherit through.</summary>
     ParentChainTooLong = 52,
+
+    /// <summary>A pack patches, replaces or removes a def no pack of the set declares any more.</summary>
+    OperationOnMissingDef = 53,
+
+    /// <summary>A pack adds a def as one that is new under an ID an earlier pack has already declared.</summary>
+    DefIdAlreadyDeclared = 54,
 }
