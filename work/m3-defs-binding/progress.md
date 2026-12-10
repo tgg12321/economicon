@@ -964,3 +964,167 @@ re-runs it. If it fails the same way again, pinning that step is a CI change wit
 question.
 That next push confirmed it: run 48445880556 is green all through - `check` on Windows, Linux and macOS,
 `native-aot`, and `compare-trails` with its four trails the same bytes - with no change to the workflow.
+
+## 2026-12-10 - T6: stage (b) in `econ content validate`, the fault kinds and one fixed order
+
+Validation is a pipeline now. `ContentLoad` runs the stages in order - the packs read and ordered (stage (a),
+`PackSet`), their defs read and bound (stage (b), `DefSet`), and then whatever checks a caller attaches - and
+a stage runs only when every stage before it found nothing. `econ content validate` reaches stage (b) when the
+def types are handed in, so a seeded fault in a def file comes out of the verb with its pack, file, line,
+stage, kind, message and the def type, def and field it is about.
+
+**What changed.**
+- `src/Economicon.Content/ContentLoad.cs`: the pipeline. `Defs`, `Errors`, `Ok` and `DefsChecked`, and
+  `Of(packs, defTypes, params ReadOnlySpan<ContentCheck> later)`. A faulted stage hands back no defs, so a
+  later stage never runs over a half-checked set.
+- `src/Economicon.Content/ContentCheck.cs`: the seam stages (c) and (d) attach to -
+  `(ImmutableArray<BoundDef> defs, ICollection<ContentError> faults)`. A delegate and not an interface:
+  there is one seam and no second implementation yet (.claude/rules/code-quality.md).
+- `src/Economicon.Content/ContentError.cs`: `Stage` gained an `init` accessor, so a fault the file reader
+  found can be told as the stage that asked for the file (decision record below).
+- `src/Economicon.Content/DefSet.cs`: a fault from reading a def file's bytes or its JSON is reported as
+  `ContentStage.Binding` (`FoundHere`), not as stage (a)'s.
+- `src/Economicon.Content/DefBinding.cs`, `DefBinder.cs`: a def's faults are collected by the walk and come
+  out sorted by line and then by field path, which is the order the whole load reports in. The messages name
+  the def type as the file writes it (`sample:thing`) rather than the record's C# name, name the whole field
+  path of a missing field, and put the number reason in words.
+- `src/Economicon.Core/NumberText.cs`: `SaidPlainly(NumberTextFault)`, the clause a content error puts after
+  the text it refused. The messages used to interpolate the enum, so a modder who wrote `1.5` in a count read
+  "PointInAWholeNumber"; they now read "a count is a whole number, so it holds no decimal point".
+- `src/Economicon.Cli/Program.cs`, `ContentCommand.cs`, `ContentReport.cs`: `Program.Run(args, out, err,
+  DefTypeRegistry?)` is where def types reach the verb; the report carries `defsChecked`, and the text form a
+  line that says whether the defs were checked, beside the line that says the same of game versions.
+- Tests: `ContentLoadTests.cs` (5, new), `ContentValidateDefsTests.cs` (21, new), one ordering test in
+  `DefSetTests`, two plain-words tests in `NumberTextRefusalTests`.
+
+**The fault-kind names stage (b) reports.** No new kind. A JSON syntax error in a def file keeps the reader's
+own kind (`unclosed-array`, `unclosed-object`, `stray-character` and the rest of the fifteen the reader has),
+restamped to the binding stage; a field the def type has not is `unknown-field`; a value of the wrong kind,
+`null` included, and text that breaks the `pack:name` rule in a reference field or in a def's own ID are
+`wrong-field-type`; a field the def type requires and the file leaves out is `missing-field`; and a number
+the grammar refuses *and* a number no value of the field's type can hold are both `malformed-number`, with
+the reason in the message. goal.md allowed splitting out-of-range from malformed and it is not split: the two
+are one thing to a modder ("this number is not one you can write here"), the reason says which, and a tool
+that wants to tell them apart matches the message rather than a sixteenth kind.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 24.2s` (build 14.7s, tests (fast) 7.7s, guard scan
+  1.8s). `Economicon.Cli.Tests` 503 tests, `Economicon.Content.Tests` 353.
+- Each acceptance item against the test that proves it. One seeded fault per kind, exit 1, reported once with
+  pack, file, line, stage, kind and IDs:
+  `ContentValidate_ADefSeededWithOneFault_ExitsOne_AndReportsItOnceAtItsLineWithWhatItIsAbout`, eight cases -
+  a field nobody declared, a field of the wrong type, a field written as `null`, a reference that is not a
+  name, a def ID that is not a name, a required field left out (at the line the def opens on), a count with a
+  fraction, a rate past what a `Fixed64` holds - and
+  `ContentValidate_ADefFileWithASyntaxError_ExitsOne_AndReportsItAtItsLine` for the syntax kind. Every kind in
+  one run: `ContentValidate_EveryKindOfDefFaultOnePerFile_ReportsThemAllInOneRun`; the same files sound:
+  `ContentValidate_TheSameFilesWithoutTheFaults_ExitsZeroWithNoError`. No follow-ons:
+  `ContentValidate_ADefFileWithASyntaxError_StillChecksThePacksOtherFiles`,
+  `ContentValidate_OneDefWithTwoDifferentFaults_ReportsBoth`, and the wrong-typed required field not also
+  missing is the `total` of 1 in the seeded case above (and `Bind_ARequiredFieldOfTheWrongType_IsNotAlsoReportedMissing`).
+  The stages: `Of_APackSetWithAFaultOfItsOwnAndADefFaultToo_ReportsOnlyThePackSetsFault`,
+  `Of_ADefFault_ReportsItAndKeepsTheLaterStageFromRunning`,
+  `Of_NoFault_RunsTheLaterStageOverEveryBoundDef`,
+  `Of_ALaterStageThatFaults_ReportsItAndKeepsTheStageAfterItFromRunning`,
+  `Of_NoFaultAnywhere_RunsEveryLaterStageInTheOrderTheyWereAttached`, and at the verb
+  `ContentValidate_APackWithABrokenManifestAndABrokenDef_ReportsOnlyTheManifestFault`. The order:
+  `Of_ADefWithSeveralFaults_ReportsThemByTheLineAndThenByTheFieldPath`,
+  `ContentValidate_FaultsInTwoPacks_ReportsThemInLoadOrderAndNotByPackId`,
+  `ContentValidate_RunTwice_ReportsTheFaultsInTheSameOrder`,
+  `ContentValidate_UnderATurkishCulture_ReportsTheFaultsInTheSameOrder`. Bounded output:
+  `ContentValidate_MoreDefFaultsThanThePageHolds_SaysHowManyThereAreAndPagesThroughThem`.
+- **The tests were red first.** `ContentLoadTests` would not compile against a repo with no pipeline in it;
+  `Of_ADefWithSeveralFaults_...` failed with the walk's own order (`steps`, `rate`, `label`) against the
+  (`label`, `rate`, `steps`) the fixed order asks for; and
+  `ContentValidate_ADefFileWithASyntaxError_ExitsOne_AndReportsItAtItsLine` failed with `"reading"` against
+  the `"binding"` a def file's syntax error belongs to - which is what turned up the restamping decision
+  below. Two tests of T5's were rewritten for the new order and one for the new message wording, each noted
+  under *Notes for review*.
+- **What I looked at, beyond the tests passing.** The verb's own output, through
+  `TestContext.Out` in `ContentValidateDefsTests.Run`, so that an agent reading the test log sees exactly what
+  a run printed (`dotnet test tests/Economicon.Cli.Tests --filter
+  "FullyQualifiedName~ContentValidateDefsTests" -l "console;verbosity=detailed"`). On the sample base pack:
+  `{"ok":true,...,"defsChecked":true,"packs":{"total":1,...,"shown":[{"id":"sample",...}]},"errors":{"total":0,...,"shown":[]}}`,
+  exit 0. On the pack set seeded with every kind, exit 1 and five errors in one run:
+  `{"stage":"binding","kind":"missing-field","pack":"base","path":"defs/missing.json","line":2,"column":3,"message":"a def of 'sample:thing' needs a field 'enabled' and this one has none","ids":["sample:thing","sample:thing-001","enabled"]}`,
+  then `malformed-number` at `defs/number.json` line 5 ("'1.5' is not a count: a count is a whole number, so
+  it holds no decimal point"), `unclosed-array` at `defs/unclosed.json` line 1 with no IDs (a file nobody can
+  parse is about no def), `unknown-field` at `defs/unknown.json` line 5 ("'nope' is not a field of
+  'sample:thing'") and `wrong-field-type` at `defs/wrong-type.json` line 7 ("true or false was wanted, text is
+  here"). I read every one of the eight seeded messages, which is what turned up the two message defects
+  fixed here. And from a real command line,
+  `dotnet run --project src/Economicon.Cli -- content validate samples/SampleBasePack/pack`: exit 0,
+  `1 sample 1.0.0 id-tie-break code:no needs:-` / `game versions: not checked, no game version was given` /
+  `defs: not checked, no def types reached this run` / `no faults`, and the same with `--json` as
+  `"defsChecked":false`.
+
+**Notes for review.**
+- `src/Economicon.Content/PublicAPI.Unshipped.txt` gained `ContentLoad`, `ContentCheck` and
+  `ContentError.Stage.init`, and `src/Economicon.Core/PublicAPI.Unshipped.txt` gained
+  `NumberText.SaidPlainly`, because goal.md's *Stages* item asks for a pipeline a game and later children
+  attach to and goal.md grants `src/**/PublicAPI.*.txt`.
+- `tests/Economicon.Cli.Tests/Economicon.Cli.Tests.csproj` references `samples/SampleBasePack`: the verb's
+  stage-(b) tests hand that pack's def types in, which is the hand-off A8 settles. A test project is not an
+  engine file, and `Economicon.Content.Tests` already references it the same way; no engine project does.
+- `tests/Economicon.Content.Tests/DefBinderTests.cs`:
+  `Bind_ADefWithTwoFaults_ReportsBothAndNotOnlyTheFirst` and
+  `Bind_AFault_NamesTheDefTypeTheDefAndTheFieldItIsAbout` were rewritten for the fixed order this task
+  introduces (the first expects the new order, the second picks the fault it means instead of the first one),
+  and `Bind_ANumberTheReaderRefuses_NamesTheReason` now expects the reason in words rather than the enum's
+  name. All three still check what they checked before.
+
+**Follow-ups noticed (not tasks).**
+- `ContentStage.Reading`'s doc comment says reading covers a pack's "files ... and their text", which is now
+  true of the manifest only: a def file's text is read on stage (b)'s behalf. One sentence, `m3-content-packs`'
+  wording, left alone here.
+- The `file` verb reports `defsChecked: false` even when def types were handed in, because a layered answer
+  for one path says nothing about defs. If `econ content file` ever grows a def question, that is where it
+  changes.
+- `DefBinding.Faults()` sorts with a comparison that reads `Ids[^1]`, which holds because every fault it
+  makes carries three IDs. A fault kind added there without a field path would sort by the def's ID instead;
+  nothing today can.
+
+### Decision: a def file's syntax error belongs to the stage that asked for the file (T6, 2026-12-10)
+**Question:** `ContentReader.Read` and `PackFile.Read` are `m3-content-packs`' and stamp their faults
+`ContentStage.Reading`. A def file is read in stage (b). Which stage does a broken def file belong to?
+**Options:**
+- *Leave it as `reading`*: no change, but one run would then report `reading` and `binding` faults together,
+  which is exactly what the stages exist to prevent - the `stage` field would stop saying which stage ran,
+  and goal.md's *Precise field errors* item lists "JSON syntax error" among the stage-(b) kinds.
+- *Give `ContentReader.Read` the stage to stamp*: honest at the source, but the stage would have to be
+  threaded through the parser and the pack file reader, both of which stage (a) also calls, for a value
+  neither of them uses.
+- *Restamp the fault where the stage that asked for the file receives it* (`fault with { Stage = ... }`,
+  one line in `DefSet`), making `ContentError.Stage` an `init` property. `with` is already how a fault gains
+  its IDs in this assembly (`PackSet.OpenAs`), and `Ids` and `Also` are already `init`.
+**Sources** (opened in this session): `ContentError.cs` as shipped ("Every loading stage reports through this
+one type"), where `Also` and `Ids` are `init` and `Stage` was not; `ContentStage.cs`, whose summary is "the
+step of loading that found a fault"; `PackSet.cs` line 255, which already writes `missing with { Ids = [pack] }`;
+goal.md *Precise field errors*, which names the JSON syntax error as a stage-(b) kind.
+**Chosen:** the third. The stage is who found the fault, and a def file's bytes are found broken by stage (b),
+not by stage (a), which only listed the file. One line at the point of use and no new parameter on a shipped
+call.
+
+### Decision: how the verb is handed def types that are not the engine's own, before M6 (T6, 2026-12-10)
+**Question:** `econ` loads no mod code until M6, and no engine file may name the sample pack or TestMod. How
+does `econ content validate` come to know a def type?
+**Options:**
+- *A command-line option naming an assembly to load def types from*: the owner could then run the verb over
+  the sample pack directly, but loading code named on a command line is the mod loader M6 brings
+  (goal.md *Out*), it is a second way in that would have to keep working, and an assembly load is the one
+  thing a NativeAOT publish of `econ` cannot do.
+- *Hand them in from the program that holds them*, which is what `Program.Run(args, out, err, mods)` already
+  does for a mod's module and `Program.Run(args, out, err, time, host, scenarios)` for a mod's benchmark
+  scenario. One more overload, `Program.Run(args, out, err, DefTypeRegistry?)`, and the engine names nothing.
+- *An engine file naming the sample pack*: one line, and it breaks the *Sample base pack* item, which says
+  the sample types are registered by sample code and never by an engine-only path.
+**Sources** (opened in this session): `Program.cs` lines 24-84 as shipped, the three hand-off overloads and
+what each says about M6; `TestModBenchTests` and `TestModTests`, which are how a mod's code reaches `econ`
+today; goal.md *Agents decide*, which names this hand-off as the fallback and forbids an engine file naming
+the sample module or TestMod.
+**Chosen:** the second, with the run that was handed nothing reporting `defsChecked: false` rather than
+reporting every def of every pack as one of an unregistered type. The report already has the precedent in
+`gameVersionsChecked`: a check that needs something the caller must supply is reported as not run, never as
+passed. Recorded as assumption A8. So the owner's check of the verb on the sample base pack is the automated
+one named above, not a command line; from a command line the sample pack exits 0 and says the defs were not
+checked.

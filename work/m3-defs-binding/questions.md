@@ -148,3 +148,21 @@ what a pack of artwork alone is. Everything else a pack holds is read by whateve
 **To change it later:** accepting a second folder, or letting a pack name its own, is cheap at any time and
 would break no pack already written. Renaming this one is what would break them, which is why it is settled
 now while no content exists.
+
+## A8 (T6, 2026-12-10): Content checking is reached from the command line, but not yet for mods' own content
+**Question:** How is the content checker told about kinds of content the engine does not define itself,
+before the engine can load a mod's code?
+**Options:** Let the command-line tool be told, on the command line, where to find a mod's code and load it:
+that is the mod loading a later milestone brings, and doing it early would mean a second way in that has to
+be kept working. Hand the kinds of content in from the program that already holds them, which is how a mod's
+own simulation parts and its speed measurements already reach the tool today: nothing new to build, nothing
+to keep working twice, and the engine names no sample or test content anywhere. Make the engine name the
+sample content itself so the tool knows it: one line, and it breaks the rule that the sample content is
+loaded the way a mod's is.
+**Chosen:** the second. Run from the command line, checking a folder of content reports the packs and
+everything wrong with the pack itself, and says in plain words that the content files were not checked
+because no kinds of content reached that run - the same way it already says the game version was not checked
+when none was given. Everything about the content files themselves is checked where the kinds of content are
+known, which today is the automated checks of the sample content and of the test mod.
+**To change it later:** when the engine can load a mod's code, the same checker runs over whatever that run
+loaded and the line about kinds of content having been checked turns true; nothing written now has to change.

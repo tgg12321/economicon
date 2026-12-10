@@ -49,6 +49,8 @@ public class ContentValidateDefsTests
 
     private static readonly string[] TheNumberThenTheWrongType = ["malformed-number", "wrong-field-type"];
 
+    private static readonly string[] TheBasePackThenTheMod = ["zzz.base", "aaa.mod"];
+
     [Test]
     public void ContentValidate_TheSampleBasePack_ExitsZero_AndSaysTheDefsWereChecked()
     {
@@ -214,6 +216,23 @@ public class ContentValidateDefsTests
         });
     }
 
+    // Pack by pack in load order, not by pack ID: the pack a mod depends on is read first whatever either is
+    // called, so a modder reads the faults in the order the engine met them.
+    [Test]
+    public void ContentValidate_FaultsInTwoPacks_ReportsThemInLoadOrderAndNotByPackId()
+    {
+        using var folder = PackFolder.Create();
+        var late = folder.Pack(
+            "aaa", PackFolder.Manifest("aaa.mod", dependencies: "zzz.base"),
+            (Things, DefsSeededWith("a count with a fraction")));
+        var early = folder.Pack(
+            "zzz", PackFolder.Manifest("zzz.base"), (Things, DefsSeededWith("a field of the wrong type")));
+
+        var run = Run(["content", "validate", late, early, "--json"], Registered());
+
+        Assert.That(PacksReported(run.Output), Is.EqualTo(TheBasePackThenTheMod));
+    }
+
     [Test]
     public void ContentValidate_RunTwice_ReportsTheFaultsInTheSameOrder()
     {
@@ -333,6 +352,13 @@ public class ContentValidateDefsTests
 
     private static string[] Ids(JsonElement fault) =>
         [.. fault.GetProperty("ids").EnumerateArray().Select(id => id.GetString()!)];
+
+    private static string[] PacksReported(string output)
+    {
+        using var report = JsonDocument.Parse(output);
+        return [.. report.RootElement.GetProperty("errors").GetProperty("shown")
+            .EnumerateArray().Select(fault => fault.GetProperty("pack").GetString()!)];
+    }
 
     private static string[] KindsReported(string output)
     {

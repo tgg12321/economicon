@@ -108,7 +108,7 @@
       "depends": [
         "T5"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 4 (*Precise field errors*), outcome 5 (*Stages*) and outcome 10's visibility; goal.md *Approach* step 6. Blocked with T5. The boundary errors and the limits are T7's, so this task carries only the epic's five stage-(b) kinds and the pipeline. Whether a column is reported besides the line is this task's to decide (goal.md *Agents decide*). If the sample types cannot reach the command line without an engine file naming a sample assembly, keep the in-process tests, record it as an assumption and say in progress.md which command shows the owner the verb's output (goal.md *Risks*, \"Def types the CLI knows\")."
     },
