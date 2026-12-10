@@ -192,6 +192,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Hold the diagnostics' added cost in the 8-world core-load scenarios to a fifth of the median tick (owner's Q1 answer)",
+      "acceptance": [
+        "The owner answered Q1 on 2026-12-10: option (a). `engine:core-load-8-worlds-capture-off` and `...-capture-on` each fail the bench judgement when their added cost over `engine:core-load-8-worlds-no-diagnostics` exceeds a fifth (20 %) of the no-diagnostics median tick of the same pass; judged on the median alone, not the 99th percentile.",
+        "Test first: a judgement test shows a variant at 19 % added cost passes and one at 21 % fails with a message naming the scenario, its added cost and the allowance; the no-diagnostics scenario itself stays without a tick budget.",
+        "`econ bench engine --json` reports the allowance next to `addedCost` so an agent can see the margin.",
+        "No stored baseline is re-recorded, no other budget changes, and the fast check plus the engine-suite tests (slow ones included) are green; CI green on the pushed head."
+      ],
+      "depends": [
+        "T10",
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }

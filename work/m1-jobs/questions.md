@@ -481,7 +481,7 @@ reached +40 % and -29 %, which is the machine and not the work.
   10 % over it as a difference worth a reader's eye, and `econ bench --against` is what judges a slowdown
   between two builds. Nothing fails on its own, so a diagnostics change that doubled the cost would be a line
   in a report rather than a red gate.
-**Answer:** _(owner)_
+**Answer:** (a) A fifth of the median tick. Owner, 2026-12-10, in conversation. Built in T12.
 
 ## A40 (T11, 2026-12-10): How long a measuring run may take is worked out from the work it was given
 
