@@ -268,8 +268,7 @@ internal static class BenchCommand
     // what its world's state came to is measured. A scenario that ran a world hands over its systems' raw
     // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
     private static ScenarioReport WhatThePassLeft(
-        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded,
-        TimeProvider time) =>
+        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
         ScenarioReport.Of(
             judgement,
             recorded,

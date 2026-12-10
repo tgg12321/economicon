@@ -2389,3 +2389,72 @@ grants).
   added measure 26-28 ms at the median: the scenarios it under-counts most are the heaviest in the suite.
   Today's margin absorbs it (450 s allowed against a pass of 22-33 s even on a loaded PC), but the next heavy
   no-budget scenario buys about 0.36 s of limit while costing seconds of pass.
+
+## T12: the diagnostics' added cost is held to a fifth of the tick (2026-12-10)
+
+The owner answered Q1 on 2026-12-10 with option (a): the two 8-world diagnostics variants fail when what they
+add to the median of `engine:core-load-8-worlds-no-diagnostics` passes a fifth of that median. Built as a
+declaration a scenario makes, so a mod reaches it the way the engine does.
+
+**What changed.** `Economicon.Core.AddedCostLimit(OfScenario, PercentOfItsMedian)` replaces
+`BenchmarkScenario.AddedCostOver`, the string that only asked for a difference to be reported:
+`AddedCostOver = "x"` becomes `AddedCostLimit = new(x, 20)`, and the percent is no longer optional, because
+nothing in the repo now wants the pair without an allowance (code-quality: the smallest code the callers
+need). The reading moves out of `BenchCommand.AddedCostOf` into `ScenarioJudgement.ReadItsAddedCost`, where a
+median limit is already read, which is exactly what A38 named as the way to change it. `AddedCost` gains
+`AllowedMedianNanoseconds`, so `econ bench engine --json` carries the margin inside each variant's
+`addedCost` object and the text report's line ends "its median may add 4506380 ns".
+`EngineSuite.Budgets.cs` holds the number as `AFifthOfTheNoDiagnosticsMedian`, beside the other budgets and
+with the measurements it was set from.
+
+**Judged on the median alone, and a missing partner fails.** The 99th percentile and the maximum of the
+difference stay information: over the 14 quiet passes of T10 the 99th percentile of the difference swung from
+-1.2 to +7.4 ms, so an allowance on it would fail runs that are only the machine. An allowance whose named
+scenario did not run before it in the pass now fails the scenario, as a median limit does (A41, which
+reverses A38 now that there is a budget to leave unchecked).
+
+**Evidence.** Fast gate GREEN in 24.3 s, same eight notes as before (no new one: the three test files this
+task touches were all added on this branch, so no rename reaches the merge base). `dotnet test
+tests/Economicon.Cli.Tests -c Release` 580 passed, slow tests included, among them
+`CoreLoadWorldsTests.BenchJson_TheThreeDiagnosticsVariants_ReportTheirCostAndLeaveTheSameState`. New tests:
+`ScenarioJudgementTests.Of_AMedianThatAddsWithinTheScenariosAllowance_Passes` (19 % and exactly 20 %),
+`..._FailsNamingTheScenarioTheCostAndTheAllowance` (21 %, asserting the whole line),
+`Of_AnAllowanceOverAScenarioThatDidNotRunBeforeIt_FailsSayingSo`,
+`Of_AMedianWithinTheAllowance_ReadsTheThreeDifferencesAndTheAllowance`;
+`CoreLoadWorldsTests.Scenarios_TheEnginesSuite_...` pins the declaration at 20 % of the no-diagnostics
+scenario. A mutation of the comparison from `>` to `>=` turns the "exactly the allowance" case red, so the
+boundary is pinned. CI run 48487331440 green on the pushed head.
+
+**Looked at the real thing.** Three Release passes of `econ bench engine --json` on the owner's PC, read for
+the `addedCost` object of each variant:
+
+| pass | no-diagnostics median | capture off adds | capture on adds | allowance | scenarios failing their own budget |
+|---|---:|---:|---:|---:|---:|
+| 1 | 22.53 ms | +0.89 ms (4.0 %) | +1.28 ms (5.7 %) | 4.51 ms | 2 of 16 |
+| 2 | 31.09 ms | +0.61 ms (2.0 %) | +16.55 ms (53.2 %) | 6.22 ms | 13 of 16 |
+| 3 | 40.72 ms | +12.21 ms (30.0 %) | -13.72 ms (-33.7 %) | 8.14 ms | 5 of 16 |
+
+Pass 1 is the quiet one and the allowance holds with four fifths of its margin unused. Passes 2 and 3 ran
+while the owner's own game and a virtual machine held the processors (`javaw`, `qemu-system-x86_64` at the top
+of the CPU list), and there every budget in the suite broke together: the diagnostics variant that failed in
+pass 2 sits beside `dmath`, `rng-draws`, `pack-order` and eight more failing their own medians, and in pass 3
+the capture-on variant measured 33.7 % *faster* than the same worlds without diagnostics. That is the +40 %
+to -29 % spread Q1 put in front of the owner as "the machine and not the work", and this allowance now shares
+the suite's existing behaviour on a loaded PC rather than adding a new one. Nothing here is a reason to
+loosen it: on the quiet pass the measured cost is a twentieth of the tick against an allowance of a fifth.
+
+**One line of reason for the notes this task's change adds.**
+`src/Economicon.Core/PublicAPI.Unshipped.txt`: the new public `AddedCostLimit` and the renamed
+`BenchmarkScenario.AddedCostLimit` are declared, which the build requires of any public symbol.
+
+**Follow-ups T12 noticed** (none is a task).
+- `econ bench --against` judges neither a median limit nor an added-cost allowance; it reports times and
+  fails on the zero-byte rule alone (`ScenarioComparison`). Both limits are read by the plain verb only.
+- A loaded pass of the whole suite is worth nothing and costs 22-33 s: nothing in `econ bench` says "this
+  machine was too busy for these numbers", so every reader has to judge it from 13 of 16 failing at once.
+  A quiet-machine reading (the no-diagnostics median against its own baseline, say) would say it once.
+- `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`
+  failed locally while three of my own builds ran beside it: inside its repo copy the fast gate called
+  `EngineSources_NameTheStandInModNowhere` and `NoFileTheEngineShips_NamesATestPack` slow at 1.7 s against the
+  1 s fast-tier rule. The two take 73 ms together on a quiet machine and CI is green, so it is the nested
+  gate competing with the outer run for the same 16 processors, not a regression.

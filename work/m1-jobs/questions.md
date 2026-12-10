@@ -505,3 +505,24 @@ nothing a run is judged by changed - no stored number re-recorded, no limit wide
 **To change it later:** one file holds the sum and the two numbers it needs (the starting-up allowance and
 the multiple for a slower machine); production and the three tests all read it, so a different rule is a
 change in that one place and the six tests that pin it.
+
+## A41 (T12, 2026-12-10): A cost limit the engine could not check now fails, instead of quietly reading as held
+
+**Question:** The two watched runs' added cost is now held to a limit (Q1). A limit on a median fails its
+scenario when the scenario it names did not run earlier in the same pass
+(`ScenarioJudgement.ReadItsMedianLimit`), so a limit is never quietly left unchecked. A38 chose the opposite
+for an added cost: report it where both runs are there, nothing where they are not. Which rule does an added
+cost follow now that it is a budget?
+**Options:** (a) The median limit's: a cost allowance with nothing to be read against fails the scenario. A38
+itself named this as the way to change it, and its reason for the other answer was that an added cost was
+information rather than a verdict - which stopped being true when the owner set a number. (b) Keep A38:
+nothing fails, so a verb handed part of a suite still runs. But a typo in the name a scenario points at, or a
+suite that puts the pair in the wrong order, would then read as an allowance that held.
+**Chosen:** (a). `econ bench` has no way to run part of a suite (`BenchOptions`), so the only callers that
+hand over a subset are tests, and each of the three that does names both scenarios of the pair. The declared
+allowance is also no longer optional: `AddedCostLimit` carries the percent, so a scenario cannot ask for the
+difference without asking for it to be judged.
+**To change it later:** Move `ScenarioJudgement.ReadItsAddedCost` back to `BenchCommand`, as A38 had it, and
+make `AddedCostLimit.PercentOfItsMedian` optional again. Two tests pin the failure
+(`BenchAddedCostTests.BenchJson_AScenarioWhoseCostNamesAScenarioThatDidNotRunBeforeIt_FailsSayingSo_AndExitsOne`
+and the judgement's own).
