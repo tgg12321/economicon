@@ -48,7 +48,7 @@ internal sealed class DefBinder : IDisposable
         _binding = new DefBinding(options, _writer);
     }
 
-    /// <summary>Returns the writer the hand-off is written through.</summary>
+    /// <summary>Gives back what the writer of the hand-off holds. One binder is one load.</summary>
     public void Dispose() => _writer.Dispose();
 
     /// <summary>Whether a def type is registered under this type ID, which a def file may name anything in.</summary>
@@ -72,12 +72,11 @@ internal sealed class DefBinder : IDisposable
 
         _handOff.ResetWrittenCount();
         _writer.Reset(_handOff);
-        var binding = _binding;
-        binding.StartOver(typeId, id);
-        binding.Check(typeInfo, def, string.Empty);
-        if (!binding.IsClean)
+        _binding.StartOver(typeId, id);
+        _binding.Check(typeInfo, def, string.Empty);
+        if (!_binding.IsClean)
         {
-            foreach (var fault in binding.Faults())
+            foreach (var fault in _binding.Faults())
             {
                 faults.Add(fault);
             }
@@ -88,6 +87,6 @@ internal sealed class DefBinder : IDisposable
         _writer.Flush();
         var reader = new Utf8JsonReader(_handOff.WrittenSpan);
         return new BoundDef(
-            typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, typeInfo)!, binding.Positions);
+            typeId, id, def.Where, JsonSerializer.Deserialize(ref reader, typeInfo)!, _binding.Positions);
     }
 }

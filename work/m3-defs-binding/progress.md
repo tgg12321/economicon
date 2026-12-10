@@ -1637,3 +1637,56 @@ budget then had 110 ms of room; T9 is where it ran out).
 **Chosen:** the first two, committed as `perf: bind a def without a string per field or number` and
 `perf: write a reference straight from the bytes the file wrote`. Together they are 1.7x on the same harness
 and no change to what the binder reports: the whole of `Economicon.Content.Tests` (366) is green on each.
+
+### Decision: keeping a pass of the suite inside the time a pass is allowed (T9, 2026-12-10)
+**Question:** The first CI run with the scenario in the suite went red on macOS, and only there: a test that
+runs a whole pass of `engine` in a child process timed out at two minutes
+(`PassBaselinesTests.APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures`),
+and `compare-trails` then failed because the macOS job uploaded no trail. A pass is 22 s on the owner's PC
+with the scenario's 26 ticks, of which 7.4 s is the scenario; a hosted macOS runner is several times slower
+again. Shorten the scenario's pass, or raise the time a pass is allowed?
+**Options:**
+- *Shorten the pass only*: 11 measured ticks instead of 21 take the scenario from 7.4 s to 4.5 s and the
+  whole pass from 22 s to 17 s. It loses nothing at the tail - the 99th percentile and the maximum are the
+  same tick at either count - and moves the median from the 11th of 21 ticks to the 6th of 11.
+- *Raise the time a pass is allowed only*: the two minutes is a stuck-detector and says so in its own words
+  ("a suite is as long as whoever declared it made it"), and it is the number `BenchComparison` holds
+  `econ bench --against` to in production, mirrored by two tests. Raising it alone would leave a pass on a
+  macOS-class machine close to the line again with the next scenario.
+- *Both*: the pass is shorter and the detector is where a growing suite needs it.
+- *Shrink the scenario's content*: refused. 20,000 defs of four types is goal.md *Performance*, which is the
+  owner's.
+**Sources:** the macOS job of CI run 48463821701 (the timeout and the trail that never arrived); the pass
+timed on the owner's PC at 22 s before and 17 s after (`date` either side of `econ bench engine --json`); the
+ticks' own reasoning in `EngineSuite.ContentRead.cs` and `EngineSuite.PackOrder.cs`.
+**Chosen:** both. 11 measured ticks, and five minutes - what a base build is already allowed - in
+`BenchComparison.PassLimit` and in the two tests that mirror it (`PassBaselinesTests.RunTimeout`,
+`BaseBuildCacheTests.PassTimeout`). None of it touches a budget: the scenario's `TickBudget` is untouched and
+every scenario is still judged against it exactly as before.
+
+**One more note for review.** `src/Economicon.Cli/BenchComparison.cs` raises `PassLimit` from two minutes to
+five, and `tests/Economicon.Quality.Tests/PassBaselinesTests.cs` and `BaseBuildCacheTests.cs` raise the two
+timeouts that mirror it - because this task adds a tenth scenario to the suite and a pass on a hosted macOS
+runner went past two minutes. It is a stuck-detector, not a budget, and no budget or assertion was loosened
+with it.
+
+**A flake to know about, not a failure.** The first local `check.ps1 -Full` of this task went red on
+`BaseBuildCacheTests.Of_TwoCommitsOfThisRepo_BuildsAnEconOfEachUnderItsOwnSha`, with `head.Sha` equal to
+`before.Sha`. That test resolves `HEAD` and then `HEAD~1` against the worktree, and I committed in the middle
+of the run: the second call saw the new commit, so `HEAD~1` was the first call's `HEAD`. Nothing to fix in
+the test or the code; do not commit while the full check runs.
+
+**The gates, at the end of T9.**
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 22.3s`, `[ok] tests (all) 192.6s`,
+  `[ok] guard scan 2.4s`, **GREEN in 217.3s**. Before this task the full check was 193.3s with the same
+  notes, so the scenario's slow-tier fixture and tests cost about 24 s of it.
+- `../tradegame-game`'s gate against this worktree. That repo on `main` at `89dfc51`, `git status --porcelain`
+  empty before the run. With `EngineRoot` set to this worktree's path with its trailing slash and the working
+  directory in that repo, `pwsh -NoProfile -File scripts/check.ps1 -Full`: `[ok] build 4.6s`,
+  `[ok] tests (all) 1.9s`, `[ok] guard scan 0.2s`, **GREEN in 6.7s**, exit 0, and
+  `git -C ../tradegame-game status --porcelain` printed nothing afterwards - no file in that repo changed and
+  no commit was made there. That it was this worktree's engine: the game's
+  `src/Game/bin/Release/net10.0/Economicon.Core.dll` is byte for byte this worktree's
+  `src/Economicon.Core/bin/Release/net10.0/Economicon.Core.dll` (both MD5
+  `DA66701F47F0EA612788EE6594D4BD80`, 79,872 bytes). The game references no content assembly yet, so nothing
+  of this goal's own code reaches it.
