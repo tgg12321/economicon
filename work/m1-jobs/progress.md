@@ -2462,3 +2462,73 @@ loosen it: on the quiet pass the measured cost is a twentieth of the tick agains
   CI is green, so nothing is slow - the rule is a wall-clock one on a PC the owner games on, which is the
   shape of check the workflow doc calls wrong. Whatever the remedy (a budget read off the machine, a retry of
   a single over-long test, a slower ceiling), it belongs to the gate and not to this goal.
+
+## Adversary round 3 (2026-12-10)
+
+**Verdict: FIX FIRST, on one finding - round 2's, still open.** Round 3 was run because T12 (the owner's Q1
+answer, built as the diagnostics' cost limit) landed after round 2 said FIX FIRST, so no round had seen it.
+Its scope was T12, anything T12's change could have broken around it, and a re-check of round 2's one open
+finding. The gate it re-ran in its own worktree at `ea999cb` was GREEN in 324.0 s, exit 0, with the same eight
+notes this branch explains; independently the same full gate ran green here (506.0 s, exit 0).
+
+**T12 held every probe.** Five mutations aimed at it each turned named tests red: the `>`/`>=` boundary of the
+allowance, dropping A41's loud missing partner, computing the allowance off the watched median instead of the
+partner's, loosening the engine's declaration from 20 % to 40 %, and cutting the production wiring that hands
+the partner's measurement over. Reordering the real suite so `capture-off` runs before `no-diagnostics` turns
+two tests red, so A41's "a missing or out-of-order partner fails" is true of the shipped suite and not only of
+the unit. New probes through the whole verb: a pair 40,000 ns over a 2,000 ns allowance exits 1 with the whole
+failure line and `addedCost.allowedMedianNanoseconds` = 2000; the exact boundary (adding exactly 20 %) exits
+0; a mod's odd allowances (0 % and -20 %) give sane messages and no crash. A scenario added to the stand-in
+mod declaring `AddedCostLimit(..., 20)` through `Economicon.Core`'s public API alone builds clean in Release
+with analyzers on, so a mod reaches the allowance. Two Release passes on the owner's PC read 16/16 passed,
+exit 0, 0 bytes: no-diagnostics median 21.51 / 20.98 ms, capture off adding 1.3 % / 2.4 %, capture on adding
+3.6 % / 4.0 %, against an allowance of 4.30 / 4.20 ms. No baseline was touched by T12 (`baselines.jsonl` last
+changed at `792e413`), no budget loosened, no test skipped or removed, no process file in T12's commits, and
+no stale `AddedCostOver` reference anywhere outside this file.
+
+**The finding (untested behavior; round 2 found it, I agree with it, and it becomes T13).**
+`BenchComparison.Against` hands `PassTimeLimit.OfAPassOf(scenarios)` to each pass
+(`src/Economicon.Cli/BenchComparison.cs:87`) - T11's production half, the fix for the flat two minutes that
+broke CI three pushes in a row. Reverting that one line to `TimeSpan.FromMinutes(2)` still leaves the whole
+Cli suite green (580 passed, 0 failed, Release), so the regression can come back silently. Nothing else can
+see it: the three fixtures that run a real pass derive the limit themselves
+(`tests/Economicon.Quality.Tests/EngineSuitePass.cs:22`), and
+`BenchComparisonTests.Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors` - whose
+own comment says it exists for exactly this link - asserts `Suite`, `Machine`, `AllowedProcessors`,
+`Scenarios` and `Pairs` but not `PassTimeout`. The round verified the fix: adding
+`Assert.That(comparison.PassTimeout, Is.EqualTo(PassTimeLimit.OfAPassOf(TheSuite)));` turns the mutation red
+(1 failed, 3 passed) and passes unmutated (4 passed). It also found the one refinement that makes the
+assertion mean something: that fixture's `TheSuite` is a single 110-tick scenario with a 2 ms maximum, whose
+derived limit is 120.66 s - 0.66 s from the old constant - so the fixture scenario needs a heavier maximum, or
+a second scenario, for the assertion to be unmistakably not two minutes.
+
+**Why it is a task now when round 2 made it none.** Round 2 declined it only because of `finish-goal`'s
+two-round cap, and handed it to the owner under *Before you merge*. The owner did not merge: he answered Q1,
+and T12 reopened the goal. T11's acceptance says "Whatever the fix, a test pins it", and half of it is not
+pinned, so this is a *Done when* item that is not met - step 3's first case, a task. Leaving it a second time
+would ship a known untested line on the path that cost three red CI runs. T13 carries the finding's own
+acceptance, including its probe.
+
+**Follow-ups round 3 adds** (true, but nothing the goal's own use reaches; none is a task).
+- `new AddedCostLimit(null!, 20)` on a mod's scenario escapes the verb as `ArgumentNullException ... (Parameter
+  'key')` from `Dictionary.GetValueOrDefault` in `BenchCommand.JudgementOf` rather than as its own clear
+  message; `MedianLimit` has the same hole. One `ArgumentNullException.ThrowIfNull` in each record would close
+  both. Nothing in the repo reaches either, and the repo already cares about messages of that shape.
+- An allowance on anything but the median (a mod wanting one on the 99th percentile) means a new field on
+  `AddedCostLimit` and a branch in `ScenarioJudgement.ReadItsAddedCost`; moving the engine's 20 % into content
+  in M3 means replacing one private constant in `EngineSuite.Budgets.cs`. One place each, no friction.
+- `AddedCost.AllowedMedianNanoseconds` is floored for the report while the verdict is taken exactly
+  (`added * 100 > over * percent`), so a report can print a cost one nanosecond "over" the shown allowance and
+  still pass. Cosmetic at millisecond scale; nothing reads the field as the verdict.
+- Both of round 3's Release passes measured the three 8-world variants 10.7 % to 12.7 % over their stored
+  baselines (the report's 10 % "worth a reader's eye" line fired) while another full gate ran on the same PC.
+  Every scenario still passed, exit 0. Information only, and the same loaded-machine reading T12's own notes
+  and the suite's existing behaviour already describe.
+- PR #19's body is stale in one half: it still asks the owner to decide how much the engine's own watching may
+  slow a busy tick down, which he answered on 2026-12-10 and T12 built. The next `finish-goal` rewrites the
+  summary and the PR body together.
+
+**Checked and left alone.** questions.md records the owner's Q1 answer as an `**Answer:**` line on the Q1
+entry rather than as its own `## A` heading. The round noted it; it stays. An `## A` entry is an assumption an
+agent made that the owner may reverse, and the owner's own answer is not one - A41 is the assumption that
+followed from it, and it is recorded there.

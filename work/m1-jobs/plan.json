@@ -208,6 +208,22 @@
       ],
       "passes": true,
       "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Pin T11's production half: the comparison verb's stuck-detector is read off the suite it measures (adversary round 2 and round 3)",
+      "acceptance": [
+        "The red step first: reverting `src/Economicon.Cli/BenchComparison.cs:87` from `PassTimeLimit.OfAPassOf(scenarios)` to `TimeSpan.FromMinutes(2)` must turn a test red. Today it leaves the whole Cli suite green (580 passed, 0 failed, Release), which is the defect: T11's acceptance says \"Whatever the fix, a test pins it\" and only the fixture half is pinned.",
+        "`BenchComparisonTests.Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors` - the test whose own comment says it exists for this one link - also asserts the pass timeout the verb hands over: `Assert.That(comparison.PassTimeout, Is.EqualTo(PassTimeLimit.OfAPassOf(TheSuite)));`.",
+        "The assertion is unmistakably not the old two minutes: that fixture's `TheSuite` is one 110-tick scenario with a 2 ms maximum, whose derived limit is 120.66 s, 0.66 s from the old constant. Give the fixture scenario a heavier tick maximum, or a second scenario, so the derived limit is far from two minutes, and say in the test why.",
+        "The probe: with the assertion in place the mutation above is red (and no other test's meaning changes), and unmutated the whole Cli suite is green in Release.",
+        "No production code changes, no budget or baseline touched, no test removed or skipped; the fast check is green and CI is green on the pushed head."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": false,
+      "blocked_by": null
     }
   ]
 }
