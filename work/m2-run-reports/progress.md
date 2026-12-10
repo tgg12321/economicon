@@ -2054,3 +2054,53 @@ empty), and this branch's only `src/Economicon.Sim/World.cs` change is four new 
 adversary's round 1 saw the same -240 bytes on the same test inside a quality fixture's nested gate while two
 full gates ran side by side. Four of this goal's five full-gate passes were green on the same code, so this
 is the pre-existing flake and not a regression; it is a follow-up below, not a task.
+
+## Adversary round 2 (2026-12-10, branch head dcf908b)
+
+**Verdict: SHIP** - no findings. Round 1's blocking finding is fixed and each follow-up T11 folded in is now
+pinned; every fix held under a probe. The round re-checked round 1's findings only, as the second round does,
+and ran the fast gate (GREEN in 20.0 s warm) and the whole CLI suite (911 of 911) rather than a second full
+gate, since one had already run here.
+
+What it proved by mutation, not by reading these notes:
+
+- Deleting `else if (tick == _scenario.Ticks - 1)` from `ScenarioRun.RecordTheHash` is now red in **two**
+  tests - `RunReportTests.Report_OfARunWhoseLastTickIsNoCheckpoint_HoldsThatTicksHashAllTheSame` and
+  `SweepCommandTests.Sweep_OfAScenarioWhoseLastTickIsNoCheckpoint_GivesEachWorldTheFinalHashRunGivesThatSeedAlone`
+  (`Failed: 2, Passed: 43` over the two classes), both on the missing tick 4.
+- The swept-world `finalHash` comparison is not carried by the trail's shape: with the trail still holding
+  tick 4 but `FinalHash` falling back to the last checkpoint's hash, only the sweep test fails
+  (`Failed: 1, Passed: 75`), so tick 4's hash really differs from tick 3's there.
+- Setting `FinalHash = 0` with the branch in place is red in
+  `ScenarioAssertionTests.Run_WithAClaimOnTheWorldHashTheRunReaches_ExitsZero` over the whole 911-test suite:
+  the last-tick entry is pinned in value as well as in presence.
+- Each documented default changed on its own is red in the tests this file names: 13,900 to 7,000 and 100 to
+  50 in `Report_OfAScenarioThatSetNoSettings_SaysTheRunWasMadeWithTheDocumentedDefaults`, 20 to 5 in that one
+  and in `RunSummaryTests.Run_WithJson_AndAScenarioThatSetNoPageSize_ListsTheTwentyTheFormatDocuments`.
+- The hitch budget comparison is caught loosened both ways: halved, red in
+  `HitchCaptureTests.Report_OfATickOverHalfTheBudgetButStillUnderIt_HoldsNoHitchAtAll`; doubled,
+  `Failed: 6, Passed: 6` in that class.
+- T11 changed nothing under `src/` (`git diff` of its range against `src/` is empty) and weakened nothing:
+  `TheSeedAndSumScenario`'s two new optional parameters default to the old literals, its one pre-existing
+  caller is unchanged, and the single altered expectation ([0, 3] to [0, 3, 4] on a five-tick run) is
+  strictly stronger. No test was deleted, renamed, skipped or loosened.
+- The three notes for review still have their reasons and hide nothing: `ci.yml` is +20 lines of *added*
+  check (the NativeAOT `econ run` and the `cmp` of the two trails) with no step removed and no
+  `continue-on-error`; both `PublicAPI.Unshipped.txt` files are additions only.
+- It looked at it running, not only tested: a settings-free 150-tick scenario through the real binary exits 0
+  reporting `checkpointInterval: 100, hitchBudgetMicroseconds: 13900, pageSize: 20` with the trail
+  [0, 100, 149] - tick 149 in by the last-tick branch alone - independently reproducing T11's hand-run claim.
+
+### Notes from round 2 (non-blocking, no action)
+
+- A **cold-cache** worktree's first fast gate came out red purely on the fast tier's one-second ceiling
+  (`Run_TimesTheMeasuredTicks_AndTheyAllocateNothingOnTheirThread` 1.3 s, `EngineSources_NameTheStandInModNowhere`
+  and `NoFileTheEngineShips_NamesATestPack` 1.5 s each); all three files are on `main` already and the warm
+  re-run was green in 20.0 s. Pre-existing cold-start noise.
+- `RunReportTests`' trail tests use `diag:load`, whose world hash is the same every tick, so they pin tick
+  numbers and the trail's shape; the value side is carried by `ScenarioAssertionTests` and the seed-and-sum
+  sweep test. Worth knowing when the next M2 child edits these tests.
+- The default checkpoint interval is pinned by the report's echo of the settings plus a by-hand 150-tick run,
+  not by a test that watches a trail longer than 100 ticks.
+- `scenarios/core-load.json` ships `checkpointInterval: 1` over 200 ticks, so its trail has 200 entries; the
+  trail is unbounded in the run length (already a T9 follow-up, and CI's trail comparison wants every entry).
