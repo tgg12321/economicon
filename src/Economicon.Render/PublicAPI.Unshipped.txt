@@ -92,16 +92,18 @@ Economicon.Render.Rgba.Red.init -> void
 Economicon.Render.Rgba.Rgba() -> void
 Economicon.Render.Rgba.Rgba(byte Red, byte Green, byte Blue, byte Alpha) -> void
 Economicon.Render.Sprite
-Economicon.Render.Sprite.Deconstruct(out System.Numerics.Vector2 Position, out System.Numerics.Vector2 Size, out Economicon.Render.TexelRect Source, out Economicon.Render.Rgba Tint) -> void
+Economicon.Render.Sprite.Deconstruct(out System.Numerics.Vector2 Position, out System.Numerics.Vector2 Size, out Economicon.Render.TexelRect Source, out Economicon.Render.Rgba Tint, out int SortKey) -> void
 Economicon.Render.Sprite.Equals(Economicon.Render.Sprite other) -> bool
 Economicon.Render.Sprite.Position.get -> System.Numerics.Vector2
 Economicon.Render.Sprite.Position.init -> void
 Economicon.Render.Sprite.Size.get -> System.Numerics.Vector2
 Economicon.Render.Sprite.Size.init -> void
+Economicon.Render.Sprite.SortKey.get -> int
+Economicon.Render.Sprite.SortKey.init -> void
 Economicon.Render.Sprite.Source.get -> Economicon.Render.TexelRect
 Economicon.Render.Sprite.Source.init -> void
 Economicon.Render.Sprite.Sprite() -> void
-Economicon.Render.Sprite.Sprite(System.Numerics.Vector2 Position, System.Numerics.Vector2 Size, Economicon.Render.TexelRect Source, Economicon.Render.Rgba Tint) -> void
+Economicon.Render.Sprite.Sprite(System.Numerics.Vector2 Position, System.Numerics.Vector2 Size, Economicon.Render.TexelRect Source, Economicon.Render.Rgba Tint, int SortKey = 0) -> void
 Economicon.Render.Sprite.Tint.get -> Economicon.Render.Rgba
 Economicon.Render.Sprite.Tint.init -> void
 Economicon.Render.TexelRect

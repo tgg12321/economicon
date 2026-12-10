@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Numerics;
-using System.Runtime.InteropServices;
 using System.Text;
 using Economicon.Platform;
 using SDL;
@@ -28,10 +27,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
     private readonly App _app;
     private readonly int _capacity;
     private readonly Submission[] _submissions;
-
-    // The submissions' indices, gathered pass by pass, and where each pass's own run of them begins.
-    private readonly int[] _order;
-    private readonly int[] _passStarts = new int[PassCount + 1];
+    private readonly SpriteOrder _order;
 
     private SDL_GPUGraphicsPipeline* _pipeline;
     private SDL_GPUSampler* _nearest;
@@ -48,7 +44,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
         _app = app;
         _capacity = spritesPerFrame;
         _submissions = new Submission[spritesPerFrame];
-        _order = new int[spritesPerFrame];
+        _order = new SpriteOrder(spritesPerFrame);
 
         try
         {
@@ -84,7 +80,7 @@ internal sealed unsafe class SpriteQueue : IDisposable
     /// <exception cref="PlatformException">SDL could not map or upload the frame's sprite records.</exception>
     internal void Upload(SDL_GPUCommandBuffer* commands)
     {
-        GatherByPass();
+        _order.Take(_submissions.AsSpan(0, _count));
         if (_count == 0)
         {
             return;
@@ -99,9 +95,10 @@ internal sealed unsafe class SpriteQueue : IDisposable
         }
 
         var records = new Span<SpriteInstance>((void*)mapped, _count);
+        var drawn = _order.Drawn;
         for (var index = 0; index < _count; index++)
         {
-            ref var submitted = ref _submissions[_order[index]];
+            ref var submitted = ref _submissions[drawn[index]];
             records[index] = SpriteInstance.Of(submitted.Sprite, submitted.Texture);
         }
 
@@ -124,14 +121,13 @@ internal sealed unsafe class SpriteQueue : IDisposable
     }
 
     /// <summary>
-    /// Draws one pass's sprites, in the order they were given, as one draw call per run of sprites that share
-    /// a texture and a material, and says what it drew for the frame's report.
+    /// Draws one pass's sprites, in the order <see cref="SpriteOrder"/> put them in, as one draw call per
+    /// run of sprites that share a texture and a material, and says what it drew for the frame's report.
     /// </summary>
     internal PassReport Draw(
         SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, RenderPass which, Vector4 worldToClip)
     {
-        var first = _passStarts[(int)which];
-        var end = _passStarts[(int)which + 1];
+        var (first, end) = _order.Of(which);
         if (first == end)
         {
             return new PassReport(which, DrawCalls: 0, Batches: 0, SpritesDrawn: 0);
@@ -140,13 +136,14 @@ internal sealed unsafe class SpriteQueue : IDisposable
         SDL_BindGPUGraphicsPipeline(pass, _pipeline);
         SDL_PushGPUVertexUniformData(commands, slot_index: 0, (nint)(&worldToClip), (uint)sizeof(Vector4));
 
+        var drawn = _order.Drawn;
         var batches = 0;
         var batch = first;
         while (batch < end)
         {
-            var batched = _submissions[_order[batch]];
+            var batched = _submissions[drawn[batch]];
             var after = batch + 1;
-            while (after < end && SharesABatchWith(_submissions[_order[after]], batched))
+            while (after < end && SharesABatchWith(_submissions[drawn[after]], batched))
             {
                 after++;
             }
@@ -198,33 +195,6 @@ internal sealed unsafe class SpriteQueue : IDisposable
 
     private static bool SharesABatchWith(in Submission one, in Submission other) =>
         ReferenceEquals(one.Texture, other.Texture) && one.Material == other.Material;
-
-    // Stable, and over four passes rather than a comparison sort: each pass's sprites keep the order they
-    // were given in, which is what the renderer promises.
-    private void GatherByPass()
-    {
-        _passStarts.AsSpan().Clear();
-        for (var index = 0; index < _count; index++)
-        {
-            _passStarts[(int)_submissions[index].Pass + 1]++;
-        }
-
-        for (var pass = 1; pass <= PassCount; pass++)
-        {
-            _passStarts[pass] += _passStarts[pass - 1];
-        }
-
-        Span<int> next = stackalloc int[PassCount];
-        for (var pass = 0; pass < PassCount; pass++)
-        {
-            next[pass] = _passStarts[pass];
-        }
-
-        for (var index = 0; index < _count; index++)
-        {
-            _order[next[(int)_submissions[index].Pass]++] = index;
-        }
-    }
 
     private void DrawBatch(SDL_GPURenderPass* pass, in Submission batched, int firstSprite, int sprites)
     {
@@ -391,8 +361,4 @@ internal sealed unsafe class SpriteQueue : IDisposable
             throw GpuCommands.Failure($"create a sprite buffer of {bytes} bytes");
         }
     }
-
-    /// <summary>One sprite as the frame was given it, before it is gathered into its pass.</summary>
-    [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Submission(RenderPass Pass, Texture Texture, Material Material, Sprite Sprite);
 }

@@ -17,5 +17,11 @@ namespace Economicon.Render;
 /// What the texture's colour is multiplied by, each channel a fraction of 255. Premultiplied, as every colour
 /// here is (<see cref="Rgba"/>), so half-transparent white is 128 in every channel.
 /// </param>
+/// <param name="SortKey">
+/// Where in its pass the sprite is drawn: a pass draws its sprites from the lowest key to the highest, so a
+/// higher key is drawn over a lower one, and sprites of equal keys are drawn in the order they were given.
+/// Sprites that leave it at 0 are drawn in the order they were given.
+/// </param>
 [StructLayout(LayoutKind.Auto)]
-public readonly record struct Sprite(Vector2 Position, Vector2 Size, TexelRect Source, Rgba Tint);
+public readonly record struct Sprite(
+    Vector2 Position, Vector2 Size, TexelRect Source, Rgba Tint, int SortKey = 0);

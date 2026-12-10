@@ -60,8 +60,9 @@ public interface IRenderer
 
     /// <summary>
     /// Takes one sprite for one of the frame's passes, drawn through the camera that pass was given. The frame
-    /// draws its passes in <see cref="RenderPass"/>'s order, and within a pass draws the sprites in the order
-    /// they were given.
+    /// draws its passes in <see cref="RenderPass"/>'s order, and within a pass draws the sprites from the
+    /// lowest <see cref="Sprite.SortKey"/> to the highest, equal keys in the order they were given, however
+    /// it batches them.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The pass takes no sprite, the material's filter is not one of the engine's, or the sprite's part of
