@@ -103,3 +103,19 @@ the same window has both at 2. The scale says how large to draw; the pixel densi
 Sources and the macOS/Windows table are in progress.md, T3.
 **To change it later:** a pixel pair on the input state, or a pixel density on the window, would be an
 addition; the units already reported would not change.
+
+## A7 (T4, 2026-12-10): The engine looks for gamepads only when whoever builds the game asks it to
+**Question:** Should the engine always look for the machine's gamepads when it starts, or only when asked?
+**Options:** (a) Only when asked. Measured on this PC: finding the machine's devices takes 1,193.9 ms with no
+pad plugged in at all, against 0.6 ms for the window side. Work that never reads a pad - every one of the
+engine's own tests but two, the command-line tools, anything that only draws - would pay that second for
+nothing, and the developer's own check would grow by about twelve seconds. The cost of asking is that a game
+whose author forgets to ask sees no pad; a test that forgets is told so at once, because a pretend pad cannot
+be plugged in under such a start. (b) Always. Nothing to forget, and a pad works the moment a game asks for
+input, at a second added to every start and about twelve seconds added to the developer's check.
+**Chosen:** (a). The second is paid by whoever wants pads, which for a real game is once at startup while it
+is loading anyway, and the game that wants them is the one place that is written and tested carefully. The
+piece that reads input states it plainly, and plugging a pretend pad in under a start that reads none is
+refused with a message saying why.
+**To change it later:** one word in the engine's start, and the two places that ask for pads today stop
+needing to ask. Nothing a game or a mod writes would have to change.

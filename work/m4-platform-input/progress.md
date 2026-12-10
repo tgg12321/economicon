@@ -737,3 +737,200 @@ keyboard reads `W` and the held button as released. The same run under `offscree
 - `InputState` ignores which mouse or keyboard an event came from (`which`), so two keyboards on one PC are
   one keyboard to the engine. That is what a game wants; a local-multiplayer goal that wants otherwise would
   key the sets by device.
+
+## 2026-12-10: T4, gamepads come and go, with their buttons and axes
+
+The frame's input state now carries the machine's gamepads: `InputState.GamepadCount`, `GamepadAt(int)` and
+`FindGamepad(GamepadId)` hand back a `Gamepad` with its id, the name its device reports, whether it is still
+plugged in, whether it arrived this frame, its buttons held, pressed and released, and its six axes. A pad is
+injected as an `InjectedDevice` (`PressButton`, `ReleaseButton`, `MoveAxis`, `Unplug`), and a device the engine
+does not read is plugged in with `asGamepad: false`. `App` starts SDL's gamepad subsystem only when it is asked
+to, and the pump takes the structured log a host hands it.
+
+### Decision: the id a gamepad keeps across being pulled out and plugged in again (T4, 2026-12-10)
+**Options:**
+- (a) **SDL's own instance id, and a re-added pad is a new pad.** SDL hands every device an id from one
+  process-wide counter that only ever counts up: `SDL_GetNextObjectID` is `SDL_AtomicIncRef(&last_id) + 1`,
+  and it skips 0 if it ever wraps (`src/SDL_utils.c:136-145`); the virtual-device driver takes its id from
+  that same call (`SDL_virtualjoystick.c:313`), as every driver does. So an id is never given to a second
+  device, and a pad plugged back in arrives under a new one. Measured in T1's probe and again by
+  `AddGamepad_AfterTheSameDeviceWasUnplugged_ArrivesAgainUnderANewId`: the second id differs from the first,
+  and the state carries nothing under the first any more.
+- (b) **An id of the engine's own, kept across removal by matching the device** (its name, or SDL's GUID).
+  SDL's GUID for a device with no USB vendor id holds only the first nine characters of its name plus a
+  checksum SDL is allowed to ignore when it matches (`SDL_joystick.c:3152-3193`,
+  `SDL_PrivateMatchGamepadMappingForGUID` called with `match_crc` false, `SDL_gamepad.c:1462-1473`), so two
+  pads of the same model would be one device to such a scheme - and two pads of the same model is exactly the
+  case a seat-per-pad game has to get right. It would also have to decide how long a pulled-out pad's id is
+  held, which is a game's question (which seat a player keeps), not the engine's.
+**Sources:** the files and lines above, read at the revision the package ships (`tmp/t1/sdl`, fetched in T1
+from `https://raw.githubusercontent.com/libsdl-org/SDL/ea7a2da/`, plus `src/SDL_utils.c` fetched this session
+into `tmp/t4/sdl`); the tests named above and T1's probe run.
+**Chosen:** (a), as `GamepadId`, a `readonly struct` over the number. A host that wants a player to keep a seat
+across a cable being pulled out builds that on top, where it can ask the player; the engine states the plain
+fact that this is a different device arriving. Each frame's state carries a pad pulled out for exactly one
+frame, disconnected with everything released, so a host sees it go once.
+
+### Decision: the axis range, and where a dead zone goes (T4, 2026-12-10)
+**Options:**
+- (a) **-1 to 1 for a stick, 0 to 1 for a trigger, in floats, with no dead zone anywhere in the engine.** The
+  engine divides what the system reports (a whole number of 32767ths) by its full travel and clamps the
+  negative end, so a stick's extremes read exactly -1 and 1. Nothing is taken out: a frame reports where the
+  stick stood. goal.md *Moddability* asks for engine numbers a game or mod would tune to be passed in by
+  whoever builds the host; with no dead zone in the engine there is no number to pass, and the host (or a
+  tunable in a pack, once M3's are here) owns the one it wants. A dead zone is also not one number: a radial
+  dead zone on a stick pair, a per-axis one, and a trigger's threshold are different shapes, and which feels
+  right is a game-design question (goal.md *Out*: "Choosing which key does what in any game").
+- (b) **A dead zone in the engine, with a default.** Every game would then live with the engine's shape of
+  dead zone and could only change its size. Worse, the frame's state would no longer say where the stick
+  stood: a host drawing a stick's position, or a replay, would have the engine's filtered number and no way
+  back to the real one. SDL itself says the filtering belongs above the device layer: a stick's values "are
+  centered within ~8000 of zero, though advanced UI will allow users to set or autodetect the dead zone, which
+  varies between gamepads" (`SDL_gamepad.h:209-216`), and it offers no dead-zone call of its own.
+- (c) **The system's own whole numbers (-32768 to 32767) on the public API.** It is what SDL gives and costs
+  nothing to pass on, but it puts SDL's units in the engine's API (goal.md *Decisions already made*: no SDL
+  type or convention shows in it) and hands every caller the same division to write.
+**Sources:** `SDL_gamepad.h:209-216` (the ranges SDL reports and whose job the dead zone is: "Trigger axis
+values range from 0 (released) to SDL_JOYSTICK_AXIS_MAX... Note that this is not the same range that will be
+reported by the lower-level SDL_GetJoystickAxis"); `SDL_gamepad.c:1717-1734` (a trigger output runs from 0 to
+the axis maximum, a stick's over the whole range);
+measured here: `MoveAxis_InTheFirstFrameAfterIt_StandsWhereItWasMoved` over six axes and seven values.
+**Chosen:** (a). `Gamepad.Axis` returns a float and says on itself that no dead zone was taken out. Floats are
+allowed here: presentation carries no sim tier (goal.md *Decisions already made*).
+**What this cost to get right.** A trigger of an *injected* pad first read 0.5 where 0 was injected
+("Expected: 0.0f +/- 3.05185094E-05f, But was: 0.499984741f"), because SDL's mapping puts a device axis's whole
+travel onto a trigger's 0 to 1, and a virtual device's axis rests at its minimum. `InjectedDevice.MoveAxis`
+now moves a trigger to the other end of the device's travel, so whatever is injected is what the frame reports
+for every axis, and a trigger nobody touched reads 0 (seen in the run under *Evidence*).
+
+### Decision: how an injected gamepad is made, and the one thing it cannot show (T4, 2026-12-10)
+**Options:** T1 settled this - SDL's virtual joystick (`SDL_AttachVirtualJoystick`), because a pushed
+`SDL_EVENT_GAMEPAD_ADDED` names a device SDL does not have, so it has no name, no buttons and no axes. What T4
+had to settle was the shape and the two things that follow from it.
+- (a) **One virtual device per injected pad, declared with every button and axis the engine names, in the
+  system's own order.** SDL writes the pad's mapping from what the device declares, walking the buttons in
+  their own numeric order and giving each the next free number on the device (`SDL_virtualjoystick.c:793-962`,
+  `VIRTUAL_JoystickGetGamepadMapping`), so with all fifteen buttons and all six axes declared a button's
+  number on the device *is* the button. The engine's own code then gets exercised end to end: the device is
+  really there, the pump opens it, SDL translates its joystick events into gamepad events through the mapping,
+  and the state is built from those - the translation is the part a mistake would hide in.
+- (b) **Push `SDL_EVENT_GAMEPAD_BUTTON_DOWN` and friends straight onto the queue**, as the keyboard and mouse
+  do. It is a real path for those two (SDL's own backends push exactly those events), and it would reach one
+  case (a) cannot. But it would skip SDL's joystick-to-gamepad mapping, which is the one piece of translation
+  a pad has and the one worth testing; goal.md's risks call that "injection that skips the real path".
+**Sources:** `SDL_virtualjoystick.c:160-196` (the device's name is copied with `SDL_strdup`, so the bytes only
+have to outlive the call), `:793-962` (the mapping it writes), `:799` (a device whose type is not
+`SDL_JOYSTICK_TYPE_GAMEPAD` gets no mapping at all); `SDL_joystick.c:2960-2990` (only a device the app holds
+open is read, which is why the pump opens each pad and `InjectedDevice` holds the device open);
+`SDL_joystick.h:542` ("safe to call this function from any thread"); the tests named under *Evidence*.
+**Chosen:** (a), as a public `InjectedDevice(App app, string name, bool asGamepad = true)`. It hangs off the
+`App` rather than off `InjectedInput` because a gamepad belongs to the process, not to a window - the same
+reason `Window` and `EventPump` hang off the App - and because `asGamepad: false` is how a device the engine
+ignores is plugged in.
+**The one thing it cannot show.** A virtual device reports its *state* at each of the system's updates, so a
+button pressed and released between two updates cancels out and the system sends nothing: a pad press and
+release inside one frame cannot be injected at all. The behaviour itself is the mouse button's, proved there
+(`PressAndReleaseMouseButton_InsideOneFrame_...`) and built the same way in `Gamepad`. A test for it was
+written, seen to fail for that reason, and taken out rather than left to prove nothing.
+
+### Decision: where a pad's name is read, and which name it is (T4, 2026-12-10)
+**Options:**
+- (a) **The device's own name, read once on the frame the pad arrives**
+  (`SDL_GetJoystickName(SDL_GetGamepadJoystick(handle))`), kept on the `Gamepad` and never read again. T1
+  measured a name at 64 bytes a call, which is why nothing reads one per frame; the allocation test below is
+  what holds that.
+- (b) **The name of the mapping SDL found for the pad** (`SDL_GetGamepadName`), the call most SDL programs
+  show. Measured and rejected: two injected pads named "Economicon test pad one" and "Economicon test pad two"
+  both read back as "Economicon test pad" - an earlier test's pad - because SDL caches mappings by a GUID that
+  holds only the first nine characters of a name (`SDL_joystick.c:3182-3191`) and matches it with the
+  checksum ignored (`SDL_gamepad.c:1462-1473`). For real hardware the two usually agree, since a mapping whose
+  name is `*` falls back to the device's name (`SDL_gamepad.c:3890-3895`); for an injected pad they do not,
+  and injection that cannot tell two pads apart is injection that proves nothing.
+- (c) **Read the name on demand instead of keeping it.** It would cost a managed string on whatever frame a
+  host asked, which is the trap the frame budget exists to stop.
+**Sources:** the lines above; `work/m4-platform-input/progress.md` T1 (the 64-byte measurement); the failing
+and then passing `PressButton_WithTwoPadsPluggedIn_HoldsItOnThatPadAlone`.
+**Chosen:** (a). A device with no name at all reads "unnamed", as `App` already does for a GPU device.
+
+### What else this task settled
+- **The pump's log.** `EventPump(App app, JsonLinesLogger? log = null)`: a host hands the pump a logger and the
+  pump says what it had to ignore. T5 fills it with the window and device events of each frame. This is why
+  `Economicon.Platform` now has a project reference to `Economicon.Core`, which is the allowed direction (the
+  rule is that nothing headless references presentation); `PresentationArchitectureTests` is the test that
+  holds it and was updated to expect `Economicon.Core` among what a presentation test project reaches.
+- **A device the engine does not read.** Every device arrives as a joystick first and SDL sends a second event
+  only for the ones it has a gamepad mapping for (`SDL_joystick.c:2601-2650`), so the pump answers
+  `SDL_EVENT_JOYSTICK_ADDED` by asking `SDL_IsGamepad`: a device with no mapping is logged once, as it
+  arrives, and carried in no input state. The mapping is written before the event is handed over, so that
+  answer is final. The same line is written if a pad SDL does say is a gamepad will not open, which would
+  otherwise be a silent hole.
+- **Focus loss and pads.** Losing the keyboard releases every held key and mouse button (goal.md names those
+  two) and leaves pads alone, because `SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS` is on and pad events keep
+  arriving while the window is unfocused - a hidden window never has focus, so without the hint no press
+  would ever be seen on a build server (T1). A game that wants a pad to stop while it is not the front window
+  is `m4-game-host`'s business, as T1's follow-up says.
+- **How many pads.** No fixed limit: the array of pads starts at four and doubles if more arrive, which only
+  happens when a device does, never in a frame that is only reading input. A pad pulled out leaves its object
+  behind to be used again, so after the first of each, arriving and going cost nothing either.
+
+### Evidence
+- Fast check: `GREEN in 31.6s` (build 21.1 s, fast tests 8.6 s, guard scan 1.9 s). The whole window-and-input
+  project: `Passed! - Failed: 0, Passed: 102, Skipped: 0, Total: 102, Duration: 3 s`.
+- `GamepadInputTests`, 28 tests: a pad arriving with its id and name and in no state until the pump runs; a
+  pad pulled out reading disconnected with its buttons released and its axes at zero, and gone the frame
+  after; the same device arriving again under a new id; two pads told apart by id and by name; a button
+  pressed, held, released, and in no state until the pump runs; each of five named buttons alone; a button and
+  an axis the engine does not name; six axes over seven values; an axis in no state until the pump runs; a
+  button injected between two frames landing in the first frame after it and never later; and a device that is
+  no gamepad said once and carried in no state.
+- **Proved the ignored-device test can fail**: with the condition in `IgnoreTheDeviceIfItIsNoGamepad` turned
+  around, it reports "one line for the device, in the frame it arrived / Expected: property Length equal to 1 /
+  But was: 0".
+- The three red runs that were findings rather than missing behaviour, all three in the first run of the new
+  tests: the trigger range (above), the pad name (above), and the press-and-release-in-one-frame case a
+  virtual device cannot send (above).
+- **Allocation, this PC, Debug, fast tier**: `NextFrame_WithEveryEventKindWaitingEveryFrame_AllocatesNothing`
+  reads **exactly 0 bytes** over 1,024 measured frames after 64 warm-up frames, with a connected injected
+  gamepad and, every frame, 6 key events, a key repeat, 3 mouse motions, 3 mouse buttons, 2 wheel notches,
+  focus gained, a pad button going down or coming up, and two pad axes moving. A pad arriving is not in that
+  burst: reading a device's name is one managed string, and a device arrives once rather than every frame. The
+  other two allocation tests (an empty frame, a frame of window events) also read 0 bytes.
+- **The gamepad subsystem costs 1,193.9 ms to start on this PC** with no pad plugged in, against 0.6 ms for
+  the video subsystem (`tmp/t4/initcost`, Release, measured this session; `SDL_QuitSubSystem` 3.8 ms). That
+  measurement is why `App` reads gamepads only when asked (questions.md, A7).
+- **Looked at it, not only at the tests** (`tmp/t4/look`, Release, not committed): a program that plugs in a
+  pad and a wheel through the public API and prints each frame's state. Two devices arrive and one pad shows
+  up (`id 3 "Economicon look pad" connected=True added=True`); a button, the d-pad, a stick and a trigger move
+  (`held: South, DpadLeft`, `leftX -0.750`, `rightTrigger 1.000`); the button is let go
+  (`released: South`, `held: DpadLeft`); a second pad arrives beside the first (`id 5 "Second look pad"`); the
+  first is pulled out and reads `connected=False`, `released: DpadLeft`, `leftX 0.000`; and the frame after
+  that carries only the second pad, which has kept its place. The log held exactly one line:
+  `{"world":1,"tick":0,"system":"","entity":"","level":"warn","category":"economicon.platform.input","message":"Ignoring the device Economicon look wheel (id 4): it is no gamepad"}`.
+  A trigger nobody touched reads 0.000, which is what confirmed the trigger conversion above.
+
+### Reasons for the lines this task added under "Notes for review"
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares `Gamepad`, `GamepadId`, `GamepadButton`,
+  `GamepadAxis` and `InjectedDevice`, the frame's three gamepad reads, and `App`'s and `EventPump`'s new
+  parameters. (The `.github/macos-gate.slnf` note is T2's.)
+- `tests/Economicon.Platform.WindowAndInput.Tests/EventPumpAllocationTests.cs`:
+  `NextFrame_WithKeysMouseAndWheelWaitingEveryFrame_AllocatesNothing` was extended with a connected pad and
+  renamed `NextFrame_WithEveryEventKindWaitingEveryFrame_AllocatesNothing`, which is what it now measures;
+  the tests rule asks for an existing test to be extended before a near-duplicate is added.
+- `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`: one expected set gained
+  `Economicon.Core`, because `Economicon.Platform` now reaches it for the log. The rule the test exists for -
+  nothing headless reaches presentation - is unchanged and still green.
+
+### Follow-ups noticed
+- A pad's buttons and axes beyond the fifteen and six a standard pad has (the paddles, a touchpad button, the
+  share button) are in no set and read zero. Whichever goal wants an Elite or DualSense Edge paddle adds
+  members to `GamepadButton` and widens the mask `InjectedDevice` declares; nothing else changes.
+- Nothing reads a pad's player number (`SDL_GetGamepadPlayerIndex`) or its kind
+  (`SDL_GetGamepadType`, which is what a host needs to show the right button symbols). Both are read once per
+  device, beside the name, whenever a goal shows a player their pad.
+- A pad pressed and released inside one frame cannot be injected (see the decision record). If a later goal
+  needs that proved, the way is a pushed `SDL_EVENT_GAMEPAD_BUTTON_DOWN` for a pad that is really open, which
+  is the event SDL's own translation pushes.
+- `App`'s `readGamepads` being off by default (questions.md, A7) means a host that forgets it sees no pad.
+  `InjectedDevice` refuses to plug a device in under such an App, which catches it in tests; a host reading a
+  real pad has nothing that catches it yet. `m4-game-host` turning it on, and `econ`'s own report naming it,
+  would close that.

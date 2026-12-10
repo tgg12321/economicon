@@ -76,7 +76,7 @@
       "depends": [
         "T3"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcomes 3, 4, 5 and 6. Merge `origin/main` first and clear `blocked_by` as T2's note says. The risk 'Virtual gamepads': if a runner cannot add a virtual pad, record it in progress.md and park it as an owner question only if it would weaken a check (goal.md *Owner decides*), never by skipping or making a test conditional. Rumble, haptics, sensors, touch and pen are out, and so are joysticks SDL does not map as gamepads (logged and ignored, which this task's fourth item is). A pad's name is a string from SDL: read it when the device arrives, keep it, and keep the frame at 0 bytes (T1's record of which bindings allocate). Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt` (added lines, reason in progress.md)."
     },

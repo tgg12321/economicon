@@ -19,6 +19,10 @@ public sealed unsafe partial class InputState
 
     private const string UnnamedPad = "unnamed";
 
+    private const string NoGamepad = "it is no gamepad";
+
+    private const string WouldNotOpen = "SDL would not open it";
+
     private readonly KeySet _keysHeld = new();
     private readonly KeySet _keysPressed = new();
     private readonly KeySet _keysReleased = new();
@@ -266,8 +270,9 @@ public sealed unsafe partial class InputState
         _buttonsHeld = 0;
     }
 
-    // A pad the engine already carries arrives again only if the system said so twice, which it does not; a
-    // pad that went in this same frame is replaced, because the id is never given to a second device.
+    // A pad is never already in the state when it arrives: SDL says a device arrived once, and otherwise only
+    // when a device that had no gamepad mapping has gained one (SDL_joystick.c, SDL_PrivateJoystickAdded;
+    // SDL_gamepad.c, the mapping-change tracker), which is a device this state was carrying no pad for.
     private void AddPad(GamepadId id)
     {
         // SDL sends a pad's button and axis events only to an app that holds it open, and only an open device
@@ -275,6 +280,7 @@ public sealed unsafe partial class InputState
         var handle = SDL_OpenGamepad((SDL_JoystickID)id.Number);
         if (handle is null)
         {
+            SayTheDeviceIsIgnored(id, SDL_GetError() ?? WouldNotOpen);
             return;
         }
 
@@ -296,19 +302,31 @@ public sealed unsafe partial class InputState
     // the state; the mapping is written before the event is handed over, so the answer here is final.
     private void IgnoreTheDeviceIfItIsNoGamepad(SDL_JoystickID device)
     {
-        if (!SDL_IsGamepad(device) && _log is not null)
+        if (!SDL_IsGamepad(device))
         {
-            DeviceIsNoGamepad(_log, SDL_GetJoystickNameForID(device) ?? UnnamedPad, (uint)device);
+            SayTheDeviceIsIgnored(new GamepadId((uint)device), NoGamepad);
         }
     }
 
-    [LogMessage(LogLevel.Warning, "Ignoring the device {Device} (id {DeviceId}): it is no gamepad")]
-    private static partial void DeviceIsNoGamepad(JsonLinesLogger log, string device, long deviceId);
+    // Once, as the device arrives: reading its name and SDL's error text each allocate a string, which is why
+    // neither is read in a frame that is only reading input.
+    private void SayTheDeviceIsIgnored(GamepadId device, string why)
+    {
+        if (_log is not null)
+        {
+            DeviceIgnored(_log, SDL_GetJoystickNameForID((SDL_JoystickID)device.Number) ?? UnnamedPad, device.Number, why);
+        }
+    }
+
+    [LogMessage(LogLevel.Warning, "Ignoring the device {Device} (id {DeviceId}): {Why}")]
+    private static partial void DeviceIgnored(JsonLinesLogger log, string device, long deviceId, string why);
 
     private void UnplugPad(GamepadId id)
     {
         var at = IndexOf(id);
-        if (at >= 0)
+
+        // Only a pad still plugged in can go: the one frame that saw a pad go still carries it.
+        if (at >= 0 && _pads[at].Connected)
         {
             _pads[at].Unplug();
         }
