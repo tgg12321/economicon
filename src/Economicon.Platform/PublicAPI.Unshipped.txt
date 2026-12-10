@@ -17,7 +17,7 @@ Economicon.Platform.Window.Resize(int width, int height) -> void
 Economicon.Platform.Window.Visible.get -> bool
 Economicon.Platform.Window.Width.get -> int
 Economicon.Platform.Window.WidthInPixels.get -> int
-Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false, bool focusable = true) -> void
+Economicon.Platform.Window.Window(Economicon.Platform.App! app, string! title, int width, int height, bool visible = false, bool focusable = true, Economicon.Core.JsonLinesLogger? log = null) -> void
 Economicon.Platform.EventPump
 Economicon.Platform.EventPump.EventPump(Economicon.Platform.App! app, Economicon.Core.JsonLinesLogger? log = null) -> void
 Economicon.Platform.EventPump.Input.get -> Economicon.Platform.InputState!
@@ -325,3 +325,7 @@ override Economicon.Platform.GamepadId.GetHashCode() -> int
 override Economicon.Platform.GamepadId.ToString() -> string!
 static Economicon.Platform.GamepadId.operator !=(Economicon.Platform.GamepadId left, Economicon.Platform.GamepadId right) -> bool
 static Economicon.Platform.GamepadId.operator ==(Economicon.Platform.GamepadId left, Economicon.Platform.GamepadId right) -> bool
+Economicon.Platform.InputState.Frame.get -> long
+Economicon.Platform.InjectedInput.ChangeDisplayScale() -> void
+Economicon.Platform.InputStateJson
+static Economicon.Platform.InputStateJson.Write(Economicon.Platform.InputState! state, System.IO.Stream! output) -> void

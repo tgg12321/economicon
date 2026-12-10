@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
-using Microsoft.Extensions.Logging;
 using SDL;
-using static SDL.SDL3;
 
 namespace Economicon.Platform;
 
@@ -14,31 +12,34 @@ namespace Economicon.Platform;
 public sealed unsafe partial class InputState
 {
     // What a four-player machine needs; the array grows if more arrive, which happens when a device does,
-    // never in a frame that only reads them.
-    private const int PadsAtFirst = 4;
-
-    private const string UnnamedPad = "unnamed";
-
-    private const string NoGamepad = "it is no gamepad";
-
     private const string WouldNotOpen = "SDL would not open it";
-
     private readonly KeySet _keysHeld = new();
     private readonly KeySet _keysPressed = new();
     private readonly KeySet _keysReleased = new();
-
-    // The pads this frame carries, the connected ones first; the entries past the count are pads that have
-    // gone, kept so that the next one to arrive needs no new object.
-    private Gamepad[] _pads = new Gamepad[PadsAtFirst];
-    private int _padCount;
 
     private uint _buttonsHeld;
     private uint _buttonsPressed;
     private uint _buttonsReleased;
 
+    private readonly App _app;
     private readonly JsonLinesLogger? _log;
 
-    internal InputState(JsonLinesLogger? log) => _log = log;
+    // Read once, when the pump is made: whoever builds the host turns the key and mouse lines on by making
+    // the log at its lowest level, and a frame that is not writing them does not even look up a key's name.
+    private readonly bool _verbose;
+
+    internal InputState(App app, JsonLinesLogger? log)
+    {
+        _app = app;
+        _log = log;
+        _verbose = log is not null && log.IsEnabled(VerboseLevel);
+    }
+
+    /// <summary>
+    /// Which frame this state is of: how many frames have begun through the <see cref="App"/>, so that 1 is
+    /// the first the pump ran. Every log line about the window or the input carries it.
+    /// </summary>
+    public long Frame => _app.Frame;
 
     /// <summary>
     /// Whether the window was asked to close during this frame, by its close button or the system. True in
@@ -79,28 +80,6 @@ public sealed unsafe partial class InputState
     /// How far the wheel was turned over this frame, in notches, away from the player positive.
     /// </summary>
     public float WheelY { get; private set; }
-
-    /// <summary>
-    /// How many gamepads this frame's state carries: every one plugged in, and for the one frame that saw a
-    /// pad pulled out, that pad too (<see cref="Gamepad.Connected"/> false).
-    /// </summary>
-    public int GamepadCount => _padCount;
-
-    /// <summary>The gamepad at a place in this frame's state, from 0 to <see cref="GamepadCount"/> - 1.</summary>
-    public Gamepad GamepadAt(int index)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _padCount);
-
-        return _pads[index];
-    }
-
-    /// <summary>The gamepad of that id, or null if this frame's state carries none.</summary>
-    public Gamepad? FindGamepad(GamepadId id)
-    {
-        var at = IndexOf(id);
-        return at >= 0 ? _pads[at] : null;
-    }
 
     /// <summary>Whether the key is down, however many frames ago it went down.</summary>
     public bool IsKeyHeld(Key key) => _keysHeld.Contains(key);
@@ -147,19 +126,31 @@ public sealed unsafe partial class InputState
         }
     }
 
+    // For the state's JSON, which names the keys and buttons of each set.
+    internal InputNames Names => _app.Names;
+
     internal void Apply(SDL_Event* waiting)
     {
         switch ((SDL_EventType)waiting->type)
         {
             case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 WindowCloseRequested = true;
+                Say(CloseRequested);
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED:
                 WindowFocused = true;
+                Say(FocusGained);
                 break;
             case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST:
                 WindowFocused = false;
                 LetGoOfEverythingHeld();
+                Say(FocusLost);
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_RESIZED:
+                SayTheWindowWasResized(&waiting->window);
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+                SayTheDisplayScaleChanged(&waiting->window);
                 break;
             case SDL_EventType.SDL_EVENT_KEY_DOWN:
                 ApplyKeyDown(&waiting->key);
@@ -177,45 +168,13 @@ public sealed unsafe partial class InputState
                 ApplyMouseButtonUp(&waiting->button);
                 break;
             case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
-                WheelX += waiting->wheel.x;
-                WheelY += waiting->wheel.y;
+                ApplyWheel(&waiting->wheel);
                 break;
             default:
                 ApplyGamepadEvent(waiting);
                 break;
         }
     }
-
-    // A second switch rather than more cases above: the pads are the one part of the state whose events the
-    // engine answers by opening and closing a device, not only by writing down what happened.
-    private void ApplyGamepadEvent(SDL_Event* waiting)
-    {
-        switch ((SDL_EventType)waiting->type)
-        {
-            case SDL_EventType.SDL_EVENT_JOYSTICK_ADDED:
-                IgnoreTheDeviceIfItIsNoGamepad(waiting->jdevice.which);
-                break;
-            case SDL_EventType.SDL_EVENT_GAMEPAD_ADDED:
-                AddPad(new GamepadId((uint)waiting->gdevice.which));
-                break;
-            case SDL_EventType.SDL_EVENT_GAMEPAD_REMOVED:
-                UnplugPad(new GamepadId((uint)waiting->gdevice.which));
-                break;
-            case SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-                FindPad(&waiting->gbutton.which)?.PressButton((GamepadButton)waiting->gbutton.button);
-                break;
-            case SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_UP:
-                FindPad(&waiting->gbutton.which)?.ReleaseButton((GamepadButton)waiting->gbutton.button);
-                break;
-            case SDL_EventType.SDL_EVENT_GAMEPAD_AXIS_MOTION:
-                FindPad(&waiting->gaxis.which)?.MoveAxis((GamepadAxis)waiting->gaxis.axis, waiting->gaxis.value);
-                break;
-            default:
-                // Every other event kind belongs to a later task of this goal or to no frame state at all.
-                break;
-        }
-    }
-
     private void ApplyKeyDown(SDL_KeyboardEvent* key)
     {
         // The system repeats a key it sees held down, at its own pace. Those are not new presses: an action
@@ -226,12 +185,45 @@ public sealed unsafe partial class InputState
         }
 
         _keysHeld.Add((Key)key->scancode);
+
+        if (_verbose)
+        {
+            // A repeat is said to be one: whoever is looking for a press that never came would otherwise
+            // read the system's repeats as the presses they are not.
+            if (key->repeat)
+            {
+                KeyRepeated(_log!, _app.Names.Of((Key)key->scancode), Frame);
+            }
+            else
+            {
+                KeyWentDown(_log!, _app.Names.Of((Key)key->scancode), Frame);
+            }
+        }
     }
 
     private void ApplyKeyUp(SDL_KeyboardEvent* key)
     {
         _keysReleased.Add((Key)key->scancode);
         _keysHeld.Remove((Key)key->scancode);
+
+        if (_verbose)
+        {
+            KeyCameUp(_log!, _app.Names.Of((Key)key->scancode), Frame);
+        }
+    }
+
+    private void ApplyWheel(SDL_MouseWheelEvent* wheel)
+    {
+        WheelX += wheel->x;
+        WheelY += wheel->y;
+
+        if (_verbose)
+        {
+            // The whole notches the system counted beside the exact amount it reports, which a trackpad
+            // sends in fractions of one: the line carries what a log line can hold, and the frame's state
+            // carries the fraction.
+            WheelTurned(_log!, wheel->integer_x, wheel->integer_y, Frame);
+        }
     }
 
     private void ApplyMouseMotion(SDL_MouseMotionEvent* motion)
@@ -242,6 +234,11 @@ public sealed unsafe partial class InputState
         // A mouse sends many motions a frame: the frame moved as far as all of them together.
         MouseMovementX += motion->xrel;
         MouseMovementY += motion->yrel;
+
+        if (_verbose)
+        {
+            MouseMoved(_log!, WholeUnits(motion->x), WholeUnits(motion->y), Frame);
+        }
     }
 
     private void ApplyMouseButtonDown(SDL_MouseButtonEvent* click)
@@ -250,6 +247,12 @@ public sealed unsafe partial class InputState
 
         _buttonsPressed |= pressed;
         _buttonsHeld |= pressed;
+
+        if (_verbose)
+        {
+            MouseButtonWentDown(
+                _log!, _app.Names.Of((MouseButton)click->button), WholeUnits(click->x), WholeUnits(click->y), Frame);
+        }
     }
 
     private void ApplyMouseButtonUp(SDL_MouseButtonEvent* click)
@@ -258,6 +261,12 @@ public sealed unsafe partial class InputState
 
         _buttonsReleased |= released;
         _buttonsHeld &= ~released;
+
+        if (_verbose)
+        {
+            MouseButtonCameUp(
+                _log!, _app.Names.Of((MouseButton)click->button), WholeUnits(click->x), WholeUnits(click->y), Frame);
+        }
     }
 
     // The window lost the keyboard, so the system sends no up event for what was down: whoever reads the
@@ -268,118 +277,6 @@ public sealed unsafe partial class InputState
         _keysHeld.Clear();
         _buttonsReleased |= _buttonsHeld;
         _buttonsHeld = 0;
-    }
-
-    // A pad is never already in the state when it arrives: SDL says a device arrived once, and otherwise only
-    // when a device that had no gamepad mapping has gained one (SDL_joystick.c, SDL_PrivateJoystickAdded;
-    // SDL_gamepad.c, the mapping-change tracker), which is a device this state was carrying no pad for.
-    private void AddPad(GamepadId id)
-    {
-        // SDL sends a pad's button and axis events only to an app that holds it open, and only an open device
-        // is read at all (SDL_joystick.c, SDL_UpdateJoysticks).
-        var handle = SDL_OpenGamepad((SDL_JoystickID)id.Number);
-        if (handle is null)
-        {
-            SayTheDeviceIsIgnored(id, SDL_GetError() ?? WouldNotOpen);
-            return;
-        }
-
-        var arriving = TakeAFreePad();
-        // The device's own name, not the name of the mapping SDL found for it: SDL keeps mappings in a
-        // cache it matches by a GUID that holds only the first nine characters of a name and a checksum
-        // it is allowed to ignore (SDL_joystick.c, SDL_CreateJoystickGUID; SDL_gamepad.c,
-        // SDL_PrivateGetGamepadMapping), so two pads of nearly the same name read as one
-        // (work/m4-platform-input/progress.md, T4). Read once, here: it allocates a string.
-        var named = SDL_GetJoystickName(SDL_GetGamepadJoystick(handle)) ?? UnnamedPad;
-
-        arriving.Arrive(id, named, handle);
-        _padCount++;
-    }
-
-    // Every device arrives as a joystick first, and the system sends a second event for the ones it has a
-    // gamepad mapping for (SDL_joystick.c, SDL_PrivateJoystickAdded). One with no mapping is a device the
-    // engine does not read - a wheel, a flight stick - so it is said once, as it arrives, and left out of
-    // the state; the mapping is written before the event is handed over, so the answer here is final.
-    private void IgnoreTheDeviceIfItIsNoGamepad(SDL_JoystickID device)
-    {
-        if (!SDL_IsGamepad(device))
-        {
-            SayTheDeviceIsIgnored(new GamepadId((uint)device), NoGamepad);
-        }
-    }
-
-    // Once, as the device arrives: reading its name and SDL's error text each allocate a string, which is why
-    // neither is read in a frame that is only reading input.
-    private void SayTheDeviceIsIgnored(GamepadId device, string why)
-    {
-        if (_log is not null)
-        {
-            DeviceIgnored(_log, SDL_GetJoystickNameForID((SDL_JoystickID)device.Number) ?? UnnamedPad, device.Number, why);
-        }
-    }
-
-    [LogMessage(LogLevel.Warning, "Ignoring the device {Device} (id {DeviceId}): {Why}")]
-    private static partial void DeviceIgnored(JsonLinesLogger log, string device, long deviceId, string why);
-
-    private void UnplugPad(GamepadId id)
-    {
-        var at = IndexOf(id);
-
-        // Only a pad still plugged in can go: the one frame that saw a pad go still carries it.
-        if (at >= 0 && _pads[at].Connected)
-        {
-            _pads[at].Unplug();
-        }
-    }
-
-    private Gamepad TakeAFreePad()
-    {
-        if (_padCount == _pads.Length)
-        {
-            Array.Resize(ref _pads, _pads.Length * 2);
-        }
-
-        return _pads[_padCount] ??= new Gamepad();
-    }
-
-    // A pad is carried for the one frame that saw it go, so whoever reads the state sees it disconnected
-    // once; the frame after that drops it, keeping the object for the next pad to arrive.
-    private void ForgetThePadsThatHaveGone()
-    {
-        for (var pad = _padCount - 1; pad >= 0; pad--)
-        {
-            if (!_pads[pad].Connected)
-            {
-                Forget(pad);
-            }
-        }
-    }
-
-    private void Forget(int at)
-    {
-        var gone = _pads[at];
-
-        for (var pad = at; pad < _padCount - 1; pad++)
-        {
-            _pads[pad] = _pads[pad + 1];
-        }
-
-        _pads[--_padCount] = gone;
-    }
-
-    private Gamepad? FindPad(SDL_JoystickID* id) => FindGamepad(new GamepadId((uint)*id));
-
-    private int IndexOf(GamepadId id)
-    {
-        for (var pad = 0; pad < _padCount; pad++)
-        {
-            if (_pads[pad].Id == id)
-            {
-                return pad;
-            }
-        }
-
-        return -1;
     }
 
     // The button numbers count from one, so bit zero stands for no button and is never set: a button the

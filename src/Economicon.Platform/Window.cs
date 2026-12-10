@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
+using Microsoft.Extensions.Logging;
 using SDL;
 using static SDL.SDL3;
 
@@ -9,7 +11,7 @@ namespace Economicon.Platform;
 /// A window on screen: the surface a host draws in and reads input from. It is created through the
 /// <see cref="App"/> that owns SDL and used from the thread that App was created on. Dispose it before the App.
 /// </summary>
-public sealed unsafe class Window : IDisposable
+public sealed unsafe partial class Window : IDisposable
 {
     private const SDL_WindowFlags NoFlag = default;
 
@@ -23,8 +25,26 @@ public sealed unsafe class Window : IDisposable
     /// never takes the keyboard from whatever the person is doing, which is what a window shown beside
     /// another application wants.
     /// </summary>
+    /// <param name="app">The App whose SDL the window belongs to.</param>
+    /// <param name="title">What the window is called, which its bar shows when it is on screen.</param>
+    /// <param name="width">Its width in logical units.</param>
+    /// <param name="height">Its height in logical units.</param>
+    /// <param name="visible">True for a window on screen; false for one nobody sees, which tests use.</param>
+    /// <param name="focusable">False for a window that never takes the keyboard from another application.</param>
+    /// <param name="log">
+    /// Where the window says it was created, or null for a window that says nothing. What becomes of it
+    /// afterwards - resized, scaled, focused, asked to close - is read from the events the
+    /// <see cref="EventPump"/> drains, so the pump's log is where those lines are.
+    /// </param>
     /// <exception cref="PlatformException">SDL could not create the window.</exception>
-    public Window(App app, string title, int width, int height, bool visible = false, bool focusable = true)
+    public Window(
+        App app,
+        string title,
+        int width,
+        int height,
+        bool visible = false,
+        bool focusable = true,
+        JsonLinesLogger? log = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentException.ThrowIfNullOrEmpty(title);
@@ -34,6 +54,11 @@ public sealed unsafe class Window : IDisposable
 
         _app = app;
         _window = Create(title, width, height, visible, focusable);
+
+        if (log is not null)
+        {
+            Created(log, title, width, height, app.Frame);
+        }
     }
 
     /// <summary>Its width in logical units: what a caller asked for, until something resizes it.</summary>
@@ -106,6 +131,9 @@ public sealed unsafe class Window : IDisposable
             _window = null;
         }
     }
+
+    [LogMessage(LogLevel.Information, "Window \"{Title}\" created, {Width} by {Height}, in frame {Frame}")]
+    private static partial void Created(JsonLinesLogger log, string title, long width, long height, long frame);
 
     private static SDL_Window* Create(string title, int width, int height, bool visible, bool focusable)
     {

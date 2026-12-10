@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using Economicon.Core;
 using Economicon.Testing;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace Economicon.Platform.WindowAndInput.Tests;
 
+/// <summary>
+/// A frame of the pump allocates nothing, which is run twice: once with a log at the level a host runs at,
+/// where the window and device lines are written and the key and mouse lines are not, and once with the log
+/// at its lowest level, where every key and mouse event of every frame writes a line as well.
+/// </summary>
 // SDL's state is process-wide and one App may exist at a time, so this fixture never runs beside another;
 // Allocation.Measure needs that too, because the runtime charges memory it shares between threads to
 // whichever thread is calling.
 [NonParallelizable]
-public class EventPumpAllocationTests
+[TestFixture(LogLevel.Information, TestName = "EventPumpAllocation (verbose input logging off)")]
+[TestFixture(LogLevel.Trace, TestName = "EventPumpAllocation (verbose input logging on)")]
+public class EventPumpAllocationTests(LogLevel level)
 {
     private const string Title = "Economicon allocation test";
     private const int Width = 320;
@@ -23,17 +32,24 @@ public class EventPumpAllocationTests
     private const int MeasuredFrames = 1024;
 
     private App _app;
+    private JsonLinesLog _log;
     private Window _window;
     private EventPump _pump;
     private InjectedInput _injected;
     private InjectedDevice _pad;
 
     [OneTimeSetUp]
-    public void CreateTheAppAHiddenWindowThePumpAndAGamepad()
+    public void CreateTheAppTheLogAHiddenWindowThePumpAndAGamepad()
     {
         _app = new App(createGpuDevice: false, readGamepads: true);
-        _window = new Window(_app, Title, Width, Height);
-        _pump = new EventPump(_app);
+
+        // Nowhere, because what is measured is the thread that logs: the lines themselves are copied into
+        // the log's own buffers and written by a thread of its own.
+        _log = new JsonLinesLog(Stream.Null, world: 1, level);
+        var logger = _log.CreateLogger("economicon.platform.input");
+
+        _window = new Window(_app, Title, Width, Height, log: logger);
+        _pump = new EventPump(_app, logger);
         _injected = new InjectedInput(_window);
         _pad = new InjectedDevice(_app, PadName);
 
@@ -43,9 +59,10 @@ public class EventPumpAllocationTests
     }
 
     [OneTimeTearDown]
-    public void UnplugThePadAndDisposeTheWindowAndTheApp()
+    public void UnplugThePadAndDisposeTheLogTheWindowAndTheApp()
     {
         _pad.Unplug();
+        _log.Dispose();
         _window.Dispose();
         _app.Dispose();
     }
@@ -111,6 +128,23 @@ public class EventPumpAllocationTests
             Assert.That(pad.WasButtonReleased(GamepadButton.South), Is.True);
             Assert.That(pad.Axis(GamepadAxis.LeftX), Is.EqualTo(1f).Within(1f / 32767f));
         });
+    }
+
+    // The display scale is read back from the window when the system says it changed, which is the one
+    // window event that asks SDL a question rather than carrying its answer.
+    [Test]
+    public void NextFrame_WithTheDisplayScaleChangingEveryFrame_AllocatesNothing()
+    {
+        var allocated = Allocation.Measure(
+            WarmUpFrames,
+            MeasuredFrames,
+            _ =>
+            {
+                _injected.ChangeDisplayScale();
+                _pump.NextFrame();
+            });
+
+        Assert.That(allocated, Is.Zero);
     }
 
     // A device that only ever reports the same thing sends nothing, so the pad's button and stick move with

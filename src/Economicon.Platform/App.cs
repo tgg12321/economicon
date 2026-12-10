@@ -30,6 +30,12 @@ public sealed unsafe class App : IDisposable
     private SDL_GPUDevice* _device;
     private bool _running;
 
+    // Built when something first wants a key's or a button's name - a verbose log line, or a frame's state
+    // as JSON - and kept for the rest of the run. It hangs off the App because the engine holds no static
+    // state of its own (design principle 4), and because a run that never logs or serializes input should
+    // not pay for the names at all.
+    private InputNames? _names;
+
     /// <summary>Starts SDL and creates the GPU device, with no window.</summary>
     /// <param name="gpuDriver">
     /// SDL's name of the GPU backend to use (direct3d12, vulkan, metal), or null for the one SDL picks: the
@@ -106,6 +112,11 @@ public sealed unsafe class App : IDisposable
     /// </summary>
     public string? GpuDevice { get; }
 
+    // How many frames have begun through this App: 0 until the pump runs its first. It belongs to the App
+    // rather than to the pump because the window is created before the first frame and its log line carries
+    // the frame number too, which is what puts every line of a run in order.
+    internal long Frame { get; private set; }
+
     // For Economicon.Render alone (InternalsVisibleTo in the project file): drawing needs the device, and no
     // SDL type may show in a public signature.
     internal SDL_GPUDevice* Device => _device is not null ? _device : throw NothingToDrawOn();
@@ -123,6 +134,12 @@ public sealed unsafe class App : IDisposable
             ShutDown();
         }
     }
+
+    internal InputNames Names => _names ??= new InputNames();
+
+    // The pump begins a frame: every line the window and the input state write from here on carries this
+    // number.
+    internal void BeginFrame() => Frame++;
 
     // SDL's window and event functions belong to the thread that started its video subsystem (T1's decision
     // record). Nothing but an integer comparison when the thread is right, so a frame that pumps pays nothing.

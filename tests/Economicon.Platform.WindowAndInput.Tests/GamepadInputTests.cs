@@ -348,14 +348,14 @@ public class GamepadInputTests
     }
 
     [Test]
-    public void AddGamepad_WhichTheSystemHasAMappingFor_IsSaidNothingAbout()
+    public void AddGamepad_WhichTheSystemHasAMappingFor_IsNotSaidToBeIgnored()
     {
         var before = LinesLogged();
 
         AddGamepad(PadName);
         _pump.NextFrame();
 
-        Assert.That(LinesLogged(), Has.Length.EqualTo(before.Length));
+        Assert.That(LinesLogged()[before.Length..], Has.None.Contains("Ignoring"));
     }
 
     [Test]

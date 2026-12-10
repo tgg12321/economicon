@@ -26,7 +26,7 @@ public sealed unsafe class EventPump
         app.RequireOwningThread(nameof(EventPump));
 
         _app = app;
-        Input = new InputState(log);
+        Input = new InputState(app, log);
     }
 
     /// <summary>
@@ -41,6 +41,7 @@ public sealed unsafe class EventPump
     {
         _app.RequireOwningThread(nameof(EventPump));
 
+        _app.BeginFrame();
         Input.BeginFrame();
         SDL_PumpEvents();
 

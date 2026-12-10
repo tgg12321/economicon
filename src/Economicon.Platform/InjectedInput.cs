@@ -34,6 +34,13 @@ public sealed unsafe class InjectedInput
     /// <summary>Injects the window gaining the keyboard focus.</summary>
     public void GainFocus() => Push(SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED);
 
+    /// <summary>
+    /// Injects the window reporting that the display it is on is scaled differently, as moving it to another
+    /// display does. The event carries no scale of its own, so what is logged is the scale the window reads:
+    /// nothing here pretends the display changed.
+    /// </summary>
+    public void ChangeDisplayScale() => Push(SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED);
+
     /// <summary>Injects a key going down, as pushing it does.</summary>
     public void PressKey(Key key) => PushKey(key, SDL_EventType.SDL_EVENT_KEY_DOWN, repeat: false);
 
@@ -78,7 +85,13 @@ public sealed unsafe class InjectedInput
     public void ReleaseMouseButton(MouseButton button, float x, float y) =>
         PushMouseButton(button, x, y, SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP);
 
-    /// <summary>Injects the wheel turning, in notches, right and away from the player positive.</summary>
+    /// <summary>
+    /// Injects the wheel turning, in notches, right and away from the player positive. A mouse reports both
+    /// the exact amount and the whole notches it has turned through, and so does this: the whole part of
+    /// what is given here. A real mouse carries the fraction over to its next event
+    /// (SDL_mouse.c, SDL_SendMouseWheel), which injection does not, so a fraction injected twice is two
+    /// events of no whole notches rather than one of a notch.
+    /// </summary>
     public void ScrollWheel(float x, float y)
     {
         var injected = new SDL_Event
@@ -89,6 +102,8 @@ public sealed unsafe class InjectedInput
                 windowID = _window,
                 x = x,
                 y = y,
+                integer_x = (int)x,
+                integer_y = (int)y,
             },
         };
 
