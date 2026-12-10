@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Content;
+using Economicon.Core;
 
 namespace Economicon.Platform.WindowAndInput.Tests;
 
@@ -13,6 +14,9 @@ internal sealed class BindingPack : IDisposable
 {
     /// <summary>The pack ID the test pack declares, which every def in it names itself under.</summary>
     public const string Id = "input-test";
+
+    /// <summary>The def type of the pack's own defs that are not bindings.</summary>
+    public const string OtherType = Id + ":other";
 
     private const string Prefix = "economicon-input-binding-tests-";
 
@@ -40,6 +44,7 @@ internal sealed class BindingPack : IDisposable
     {
         var registry = new DefTypeRegistry();
         registry.Add<InputBindingDef>(InputBindings.DefType, BindingDefs.Default);
+        registry.Add<OtherDef>(new NamespacedId(OtherType), BindingDefs.Default);
         using var packs = PackSet.Open([_folder]);
         return ContentLoad.Of(packs, registry, new RuleValueCatalogue([]), bindings.Load);
     }

@@ -10,4 +10,5 @@ namespace Economicon.Platform.WindowAndInput.Tests;
 /// one attribute (progress.md, T7).
 /// </summary>
 [JsonSerializable(typeof(InputBindingDef))]
+[JsonSerializable(typeof(OtherDef))]
 internal sealed partial class BindingDefs : JsonSerializerContext;
