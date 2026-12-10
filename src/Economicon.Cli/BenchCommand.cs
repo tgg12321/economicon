@@ -230,12 +230,12 @@ internal static class BenchCommand
                 // The files were checked before the first tick, so only something that happened since can
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
-                WhatThePassLeft(scenario, judgement, recorded: null, time, measured)
+                WhatThePassLeft(scenario, judgement, recorded: null, time)
                     .WriteTo(text, recording: false);
                 return AnEngineError(error, cannotWrite.Message);
             }
 
-            var reported = WhatThePassLeft(scenario, judgement, recorded, time, measured);
+            var reported = WhatThePassLeft(scenario, judgement, recorded, time);
             scenarios.Add(reported);
             reported.WriteTo(text, recording is not null);
         }
@@ -243,9 +243,9 @@ internal static class BenchCommand
         return ReportTheSuite(options, host, scenarios, output, text);
     }
 
-    // A scenario that limits its median to a share of another's is read against what that one measured
-    // earlier in this pass, on this machine and under this load: the dictionary holds every scenario of the
-    // pass so far by name, and this one is added to it.
+    // A scenario that limits its median to a share of another's, or allows it to add a share of another's,
+    // is read against what that one measured earlier in this pass, on this machine and under this load: the
+    // dictionary holds every scenario of the pass so far by name, and this one is added to it.
     private static ScenarioJudgement JudgementOf(
         BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
         Dictionary<string, ScenarioMeasurement> measured)
@@ -254,7 +254,8 @@ internal static class BenchCommand
             scenario,
             measurement,
             baseline,
-            scenario.MedianLimit is { } limit ? measured.GetValueOrDefault(limit.OfScenario) : null);
+            scenario.MedianLimit is { } limit ? measured.GetValueOrDefault(limit.OfScenario) : null,
+            scenario.AddedCostLimit is { } allowance ? measured.GetValueOrDefault(allowance.OfScenario) : null);
 
         // The first of a name, should a suite hold it twice: what a limit is read against is then the one a
         // reader finds first in the report.
@@ -267,8 +268,8 @@ internal static class BenchCommand
     // what its world's state came to is measured. A scenario that ran a world hands over its systems' raw
     // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
     private static ScenarioReport WhatThePassLeft(
-        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time,
-        Dictionary<string, ScenarioMeasurement> measured) =>
+        BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded,
+        TimeProvider time) =>
         ScenarioReport.Of(
             judgement,
             recorded,
@@ -278,19 +279,7 @@ internal static class BenchCommand
             scenario.StateHashes?.Invoke()) with
         {
             ParallelWork = scenario.ParallelWork,
-            AddedCost = AddedCostOf(scenario, judgement.Measurement, measured),
         };
-
-    // What the scenario cost over the one it names, which has to have run earlier in this pass: none when it
-    // names no scenario, and none when the one it names did not run. A difference is information and no
-    // budget, so nothing fails here where a median limit, which is a budget, fails the scenario
-    // (ScenarioJudgement; questions.md, A38).
-    private static AddedCost? AddedCostOf(
-        BenchmarkScenario scenario, ScenarioMeasurement measurement,
-        Dictionary<string, ScenarioMeasurement> measured) =>
-        scenario.AddedCostOver is { } over && measured.TryGetValue(over, out var itsPass)
-            ? AddedCost.Of(over, measurement, itsPass)
-            : null;
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary

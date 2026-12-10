@@ -73,19 +73,21 @@ public class CoreLoadWorldsTests
             Assert.That(captureOff.ParallelWork, Is.EqualTo(work));
             Assert.That(captureOn.ParallelWork, Is.EqualTo(work));
 
-            // No tick budget: the owner set none for this row, and the budget to be read against these
-            // numbers is the one he is asked for from them (questions.md, Q1). A budget nothing can be over,
-            // so no time of theirs is judged and no tick of theirs is counted a hitch.
+            // No tick budget: the owner set none for this row, and what he did set from these numbers is an
+            // allowance on what the diagnostics add (questions.md, Q1). A budget nothing can be over, so no
+            // time of theirs is judged and no tick of theirs is counted a hitch.
             var noBudget = new TickBudget(TimeSpan.MaxValue, TimeSpan.MaxValue, TimeSpan.MaxValue);
             Assert.That(noDiagnostics.Budget, Is.EqualTo(noBudget));
             Assert.That(captureOff.Budget, Is.EqualTo(noBudget));
             Assert.That(captureOn.Budget, Is.EqualTo(noBudget));
 
-            // The two diagnostics variants say what they cost over the one that makes no call; it says
-            // nothing over anything, being what they are read against.
-            Assert.That(noDiagnostics.AddedCostOver, Is.Null);
-            Assert.That(captureOff.AddedCostOver, Is.EqualTo(WithNoDiagnostics));
-            Assert.That(captureOn.AddedCostOver, Is.EqualTo(WithNoDiagnostics));
+            // The two diagnostics variants say what they cost over the one that makes no call, and each is
+            // allowed a fifth of its median (the owner's answer to Q1, questions.md). It says nothing over
+            // anything, being what they are read against.
+            var aFifthOfItsMedian = new AddedCostLimit(WithNoDiagnostics, PercentOfItsMedian: 20);
+            Assert.That(noDiagnostics.AddedCostLimit, Is.Null);
+            Assert.That(captureOff.AddedCostLimit, Is.EqualTo(aFifthOfItsMedian));
+            Assert.That(captureOn.AddedCostLimit, Is.EqualTo(aFifthOfItsMedian));
         });
     }
 
@@ -175,6 +177,9 @@ public class CoreLoadWorldsTests
                 Assert.That(cost.GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
                 Assert.That(cost.GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
                 Assert.That(cost.GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+
+                // A fifth of a median of 0 ns is 0 ns, and a difference of 0 ns is within it.
+                Assert.That(cost.GetProperty("allowedMedianNanoseconds").GetInt64(), Is.Zero);
             }
 
             // What each variant's worlds really did: no call at all without the diagnostics, every call with

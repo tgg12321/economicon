@@ -58,23 +58,23 @@ public sealed partial class EngineSuite
         Variant(CoreLoadWorldsWithNoDiagnostics, StartWithNoDiagnostics, () => _withNoDiagnostics),
         Variant(
             CoreLoadWorldsWithCaptureOff, StartWithCaptureOff, () => _withCaptureOff,
-            CoreLoadWorldsWithNoDiagnostics),
+            AFifthOfTheNoDiagnosticsMedian),
         Variant(
             CoreLoadWorldsWithCaptureOn, StartWithCaptureOn, () => _withCaptureOn,
-            CoreLoadWorldsWithNoDiagnostics),
+            AFifthOfTheNoDiagnosticsMedian),
     ];
 
-    // One variant. It has no tick budget: the owner set none for this row and the budget read against its
-    // numbers is the one he is asked for from them (goal.md, *Performance*, the diagnostics row, 2026-12-06;
-    // questions.md, Q1). The report carries the pool it ran on, the eight worlds' folded state hash, which
-    // every variant leaves at the same number, and what its worlds' diagnostics really did.
+    // One variant. It has no tick budget: the owner set none for this row, and what he set from these
+    // numbers instead is an allowance on what the diagnostics add (goal.md, *Performance*, the diagnostics
+    // row, 2026-12-06; questions.md, Q1). The report carries the pool it ran on, the eight worlds' folded
+    // state hash, which every variant leaves at the same number, and what its worlds' diagnostics did.
     private static BenchmarkScenario Variant(
         string name, Func<TimeProvider, Action<long>> start, Func<CoreLoadWorlds?> latestPass,
-        string? addedCostOver = null) =>
+        AddedCostLimit? addedCostLimit = null) =>
         new(name, CoreLoadWorldsWarmUpTicks, CoreLoadWorldsMeasuredTicks, NoTickBudget, start)
         {
             ParallelWork = CoreLoadWorldsWork,
-            AddedCostOver = addedCostOver,
+            AddedCostLimit = addedCostLimit,
             Produced = () => FormattableString.Invariant($"0x{latestPass()?.FoldedStateHash() ?? 0:X16}"),
             Counts = () => WhatItsDiagnosticsDid(latestPass()),
         };

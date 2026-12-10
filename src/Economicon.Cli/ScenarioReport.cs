@@ -47,9 +47,9 @@ internal sealed record ScenarioReport(
     public MedianLimitReading? MedianLimit { get; init; }
 
     /// <summary>
-    /// What the scenario's tick cost over the tick of the scenario it says its cost is over: the difference
-    /// in each of the three times. None when it says nothing about another scenario, or that scenario did
-    /// not run before it in this pass.
+    /// What the scenario's tick cost over the tick of the scenario its allowance names: the difference in
+    /// each of the three times and the most its median was allowed to add. None when it says nothing about
+    /// another scenario, or that scenario did not run before it in this pass.
     /// </summary>
     public AddedCost? AddedCost { get; init; }
 
@@ -83,6 +83,7 @@ internal sealed record ScenarioReport(
             stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores))
         {
             MedianLimit = judgement.MedianLimit,
+            AddedCost = judgement.AddedCost,
         };
 
     /// <summary>

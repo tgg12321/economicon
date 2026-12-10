@@ -8,8 +8,8 @@ namespace Economicon.Cli.Tests;
 
 /// <summary>
 /// What `econ bench` makes of a scenario that says what its tick costs over another scenario's of the same
-/// pass: the three differences, reported and judged by nothing, which is how "what the diagnostics add to a
-/// tick" is said (work/m1-jobs/goal.md, *Done when*, "Visible, 8 worlds"). Measured on
+/// pass: the three differences and the most its median may add, which is how "what the diagnostics add to a
+/// tick" is said and held to a budget (work/m1-jobs/goal.md, *Done when*, "Visible, 8 worlds"). Measured on
 /// <see cref="TestBench"/>, so every number is the same on every machine.
 /// </summary>
 // Apart from the fixtures that run in parallel: the byte count of a measured tick is exact only where no
@@ -30,6 +30,11 @@ public class BenchAddedCostTests
     private const long AddedToThePercentile99 = 40_000;
     private const long AddedToTheMaximum = -50_000;
 
+    // Five times the other scenario's median, so the 40 us this one adds is well inside the allowance: what
+    // this pair is for is the fields the difference comes in, not the verdict (ScenarioJudgementTests).
+    private const int FiveTimesItsMedian = 500;
+    private const long AllowedToAddToTheMedian = 50_000;
+
     [Test]
     public void BenchJson_AScenarioThatSaysItsCostOverAnother_CarriesTheThreeDifferences()
     {
@@ -49,6 +54,9 @@ public class BenchAddedCostTests
             Assert.That(
                 addedCost.GetProperty("percentile99Nanoseconds").GetInt64(), Is.EqualTo(AddedToThePercentile99));
             Assert.That(addedCost.GetProperty("maximumNanoseconds").GetInt64(), Is.EqualTo(AddedToTheMaximum));
+            Assert.That(
+                addedCost.GetProperty("allowedMedianNanoseconds").GetInt64(),
+                Is.EqualTo(AllowedToAddToTheMedian));
 
             // A scenario that says nothing about what it costs over another carries none: the field is there
             // and empty, as parallel work and a median limit are.
@@ -71,15 +79,15 @@ public class BenchAddedCostTests
                 run.Output,
                 Does.Contain(
                     $"        {WithIt}: it adds median {AddedToTheMedian} ns, 99th percentile "
-                    + $"{AddedToThePercentile99} ns, maximum {AddedToTheMaximum} ns over {Without}."));
+                    + $"{AddedToThePercentile99} ns, maximum {AddedToTheMaximum} ns over {Without}; its "
+                    + $"median may add {AllowedToAddToTheMedian} ns."));
         });
     }
 
-    // The difference is information and no budget, so a scenario it cannot be taken for still passes: the
-    // report says nothing where a median limit, which is a budget, would fail the scenario
-    // (BenchParallelScenarioTests).
+    // The allowance is a budget, so a difference it cannot be taken for fails the scenario, as a median
+    // limit does (BenchParallelScenarioTests): an allowance quietly not checked would read as one that held.
     [Test]
-    public void BenchJson_AScenarioWhoseCostNamesAScenarioThatDidNotRunBeforeIt_CarriesNoneAndPassesAnyway()
+    public void BenchJson_AScenarioWhoseCostNamesAScenarioThatDidNotRunBeforeIt_FailsSayingSo_AndExitsOne()
     {
         using var folder = BaselinesFolder.Create();
         var path = BaselinesOfBoth(folder);
@@ -92,8 +100,13 @@ public class BenchAddedCostTests
         var scenarios = report.RootElement.GetProperty("scenarios");
         Assert.Multiple(() =>
         {
-            Assert.That(run.ExitCode, Is.Zero);
-            Assert.That(scenarios[0].GetProperty("passes").GetBoolean(), Is.True);
+            Assert.That(run.ExitCode, Is.EqualTo(1));
+            Assert.That(scenarios[0].GetProperty("passes").GetBoolean(), Is.False);
+            Assert.That(
+                scenarios[0].GetProperty("failures")[0].GetString(),
+                Is.EqualTo(
+                    $"{WithIt}: its median may add {FiveTimesItsMedian} % of {Without}'s, which did not run "
+                    + "before it in this pass, so nothing says whether it is within the allowance."));
             Assert.That(scenarios[0].GetProperty("addedCost").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
@@ -117,6 +130,6 @@ public class BenchAddedCostTests
     private static BenchmarkScenario Costing(FakeClock clock) =>
         new(WithIt, TestBench.WarmUpTicks, TestBench.MeasuredTicks, TestBench.Budget, _ => _ => clock.Advance(49))
         {
-            AddedCostOver = Without,
+            AddedCostLimit = new AddedCostLimit(Without, FiveTimesItsMedian),
         };
 }

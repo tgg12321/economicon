@@ -251,12 +251,22 @@ public sealed partial class EngineSuite
     // on the large object heap is thousands of times past it and still fails the scenario.
     private const int FieldImageBytesAllowedPerTick = 512;
 
+    // What the diagnostics may add to a tick of the eight worlds, the owner's answer to Q1 on 2026-12-10: a
+    // fifth of the median the same worlds measure without them. 3.7 ms at this shape, which is 4.6x the
+    // median the engine's diagnostics cost it today and above the worst of the 14 quiet Release passes
+    // measured on the owner's PC (10.0 %; progress.md, T10), so the allowance holds while he games beside
+    // the run and only a real change to what a zone, a metric or a log line costs breaks it. It is also the
+    // multiplier the suite's other budgets use (1.9x the slowest median measured). The median alone is
+    // judged: the 99th percentile of the difference swung from -1.2 to +7.4 ms over those same quiet passes,
+    // so an allowance on it would fail runs that are only the machine.
+    private static readonly AddedCostLimit AFifthOfTheNoDiagnosticsMedian =
+        new(CoreLoadWorldsWithNoDiagnostics, PercentOfItsMedian: 20);
+
     // The budget of a scenario that has none: the owner set no tick budget for the diagnostics variants, and
-    // the budget to be read against their numbers is the one he is asked for from them (goal.md,
-    // *Performance*, the diagnostics row, 2026-12-06; questions.md, Q1). A time nothing can be over, so the
-    // three variants report their numbers and the verb judges none of them - and counts no hitch, which is
-    // a tick over the maximum and would otherwise be every tick of a scenario with no maximum
-    // (ScenarioMeasurement).
+    // what he set from their numbers instead is the allowance above (goal.md, *Performance*, the diagnostics
+    // row, 2026-12-06; questions.md, Q1). A time nothing can be over, so the three variants report their
+    // numbers and no time of theirs is judged - and no hitch is counted, which is a tick over the maximum
+    // and would otherwise be every tick of a scenario with no maximum (ScenarioMeasurement).
     private static readonly TickBudget NoTickBudget = new(
         Median: TimeSpan.MaxValue,
         Percentile99: TimeSpan.MaxValue,
