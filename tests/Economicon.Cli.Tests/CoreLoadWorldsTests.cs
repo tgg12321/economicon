@@ -43,7 +43,21 @@ public class CoreLoadWorldsTests
     // load's thousand, plus the one the world opens around each of its systems - ten of the load's and twelve
     // of core-load's (ten visits, the fold and the churn).
     private const int CoreLoadSystems = 12;
-    private const int ZonesATickOfAWorld = 1_000 + 10 + CoreLoadSystems;
+    private const int DiagnosticsSystems = 10;
+    private const int ZonesATickOfAWorld = 1_000 + DiagnosticsSystems + CoreLoadSystems;
+
+    // The twelve systems of a core-load world in the order the schedule runs them: the fold, the ten visits
+    // and the churn, as the one-world scenario reports them (EngineSuiteTests).
+    private static readonly string[] CoreLoadsTwelveSystems =
+    [
+        CoreLoadModule.FoldSystemId.ToString(),
+        CoreLoadModule.VisitId(0).ToString(), CoreLoadModule.VisitId(1).ToString(),
+        CoreLoadModule.VisitId(2).ToString(), CoreLoadModule.VisitId(3).ToString(),
+        CoreLoadModule.VisitId(4).ToString(), CoreLoadModule.VisitId(5).ToString(),
+        CoreLoadModule.VisitId(6).ToString(), CoreLoadModule.VisitId(7).ToString(),
+        CoreLoadModule.VisitId(8).ToString(), CoreLoadModule.VisitId(9).ToString(),
+        CoreLoadModule.ChurnId.ToString(),
+    ];
 
     private const int WorldsOfTheLoad = 8;
     private const int LogLinesATickOfAWorld = 100;
@@ -92,9 +106,11 @@ public class CoreLoadWorldsTests
         });
     }
 
-    // Before a pass there are no worlds, so there is nothing a variant's worlds did and no state to fold.
+    // Before a pass there are no worlds, so there is nothing a variant's worlds did, no system that has run
+    // and no state to fold. The fold refuses rather than answering a number of no world, as the suite's
+    // one-world scenarios do.
     [Test]
-    public void Scenarios_TheDiagnosticsVariantsBeforeAPass_CountNothingAndFoldNoState()
+    public void Scenarios_TheDiagnosticsVariantsBeforeAPass_CountNothingAndHaveNoSystemsOrState()
     {
         using var engine = new EngineSuite();
 
@@ -102,7 +118,10 @@ public class CoreLoadWorldsTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(captureOn.Produced?.Invoke(), Is.EqualTo("0x0000000000000000"));
+            Assert.That(captureOn.Systems?.Invoke(), Is.Empty);
+            Assert.That(
+                Assert.Throws<InvalidOperationException>(() => captureOn.StateHashes?.Invoke())?.Message,
+                Does.Contain("has not run"));
             Assert.That(
                 captureOn.Counts?.Invoke(),
                 Is.EqualTo(new Dictionary<string, long>(StringComparer.Ordinal)
@@ -190,13 +209,56 @@ public class CoreLoadWorldsTests
             AssertCounted(captureOff, zones: 0, lines: LinesOfAPass, series: SeriesOfAPass);
             AssertCounted(captureOn, zones: ZonesOfAPass, lines: LinesOfAPass, series: SeriesOfAPass);
 
-            // The same state from all three: the eight worlds' folded final state hash. A variant that
-            // skipped a tick, or whose diagnostics reached its simulation, is another number.
-            var folded = noDiagnostics.GetProperty("produced").GetString();
+            // The same state from all three, in the field every world scenario of the suite reports its
+            // state in: the eight worlds' final state hashes, each under the seed of the world it came from
+            // and in the order the fold combines them. A variant that skipped a tick, or whose diagnostics
+            // reached its simulation, is another number.
+            var folded = noDiagnostics.GetProperty("finalStateHash").GetString();
             Assert.That(folded, Is.Not.EqualTo("0x0000000000000000"));
-            Assert.That(captureOff.GetProperty("produced").GetString(), Is.EqualTo(folded));
-            Assert.That(captureOn.GetProperty("produced").GetString(), Is.EqualTo(folded));
+            Assert.That(captureOff.GetProperty("finalStateHash").GetString(), Is.EqualTo(folded));
+            Assert.That(captureOn.GetProperty("finalStateHash").GetString(), Is.EqualTo(folded));
+            foreach (var variant in new[] { noDiagnostics, captureOff, captureOn })
+            {
+                Assert.That(
+                    variant.GetProperty("storeHashes").EnumerateArray()
+                        .Select(world => world.GetProperty("store").GetString()),
+                    Is.EqualTo(TheEightWorlds));
+            }
+
+            // And the systems of its worlds in the order they ran, each with what it cost the whole
+            // process's tick: core-load's twelve, and the diagnostics load's ten beside them where the
+            // diagnostics are on.
+            Assert.That(SystemsOf(noDiagnostics), Is.EqualTo(CoreLoadsTwelveSystems));
+            Assert.That(SystemsOf(captureOff), Is.SupersetOf(CoreLoadsTwelveSystems));
+            Assert.That(SystemsOf(captureOff).Count(), Is.EqualTo(CoreLoadSystems + DiagnosticsSystems));
+            Assert.That(SystemsOf(captureOn).Count(), Is.EqualTo(CoreLoadSystems + DiagnosticsSystems));
+            AssertEverySystemHasItsThreeTimes(noDiagnostics);
+            AssertEverySystemHasItsThreeTimes(captureOn);
         });
+    }
+
+    // The worlds of a variant as the report names them: seeds 1 to 8, the order its tick advances them in
+    // and the order their final state hashes are folded in.
+    private static readonly string[] TheEightWorlds =
+    [
+        "world seed 1", "world seed 2", "world seed 3", "world seed 4",
+        "world seed 5", "world seed 6", "world seed 7", "world seed 8",
+    ];
+
+    private static IEnumerable<string?> SystemsOf(JsonElement variant) =>
+        variant.GetProperty("systems").EnumerateArray().Select(system => system.GetProperty("system").GetString());
+
+    // The three numbers the report gives every system. On a standing clock each of them is 0 ns: that they
+    // are there for every system of the eight worlds is what this holds, and what a system's numbers mean is
+    // held by WorldSystemTimesTests.
+    private static void AssertEverySystemHasItsThreeTimes(JsonElement variant)
+    {
+        foreach (var system in variant.GetProperty("systems").EnumerateArray())
+        {
+            Assert.That(system.GetProperty("medianNanoseconds").GetInt64(), Is.Zero);
+            Assert.That(system.GetProperty("percentile99Nanoseconds").GetInt64(), Is.Zero);
+            Assert.That(system.GetProperty("maximumNanoseconds").GetInt64(), Is.Zero);
+        }
     }
 
     private const long ZonesOfAPass = (long)TicksOfAPass * WorldsOfTheLoad * ZonesATickOfAWorld;

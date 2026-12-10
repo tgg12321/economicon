@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Runtime.InteropServices;
 using Economicon.Core;
 using Economicon.Core.Jobs;
 using Economicon.Sim;
@@ -61,13 +60,17 @@ internal sealed class CoreLoadWorlds : IDisposable
     /// (<see cref="Profiler.Capturing"/>); on, every zone is recorded.
     /// </param>
     /// <param name="sampleCapacity">How many ticks of metric samples each world's sampler holds.</param>
+    /// <param name="timedTicks">
+    /// How many ticks of its systems' times each world holds: the measured ticks of a pass, so that what the
+    /// report takes a median, a 99th percentile and a maximum from is the ticks it judges and no other.
+    /// </param>
     public CoreLoadWorlds(
         JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
-        int sampleCapacity)
+        int sampleCapacity, int timedTicks)
     {
         for (var world = 0; world < Worlds; world++)
         {
-            Build(world, jobs, threadCount, time, withDiagnostics, capturing, sampleCapacity);
+            Build(world, jobs, threadCount, time, withDiagnostics, capturing, sampleCapacity, timedTicks);
         }
     }
 
@@ -153,24 +156,21 @@ internal sealed class CoreLoadWorlds : IDisposable
     }
 
     /// <summary>
-    /// The eight worlds' final state hashes folded into one number, read after a pass. A world's state is
-    /// what its ticks did, so the same number from all three variants says the diagnostics touched no
-    /// simulation; a pass that skipped a tick reaches another number.
+    /// What each system of the eight worlds took on every tick they hold, added up over the worlds: one tick
+    /// of this load is the eight advanced, so what a system cost that tick is what it cost in all of them
+    /// (the owner, 2026-12-06: the cost of the whole process's tick, never of one world). Read after a pass,
+    /// through the path every world scenario reports its systems by.
+    /// </summary>
+    public ScenarioSystemTimes[] SystemTimes() => WorldSystemTimes.Over(_worlds);
+
+    /// <summary>
+    /// The eight worlds' final state hashes, each under its world's seed and folded into one number, read
+    /// after a pass. A world's state is what its ticks did, so the same number from all three variants says
+    /// the diagnostics touched no simulation; a pass that skipped a tick reaches another number. Read through
+    /// the path every world scenario reports its state by.
     /// </summary>
     /// <exception cref="InvalidOperationException">A world has closed no hash tick yet.</exception>
-    public ulong FoldedStateHash()
-    {
-        var hashes = new ulong[Worlds];
-        for (var world = 0; world < hashes.Length; world++)
-        {
-            hashes[world] = _worlds[world].FinalStateHash();
-        }
-
-        // Hashed where they lie, which is how a world combines its own stores' hashes into its state hash
-        // (HashTrail): the fold then says which world each hash came from, and the engine has one rule for
-        // combining hashes rather than two.
-        return StateHash.Of(MemoryMarshal.AsBytes(hashes.AsSpan()));
-    }
+    public ScenarioStateHashes StateHashes() => WorldStateHashes.Over(_worlds);
 
     public void Dispose()
     {
@@ -189,7 +189,7 @@ internal sealed class CoreLoadWorlds : IDisposable
 
     private void Build(
         int world, JobScheduler jobs, int threadCount, TimeProvider time, bool withDiagnostics, bool capturing,
-        int sampleCapacity)
+        int sampleCapacity, int timedTicks)
     {
         var profiler = new Profiler(time, ZoneRingCapacity, threadCount) { Capturing = capturing };
         var log = new JsonLinesLog(Stream.Null, world + 1, LogLevel.Information, LogLinesPerTick);
@@ -211,9 +211,10 @@ internal sealed class CoreLoadWorlds : IDisposable
             StartingEntityRows = _module.EntitiesPerArchetype,
             StartingEntityCommands = _module.ChurnPerTick,
 
-            // Nothing reads a system's time or a store's hash per tick here: the pass's number is the whole
-            // process's tick, and the trail is read once at the end through the world's final state hash.
-            TimedTickCapacity = 1,
+            // The measured ticks of a pass, so the report's numbers for a system are of the ticks it judges
+            // (SystemTimes). The trail is read once at the end, through the world's final state hash, so one
+            // hash tick is all a world keeps.
+            TimedTickCapacity = timedTicks,
             HashTickCapacity = 1,
 
             // A pass measures the tick players get, as every world of the suite does (EngineSuite).
