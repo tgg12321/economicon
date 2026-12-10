@@ -115,6 +115,38 @@ internal sealed class WorldEvents
         }
     }
 
+    /// <summary>
+    /// The same registration as <see cref="Of{T}"/>, with the type's events also handed to the host when a
+    /// tick closes: how a module says that presentation, logs or metrics receive them (design section 4.7).
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// The type is registered with another payload, or two modules registered it.
+    /// </exception>
+    internal WorldEvent<T> Outbound<T>(NamespacedId id, NamespacedId module)
+        where T : unmanaged
+    {
+        var buffer = Of<T>(id, module, registering: true);
+        buffer.HandToTheHost();
+        return buffer;
+    }
+
+    /// <summary>
+    /// Registers the engine's own rejection type, before any module has named anything: a pack reads it by
+    /// its ID alone, and a module that registers it fails the load as any second registration does. Its
+    /// per-tick capacity is the command queue's rather than the world's, because the step publishes one
+    /// event per rejected command and a tick cannot reject more commands than the queue holds: no run of
+    /// refused commands can fail a tick on the event capacity.
+    /// </summary>
+    internal WorldEvent<CommandRejected> AddTheRejectionType(NamespacedId module, int commandCapacity)
+    {
+        var buffer = new WorldEvent<CommandRejected>(
+            new NamespacedId(CommandRejections.EventType), module, this, commandCapacity);
+        buffer.HandToTheHost();
+        ((IEventBuffer)buffer).RegisteredBy = module;
+        _buffers.Add(buffer);
+        return buffer;
+    }
+
     /// <summary>The world's systems are running on the calling thread, which may publish until it stops.</summary>
     internal void PublishingOnThisThread() => PublishingThread = Environment.CurrentManagedThreadId;
 

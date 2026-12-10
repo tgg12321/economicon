@@ -15,11 +15,15 @@ namespace Economicon.Sim.Tests;
 /// False for a module that only names the type another module registers, as a reader outside the publishing
 /// pack does.
 /// </param>
+/// <param name="outbound">
+/// True for a module that registers the type as one whose events the host also reads after each tick.
+/// </param>
 internal sealed class SignalsModule(
     string id,
     Func<WorldEvent<Signal>, SystemDeclaration[]> systems,
     string type = SignalsModule.Posted,
-    bool registers = true) : IModule
+    bool registers = true,
+    bool outbound = false) : IModule
 {
     /// <summary>The ID of the event type the test modules publish and read.</summary>
     internal const string Posted = "a:posted";
@@ -36,7 +40,7 @@ internal sealed class SignalsModule(
     public void Register(ModuleBuilder builder)
     {
         var posted = registers
-            ? builder.AddEventType<Signal>(new NamespacedId(type))
+            ? Registered(builder, new NamespacedId(type))
             : builder.GetEventType<Signal>(new NamespacedId(type));
 
         Made = posted;
@@ -45,4 +49,7 @@ internal sealed class SignalsModule(
             builder.AddSystem(system);
         }
     }
+
+    private WorldEvent<Signal> Registered(ModuleBuilder builder, NamespacedId id) =>
+        outbound ? builder.AddOutboundEventType<Signal>(id) : builder.AddEventType<Signal>(id);
 }

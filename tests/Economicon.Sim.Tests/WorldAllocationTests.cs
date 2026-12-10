@@ -313,6 +313,69 @@ public class WorldAllocationTests
         Assert.That(world.EventQueueIsEmpty, Is.True);
     }
 
+    /// <summary>
+    /// What a host does on every tick of a session: advance, then take the tick's outbound events, its
+    /// module's own and the engine's rejections. A byte here is a byte a tick, so the host's buffer of a type
+    /// must be taken once at the world's build and the handing-out must be the swap of two references.
+    /// </summary>
+    [Test]
+    public void AdvanceAndReadTheOutboundEvents_WithEveryTicksCommandsRejectedAfterWarmUp_AllocateNothing()
+    {
+        const int SignalsATick = 8;
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * Posting.ByteCount);
+        var signals = new SignalsModule(
+            "a:signals",
+            posted =>
+            [
+                new SystemDeclaration(new NamespacedId("a:publish"), SystemPhase.Update,
+                    new ContextSystem((in SystemContext context) =>
+                    {
+                        for (var each = 0; each < SignalsATick; each++)
+                        {
+                            posted.Publish(in context, new Signal(each, each));
+                        }
+                    })),
+            ],
+            outbound: true);
+        WorldEvent<CommandRejected>? rejections = null;
+        var world = host.Build(
+        [
+            new PostingsModule(),
+            signals,
+            new RegisteringModule(
+                "b:rejections",
+                builder => rejections = builder.GetEventType<CommandRejected>(
+                    new NamespacedId(CommandRejections.EventType))),
+        ]);
+        var post = new NamespacedId(PostingsModule.Post);
+
+        // An amount of 0 is what the posting action refuses, so every command of every tick is rejected.
+        var refused = new Posting(Row: 0, Amount: 0).ToBytes();
+        SubmitATicksCommands(world, post, targetTick: 0, refused);
+        SubmitATicksCommands(world, post, targetTick: 1, refused);
+        SubmitATicksCommands(world, post, targetTick: 2, refused);
+        var read = 0L;
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, post, world.Tick + TicksQueuedAhead - 1, refused);
+            world.Advance();
+            read += signals.Made!.OutboundLastTick.Length + rejections!.OutboundLastTick.Length;
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: the host took every tick's signals and every tick's rejections, and the tick
+        // left the sim's own queue empty.
+        Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+        Assert.That(read, Is.EqualTo((long)(WarmUpRuns + MeasuredRuns) * (SignalsATick + CommandsATick)));
+        Assert.That(world.EventQueueIsEmpty, Is.True);
+    }
+
     // The tick's commands, last in apply order first.
     private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
     {

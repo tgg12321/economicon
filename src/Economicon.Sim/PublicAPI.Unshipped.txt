@@ -267,3 +267,26 @@ Economicon.Sim.WorldEvent<T>
 Economicon.Sim.WorldEvent<T>.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.WorldEvent<T>.Publish(in Economicon.Sim.SystemContext publisher, in T payload) -> void
 Economicon.Sim.WorldEvent<T>.PublishedThisTick.get -> System.ReadOnlySpan<T>
+Economicon.Sim.CommandRejected
+Economicon.Sim.CommandRejected.CommandRejected() -> void
+Economicon.Sim.CommandRejected.CommandRejected(ulong CommandTypeKey, int PlayerSlot, long TargetTick, long Sequence, ulong ReasonKey) -> void
+Economicon.Sim.CommandRejected.CommandTypeKey.get -> ulong
+Economicon.Sim.CommandRejected.CommandTypeKey.init -> void
+Economicon.Sim.CommandRejected.Deconstruct(out ulong CommandTypeKey, out int PlayerSlot, out long TargetTick, out long Sequence, out ulong ReasonKey) -> void
+Economicon.Sim.CommandRejected.Equals(Economicon.Sim.CommandRejected other) -> bool
+Economicon.Sim.CommandRejected.PlayerSlot.get -> int
+Economicon.Sim.CommandRejected.PlayerSlot.init -> void
+Economicon.Sim.CommandRejected.ReasonKey.get -> ulong
+Economicon.Sim.CommandRejected.ReasonKey.init -> void
+Economicon.Sim.CommandRejected.Sequence.get -> long
+Economicon.Sim.CommandRejected.Sequence.init -> void
+Economicon.Sim.CommandRejected.TargetTick.get -> long
+Economicon.Sim.CommandRejected.TargetTick.init -> void
+Economicon.Sim.ModuleBuilder.AddOutboundEventType<T>(Economicon.Core.NamespacedId id) -> Economicon.Sim.WorldEvent<T>!
+Economicon.Sim.WorldEvent<T>.OutboundLastTick.get -> System.ReadOnlySpan<T>
+const Economicon.Sim.CommandRejections.EventType = "engine:command-rejected" -> string!
+override Economicon.Sim.CommandRejected.GetHashCode() -> int
+static Economicon.Sim.CommandRejected.operator !=(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
+static Economicon.Sim.CommandRejected.operator ==(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
+~override Economicon.Sim.CommandRejected.Equals(object obj) -> bool
+~override Economicon.Sim.CommandRejected.ToString() -> string

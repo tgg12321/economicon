@@ -30,6 +30,30 @@ public class WorldEventRegistrationTests
             .And.Contain("'a:bank'").And.Contain("'a:mint'"));
     }
 
+    /// <summary>
+    /// The engine registers its rejection type for every world, before any module names anything: a pack
+    /// that tries to take that ID over fails the load as any second registration does, naming the engine's
+    /// own module. A mod that could register it would decide what every refusal of the world looks like.
+    /// </summary>
+    [Test]
+    public void Build_WithAModuleRegisteringTheEnginesRejectionType_FailsNamingThatIdAndBothModules()
+    {
+        using var host = new WorldHost();
+        var builder = host.Builder(
+        [
+            new RegisteringModule(
+                "b:rejections",
+                builder => builder.AddEventType<CommandRejected>(new NamespacedId(CommandRejections.EventType))),
+        ]);
+
+        var failure = Assert.Throws<WorldLoadException>(() => builder.Build());
+
+        Assert.That(
+            failure.Message,
+            Does.Contain($"'{CommandRejections.EventType}'").And.Contain("'b:rejections'")
+                .And.Contain("'engine:commands'"));
+    }
+
     // Nothing would ever publish it, so a module reading it is reading a type its world does not have. Said
     // at the load, where a bad set of packs belongs, and not as an empty read every tick.
     [Test]

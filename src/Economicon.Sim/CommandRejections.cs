@@ -9,6 +9,13 @@ namespace Economicon.Sim;
 /// </summary>
 public static class CommandRejections
 {
+    /// <summary>
+    /// The sim event type every rejected command is published as, which the engine registers for every world
+    /// and marks outbound: a pack reads it with this ID and the payload <see cref="CommandRejected"/>, and so
+    /// does the host when the tick closes.
+    /// </summary>
+    public const string EventType = "engine:command-rejected";
+
     /// <summary>No module of this world registered a command type under the command's type ID.</summary>
     public const string NoSuchCommandType = "engine:no-such-command-type";
 

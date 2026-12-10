@@ -20,14 +20,18 @@ public sealed class WorldEvent<T> : IEventBuffer
 {
     private readonly WorldEvents _events;
 
-    // Taken once, of the world's per-tick event capacity: publishing never grows it, which is what the
-    // world's 0 bytes a tick needs.
-    private readonly T[] _published;
-
     private readonly NamespacedId _askedBy;
 
+    // Taken once, of the type's per-tick capacity: publishing never grows either, which is what the world's
+    // 0 bytes a tick needs. The tick being run publishes into the first and the host reads the second; an
+    // outbound type swaps the two when the tick closes, so neither is ever copied.
+    private T[] _published;
+    private T[] _handedToTheHost = [];
+
     private NamespacedId _registeredBy;
+    private bool _outbound;
     private int _count;
+    private int _handedOutCount;
 
     internal WorldEvent(NamespacedId id, NamespacedId askedBy, WorldEvents events, int capacity)
     {
@@ -47,6 +51,16 @@ public sealed class WorldEvent<T> : IEventBuffer
     /// the tick. Good until the next publish or the end of the tick.
     /// </summary>
     public ReadOnlySpan<T> PublishedThisTick => _published.AsSpan(0, _count);
+
+    /// <summary>
+    /// The events of this type the tick that just ran published, in the same order its systems read them:
+    /// what the host takes at Publish, once <see cref="World.Advance"/> has returned. They stay where they
+    /// are while the next tick runs, which publishes into the other buffer, and are replaced when that tick
+    /// closes: presentation reads what the sim published and never the sim's live events. Empty for a type no
+    /// module registered as outbound (<see cref="ModuleBuilder.AddOutboundEventType"/>), and empty for a tick
+    /// that published none: an outbound event is of its own tick and of no other.
+    /// </summary>
+    public ReadOnlySpan<T> OutboundLastTick => _handedToTheHost.AsSpan(0, _handedOutCount);
 
     NamespacedId IEventBuffer.AskedBy => _askedBy;
 
@@ -94,5 +108,27 @@ public sealed class WorldEvent<T> : IEventBuffer
         _count++;
     }
 
-    void IEventBuffer.ClearForTheNextTick() => _count = 0;
+    /// <summary>
+    /// The type's events also go to the host when a tick closes, which takes the second buffer the swap
+    /// needs. Called while the world is built, so a tick allocates nothing for it.
+    /// </summary>
+    internal void HandToTheHost()
+    {
+        _outbound = true;
+        _handedToTheHost = new T[_published.Length];
+    }
+
+    void IEventBuffer.ClearForTheNextTick()
+    {
+        if (_outbound)
+        {
+            // Swapped rather than copied: the tick's events become the ones the host reads and the buffer it
+            // was reading takes the next tick's, so closing a tick of ten thousand events costs two
+            // references.
+            (_published, _handedToTheHost) = (_handedToTheHost, _published);
+            _handedOutCount = _count;
+        }
+
+        _count = 0;
+    }
 }

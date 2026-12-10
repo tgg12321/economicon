@@ -15,8 +15,10 @@ namespace Economicon.Sim;
 /// </summary>
 internal sealed partial class CommandStep : ISystem
 {
+    /// <summary>The module the engine registers the command step and the rejection event type under.</summary>
+    internal const string EngineModule = "engine:commands";
+
     private const string StepId = "engine:apply-commands";
-    private const string EngineModule = "engine:commands";
     private const string EnginePack = "engine";
 
     /// <summary>How many of a tick's commands were applied, and how many were rejected.</summary>
@@ -24,6 +26,7 @@ internal sealed partial class CommandStep : ISystem
     private const string RejectedSeries = "engine:commands.rejected";
 
     private readonly CommandQueue _queue;
+    private readonly WorldEvent<CommandRejected> _rejections;
     private readonly NamespacedId _noSuchCommandType;
     private readonly JsonLinesLogger _logger;
     private readonly Counter<long> _applied;
@@ -36,6 +39,7 @@ internal sealed partial class CommandStep : ISystem
 
     private CommandStep(
         CommandQueue queue,
+        WorldEvent<CommandRejected> rejections,
         RegisteredCommands registered,
         NamespacedId[] typeIds,
         CommandType[] types,
@@ -43,6 +47,7 @@ internal sealed partial class CommandStep : ISystem
         MetricSampler metrics)
     {
         _queue = queue;
+        _rejections = rejections;
         _noSuchCommandType = registered.NoSuchCommandType;
         _typeIds = typeIds;
         _types = types;
@@ -62,6 +67,7 @@ internal sealed partial class CommandStep : ISystem
     /// </summary>
     internal static SystemRegistration For(
         CommandQueue queue,
+        WorldEvent<CommandRejected> rejections,
         RegisteredCommands registered,
         List<SystemRegistration> moduleSystems,
         JsonLinesLog log,
@@ -92,7 +98,7 @@ internal sealed partial class CommandStep : ISystem
         var step = new SystemDeclaration(
             new NamespacedId(StepId),
             SystemPhase.ApplyCommands,
-            new CommandStep(queue, registered, typeIds, types, log, metrics))
+            new CommandStep(queue, rejections, registered, typeIds, types, log, metrics))
         {
             Before = before,
             Reads = reads,
@@ -121,7 +127,7 @@ internal sealed partial class CommandStep : ISystem
             else
             {
                 rejected++;
-                Report(in command, verdict.Reason);
+                Report(in context, in command, verdict.Reason);
             }
         }
 
@@ -148,7 +154,15 @@ internal sealed partial class CommandStep : ISystem
             : _types[type].Apply(in context, command.Payload);
     }
 
-    // ToString hands back the ID's own text, so a line costs no allocation on the tick path.
-    private void Report(in Command command, NamespacedId reason) =>
+    // The line an agent reads, and the event the sim's own packs and the host read. Both name the command
+    // type and the reason by what the ID already holds - its text for the line, its key for the event - so a
+    // refusal on the tick path builds nothing.
+    private void Report(in SystemContext context, in Command command, NamespacedId reason)
+    {
         CommandRejected(_logger, command.Type.ToString(), command.PlayerSlot, command.Sequence, reason.ToString());
+        _rejections.Publish(
+            in context,
+            new CommandRejected(
+                command.Type.Key, command.PlayerSlot, command.TargetTick, command.Sequence, reason.Key));
+    }
 }

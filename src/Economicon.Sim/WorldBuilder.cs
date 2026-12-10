@@ -158,13 +158,7 @@ public sealed class WorldBuilder
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public World Build()
     {
-        // A store's byte form is its values as they are in memory, and that form is little-endian: a world
-        // that cannot give those bytes is never built, and the tick pays nothing for the check.
-        if (!BitConverter.IsLittleEndian)
-        {
-            throw new PlatformNotSupportedException(
-                "A world cannot be built on a big-endian machine: its stores' byte forms are little-endian.");
-        }
+        RefuseABigEndianMachine();
 
         // Before any module runs: what the host itself got wrong is not worth running a mod's code for.
         RefuseSettingsNoWorldCanHave();
@@ -175,6 +169,10 @@ public sealed class WorldBuilder
         var stores = new List<StoreRegistration>();
         var commands = new RegisteredCommands();
         var events = new WorldEvents(EventCapacity);
+
+        // Before any module registers, so a pack reads the engine's rejections by their type ID alone, and a
+        // module that registers that ID fails the load as any second registration does.
+        var rejections = events.AddTheRejectionType(new NamespacedId(CommandStep.EngineModule), CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
         foreach (var module in ordered)
         {
@@ -196,7 +194,7 @@ public sealed class WorldBuilder
 
         // Before the parts, so a part sees the command step among the systems and can order its own against it.
         var queue = new CommandQueue(CommandCapacity, CommandPayloadByteCapacity, CommandPayloadByteLimit);
-        systems.Add(CommandStep.For(queue, commands, systems, Log, Metrics));
+        systems.Add(CommandStep.For(queue, rejections, commands, systems, Log, Metrics));
         BuildEveryPart(parts, systems);
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
@@ -205,6 +203,17 @@ public sealed class WorldBuilder
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
         return new World(schedule, worldStores, access, queue, events, entities, entityIds, this);
+    }
+
+    // A store's byte form is its values as they are in memory, and that form is little-endian: a world that
+    // cannot give those bytes is never built, and the tick pays nothing for the check.
+    private static void RefuseABigEndianMachine()
+    {
+        if (!BitConverter.IsLittleEndian)
+        {
+            throw new PlatformNotSupportedException(
+                "A world cannot be built on a big-endian machine: its stores' byte forms are little-endian.");
+        }
     }
 
     // The load boundary for a mod's code: whatever a module throws, the host is told which module it was (the
