@@ -39,6 +39,17 @@ public class RunReportTests
         }
         """;
 
+    // The same load with no settings at all, so the run is made with the engine's own numbers.
+    private const string DiagLoadWithNoSettings = """
+        {
+          "formatVersion": 1,
+          "name": "test:diag-load",
+          "modules": [{ "id": "diag:load", "version": "1.0.0" }],
+          "seed": 7,
+          "ticks": 5
+        }
+        """;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 18, 0, 0, TimeSpan.Zero);
 
     // The files a passing run leaves, in ordinal order of their names.
@@ -191,6 +202,28 @@ public class RunReportTests
                 trail.Select(entry => entry.GetProperty("hash").GetString()!),
                 Has.All.Length.EqualTo(16),
                 "a hash is the sixteen hexadecimal digits the hash trail file writes");
+        });
+    }
+
+    /// <summary>
+    /// The numbers a scenario that says nothing about them is run with, which the report says were in force
+    /// (docs/formats/report-file.md) and the scenario format documents as the engine's own: a 13.9 ms hitch
+    /// budget (design section 9's hitch line), a checkpoint every 100 ticks and a 20-entry page. They are
+    /// written out here rather than read from the engine's constants, so changing one of them without
+    /// changing what is documented makes this red.
+    /// </summary>
+    [Test]
+    public void Report_OfAScenarioThatSetNoSettings_SaysTheRunWasMadeWithTheDocumentedDefaults()
+    {
+        RunScenario(DiagLoadWithNoSettings, out _, out _);
+
+        var settings = TheReport().GetProperty("scenario").GetProperty("settings");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(settings.GetProperty("hitchBudgetMicroseconds").GetInt32(), Is.EqualTo(13_900));
+            Assert.That(settings.GetProperty("checkpointInterval").GetInt32(), Is.EqualTo(100));
+            Assert.That(settings.GetProperty("pageSize").GetInt32(), Is.EqualTo(20));
         });
     }
 

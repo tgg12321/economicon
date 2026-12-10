@@ -113,6 +113,26 @@ public class RunSummaryTests
         });
     }
 
+    // The page a scenario that says nothing about its size gets: twenty, the number the scenario format
+    // documents. Written out rather than read from the engine's constant, so a change to one without the
+    // other makes this red.
+    [Test]
+    public void Run_WithJson_AndAScenarioThatSetNoPageSize_ListsTheTwentyTheFormatDocuments()
+    {
+        const int Failures = 25;
+        var claims = string.Join(", ", Enumerable.Repeat(HashClaim(NoRunReachesThisHash, tick: 1), Failures));
+
+        var exitCode = RunTheVerb(ScenarioOf(claims), ModuleCatalog.OfTheEngine, out var output, out _);
+
+        var listed = JsonDocument.Parse(output).RootElement.GetProperty("assertions");
+        Assert.Multiple(() =>
+        {
+            Assert.That(exitCode, Is.EqualTo(ScenarioFailed));
+            Assert.That(listed.GetProperty("total").GetInt32(), Is.EqualTo(Failures));
+            Assert.That(listed.GetProperty("listed").GetArrayLength(), Is.EqualTo(20));
+        });
+    }
+
     // An engine error is in the summary with its tick, its system, that system's module and what it said.
     [Test]
     public void Run_WithJson_AndAnEngineError_ExitsThree_AndNamesTheTickTheSystemItsModuleAndTheMessage()

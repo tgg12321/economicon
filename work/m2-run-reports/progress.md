@@ -1972,3 +1972,67 @@ Three notes for review, each with its reason already recorded: `.github/workflow
 `econ run` and trail-comparison steps, T10), and `PublicAPI.Unshipped.txt` of `Economicon.Core` and
 `Economicon.Sim` (the members hitch capture, the selector and the shared pool's thread count added, T6, T8,
 T9). CI run 48654295018 on e8b4640: green on all five jobs.
+
+## T11 (2026-12-10): the checks the adversary's round found blind
+
+Tests only; no file under `src/` changed (`git diff --stat` on the task: three test files, 65 lines added).
+
+**Why the old test could not catch the branch:** it ran four ticks with a checkpoint interval of three, and
+tick 3 is both the last tick and a multiple of three, so the checkpoint branch of `ScenarioRun.RecordTheHash`
+put the entry in and the last-tick branch beside it never ran.
+
+**What changed:**
+
+- `RunReportTests.Report_OfARunWhoseLastTickIsNoCheckpoint_HoldsThatTicksHashAllTheSame` now runs
+  `ScenarioOfTicks(5, checkpointInterval: 3)`, so the trail is [0, 3, 4] and tick 4 is in it by the last-tick
+  branch alone. Deleting `else if (tick == _scenario.Ticks - 1)` from `ScenarioRun.RecordTheHash` makes it
+  fail ("Values differ at index [2], Missing: < 4, ... >"); the branch was restored with
+  `git checkout -- src/Economicon.Cli/ScenarioRun.cs` and both tests are green again.
+- `SweepCommandTests.Sweep_OfAScenarioWhoseLastTickIsNoCheckpoint_GivesEachWorldTheFinalHashRunGivesThatSeedAlone`
+  sweeps seeds 1 to 3 of the seed-and-sum scenario over five ticks with an interval of three and asserts
+  seed 3's `finalHash` is the hash `econ run` leaves that seed alone at tick 4, with the solo trail pinned as
+  [0, 3, 4]. It fails the same way with the branch deleted. `TheSeedAndSumScenario` took two optional
+  parameters (`ticks`, `checkpointInterval`) for it; every existing caller keeps its three ticks and its
+  interval of one.
+- `RunReportTests.Report_OfAScenarioThatSetNoSettings_SaysTheRunWasMadeWithTheDocumentedDefaults` runs a
+  scenario with no `settings` object at all and pins the three numbers the report says were in force -
+  13,900 microseconds, a checkpoint every 100 ticks, a 20-entry page - as literals, not as the engine's own
+  constants, which is what makes a change to one of them red.
+- `RunSummaryTests.Run_WithJson_AndAScenarioThatSetNoPageSize_ListsTheTwentyTheFormatDocuments` proves the
+  default page size by its effect: 25 claims that do not hold, 20 listed, the total 25.
+- `HitchCaptureTests.Report_OfATickOverHalfTheBudgetButStillUnderIt_HoldsNoHitchAtAll` runs a tick of 13,000
+  microseconds against the 13,900 budget - over half of it, under it - and asserts no hitch at all.
+
+**Evidence (each mutation run against the three new pins):**
+
+| Mutation | Result |
+|---|---|
+| `DefaultHitchBudgetMicroseconds` 13,900 to 7,000 | Failed 1, Passed 2 |
+| `DefaultCheckpointInterval` 100 to 50 | Failed 1, Passed 2 |
+| `DefaultPageSize` 20 to 5 | Failed 2, Passed 1 |
+| `nanoseconds > _budgetNanoseconds` to `> _budgetNanoseconds / 2` | Failed 1, Passed 2 |
+
+`pwsh -NoProfile -File scripts/check.ps1`: **GREEN in 26.4 s** (build 15.6 s, tests (fast) 7.6 s, guard scan
+3.1 s), with the same three notes for review this branch already carried and no new one: this task touches no
+settings, no golden and no CI file. The first gate run of the session came out red on
+`WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating` (-240 bytes) before any
+change of this task; the test passes alone and the gate was green on re-run, which is the same contention
+failure T10's notes recorded on a busy PC.
+
+**Looked at, not only tested:** `econ run tmp/t11/no-settings.json --json` by hand, a settings-free scenario
+of 150 ticks of `diag:load`. It exits 0, and its `report.json` says
+`"settings": {"checkpointInterval": 100, "hitchBudgetMicroseconds": 13900, "hitchLimit": 64, "pageSize": 20,
+"maximumEntities": 1, "workerThreads": 1}`, `"hitchCapture": {"budgetMicroseconds": 13900, "limit": 64,
+"captured": 0, "total": 0}` and a hash trail of ticks **[0, 100, 149]** - the 100-tick default interval
+reaching ticks 0 and 100, and 149 in the trail as the last tick alone, which is the branch this task pinned.
+The scratch folder was removed; `tmp/` is git-ignored and nothing of it is committed.
+
+**Follow-ups noticed (none a task):**
+
+- The default checkpoint interval is pinned by the report's echo of the settings, not by its effect: the
+  cheapest effect-pin needs a run of more than 100 ticks, and 150 ticks of `diag:load` is a second of fast
+  tier for a number the echo already fixes exactly. The by-hand run above is the effect, recorded rather than
+  tested.
+- Round 1's other follow-ups stand unchanged: `_log.Flush()` on failure is unpinned,
+  `HitchCapture.BytesBeforeAFlush` is unpinned within one hitch, `--runs` on an existing file escapes as exit
+  127, `settings.maximumEntities` has no upper bound, and `SweepTotals.Pass` is still written twice.

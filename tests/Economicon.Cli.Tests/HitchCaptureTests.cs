@@ -29,6 +29,10 @@ public class HitchCaptureTests
     // Under the default budget by as much: a tick of this is no hitch.
     private const int UnderTheBudget = 1_000;
 
+    // Still under the default budget, but over half of it: a tick of this is no hitch either, and a check
+    // that compared against any smaller share of the budget would make one of it.
+    private const int UnderTheBudgetButOverItsHalf = 13_000;
+
     /// <summary>The budget a scenario that says nothing about it is run with (design section 9's hitch line).</summary>
     private const int DefaultBudget = 13_900;
 
@@ -109,6 +113,20 @@ public class HitchCaptureTests
             Assert.That(TheHitches(), Is.Empty);
             Assert.That(TheCapture().GetProperty("total").GetInt32(), Is.Zero);
             Assert.That(TheCapture().GetProperty("captured").GetInt32(), Is.Zero);
+        });
+    }
+
+    // A hitch is a tick over the whole budget, not over a share of it: the one number the scenario and the
+    // verb set is the one the check uses.
+    [Test]
+    public void Report_OfATickOverHalfTheBudgetButStillUnderIt_HoldsNoHitchAtAll()
+    {
+        RunSlowTicks(ticks: 4, out _, out _, [UnderTheBudgetButOverItsHalf]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(TheHitches(), Is.Empty);
+            Assert.That(TheCapture().GetProperty("total").GetInt32(), Is.Zero);
         });
     }
 
