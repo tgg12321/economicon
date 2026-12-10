@@ -500,3 +500,13 @@ assembly that settled the size-limit question.
 - `GpuCommands` (new, internal) holds the command-buffer calls `Renderer`, `OffscreenTarget` and
   `TexturedQuad` all made their own copies of: acquire, submit with a fence, wait and release, and SDL's
   error text. T7 adds the staging thread's submissions and should use it too.
+- **Pre-existing CI failure, not this goal's** (seen at T1 and again at T2): the `check (windows-latest)` job
+  goes red on `PublicApiGateTests.Check_WithAPublicApiChangeAndTheDeclaredApiUntouched_IsRedNamingTheSymbolUntilItIsReverted`,
+  because the gate it runs *nested* comes back red on one unrelated fast test,
+  `Economicon.Sim.Tests.WorldAllocationTests.Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating`
+  (240 bytes where 0 are expected). `compare-trails` then fails because it waits on that job. It is not this
+  goal's: run 48646123522 and run 48649627502 both hit it on commits that changed only `work/` files, and
+  `dotnet test tests/Economicon.Sim.Tests --filter
+  "FullyQualifiedName~Advance_OfATickThatThrows_DropsWhatItLeftWithoutAllocating"` passes on this PC. The
+  nested gate runs a full build and suite inside a job that is already loaded, which is the same busy-machine
+  effect recorded at planning, but here it lands on an allocation assertion rather than a time limit.
