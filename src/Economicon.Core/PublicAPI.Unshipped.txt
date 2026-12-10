@@ -51,6 +51,8 @@ static Economicon.Core.MetricJson.Write(Economicon.Core.MetricSampler! sampler, 
 Economicon.Core.BenchmarkScenario
 Economicon.Core.BenchmarkScenario.BenchmarkScenario(string! name, int warmUpTicks, int measuredTicks, Economicon.Core.TickBudget budget, System.Func<System.TimeProvider!, System.Action<long>!>! start) -> void
 Economicon.Core.BenchmarkScenario.Budget.get -> Economicon.Core.TickBudget
+Economicon.Core.BenchmarkScenario.BeforeEachTick.get -> System.Action<long>?
+Economicon.Core.BenchmarkScenario.BeforeEachTick.init -> void
 Economicon.Core.BenchmarkScenario.Counts.get -> System.Func<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>?
 Economicon.Core.BenchmarkScenario.Counts.init -> void
 Economicon.Core.BenchmarkScenario.Produced.get -> System.Func<string!>?
