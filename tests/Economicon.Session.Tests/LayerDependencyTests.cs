@@ -5,7 +5,7 @@ using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using NUnit.Framework;
 
-namespace Economicon.Sim.Tests;
+namespace Economicon.Session.Tests;
 
 /// <summary>
 /// The dependency rule of design section 3: an engine assembly may reference only the layers below its own.
@@ -14,9 +14,13 @@ public class LayerDependencyTests
 {
     private const string EnginePrefix = "Economicon.";
 
-    // The headless stack, bottom to top. Checked here because Economicon.Sim, the top so far, brings every
-    // layer into this project's output folder.
-    private static readonly string[] HeadlessStack = ["Economicon.Core", "Economicon.Content", "Economicon.Sim"];
+    // The headless stack, bottom to top. Checked here because Economicon.Session, the top, brings every layer
+    // into this project's output folder.
+    private static readonly string[] HeadlessStack =
+    [
+        "Economicon.Core", "Economicon.Content", "Economicon.Sim", "Economicon.Persistence", "Economicon.Net",
+        "Economicon.Session",
+    ];
 
     [TestCaseSource(nameof(HeadlessStack))]
     public void CompiledReferences_OfAHeadlessStackAssembly_AreOnlyEngineAssembliesBelowIt(string assemblyName)
@@ -38,7 +42,7 @@ public class LayerDependencyTests
     public void DeclaredReferences_OfAHeadlessStackAssembly_AreOnlyEngineAssembliesBelowIt(string assemblyName)
     {
         using var resolved = JsonDocument.Parse(
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Economicon.Sim.Tests.deps.json")));
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Economicon.Session.Tests.deps.json")));
         var library = resolved.RootElement.GetProperty("targets").EnumerateObject().Single().Value.EnumerateObject()
             .Single(candidate => candidate.Name.StartsWith(assemblyName + "/", StringComparison.Ordinal));
 
