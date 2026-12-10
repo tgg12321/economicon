@@ -1448,3 +1448,169 @@ Follow-ups noticed (not tasks):
   test module written for that case.
 - A line carries the entity's `slot#reuse` and not its archetype or its components; a reader who wants those
   looks the entity up. Nothing asks for more yet.
+
+## T9 (2026-12-09): `engine:entity-load`, its budget and first baseline, and its report
+
+The engine suite's eighth scenario: 100,000 entities in four archetypes, one system adding the tick's number
+to a component of every one of them, one system removing 1,000 and spawning 1,000 a tick through the world's
+command buffer, and every store hashed every tick. New in `src/Economicon.Cli`: `EntityLoadModule` (public,
+the module a host registers), `EntityLoad` (internal, its work), `Extent` (its sixteen-byte component), and
+`EngineSuite.EntityLoadLiveCount` with `StartEntityLoad`, `EntityLoadScenario()` and the budget.
+
+### Decision: how the scenario's spawns and removals pick entities (T9, 2026-12-09)
+**The question.** The pass must end at exactly 100,000 live entities, many spawns must land on low reused
+slots (the risk T1 measured), and the picking must cost nothing a tick and be the same on every machine.
+**Options:**
+- (a) **A fixed number per table, half from its lowest tenth; spawns spread over the archetypes in one fixed
+  order.** The churn system walks its query, and from each table removes `churn / archetypes` rows: half
+  picked evenly over the table's lowest tenth and half evenly over the rest, starting from a row that walks
+  on by a prime every tick. It then records the same number of spawns into each of the four archetypes. Every
+  table gives up as many rows as it gains, whichever archetype a freed slot came from, so the tables hold
+  their size without the code having to know which table of the query is which archetype. This is the shape
+  T1 measured (half the removals from the lowest tenth, spawns going to the tables in turn so three in four
+  land in a table other than the one whose slot they reuse).
+- (b) **Picked by a draw from the engine's random streams** (`RandomSource.ForEntity`), as the spike's driver
+  did. It is the same on every machine too, but a draw per pick is work the scenario measures that is not
+  entity work, and a run would churn a different set of rows at every size, which makes the world's hash
+  harder to read as "this many spawns and removals happened".
+- (c) **Remove the lowest rows of each table.** The cheapest to pick, but then every spawn reuses a slot at
+  the very front and the merge moves every row of the table every tick, which measures the worst case rather
+  than the shape the epic names.
+**Sources:** T1's layout record above (the shape and its numbers); `EntityIdAllocator` hands out the most
+recently freed slot first (`work/m1-rng-ids/progress.md`, T10); the measurements below.
+**Chosen:** (a). A pick is an add and a compare: the step over a band is `band.Length / picks`, at least one
+row wide, and the picks span less than the band, so no row is picked twice and the walk is one rotation of
+the band. `EntityLoadModule`'s constructor refuses a size that would not spread (the entities must divide by
+the four archetypes and be a whole number of fill ticks of the churn; the churn must divide by two bands of
+each table; a table's lowest tenth must hold a row for each pick), each with a message naming the numbers.
+
+### Decision: the capacities the scenario's world is built with (T9, 2026-12-09)
+**Chosen:** `MaximumLiveEntityIds = 100,000` (the entities and nothing more: the churn system's spawns take
+the slots its own removals freed in the same tick, because a system's removals are applied before its spawns,
+T4's record), `StartingEntityRows = 25,000` (the rows of each table once the world is filled, so no table
+ever grows), `StartingEntityCommands = 1,000` (room for the thousand spawns and thousand removals of a tick,
+so no tick grows the buffer), `HashInterval = 1` (the world builder's default: every store hashed every
+tick, as `core-load` does), `TimedTickCapacity = 1,001` (the measured ticks, so once the warm-up has rolled
+through, the ring holds exactly the ticks the report judges, as `diag-load`'s does) and
+`ChecksStoreAccess = false` (as the suite's other worlds: a pass measures the tick players get).
+**How the world is filled.** 100 ticks of the churn system spawning 1,000 and removing none, run in the
+scenario's own `Start`, so filling is a world's setup and not a tick a pass measures. The system knows a fill
+tick by the world's own tick number (under `FillTicks`), so nothing outside the world switches it;
+on the first tick the tables are empty, the query yields nothing and no removal is recorded.
+
+### Decision: the warm-up and measured ticks (T9, 2026-12-09)
+**Chosen:** 300 warm-up and 1,001 measured, the counts T1's spike used: 300 is three turnovers of the
+thousand a tick churns, where the free list and the tables reach the shape a long run holds them in, and the
+spike measured a thousand ticks. An odd measured count puts the median on the middle tick rather than the
+lower of two, as every other scenario's does. A pass is then about 0.6 s of ticks (1,401 world ticks at
+230 µs, plus the fill).
+
+### The Release runs on the owner's PC
+
+Build: `dotnet build -c Release src/Economicon.Cli`. Runs: `dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine`
+(six times), then the same with `--record` (five times), then
+`dotnet src/Economicon.Cli/bin/Release/net10.0/econ.dll bench engine --json`. Owner's PC (Ryzen 9 9950X3D,
+Windows 11, x64), Release, other programs running: **recorded under load**, as the epic's 2026-12-09
+amendment allows.
+
+| Run | median | 99th percentile | maximum | bytes | live entities |
+|---|---|---|---|---|---|
+| 1 | 240.0 µs | 281.0 µs | 399.0 µs | 0 | 100,000 |
+| 2 | 229.9 | 270.2 | 297.2 | 0 | 100,000 |
+| 3 | 229.8 | 272.2 | 302.4 | 0 | 100,000 |
+| 4 | 231.4 | 271.5 | 323.9 | 0 | 100,000 |
+| 5 | 230.6 | 286.8 | 320.0 | 0 | 100,000 |
+| 6 | 230.6 | 283.3 | 321.4 | 0 | 100,000 |
+| `--record` 1 to 5 | 232.0, 230.5, 229.8, 230.7, 229.4 | 281.7, 270.5, 269.7, 272.2, 269.3 | 378.2, 309.8, 329.2, 331.4, 305.9 | 0 | 100,000 |
+
+The median is 4.3 times under the owner's provisional 1 ms and the slowest tick 17 times under his 6.9 ms.
+The two systems' own medians are 20.4 µs (the update of 100,000 counters) and 23.2 µs (recording the tick's
+2,000 commands); the rest of the 231 µs is the apply and the hashes, which belong to no system because the
+world applies the buffer between its two runs of systems (T4's record).
+
+**The budget** (`EngineSuite.Budgets.cs`): median 1 ms, 99th percentile 1.3 ms, maximum 6.9 ms. The median
+and the slowest tick stay where the owner set them, and the 99th percentile is new. Why the median is not
+tightened to 1.9 times the slowest median measured (456 µs), as the other scenarios' budgets are: T1 measured
+this same shape - four tables, removals before spawns - at medians of 364 to 515 µs and 99th percentiles of
+503 to 522 µs while five lanes and the owner's own programs ran beside it, and a check that only holds on an
+idle PC is wrong (`docs/agents/workflow.md`). 1.9 times the slowest median the shape has ever measured is
+979 µs, which is the owner's own 1 ms, so his number is the tightening the measurements allow. The 99th
+percentile is 2.5 times the worst the shape measured under that load (522 µs), the multiplier every other
+budget uses. The maximum keeps the frame: the spike saw maxima of 15 to 31 ms on this PC for this work under
+load, in a process that allocates nothing, and the maximum is also what counts a hitch
+(`ScenarioMeasurement`), so a maximum drawn from a quiet pass's 399 µs would report hitches that are nothing
+of the sort while the owner games beside the run.
+
+**The baseline** is the median of the five `--record` runs: median 230,500 ns, 99th percentile 270,500 ns,
+maximum 329,200 ns, one new line in `benchmarks/baselines.jsonl`. `git diff` shows no existing entry changed.
+
+**The verifying run** (`bench engine --json`) exits **0** with all eight scenarios green, `entity-load` at
+median 230,900 ns, 99th percentile 272,200 ns, maximum 282,300 ns, 0 bytes, +0.2 % against its own baseline,
+and `diag-load` at median 53,000 ns against its stored 59,400 ns baseline (T8's criterion, re-confirmed).
+`entity-load`'s entry:
+
+```json
+{
+  "scenario": "engine:entity-load", "passes": true,
+  "medianNanoseconds": 230900, "percentile99Nanoseconds": 272200, "maximumNanoseconds": 282300,
+  "hitches": 0, "allocatedBytes": 0,
+  "baseline": { "medianNanoseconds": 230500, "percentile99Nanoseconds": 270500, "maximumNanoseconds": 329200 },
+  "counts": { "liveEntityCount": 100000 },
+  "systems": [
+    { "system": "engine:entity-load-update", "phase": "Update",
+      "medianNanoseconds": 20400, "percentile99Nanoseconds": 24300, "maximumNanoseconds": 34100 },
+    { "system": "engine:entity-load-churn", "phase": "PostUpdate",
+      "medianNanoseconds": 23200, "percentile99Nanoseconds": 26000, "maximumNanoseconds": 27300 }
+  ],
+  "finalStateHash": "0x25EA0409B861474E",
+  "storeHashes": [
+    { "store": "engine:entity-ids", "hash": "0x456A451B32238846" },
+    { "store": "engine:entity-load-counter", "hash": "0x9F440DBD9675B3BE" },
+    { "store": "engine:entity-load-extent", "hash": "0xEAEEB8908E112FF8" },
+    { "store": "engine:entity-load-weight", "hash": "0xD96EA9DF0D7449D2" }
+  ]
+}
+```
+
+### Evidence
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 28.4s` (build, fast tests, guard scan).
+- Acceptance 1 (the scenario in `EngineSuite`, its shape, the record of how it picks and what it is built
+  with): the three decisions above; `Scenarios_TheEnginesSuite_HoldEntityLoadAt100000EntitiesAndItsMeasuredBudget`.
+- Acceptance 2 (a fast test of the same shape at a smaller size, 0 bytes; `EngineSuiteTests` cover the
+  scenario): `EntityLoadTests` at 1,000 entities churning 40 a tick -
+  `Advance_TheLoadsFillTicks_FillTheWorldWithTheEntitiesItChurns`,
+  `Advance_ATickAfterTheFill_ChurnsTheEntityIds_AndLeavesTheWorldTheSizeItChurnsAt` (the live count holds and
+  the entity-ID store's hash moves, so the tick both removed and spawned),
+  `Advance_TheFillAndThreeChurnedTicks_LeaveTheWorldAtOneHashOnEveryMachine` (the world's whole state pinned
+  to `0xE1C471D0D68F15D8`, which CI holds on the three machines), `Advance_AfterWarmUp_AllocatesNothing`
+  (`Allocation.Measure`, 0 bytes over four ticks of spawns, removals, updates and hashes). Those worlds are
+  built with the store access check **on**, the world builder's default, so they also show the two systems
+  declare everything their spawns, removals and writes touch (T7).
+- Acceptance 3 (the report): `BenchJson_TheEnginesSuite_CarriesEntityLoadsSystemsItsStateHashesAndItsLiveEntityCount`
+  (the two systems in run order with each one's three times, the final state hash, the component stores, and
+  `counts.liveEntityCount` of 100,000) and
+  `Bench_TheEnginesSuite_RunsEveryTickOfEntityLoad_AndReportsItWithNoByteAllocated` (the text report's
+  `counted liveEntityCount 100000` and 0 bytes), both `[Category("Slow")]`, both run above:
+  `dotnet test tests/Economicon.Cli.Tests --filter "FullyQualifiedName~EntityLoad"`, 8 passed.
+- Acceptance 4 (the Release run, the budget, the first baseline): the section above.
+- Looked at, not only tested: the `--json` report quoted above and the text report's `entity-load` lines -
+  the two systems with their phases, the four store hashes, the live count, and `0 bytes`.
+
+### Why the JSON and the public surface changed, one line each
+- **`src/Economicon.Cli`'s new public types** (`EntityLoadModule`, `Extent`, `EngineSuite.EntityLoadLiveCount`):
+  the suite and its tests build and read the scenario's world, and `Economicon.Cli` has no declared public API
+  file - it is a program, not a shipped assembly - so `HashLoad` and `EntityIdsLoad` are public for the same
+  reason.
+- **No JSON field is new**: the entry reports through the fields world scenarios already have (`systems`,
+  `storeHashes`, `finalStateHash`) and one count under the scenario's own name (`counts.liveEntityCount`),
+  which is the path `hash-load` already uses. No golden file changed; there is none for the bench report.
+- **`EngineSuite.Scenarios()`** gained two one-line calls and lost two scenario bodies (`HashLoadScenario()`,
+  `EntityLoadScenario()`): with eight scenarios the method was past the 50 lines the build allows.
+
+Follow-ups noticed (not tasks):
+- The world's hash is pinned at the test's 1,000-entity size, not at the scenario's 100,000: a pass of the
+  scenario reports its final hash, and nothing compares it between machines. `m1-acceptance`'s `core-load`
+  is where a cross-machine hash of a world this size belongs.
+- The tick's time is above the sum of its systems' by about 190 µs, which is the apply and the hashes. The
+  report shows neither as a line of its own; a reader subtracts. If that ever matters, the apply could be a
+  step with an ID of its own (T4's record, option (c)).

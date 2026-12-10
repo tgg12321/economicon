@@ -1,3 +1,3 @@
-**Now:** Code must now say which data it changes; the same fingerprint on all 3 PCs; 7 of 10 done
+**Now:** The speed test for 100,000 things is in and inside budget; the mod's turn next
 **Health:** on-track
-**Updated:** 2026-12-09T23:36:21Z
+**Updated:** 2026-12-10T00:22:00Z

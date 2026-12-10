@@ -41,8 +41,9 @@ public class EntityLoadTests
     public void Advance_TheLoadsFillTicks_FillTheWorldWithTheEntitiesItChurns()
     {
         var module = new EntityLoadModule(Entities, ChurnPerTick);
+        using var metrics = new MetricSampler(capacity: 4);
 
-        var world = TheFilledWorld(module);
+        var world = TheFilledWorld(module, metrics);
 
         Assert.That(world.Entities.LiveCount, Is.EqualTo(Entities));
     }
@@ -51,7 +52,8 @@ public class EntityLoadTests
     public void Advance_ATickAfterTheFill_ChurnsTheEntityIds_AndLeavesTheWorldTheSizeItChurnsAt()
     {
         var module = new EntityLoadModule(Entities, ChurnPerTick);
-        var world = TheFilledWorld(module);
+        using var metrics = new MetricSampler(capacity: 4);
+        var world = TheFilledWorld(module, metrics);
         var beforeTheChurn = LatestHashOf(world, EntityIds);
 
         world.Advance();
@@ -66,7 +68,8 @@ public class EntityLoadTests
     public void Advance_TheFillAndThreeChurnedTicks_LeaveTheWorldAtOneHashOnEveryMachine()
     {
         var module = new EntityLoadModule(Entities, ChurnPerTick);
-        var world = TheChurnedWorld(module);
+        using var metrics = new MetricSampler(capacity: 4);
+        var world = TheChurnedWorld(module, metrics);
 
         var hash = world.FinalStateHash();
 
@@ -77,7 +80,8 @@ public class EntityLoadTests
     public void Advance_AfterWarmUp_AllocatesNothing()
     {
         var module = new EntityLoadModule(Entities, ChurnPerTick);
-        var world = TheChurnedWorld(module, timedTicks: MeasuredTicks);
+        using var metrics = new MetricSampler(capacity: 4);
+        var world = TheChurnedWorld(module, metrics, timedTicks: MeasuredTicks);
 
         // The tick runs on this thread alone, so this thread's count is every byte it allocated.
         var allocated = Allocation.Measure(WarmUpTicks, MeasuredTicks, _ => world.Advance());
@@ -104,13 +108,13 @@ public class EntityLoadTests
     // A world of the load alone, built as the benchmark suite builds the scenario's: its tables start at the
     // rows they hold, its command buffer at the commands a tick records, and its stores are hashed every
     // tick. The store access check is the world builder's default here, which is on, unlike the suite's.
-    private static World TheWorld(EntityLoadModule module, int timedTicks = 1) =>
+    private static World TheWorld(EntityLoadModule module, MetricSampler metrics, int timedTicks = 1) =>
         new WorldBuilder([module])
         {
             Seed = new WorldSeed(1),
             Time = TimeProvider.System,
             Log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information),
-            Metrics = new MetricSampler(capacity: 4),
+            Metrics = metrics,
             Profiler = new Profiler(TimeProvider.System, capacity: 4),
             MaximumLiveEntityIds = module.Entities,
             StartingEntityRows = module.EntitiesPerArchetype,
@@ -119,9 +123,9 @@ public class EntityLoadTests
         }.Build();
 
     // The world after its fill ticks: the first tick of a measured pass starts here.
-    private static World TheFilledWorld(EntityLoadModule module, int timedTicks = 1)
+    private static World TheFilledWorld(EntityLoadModule module, MetricSampler metrics, int timedTicks = 1)
     {
-        var world = TheWorld(module, timedTicks);
+        var world = TheWorld(module, metrics, timedTicks);
         for (var fill = 0; fill < module.FillTicks; fill++)
         {
             world.Advance();
@@ -131,9 +135,9 @@ public class EntityLoadTests
     }
 
     // The world after its fill ticks and ChurnedTicks ticks of churn: the steady state the scenario measures.
-    private static World TheChurnedWorld(EntityLoadModule module, int timedTicks = 1)
+    private static World TheChurnedWorld(EntityLoadModule module, MetricSampler metrics, int timedTicks = 1)
     {
-        var world = TheFilledWorld(module, timedTicks);
+        var world = TheFilledWorld(module, metrics, timedTicks);
         for (var churned = 0; churned < ChurnedTicks; churned++)
         {
             world.Advance();
