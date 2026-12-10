@@ -169,18 +169,14 @@ public sealed class WorldBuilder
         var stores = new List<StoreRegistration>();
         var commands = new RegisteredCommands();
         var events = new WorldEvents(EventCapacity);
+        var tunables = new WorldTunables();
 
-        // Before any module registers, so a pack reads the engine's rejections by their type ID alone, and a
+        // Before any module registers, so a pack reads the engine's rejections by their type ID alone and a
         // module that registers that ID fails the load as any second registration does.
         var rejections = events.AddTheRejectionType(new NamespacedId(CommandStep.EngineModule), CommandCapacity);
         var entities = new EntityTables(StartingEntityRows, MaximumLiveEntityIds);
-        foreach (var module in ordered)
-        {
-            var builder = new ModuleBuilder(
-                module.Id, systems, parts, stores, commands, events, entities, Log, Metrics, Profiler);
-            Register(module, builder);
-        }
-
+        RegisterEveryModule(ordered, systems, parts, stores, commands, events, tunables, entities);
+        tunables.AddToTheWorldBeingBuilt(stores, systems, commands);
         var entityIds = new EntityIdStore(new EntityIdAllocator(MaximumLiveEntityIds));
         var worldStores = WorldStores.Of(stores, entities.Components, entityIds);
 
@@ -202,7 +198,27 @@ public sealed class WorldBuilder
         // Last, so a store is checked only once it is a world's: a module fills its stores while it
         // registers, before any system could have declared anything.
         var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
-        return new World(schedule, worldStores, access, queue, events, entities, entityIds, this);
+        return new World(schedule, worldStores, access, queue, events, tunables, entities, entityIds, this);
+    }
+
+    // Each module in dependency order, each with a builder of its own that carries its ID into the world's
+    // load errors.
+    private void RegisterEveryModule(
+        IReadOnlyList<IModule> ordered,
+        List<SystemRegistration> systems,
+        List<PartRegistration> parts,
+        List<StoreRegistration> stores,
+        RegisteredCommands commands,
+        WorldEvents events,
+        WorldTunables tunables,
+        EntityTables entities)
+    {
+        foreach (var module in ordered)
+        {
+            var builder = new ModuleBuilder(
+                module.Id, systems, parts, stores, commands, events, tunables, entities, Log, Metrics, Profiler);
+            Register(module, builder);
+        }
     }
 
     // A store's byte form is its values as they are in memory, and that form is little-endian: a world that

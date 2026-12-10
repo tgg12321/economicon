@@ -19,6 +19,7 @@ public sealed class ModuleBuilder
     private readonly List<StoreRegistration> _stores;
     private readonly RegisteredCommands _commands;
     private readonly WorldEvents _events;
+    private readonly WorldTunables _tunables;
     private readonly EntityTables _entities;
 
     internal ModuleBuilder(
@@ -28,6 +29,7 @@ public sealed class ModuleBuilder
         List<StoreRegistration> stores,
         RegisteredCommands commands,
         WorldEvents events,
+        WorldTunables tunables,
         EntityTables entities,
         JsonLinesLog log,
         MetricSampler metrics,
@@ -39,6 +41,7 @@ public sealed class ModuleBuilder
         _stores = stores;
         _commands = commands;
         _events = events;
+        _tunables = tunables;
         _entities = entities;
         Log = log;
         Metrics = metrics;
@@ -237,6 +240,30 @@ public sealed class ModuleBuilder
     public WorldEvent<T> GetEventType<T>(NamespacedId id)
         where T : unmanaged =>
         _events.Of<T>(id, Module, registering: false);
+
+    /// <summary>
+    /// Registers one of the module's tunables under <paramref name="id"/>: a number a game or a mod sets
+    /// while the world runs, within the range the module names here (design section 9). Its value lives in
+    /// the world's own <see cref="Tunables.Store"/>, so it is hashed in the trail and a replay reaches the
+    /// same state, and it changes only through a <see cref="Tunables.CommandType"/> command. The module
+    /// gives what it gets back to the systems that read the value, which name that store among the stores
+    /// they read.
+    /// </summary>
+    /// <typeparam name="T">
+    /// <see cref="long"/> for a count or a limit, <see cref="Fixed64"/> for a price, a rate or a ratio.
+    /// </typeparam>
+    /// <param name="id">The tunable's stable identity, <c>pack:name</c>.</param>
+    /// <param name="minimum">The lowest value a set may give it.</param>
+    /// <param name="maximum">The highest value a set may give it.</param>
+    /// <param name="default">What it is set to until a command sets it. Packs bring defaults in M3.</param>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> is not a type a tunable holds, or <paramref name="default"/> is outside
+    /// <paramref name="minimum"/> to <paramref name="maximum"/>. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public Tunable<T> AddTunable<T>(NamespacedId id, T minimum, T maximum, T @default)
+        where T : unmanaged =>
+        _tunables.Add(id, Module, minimum, maximum, @default);
 
     /// <summary>
     /// Adds a command type: a command of type <paramref name="id"/> runs <paramref name="action"/> on the

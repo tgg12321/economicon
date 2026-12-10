@@ -290,3 +290,64 @@ static Economicon.Sim.CommandRejected.operator !=(Economicon.Sim.CommandRejected
 static Economicon.Sim.CommandRejected.operator ==(Economicon.Sim.CommandRejected left, Economicon.Sim.CommandRejected right) -> bool
 ~override Economicon.Sim.CommandRejected.Equals(object obj) -> bool
 ~override Economicon.Sim.CommandRejected.ToString() -> string
+Economicon.Sim.ModuleBuilder.AddTunable<T>(Economicon.Core.NamespacedId id, T minimum, T maximum, T default) -> Economicon.Sim.Tunable<T>!
+Economicon.Sim.SetTunable
+Economicon.Sim.SetTunable.Deconstruct(out ulong TunableKey, out Economicon.Sim.TunableValueType Type, out long Value) -> void
+Economicon.Sim.SetTunable.Equals(Economicon.Sim.SetTunable other) -> bool
+Economicon.Sim.SetTunable.SetTunable() -> void
+Economicon.Sim.SetTunable.SetTunable(ulong TunableKey, Economicon.Sim.TunableValueType Type, long Value) -> void
+Economicon.Sim.SetTunable.ToBytes() -> byte[]!
+Economicon.Sim.SetTunable.TunableKey.get -> ulong
+Economicon.Sim.SetTunable.TunableKey.init -> void
+Economicon.Sim.SetTunable.Type.get -> Economicon.Sim.TunableValueType
+Economicon.Sim.SetTunable.Type.init -> void
+Economicon.Sim.SetTunable.Value.get -> long
+Economicon.Sim.SetTunable.Value.init -> void
+Economicon.Sim.Tunable<T>
+Economicon.Sim.Tunable<T>.Default.get -> T
+Economicon.Sim.Tunable<T>.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.Tunable<T>.Maximum.get -> T
+Economicon.Sim.Tunable<T>.Minimum.get -> T
+Economicon.Sim.Tunable<T>.Value.get -> T
+Economicon.Sim.TunableSetting
+Economicon.Sim.TunableSetting.Deconstruct(out Economicon.Core.NamespacedId Id, out Economicon.Sim.TunableValueType Type, out long Minimum, out long Maximum, out long Value) -> void
+Economicon.Sim.TunableSetting.Equals(Economicon.Sim.TunableSetting other) -> bool
+Economicon.Sim.TunableSetting.Id.get -> Economicon.Core.NamespacedId
+Economicon.Sim.TunableSetting.Id.init -> void
+Economicon.Sim.TunableSetting.Maximum.get -> long
+Economicon.Sim.TunableSetting.Maximum.init -> void
+Economicon.Sim.TunableSetting.Minimum.get -> long
+Economicon.Sim.TunableSetting.Minimum.init -> void
+Economicon.Sim.TunableSetting.TunableSetting() -> void
+Economicon.Sim.TunableSetting.TunableSetting(Economicon.Core.NamespacedId Id, Economicon.Sim.TunableValueType Type, long Minimum, long Maximum, long Value) -> void
+Economicon.Sim.TunableSetting.Type.get -> Economicon.Sim.TunableValueType
+Economicon.Sim.TunableSetting.Type.init -> void
+Economicon.Sim.TunableSetting.Value.get -> long
+Economicon.Sim.TunableSetting.Value.init -> void
+Economicon.Sim.TunableValueType
+Economicon.Sim.TunableValueType.Fixed = 2 -> Economicon.Sim.TunableValueType
+Economicon.Sim.TunableValueType.None = 0 -> Economicon.Sim.TunableValueType
+Economicon.Sim.TunableValueType.Whole = 1 -> Economicon.Sim.TunableValueType
+Economicon.Sim.Tunables
+Economicon.Sim.World.GetTunable(int index) -> Economicon.Sim.TunableSetting
+Economicon.Sim.World.TunableCount.get -> int
+const Economicon.Sim.SetTunable.ByteCount = 17 -> int
+const Economicon.Sim.Tunables.CommandType = "engine:set-tunable" -> string!
+const Economicon.Sim.Tunables.Module = "engine:tunables" -> string!
+const Economicon.Sim.Tunables.NoSuchTunable = "engine:no-such-tunable" -> string!
+const Economicon.Sim.Tunables.OutOfRange = "engine:tunable-out-of-range" -> string!
+const Economicon.Sim.Tunables.Store = "engine:tunables" -> string!
+const Economicon.Sim.Tunables.WrongType = "engine:tunable-wrong-type" -> string!
+override Economicon.Sim.SetTunable.GetHashCode() -> int
+override Economicon.Sim.TunableSetting.GetHashCode() -> int
+static Economicon.Sim.SetTunable.Of(Economicon.Core.NamespacedId tunable, Economicon.Core.Fixed64 value) -> Economicon.Sim.SetTunable
+static Economicon.Sim.SetTunable.Of(Economicon.Core.NamespacedId tunable, long value) -> Economicon.Sim.SetTunable
+static Economicon.Sim.SetTunable.TryRead(System.ReadOnlySpan<byte> payload, out Economicon.Sim.SetTunable set) -> bool
+static Economicon.Sim.SetTunable.operator !=(Economicon.Sim.SetTunable left, Economicon.Sim.SetTunable right) -> bool
+static Economicon.Sim.SetTunable.operator ==(Economicon.Sim.SetTunable left, Economicon.Sim.SetTunable right) -> bool
+static Economicon.Sim.TunableSetting.operator !=(Economicon.Sim.TunableSetting left, Economicon.Sim.TunableSetting right) -> bool
+static Economicon.Sim.TunableSetting.operator ==(Economicon.Sim.TunableSetting left, Economicon.Sim.TunableSetting right) -> bool
+~override Economicon.Sim.SetTunable.Equals(object obj) -> bool
+~override Economicon.Sim.SetTunable.ToString() -> string
+~override Economicon.Sim.TunableSetting.Equals(object obj) -> bool
+~override Economicon.Sim.TunableSetting.ToString() -> string

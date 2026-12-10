@@ -25,6 +25,7 @@ public sealed class World
     private readonly SystemStoreAccess _access;
     private readonly CommandQueue _commandQueue;
     private readonly WorldEvents _events;
+    private readonly WorldTunables _tunables;
     private readonly Counter<long> _eventsPublished;
     private readonly TimeProvider _time;
     private readonly JobScheduler _jobs;
@@ -44,6 +45,7 @@ public sealed class World
         SystemStoreAccess access,
         CommandQueue commandQueue,
         WorldEvents events,
+        WorldTunables tunables,
         EntityTables entities,
         EntityIdStore entityIds,
         WorldBuilder built)
@@ -53,6 +55,7 @@ public sealed class World
         _access = access;
         _commandQueue = commandQueue;
         _events = events;
+        _tunables = tunables;
         _time = built.Time;
         _jobs = built.Jobs;
         ChunkSize = built.ChunkSize;
@@ -153,6 +156,24 @@ public sealed class World
 
     /// <summary>How many commands are queued for ticks the world has not run yet.</summary>
     public int QueuedCommandCount => _commandQueue.Count;
+
+    /// <summary>How many tunables the world's modules registered.</summary>
+    public int TunableCount => _tunables.Count;
+
+    /// <summary>
+    /// The world's <paramref name="index"/>th tunable: what it was registered as and what it is set to now,
+    /// in ordinal ID order whatever order the modules registered them in, which is also the order of the
+    /// rows of <see cref="Tunables.Store"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is negative or is not under <see cref="TunableCount"/>.
+    /// </exception>
+    public TunableSetting GetTunable(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _tunables.Count);
+        return _tunables.SettingAt(index);
+    }
 
     /// <summary>
     /// Whether no sim event of any type is waiting to be read. A sim event lives for the tick that published
