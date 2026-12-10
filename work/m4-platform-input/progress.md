@@ -1623,6 +1623,10 @@ carried it, (b) is the fallback and would move three files.
   about were pressed and let go in the frame the window lost the keyboard, the pad's button went up, and its
   two sticks and trigger read where they were pushed. Nothing is held, because the burst ends by losing the
   keyboard.
+- **CI on the branch:** run 48601238023, on this task's last commit, is green in every job -
+  `check (windows-latest)`, `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and
+  `compare-trails` - so the binding tests run on all three systems and `Economicon.Platform`'s new reference
+  to `Economicon.Content` publishes under NativeAOT with trim warnings as errors.
 - **A fault as a modder sees it**, from `Load_ABindingNamingAKeyTheEngineDoesNotHave_...`:
   `input-test/defs/bindings.json:7:12: wrong-field-type: 'Wwww' is not a key the engine names. An input is
   named as the frame's input state names it in its JSON, such as 'A'.`
