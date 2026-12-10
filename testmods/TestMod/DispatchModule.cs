@@ -22,8 +22,15 @@ public sealed class DispatchModule : IModule
     /// <summary>How many crates a lane takes before the mod's validation refuses the next dispatch.</summary>
     public const long CratesALaneHolds = 10;
 
-    /// <summary>The lane the mod's own system fills, one crate a tick.</summary>
+    /// <summary>The lane the mod's own system fills.</summary>
     public const int LaneTheModFills = 0;
+
+    /// <summary>The fewest, the most and the starting number of crates the mod's own system sends a tick.</summary>
+    public const long FewestCratesATick = 0;
+
+    public const long MostCratesATick = 3;
+
+    public const long CratesATickByDefault = 1;
 
     /// <summary>Why the mod refuses a dispatch its lane has no room for.</summary>
     public const string LaneFull = "testmod:lane-full";
@@ -44,6 +51,13 @@ public sealed class DispatchModule : IModule
     /// reads it in the same tick by this ID alone, and the host reads it when the tick closes.
     /// </summary>
     public static NamespacedId Dispatched { get; } = new("testmod:dispatched");
+
+    /// <summary>
+    /// The ID of the mod's tunable: how many crates its own system sends down its lane each tick. A host, a
+    /// console or a peer changes it by submitting the engine's set-tunable command, and the mod's system
+    /// reads what the tick it runs in is set to.
+    /// </summary>
+    public static NamespacedId CratesATick { get; } = new("testmod:crates-a-tick");
 
     public NamespacedId Id { get; } = new("testmod:dispatch-desk");
 
@@ -68,11 +82,16 @@ public sealed class DispatchModule : IModule
                 Writes = [Desk],
             });
 
+        var cratesATick = builder.AddTunable(
+            CratesATick, FewestCratesATick, MostCratesATick, CratesATickByDefault);
+
         builder.AddCommandType(Dispatch, dispatch, TestMod.Dispatch.TryRead);
-        builder.AddSystem(new SystemDeclaration(System, SystemPhase.Update, new Dispatcher(dispatch))
-        {
-            Writes = [Desk],
-        });
+        builder.AddSystem(
+            new SystemDeclaration(System, SystemPhase.Update, new Dispatcher(dispatch, cratesATick))
+            {
+                Reads = [new NamespacedId(Tunables.Store)],
+                Writes = [Desk],
+            });
     }
 
     // Sends crates down a lane, and refuses a dispatch the lane has no room left for: the validation reads
@@ -105,11 +124,13 @@ public sealed class DispatchModule : IModule
         }
     }
 
-    // The mod's own system, which sends one crate a tick down its lane through the action itself: the same
-    // validation a command gets, and the reason comes back to the system instead of the world's log.
-    private sealed class Dispatcher(WorldAction<Dispatch> dispatch) : ISystem
+    // The mod's own system, which sends crates down its lane through the action itself: the same validation
+    // a command gets, and the reason comes back to the system instead of the world's log. How many it sends
+    // is the mod's tunable, read for the tick it is running in, so an order that set it earlier in this tick
+    // has already changed what the mod does.
+    private sealed class Dispatcher(WorldAction<Dispatch> dispatch, Tunable<long> cratesATick) : ISystem
     {
         public void Run(in SystemContext context) =>
-            dispatch.Run(in context, new Dispatch(LaneTheModFills, Crates: 1));
+            dispatch.Run(in context, new Dispatch(LaneTheModFills, cratesATick.Value));
     }
 }

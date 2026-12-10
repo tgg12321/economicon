@@ -179,6 +179,80 @@ public class DispatchTests
         });
     }
 
+    /// <summary>
+    /// The mod's own tunable, registered through the public API alone: a set of it applies in the tick the
+    /// command targets, before the mod's system runs, so what the mod does in that tick changes. The bug
+    /// this catches is a value read once at the world's build, or one that lands a tick late.
+    /// </summary>
+    [Test]
+    public void World_GivenASetOfTheModsTunable_ChangesWhatItsOwnSystemSendsInTheTargetTick()
+    {
+        using var run = new DispatchRun();
+
+        run.SetCratesATick(tick: 1, DispatchModule.MostCratesATick);
+        run.World.Advance();
+        var afterTheDefaultTick = run.Dispatched(DispatchModule.LaneTheModFills);
+        run.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterTheDefaultTick, Is.EqualTo(DispatchModule.CratesATickByDefault));
+            Assert.That(
+                run.Dispatched(DispatchModule.LaneTheModFills),
+                Is.EqualTo(DispatchModule.CratesATickByDefault + DispatchModule.MostCratesATick));
+        });
+    }
+
+    /// <summary>
+    /// The mod's tunable is on the world for a host or an agent to read, with the range and the default the
+    /// mod named and the value the commands left: nothing of the engine's knows what the mod's tunable is.
+    /// </summary>
+    [Test]
+    public void GetTunable_OfAWorldOfTheMod_ListsTheModsTunableWithItsRangeAndValue()
+    {
+        using var run = new DispatchRun();
+
+        run.SetCratesATick(tick: 0, DispatchModule.MostCratesATick);
+        run.World.Advance();
+
+        var listed = new TunableSetting[run.World.TunableCount];
+        for (var i = 0; i < listed.Length; i++)
+        {
+            listed[i] = run.World.GetTunable(i);
+        }
+
+        Assert.That(listed, Is.EqualTo(new[]
+        {
+            new TunableSetting(
+                DispatchModule.CratesATick,
+                TunableValueType.Whole,
+                DispatchModule.FewestCratesATick,
+                DispatchModule.MostCratesATick,
+                DispatchModule.MostCratesATick),
+        }));
+    }
+
+    /// <summary>
+    /// A set outside the range the mod named is refused by the engine, not by the mod: the mod states its
+    /// range once in its registration and never checks a value again.
+    /// </summary>
+    [Test]
+    public void World_GivenASetOfTheModsTunableOutsideItsRange_ChangesNothingAndReportsTheEnginesReason()
+    {
+        using var run = new DispatchRun();
+
+        run.SetCratesATick(tick: 0, DispatchModule.MostCratesATick + 1);
+        run.World.Advance();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                run.Dispatched(DispatchModule.LaneTheModFills),
+                Is.EqualTo(DispatchModule.CratesATickByDefault));
+            Assert.That(run.Reasons(), Is.EqualTo(new[] { Tunables.OutOfRange }));
+        });
+    }
+
     private static void Advance(World world, int ticks)
     {
         for (var tick = 0; tick < ticks; tick++)
@@ -230,6 +304,15 @@ public class DispatchTests
         internal void Dispatch(long tick, int lane, long crates) =>
             World.Submit(new Command(
                 DispatchModule.Dispatch, playerSlot: 0, tick, sequence: 0, new Dispatch(lane, crates).ToBytes()));
+
+        /// <summary>Sets the mod's tunable for <paramref name="tick"/>, as a host or a console does.</summary>
+        internal void SetCratesATick(long tick, long crates) =>
+            World.Submit(new Command(
+                new NamespacedId(Tunables.CommandType),
+                playerSlot: 0,
+                tick,
+                sequence: 0,
+                SetTunable.Of(DispatchModule.CratesATick, crates).ToBytes()));
 
         internal long Dispatched(int lane) =>
             ((TableStore)World.GetStore(DispatchModule.Desk)).Read<long>(DispatchModule.CratesColumn)[lane];
