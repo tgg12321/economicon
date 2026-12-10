@@ -229,7 +229,7 @@ section 7 and T3's decision record settle on to keep a position on every value w
 - *Leave the budget at 300 ms with no further work*: the scenario reports a miss on a working PC and has no
   baseline, so nothing says whether the read ever gets slower. This is the one option that leaves the
   *Benchmark* item of goal.md unmet for good.
-**Answer:** _(owner)_
+**Answer:** First option (recommended), decided 2026-12-09 by the orchestrating session under the owner's delegation (he reviews it afterwards): keep the 300 ms budget, no loosening. Add a task of its own to make the content read faster (cut the reader's per-tick allocation and measure binding straight out of the tree), then record the baseline in T9. If that task cannot reach 300 ms with evidence, park a fresh question with the measured numbers instead of loosening.
 
 ## A10 (T9, 2026-12-10): Each piece of content in the speed check writes ten facts, two of them links
 **Question:** The speed check is defined as 20,000 pieces of content "with 10 fields and 2 references each".
