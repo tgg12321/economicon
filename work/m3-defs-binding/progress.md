@@ -2359,3 +2359,29 @@ had edited `DefSetFuzzTests.cs` for a probe while the gate was running in the sa
 46.8s`, `[ok] tests (all) 258.9s`, `[ok] guard scan 2.8s`, **GREEN in 308.6s**, with the notes list above and
 every note's reason in this file. CI on `5057a9c` (run 48495887984): `check (windows-latest)`,
 `check (ubuntu-latest)`, `check (macos-latest)`, `native-aot` and `compare-trails` all success.
+
+## 2026-12-10 - Merge of main (m1-jobs) into the branch
+
+Merged `origin/main` (m1-jobs: the job scheduler, `entity-load`, `jobs-load-*`, the three
+`core-load-8-worlds-*` variants, and a pass limit derived from the suite). Conflicts and how each was settled:
+
+- `benchmarks/baselines.jsonl`: union of both sides in the file's order; `engine:content-read` sorts before
+  `engine:core-load-*`. No recorded number changed (each side's lines are byte-for-byte as they were).
+- `src/Economicon.Cli/EngineSuite.cs`: `ContentReadScenario()` follows main's `EntityLoadScenario()` in
+  `ScenariosOnTheTickThread()`; it already lives in `EngineSuite.ContentRead.cs`, and the file is 398 lines.
+- `tests/Economicon.Cli.Tests/EngineSuiteTests.cs`: the suite-order list and the baselines the full-pass test
+  records are the union; `content-read` sits after `entity-load`, matching the suite. Its own tests already
+  look it up by name (`ContentReadOf`).
+- `src/Economicon.Cli/BenchComparison.cs`, `BaseBuildCacheTests.cs`, `PassBaselinesTests.cs`: took main's.
+  This branch had raised the flat two-minute pass limit to five minutes (T9) because a macOS runner stopped a
+  healthy pass; main replaced the flat limit with `PassTimeLimit.OfAPassOf(scenarios)`, two minutes plus three
+  times what the suite's budgets declare, which was already 7.5 minutes for the engine suite before
+  `content-read` and grows by its 16 ticks x 900 ms x 3 now. Both sides wanted the same thing (no stuck-detector
+  firing on a healthy slow runner); main's derived limit covers this branch's case and is longer than five
+  minutes, so the flat five-minute constant is gone rather than kept beside it.
+
+**Gate review notes after the merge.** Every note `check.ps1` lists already has its reason above: the two
+`PublicAPI.Unshipped.txt` files (each task's own "Notes for review"), `.github/macos-gate.slnf` (the sample base pack
+project, line ~779), the `OnlyPackOrderMayAllocate` rename (content-read may allocate, T9), the two
+`TestMod_*` renames (T8: a mod now sees `Economicon.Content` too), and the `ToolsOwnType.cs` /
+`SourceAToolWroteTests.cs` lines (T8: the scan matching the words "generated", not a suppression).
