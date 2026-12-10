@@ -13,6 +13,14 @@
     <PackageReference Include="System.IO.Hashing" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The tables' batch entry is the world's own: nothing public spawns or removes an entity outside a
+         tick, so the tests of the tables reach it here (work/m1-entities/progress.md, T2). -->
+    <!-- For the test assembly alone: GridStoreImage's two guards against a store that is no table of columns
+         and a column of a third element type are reached by no world, and the tests that pin their messages
+         call them directly (work/m2-field-images/questions.md, A8). -->
+    <InternalsVisibleTo Include="Economicon.Sim.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- A simulation assembly needs Economicon.Core for its tier stamp, and builds on its numbers and IDs. -->
     <ProjectReference Include="../Economicon.Core/Economicon.Core.csproj" />
     <!-- The world runs on the defs that content packs load (design section 3: Core, Content, Sim). -->

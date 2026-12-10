@@ -6,7 +6,8 @@ namespace Economicon.Sim.Tests;
 
 /// <summary>
 /// A module that brings one table store of its own and a system that writes it every tick: the smallest pack
-/// with world state. It registers the store through <see cref="ModuleBuilder.AddTableStore"/>, the call a mod
+/// with world state. It registers the store through
+/// <see cref="ModuleBuilder.AddTableStore(NamespacedId, int, ReadOnlySpan{Type})"/>, the call a mod
 /// uses, and keeps every store it was handed back, one per world it registered in.
 /// </summary>
 internal sealed class LedgerModule : IModule

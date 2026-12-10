@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Sim;
 
 namespace Economicon.Cli;
 
@@ -20,6 +21,11 @@ public sealed partial class EngineSuite
         Median: TimeSpan.FromMicroseconds(200),
         Percentile99: TimeSpan.FromMicroseconds(400),
         Maximum: TimeSpan.FromMilliseconds(2));
+
+    // What diag-load's log may write in a tick: twice what the load writes, so it runs below the limit and
+    // writes every line it wrote when its baseline was stored (work/m1-jobs/goal.md, *Done when*). The limit
+    // is checked on every line all the same, which is the part of its cost a tick below it pays.
+    private const int DiagLoadLogLinesPerTick = 2 * DiagModule.LinesPerTick;
 
     // fixed-math's definition: a million overflow-checked Fixed64 multiply-and-adds a tick
     // (work/m1-fixed-math/goal.md, *Performance*). An odd count of measured ticks puts the median on the
@@ -156,4 +162,187 @@ public sealed partial class EngineSuite
         Median: TimeSpan.FromMilliseconds(3.3),
         Percentile99: TimeSpan.FromMilliseconds(4.8),
         Maximum: TimeSpan.FromMilliseconds(6.9));
+
+    // jobs-load's definition: one ordered reduction over a million elements a tick, measured on 1 thread
+    // and on 8 (work/m1-jobs/goal.md, *Performance*). Both runs have the same tick counts, since the two
+    // medians are read against each other: 101 measured ticks for fixed-math's reasons (an odd count, and
+    // the first whose 99th percentile is not the slowest tick), and ten warm-up ticks, in which the
+    // scheduler's workers have each run chunks and the reduction's partials have grown to their size.
+    private const int JobsLoadWarmUpTicks = 10;
+    private const int JobsLoadMeasuredTicks = 101;
+    private const int JobsLoadThreads = 8;
+    private const string JobsLoadOnOneThread = $"{Name}:jobs-load-1-thread";
+    private const string JobsLoadOnEightThreads = $"{Name}:jobs-load-8-threads";
+
+    // The goal's budget for jobs-load, provisional and the owner's (2026-12-06): the median with 8 threads
+    // is at most half the median with 1 thread. Two medians of one pass, so it holds or fails whatever the
+    // machine's speed. A provisional budget may be tightened and never loosened (goal.md, *Performance*).
+    private const int HalfTheOneThreadMedian = 50;
+
+    // The goal gives jobs-load no time budget of its own, only the ratio above, so each run's budget is the
+    // frame: at 144 fps a million-element reduction may not cost a whole frame at the median or the 99th
+    // percentile, and its slowest tick may cost two, the most any frame may during play (docs/design,
+    // section 9), as dmath's may.
+    private static readonly TickBudget JobsLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(6.9),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.8));
+
+    // entity-load's definition: 100,000 entities in four archetypes, one system updating a component of each
+    // and one removing and spawning a thousand a tick, every store hashed every tick (goal.md,
+    // *Performance*). A tick is hundreds of microseconds, so the warm-up is the 300 ticks the layout spike
+    // used - three turnovers of the thousand a tick churns, where the free list and the tables reach the
+    // shape a long run holds them in (progress.md, T1) - and the measured ticks are the spike's thousand. An
+    // odd count puts the median on the middle tick rather than the lower of two.
+    private const int EntityLoadWarmUpTicks = 300;
+    private const int EntityLoadMeasuredTicks = 1_001;
+
+    // The owner's provisional budget was a median of 1 ms and a slowest tick of 6.9 ms, the whole frame at
+    // 144 fps (goal.md, *Performance*). Six Release runs of the scenario on the owner's PC measured medians
+    // of 229.8 to 240.0 us, 99th percentiles to 286.8 us and a slowest tick of 399 us (progress.md, T9).
+    //
+    // The median stays where the owner set it. The layout spike measured this same shape - four tables,
+    // removals before spawns - at medians of 364 to 515 us and 99th percentiles of 503 to 522 us while five
+    // lanes and the owner's own programs ran beside it (progress.md, T1), and a check that only holds on an
+    // idle PC is wrong (docs/agents/workflow.md): 1.9x the slowest median measured of the shape is the
+    // owner's own 1 ms. The 99th percentile, which the provisional did not name, is 2.5x the worst the shape
+    // measured under that load, the multiplier the other scenarios' budgets use. The slowest tick keeps the
+    // frame: the churn of a thousand entities may not cost a whole frame, however loaded the machine, and
+    // the maximum is also what counts a hitch (ScenarioMeasurement), so a maximum drawn from a quiet pass's
+    // 399 us would report hitches that are nothing of the sort while the owner games beside the run - the
+    // spike saw maxima of 15 to 31 ms on this PC for this work under load. A provisional budget may be
+    // tightened and never loosened (goal.md, *Performance*).
+    private static readonly TickBudget EntityLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(1),
+        Percentile99: TimeSpan.FromMilliseconds(1.3),
+        Maximum: TimeSpan.FromMilliseconds(6.9));
+
+    // field-image's definition: one 2,048 x 2,048 picture of a grid of whole numbers a tick
+    // (work/m2-field-images/goal.md, *Performance*). Its tick is tens of milliseconds, so the tick counts
+    // are the millisecond scenarios' and for their reasons: an odd count of measured ticks puts the median
+    // on the middle tick, 101 is the first odd count whose 99th percentile is not the slowest tick, and five
+    // warm-up ticks fill caches where there is no compilation tier to climb out of. The warm-up also buys
+    // the buffers: the first picture makes the rasterizer's pixels and the encoder's rows (12 MiB at this
+    // size), so the measured ticks draw into buffers that already exist.
+    private const int FieldImageWarmUpTicks = 5;
+    private const int FieldImageMeasuredTicks = 101;
+
+    // The goal's provisional budget was a second for the median, the 99th percentile and the slowest tick,
+    // set without a measurement. The spike measured the whole render-and-encode at a median of 57.5 ms, a
+    // 99th percentile of 60.4 ms and a slowest run of 66.7 ms over 100 runs on the owner's PC, with a worst
+    // run of 105.5 ms seen under load (work/m2-field-images/progress.md, T1), so the budget is tightened to
+    // half the provisional figure: about 8.7x the measured median and 4.7x the worst run seen on a busy
+    // machine. It is not tightened further because the owner games on this PC while agents work, and a
+    // budget that only holds on an idle PC is wrong. All three are the same number: a picture is a tool path
+    // between ticks of a world and never part of one, so its slowest run is not a hitch in a frame and has
+    // no reason to be held to a looser figure than its median. A provisional budget may be tightened and
+    // never loosened (goal.md, *Performance*).
+    private static readonly TickBudget FieldImageBudget = new(
+        Median: TimeSpan.FromMilliseconds(500),
+        Percentile99: TimeSpan.FromMilliseconds(500),
+        Maximum: TimeSpan.FromMilliseconds(500));
+
+    // The bytes a measured tick of field-image may allocate, the one relaxation of the bench's zero-byte
+    // rule in the suite. .NET 10 has no deflater that can be reused for a second image and no streamless
+    // encoder, so every picture allocates the compressor's object graph: measured at 280 B an image, which
+    // does not move with the compression level, the settings or the size of the picture. 512 B a picture was
+    // chosen by the session under the owner's overnight delegation and waits on his review (Q1,
+    // work/m2-field-images/questions.md). It leaves room above the
+    // measured figure without leaving room for a regression: anything that allocated per pixel, per row or
+    // on the large object heap is thousands of times past it and still fails the scenario.
+    private const int FieldImageBytesAllowedPerTick = 512;
+
+    // What the diagnostics may add to a tick of the eight worlds, the owner's answer to Q1 on 2026-12-10: a
+    // fifth of the median the same worlds measure without them. 3.7 ms at this shape, which is 4.6x the
+    // median the engine's diagnostics cost it today and above the worst of the 14 quiet Release passes
+    // measured on the owner's PC (10.0 %; progress.md, T10), so the allowance holds while he games beside
+    // the run and only a real change to what a zone, a metric or a log line costs breaks it. It is also the
+    // multiplier the suite's other budgets use (1.9x the slowest median measured). The median alone is
+    // judged: the 99th percentile of the difference swung from -1.2 to +7.4 ms over those same quiet passes,
+    // so an allowance on it would fail runs that are only the machine.
+    private static readonly AddedCostLimit AFifthOfTheNoDiagnosticsMedian =
+        new(CoreLoadWorldsWithNoDiagnostics, PercentOfItsMedian: 20);
+
+    // The budget of a scenario that has none: the owner set no tick budget for the diagnostics variants, and
+    // what he set from their numbers instead is the allowance above (goal.md, *Performance*, the diagnostics
+    // row, 2026-12-06; questions.md, Q1). A time nothing can be over, so the three variants report their
+    // numbers and no time of theirs is judged - and no hitch is counted, which is a tick over the maximum
+    // and would otherwise be every tick of a scenario with no maximum (ScenarioMeasurement).
+    private static readonly TickBudget NoTickBudget = new(
+        Median: TimeSpan.MaxValue,
+        Percentile99: TimeSpan.MaxValue,
+        Maximum: TimeSpan.MaxValue);
+
+    // core-load's definition: the epic's whole-system shape at full size - 100,000 entities in four
+    // archetypes, ten visit systems over every one of them, a field store of 65,536 rows, 1,000 removals and
+    // 1,000 spawns a tick, every store hashed every tick - on eight worker threads (goal.md, *Performance*).
+    // Its churn is a thousand of a hundred thousand a tick, entity-load's ratio, so the warm-up is that
+    // scenario's 300 ticks: three turnovers of the churn, where the free list and the tables reach the shape
+    // a long run holds them in (work/m1-entities/progress.md, T1). The goal asks for at least a thousand
+    // measured ticks, and an odd count puts the median on the middle tick rather than the lower of two.
+    private const int CoreLoadWarmUpTicks = 300;
+    private const int CoreLoadMeasuredTicks = 1_001;
+
+    // How often the scenario's world hashes its stores: every tick, which is the goal's shape. Named rather
+    // than written as a bare 1, since it is the number the goal's *Done when* item names (goal.md).
+    private const int CoreLoadHashesEveryTick = 1;
+
+    // The epic's provisional budget for the scenario, the owner's (2026-12-06): a median of 4 ms, a 99th
+    // percentile of 6.9 ms - the whole frame at 144 fps - and a slowest tick of 13.9 ms, two frames and the
+    // most any frame may cost during play (docs/design, section 9). Sixteen Release runs on the owner's PC
+    // measured medians of 1.999 to 2.229 ms and 99th percentiles of 2.229 to 2.673 ms, with three runs whose
+    // worst tick reached 14.0 to 19.6 ms while the owner's games ran beside them (progress.md, T2).
+    //
+    // All three numbers are left where the owner set them. 1.9x the slowest median measured, the multiplier
+    // the suite's other budgets were tightened by, is 4.2 ms - above his own 4 ms - so the median cannot be
+    // tightened by that rule at all; and 2.5x the worst quiet 99th percentile is 6.7 ms, a tightening of
+    // 3 % that would turn those loaded runs from one failure into two. The maximum is the design's own
+    // ceiling for a frame and the line that counts a hitch (ScenarioMeasurement), and a quieter re-measure
+    // of each miss came back inside it, which is how a miss measured beside other lanes is judged (goal.md,
+    // *Decisions already made*). A provisional budget may be tightened and never loosened (goal.md,
+    // *Performance*).
+    private static readonly TickBudget CoreLoadBudget = new(
+        Median: TimeSpan.FromMilliseconds(4),
+        Percentile99: TimeSpan.FromMilliseconds(6.9),
+        Maximum: TimeSpan.FromMilliseconds(13.9));
+
+    // The chunks one tick of the one world cuts its work into, and the pool it cuts them for: its ten visit
+    // systems split its 100,000 entities and its fold splits its 65,536-row field store, all at the chunk
+    // size the scenario hands in (CoreLoadModule.ScenarioChunkSize).
+    private static readonly ParallelWork CoreLoadWork = new(
+        CoreLoadThreads,
+        CoreLoadModule.ScenarioChunkSize,
+        new CoreLoadModule().ChunksPerTick(CoreLoadModule.ScenarioChunkSize));
+
+    // The metric samples each of the eight worlds holds: the ticks of one pass, so a pass's samples are all
+    // there to be read and a long fill rolls through them as diag-load's ring does.
+    private const int SampleCapacity = CoreLoadWorldsWarmUpTicks + CoreLoadWorldsMeasuredTicks;
+
+    // The chunks one tick of the eight worlds cuts its work into, and the pool it cuts them for: each world's
+    // ten visit systems split its 100,000 entities, and its fold splits its 65,536-row field store, all at
+    // the chunk size the scenario hands in (CoreLoadModule.ScenarioChunkSize).
+    private static readonly ParallelWork CoreLoadWorldsWork = CoreLoadWorlds.WorkOn(CoreLoadThreads);
+
+    // serialize-load's definition: a thousand command-sized records written and read back a tick
+    // (work/m2-binary-format/goal.md, *Performance*). Its tick is microseconds, as entity-ids' is, so it has
+    // that scenario's tick counts and for its reasons.
+    private const int SerializeLoadWarmUpTicks = 100;
+    private const int SerializeLoadMeasuredTicks = 10_001;
+
+    // The goal's provisional budget was a median of 100 us (work/m2-binary-format/goal.md, *Performance*).
+    // Five Release runs on the owner's PC measured a median of 14.5 us, 99th percentiles to 16.7 us and
+    // worst ticks to 67.5 us; five more with every core the run may use kept busy measured medians to
+    // 30.7 us and 99th percentiles to 55.6 us (progress.md, T8). 1.9x the quiet median, the multiplier the
+    // scenarios above were tightened by, is a budget the busy machine breaks, and the owner games on this
+    // PC, so the median is half the provisional instead: 1.6x the slowest median of any run. The 99th
+    // percentile is what the goal allowed the median: no tick in a hundred may cost more than that. The
+    // maximum, which the provisional did not name, is entity-ids' and for its reason: at this size the worst
+    // tick is the operating system taking the core away and not the work, so the two microsecond scenarios
+    // count a hitch at the same line. 2.5x the worst tick of the quiet runs would be 170 us, and a run beside
+    // other work on the PC, otherwise inside the budget, had a worst tick of 166.8 us. A provisional budget
+    // may be tightened and never loosened.
+    private static readonly TickBudget SerializeLoadBudget = new(
+        Median: TimeSpan.FromMicroseconds(50),
+        Percentile99: TimeSpan.FromMicroseconds(100),
+        Maximum: TimeSpan.FromMicroseconds(300));
 }

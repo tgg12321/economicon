@@ -205,6 +205,7 @@ internal static class BenchCommand
         ReportWhereItRan(text, options, host);
 
         var scenarios = new List<ScenarioReport>(ofTheSuite.Count);
+        var measured = new Dictionary<string, ScenarioMeasurement>(ofTheSuite.Count, StringComparer.Ordinal);
         foreach (var scenario in ofTheSuite)
         {
             if (Measured(scenario, time, error) is not { } measurement)
@@ -212,8 +213,8 @@ internal static class BenchCommand
                 return ExitCode.EngineError;
             }
 
-            var judgement = ScenarioJudgement.Of(
-                scenario, measurement, baselines.Of(host.Machine, scenario.Name));
+            var judgement = JudgementOf(
+                scenario, measurement, baselines.Of(host.Machine, scenario.Name), measured);
 
             // Only a run that is within its own budget and allocated nothing may become a baseline: a bad run
             // stored as one would make every good run after it look like a regression.
@@ -229,7 +230,8 @@ internal static class BenchCommand
                 // The files were checked before the first tick, so only something that happened since can
                 // bring us here. What the scenario measured is printed before the error all the same: it cost
                 // the whole pass and nothing is left of it otherwise.
-                ScenarioReport.Of(judgement, recorded: null).WriteTo(text, recording: false);
+                WhatThePassLeft(scenario, judgement, recorded: null, time)
+                    .WriteTo(text, recording: false);
                 return AnEngineError(error, cannotWrite.Message);
             }
 
@@ -241,10 +243,30 @@ internal static class BenchCommand
         return ReportTheSuite(options, host, scenarios, output, text);
     }
 
-    // All read after the pass, so nothing a scenario does to say what it produced, what it counted, what its
-    // systems took or what its world's state came to is measured. A scenario that ran a world hands over its
-    // systems' raw times; the numbers a report carries are taken from them here, by the rule a tick's are
-    // taken by.
+    // A scenario that limits its median to a share of another's, or allows it to add a share of another's,
+    // is read against what that one measured earlier in this pass, on this machine and under this load: the
+    // dictionary holds every scenario of the pass so far by name, and this one is added to it.
+    private static ScenarioJudgement JudgementOf(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
+        Dictionary<string, ScenarioMeasurement> measured)
+    {
+        var judgement = ScenarioJudgement.Of(
+            scenario,
+            measurement,
+            baseline,
+            scenario.MedianLimit is { } limit ? measured.GetValueOrDefault(limit.OfScenario) : null,
+            scenario.AddedCostLimit is { } allowance ? measured.GetValueOrDefault(allowance.OfScenario) : null);
+
+        // The first of a name, should a suite hold it twice: what a limit is read against is then the one a
+        // reader finds first in the report.
+        measured.TryAdd(scenario.Name, measurement);
+        return judgement;
+    }
+
+    // What the scenario says about its own pass goes beside what the verb made of it. All read after the
+    // pass, so nothing a scenario does to say what it produced, what it counted, what its systems took or
+    // what its world's state came to is measured. A scenario that ran a world hands over its systems' raw
+    // times; the numbers a report carries are taken from them here, by the rule a tick's are taken by.
     private static ScenarioReport WhatThePassLeft(
         BenchmarkScenario scenario, ScenarioJudgement judgement, RecordedRun? recorded, TimeProvider time) =>
         ScenarioReport.Of(
@@ -253,7 +275,10 @@ internal static class BenchCommand
             scenario.Produced?.Invoke(),
             scenario.Counts?.Invoke(),
             SystemsOf(scenario, time),
-            scenario.StateHashes?.Invoke());
+            scenario.StateHashes?.Invoke()) with
+        {
+            ParallelWork = scenario.ParallelWork,
+        };
 
     // One scenario's pass, or none when it threw: a scenario is a mod's code or a game's and may throw
     // anything, so anything is caught here and nowhere deeper - this pass is the verb's own boundary

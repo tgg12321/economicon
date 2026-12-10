@@ -12,6 +12,7 @@
       "src/Economicon.RenderSmoke/Economicon.RenderSmoke.csproj",
       "src/Economicon.Content/Economicon.Content.csproj",
       "benchmarks/Economicon.Benchmarks/Economicon.Benchmarks.csproj",
+      "samples/SampleBasePack/SampleBasePack.csproj",
       "testmods/TestMod/TestMod.csproj",
       "tests/Economicon.Analyzers.Tests/Economicon.Analyzers.Tests.csproj",
       "tests/Economicon.Core.Tests/Economicon.Core.Tests.csproj",

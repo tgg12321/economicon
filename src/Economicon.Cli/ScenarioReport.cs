@@ -23,6 +23,7 @@ internal sealed record ScenarioReport(
     long MaximumNanoseconds,
     int Hitches,
     long AllocatedBytes,
+    long BytesAllowed,
     ScenarioBaseline? Baseline,
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> AgainstTheBaseline,
@@ -33,6 +34,25 @@ internal sealed record ScenarioReport(
     string? FinalStateHash,
     IReadOnlyList<StoreHashReport>? StoreHashes)
 {
+    /// <summary>
+    /// The parallel work the scenario says its tick does: the thread count, the chunk size and the chunk
+    /// count. None when it says nothing about it.
+    /// </summary>
+    public ParallelWork? ParallelWork { get; init; }
+
+    /// <summary>
+    /// What the scenario's limit on its median was read against: the other scenario, its median, the ratio
+    /// of the two and the most it may be. None when the scenario declares no such limit.
+    /// </summary>
+    public MedianLimitReading? MedianLimit { get; init; }
+
+    /// <summary>
+    /// What the scenario's tick cost over the tick of the scenario its allowance names: the difference in
+    /// each of the three times and the most its median was allowed to add. None when it says nothing about
+    /// another scenario, or that scenario did not run before it in this pass.
+    /// </summary>
+    public AddedCost? AddedCost { get; init; }
+
     /// <summary>
     /// As wide as the verdict a scenario's line starts with, so the reasons it failed sit under its name.
     /// <see cref="ScenarioComparison"/>'s lines start with the same verdict and are indented the same.
@@ -51,6 +71,7 @@ internal sealed record ScenarioReport(
             judgement.Measurement.MaximumNanoseconds,
             judgement.Measurement.Hitches,
             judgement.Measurement.AllocatedBytes,
+            judgement.BytesAllowed,
             judgement.Baseline,
             judgement.Failures,
             judgement.AgainstTheBaseline,
@@ -59,7 +80,11 @@ internal sealed record ScenarioReport(
             counts is null ? null : ByName(counts),
             systems,
             stateHashes is null ? null : StoreHashReport.Text(stateHashes.Final),
-            stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores));
+            stateHashes is null ? null : StoreHashReport.Of(stateHashes.Stores))
+        {
+            MedianLimit = judgement.MedianLimit,
+            AddedCost = judgement.AddedCost,
+        };
 
     /// <summary>
     /// Writes the scenario's line of the text report and, under it, each reason it failed and what
@@ -70,10 +95,7 @@ internal sealed record ScenarioReport(
     {
         ArgumentNullException.ThrowIfNull(output);
 
-        output.WriteLine(
-            $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: median {MedianNanoseconds} ns, "
-            + $"99th percentile {Percentile99Nanoseconds} ns, maximum {MaximumNanoseconds} ns, "
-            + $"hitches {Hitches}, bytes {AllocatedBytes}");
+        WriteItsTimes(output);
         // A run that was recorded has one complaint, that this machine had no baseline for the scenario, and
         // the line below answers it: the advice to record it would be stale, and a run is never judged
         // against the baseline it recorded itself.
@@ -92,6 +114,20 @@ internal sealed record ScenarioReport(
             output.WriteLine(ReasonIndent + difference);
         }
 
+        // The median as a share of the scenario its limit names, whether or not it is within the limit: the
+        // ratio is what a reader of a parallel scenario came for.
+        if (MedianLimit is { } limit)
+        {
+            output.WriteLine(ReasonIndent + limit.LineFor(Scenario, MedianNanoseconds));
+        }
+
+        // Beside the ratio, and for the same reader: what a pair of scenarios differs by is what the pair
+        // was run for.
+        if (AddedCost is { } added)
+        {
+            output.WriteLine(ReasonIndent + added.LineFor(Scenario));
+        }
+
         // What the pass made, where the scenario says: it is about this run rather than about a baseline, and
         // a reader of the text report sees exactly what the JSON carries.
         if (Produced is { } made)
@@ -107,6 +143,18 @@ internal sealed record ScenarioReport(
         WriteWhatItsWorldDid(output);
         WriteWhatRecordingDid(output, recording);
     }
+
+    // The scenario's own line: its verdict, its times and its bytes.
+    private void WriteItsTimes(TextWriter output) =>
+        output.WriteLine(
+            $"{(Passes ? "ok" : "FAILED"),-8}{Scenario}: median {MedianNanoseconds} ns, "
+            + $"99th percentile {Percentile99Nanoseconds} ns, maximum {MaximumNanoseconds} ns, "
+            + $"hitches {Hitches}, bytes {AllocatedBytes}"
+
+            // Said only where there is an allowance to say: without this a reader of a scenario that
+            // allocated could not tell a byte count the bench allowed from one that failed it, and every
+            // other scenario's line is the line it always was.
+            + (BytesAllowed == 0 ? string.Empty : $" of {BytesAllowed} allowed"));
 
     // What a scenario that ran a world says about it, each in one bounded line for a world of any size: the
     // JSON carries every system (progress.md, T8) and every store's hash.
@@ -155,8 +203,8 @@ internal sealed record ScenarioReport(
         else if (recording && Baseline is null)
         {
             output.WriteLine(
-                $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and allocate "
-                + "nothing before a run of it may become its baseline.");
+                $"{ReasonIndent}not recorded: {Scenario} must be within its own budget and within the bytes "
+                + "it is allowed before a run of it may become its baseline.");
         }
     }
 }

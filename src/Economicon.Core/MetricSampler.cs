@@ -5,9 +5,11 @@ using System.Diagnostics.Metrics;
 namespace Economicon.Core;
 
 /// <summary>
-/// Turns the values recorded on <c>System.Diagnostics.Metrics</c> instruments into one sample per tick per
-/// series. It samples the instruments of the meters made through it and no others, so many samplers can run
-/// in one process. One sampler is written by one thread.
+/// Turns the values recorded on <c>System.Diagnostics.Metrics</c> instruments into samples, one per series
+/// for every <c>ticksPerSample</c> ticks. Between samples a value only changes its series' own field, so a
+/// change costs the instrument's call and nothing more, and a tick that publishes nothing costs a count
+/// (work/m1-jobs/progress.md, T7). It samples the instruments of the meters made through it and no others, so
+/// many samplers can run in one process. One sampler is written by one thread.
 /// </summary>
 public sealed class MetricSampler : IDisposable
 {
@@ -26,10 +28,26 @@ public sealed class MetricSampler : IDisposable
     private int _next;
     private long _ticksSampled;
 
+    private readonly int _ticksPerSample;
+    private int _ticksSinceASample;
+
+    /// <summary>A sampler that takes a sample at the end of every tick.</summary>
     public MetricSampler(int capacity)
+        : this(capacity, ticksPerSample: 1)
+    {
+    }
+
+    /// <summary>
+    /// A sampler that holds its latest <paramref name="capacity"/> samples and takes one at the end of every
+    /// <paramref name="ticksPerSample"/> ticks: a counter's sample is what those ticks added, a gauge's the
+    /// last value recorded in or before them.
+    /// </summary>
+    public MetricSampler(int capacity, int ticksPerSample)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ticksPerSample);
 
+        _ticksPerSample = ticksPerSample;
         _ticks = new long[capacity];
         _listener.InstrumentPublished = Publish;
         _listener.SetMeasurementEventCallback<long>(Record);
@@ -50,9 +68,19 @@ public sealed class MetricSampler : IDisposable
         return meter;
     }
 
-    /// <summary>Closes <paramref name="tick"/>: every series gets its sample for it.</summary>
-    public void Sample(long tick)
+    /// <summary>
+    /// Closes <paramref name="tick"/>. When it is the last of <c>ticksPerSample</c> ticks, counted from the
+    /// sample before, every series gets its sample, which carries this tick's number.
+    /// </summary>
+    public void EndTick(long tick)
     {
+        _ticksSinceASample++;
+        if (_ticksSinceASample < _ticksPerSample)
+        {
+            return;
+        }
+
+        _ticksSinceASample = 0;
         _ticks[_next] = tick;
         for (var i = 0; i < _series.Count; i++)
         {

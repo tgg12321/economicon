@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
+using System.IO.Hashing;
 using Economicon.Core;
 using NUnit.Framework;
 
@@ -35,11 +37,12 @@ public class WorldStateHashesTests
         {
             new ScenarioStoreHash(Ledger, HashOfATableWhoseFirstValueIs(3)),
             new ScenarioStoreHash(Vault, HashOfATableWhoseFirstValueIs(0)),
+            new ScenarioStoreHash(NoEntities.StoreId.ToString(), NoEntities.Hash()),
         }));
     }
 
     [Test]
-    public void Of_AWorldWithNoStores_GivesItsFinalStateHashAndNoStoreHash()
+    public void Of_AWorldWithNoModules_GivesItsFinalStateHashAndItsEntityIdStoresHashAlone()
     {
         using var host = new WorldHost();
         var world = host.Build([]);
@@ -48,7 +51,7 @@ public class WorldStateHashesTests
         var hashes = WorldStateHashes.Of(world);
 
         Assert.That(hashes.Final, Is.EqualTo(world.FinalStateHash()));
-        Assert.That(hashes.Stores, Is.Empty);
+        Assert.That(hashes.Stores, Is.EqualTo(new[] { new ScenarioStoreHash(NoEntities.StoreId.ToString(), NoEntities.Hash()) }));
     }
 
     [Test]
@@ -60,6 +63,68 @@ public class WorldStateHashesTests
         var failure = Assert.Throws<InvalidOperationException>(() => WorldStateHashes.Of(world));
 
         Assert.That(failure.Message, Does.Contain("no hash tick"));
+    }
+
+    /// <summary>
+    /// What a scenario whose tick advances several worlds reports about their state: the worlds' own final
+    /// state hashes, each under the seed of the world it came from, folded into one number the way a world
+    /// folds its stores' hashes. Two worlds of one shape and two seeds leave two different hashes, so the
+    /// fold says which world each came from.
+    /// </summary>
+    [Test]
+    public void Over_SeveralWorlds_GivesEachWorldsFinalStateHashUnderItsSeed_FoldedInThatOrder()
+    {
+        using var host = new WorldHost(seed: 1);
+        using var otherHost = new WorldHost(seed: 2);
+        var world = host.Build([Bank()]);
+        var other = otherHost.Build([Bank()]);
+        world.Advance();
+        other.Advance();
+        other.Advance();
+
+        var hashes = WorldStateHashes.Over([world, other]);
+
+        Assert.That(hashes.Stores, Is.EqualTo(new[]
+        {
+            new ScenarioStoreHash("world seed 1", world.FinalStateHash()),
+            new ScenarioStoreHash("world seed 2", other.FinalStateHash()),
+        }));
+        Assert.That(hashes.Final, Is.EqualTo(FoldOf(world.FinalStateHash(), other.FinalStateHash())));
+    }
+
+    [Test]
+    public void Over_AWorldThatHasClosedNoHashTick_FailsSayingSo()
+    {
+        using var host = new WorldHost();
+        using var otherHost = new WorldHost();
+        var world = host.Build([Bank()]);
+        var other = otherHost.Build([Bank()]);
+        world.Advance();
+
+        var failure = Assert.Throws<InvalidOperationException>(() => WorldStateHashes.Over([world, other]));
+
+        Assert.That(failure.Message, Does.Contain("no hash tick"));
+    }
+
+    [Test]
+    public void Over_NoWorldAtAll_FailsSayingSo()
+    {
+        var failure = Assert.Throws<ArgumentException>(() => WorldStateHashes.Over([]));
+
+        Assert.That(failure.Message, Does.Contain("no world"));
+    }
+
+    // xxHash3, by the package itself, of the hashes given as eight little-endian bytes each and in the order
+    // given: the rule a world folds its own stores' hashes by, worked out here and not by the code under test.
+    private static ulong FoldOf(params ReadOnlySpan<ulong> hashes)
+    {
+        var bytes = new byte[hashes.Length * sizeof(ulong)];
+        for (var hash = 0; hash < hashes.Length; hash++)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(hash * sizeof(ulong)), hashes[hash]);
+        }
+
+        return XxHash3.HashToUInt64(bytes);
     }
 
     // A bank whose vault is registered before its ledger, and whose one system writes the number of ticks

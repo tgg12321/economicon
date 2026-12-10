@@ -17,13 +17,13 @@ internal sealed class SystemStoreAccess
     private readonly Schedule _schedule;
 
     // By run order: the stores the system there declared to read, and those it declared to write.
-    private readonly TableStore[][] _reads;
-    private readonly TableStore[][] _writes;
+    private readonly IWorldStore[][] _reads;
+    private readonly IWorldStore[][] _writes;
 
     // The run order of the system now running.
     private int _running = NoSystem;
 
-    private SystemStoreAccess(Schedule schedule, TableStore[][] reads, TableStore[][] writes, bool checks)
+    private SystemStoreAccess(Schedule schedule, IWorldStore[][] reads, IWorldStore[][] writes, bool checks)
     {
         _schedule = schedule;
         _reads = reads;
@@ -41,8 +41,8 @@ internal sealed class SystemStoreAccess
     /// <exception cref="WorldLoadException">A system declared a store no module registered.</exception>
     internal static SystemStoreAccess Of(Schedule schedule, WorldStores stores, bool checks)
     {
-        var reads = new TableStore[schedule.Count][];
-        var writes = new TableStore[schedule.Count][];
+        var reads = new IWorldStore[schedule.Count][];
+        var writes = new IWorldStore[schedule.Count][];
         for (var order = 0; order < schedule.Count; order++)
         {
             var system = schedule.RegistrationAt(order);
@@ -72,13 +72,13 @@ internal sealed class SystemStoreAccess
 
         foreach (var store in _reads[order])
         {
-            store.Declared = DeclaredAccess.Read;
+            store.DeclaredAs(DeclaredAccess.Read);
         }
 
         // After the reads, so a store named in both lists is the system's to write.
         foreach (var store in _writes[order])
         {
-            store.Declared = DeclaredAccess.Write;
+            store.DeclaredAs(DeclaredAccess.Write);
         }
 
         _running = order;
@@ -103,12 +103,12 @@ internal sealed class SystemStoreAccess
 
         foreach (var store in _reads[order])
         {
-            store.Declared = DeclaredAccess.None;
+            store.DeclaredAs(DeclaredAccess.None);
         }
 
         foreach (var store in _writes[order])
         {
-            store.Declared = DeclaredAccess.None;
+            store.DeclaredAs(DeclaredAccess.None);
         }
 
         _running = NoSystem;
@@ -151,7 +151,31 @@ internal sealed class SystemStoreAccess
                     + "names every store it reads or writes when it is declared.");
     }
 
-    private static TableStore[] Declared(
+    /// <summary>
+    /// A spawn or a removal of an entity that has <paramref name="component"/> is being recorded
+    /// (<paramref name="act"/>: "spawns" or "removes"). It will put a row into the component or take one
+    /// out, so only the run of a system that declared the component to write may record it.
+    /// </summary>
+    /// <exception cref="StoreAccessException">
+    /// No system is running, or the one that is did not declare the component to write.
+    /// </exception>
+    internal void Recording(string act, NamespacedId component, DeclaredAccess declared)
+    {
+        if (declared == DeclaredAccess.Write)
+        {
+            return;
+        }
+
+        throw new StoreAccessException(
+            _running == NoSystem
+                ? $"Something {act} an entity that has component '{component}' while no system is running: "
+                    + "a spawn or a removal is recorded only by a system, during its own run."
+                : $"System '{_schedule.IdAt(_running)}' {act} an entity that has component '{component}', "
+                    + "which it did not declare to write: a system names every component of the entities "
+                    + "it spawns and removes among the stores it writes.");
+    }
+
+    private static IWorldStore[] Declared(
         SystemRegistration system, IReadOnlyList<NamespacedId> ids, string access, WorldStores stores)
     {
         if (ids.Count == 0)
@@ -159,7 +183,7 @@ internal sealed class SystemStoreAccess
             return [];
         }
 
-        var declared = new TableStore[ids.Count];
+        var declared = new IWorldStore[ids.Count];
         for (var i = 0; i < declared.Length; i++)
         {
             declared[i] = stores.Find(ids[i]) ?? throw new WorldLoadException(

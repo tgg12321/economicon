@@ -6,9 +6,11 @@
     <EconomiconSimTier>L</EconomiconSimTier>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The two engine assemblies a mod sees, and only their public API: Core's numbers, IDs and
-         instruments, and Sim's modules, systems and world. -->
+    <!-- The engine assemblies a mod sees, and only their public API: Core's numbers, IDs and instruments,
+         and Sim's modules, systems and world. -->
     <ProjectReference Include="../../src/Economicon.Core/Economicon.Core.csproj" />
     <ProjectReference Include="../../src/Economicon.Sim/Economicon.Sim.csproj" />
+    <!-- Content's public API, for the def type this mod brings: the registry it registers through. -->
+    <ProjectReference Include="../../src/Economicon.Content/Economicon.Content.csproj" />
   </ItemGroup>
 </Project>

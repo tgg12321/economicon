@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 
@@ -37,17 +38,20 @@ public sealed partial class EngineSuite : IDisposable
     // world has on (work/m1-table-stores-hashing/progress.md, T6).
     private const bool ChecksStoreAccess = false;
 
+    // No system of the suite's worlds splits its work, so the scheduler they are handed is the calling thread
+    // alone and makes no thread.
+    private readonly JobScheduler _worldJobs = new(threadCount: 1);
+
     private Profiler? _diagLoadProfiler;
     private MetricSampler? _diagLoadMetrics;
+    private JsonLinesLog? _diagLoadLog;
     private World? _diagLoadWorld;
-    private Profiler? _scheduleLoadProfiler;
-    private MetricSampler? _scheduleLoadMetrics;
-    private World? _scheduleLoadWorld;
     private FixedMathLoad? _fixedMath;
     private DMathLoad? _dmath;
     private RngDrawsLoad? _rngDraws;
     private EntityIdsLoad? _entityIds;
     private HashLoad? _hashLoad;
+    private SerializeLoad? _serializeLoad;
 
     /// <summary>
     /// The ticks the latest pass of <c>diag-load</c> ran, warm-up and measured, counted by the zones each
@@ -56,23 +60,19 @@ public sealed partial class EngineSuite : IDisposable
     public long DiagLoadTicksRun => (_diagLoadProfiler?.ZonesClosed ?? 0) / DiagModule.ZonesPerTick;
 
     /// <summary>
-    /// The ticks the latest pass of <c>schedule-load</c> ran, warm-up and measured, counted by the zone its
-    /// world opens around each of its systems; none until it has run.
-    /// </summary>
-    public long ScheduleLoadTicksRun =>
-        (_scheduleLoadProfiler?.ZonesClosed ?? 0) / ScheduleLoadModule.Systems;
-
-    /// <summary>
     /// Whether the world of the latest pass of <c>diag-load</c> checks its systems' store access; nothing
     /// until it has started. It does not: a pass measures the tick players get.
     /// </summary>
     public bool? DiagLoadChecksStoreAccess => _diagLoadWorld?.ChecksStoreAccess;
 
+    /// <summary>The log lines the latest pass of <c>diag-load</c> wrote; none until it has run.</summary>
+    public long DiagLoadLinesWritten => _diagLoadLog?.LinesWritten ?? 0;
+
     /// <summary>
-    /// Whether the world of the latest pass of <c>schedule-load</c> checks its systems' store access;
-    /// nothing until it has started. It does not, as <c>diag-load</c>'s does not.
+    /// The log lines the latest pass of <c>diag-load</c> dropped for being over its log's limit: none, as
+    /// long as the load is measured doing the work its baseline was stored with.
     /// </summary>
-    public bool? ScheduleLoadChecksStoreAccess => _scheduleLoadWorld?.ChecksStoreAccess;
+    public long DiagLoadLinesDropped => _diagLoadLog?.LinesDropped ?? 0;
 
     /// <summary>
     /// The sum of every product the latest pass of <c>fixed-math</c> accumulated; zero until it has run. A
@@ -121,8 +121,24 @@ public sealed partial class EngineSuite : IDisposable
     /// </summary>
     public long HashLoadUnwrittenStoreHashCount => _hashLoad?.UnwrittenStoreHashCount ?? 0;
 
+    /// <summary>
+    /// How many records the latest pass of <c>serialize-load</c> read back as they were written; none until
+    /// it has run. A tick throws on the first record that is not, so the count says which ticks really ran
+    /// and that every read of every one of them was checked.
+    /// </summary>
+    public long SerializeLoadRecordsReadBack => _serializeLoad?.RecordsReadBack ?? 0;
+
     /// <summary>The suite's scenarios, in the order one pass of the suite runs them (questions.md, A8).</summary>
     public BenchmarkScenario[] Scenarios() =>
+    [
+        .. ScenariosOnTheTickThread(), .. JobsLoadOnOneThreadAndOnEight(), CoreLoadScenario(),
+        .. CoreLoadWorldsVariants(),
+    ];
+
+    // The scenarios whose tick runs on the thread that calls it and no other. Apart from the two that hand
+    // their tick to a job scheduler (EngineSuite.JobsLoad.cs), so neither list outgrows the length the build
+    // allows a method.
+    private BenchmarkScenario[] ScenariosOnTheTickThread() =>
     [
         new($"{Name}:diag-load", DiagLoadWarmUpTicks, DiagLoadMeasuredTicks, DiagLoadBudget, StartDiagLoad)
         {
@@ -153,14 +169,36 @@ public sealed partial class EngineSuite : IDisposable
             // ticks really ran (goal.md, *Agents decide*, on whether a scenario reports extra numbers).
             Produced = () => FormattableString.Invariant($"0x{EntityIdsAccumulated:X16}"),
         },
-        new($"{Name}:schedule-load", ScheduleLoadWarmUpTicks, ScheduleLoadMeasuredTicks, ScheduleLoadBudget,
-            StartScheduleLoad)
-        {
-            // What each of the two hundred systems took: this scenario is the world's per-system cost and
-            // nothing else, so the systems are the whole of what it has to say.
-            Systems = () => SystemTimesOf(_scheduleLoadWorld),
-            StateHashes = () => StateHashesOf(_scheduleLoadWorld),
-        },
+        ScheduleLoadScenario(),
+        HashLoadScenario(),
+        FieldImageScenario(),
+        SerializeLoadScenario(),
+        PackOrderScenario(),
+        EntityLoadScenario(),
+        ContentReadScenario(),
+        RulesLoadScenario(),
+    ];
+
+    // A pass's schedulers and its logs have threads of their own, which end with the suite.
+    public void Dispose()
+    {
+        _diagLoadMetrics?.Dispose();
+        _diagLoadLog?.Dispose();
+        _scheduleLoadMetrics?.Dispose();
+        _scheduleLoadLog?.Dispose();
+        _entityLoadMetrics?.Dispose();
+        _entityLoadLog?.Dispose();
+        _coreLoadMetrics?.Dispose();
+        _coreLoadLog?.Dispose();
+        _fieldImage?.Dispose();
+        DisposeJobsLoad();
+        DisposeCoreLoadWorlds();
+        _worldJobs.Dispose();
+    }
+
+    // The newest scenarios are each made by a method of their own: written in place, the nine of them took
+    // Scenarios() past the length the build allows, and the next one added there costs one line.
+    private BenchmarkScenario HashLoadScenario() =>
         new($"{Name}:hash-load", HashLoadWarmUpTicks, HashLoadMeasuredTicks, HashLoadBudget, StartHashLoad)
         {
             // The last tick's hash, in the same 16 hex digits: the report then says which ticks really ran,
@@ -171,14 +209,18 @@ public sealed partial class EngineSuite : IDisposable
             // How many times the pass's ticks hashed the store no tick writes, a number in a field of its
             // own: 0 says a large store that did not change cost the pass nothing (goal.md, item 4).
             Counts = HashLoadCounts,
-        },
-    ];
+        };
 
-    public void Dispose()
-    {
-        _diagLoadMetrics?.Dispose();
-        _scheduleLoadMetrics?.Dispose();
-    }
+    private BenchmarkScenario SerializeLoadScenario() =>
+        new(
+            $"{Name}:serialize-load", SerializeLoadWarmUpTicks, SerializeLoadMeasuredTicks, SerializeLoadBudget,
+            StartSerializeLoad)
+        {
+            // The records the pass read back as they were written, a thousand a tick: the report then says
+            // which ticks really ran (work/m2-binary-format/goal.md, *Agents decide*, on whether a scenario
+            // reports extra numbers).
+            Produced = () => FormattableString.Invariant($"{SerializeLoadRecordsReadBack}"),
+        };
 
     // What a world scenario's latest pass took per system, and nothing before it has run. Every world
     // scenario answers through this one path, the engine's and a mod's alike (WorldSystemTimes).
@@ -200,9 +242,12 @@ public sealed partial class EngineSuite : IDisposable
     private Action<long> StartDiagLoad(TimeProvider time)
     {
         // The log's lines go to Stream.Null, as the old benchmark program's do: a tick pays for writing each
-        // line and for handing a full buffer to the stream, and not for a disk (DiagLoadBenchmark).
-        var profiler = new Profiler(time, RingCapacity);
+        // line and for handing a full buffer over to the log's own thread, and not for a disk
+        // (DiagLoadBenchmark). Its zones are captured and its lines are below the log's limit, so it does the
+        // work it did when its baseline was stored.
+        var profiler = new Profiler(time, RingCapacity) { Capturing = true };
         var metrics = new MetricSampler(RingCapacity);
+        var log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information, DiagLoadLogLinesPerTick);
 
         // A world of the engine's diag module alone: the pass's ticks are its ticks, so they carry everything
         // a tick of a world costs - the log context, the per-system timing and the tick's metric sample.
@@ -212,9 +257,11 @@ public sealed partial class EngineSuite : IDisposable
         {
             Seed = new WorldSeed(Seed),
             Time = time,
-            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
+            Log = log,
             Metrics = metrics,
             Profiler = profiler,
+            Jobs = _worldJobs,
+            ChunkSize = JobsLoad.ScenarioChunkSize,
             MaximumLiveEntityIds = MaximumLiveEntityIds,
             TimedTickCapacity = DiagLoadMeasuredTicks,
             ChecksStoreAccess = ChecksStoreAccess,
@@ -222,43 +269,15 @@ public sealed partial class EngineSuite : IDisposable
 
         // A pass of its own for every start. Nothing starts a suite twice today — the verb makes a new one
         // for each run — but the runtime holds a sampler's meters until it is disposed, so a second start
-        // disposes the pass before it and the last pass goes on dispose.
+        // disposes the pass before it and the last pass goes on dispose. The log's own thread ends the same way.
         _diagLoadMetrics?.Dispose();
+        _diagLoadLog?.Dispose();
         _diagLoadProfiler = profiler;
         _diagLoadMetrics = metrics;
+        _diagLoadLog = log;
         _diagLoadWorld = world;
 
         // The world numbers its own ticks from 0, as the pass does, so the tick it is handed is its own.
-        return _ => world.Advance();
-    }
-
-    // A world of the engine's schedule-load module alone: two hundred systems that do nothing, so the pass
-    // measures what the world costs per system - the log context, a zone, a clock reading and the tick's
-    // metric sample - and nothing of a system's own work. It keeps the measured ticks' times, as diag-load's
-    // does, so once the warm-up has rolled through the ring holds exactly the ticks the report judges.
-    private Action<long> StartScheduleLoad(TimeProvider time)
-    {
-        var profiler = new Profiler(time, RingCapacity);
-        var metrics = new MetricSampler(RingCapacity);
-        var world = new WorldBuilder([new ScheduleLoadModule()])
-        {
-            Seed = new WorldSeed(Seed),
-            Time = time,
-            Log = new JsonLinesLog(Stream.Null, WorldId, LogLevel.Information),
-            Metrics = metrics,
-            Profiler = profiler,
-            MaximumLiveEntityIds = MaximumLiveEntityIds,
-            TimedTickCapacity = ScheduleLoadMeasuredTicks,
-            ChecksStoreAccess = ChecksStoreAccess,
-        }.Build();
-
-        // A pass of its own for every start, as diag-load has: the sampler holds its meters until it is
-        // disposed, so the pass before this one goes now and the last one goes on dispose.
-        _scheduleLoadMetrics?.Dispose();
-        _scheduleLoadProfiler = profiler;
-        _scheduleLoadMetrics = metrics;
-        _scheduleLoadWorld = world;
-
         return _ => world.Advance();
     }
 
@@ -309,6 +328,16 @@ public sealed partial class EngineSuite : IDisposable
     {
         var load = new HashLoad();
         _hashLoad = load;
+
+        return load.RunTick;
+    }
+
+    // A pass of its own for every start, as the ones above have: the records and the buffer a pass writes
+    // into are made in its own start, and the count read after a pass is that pass's alone.
+    private Action<long> StartSerializeLoad(TimeProvider time)
+    {
+        var load = new SerializeLoad();
+        _serializeLoad = load;
 
         return load.RunTick;
     }

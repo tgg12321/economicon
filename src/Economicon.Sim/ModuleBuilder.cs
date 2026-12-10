@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Economicon.Core;
 
 namespace Economicon.Sim;
@@ -15,12 +17,14 @@ public sealed class ModuleBuilder
     private readonly List<SystemRegistration> _systems;
     private readonly List<PartRegistration> _parts;
     private readonly List<StoreRegistration> _stores;
+    private readonly EntityTables _entities;
 
     internal ModuleBuilder(
         NamespacedId module,
         List<SystemRegistration> systems,
         List<PartRegistration> parts,
         List<StoreRegistration> stores,
+        EntityTables entities,
         JsonLinesLog log,
         MetricSampler metrics,
         Profiler profiler)
@@ -29,6 +33,7 @@ public sealed class ModuleBuilder
         _systems = systems;
         _parts = parts;
         _stores = stores;
+        _entities = entities;
         Log = log;
         Metrics = metrics;
         Profiler = profiler;
@@ -77,6 +82,80 @@ public sealed class ModuleBuilder
         _stores.Add(new StoreRegistration(store, Module));
         return store;
     }
+
+    /// <summary>
+    /// The same registration, with <paramref name="shape"/> saying the store's rows are a grid, so a column
+    /// of it can be drawn as a picture. The shape is registration data: it changes no byte of the store's
+    /// form and no hash.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="shape"/> has a width or a height under 1, or <paramref name="rowCount"/> is negative.
+    /// Thrown out of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="shape"/> has cells that are not exactly <paramref name="rowCount"/>, or a column type
+    /// is not one a table holds (see <see cref="TableStore"/>). Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public TableStore AddTableStore(
+        NamespacedId id, int rowCount, GridShape shape, params ReadOnlySpan<Type> columnTypes)
+    {
+        var store = new TableStore(id, rowCount, shape, columnTypes);
+        _stores.Add(new StoreRegistration(store, Module));
+        return store;
+    }
+
+    /// <summary>
+    /// Makes an entity component for the world being built and registers it under <paramref name="id"/>: one
+    /// kind of data the world's entities carry, whose values the module's systems reach through the
+    /// component it gets back. A component is a store of the world, so its ID is one no other store of the
+    /// world has: two under one ID fail the world's load once every module has registered, naming both
+    /// modules.
+    /// </summary>
+    /// <typeparam name="T">
+    /// What one entity's value is: a whole number, a <see cref="Fixed64"/>, an <see cref="EntityId"/>, or a
+    /// struct of those in declared order with no gap between its fields.
+    /// </typeparam>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> is not a type a component holds. Thrown out of <see cref="IModule.Register"/>,
+    /// it fails the load naming the module.
+    /// </exception>
+    public Component<T> AddComponent<[DynamicallyAccessedMembers(ComponentLayout.Fields)] T>(NamespacedId id)
+        where T : unmanaged
+    {
+        var refused = ComponentLayout.WhyNotHeld(typeof(T), Unsafe.SizeOf<T>());
+        if (refused is not null)
+        {
+            throw new ArgumentException($"Component '{id}' cannot hold {typeof(T)}: {refused}.", nameof(id));
+        }
+
+        var component = new Component<T>(id, Module, _entities);
+        _entities.Add(component);
+        return component;
+    }
+
+    /// <summary>
+    /// Registers an archetype for the world being built: the set of exactly <paramref name="components"/>,
+    /// in any order. Every entity spawned with the archetype it gets back has those components and no others,
+    /// and all of them live in one table. Registering a set another module registered gives that same table.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A component is named twice, or was registered for another world than the one being built. Thrown out
+    /// of <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public Archetype AddArchetype(params ReadOnlySpan<Component> components) => _entities.AddArchetype(components);
+
+    /// <summary>
+    /// Registers a query for the world being built: the entities that have every one of
+    /// <paramref name="components"/>, whatever else they have, in whichever archetypes any module registers.
+    /// The module hands the query it gets back to its systems, which visit those entities through it. A
+    /// query of no components visits every entity.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// A component was registered for another world than the one being built. Thrown out of
+    /// <see cref="IModule.Register"/>, it fails the load naming the module.
+    /// </exception>
+    public EntityQuery AddQuery(params ReadOnlySpan<Component> components) => _entities.AddQuery(components);
 
     /// <summary>
     /// Adds a part of the module's own: a kind of part of the world that is not a system. Every part is built

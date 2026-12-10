@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Economicon.Testing;
 using Microsoft.Extensions.Logging;
@@ -118,6 +119,11 @@ public class StockroomTests
             Log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information),
             Metrics = metrics,
             Profiler = new Profiler(time, capacity: 64),
+
+            // No system of this world splits its work: a scheduler of the calling thread alone makes no
+            // thread, so nothing is left to dispose.
+            Jobs = new JobScheduler(threadCount: 1),
+            ChunkSize = 1,
             MaximumLiveEntityIds = 1,
             TimedTickCapacity = 8,
         }.Build();

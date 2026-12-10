@@ -21,4 +21,17 @@ public class AllocationTests
                 .And.Message.Contains("DOTNET_gcConcurrent"));
         Assert.That(runs, Is.Zero);
     }
+
+    [Test]
+    public void MeasureEveryThread_InAHostThatCollectsInTheBackground_RefusesNamingTheSettingAndRunsNothing()
+    {
+        var runs = 0;
+
+        Assert.That(
+            () => Allocation.MeasureEveryThread(warmUpRuns: 1, measuredRuns: 1, _ => runs++, static () => 0),
+            Throws.InvalidOperationException
+                .With.Message.Contains("<ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>")
+                .And.Message.Contains("DOTNET_gcConcurrent"));
+        Assert.That(runs, Is.Zero);
+    }
 }

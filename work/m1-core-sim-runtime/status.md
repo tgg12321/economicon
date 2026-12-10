@@ -1,3 +1,3 @@
-**Now:** World data you can check for a match is finished; things that come and go in the world is next
+**Now:** The full-size proof on every system is finished; the whole simulation is ready for you
 **Health:** on-track
-**Updated:** 2026-12-09T18:18:38Z
+**Updated:** 2026-12-10T14:20:00Z

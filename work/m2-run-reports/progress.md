@@ -286,3 +286,14 @@ Per *Approach* step 0 the orchestrating session restarts the autopilot when `m1-
   `EconProcessTests.UnknownVerb_ExitsTwo_WithTheUsageMessageOnStandardError_AndNothingOnStandardOutput`
   expect that five-verb line: the merge changes the message both of them pin. (The process test still read
   `bench, diag, info` on this branch before the merge, so T1's `run` verb had left it stale.)
+
+## 2026-12-10: Merged `origin/main` (M1 complete, M3 content packs, defs binding, rules compile, M2 field images)
+
+- `Program.cs`: main's `content` and `rules` verbs kept beside this goal's `run`; the unknown-verb line lists
+  all seven alphabetically (bench, content, diag, hash-trail, info, rules, run). Main's `rules` usage line
+  stays in its own `Rules` method.
+- `DiagCommandTests.UnknownVerb_ListsTheCommands` and `EconProcessTests.UnknownVerb_...` pin that seven-verb
+  line: the merge changes the message both of them check.
+- `NamespacedId.ReasonItIsNotAnId`: main's form (public, takes `ReadOnlySpan<char>`) kept with this branch's
+  summary; the branch's `string` entry in `PublicAPI.Unshipped.txt` is dropped, since a string converts to
+  the span and every caller (scenario file, defs, hash trail sections) compiles unchanged.

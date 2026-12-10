@@ -32,6 +32,13 @@ public class EngineTrailTests
 
     private const string EntityIdsSection = "engine:entity-ids";
 
+    private const string CoreLoadSection = "engine:core-load";
+
+    // A prefix of the core-load section's own ticks, as the reduced input set is a prefix of the whole one:
+    // what these tests ask of that section is that it is in the trail and under its own name, which holds at
+    // any number of ticks. Its own tests read its lines (CoreLoadTrailTests).
+    private const int FewCoreLoadTicks = 2;
+
     // The allocator script's bound, as the section writes it: 256 slots handed out over and over, so the row
     // is as much about the order a freed slot comes back in as about the first ID of each slot.
     private const int ScriptSlotBound = 256;
@@ -133,6 +140,7 @@ public class EngineTrailTests
         yield return DrawsSection;
         yield return IdKeysSection;
         yield return EntityIdsSection;
+        yield return CoreLoadSection;
     }
 
     [TestCaseSource(nameof(SectionRows))]
@@ -205,7 +213,10 @@ public class EngineTrailTests
 
         Assert.That(
             written,
-            Is.EqualTo(new[] { Fixed64Section, DMathSection, DrawsSection, IdKeysSection, EntityIdsSection }));
+            Is.EqualTo(new[]
+            {
+                Fixed64Section, DMathSection, DrawsSection, IdKeysSection, EntityIdsSection, CoreLoadSection,
+            }));
     }
 
     // The keys the IDs hash to are the other half of every draw above: a stream is keyed by the system that
@@ -398,7 +409,7 @@ public class EngineTrailTests
     private static byte[] BytesOfTheTrail()
     {
         using var output = new MemoryStream();
-        HashTrail.Write(output, EngineTrail.Sections(ReducedInputs, SampleLines));
+        HashTrail.Write(output, EngineTrail.Sections(ReducedInputs, SampleLines, FewCoreLoadTicks));
 
         return output.ToArray();
     }

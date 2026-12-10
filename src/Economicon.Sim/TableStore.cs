@@ -18,7 +18,7 @@ namespace Economicon.Sim;
 /// row count (8), one type code per column, zero bytes up to a multiple of 8, then each column's values in
 /// row order as they are in memory. The store's ID is not in it.
 /// </remarks>
-public sealed class TableStore : IStateStore
+public sealed class TableStore : IStateStore, IWorldStore
 {
     private const uint FormVersion = 1;
     private const int ColumnCountOffset = 4;
@@ -51,6 +51,9 @@ public sealed class TableStore : IStateStore
     // outside a world and in a world that does not check, where an access costs this one comparison.
     private SystemStoreAccess? _check;
 
+    // What the system now running declared it does with the table; none between two runs.
+    private DeclaredAccess _declared;
+
     /// <summary>
     /// A table of <paramref name="rowCount"/> rows with one column per type in
     /// <paramref name="columnTypes"/>, numbered from 0 in that order, every value zero.
@@ -61,6 +64,30 @@ public sealed class TableStore : IStateStore
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
     public TableStore(NamespacedId id, int rowCount, params ReadOnlySpan<Type> columnTypes)
+        : this(id, rowCount, shape: null, columnTypes)
+    {
+    }
+
+    /// <summary>
+    /// The same table, with <paramref name="shape"/> saying its rows are a grid, so a column of it can be
+    /// drawn as a picture. The shape is registration data and in no byte of the table's form: its bytes and
+    /// its hash are the same as the same table without one.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="shape"/> has a width or a height under 1, or <paramref name="rowCount"/> is negative.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="shape"/> has cells that are not exactly <paramref name="rowCount"/>, or a type in
+    /// <paramref name="columnTypes"/> is neither <see cref="long"/> nor <see cref="Fixed64"/>.
+    /// </exception>
+    /// <exception cref="PlatformNotSupportedException">The machine is big-endian.</exception>
+    public TableStore(NamespacedId id, int rowCount, GridShape shape, params ReadOnlySpan<Type> columnTypes)
+        // Cast so the call is the constructor below and not this one again.
+        : this(id, rowCount, (GridShape?)shape, columnTypes)
+    {
+    }
+
+    private TableStore(NamespacedId id, int rowCount, GridShape? shape, ReadOnlySpan<Type> columnTypes)
     {
         // Here, not where the bytes are written: a table that cannot give the form's bytes is never made, and
         // the tick pays nothing for the check.
@@ -78,8 +105,14 @@ public sealed class TableStore : IStateStore
                 FormattableString.Invariant($"Table store '{id}' cannot have {rowCount} rows."));
         }
 
+        if (shape is { } grid)
+        {
+            CheckTheShape(id, rowCount, grid);
+        }
+
         Id = id;
         RowCount = rowCount;
+        Shape = shape;
         _columnTypes = columnTypes.ToArray();
         _columns = new Array[_columnTypes.Length];
         for (var column = 0; column < _columns.Length; column++)
@@ -98,6 +131,12 @@ public sealed class TableStore : IStateStore
     /// <summary>The number of rows, the length of every column. It never changes.</summary>
     public int RowCount { get; }
 
+    /// <summary>
+    /// The grid the table's rows make, or none when it was registered without one. Registration data, not
+    /// state: it is in no byte of the table's form and changes no hash.
+    /// </summary>
+    public GridShape? Shape { get; }
+
     /// <summary>The values of a column to read, over the table's own memory: nothing is copied.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
     /// <exception cref="ArgumentException">The column holds another type than <typeparamref name="T"/>.</exception>
@@ -107,7 +146,7 @@ public sealed class TableStore : IStateStore
     public ReadOnlySpan<T> Read<T>(int column)
         where T : unmanaged
     {
-        _check?.Reading(Id, Declared);
+        _check?.Reading(Id, _declared);
         return Column<T>(column);
     }
 
@@ -125,7 +164,7 @@ public sealed class TableStore : IStateStore
     public Span<T> Write<T>(int column)
         where T : unmanaged
     {
-        _check?.Writing(Id, Declared);
+        _check?.Writing(Id, _declared);
         var values = Column<T>(column);
         _writtenSinceItsLastHash = true;
         return values;
@@ -134,13 +173,10 @@ public sealed class TableStore : IStateStore
     /// <summary>How many times the table was really hashed: a request it answered with the hash it had does not count.</summary>
     public long HashCount { get; private set; }
 
-    /// <summary>What the system now running declared it does with the table; none between two runs.</summary>
-    internal DeclaredAccess Declared { get; set; }
-
     public void WriteBytes(IBufferWriter<byte> writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        _check?.Reading(Id, Declared);
+        _check?.Reading(Id, _declared);
 
         writer.Write(_header);
         for (var column = 0; column < _columns.Length; column++)
@@ -155,7 +191,7 @@ public sealed class TableStore : IStateStore
     /// </summary>
     public ulong Hash()
     {
-        _check?.Reading(Id, Declared);
+        _check?.Reading(Id, _declared);
         if (_writtenSinceItsLastHash)
         {
             _lastHash = HashOfTheForm();
@@ -166,14 +202,12 @@ public sealed class TableStore : IStateStore
         return _lastHash;
     }
 
-    /// <summary>From here on the table asks <paramref name="check"/> before it is read or written.</summary>
-    internal void CheckedBy(SystemStoreAccess check) => _check = check;
+    void IWorldStore.CheckedBy(SystemStoreAccess check) => _check = check;
 
-    /// <summary>
-    /// Marks the table written, as handing a column out to write does: the world does it for every store a
-    /// system declared to write, once that system has run (design section 6).
-    /// </summary>
-    internal void MarkWritten() => _writtenSinceItsLastHash = true;
+    void IWorldStore.DeclaredAs(DeclaredAccess access) => _declared = access;
+
+    // As handing a column out to write does.
+    void IWorldStore.MarkWritten() => _writtenSinceItsLastHash = true;
 
     private ulong HashOfTheForm()
     {
@@ -185,6 +219,29 @@ public sealed class TableStore : IStateStore
         }
 
         return _hasher.GetCurrentHashAsUInt64();
+    }
+
+    // A shape has to be a grid of exactly the table's rows, so that the cell at (x, y) is the row
+    // y * Width + x and every row is a cell. The product is taken as a long: two int dimensions multiply
+    // past int, and an overflow that wrapped onto the row count would let a wrong shape through.
+    private static void CheckTheShape(NamespacedId id, int rowCount, GridShape shape)
+    {
+        if (shape.Width < 1 || shape.Height < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(shape),
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot have a grid shape of {shape.Width} x {shape.Height}: a shape's width and height are at least 1, and together they are the store's {rowCount} rows."));
+        }
+
+        var cells = (long)shape.Width * shape.Height;
+        if (cells != rowCount)
+        {
+            throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"Table store '{id}' cannot have a grid shape of {shape.Width} x {shape.Height}: its {cells} cells are not the store's {rowCount} rows."),
+                nameof(shape));
+        }
     }
 
     // Null for a type that is not on the list. One array per column, exactly as long as the table has rows.
@@ -224,19 +281,29 @@ public sealed class TableStore : IStateStore
             ? MemoryMarshal.AsBytes<long>((long[])_columns[column])
             : MemoryMarshal.AsBytes<Fixed64>((Fixed64[])_columns[column]);
 
-    private T[] Column<T>(int column)
-        where T : unmanaged
+    /// <summary>
+    /// The type the values of a column are, for whatever has to pick which kind of read to make before it
+    /// makes one (a picture of the column, say).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The table has no such column.</exception>
+    internal Type ColumnTypeAt(int column)
     {
-        if (column < 0 || column >= _columns.Length)
+        if (column < 0 || column >= _columnTypes.Length)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(column),
                 FormattableString.Invariant($"Table store '{Id}' has no column {column}: it has {_columns.Length}."));
         }
 
+        return _columnTypes[column];
+    }
+
+    private T[] Column<T>(int column)
+        where T : unmanaged
+    {
         // Compared, not left to the cast: the runtime lets a long[] pass a cast to ulong[], which would hand a
         // column out as a type that is not on the list (work/m1-table-stores-hashing/progress.md, T2).
-        if (_columnTypes[column] != typeof(T))
+        if (ColumnTypeAt(column) != typeof(T))
         {
             throw new ArgumentException(
                 FormattableString.Invariant(

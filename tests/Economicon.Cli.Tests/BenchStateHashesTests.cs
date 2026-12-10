@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO.Hashing;
 using System.Text.Json;
 using Economicon.Core;
+using Economicon.Core.Jobs;
 using Economicon.Sim;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -55,14 +56,17 @@ public class BenchStateHashesTests
         var vault = HashOfATableWhoseFirstValueIs(0);
 
         // The stores in the order of their IDs, which is the order the final state hash combines them in:
-        // the module registered the vault first.
+        // the world's own store of its entity IDs first, and the module registered the vault before the
+        // ledger.
         Assert.That(
             scenario.GetProperty("storeHashes").GetRawText(),
             Is.EqualTo(
-                $"[{{\"store\":\"{Ledger}\",\"hash\":\"{Text(ledger)}\"}},"
+                $"[{{\"store\":\"{NoEntities.StoreId}\",\"hash\":\"{Text(NoEntities.Hash)}\"}},"
+                + $"{{\"store\":\"{Ledger}\",\"hash\":\"{Text(ledger)}\"}},"
                 + $"{{\"store\":\"{Vault}\",\"hash\":\"{Text(vault)}\"}}]"));
         Assert.That(
-            scenario.GetProperty("finalStateHash").GetString(), Is.EqualTo(Text(CombinedInOrder(ledger, vault))));
+            scenario.GetProperty("finalStateHash").GetString(),
+            Is.EqualTo(Text(CombinedInOrder(NoEntities.Hash, ledger, vault))));
         Assert.That(run.ExitCode, Is.Zero);
     }
 
@@ -81,9 +85,9 @@ public class BenchStateHashesTests
 
         // One bounded line however many stores a world has; the JSON above carries every one of them.
         var final = CombinedInOrder(
-            HashOfATableWhoseFirstValueIs(TicksOfThePass), HashOfATableWhoseFirstValueIs(0));
+            NoEntities.Hash, HashOfATableWhoseFirstValueIs(TicksOfThePass), HashOfATableWhoseFirstValueIs(0));
         Assert.That(
-            run.Output, Does.Contain($"        final state hash {Text(final)}, stores 2" + Environment.NewLine));
+            run.Output, Does.Contain($"        final state hash {Text(final)}, stores 3" + Environment.NewLine));
         Assert.That(run.ExitCode, Is.Zero);
     }
 
@@ -123,12 +127,15 @@ public class BenchStateHashesTests
         return table.Hash();
     }
 
-    // xxHash3, by the package itself, of the two hashes as eight little-endian bytes each, first then second.
-    private static ulong CombinedInOrder(ulong first, ulong second)
+    // xxHash3, by the package itself, of the hashes as eight little-endian bytes each, in the order given.
+    private static ulong CombinedInOrder(params ReadOnlySpan<ulong> hashes)
     {
-        var bytes = new byte[2 * sizeof(ulong)];
-        BinaryPrimitives.WriteUInt64LittleEndian(bytes, first);
-        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(sizeof(ulong)), second);
+        var bytes = new byte[hashes.Length * sizeof(ulong)];
+        for (var i = 0; i < hashes.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(i * sizeof(ulong)), hashes[i]);
+        }
+
         return XxHash3.HashToUInt64(bytes);
     }
 
@@ -160,6 +167,11 @@ public class BenchStateHashesTests
                 Log = new JsonLinesLog(Stream.Null, world: 1, LogLevel.Information),
                 Metrics = metrics,
                 Profiler = new Profiler(clock, capacity: 8),
+
+                // No system of this world splits its work: a scheduler of the calling thread alone makes no
+                // thread, so nothing is left to dispose.
+                Jobs = new JobScheduler(threadCount: 1),
+                ChunkSize = 1,
                 MaximumLiveEntityIds = 1,
                 TimedTickCapacity = 1,
             }.Build();
