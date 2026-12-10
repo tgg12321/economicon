@@ -16,6 +16,7 @@ namespace Economicon.Sim;
 internal sealed class SystemStoreAccess
 {
     private const int NoSystem = -1;
+    private const int NoInvariant = -1;
 
     private readonly Schedule _schedule;
 
@@ -26,20 +27,32 @@ internal sealed class SystemStoreAccess
     // What the world's actions declared, and which of them is running inside the system now running.
     private readonly ActionStoreAccess _actions;
 
+    // By check order: the invariants of the world and the stores each declared to read. An invariant runs
+    // after the tick's last system, so it is granted its own reads and nothing to write.
+    private readonly Invariants _invariants;
+    private readonly IWorldStore[][] _invariantReads;
+
     // The run order of the system now running.
     private int _running = NoSystem;
+
+    // The check order of the invariant being checked right now.
+    private int _checking = NoInvariant;
 
     private SystemStoreAccess(
         Schedule schedule,
         IWorldStore[][] reads,
         IWorldStore[][] writes,
         ActionStoreAccess actions,
+        Invariants invariants,
+        IWorldStore[][] invariantReads,
         bool checks)
     {
         _schedule = schedule;
         _reads = reads;
         _writes = writes;
         _actions = actions;
+        _invariants = invariants;
+        _invariantReads = invariantReads;
         Checks = checks;
     }
 
@@ -47,13 +60,19 @@ internal sealed class SystemStoreAccess
     internal bool Checks { get; }
 
     /// <summary>
-    /// What every system of <paramref name="schedule"/> and every action in <paramref name="commands"/>
-    /// declared, resolved to the world's stores. With <paramref name="checks"/>, every store is handed this
-    /// check from here on.
+    /// What every system of <paramref name="schedule"/>, every action in <paramref name="commands"/> and
+    /// every invariant in <paramref name="invariants"/> declared, resolved to the world's stores. With
+    /// <paramref name="checks"/>, every store is handed this check from here on.
     /// </summary>
-    /// <exception cref="WorldLoadException">A system or an action declared a store no module registered.</exception>
+    /// <exception cref="WorldLoadException">
+    /// A system, an action or an invariant declared a store no module registered.
+    /// </exception>
     internal static SystemStoreAccess Of(
-        Schedule schedule, WorldStores stores, RegisteredCommands commands, bool checks)
+        Schedule schedule,
+        WorldStores stores,
+        RegisteredCommands commands,
+        Invariants invariants,
+        bool checks)
     {
         // The actions first: the command step declares what they declared, so an ID no module registered is
         // named with the action that declared it rather than with the step that runs it.
@@ -68,7 +87,15 @@ internal sealed class SystemStoreAccess
             writes[order] = stores.Declared("System", id, system.Module, system.Declaration.Writes, "writes");
         }
 
-        var access = new SystemStoreAccess(schedule, reads, writes, actions, checks);
+        var invariantReads = new IWorldStore[invariants.Count][];
+        for (var order = 0; order < invariantReads.Length; order++)
+        {
+            invariantReads[order] = stores.Declared(
+                "Invariant", invariants.IdAt(order), invariants.ModuleAt(order), invariants.ReadsAt(order), "reads");
+        }
+
+        var access = new SystemStoreAccess(
+            schedule, reads, writes, actions, invariants, invariantReads, checks);
         if (checks)
         {
             foreach (var store in stores.All)
@@ -185,13 +212,52 @@ internal sealed class SystemStoreAccess
         Declare(_writes[_running], DeclaredAccess.Write);
     }
 
+    /// <summary>
+    /// Before the invariant <paramref name="order"/>th in check order is checked: the stores it declared are
+    /// its to read, and no store of the world is its to write.
+    /// </summary>
+    internal void EnterInvariant(int order)
+    {
+        _checking = order;
+        if (Checks)
+        {
+            Declare(_invariantReads[order], DeclaredAccess.Read);
+        }
+    }
+
+    /// <summary>
+    /// After it was checked, whatever it did. Nothing is marked written: an invariant that wrote a store was
+    /// refused, so there is nothing of its to hash again.
+    /// </summary>
+    internal void LeaveInvariant()
+    {
+        var order = _checking;
+        _checking = NoInvariant;
+        if (Checks)
+        {
+            Declare(_invariantReads[order], DeclaredAccess.None);
+        }
+    }
+
     /// <summary>A store is being read. Between two ticks anything may read: a host looks at what it likes.</summary>
     /// <exception cref="StoreAccessException">
     /// A system is running, and neither it nor the action running inside it declared the store.
     /// </exception>
     internal void Reading(NamespacedId store, DeclaredAccess declared)
     {
-        if (_running == NoSystem || declared != DeclaredAccess.None)
+        if (declared != DeclaredAccess.None)
+        {
+            return;
+        }
+
+        if (_checking != NoInvariant)
+        {
+            throw new StoreAccessException(
+                $"Invariant '{_invariants.IdAt(_checking)}' reads store '{store}' without declaring it: an "
+                + "invariant names every store it reads when it is declared.");
+        }
+
+        if (_running == NoSystem)
         {
             return;
         }
@@ -212,6 +278,14 @@ internal sealed class SystemStoreAccess
         if (declared == DeclaredAccess.Write)
         {
             return;
+        }
+
+        if (_checking != NoInvariant)
+        {
+            throw new StoreAccessException(
+                $"Invariant '{_invariants.IdAt(_checking)}' writes store '{store}': an invariant reads the "
+                + "world and changes nothing, so that a run which checks its rules leaves the same world "
+                + "behind as a run which does not.");
         }
 
         if (_actions.Running)

@@ -222,11 +222,12 @@ public sealed partial class WorldBuilder
         var schedule = Schedule.Of(systems);
         RefuseATimeRingTheWorldCannotHold(schedule.Count);
 
-        // Last, so a store is checked only once it is a world's: a module fills its stores while it
-        // registers, before any system could have declared anything.
-        var access = SystemStoreAccess.Of(schedule, worldStores, commands, ChecksStoreAccess);
+        // The invariants in check order first: the access check resolves what each of them reads. It is made
+        // last, so a store is checked only once it is a world's and every module has filled its own.
+        var checks = Invariants.Of(invariants);
+        var access = SystemStoreAccess.Of(schedule, worldStores, commands, checks, ChecksStoreAccess);
         return new World(
-            schedule, Invariants.Of(invariants), worldStores, access, queue, events, tunables, entities, entityIds, this);
+            schedule, checks, worldStores, access, queue, events, tunables, entities, entityIds, this);
     }
 
     // Each module in dependency order, each with a builder of its own that carries its ID into the world's

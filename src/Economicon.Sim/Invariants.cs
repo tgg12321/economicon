@@ -14,15 +14,24 @@ internal sealed class Invariants
     private readonly NamespacedId[] _modules;
     private readonly IInvariant[] _checks;
 
+    // The stores each invariant declared it reads, in check order: what the world's access check grants it
+    // while it runs.
+    private readonly IReadOnlyList<NamespacedId>[] _reads;
+
     // Taken once at build: a check clears it and fills it only with what it finds broken, so a check that
     // finds nothing allocates nothing.
     private readonly List<InvariantFailure> _failures = [];
 
-    private Invariants(NamespacedId[] ids, NamespacedId[] modules, IInvariant[] checks)
+    private Invariants(
+        NamespacedId[] ids,
+        NamespacedId[] modules,
+        IInvariant[] checks,
+        IReadOnlyList<NamespacedId>[] reads)
     {
         _ids = ids;
         _modules = modules;
         _checks = checks;
+        _reads = reads;
     }
 
     internal int Count => _ids.Length;
@@ -30,6 +39,9 @@ internal sealed class Invariants
     internal NamespacedId IdAt(int order) => _ids[order];
 
     internal NamespacedId ModuleAt(int order) => _modules[order];
+
+    /// <summary>The stores the invariant <paramref name="order"/>th in check order declared it reads.</summary>
+    internal IReadOnlyList<NamespacedId> ReadsAt(int order) => _reads[order];
 
     /// <summary>The registered invariants in check order.</summary>
     /// <exception cref="WorldLoadException">Two invariants share an ID.</exception>
@@ -49,15 +61,17 @@ internal sealed class Invariants
 
         var modules = new NamespacedId[registered.Count];
         var checks = new IInvariant[registered.Count];
+        var reads = new IReadOnlyList<NamespacedId>[registered.Count];
         for (var order = 0; order < ids.Length; order++)
         {
             var registration = registered[atRegistration[order]];
             modules[order] = registration.Module;
             checks[order] = registration.Declaration.Invariant;
+            reads[order] = registration.Declaration.Reads;
         }
 
         NoTwoShareAnId(ids, modules);
-        return new Invariants(ids, modules, checks);
+        return new Invariants(ids, modules, checks, reads);
     }
 
     /// <summary>
@@ -67,7 +81,7 @@ internal sealed class Invariants
     /// At least one invariant reported a broken rule, or an invariant could not hold one of its numbers.
     /// </exception>
     /// <exception cref="InvariantThrewException">An invariant threw instead of reporting.</exception>
-    internal void Check(long tick)
+    internal void Check(long tick, SystemStoreAccess access)
     {
         _failures.Clear();
         for (var order = 0; order < _checks.Length; order++)
@@ -75,7 +89,10 @@ internal sealed class Invariants
             var context = new InvariantContext(tick, _ids[order], this, order);
 
             // The tick's boundary with a module's own code: whatever an invariant throws, the caller is told
-            // which invariant and which module it was rather than being handed a bare exception.
+            // which invariant and which module it was rather than being handed a bare exception. The stores
+            // this one declared are its to read while it runs, and no store is its to write: the access
+            // check refuses the rest, naming it.
+            access.EnterInvariant(order);
             try
             {
                 _checks[order].Check(in context);
@@ -90,6 +107,12 @@ internal sealed class Invariants
             catch (Exception cause)
             {
                 throw new InvariantThrewException(_ids[order], _modules[order], tick, cause);
+            }
+            finally
+            {
+                // Also when the check threw: what it declared is nobody's once it is over, and the tick's
+                // own hash reads every store between two runs.
+                access.LeaveInvariant();
             }
         }
 

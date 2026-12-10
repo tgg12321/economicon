@@ -36,6 +36,8 @@ Economicon.Sim.InvariantDeclaration
 Economicon.Sim.InvariantDeclaration.Id.get -> Economicon.Core.NamespacedId
 Economicon.Sim.InvariantDeclaration.Invariant.get -> Economicon.Sim.IInvariant!
 Economicon.Sim.InvariantDeclaration.InvariantDeclaration(Economicon.Core.NamespacedId id, Economicon.Sim.IInvariant! invariant) -> void
+Economicon.Sim.InvariantDeclaration.Reads.get -> System.Collections.Generic.IReadOnlyList<Economicon.Core.NamespacedId>!
+Economicon.Sim.InvariantDeclaration.Reads.init -> void
 Economicon.Sim.InvariantFailedException
 Economicon.Sim.InvariantFailedException.Failures.get -> System.Collections.Generic.IReadOnlyList<Economicon.Sim.InvariantFailure>!
 Economicon.Sim.InvariantFailedException.InvariantFailedException(string! message, System.Exception? innerException = null) -> void

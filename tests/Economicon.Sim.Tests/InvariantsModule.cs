@@ -27,9 +27,22 @@ internal sealed class InvariantsModule : IModule
 
     public IReadOnlyList<NamespacedId> DependsOn => [];
 
-    /// <summary>One invariant of a module, with the object that checks it.</summary>
-    internal static InvariantDeclaration Invariant(string id, IInvariant? check = null) =>
-        new(new NamespacedId(id), check ?? new NothingInvariant());
+    /// <summary>
+    /// One invariant of a module, with the object that checks it and the stores it declares it reads.
+    /// </summary>
+    internal static InvariantDeclaration Invariant(string id, IInvariant? check = null, params string[] reads)
+    {
+        var declared = new NamespacedId[reads.Length];
+        for (var i = 0; i < reads.Length; i++)
+        {
+            declared[i] = new NamespacedId(reads[i]);
+        }
+
+        return new InvariantDeclaration(new NamespacedId(id), check ?? new NothingInvariant())
+        {
+            Reads = declared,
+        };
+    }
 
     public void Register(ModuleBuilder builder)
     {

@@ -26,4 +26,13 @@ public sealed class InvariantDeclaration
 
     /// <summary>What checks the rule each time the world checks.</summary>
     public IInvariant Invariant { get; }
+
+    /// <summary>
+    /// The IDs of the stores this invariant reads. Every one of them has to be a store some module
+    /// registered, or the world fails to load. A world that checks fails an invariant that reads a store it
+    /// did not name here, and fails any invariant that writes a store at all: a rule reads the world and
+    /// changes nothing, so a run that checks its rules leaves the same world behind as one that does not
+    /// (<see cref="WorldBuilder.ChecksStoreAccess"/>).
+    /// </summary>
+    public IReadOnlyList<NamespacedId> Reads { get; init; } = [];
 }

@@ -294,7 +294,7 @@ public sealed partial class World
         // decision record). A world with checks off pays the one comparison that short-circuits here.
         if (CheckInterval > 0 && tick % CheckInterval == 0)
         {
-            _invariants.Check(tick);
+            _invariants.Check(tick, _access);
         }
 
         // The close of the tick is where Publish takes the hashes (design section 4.4): after the last
