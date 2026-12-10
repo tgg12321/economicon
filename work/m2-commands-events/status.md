@@ -1,3 +1,3 @@
-**Now:** A mod's own orders work, checked and refused by its own rules; 4 of 10 steps done
+**Now:** Mods can send each other messages inside a step, read in one order; 5 of 10 steps done
 **Health:** on-track
-**Updated:** 2026-12-10T09:38:00Z
+**Updated:** 2026-12-10T10:11:16Z

@@ -147,3 +147,50 @@ catch.
 system of its world running, and one run from inside a chunk of a parallel call.
 **To change it later:** Replace the one level with a stack in `ActionStoreAccess`; the public call, the
 declarations and every test stay as they are.
+
+## A13 (T5, 2026-12-10): A mod reads another mod's messages by naming the kind, never its code
+**Question:** A module publishes a sim event type; another module reads it by type ID (goal.md item 5), and
+the two may register in either order. What is the public shape of that, given a reader needs the payload type
+at compile time to read a span of it?
+**Options:** (a) Two calls on `ModuleBuilder`: `AddEventType<T>(id)` registers the type and
+`GetEventType<T>(id)` hands back the one some other module registers. Either order works, because the buffer
+is made by whichever call names the type first and the load then refuses a type no module registered and an
+ID two modules registered. (b) One call that registers on first use: a typo in a reader's ID would then
+quietly make a second type nothing publishes, instead of failing the load. (c) A read by ID at run time
+(`World.GetEventType(id)` or a lookup per read): a system is made while its module registers, so it would
+have no handle then; and a lookup on the tick path is what T2 and T4 already rejected for command types and
+actions.
+**Chosen:** (a). A reader names the ID and the payload struct and nothing else of the publishing pack; the
+payload struct may come from a shared assembly or from the publisher's own.
+**To change it later:** Both calls go through one internal method, so a third way in is an overload; nothing
+a world saves depends on it (events are not state).
+
+## A14 (T5, 2026-12-10): A step may publish 8,192 messages of a kind unless whoever builds the world says otherwise
+**Question:** What is the default per-tick event capacity, given the engine takes the memory for it once per
+event type?
+**Options:** (a) 8,192 of each type: the 10,000 sim events a tick the engine is budgeted for, split over two
+or more types as the early trial shaped them, at 128 KB a type for a 16-byte payload, so a sweep of 32 worlds
+of ten types pays 42 MB. (b) 16,384, the early trial's own figure: holds 10,000 of a single type, at twice
+the memory for room nothing yet uses. (c) A capacity named per type at registration: right for a world with
+one busy type and many quiet ones, and a number every registration would have to have an opinion about
+before any world is busy.
+**Chosen:** (a), as a `WorldBuilder` setting, so a game or a session passes its own.
+**To change it later:** One constant; nothing saved depends on it. (c) is where a per-type number goes if one
+number a world stops being enough.
+
+## A15 (T5, 2026-12-10): The engine asks a narrower question on the message path, after measuring the wide one
+**Question:** A publish must be refused from any thread but the one running the system, and from inside a
+chunk of a parallel call. The engine already had one call that answers both ("is this thread a worker, or
+does it hold a call?"), which spawns and removals use once each. Does the publish path use it?
+**Options:** (a) Mark the thread the world's systems are running on and compare against it, then ask the
+scheduler only whether this thread holds a call. Measured on the owner's PC in Release: 51.7 us a tick for
+10,000 events published and read, at 0 bytes. (b) Ask the existing call on every publish: the same refusals,
+measured at 356 us a tick — 34 ns a publish, a third of the whole 1 ms the scenario is budgeted for, for a
+question the thread mark had already half answered (a worker is never the thread a system runs on). (c) The
+thread mark alone: 16.6 us a tick, and not exact — it misses a chunk the system's own thread is running,
+which is the case that would make a tick's events come in a different order from run to run.
+**Chosen:** (a), with a new internal `JobScheduler.HoldsACallOnThisThread()`. The refusal's own message still
+asks the wide question, where it is about to throw anyway, so a worker is told it published from inside a
+chunk rather than from another thread.
+**To change it later:** One condition in the publish path and one method in the scheduler; every refusal and
+every test stays as it is.

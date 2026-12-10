@@ -61,6 +61,27 @@ public class WorldEventRefusalTests
         Assert.That(failure.Message, Does.Contain($"'{SignalsModule.Posted}'").And.Contain("no system"));
     }
 
+    // A world whose tick failed is nobody's system either: the mark the publish compares against comes off
+    // whether the tick ran to the end or threw.
+    [Test]
+    public void Publish_AfterATickOneOfTheWorldsSystemsFailed_FailsSayingNoSystemOfItsWorldIsRunning()
+    {
+        using var host = new WorldHost();
+        SystemContext seen = default;
+        var signals = PublishingOn(_ => (in SystemContext context) =>
+        {
+            seen = context;
+            throw new InvalidOperationException("the system's own failure");
+        });
+        var world = host.Build([signals]);
+        Assert.Throws<InvalidOperationException>(world.Advance);
+
+        var failure = Assert.Throws<InvalidOperationException>(
+            () => signals.Made!.Publish(in seen, new Signal(1, 10)));
+
+        Assert.That(failure.Message, Does.Contain("no system"));
+    }
+
     [Test]
     public void Publish_WithAContextNoWorldGaveOut_FailsSayingSo()
     {

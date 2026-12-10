@@ -266,6 +266,20 @@ public sealed class World
     public void Advance()
     {
         var tick = Tick;
+        try
+        {
+            RunTick(tick);
+        }
+        finally
+        {
+            // Also when a system threw: nothing may publish into a world no tick of which is running, and a
+            // host that looks at a world whose tick failed is nobody's system.
+            _events.NoPublishing();
+        }
+    }
+
+    private void RunTick(long tick)
+    {
         var changesAt = _schedule.StructuralChangesAt;
         RunSystems(0, changesAt, tick);
 
@@ -341,8 +355,6 @@ public sealed class World
             _times[slot + order] = closed - boundary;
             boundary = closed;
         }
-
-        _events.NoPublishing();
     }
 
     /// <summary>What the system a tick runs <paramref name="order"/>th is told when the next tick runs it.</summary>

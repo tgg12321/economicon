@@ -259,6 +259,12 @@ public sealed class WorldBuilder
                 $"A world's hash trail must keep at least one hash tick, not {HashTickCapacity}."));
         }
 
+        if (EventCapacity < 0)
+        {
+            throw new WorldLoadException(FormattableString.Invariant(
+                $"A world's tick cannot publish {EventCapacity} events of one type."));
+        }
+
         RefuseACommandQueueNoWorldCanHave();
     }
 
@@ -281,12 +287,6 @@ public sealed class WorldBuilder
         {
             throw new WorldLoadException(FormattableString.Invariant(
                 $"A command's payload cannot be limited to {CommandPayloadByteLimit} bytes."));
-        }
-
-        if (EventCapacity < 0)
-        {
-            throw new WorldLoadException(FormattableString.Invariant(
-                $"A world's tick cannot publish {EventCapacity} events of a type."));
         }
     }
 

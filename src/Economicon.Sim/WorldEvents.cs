@@ -60,14 +60,14 @@ internal sealed class WorldEvents
     internal WorldEvent<T> Of<T>(NamespacedId id, NamespacedId module, bool registering)
         where T : unmanaged
     {
-        var buffer = Find(id);
-        if (buffer is null)
+        var found = Find(id);
+        if (found is null)
         {
-            var made = new WorldEvent<T>(id, module, this, Capacity);
-            _buffers.Add(made);
-            buffer = made;
+            found = new WorldEvent<T>(id, module, this, Capacity);
+            _buffers.Add(found);
         }
-        else if (buffer is not WorldEvent<T>)
+
+        if (found is not WorldEvent<T> buffer)
         {
             throw new ArgumentException(
                 $"Event type '{id}' carries another payload than {typeof(T)}: the module that registered it "
@@ -78,13 +78,13 @@ internal sealed class WorldEvents
 
         if (!registering)
         {
-            return (WorldEvent<T>)buffer;
+            return buffer;
         }
 
-        if (buffer.RegisteredBy != default)
+        if (found.RegisteredBy != default)
         {
             // In ID order: what a host prints may not depend on which module happened to register first.
-            var left = buffer.RegisteredBy;
+            var left = found.RegisteredBy;
             throw new ArgumentException(
                 $"Two event types have the event type ID '{id}': one from module "
                 + $"'{(left <= module ? left : module)}' and one from module "
@@ -92,8 +92,8 @@ internal sealed class WorldEvents
                 nameof(id));
         }
 
-        buffer.RegisteredBy = module;
-        return (WorldEvent<T>)buffer;
+        found.RegisteredBy = module;
+        return buffer;
     }
 
     /// <summary>

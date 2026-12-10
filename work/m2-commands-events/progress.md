@@ -686,3 +686,248 @@ commands (goal.md, *Out*). The speed and allocation numbers are in the decision 
 - The acting player slot still does not reach an action (T3's follow-up, still open).
 - TestMod's dispatch payload already goes through the engine's byte format (questions.md, A11); T8 has the
   engine's own test command types and the fuzz test left to move.
+
+## T5 — Sim events: registered by ID, published through the context, read in a fixed order (2026-12-10)
+
+A module's systems and actions can now tell the rest of the world what happened, within the tick: a module
+registers an event type by `pack:name` with its payload struct, any other module reaches the same type by
+that ID, and a system publishes through the context it runs in. The systems after it in the tick's run order
+read what it published, in publish order. Events live one tick: the queue is empty at every boundary, nothing
+of it is world state, and nothing is ever dropped to make room.
+
+**What was built** (all in `Economicon.Sim`, declared in `PublicAPI.Unshipped.txt`):
+- `WorldEvent<T>` (`T : unmanaged`): `Id`, `Publish(in SystemContext, in T)` and `PublishedThisTick`
+  (a `ReadOnlySpan<T>` of the tick's events so far, in publish order).
+- `ModuleBuilder.AddEventType<T>(id)` registers the type and hands it back; `GetEventType<T>(id)` hands back
+  the type another module registers, so two packs react to each other knowing nothing but the ID and the
+  payload. Either may register first.
+- `WorldBuilder.EventCapacity` (default 8,192) and `World.EventQueueIsEmpty`.
+- Internal: `WorldEvents` (the world's buffers, the thread its systems run on, the refusals) and
+  `IEventBuffer` (what `WorldEvents` needs of a type whatever its payload).
+- `Economicon.Core`: `JobScheduler.HoldsACallOnThisThread()`, the half of `RunsAChunkOnThisThread` that does
+  not look through the workers (the measurement below).
+- The engine's third metric series in every world, `engine:events.published`, the tick's total over every
+  type, recorded once a tick at the close of the tick.
+
+### Decision: the event buffer as built (T5, 2026-12-10)
+**Options:** T1 chose E1 (a typed array per event type, appended in publish order) over E2 (one byte arena
+with a chain per type), measured at 141-156 us against 170-182 us a tick for 10,000 events, both at 0 bytes.
+This task built E1 and settled the two things T1 left open:
+- **Who the buffer belongs to.** **(a) The buffer is the public handle**: `WorldEvent<T>` holds the payload
+  array, the count and nothing else, so a registration hands back the very object a publish appends to and a
+  read spans — one type, one indirection, and the handle a module keeps is the thing. **(b) A public handle
+  over an internal buffer** (as `Component<T>` is over `EntityTables`): one more type and one more hop per
+  publish, which buys nothing here because a buffer has no table to look a row up in.
+- **How a type is found by ID.** **(a) Made on first mention, in a list the world walks at registration**: a
+  `GetEventType` before the `AddEventType` makes the buffer and marks nobody as its owner; the load then
+  refuses a type no module registered. A world's types are a handful and registration is not the tick path,
+  so a list walk is right and no dictionary is held (which the determinism rule would make unordered).
+  **(b) A handle filled in at the end of the build**: a mutable field on every public handle and a second
+  phase nothing else in the builder has.
+**Sources:** T1's record and its measurements (above), this repository (`ModuleBuilder.AddComponent` and
+`Component<T>` for (b)'s shape, `RegisteredCommands` for the list-walk registration), and this task's own
+measurements: `WorldAllocationTests.Advance_PublishingAndReadingTenThousandEventsATickAfterWarmUp_AllocatesNothing`
+(0 bytes) and the timing below (51.7 us a tick for 10,000 published and read).
+**Chosen:** (a) and (a).
+
+### Decision: how an event payload struct is constrained (T5, 2026-12-10)
+**Options:**
+- **(a) `where T : unmanaged`, the compiler's own constraint.** Microsoft's reference defines an unmanaged
+  type as one of the built-in numeric types, "Any `enum` type", "Any `pointer` type", "A `tuple` whose
+  members are all of an unmanaged type" or "Any user-defined `struct` type that contains fields of unmanaged
+  types only"; a reference type is not among them, and the page's managed example "is managed because it has
+  the fields of the `object` type, which is managed". A field of a nested struct must itself be an unmanaged
+  type, so no reference can hide at any depth. The constraint "enforces that the type must be a `struct`" and
+  rules pointers out itself ("a non-pointer, non-nullable unmanaged type"). It costs nothing at run time and
+  the same constraint is already on `IAction<TInput>` and `ModuleBuilder.AddComponent`. Checked by the
+  compiler: a payload struct with an `object` field was tried in this session and the build refused it
+  (`CS8377`), so a mod cannot ship one.
+- **(b) The check a component's type gets** (`ComponentLayout.WhyNotHeld`, by reflection at registration):
+  it also refuses padding, a non-sequential layout and an `enum`, because a component's bytes are hashed and
+  saved as they lie. An event is not world state (not hashed, not saved, gone at the tick's end), so those
+  refusals would turn away payloads that are perfectly safe — an `enum`, a `bool`, a struct with a gap — for
+  a guarantee nothing needs.
+- **(c) `where T : struct` and a run-time `RuntimeHelpers.IsReferenceOrContainsReferences<T>()`**: the same
+  answer as (a), later, as an exception a mod author meets at run time instead of a build error.
+**Sources:** <https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/unmanaged-types>
+and <https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/where-generic-type-constraint>
+(opened in this session; the quotes above are those pages'), this repository
+(`src/Economicon.Sim/ComponentLayout.cs`, `IAction<TInput>`), and the build experiment above.
+**Chosen:** (a). Goal.md asks only that an event carry no managed reference, and that is exactly what the
+constraint says, at no cost and before the code runs.
+
+### Decision: how a system declares the events it reads (T5, 2026-12-10)
+**Options:**
+- **(a) It does not; it orders itself after the publisher with the constraints the schedule already has.**
+  A reader holds the type (from `AddEventType` or `GetEventType`) and reads a span; where it runs among the
+  tick's systems is said with `SystemDeclaration.Before`/`After`, which `m1-world-schedule` already resolves
+  into one order. Nothing new to declare, nothing new to validate, and a reader that names no constraint
+  reads whatever ran before it, which is what design section 4.7 describes.
+- **(b) The event types a system reads are part of its declaration, and the schedule orders a reader after
+  every publisher of that type.** Bevy puts the type in the system's signature (`EventReader<'w, 's, E>` is a
+  `SystemParam`), and what that buys there is concurrency, not order: "systems with `EventReader<T>` param can
+  be executed concurrently (but not concurrently with `EventWriter<T>` systems for the same event type)", and
+  its own docs warn that "If no ordering is applied between writing and reading systems, there is a risk of a
+  race condition" — so the user still orders them. Deriving the order here would also be ambiguous with two
+  publishers in different phases, and would quietly contradict a module's own `Before` constraint.
+- **(c) Declared for an access check, as a system's stores are.** A store is checked because it is world
+  state that two systems could race for; an event buffer is not state, and a reader of a type nobody
+  published gets an empty span rather than a wrong answer. Flecs, which does declare the events an observer
+  reacts to (`.events = { EcsOnSet }` in C, `.event(flecs::OnSet)` in C++), uses the declaration to pick
+  which observers an operation invokes, not to check access, and its order among observers of one event is
+  undefined.
+**Sources:** <https://docs.rs/bevy_ecs/0.13.1/src/bevy_ecs/event.rs.html> and
+<https://www.flecs.dev/flecs/ObserversManual.html> (both opened in this session; the quotes are those pages',
+and the Bevy page was cut at about two thirds), and this repository (`SystemOrder`, `SystemStoreAccess`).
+**Chosen:** (a). Also taken from the two: Bevy's buffers "will grow indefinitely if update is never called"
+and an event not read in time is "dropped silently" — goal.md asks for the opposite of both, and the
+per-tick capacity with its refusal is what gives it.
+
+### Decision: how section 4.7's read order is produced without allocating (T5, 2026-12-10)
+**Options:**
+- **(a) Append order is the order.** The systems of a tick run one after another on one thread, so appending
+  to a type's array puts the events in exactly "publishing system's run order, then sequence within that
+  system"; a reader takes `ReadOnlySpan<T>` over the first `count` of them. No key is stored, nothing is
+  sorted, and a system that runs before a publisher reads a span of length 0 for free. The engine's command
+  step is the first system of every world, so an action's events order ahead of every module system's, which
+  is what goal.md asks, with no code of its own.
+- **(b) Each event carries (publishing system's order, sequence) and a read sorts by it.** The same order at
+  a sort a tick, with a comparer on the tick path; the entity command buffer needs this because a tick's
+  spawns and removals are recorded in no fixed order and applied together, and a sim event is read where it
+  was published. T1's measurement of layout B (a sort on drain) also showed `Span.Sort` with a struct
+  comparer allocating 88 B a tick.
+- **(c) One queue for every type with a header chain** (T1's E2): the order comes out of the chain, measured
+  slower, and a read is an enumerator over bytes rather than a span.
+**Sources:** T1's record and its numbers, this repository (`EntityCommands.KeyOf` for (b) as the engine
+already does it where it is needed; `World.RunSystems`, which runs a phase's systems in order on the calling
+thread), and this task's tests
+(`Advance_WithASystemAfterAPublisher_ReadsWhatThePublisherPublishedInPublishOrder`,
+`Advance_WithTwoPublishingModulesHandedInEitherOrder_ReadsTheirEventsInOneOrder`,
+`Advance_WithAnActionPublishingWhileItApplies_OrdersItsEventsAsTheEnginesCommandStep`) and its 0-byte
+measurement.
+**Chosen:** (a). What keeps it honest is that nothing else may publish: a publish from another thread or from
+inside a chunk is refused, so append order is a run's order and not a race's.
+
+### Decision: how many events of a type a tick may publish by default (T5, 2026-12-10)
+**Options:**
+- **(a) 8,192 of each type, a setting of `WorldBuilder`.** The engine is budgeted for 10,000 sim events a
+  tick (goal.md, *Performance*), which T1's prototype split over two types of 5,000; 8,192 holds either of
+  those with room to spare, and costs 128 KB a type at a 16-byte payload, so a world of ten event types pays
+  1.3 MB and a sweep of 32 such worlds 42 MB.
+- **(b) T1's prototype figure, 16,384.** Covers the budgeted 10,000 even when one type carries every one of
+  them, at 256 KB a type: 2.6 MB for ten types and 82 MB for a sweep of 32, for room nothing yet uses.
+- **(c) A capacity named per event type at registration.** The right answer for a world with one busy type
+  and fifty quiet ones, and an argument every registration has to have an opinion about before any world is
+  busy; the code-quality rule says to add it when a caller needs it.
+**Sources:** goal.md's *Performance* table, T1's prototype (two publishers of 5,000), `WorldBuilder`'s
+existing defaults and their reasoning (questions.md, A9), and the timing below.
+**Chosen:** (a). A game or a mod whose one type carries ten thousand a tick passes its own number, and (c) is
+where that goes if naming one per world stops being enough.
+
+### The publish path's cost, and the one thing taken off it (T5, 2026-12-10)
+A publish has to refuse a thread that is not the one running the system, and a chunk of a parallel call the
+system's own thread is running (goal.md keeps publishing from job workers out of this child). The first form
+asked `JobScheduler.RunsAChunkOnThisThread()` on every publish, as `SystemContext.Spawn` does once per spawn.
+Measured on the owner's PC in Release with a throwaway program under git-ignored `tmp/t5-timing/`
+(questions.md, A2: a real `World`, `ChecksStoreAccess = false`, a 16-thread scheduler, two publishers of
+5,000 events and a reader after both, 300 warm-up ticks then 3,000 measured, `Stopwatch.GetTimestamp` around
+`Advance`, bytes from `GC.GetAllocatedBytesForCurrentThread`; other lanes were running):
+
+| The publish check | median us a tick | p99 | max | B/tick |
+|-------------------|------------------|-----|-----|--------|
+| `RunsAChunkOnThisThread()` on every publish | 356.1 / 356.3 / 359.0 | 388-585 | 436-709 | 0 |
+| the thread mark only (not exact: misses a chunk on the system's own thread) | 16.6 / 16.3 | 18.5-19.1 | 23.5-29.6 | 0 |
+| the thread mark, then `HoldsACallOnThisThread()` | 51.7 / 51.7 / 51.8 | 54.6-55.3 | 77.9-140.1 | 0 |
+| the same world with no events | 0.2 | 0.2 | 0.2-13.6 | 0 |
+
+So the whole chunk question cost 34 ns a publish, 340 us of a tick of ten thousand — a third of the 1 ms the
+scenario is budgeted for, spent on a question the thread mark had already half answered.
+`RunsAChunkOnThisThread` is "a worker thread, or a thread holding a call"; the world's publishing mark
+already refuses every worker, because a worker is never the thread a system runs on, so all that is left to
+ask is the second half. `JobScheduler.HoldsACallOnThisThread()` is that half, and with it the goal's whole
+event load is 51.7 us a tick at 0 bytes, about 2.6 ns an event published and read. The refusal's own message
+still asks the whole question, in the path that is about to throw, so a worker publishing from inside a chunk
+is told it published from inside a chunk rather than from another thread.
+
+The world marks the thread once per `Advance` rather than once per system: at 201 systems a tick, a
+`Environment.CurrentManagedThreadId` read per system would be about as much as an empty tick costs in total.
+The mark comes off in a `finally` around the tick, so a world whose system threw is nobody's system either.
+
+**What a world with no event type pays.** Every world now closes its tick on the event buffers and records
+the tick's total, so the engine's own loads pay for a mechanism they do not use.
+`dotnet run -c Release --project src/Economicon.Cli -- bench engine --against f965c36` (the commit before
+this task) on the owner's PC, five other lanes running: `16 scenarios: 16 passed, 0 failed`, every scenario
+at 0 bytes. The ratios it reported: `engine:jobs-load-8-threads` 1.029 (interval 0.931 to 1.113; base median
+877,300 ns, this build 902,800 ns), `engine:pack-order` 0.995 (0.832 to 1.163; 20,836,900 and 20,722,500 ns),
+`engine:rng-draws` 1.013 (0.966 to 1.052; 2,131,500 and 2,158,900 ns), `engine:serialize-load` 0.995 (0.844
+to 1.102; 19,700 and 19,600 ns) and `engine:schedule-load` 1.055 (1.016 to 1.131; 12,800 and 13,500 ns); the
+other eleven passed with nothing to report. Every scenario's maxima went over its own budget in both builds'
+runs alike while the other lanes ran, which that mode reports and does not judge.
+
+`engine:schedule-load`'s interval does not hold 1.0, so its +700 ns a tick over 201 systems was chased: the
+one call a tick that could cost that much is `Counter<long>.Add`, which goes through a listener. Measured
+with the timing program above on a 201-system world of its own, recording the total every tick against
+skipping the record when the tick published none (which samples the same 0, because a counter's pending value
+goes back to 0 at every sample): 6.1 / 6.2 / 6.3 us a tick against 6.2 / 6.0 / 6.2, at 0 bytes both ways. The
+call is not measurable, so nothing was changed for it (the performance rule: optimize only with a measurement
+showing the need), and `schedule-load`'s reading is the busy machine's, as T4's `engine:field-image` reading
+of 1.092 was on a change that did not touch it.
+
+**Evidence.** `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 17.2s` (build, fast tests, guard scan).
+Key tests, in `tests/Economicon.Sim.Tests`:
+- The mechanism (`WorldEventTests`): `Advance_WithASystemAfterAPublisher_ReadsWhatThePublisherPublishedInPublishOrder`,
+  `Advance_WithASystemBeforeAPublisher_ReadsNoneOfThatTicksEventsFromIt`,
+  `Advance_AfterATickWithEvents_StartsTheNextTickWithNoneOfTheEarlierTicks`,
+  `EventQueueIsEmpty_AtEveryTickBoundaryOfAWorldThatPublishes_IsTrue`,
+  `Advance_WithTwoPublishingModulesHandedInEitherOrder_ReadsTheirEventsInOneOrder` (two worlds, the modules
+  handed in and reversed), `Advance_WithAnActionPublishingWhileItApplies_OrdersItsEventsAsTheEnginesCommandStep`
+  and `Advance_WithTicksOfKnownEvents_SamplesHowManyEachTickPublished` (3 ticks of 2 events each).
+- Registration (`WorldEventRegistrationTests`): `Build_WithTwoModulesRegisteringOneEventTypeId_FailsNamingThatIdAndBothModules`,
+  `Build_WithAnEventTypeNoModuleRegistered_FailsNamingTheTypeAndTheModuleThatReadsIt`,
+  `Build_WithAModuleNamingAnEventTypeWithAnotherPayload_FailsNamingTheTypeAndThePayload` and
+  `Build_WithAModuleNamingATypeAnotherModuleRegisters_GivesBothTheSameEventType`.
+- The refusals (`WorldEventRefusalTests`): `Publish_FromAnotherThreadThanTheOneRunningTheSystem_FailsSayingSo`,
+  `Publish_FromInsideAChunk_FailsSayingToPublishOnTheSystemsOwnThread` (1 thread and 8),
+  `Publish_BetweenTwoTicks_...`, `Publish_AfterATickOneOfTheWorldsSystemsFailed_...`,
+  `Publish_WithAContextNoWorldGaveOut_...`,
+  `Publish_PastThePerTickCapacity_FailsTheTickNamingTheTypeTheSystemAndTheLimit` and
+  `Build_WithANegativeEventCapacity_FailsNamingTheNumber`.
+- 0 bytes: `WorldAllocationTests.Advance_PublishingAndReadingTenThousandEventsATickAfterWarmUp_AllocatesNothing`
+  (10,000 events published and read a tick, 100 warm-up ticks then 100 measured — fewer ticks than the other
+  measurements take, because the path runs twenty million times here and the fast tier allows a second).
+- Red first, and each new behavior proven by taking it out again: with the tick never clearing its events, 5
+  of the 19 failed (the next-tick, boundary, before-a-publisher, order and metric tests); with
+  `PublishedThisTick` handing back the whole array instead of the published part, the same 5; with the
+  publish refusal gone, exactly the 5 refusal tests; with a full buffer dropping the event instead of
+  failing, exactly the capacity test; with a type nobody registered taken and a second registration allowed,
+  exactly those 2; with the payload mismatch allowed, exactly that 1; and with
+  `HoldsACallOnThisThread` never true, exactly the two chunk cases, which is what proves that the thread
+  mark alone does not catch a chunk the system's own thread runs.
+
+**Looked at.** `dotnet run --project src/Economicon.Cli -- diag --json --runs tmp/t5-look`: exit code 0, and
+the run's `metrics.json` lists 103 series, the last three the engine's own — `engine:commands.applied`,
+`engine:commands.rejected` and `engine:events.published` — the new one 0 at every tick, because the
+diagnostics load publishes no event. The event path's own numbers come from the timing program above (its
+read total, 24,995,000, is the sum of all 10,000 payloads of each tick, so every event published was read).
+There is still no `econ` verb that publishes a sim event (goal.md, *Out*); T6 gives the host the tick's
+outbound events, which is where a verb will read them.
+
+**Notes for review, and the tests this task rewrote.**
+- `src/Economicon.Sim/PublicAPI.Unshipped.txt`: the nine lines of `WorldEvent<T>`, the two `ModuleBuilder`
+  calls, `World.EventQueueIsEmpty` and `WorldBuilder.EventCapacity`.
+- Every world now registers a third engine metric series, so expectations of how many a world has changed
+  with no assertion dropped: `tests/Economicon.Cli.Tests/DiagWorld.cs` names it in the one place the others
+  are named (`EngineSeries`, now three, which `NamesAlreadyInUseTests`, `DiagCommandTests` and `DiagLoadTests`
+  read), and the slow `CoreLoadWorldsTests.EngineMetricSeriesOfAWorld` went from 2 to 3.
+- `src/Economicon.Core/Jobs/JobScheduler.cs`: `HoldsACallOnThisThread()`, added for the measurement above.
+
+**Follow-ups noticed.**
+- A world built with `EventCapacity` 0 refuses every publish with "published more than 0 events", which
+  reads oddly for a world built to take none; it is the same shape as a command queue of capacity 0 and
+  nothing yet builds one.
+- Publishing from a job worker inside a system is out of this child (goal.md, *Out*). When a system needs it,
+  the per-chunk buffer and the merge in chunk order go where the refusal is now.
+- A type's capacity is the world's, not the type's (the decision record above): a world with one busy event
+  type and many quiet ones pays for the busy one everywhere.
+- `WorldEvents.Find` walks the world's event types by ID at registration, as `WorldStores` and
+  `RegisteredCommands` walk theirs; T4's follow-up about sharing that sort-and-scan now has a third caller.
