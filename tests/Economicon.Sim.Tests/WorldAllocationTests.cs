@@ -382,6 +382,46 @@ public class WorldAllocationTests
     }
 
     // The tick's commands, last in apply order first.
+    /// <summary>
+    /// Setting a tunable is on the tick path of any world a player, a console or the control API is turning
+    /// knobs on, and the value is found by the ID's 64-bit key in the payload: a byte here would mean the
+    /// key is read through text, or the row looked up through a dictionary.
+    /// </summary>
+    [Test]
+    public void AdvanceWithASetTunableCommandEveryTickAfterWarmUp_AllocatesNothing()
+    {
+        using var host = new WorldHost(
+            timedTicks: 64,
+            hashTicks: HashTicksKept,
+            commands: CommandsATick * TicksQueuedAhead,
+            commandPayloadBytes: CommandsATick * TicksQueuedAhead * SetTunable.ByteCount);
+        var module = new TunablesModule();
+        var world = host.Build([module]);
+        var type = new NamespacedId(Tunables.CommandType);
+        var set = SetTunable.Of(new NamespacedId(TunablesModule.Rate), TunablesModule.HighestRate).ToBytes();
+
+        SubmitATicksCommands(world, type, targetTick: 0, set);
+        SubmitATicksCommands(world, type, targetTick: 1, set);
+        SubmitATicksCommands(world, type, targetTick: 2, set);
+
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ =>
+        {
+            SubmitATicksCommands(world, type, world.Tick + TicksQueuedAhead - 1, set);
+            world.Advance();
+        });
+
+        Assert.That(allocated, Is.Zero);
+
+        // Nothing was skipped: every set applied, nothing was refused, and the tunable the ticks read is
+        // the one the commands set.
+        Assert.Multiple(() =>
+        {
+            Assert.That(world.Tick, Is.EqualTo(WarmUpRuns + MeasuredRuns));
+            Assert.That(module.RateOfTheWorld!.Value, Is.EqualTo(TunablesModule.HighestRate));
+            Assert.That(host.Log.LinesWritten, Is.Zero);
+        });
+    }
+
     private static void SubmitATicksCommands(World world, NamespacedId type, long targetTick, byte[] payload)
     {
         for (var sequence = CommandsATick - 1; sequence >= 0; sequence--)
