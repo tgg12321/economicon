@@ -17,9 +17,7 @@ namespace Economicon.Cli;
 /// time its bucket holds, so a reported time is never under the real one and never more than that one part
 /// over it. The maximum is kept as it was measured.
 /// </remarks>
-// Public, not internal, because the verb's own tests read it: the Cli assembly opens its internals to
-// nothing (Economicon.Cli.csproj), so what a test reaches is what it declares public.
-public sealed class TickTimes
+internal sealed class TickTimes
 {
     /// <summary>
     /// How many buckets each power of two above the exact ones is split into, which is also the first time

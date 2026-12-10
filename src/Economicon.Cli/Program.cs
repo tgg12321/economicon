@@ -12,7 +12,8 @@ namespace Economicon.Cli;
 /// <summary>Headless entry point: runs, sweeps and inspects simulations without any renderer.</summary>
 public static class Program
 {
-    private const string DefaultRunsFolder = "runs";
+    /// <summary>Where a verb writes its run folders unless it was given another one (<c>--runs</c>).</summary>
+    internal const string DefaultRunsFolder = "runs";
 
     // What every line of output a machine compares ends with, whatever the platform's own newline is.
     private const char LineFeed = '\n';

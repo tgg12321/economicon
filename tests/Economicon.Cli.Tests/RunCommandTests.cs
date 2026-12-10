@@ -15,6 +15,10 @@ namespace Economicon.Cli.Tests;
 /// </summary>
 public class RunCommandTests
 {
+    // Every run that gets past the file and the catalog writes a run folder, so every test gives the verb
+    // one of its own under the machine's temporary folder and never the "runs" folder beside the tests.
+    private RunsFolder _runs = null!;
+
     // Design section 9: 0 ok, 2 usage error (a bad scenario file, a refused module, a bad command line).
     private const int Ok = 0;
     private const int UsageError = 2;
@@ -33,6 +37,12 @@ public class RunCommandTests
         """;
 
     private static readonly DateTimeOffset Now = new(2026, 12, 9, 18, 0, 0, TimeSpan.Zero);
+
+    [SetUp]
+    public void MakeTheRunsFolder() => _runs = RunsFolder.Create();
+
+    [TearDown]
+    public void RemoveTheRunsFolder() => _runs.Dispose();
 
     [Test]
     public void Run_WithAScenarioOfTheEnginesOwnModules_ExitsZero_AndSaysWhatItRan()
@@ -225,7 +235,7 @@ public class RunCommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Program.Run(["run", path], output, error, new FakeClock(Now));
+        var exitCode = Program.Run(["run", path, "--runs", _runs.Path], output, error, new FakeClock(Now));
 
         Assert.Multiple(() =>
         {
@@ -244,7 +254,7 @@ public class RunCommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Program.Run(["run", path], output, error, new FakeClock(Now));
+        var exitCode = Program.Run(["run", path, "--runs", _runs.Path], output, error, new FakeClock(Now));
 
         Assert.That((exitCode, error.ToString()), Is.EqualTo((Ok, string.Empty)));
     }
@@ -278,7 +288,7 @@ public class RunCommandTests
         using var output = new StringWriter();
         using var error = new StringWriter();
 
-        var exitCode = Program.Run(["run", shipped], output, error, new FakeClock(Now));
+        var exitCode = Program.Run(["run", shipped, "--runs", _runs.Path], output, error, new FakeClock(Now));
 
         Assert.Multiple(() =>
         {
@@ -328,14 +338,15 @@ public class RunCommandTests
     private static string AsAModuleOfTheFile(string module) =>
         module.StartsWith('{') ? module : $$"""{ "id": "{{module}}", "version": "1.0.0" }""";
 
-    private static int RunScenario(string path, out string output, out string error) =>
+    private int RunScenario(string path, out string output, out string error) =>
         RunScenario(path, ModuleCatalog.OfTheEngine, out output, out error);
 
-    private static int RunScenario(string path, ModuleCatalog catalog, out string output, out string error)
+    private int RunScenario(string path, ModuleCatalog catalog, out string output, out string error)
     {
         using var written = new StringWriter();
         using var problems = new StringWriter();
-        var exitCode = Program.Run(["run", path], written, problems, new FakeClock(Now), catalog);
+        var exitCode = Program.Run(
+            ["run", path, "--runs", _runs.Path], written, problems, new FakeClock(Now), catalog);
         output = written.ToString();
         error = problems.ToString();
         return exitCode;

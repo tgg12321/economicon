@@ -1,0 +1,108 @@
+# The run report
+
+Every run of `econ run` leaves a folder of its own, `runs/<id>/`, under the runs folder the verb was given
+(`--runs <folder>`, `runs` by default). The folder holds:
+
+| File | When | What it is |
+|------|------|------------|
+| `report.json` | always, once the run's world was built | What ran, whether it passed, where the ticks went, what the metrics came to, the hash of the state at each checkpoint, and any engine error. |
+| `log.jsonl` | always | One JSON object per line, each carrying the `tick` and the `system` it was written in, and never a time. |
+| `trace.json` | with `--trace` | The zones the ticks opened, in the Chrome trace event format Perfetto opens. |
+
+The run's ID is the second it started and six random hexadecimal digits, so folders sort by time and two runs
+started in the same second - by this process or another - still get folders of their own. No ID is reused and
+no file is ever written over.
+
+A scenario whose modules cannot build a world (one of them depends on a module the scenario does not name)
+is refused with exit code 2 before any tick runs. Its folder holds `log.jsonl` and no `report.json`: a run
+folder without a report is a run that never started.
+
+## An example
+
+```json
+{
+  "formatVersion": 1,
+  "engine": { "name": "Economicon", "contractVersion": 0 },
+  "run": {
+    "id": "20261210-180405-9a1c7f",
+    "folder": "/tmp/runs/20261210-180405-9a1c7f",
+    "log": "log.jsonl",
+    "report": "report.json",
+    "trace": null
+  },
+  "scenario": {
+    "name": "engine:diag-load",
+    "path": "scenarios/diag-load.json",
+    "seed": 1,
+    "ticks": 10,
+    "modules": [{ "id": "diag:load", "version": "1.0.0" }],
+    "settings": {
+      "checkpointInterval": 100,
+      "hitchBudgetMicroseconds": 13900,
+      "hitchLimit": 64,
+      "pageSize": 20
+    }
+  },
+  "hashTrail": [
+    { "tick": 0, "hash": "3a8c1f5e9b2d4071" },
+    { "tick": 9, "hash": "c40b7e2a16f9d835" }
+  ],
+  "pass": true,
+  "tickTimes": {
+    "ticks": 10,
+    "medianNanoseconds": 184319,
+    "percentile99Nanoseconds": 212991,
+    "maximumNanoseconds": 211700
+  },
+  "systems": [
+    {
+      "system": "diag:system0",
+      "module": "diag:load",
+      "phase": "Update",
+      "medianNanoseconds": 18431,
+      "percentile99Nanoseconds": 20479,
+      "maximumNanoseconds": 20300
+    }
+  ],
+  "metrics": [{ "name": "diag:series0", "last": 100, "least": 100, "greatest": 100 }],
+  "errors": []
+}
+```
+
+## The fields
+
+| Field | What it is |
+|-------|------------|
+| `formatVersion` | The format the file is written in, read before anything else, as the scenario file's is. This engine writes `1`. |
+| `engine` | The engine's name and the version of the data contract it exposes to games (bumped on breaking changes). |
+| `run` | The run's ID, the folder it wrote into, and the files it holds. `trace` is `null` when the run was not asked for one. |
+| `scenario` | The scenario as the run read it: its `pack:name`, the file it came from, the seed, the tick count, its modules with the exact versions the run used, and the settings that were in force (the file's, or the engine's default where the file was silent). |
+| `hashTrail` | The world's state as one number at every checkpoint tick and at the run's last tick, oldest first. A checkpoint tick is one whose number is a multiple of `checkpointInterval`, tick 0 first. `hash` is the sixteen lower-case hexadecimal digits of a 64-bit xxHash3 of every store's hash, which is what `econ hash-trail` writes too. |
+| `pass` | Whether the run held: no engine error stopped it, and every assertion it made was true. |
+| `tickTimes` | How many ticks ran, and the median, 99th percentile and maximum of a whole tick in nanoseconds. |
+| `systems` | Every system the world ran, in the order it ran them, each with the module that brought it, the phase it runs in, and its own three times. The module is what says which module - the engine's or a mod's - spent the tick. |
+| `metrics` | Every metric series the run's modules registered, in ordinal order of their names: the value of its last sample, and the least and greatest value it was sampled at over the whole run. |
+| `errors` | The engine errors the run met, each with the tick, the system, that system's module and what the exception said. A run with any of these exits 3. |
+
+### How the times are taken
+
+The median and the 99th percentile are the **nearest rank** over the ticks that ran - the shortest time that
+at least that share of them kept to - which is how `econ bench` takes its own percentiles, so a run's numbers
+and a benchmark's mean the same thing. They are read off a fixed set of buckets rather than a list of every
+tick, so a run of a million ticks costs the same memory as a run of ten: a bucket is never wider than one
+part in 128 of the times in it, and the number reported is the longest time its bucket holds, so a reported
+time is never under the real one and never more than that one part over it. The maximum is kept exactly as
+it was measured.
+
+### What two runs of one scenario may differ in
+
+Two runs of one scenario on one machine leave `log.jsonl` byte for byte the same, and `report.json` the same
+but for:
+
+- `run`: the run's ID, its folder, and so the paths it holds;
+- `tickTimes` and each entry of `systems`, but for `tickTimes.ticks` and each system's `system`, `module` and
+  `phase`: a time is what the machine did, not what the world computed;
+- the hitches a run captured, once hitch capture is in the report.
+
+Everything else - the format, the engine, the scenario, `pass`, `metrics`, `hashTrail` and `errors` - is the
+run's result and is the same on every run and every machine.

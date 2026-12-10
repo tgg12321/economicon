@@ -10,9 +10,7 @@ namespace Economicon.Cli;
 /// named by and the files it holds. An ID is never reused and a file is never written over, so a run can
 /// only ever add to what the runs folder holds (<c>econ diag</c> and <c>econ run</c> both go through this).
 /// </summary>
-// Public, not internal, because the verbs' own tests read it: the Cli assembly opens its internals to
-// nothing (Economicon.Cli.csproj), so what a test reaches is what it declares public.
-public sealed record RunFolder(string RunId, string Path)
+internal sealed record RunFolder(string RunId, string Path)
 {
     // Six hex digits: 16.7 million names in a second, which is what keeps two runs started in the same
     // second apart with nothing for them to coordinate.
