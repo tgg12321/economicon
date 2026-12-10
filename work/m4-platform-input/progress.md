@@ -1393,3 +1393,263 @@ already used where a field is only sometimes worth a line).
   default. A scenario measuring what a player's window costs would ask for the system's own driver.
 - `PresentationSuite.Scenarios()` is public and makes a new scenario object each call, as `EngineSuite`'s
   does; a caller that calls it twice gets two scenarios sharing one load. Nothing in the repo does.
+
+## 2026-12-10: T7, binding defs in packs and the action state of a frame
+
+`origin/main` was already merged at the start of this session (`git rev-list --left-right --count
+origin/main...HEAD` reads `0 36`), and `src/Economicon.Content` is there with the packs, the def registry and
+the binder, so `blocked_by` was cleared on the previous commit and the task was worked. What M3 shipped is
+what the epic expected: `PackSet.Open`, `DefTypeRegistry.Add<TDef>`, `DefSet`, `ContentLoad.Of` with stages,
+and `ContentError` with the pack, file, line and column.
+
+### Decision: the shape of the binding def, which a mod writes and which is costly to change (T7, 2026-12-10)
+**Options:**
+- (a) **Three fields, all required: `action`, `device`, `input`.** Every binding has one shape, so whatever
+  shows or edits bindings reads three fields that are always there, and a player's rebinding changes one
+  value. M3's binder reports a field a def leaves out by itself (`ContentErrorKind.MissingField`, with the
+  def's line), so "a binding that names no input" needs no code of ours and cannot be forgotten. The device
+  is needed because the names collide across devices: `Key.Left` and `MouseButton.Left` are both "Left".
+- (b) **One field per kind** (`key`, `mouseButton`, `gamepadButton`, `gamepadAxis`), each optional. The field
+  name is the kind, so a typo in it is M3's `unknown-field` error for free, and each kind gets its own
+  namespace of names. Against it: nothing but `action` could be required, so "exactly one of the four" would
+  be a rule of our own with its own error, a def could name two inputs at once, and a mod rebinding from a
+  key to a pad button would have to remove one field and add another rather than change one value.
+- (c) **One path string**, as Unity's Input System does it: `"<Gamepad>/leftStick/x"`,
+  `"<Keyboard>/space"`, one `path` property, "Each path consists of one or more components separated by a
+  forward slash" and "All fields are case-insensitive". It is the most compact, and the least checkable: the
+  pack, file and line we can report is the whole string's, not the device's or the control's, and a modder
+  has to learn a small syntax (`<layoutName>{usageName}controlName#(displayName)`) instead of writing values
+  in named fields.
+**Sources:** read this session -
+`docs.unity3d.com/Packages/com.unity.inputsystem@1.8/manual/Controls.html` and the same manual's
+`ActionBindings.html` (the path syntax and case-insensitivity above; "You can add multiple bindings to an
+action, which is generally useful for supporting multiple types of input device");
+`docs.godotengine.org/en/stable/tutorials/inputs/inputevent.html` and the class pages `class_inputmap`,
+`class_inputeventkey`, `class_inputeventmousebutton`, `class_inputeventjoypadbutton` and
+`class_inputeventjoypadmotion`, where an action maps to **structured event objects** rather than a path -
+"Input actions are a grouping of zero or more InputEvents into a commonly understood title", "This way, you
+can define multiple keys for the same action (e.g. the keyboard escape key and the start button on a
+gamepad)" - a joypad button and a joypad axis are different classes (`button_index` of `JoyButton` against
+`axis` of `JoyAxis`), and a key carries `keycode` ("Latin label printed on the key in the current keyboard
+layout") and `physical_keycode` ("the physical location of a key on the 101/102-key US QWERTY keyboard ...
+meant for game input, such as WASD movement") with the note "Event mappings should have only one of the
+keycode, physical_keycode or unicode set". In the repo: `src/Economicon.Content/DefTypeRegistry.cs:103-112`
+(a field must be `required` or nullable, so an optional field reads as null), `BoundDef.WhereOf`
+(`src/Economicon.Content/BoundDef.cs:45`), `src/Economicon.Content/ContentErrorKind.cs:28` (`MissingField`).
+**Chosen:** (a). The two engines that do this both keep the device and the control apart - Godot in the event
+class, Unity in the first component of its path - so the split is prior art either way, and with it as two
+named fields every fault points at the value that is wrong. A gamepad's buttons and its sticks share one set
+of names: no name is in both (`InputBindingTests.GamepadButtonsAndAxes_ShareNoName_SoOneFieldOfADefNamesEither`
+holds it), so one `input` field names either and the engine knows from the name which it got, as Godot knows
+from the class. Rejected (b) mainly on the mod case T8 will write, where changing one value is a patch and
+swapping two fields is not; rejected (c) because this engine's promise is that a bad pack says the pack, the
+file and the line of the value (design section 7), and a path string has one place for three mistakes.
+
+### Decision: how a key, a button, a stick and a trigger are named in data (T7, 2026-12-10)
+**Options:**
+- (a) **The name the frame's input state already writes for it** - `W`, `LeftShift`, `Left`, `South`,
+  `LeftX` - matched exactly. One vocabulary across the engine: an agent reads a frame's JSON
+  (`InputStateJson`, T5), sees `"pressed":["A","D","Q","S","W","Space","LeftShift"]`, and writes those very
+  strings into a binding def. The names come from the enum members, which is where `InputNames` reads them
+  (T5's decision), so there is no second table to drift.
+- (b) **Lower-case with hyphens** (`left-shift`, `dpad-up`, `left-x`), which looks more like the rest of
+  content data, where IDs are `pack:name` in lower case. It would need either a second naming of every key
+  and button, or a conversion both ways, and a modder copying a name out of the frame's JSON would have to
+  translate it by hand.
+- (c) **Case-insensitive matching** of either, as Unity does ("All fields are case-insensitive"). Kinder to
+  write and worse to read back: two packs would spell the same key two ways, and a diff of two players'
+  bindings would show differences that are not ones.
+**Sources:** `src/Economicon.Platform/InputNames.cs` (the names, read from `Enum.GetName`);
+work/m4-platform-input/progress.md, T5 (why the names are built once per `App`); the Unity Controls page
+above (case-insensitive paths); the run under *Evidence* below, where the same names appear in the frame's
+JSON and in the pack.
+**Chosen:** (a), compared with `StringComparer.Ordinal`. The engine names an input once and everything -
+the log line, the frame's JSON, a binding def and the error message about a name nobody has - uses that one
+spelling. `Unknown`, the member each enum uses for "the system reported something we do not name", is in no
+table, so no pack can bind it.
+
+### Decision: how an action ID is carried (T7, 2026-12-10)
+**Options:**
+- (a) **A `NamespacedId` field on the def**, bound by M3's own converter. The `pack:name` rule is checked
+  where every other reference in content is checked, so a malformed action ID is `wrong-field-type` on the
+  action's own line with no code of ours, and a mod's actions are in the mod's pack by construction.
+- (b) **A plain `string` field** we parse ourselves after binding. Then the rule would be checked in two
+  places and the error would be ours to report, for a field that is exactly what `NamespacedId` is for.
+- (c) **A dense integer assigned at load**, as the moddability rule says IDs resolve to. Nothing a def file
+  could write, and a frame does not need it: the number of actions a game binds is tens, and an action is
+  looked up by its ID once a frame at most, not per entity.
+**Sources:** `src/Economicon.Core/NamespacedId.cs:38-60` (the rule and the key), `:94` (ordinal compare is
+the engine's one order for IDs), `src/Economicon.Content/NamespacedIdJsonConverter.cs:9-13` ("The binder has
+already checked the `pack:name` rule and reported the pack, file and line of any text that breaks it");
+`.claude/rules/moddability.md` (stable namespaced identity); the test
+`Load_ABindingWhoseActionIsNotNamedPackThenName_FailsOnTheLineOfTheAction`, which shows the fault arriving
+from the binding stage without a line of ours.
+**Chosen:** (a). `InputBindingDef.Action` is a `NamespacedId`, and `InputBindings.Action(NamespacedId)` is
+how a host or a mod reads it. The dense integers of (c) stay available later if a frame ever reads hundreds
+of actions: the table already holds them as indices, and `ActionAt` exposes the order.
+
+### Decision: how the bound actions are resolved each frame at zero bytes (T7, 2026-12-10)
+**Options:**
+- (a) **Arrays built when the content loads, rewritten in place every frame, and a binary search by action
+  ID.** Three arrays: the actions sorted by ID, one slot of state per action, and the bindings in the order
+  the packs declared them, each holding its action's index. A frame walks the bindings once, writes into the
+  slot each names, and then closes every slot; nothing is made. Looking an action up is `Array.BinarySearch`
+  over `NamespacedId`, whose `CompareTo` is `string.CompareOrdinal` and allocates nothing: six comparisons
+  for fifty actions.
+- (b) **A `Dictionary<NamespacedId, int>` from action to slot.** Also zero bytes a frame (`GetHashCode` is
+  the ID's own 64-bit key, which is the same number in every process), and a shade faster on a big table.
+  Against it: the sorted array is needed anyway, because whatever shows a frame's actions must walk them in
+  an order that is the same on every machine (the visibility rule; `ActionAt`), so a dictionary beside it
+  would be a second index of the same thing.
+- (c) **Resolve on demand**, in `Action(id)`, reading the input state only for the action asked about. No
+  per-frame loop at all, but then "pressed this frame" could not be worked out: it needs what the action was
+  on the frame before, which only something that runs every frame can keep. A host that read one action
+  twice would also pay twice.
+**Sources:** `src/Economicon.Core/NamespacedId.cs:76-94` (ordinal equality and compare) and `:88-90` (the
+runtime salts its string hash per process, which is why the key exists); T1's measurements of what the frame
+path may call (progress.md, T1); the numbers under *Evidence*: the allocation test reads **0 bytes** over
+1,024 frames with the bindings resolved every frame, with verbose input logging off and on, and
+`econ bench presentation --json` reads 0 bytes a frame with 15 bindings resolved inside the measured frame.
+**Chosen:** (a). The per-frame loop is also what makes a press and a release that happen inside one frame
+both visible, as they are for a key itself (T3).
+
+### Decision: where the binding def's serialization metadata lives (T7, 2026-12-10)
+M3's registry takes a def type with the source-generated metadata of the assembly that declares it
+(`DefTypeRegistry.Add<TDef>(NamespacedId, IJsonTypeInfoResolver)`), and that metadata is a
+`JsonSerializerContext`. **Measured here:** a `JsonSerializerContext` compiles to five static fields whose
+names the architecture test counts - `s_defaultOptions`, the backing field of `Default` and one `PropName_`
+field per property (`tmp/t7/CrossApp`, read with the same `PEReader` pass
+`tests/Economicon.Quality.Tests/PresentationAssembly.cs:28-40` uses). A presentation assembly holds no static
+field of its own (`PresentationArchitectureTests.PresentationAssembly_HasNoStaticFieldOfItsOwn`, which
+already shaped T5's `InputNames`), so the context cannot live in `Economicon.Platform`.
+**Options:**
+- (a) **The def record is the engine's, public in `Economicon.Platform`; the one `[JsonSerializable]`
+  attribute is written by whoever loads the content.** Measured here that this works across assemblies: with
+  the record in one assembly and `[JsonSerializable(typeof(BindingDef))]` on a context in another, the def
+  deserializes and its fields come back `required=True nullable=False set=True`, which is what M3's binder
+  reads (`tmp/t7/CrossApp`, output in *Evidence*). It is one attribute line per host - the same line a mod
+  writes for its own def types, and the same line `src/Economicon.Cli/ContentReadDefs.cs:15-19` already
+  writes for the bench's def types.
+- (b) **Put the def type in `Economicon.Content`** with its context. Content carries no such rule, but input
+  bindings are presentation (design section 10), and `Economicon.Content` is a tier L assembly that ships no
+  def type of its own on purpose: "The engine's own def types, a sample pack's and a mod's all arrive through
+  `Add<TDef>` and there is no other way in" (`DefTypeRegistry.cs:9-12`). A keyboard in the deterministic
+  content assembly is the wrong way round.
+- (c) **Loosen the no-statics test** to allow a generated serializer context. Not a task's call: weakening a
+  check to get green is the owner's (docs/agents/workflow.md), and the rule is load-bearing - one `App`, no
+  process-wide state of our own (principle 4).
+**Chosen:** (a). `InputBindingDef` is public in `Economicon.Platform`, `InputBindings.DefType` is the type ID
+the engine names (`engine:input-binding`, in the engine's own reserved pack ID,
+`PackManifest.ReservedId` is `engine`), and the host writes
+`registry.Add<InputBindingDef>(InputBindings.DefType, ItsOwnDefs.Default)`. Two hosts do it already: the
+bench scenario (`src/Economicon.Cli/InputFrameDefs.cs`) and the tests
+(`tests/Economicon.Platform.WindowAndInput.Tests/BindingDefs.cs`). If the owner would rather the engine
+carried it, (b) is the fallback and would move three files.
+
+### What else this task settled
+- **A loading stage of its own.** `InputBindings.Load` matches `ContentCheck`, so a host attaches it as a
+  stage: `ContentLoad.Of(packs, registry, values, bindings.Load)`. The stage runs only when reading,
+  ordering, binding and the rules all found nothing, and a fault it reports leaves the table empty, as
+  `ContentLoad` leaves `Defs` empty. `ContentStage.Checks` was added to `Economicon.Content` for it (M3 left
+  the slot: `ContentLoad`'s own summary calls them "whatever checks the caller attaches"), so a fault reads
+  `stage: "checks"` rather than claiming to come from binding. The fault's kind is the existing
+  `wrong-field-type`: a name no input is called is a value the field cannot mean, and a presentation concept
+  has no business adding a kind to Content's vocabulary.
+- **An axis never makes an action held.** A stick or trigger reads through `ActionState.Value` alone. How far
+  one must move to count is a dead zone by another name, and T4 left dead zones to the host; Godot makes the
+  same split but keeps the number in content (`InputMap.add_action(action, deadzone: float = 0.2)`,
+  `action_set_deadzone`), which is a tunable this engine will have once M3's are here (a follow-up below).
+  A key or button bound to an action reads `Value` 1 while held, so a host can treat a key and a trigger the
+  same way.
+- **Several bindings on one action**, as both engines allow. The action is on while any of them is down; it
+  is *pressed* only if it was off the frame before (so a second key going down while the first is held
+  presses nothing), and *released* only if nothing else bound to it is still down. A press and a release
+  inside one frame are both read, as they are for a key. Three tests hold these, and the two that matter
+  were seen to fail: with `Pressed = _anyPressed` and `Released = _anyReleased`,
+  `Action_BoundToTwoKeysWithTheSecondGoingDown_WasNotPressedAgain` and
+  `Action_BoundToTwoKeysWithOneOfThemStillHeld_WasNotReleased` both fail.
+- **Every pad feeds a gamepad binding.** A binding on `gamepad` reads every pad of the frame, so any pad
+  works a one-player game's actions and a pad pulled out releases what it held. Which player holds which pad
+  is the host's business and belongs to `m4-game-host`.
+- **Active actions in the frame's JSON.** `InputStateJson.Write(state, bindings, output)` adds
+  `"actions"` with each action's id, held, pressed, released and value, and leaves out the ones that
+  are off and at zero, so the line stays short however many a game binds (goal.md, *Visibility*). The
+  overload without bindings writes no `actions` member at all.
+- **The scenario's pack.** `input-frame` loads 15 bindings over 14 actions from a pack of its own written
+  under the machine's temporary folder in the scenario's start, as `ContentReadLoad` writes its 20,000-def
+  pack, so the scenario measures the path a player's bindings take rather than a table built in code. The
+  pack is not one of the test packs under `testmods/packs`, which no file the engine ships may name
+  (`TestPackNamesTests`).
+
+### Evidence
+- **Fast check:** `GREEN in 51.0s` (build 36.7 s, fast tests 11.6 s, guard scan 2.6 s) on the commit that
+  added the bench scenario's bindings, and green at every step before it.
+- **Tests, 24 new:** `InputBindingTests` (11: a binding of each of the four kinds, an action nothing binds,
+  the four kinds loading as four actions in ID order, a press and release inside one frame, a release in its
+  own frame, the two multi-binding rules, and that no gamepad name is both a button and an axis),
+  `InputBindingFaultTests` (7: a key, a gamepad control and a device the engine does not name, an action
+  that is not `pack:name`, a def that names no input at all, a refused load leaving no binding, and a def of
+  another type beside a binding),
+  `EventPumpAllocationTests.NextFrame_WithTheBoundActionsResolvedEveryFrame_AllocatesNothing`
+  (2 fixtures), `InputStateJsonTests` (2: the active actions in the line, and no `actions` member without
+  bindings), and two lines added to `PresentationSuiteTests.InputFrame_OnePass_...`.
+- **Zero bytes:** `NextFrame_WithTheBoundActionsResolvedEveryFrame_AllocatesNothing` reads **0 bytes** over
+  1,024 frames after 64 warm-up frames, with a 36-event burst injected before each frame and five bindings
+  resolved in it, in both fixtures (verbose input logging off and on). The same frames end with the actions
+  the burst worked: `walk` held and not pressed again, `select` held, `fire` released, `steer-x` at 1.
+- **The scenario on this PC** (AMD Ryzen 9 9950X3D, x64, windows, the agent job's 16 of 32 processors),
+  Release, `econ bench presentation --json`, four passes with the bindings resolved inside every measured
+  frame: medians **2,700 to 4,200 ns**, 99th percentiles 4,300 to 6,900 ns, slowest frames 6,700 to
+  26,700 ns, **0 hitches and 0 bytes a frame** in every pass, exit 0. Against the baseline T6 recorded for
+  this PC (median 4,400 ns, 99th 7,800 ns, maximum 47,300 ns) the report reads
+  `the median of 2700 ns is -38.6 % against its baseline of 4400 ns` and
+  `the 99th percentile of 4500 ns is -42.3 %`, and on the slowest pass -4.5 % and -11.5 %: resolving 15
+  bindings costs less than the machine's own noise, so **the baseline was not re-recorded** and the budget
+  (median 0.02 ms) is untouched, with the frame still some 1 in 1,600 of a 144 fps frame.
+- **Release runs of everything this task touches:** `Economicon.Platform.WindowAndInput.Tests` 157 passed,
+  `Economicon.Content.Tests` 902 passed, `PresentationSuiteTests` 5 passed (3 of them slow, 2 s).
+- **The cross-assembly experiment** (`tmp/t7/CrossApp`, under this repo's own build settings):
+  `round-tripped: BindingDef { Action = sample:build, Device = keyboard, Input = B }`,
+  `properties: action required=True nullable=False set=True, device required=True ..., input required=True ...`,
+  and six static fields in the assembly holding the context, five of them the generator's.
+- **Looked at it, not only at the tests.** `econ bench presentation` on this PC reports the frame's own JSON
+  with the actions in it (the pack's 14, all of them active in that frame, so none was left out):
+  `"actions":[{"id":"bench-input:back","held":false,"pressed":true,"released":true,"value":0},
+  {"id":"bench-input:fire","held":false,"pressed":false,"released":true,"value":0},
+  {"id":"bench-input:look-x","held":false,"pressed":false,"released":false,"value":1},
+  {"id":"bench-input:steer-x",...,"value":1},{"id":"bench-input:steer-y",...,"value":-1},
+  {"id":"bench-input:throttle",...,"value":1},
+  {"id":"bench-input:walk","held":false,"pressed":true,"released":true,"value":0}, ...]` - the keys of moving
+  about were pressed and let go in the frame the window lost the keyboard, the pad's button went up, and its
+  two sticks and trigger read where they were pushed. Nothing is held, because the burst ends by losing the
+  keyboard.
+- **A fault as a modder sees it**, from `Load_ABindingNamingAKeyTheEngineDoesNotHave_...`:
+  `input-test/defs/bindings.json:7:12: wrong-field-type: 'Wwww' is not a key the engine names. An input is
+  named as the frame's input state names it in its JSON, such as 'A'.`
+
+### Reasons for the lines this task added under "Notes for review"
+- `src/Economicon.Content/PublicAPI.Unshipped.txt`: declares `ContentStage.Checks`, the stage a check the
+  caller attached reports under, which M3 left unnamed.
+- `src/Economicon.Platform/PublicAPI.Unshipped.txt`: declares `InputBindingDef`, `InputBindings`,
+  `ActionState` and the `InputStateJson.Write` overload that carries the actions.
+- (Every other line of the scan is T2's to T6's, with their reasons in those entries.)
+- Not a scan line but worth the review: `tests/Economicon.Quality.Tests/PresentationArchitectureTests.cs`'s
+  `ProjectReferences_ReachedFromATestProject_...` now expects `Economicon.Content` among what
+  `Economicon.Render.Tests` reaches, because `Economicon.Platform` loads its binding defs through it. The
+  rules the test exists for - nothing headless and no tier L or A assembly reaches presentation - are
+  unchanged and still green.
+
+### Follow-ups noticed
+- **A dead zone as a tunable.** The engine takes no dead zone and a host passes none yet, because there is
+  nothing to pass it in. Godot keeps one per action in its input map; once M3's tunables are here, a game
+  could declare its own in a pack and the host would read it, with no change to the binding def.
+- **A binding for a stick's direction.** `steer-x` reads -1 to 1, so "walk forward on the left stick up"
+  needs the host to compare. Godot has `get_vector` and `get_axis` over two actions for this; whether this
+  engine wants the same is a `m4-game-host` or M5 question, and would be a reader over two actions rather
+  than a change to the def.
+- **Modifier keys.** A binding cannot say "Shift and S": Godot carries modifiers on the key event, Unity has
+  "One Modifier" and "Two Modifiers" composites. Nothing in this goal needs it, and it would be an added
+  field on the def rather than a change to one.
+- **`InputBindings` keeps its four name tables after the load.** A few hundred strings, built once and only
+  read while content loads. A host that loaded content once and never again would be holding them for
+  nothing.

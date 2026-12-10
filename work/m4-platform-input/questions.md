@@ -157,3 +157,57 @@ thing and a setting a host could contradict.
 does not even look up a key's name, and the allocation test reads exactly 0 bytes with them off and on.
 **To change it later:** the level is one constant and the lines' own attributes; a host's log would have to be
 made at whatever level replaced it.
+
+## A10 (T7, 2026-12-10): A saved binding says what it acts on, which device it is on and which control
+**Question:** What shape does a binding written in data have, when a mod has to read, change and remove one?
+**Options:** (a) Three things, all required: what it does, which device, which control - "jump", "keyboard",
+"Space". Every binding reads the same way, a rebinding changes one value, and a binding that forgets one of
+the three is refused with the line it is written on, by the content loader itself. (b) One line per kind of
+device, each optional ("key": "Space"). Then nothing but the action could be required, a binding could name
+two controls at once, and moving a binding from a key to a gamepad button means taking one line out and
+putting another in rather than changing a value. (c) One string for the whole thing, as Unity does, naming
+the device and the control in one path. Shortest to write, and the engine could then only say which string
+is wrong rather than which part of it; it also asks a modder to learn a small syntax.
+**Chosen:** (a). Both engines looked at keep the device and the control apart - Godot in the kind of event it
+stores, Unity in the first part of its path - and with two separate values every mistake points at the value
+that is wrong, which is what this engine promises about a bad pack. The decision record with the sources is
+in progress.md, T7.
+**To change it later:** the shape is what mods ship, so changing it after mods exist would break them. Before
+that it is one record of three fields, the reader that turns it into a binding, and whatever packs exist.
+
+## A11 (T7, 2026-12-10): A control is written by the name the engine already shows for it
+**Question:** Which spelling does a binding use for a key, a mouse button, a gamepad button or a stick?
+**Options:** (a) The name the engine already writes everywhere else - in its log lines and in the frame's
+input readout an agent reads - so `W`, `LeftShift`, `Left`, `South`, `LeftX`, spelled exactly. One name for
+one control across the whole engine: whoever reads what just happened can copy the name straight into a
+binding. (b) Lower case with hyphens (`left-shift`), which looks more like the rest of the data files but
+needs a second naming of every key and a translation in the head of anyone reading the first one.
+(c) Accept any capitalisation, as Unity does. Easier to write and worse to read: two packs would spell one
+key two ways and a comparison of two players' bindings would show differences that are not ones.
+**Chosen:** (a). A control the engine does not name cannot be bound, and the message says so with an example.
+**To change it later:** a second spelling could be accepted beside the first without breaking a pack; taking
+the first away would break every pack already written.
+
+## A12 (T7, 2026-12-10): A stick or trigger reports how far it is pushed and never counts as held down
+**Question:** When an action is bound to a stick or a trigger, is it ever "down"?
+**Options:** (a) No: it reports how far it is pushed, and nothing more. How far a stick must move before it
+counts is the same question as a dead zone, which this goal already leaves to whoever builds the game
+(T4's record), and it differs by game and by stick. A key or button bound to the same kind of action reports
+all the way pushed while it is down, so a game can treat the two the same. (b) Pick a point in the engine at
+which a stick counts as down. Every game would then live with the engine's number, and a game wanting
+another would have to undo it.
+**Chosen:** (a).
+**To change it later:** a game could pass its own point in, or declare it in data once tunables exist; the
+number reported today would not change, so it is an addition.
+
+## A13 (T7, 2026-12-10): Two keys can do the same thing, and the second one does not start it again
+**Question:** What does an action do when several keys or buttons are bound to it?
+**Options:** (a) The action is on while any of them is down; it *starts* only if it was off the moment
+before, so pressing a second key while the first is held starts nothing; and it *stops* only when nothing
+bound to it is still down, so letting one of two keys go leaves it on. A key pressed and let go inside one
+picture still counts as both, as a key itself does. (b) Report every press and every release as the action's
+own. Simpler to write, and a game listening for "the player just did this" would hear it twice when a player
+holds two keys at once.
+**Chosen:** (a); both engines looked at allow several keys on one action, and this is what a game expects of
+them. Two tests hold it and were seen to fail without the rule.
+**To change it later:** two lines of the engine's own code; nothing a pack or a mod writes would change.

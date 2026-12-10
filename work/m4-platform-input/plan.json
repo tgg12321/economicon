@@ -127,7 +127,7 @@
       "depends": [
         "T6"
       ],
-      "passes": false,
+      "passes": true,
       "blocked_by": null,
       "notes": "Outcome 8. Merge `origin/main` first (goal.md *Approach* 0): when M3's packs and defs are there, clear `blocked_by` and work the task; while they are not, the task stays blocked with this reason, which is not an owner question. The folder names are the M3 epic's (`work/m3-content-data-mods/goal.md`, *Breakdown*: `m3-content-packs` for packs and the layered lookup, `m3-defs-binding` for the def registry, binding and the pack, file and line errors). If what M3 shipped differs from what the epic expected, follow what shipped and say so in the record. Which key does what is each game's design: the defs here are test data, and the engine names no binding of its own (goal.md *Out*). Hot reload of bindings is out. Open file: `src/Economicon.Platform/PublicAPI.Unshipped.txt`, and the def type's declared API wherever M3 wants it (reason in progress.md)."
     },

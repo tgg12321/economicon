@@ -16,7 +16,8 @@ namespace Economicon.Platform;
 /// </summary>
 public sealed class InputBindings
 {
-    /// <summary>The device name a binding def writes for the keyboard.</summary>
+    // The three devices a binding def may name, as a def file writes them. A device is a part of the
+    // machine and not content, so a closed set of them is the whole set.
     private const string Keyboard = "keyboard";
 
     private const string Mouse = "mouse";
@@ -232,7 +233,8 @@ public sealed class InputBindings
                 return TryName(def, binding, _mouseButtons, BoundInput.MouseButton, "a mouse button", faults, out what);
 
             // A gamepad's buttons and its sticks and triggers are named together: no name is in both sets,
-            // which GamepadNamesTests holds, so one field names either and the engine knows which it got.
+            // which InputBindingTests.GamepadButtonsAndAxes_ShareNoName holds, so one field names either
+            // and the engine knows from the name which it got.
             case Gamepad:
                 if (_gamepadButtons.TryGetValue(binding.Input, out var padButton))
                 {
