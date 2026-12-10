@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using Economicon.Core;
 using Economicon.Core.Tests;
 using Economicon.Core.Tests.Jobs;
+using Economicon.Testing;
 using NUnit.Framework;
 
 namespace Economicon.Content.Tests;
@@ -18,6 +23,8 @@ namespace Economicon.Content.Tests;
 /// function of the loaded content alone: not of the order a file system lists files, not of the thread count,
 /// not of the culture.
 /// </summary>
+// Apart from the fixtures that run in parallel: one of these measures allocation (Allocation.Measure).
+[NonParallelizable]
 public class DefDatabaseTests
 {
     private const string OneFile = "defs/one.json";
@@ -29,6 +36,14 @@ public class DefDatabaseTests
     private const string TheOtherColliding = "pack:n104470";
 
     private const int EightThreads = 8;
+
+    // Enough runs that a byte allocated on one read shows, and few enough to stay well inside the fast
+    // tier's second, as the engine's other allocation tests are run (FixedMathLoadTests).
+    private const int WarmUpRuns = 1;
+    private const int MeasuredRuns = 3;
+
+    /// <summary>The field the <c>pack:name</c> index sits in, which a read by slot never loads.</summary>
+    private const string TheIndexsField = "_slotOf";
 
     private static readonly string[] TheBasePacksDefsThenTheMods =
         ["base:thing-b", "base:thing-c", "amod:thing-a"];
@@ -268,6 +283,73 @@ public class DefDatabaseTests
         });
     }
 
+    // A def is read by its slot inside a tick, where a collection is a hitch (design section 9), so reading
+    // one allocates nothing - for every field kind a def type can hold: a whole number, a Fixed64, a truth,
+    // text, a reference, an element of a list and a field of a nested record, all of them folded by
+    // FoldedFields below. Exact rather than timed, and at three defs rather than the bench's 20,000: what a
+    // read allocates does not change with the count (goal.md, *Lookup with no allocation*).
+    [Test]
+    public void Get_EveryFieldKindOfEveryDefByItsSlotAfterWarmUp_AllocatesNothing()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = TwoPacks(folder);
+        var database = ContentLoad.Of(packs, Things.Registered(), NoValues).Database!;
+        var folded = 0L;
+
+        // The reads run on this thread alone, so this thread's count is every byte they allocated.
+        var allocated = Allocation.Measure(WarmUpRuns, MeasuredRuns, _ => folded = FoldedFields(database));
+
+        Assert.That(allocated, Is.Zero);
+
+        // Proof the measured reads really ran and were not elided: the fold leaves the method.
+        Assert.That(folded, Is.Not.Zero);
+    }
+
+    // Resolving a pack:name happens while content loads and never on a read path (goal.md, *Lookup with no
+    // allocation*). The index is the one place a def's name lives in the database - the slot array holds the
+    // records alone - so a read that never reaches the index compares no text and hashes no name, whatever
+    // the machine or the measurement. The code of the two methods is read for the index's field: a field
+    // whose token the method's body does not carry is never loaded by it, and TryGetSlot is the control that
+    // says this check can tell the two apart.
+    [Test]
+    public void Get_TheCodeThatReadsADefByItsSlot_NeverReachesThePackNameIndex()
+    {
+        using var assembly = new PEReader(
+            File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Economicon.Content.dll")));
+        var metadata = assembly.GetMetadataReader();
+        var database = TheDatabasesType(metadata);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Loads(assembly, metadata, database, nameof(DefDatabase.Get)), Is.False,
+                "reading a def by its slot never looks at the pack:name index");
+            Assert.That(Loads(assembly, metadata, database, nameof(DefDatabase.TryGetSlot)), Is.True,
+                "the control: looking a def up by its name does");
+        });
+    }
+
+    private static TypeDefinition TheDatabasesType(MetadataReader metadata) => metadata.TypeDefinitions
+        .Select(metadata.GetTypeDefinition)
+        .Single(type => string.Equals(metadata.GetString(type.Name), nameof(DefDatabase), StringComparison.Ordinal));
+
+    // Whether the method's own code loads the index's field: the four bytes of the field's token, as the
+    // instruction that loads a field carries them, anywhere in the method's body. A token the body does not
+    // hold cannot be loaded by it, which is the direction this test asserts in.
+    private static bool Loads(
+        PEReader assembly, MetadataReader metadata, TypeDefinition database, string method)
+    {
+        var field = database.GetFields().Single(each => string.Equals(
+            metadata.GetString(metadata.GetFieldDefinition(each).Name), TheIndexsField, StringComparison.Ordinal));
+        var token = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(token, MetadataTokens.GetToken(field));
+
+        var body = database.GetMethods()
+            .Select(metadata.GetMethodDefinition)
+            .Single(each => string.Equals(metadata.GetString(each.Name), method, StringComparison.Ordinal));
+        var code = assembly.GetMethodBody(body.RelativeVirtualAddress).GetILBytes()!;
+        return code.AsSpan().IndexOf(token) >= 0;
+    }
+
     /// <summary>The def type these tests load carries no rule, so the values a rule may name play no part.</summary>
     private static RuleValueCatalogue NoValues => new([]);
 
@@ -385,11 +467,17 @@ public class DefDatabaseTests
         var folded = def.Count;
         folded = Mixed(folded, def.Rate.Raw);
         folded = Mixed(folded, def.Enabled ? 1 : 0);
-        folded = Mixed(folded, (long)new NamespacedId(def.Label).Key);
-        folded = Mixed(folded, (long)def.Needs.Key);
-        foreach (var step in def.Steps)
+        // The text letter by letter and the list by its own index: a fold that allocates nothing, so the
+        // allocation test below can read every field of every def through this very helper.
+        for (var letter = 0; letter < def.Label.Length; letter++)
         {
-            folded = Mixed(folded, step);
+            folded = Mixed(folded, def.Label[letter]);
+        }
+
+        folded = Mixed(folded, (long)def.Needs.Key);
+        for (var step = 0; step < def.Steps.Count; step++)
+        {
+            folded = Mixed(folded, def.Steps[step]);
         }
 
         folded = Mixed(folded, def.Part.Weight.Raw);
