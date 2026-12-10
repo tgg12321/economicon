@@ -2290,3 +2290,84 @@ bytes at every size, max/median 1.1 to 1.3.
 **Next:** T10 is the only open task. One review round is recorded, so this session adds no summary; the next
 session does T10 with `work-task` and then `finish-goal` runs again from its first step (round 2 re-checks
 this round's finding only).
+
+## 2026-12-10 - T10: a guard that closes inside another guard
+
+**What changed.** One test, no production change:
+`tests/Economicon.Content.Tests/CompiledRuleFailureTests.cs` gains
+`Evaluate_ADivideAfterABracketThatClosedInsideAnother_FailsEveryRowThatReachesIt` and the four-value
+catalogue it reads (`StockBehindTwoGates`), beside the other guard tests. It is the adversary's round 1
+finding 1 probe, written with this file's own helpers (`Compiled.Rule`, `Compiled.Run`, `SampleRows`) instead
+of the probe's hand-rolled `IRuleValues`, so it reads like the tests around it.
+
+The rule is `pa or ((pb and 10 / wb > 0) or 10 / wa > 0)` over four rows. The inner bracket (`pb and ...`)
+closes *inside* the outer bracket (`pa or ...`), and the last divide sits after it, still inside the outer
+bracket. Each row covers one path:
+
+| row | `pa` | `pb` | `wa` | what it proves |
+|-----|------|------|------|----------------|
+| 0 | false | false | 0 | the inner bracket left this row out, the outer one did not, so `10 / wa` *is* reached: abandoned with `DivideByZero` |
+| 1 | false | true | 0 | the inner `and` holds, so the `or` stops early and the divide is never reached: holds, no failure |
+| 2 | false | false | 5 | the divide is reached and gives 2: holds, no failure |
+| 3 | true | - | 0 | `pa` holds, so nothing inside the outer bracket is reached: holds, no failure |
+
+Row 0 is the one the suite had no test for: it is reached only because `RuleBatch.Run`'s `EndOnly` arm hands
+the rows back to the guard *around* the one that closed.
+
+**The mutation was tried and the test caught it.** With
+`src/Economicon.Content/Rules/RuleBatch.cs:60` changed from
+`reached = guards == 0 ? default : Guard(guards - 1);` to `Guard(guards)`, the test fails on row 0:
+
+```
+Failed Evaluate_ADivideAfterABracketThatClosedInsideAnother_FailsEveryRowThatReachesIt [93 ms]
+  row 0 reaches 10 / wa with 'wa' zero
+  Assert.That(failures[0], Is.Not.Zero)
+  Expected: not equal to 0
+  But was:  0
+```
+
+That is exactly the failure mode outcome 5 exists to prevent: a division by zero the row genuinely reaches
+reported as no failure at all. Under the mutation the `or`'s `Mark` call reads and writes the same guard
+column (`outer` and `guard` become the same span), so the rows the divide counts for narrow to the inner
+bracket's instead of the outer bracket's. The mutation was reverted with
+`git checkout -- src/Economicon.Content/Rules/RuleBatch.cs` and the test passes on the shipped code
+(`Passed! 1, 50 ms`). `RuleBatch.cs` is unchanged on the branch; the shipped evaluator was already correct.
+
+**No decision record.** Nothing was chosen here: the rule text, the rows and the assertions are the
+adversary's probe, and the acceptance names it as the test. The only judgement was to use the test file's
+existing helpers rather than the probe's own row struct, and to leave row 0's *result* unasserted - a row
+that failed holds nothing meaningful, as `RuleBatch`'s summary says, so asserting it would pin down
+behaviour the evaluator does not promise. The three-deep variant the acceptance allows was not written: the
+two-deep case already distinguishes the mutation, and a second shape would test the same line.
+
+**Evidence.**
+- `pwsh -NoProfile -File scripts/check.ps1`: `GREEN in 28.4s` (build 6.8s, tests (fast) 15.4s, guard scan
+  6.2s), with the same three notes for review as before this task
+  (`.github/workflows/ci.yml`, both `PublicAPI.Unshipped.txt` files), each already given its reason under T3
+  to T8. This task adds no note of its own.
+- The new test runs in 50 ms, inside the fast tier's one-second bound.
+- Looked at, not only tested: `econ rules samples --json` prints
+  `{"samples":10000,"rows":82800,"rowsThatFail":23676,"fingerprint":"0x6B7EAA2172098DAB"}` - the recorded
+  fingerprint, so the evaluator is bit-for-bit what T7 recorded and this task changed nothing about it.
+  `econ content rules samples/SampleBasePack/bin/Debug/net10.0/pack --json` still prints
+  `"defsChecked":false` with no rules, which is adversary note 27 (the verb has no way to load def types
+  until M6) and is why the nesting case can only be seen from a test today.
+- Checked while writing it: `RuleSamples`' written samples include one nested shape,
+  `b0 and (b1 or w0 + w1 > 0)` (`src/Economicon.Cli/RuleSamples.cs:65`), but its inner bracket is the last
+  thing in the outer one, so nothing follows it inside the outer bracket and the mutation survives it. That
+  is why neither the samples nor the adversary's 4,000-rule random probe found the line.
+
+**Noticed, not this task's work.** The branch's last finished run (48526333087, for `803b43e`) failed only
+on `macos-latest`, in a test from an earlier goal:
+`Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Record)` drew CsCheck seed
+`8YsaJ98GZseo` and read a 213-byte record in 5,000 B against its 4,948 B bound (`compare-trails` then
+reported `digest-mismatch` because that leg never finished). The run for `ec583d9` was still going when
+this task finished, so nothing was acted on for it. The fast check is green here, the full check was green
+locally at `803b43e` twice during review (473.3s in the adversary's worktree, 502.4s in this one), and the
+macOS leg is a 1 % overshoot of an allocation bound on one random seed out of 100,000, so this is a flaky
+bound, not a defect this goal introduced. Raising the bound would be loosening a budget, which is the
+owner's call, so it is a follow-up for `finish-goal` to carry to him rather than a task.
+
+**Follow-up.** 28. `Read_OfManyRandomAndDamagedBytes_IsRefusedOrReadWithinItsTimeAndMemory(Record)`'s
+allocation bound (4,948 B) is tight enough that a rare CsCheck seed overshoots it by ~1 % on macOS. Either
+the bound wants a margin or the reader wants the 52 bytes back; only the owner may widen a budget.

@@ -43,6 +43,14 @@ public class CompiledRuleFailureTests
         new RuleValue("w", Whole) { Readable = true },
     ]);
 
+    private static readonly RuleValueCatalogue StockBehindTwoGates = new(
+    [
+        new RuleValue("pa", Bool) { Readable = true },
+        new RuleValue("pb", Bool) { Readable = true },
+        new RuleValue("wa", Whole) { Readable = true },
+        new RuleValue("wb", Whole) { Readable = true },
+    ]);
+
     [TestCaseSource(nameof(OperationsThatCanFail))]
     public void Evaluate_AnOperationThatFails_AbandonsTheRowNamingTheOperationAndItsPlace(
         string text, RuleValueType type, long[] failing, RuleFailureKind kind, string operation, int column)
@@ -154,6 +162,31 @@ public class CompiledRuleFailureTests
         {
             Assert.That(failures[0], Is.Zero);
             Assert.That(rule.FailureOf(failures[1]).Kind, Is.EqualTo(DivideByZero));
+        });
+    }
+
+    [Test]
+    public void Evaluate_ADivideAfterABracketThatClosedInsideAnother_FailsEveryRowThatReachesIt()
+    {
+        // The inner bracket closes inside the outer one, so the rows the last divide is reached by are the
+        // outer bracket's (every row where 'pa' is false), not the inner bracket's.
+        var rule = Compiled.Rule("pa or ((pb and 10 / wb > 0) or 10 / wa > 0)", Bool, StockBehindTwoGates);
+        //                        pa            pb            wa            wb
+        var rows = new SampleRows([0, 0, 0, 1], [0, 1, 0, 0], [0, 0, 5, 0], [1, 1, 1, 1]);
+
+        var (results, failures) = Compiled.Run(rule, rows, 4);
+
+        // Row 0: 'pa' is false and 'pb' is false, so the inner 'and' is false and the last divide is reached
+        // with 'wa' zero. The row is abandoned instead of holding a wrong 'false'.
+        Assert.That(failures[0], Is.Not.Zero, "row 0 reaches 10 / wa with 'wa' zero");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rule.FailureOf(failures[0]).Kind, Is.EqualTo(DivideByZero), "row 0's failure");
+
+            // Row 1: 'pb' is true, so the inner 'and' holds and the last divide is never reached. Row 2: the
+            // last divide is reached and gives 2. Row 3: 'pa' is true, so the outer bracket is not reached.
+            Assert.That(new[] { failures[1], failures[2], failures[3] }, Is.All.Zero);
+            Assert.That(new[] { results[1], results[2], results[3] }, Is.EqualTo(new long[] { 1, 1, 1 }));
         });
     }
 
