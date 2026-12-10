@@ -23,6 +23,12 @@ public class TestModDefsTests
 
     private const string Defs = "defs/one.json";
 
+    /// <summary>
+    /// A def ID nothing of either pack declares, and the same text for both def types: the two def files are
+    /// written value for value alike, so what a fault's column points at can be compared between them.
+    /// </summary>
+    private const string Nobody = "nowhere:nobody";
+
     private static readonly long[] TheTrailOfTheWidget = [1, 2];
 
     /// <summary>The base pack's def type, brought by the engine's own sample content.</summary>
@@ -67,6 +73,7 @@ public class TestModDefsTests
         ("a required field left out", "missing-field", 2, "truth"),
         ("a whole number with a fraction", "malformed-number", 5, "whole"),
         ("a number past what the field holds", "malformed-number", 6, "fraction"),
+        ("a reference to a def that does not exist", "missing-reference", 9, "reference-nobody"),
     ];
 
     [Test]
@@ -138,6 +145,29 @@ public class TestModDefsTests
             Assert.That(modsSlot, Is.EqualTo(1));
             Assert.That(database.Get<WidgetDef>(modsSlot).Name, Is.EqualTo("one"),
                 "the mod's own record type, read by its slot");
+        });
+    }
+
+    // Content of any pack may refer to content of any other, whichever of the two loads first
+    // (work/m3-defs-database/questions.md, A7): the base pack's def names the mod's and the mod's names the
+    // base pack's, and the one check over the whole load resolves both.
+    [Test]
+    public void Load_TheBasePacksDefAndTheModsReferringToEachOther_ResolvesBothAndBuildsTheDatabase()
+    {
+        using var folder = PackFolder.Create();
+        var samplePack = folder.Pack(
+            "sample", PackFolder.Manifest("sample"), (Defs, Sample.FileReferringTo(Mod.DefId)));
+        var modPack = folder.Pack(
+            "testmod", PackFolder.Manifest("testmod"), (Defs, Mod.FileReferringTo(Sample.DefId)));
+        using var packs = PackSet.Open([modPack, samplePack]);
+
+        var load = ContentLoad.Of(packs, Registered(), new RuleValueCatalogue([]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors, Is.Empty, string.Join("; ", load.Errors.Select(fault => fault.ToString())));
+            Assert.That(load.Database!.Count, Is.EqualTo(2));
+            Assert.That(Run(samplePack, modPack).ExitCode, Is.Zero, "and the verb says so too");
         });
     }
 
@@ -214,13 +244,13 @@ public class TestModDefsTests
         return registry;
     }
 
-    private static (int ExitCode, string Output, string Error) Run(string pack)
+    private static (int ExitCode, string Output, string Error) Run(params string[] packs)
     {
-        string[] arguments = ["content", "validate", pack, "--json"];
+        string[] arguments = ["content", "validate", .. packs, "--json"];
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exitCode = Program.Run(arguments, output, error, Registered());
-        TestContext.Out.WriteLine($"econ content validate {pack} --json -> {exitCode}");
+        TestContext.Out.WriteLine($"econ {string.Join(' ', arguments)} -> {exitCode}");
         TestContext.Out.WriteLine(output.ToString());
         return (exitCode, output.ToString(), error.ToString());
     }
@@ -299,6 +329,10 @@ public class TestModDefsTests
             ]
             """;
 
+        /// <summary>The same file with the def's own reference naming <paramref name="target"/>.</summary>
+        public string FileReferringTo(NamespacedId target) =>
+            Instead($"\"{Reference}\": \"{DefId}\"", $"\"{Reference}\": \"{target}\"");
+
         /// <summary>
         /// The same file with one fault in it. Every seed keeps the file's lines where they were, so the line
         /// a fault is reported at is the same for either def type.
@@ -317,6 +351,8 @@ public class TestModDefsTests
             "a whole number with a fraction" => Instead($"\"{Whole}\": 1", $"\"{Whole}\": 1.5"),
             "a number past what the field holds" =>
                 Instead($"\"{Fraction}\": 0.5", $"\"{Fraction}\": 99999999999"),
+            "a reference to a def that does not exist" =>
+                Instead($"\"{Reference}\": \"{DefId}\"", $"\"{Reference}\": \"{Nobody}\""),
             _ => throw new ArgumentOutOfRangeException(nameof(seed), seed, "no def file is seeded with that"),
         };
 
@@ -328,6 +364,9 @@ public class TestModDefsTests
         {
             "" => [],
             "id" => [TypeId.ToString(), "id"],
+
+            // A broken reference names what it could not find as well, which no stage-(b) fault has to.
+            "reference-nobody" => [TypeId.ToString(), DefId.ToString(), Reference, Nobody],
             _ => [TypeId.ToString(), DefId.ToString(), NameOf(field)],
         };
 
