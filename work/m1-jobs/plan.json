@@ -1,0 +1,229 @@
+{
+  "goal": "m1-jobs",
+  "outcomes": [
+    "**Fixed pool.** A public job scheduler in `Economicon.Core` (namespace `Economicon.Core.Jobs`, design §4.5) is constructed with a thread count handed in by the host; `Economicon.Core` reads no core count (`Environment.ProcessorCount` stays banned there). Every worker thread is created when the scheduler is constructed, and a test shows 1,000 later calls create no thread. The test counts only threads the scheduler could create, so threads the runtime itself starts and stops (compiler, garbage collector, finalizer) cannot make it flake; the method is the agents' and is recorded in progress.md. A thread count below 1 throws `ArgumentOutOfRangeException`. Disposing stops and joins every worker, and a call after that throws `ObjectDisposedException`. An exception thrown in a chunk reaches the caller (the lowest-numbered failing chunk's, whichever thread ran it), and the scheduler still works on the next call; a test of each. A parallel call made from inside a chunk fails with a message that says so, with a test (a boundary, not a feature). `econ` hands in cores − 1 by default (design §4.5), at least 1, computed in `Economicon.Cli`.",
+    "**Fixed chunks, ordered reduction.** A parallel loop and an ordered reduction (`ParallelReduce` in the design; final names are the agents') split `n` elements into chunks of a size the caller hands in. Tests show: the chunk boundaries depend only on `n` and the chunk size, identical with 1, 2, 8 and 32 threads, and the last chunk is the remainder; the reduction combines the partials in chunk order on one thread, so a combine that is neither associative nor commutative (an order-sensitive fold over `Fixed64` or `long`) gives the same bits with 1, 2, 8 and 32 threads as a sequential fold over the same chunks; overflow in the combine throws as `DMath` does. No public call combines partials in completion order (the declared public API file shows the surface). After warm-up, a loop call and a reduction call allocate exactly 0 bytes on the calling thread and on every worker that runs a chunk, with 1 and with 8 threads (`Economicon.Testing` helper, or a process-wide exact count where a worker's own count cannot be read; the method is in progress.md).",
+    "**Per-chunk random streams.** Each chunk's work is handed its chunk index, and draws from `RandomSource.ForChunk(seed, system, chunk, tick)`. A test shows the draws each chunk makes are identical with 1, 2, 8 and 32 threads and equal to calling `RandomSource.ForChunk` directly for that chunk index.",
+    "**Callers sharing one pool.** Two and eight callers on their own threads submit loops and reductions to one scheduler at the same time; each gets exactly the result it gets alone, and none waits forever while the others keep submitting (a test with a bounded wait). How the pool shares its workers between callers is decided with a decision record that addresses design §4.5's \"per-world fairness\" explicitly: what share of the workers each caller gets, what this goal promises (no caller waits forever) and what it leaves for later, so the departure from a fuller fairness is visible, not silent.",
+    "**Worker threads in the trace.** A zone opened inside a chunk on a worker is recorded with that worker's thread number, and `ChromeTrace.Write` writes it as the zone's `tid`; zones on the calling thread keep one number of their own. The worker's number reaches the zone call explicitly, through the chunk's arguments or the context it is handed; it is never held in a static of any kind (`[ThreadStatic]` included) or a `ThreadLocal<T>`. A test parses the written trace: valid JSON, every zone present once, each with the `tid` of the thread that ran it, and no two threads sharing a `tid`. Recording a zone on a worker allocates 0 bytes after warm-up.",
+    "**Log context per thread.** A line logged inside a chunk carries the world, tick and system of the job that chunk belongs to, not a context another thread set. The job's context reaches the log call explicitly, through the chunk's arguments or the context it is handed, never through a static of any kind (`[ThreadStatic]` included) or a `ThreadLocal<T>`. A test logs from every chunk of a loop on 8 threads while the calling thread logs too: every line is a whole JSON line (none torn or interleaved), each with the right world, tick and system. The order of lines between threads is not part of any result and nothing hashes logs (recorded in progress.md). 0 bytes per call on a worker after warm-up.",
+    "**Log file writes off the tick thread.** The log's stream is written by a thread of its own. A test with a stream whose `Write` blocks until released shows the tick thread's log calls return while the stream is blocked, and after release every line reaches the stream once, in the order each thread wrote them; `Flush` returns only when the lines written before it are in the stream. What happens when the writer falls behind by more than its buffers hold (wait, or drop and count) is chosen with a decision record, and a test reaches that case. The tick thread's log call allocates 0 bytes after warm-up.",
+    "**Diagnostics cost model.** (a) **Zones:** a profiler has a capture switch; with capture off, opening and closing a zone records nothing, reads no time (a test with a counting `TimeProvider`) and allocates 0 bytes; with it on, zones are recorded as today. (b) **Logging on tick paths** is rate-limited: past a limit per world per tick, handed in by whoever builds the log (and later the world), lines are not written but counted, and the count reaches the log as one line per tick that dropped any; a test at, below and above the limit. (c) **Metrics** accumulate in plain fields and are published to the sampler every N ticks, N handed in to the metrics publisher or sampler by whoever builds it (no world exists yet; the world hands it in under *Worlds on one pool*); a test with N = 10 over 30 ticks sees exactly 3 samples, each with the right values, and none between; 0 bytes per tick. `econ diag` still writes a log, metrics and a trace. `diag-load` runs with capture on and its log lines below the rate limit, so it records the same zones and writes the same lines as when its baseline was stored (a test or the report shows the zone and line counts and zero dropped lines), and exits 0 within its budget against that stored baseline, not re-recorded.",
+    "**Benchmark: `jobs-load`.** `econ bench` runs `jobs-load` (an ordered reduction over 1,000,000 elements) with 1 and with 8 threads and reports both. It exits 1 when the 8-thread median is over half the 1-thread median, and a test shows that exit with stub measurements. On the owner's PC in Release it exits 0 at exactly 0 bytes per tick, with a committed baseline for each thread count (a baseline recorded while other lanes run is allowed for now, epic amendment 2026-12-09). The numbers are in progress.md.",
+    "**Visible.** `econ bench --json` reports, for each `jobs-load` run, the thread count, chunk size, chunk count, median, 99th percentile, maximum, bytes per tick, and the 8-to-1 median ratio against its limit. `econ info --json` reports the worker thread count `econ` would hand in by default. The trace `econ diag` writes holds zones from more than one worker thread, each with its own `tid`.",
+    "**Worlds on one pool.** *(lane wait)* A system reaches the scheduler, its chunk size and its chunk streams through the context the world hands it, and the pool, chunk size, metrics interval and log rate limit are handed to the world by whoever builds it (no static pool). Two worlds with different seeds, advanced together for at least 100 ticks on one shared pool from two threads, each give the same hash trail as the same seed run alone on its own, and the two trails differ. The metrics of (c) are published from the world's tick every N ticks.",
+    "**Thread-count sweep.** *(lane wait)* (a) A test runs a world whose systems write table stores from a parallel loop, with `Fixed64` arithmetic, one chunk-stream draw per element and an ordered reduction, for at least 100 ticks with 1, 2, 8 and 32 threads, and gets the same hash trail each time. (b) Once `m1-entities` is on `main`, the same sweep runs the `core-load` world at the epic's full shape (100,000 entities in 4 archetypes, 10 systems, a table store of 65,536 rows, 1,000 spawns and 1,000 removals per tick, every store hashed every tick) for at least 100 ticks with 1, 2, 8 and 32 threads, and gets the same hash trail each time: the epic's *Threads* item. Both run in `check.ps1 -Full` (slow tier). On the owner's PC the `core-load` sweep runs at full shape; in CI on Windows x64, Linux x64 and macOS ARM64 it may run at a smaller size, with the reason stated in the test and in progress.md (epic risk: small CI runners; equality, not speed, is what CI proves). How the test picks the CI size is the agents' and changes no file under `scripts/`. progress.md shows the sweep turning red when one chunk's partial is combined out of order on a throwaway change.",
+    "**Diagnostics budget measured and proposed.** *(lane wait)* The `core-load` world of the epic's *Performance* section can be built at any size by a test or a scenario. An `econ bench` scenario advances 8 full-size `core-load` worlds, seeds 1 to 8, on one shared pool of 8 threads, in three variants: no zone, metric or log call made; capture off; capture on. It reports the whole process's tick time (median, 99th percentile, maximum) for each, and the cost each diagnostics variant adds over the first, for the whole process and not per world. Each variant has a committed baseline (a baseline recorded while other lanes run is allowed for now), so the epic's *Benchmarks* item covers this row. From those numbers a budget is proposed as a question in questions.md (see *Agents decide / owner decides*); no budget number is set in code until the owner answers it.",
+    "**Visible, 8 worlds.** *(lane wait)* `econ bench --json` reports the three diagnostics variants, each with its median, 99th percentile, maximum and its added cost over the variant with no diagnostics calls.",
+    "**A mod can use it.** `testmods/TestMod`, through the public API alone, runs an ordered reduction with its own combine and its own chunk-stream draws on the scheduler, and a test of TestMod's code shows the same result with 1 and 8 threads. *(lane wait)* Once the world exists, TestMod's system does the same through the context its world hands it, and its result is in that world's hash trail.",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs and the NativeAOT job. *(lane wait)* `Economicon.Core` and TestMod build clean under the six determinism rules once `m1-determinism-analyzers` is on `main`."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Spike: a minimal pool and ordered reduction, timed on the `jobs-load` shape with 1 and 8 threads, two ways to wait and wake, two chunk sizes",
+      "acceptance": [
+        "A throwaway Release prototype under git-ignored `tmp/t1/` (not committed; questions.md, A2) runs an ordered reduction over 1,000,000 elements on a fixed pool with 1 and with 8 threads, with at least two ways for workers to wait and wake (a blocking wait and a bounded spin before blocking; never `Thread.Sleep`, never `Parallel`, `Task.Run` or the .NET thread pool) and at least two chunk sizes. progress.md holds the measured table on the owner's PC: median, 99th percentile and maximum per combination, the 8-to-1 median ratio against the limit of one half, the processors the run was allowed, and what else was running.",
+        "progress.md holds the decision record for how workers wait and wake, with the sources opened in this session (how established schedulers park and wake workers) and the spike's numbers, including what a spinning worker costs the owner's cores while the pool is idle.",
+        "progress.md holds the decision records for how a chunk's work is passed without allocating (no closure, boxed callback or per-call array), how the reduction holds its partials, whether the calling thread runs chunks and what \"thread count\" counts (so that 1 thread means one thread runs every chunk), and the chunk size `jobs-load` uses (measured).",
+        "progress.md holds the decision record for how zero allocation is checked on workers: the `Economicon.Testing` helper reads the calling thread only, so the spike tries at least two methods (each worker reading its own count around its chunk, and a process-wide exact count) and shows the chosen one turning red on a deliberately allocating chunk (a closure or a boxed value) run on a worker.",
+        "If the 8-thread median is over half the 1-thread median, the miss is recorded with its measurements and re-measured in a quieter window before it counts (goal.md, *Risks and unknowns*); no chunk size or scenario shape is chosen only to pass under load, and the spike says whether the public surface can go ahead as designed."
+      ],
+      "depends": [],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T2",
+      "title": "The public scheduler: a fixed worker pool, the parallel loop over fixed chunks with chunk streams, failures and disposal",
+      "acceptance": [
+        "`Economicon.Core.Jobs` has a public scheduler constructed with a thread count the host hands in (`Economicon.Core` reads no core count); a count below 1 throws `ArgumentOutOfRangeException`; disposing stops and joins every worker and a call after that throws `ObjectDisposedException`; a test of each. The new public members are declared in `src/Economicon.Core/PublicAPI.Unshipped.txt`, which goal.md grants.",
+        "Every worker thread is created in the constructor, and a test shows 1,000 later loop calls create no thread, counting only threads the scheduler could create so the runtime's own threads cannot make it flake; progress.md holds the decision record for how the test counts threads (at least two methods compared).",
+        "The parallel loop splits `n` elements into chunks of a size the caller hands in and hands each chunk's work its chunk index and range. Tests show the boundaries depend only on `n` and the chunk size, are identical with 1, 2, 8 and 32 threads, and the last chunk is the remainder; and that the draws each chunk makes from `RandomSource.ForChunk(seed, system, chunk, tick)` are identical with 1, 2, 8 and 32 threads and equal to calling `RandomSource.ForChunk` directly for that chunk index.",
+        "An exception thrown in a chunk reaches the caller, the lowest-numbered failing chunk's whichever thread ran it (a test where several chunks throw), and the scheduler still works on the next call; a parallel call made from inside a chunk fails with a message that says so (a boundary, not a feature); a test of each.",
+        "After warm-up a loop call allocates exactly 0 bytes on the calling thread and on every worker that runs a chunk, with 1 and with 8 threads, checked by the method T1 chose; if that needs a new public member in `Economicon.Testing` it is declared in that project's `PublicAPI.Unshipped.txt`. Tests that cannot stay within the fast gate's 1 s go in the slow tier."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T3",
+      "title": "The ordered reduction, and many callers sharing one pool",
+      "acceptance": [
+        "An ordered reduction splits `n` elements into the same fixed chunks and combines the partials in chunk order on one thread: a test with a combine that is neither associative nor commutative (an order-sensitive fold over `Fixed64` or `long`) gives the same bits with 1, 2, 8 and 32 threads as a sequential fold over the same chunks.",
+        "Overflow in the combine throws as `DMath` does, with a test; `PublicAPI.Unshipped.txt` declares the reduction and shows no public call that combines partials in completion order; after warm-up a reduction call allocates exactly 0 bytes on the calling thread and on every worker that runs a chunk, with 1 and with 8 threads.",
+        "progress.md holds the decision record for how the pool shares its workers between callers, with at least two real options and the sources opened in this session. It addresses design §4.5's \"per-world fairness\" explicitly: what share of the workers each caller gets, what this goal promises (no caller waits forever) and what it leaves for later, so the departure from a fuller fairness is visible, not silent.",
+        "Two and eight callers on their own threads submit loops and reductions to one scheduler at the same time, and each gets exactly the result it gets alone (order-sensitive combines and chunk-stream draws among them).",
+        "No caller waits forever while the others keep submitting: a test with a bounded wait in which the other callers resubmit without pause and every caller still finishes; the wait is bounded by a condition the test controls, never by a time that only holds on an idle PC."
+      ],
+      "depends": [
+        "T2"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T4",
+      "title": "`jobs-load` at 1 and 8 threads with its ratio check and baselines, the default thread count in `econ`, and TestMod's reduction",
+      "acceptance": [
+        "`econ` computes its default worker thread count in `Economicon.Cli` as cores − 1, at least 1 (a test at 1 core and at many), hands it to the schedulers it builds, and `econ info --json` reports it.",
+        "`econ bench engine` runs `jobs-load` (an ordered reduction over 1,000,000 elements, the chunk size T1 measured) with 1 and with 8 threads, and `--json` reports for each run the thread count, chunk size, chunk count, median, 99th percentile, maximum and bytes per tick, and the 8-to-1 median ratio against its limit of one half; a test reads those fields from the JSON.",
+        "`econ bench` exits 1 when the 8-thread median is over half the 1-thread median, and a test shows that exit with stub measurements; progress.md says how the ratio check is expressed (a decision record if it adds a mechanism to the bench verb).",
+        "On the owner's PC in Release `jobs-load` exits 0 at exactly 0 bytes per tick with a baseline committed for each thread count in `benchmarks/baselines.jsonl` (recorded on a busy PC is allowed for now); the numbers, the processors allowed and what else was running are in progress.md. A miss of the ratio is parked as a question with its measurements and re-measured in a quieter window, never tuned around.",
+        "`testmods/TestMod`, through the public API alone, runs an ordered reduction with its own combine and its own chunk-stream draws keyed by its own system ID, and a test of TestMod's code shows the same result with 1 and 8 threads."
+      ],
+      "depends": [
+        "T3"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T5",
+      "title": "Worker thread numbers in the trace and a log context per job, both passed explicitly",
+      "acceptance": [
+        "progress.md holds the decision record for how a worker's thread number and a job's log context (world, tick, system) reach zone and log calls: through the chunk's arguments or the context it is handed, never a static of any kind (`[ThreadStatic]` included) or a `ThreadLocal<T>`; and for how `Profiler` and `JsonLinesLog`, each written by one thread today, take writes from several threads (at least two options each, measured where it decides). It records that line and zone order between threads is not part of any result and nothing hashes logs.",
+        "A zone opened inside a chunk on a worker is recorded with that worker's thread number and `ChromeTrace.Write` writes it as the zone's `tid`; zones on the calling thread keep one number of their own. A test parses the written trace: valid JSON, every zone present once, each with the `tid` of the thread that ran it, and no two threads sharing a `tid`.",
+        "A line logged inside a chunk carries the world, tick and system of the job that chunk belongs to. A test logs from every chunk of a loop on 8 threads while the calling thread logs too: every line is a whole JSON line (none torn or interleaved), each with the right world, tick and system.",
+        "After warm-up, recording a zone and writing a log line on a worker each allocate exactly 0 bytes. `diag-load`'s tick still opens the same zones and writes the same lines, and `econ bench engine` in Release still exits 0 for it against its stored baseline, not re-recorded (numbers in progress.md; a miss is parked, not tuned around). Changed public members are declared in `PublicAPI.Unshipped.txt`.",
+        "The trace `econ diag` writes holds zones from more than one worker thread, each with its own `tid` (a test of the verb's output), from a parallel workload added beside the built-in load without changing what `diag-load`'s tick does; `econ diag` still writes its log, metrics and trace."
+      ],
+      "depends": [
+        "T4"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T6",
+      "title": "The log's stream written by a thread of its own",
+      "acceptance": [
+        "progress.md holds the decision record for the writer thread's buffering and for what happens when the writer falls behind by more than its buffers hold (wait, or drop and count), with at least two options, the sources opened in this session, and the cost of each to the tick thread; the writer waits on a real condition, never `Thread.Sleep`.",
+        "A test with a stream whose `Write` blocks until released shows the tick thread's log calls return while the stream is blocked, and after release every line reaches the stream once, in the order each thread wrote them.",
+        "`Flush` returns only when the lines written before it are in the stream (a test); disposing or closing the log stops and joins the writer thread with nothing lost, and `econ diag`'s log file is complete when the verb returns.",
+        "A test reaches the fall-behind case and shows the chosen behavior: the tick thread waits and every line arrives, or lines are dropped and the count is reported.",
+        "After warm-up the tick thread's log call allocates exactly 0 bytes, buffer handoff included; `econ bench engine` in Release still exits 0 for `diag-load` against its stored baseline, not re-recorded, with the numbers before and after in progress.md (a miss is parked, not tuned around)."
+      ],
+      "depends": [
+        "T5"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T7",
+      "title": "The diagnostics cost model: the zone capture switch, rate-limited tick-path logging, metrics published every N ticks",
+      "acceptance": [
+        "A profiler has a capture switch: with capture off, opening and closing a zone records nothing, reads no time (a test with a counting `TimeProvider`) and allocates 0 bytes; with it on, zones are recorded as today. progress.md records the form of the switch.",
+        "Logging on tick paths is rate-limited: past a limit per world per tick, handed in by whoever builds the log, lines are not written but counted, and the count reaches the log as one line per tick that dropped any; tests at, below and above the limit. progress.md records the limit's unit.",
+        "Metrics accumulate in plain fields and are published to the sampler every N ticks, N handed in to the metrics publisher or sampler by whoever builds it: a test with N = 10 over 30 ticks sees exactly 3 samples, each with the right values, and none between; 0 bytes per tick. progress.md holds the decision record for the published metrics' shape and whether metrics keep the `Meter` instruments for registration.",
+        "`econ diag` still writes a log, metrics and a trace (its tests pass, changed only where this task changes that behavior, with the reason in progress.md). TestMod's zones, metrics and log lines follow the same switch, interval and limit through the public API; new public members are declared in `PublicAPI.Unshipped.txt`.",
+        "`diag-load` runs with capture on and its log lines below the rate limit: a test or the report shows the same zone and line counts as when its baseline was stored and zero dropped lines, and in Release on the owner's PC it exits 0 within its budget (median ≤ 200 µs, 99th percentile ≤ 400 µs, maximum ≤ 2 ms) against that stored baseline, not re-recorded; numbers in progress.md."
+      ],
+      "depends": [
+        "T6"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T8",
+      "title": "Lane wait: the scheduler in the world's system context, two worlds on one pool, the stores thread-count sweep, TestMod's system",
+      "acceptance": [
+        "The task starts by merging `origin/main`. If `m1-world-schedule` and `m1-table-stores-hashing` are not both on `main`, it is marked blocked with the reason \"waits on `<child>` reaching main\" (not an owner question) and builds no stand-in. Otherwise it uses the names those children shipped (`World`, the system context, the store and hash-trail types) and fixes whatever the merge breaks.",
+        "A system reaches the scheduler, its chunk size and its chunk streams through the context the world hands it; the pool, chunk size, metrics interval and log rate limit are handed to the world by whoever builds it (no static pool); and T7's metrics are published from the world's tick every N ticks, with a test.",
+        "Two worlds with different seeds, advanced together for at least 100 ticks on one shared pool from two threads, each give the same hash trail as the same seed run alone on its own, and the two trails differ.",
+        "A slow-tier test runs a world whose systems write table stores from a parallel loop, with `Fixed64` arithmetic, one chunk-stream draw per element and an ordered reduction, for at least 100 ticks with 1, 2, 8 and 32 threads, and gets the same hash trail each time; it runs in `check.ps1 -Full`. progress.md shows this sweep turning red when one chunk's partial is combined out of order on a throwaway change.",
+        "TestMod's system runs its ordered reduction with its own combine and chunk-stream draws through the context its world hands it, and a test shows its result is in that world's hash trail and equal with 1 and 8 threads."
+      ],
+      "depends": [
+        "T7"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T9",
+      "title": "Lane wait: the `core-load` world at any size and its full-size thread-count sweep",
+      "acceptance": [
+        "The task starts by merging `origin/main`. If `m1-entities` is not on `main`, it is marked blocked with the reason \"waits on `m1-entities` reaching main\" (not an owner question) and builds no stand-in for entities or `core-load`.",
+        "The `core-load` world of the epic's *Performance* section (at full shape: 100,000 entities in 4 archetypes, 10 systems, a table store of 65,536 rows, 1,000 spawns and 1,000 removals per tick, every store hashed every tick) can be built at any size by a test or a scenario, with a test that builds it small and at full shape; its systems use the scheduler through the system context. progress.md holds the decision record for the chunk size `core-load` uses (measured).",
+        "A slow-tier test runs the `core-load` world for at least 100 ticks with 1, 2, 8 and 32 threads and gets the same hash trail each time; on the owner's PC it runs at the epic's full shape and it runs in `check.ps1 -Full`.",
+        "In CI on Windows x64, Linux x64 and macOS ARM64 the sweep may run at a smaller size: how the test picks that size changes no file under `scripts/`, and the reason is stated in the test and in progress.md (equality, not speed, is what CI proves).",
+        "progress.md shows the `core-load` sweep turning red when one chunk's partial is combined out of order on a throwaway change (reverted, not committed), and states the full gate's time before and after the sweep was added."
+      ],
+      "depends": [
+        "T8"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T10",
+      "title": "Lane wait: diagnostics cost measured with 8 `core-load` worlds on one pool, the budget proposed to the owner, clean under the six rules",
+      "acceptance": [
+        "An `econ bench` scenario advances 8 full-size `core-load` worlds, seeds 1 to 8, on one shared pool of 8 threads, in three variants: no zone, metric or log call made; capture off; capture on. It reports the whole process's tick time (median, 99th percentile, maximum) for each and the cost each diagnostics variant adds over the first, for the whole process and not per world; it has no tick budget (owner, 2026-12-06).",
+        "`econ bench --json` reports the three variants, each with its median, 99th percentile, maximum and its added cost over the variant with no diagnostics calls (a test reads the fields), and each variant has a committed baseline in `benchmarks/baselines.jsonl` (recorded on a busy PC is allowed for now); the numbers, the processors allowed and what else was running are in progress.md.",
+        "A diagnostics budget is proposed from those numbers as a parked question in questions.md in the owner's plain format (**Decision**, **Why it matters**, **Choices** with the recommended one first, **Recommendation**), with the measurements; no budget number is set in code and nothing is judged against one until the owner answers. The question is this task's deliverable: it does not block the task.",
+        "After merging `origin/main` with `m1-determinism-analyzers` on it (if it is not, the task is marked blocked with the reason \"waits on `m1-determinism-analyzers` reaching main\"), `Economicon.Core` and TestMod build clean under the six determinism rules with no suppression added.",
+        "`pwsh scripts/check.ps1 -Full` is green in `../tradegame-game` built against this worktree with no file in that repo changed; its summary line is in progress.md. (`finish-goal` confirms the full check here and CI on the goal branch.)"
+      ],
+      "depends": [
+        "T9"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T11",
+      "title": "The engine suite's pass fits a slow macOS runner again: `PassBaselinesTests` times out on CI",
+      "acceptance": [
+        "The probe first: a test (or a recorded run with its numbers in progress.md) shows how long the `engine` suite's pass takes against the two-minute stuck-detector `PassBaselinesTests.RunTimeout` allows the one `econ bench engine --json` it starts as a process, so the margin is a number and not a guess. Evidence already gathered: CI runs 48470932850 (`8eb289e`) and 48475148671 (`de5b54c`) both failed on the macOS runner alone with `APass_GivenABaselineFileNothingIsAt_InAFolderWhoseOwnBaselinesCannotBeRead_Measures: TimeoutException ... was stopped after 00:02:00`, with whole-suite test times of 589.3 s and 541.1 s; run 48469546530 at the same code was green on all four jobs with 216.1 s, on a macOS runner about 2.7x faster. The pass measures 17 s on the owner's PC and this goal took the suite from eleven scenarios to sixteen, the three `core-load-8-worlds` variants building and filling 24 worlds of 100,000 entities between them.",
+        "`pwsh -NoProfile -File scripts/check.ps1 -Full` is green on the goal branch and CI is green on all four jobs on two consecutive pushes of the branch head, the macOS job included, with its `tests (all)` time in progress.md for both.",
+        "Nothing is loosened to get there: no stored baseline is re-recorded, no budget widened, no test skipped or removed, and the two-minute stuck-detector is not simply raised to cover a suite that will keep growing. Either the run's time limit is derived from the suite it was handed (so the detector still catches a stuck process and says so in its message), or the suite's heaviest scenarios run at a smaller size on the build machines as `CoreLoadThreadSweepTests` already does from the `CI` variable - researched, with the options and the choice in a decision record in progress.md. If the only workable fix would weaken a check, park it as a question for the owner with the options and work no further on it.",
+        "Whatever the fix, a test pins it: the suite's own tests still prove every scenario of the suite runs and reports (`EngineSuiteTests`), and the three diagnostics variants still leave the same folded state hash and the same zone, line and dropped-line counts, at whatever size they run.",
+        "progress.md records the decision, the CI evidence (run ids and times) and the reason in one line for any note the gate's guard scan adds."
+      ],
+      "depends": [
+        "T10"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T12",
+      "title": "Hold the diagnostics' added cost in the 8-world core-load scenarios to a fifth of the median tick (owner's Q1 answer)",
+      "acceptance": [
+        "The owner answered Q1 on 2026-12-10: option (a). `engine:core-load-8-worlds-capture-off` and `...-capture-on` each fail the bench judgement when their added cost over `engine:core-load-8-worlds-no-diagnostics` exceeds a fifth (20 %) of the no-diagnostics median tick of the same pass; judged on the median alone, not the 99th percentile.",
+        "Test first: a judgement test shows a variant at 19 % added cost passes and one at 21 % fails with a message naming the scenario, its added cost and the allowance; the no-diagnostics scenario itself stays without a tick budget.",
+        "`econ bench engine --json` reports the allowance next to `addedCost` so an agent can see the margin.",
+        "No stored baseline is re-recorded, no other budget changes, and the fast check plus the engine-suite tests (slow ones included) are green; CI green on the pushed head."
+      ],
+      "depends": [
+        "T10",
+        "T11"
+      ],
+      "passes": true,
+      "blocked_by": null
+    },
+    {
+      "id": "T13",
+      "title": "Pin T11's production half: the comparison verb's stuck-detector is read off the suite it measures (adversary round 2 and round 3)",
+      "acceptance": [
+        "The red step first: reverting `src/Economicon.Cli/BenchComparison.cs:87` from `PassTimeLimit.OfAPassOf(scenarios)` to `TimeSpan.FromMinutes(2)` must turn a test red. Today it leaves the whole Cli suite green (580 passed, 0 failed, Release), which is the defect: T11's acceptance says \"Whatever the fix, a test pins it\" and only the fixture half is pinned.",
+        "`BenchComparisonTests.Against_ACommitish_IsAComparisonOfThatCommitCarryingTheMachineAndItsProcessors` - the test whose own comment says it exists for this one link - also asserts the pass timeout the verb hands over: `Assert.That(comparison.PassTimeout, Is.EqualTo(PassTimeLimit.OfAPassOf(TheSuite)));`.",
+        "The assertion is unmistakably not the old two minutes: that fixture's `TheSuite` is one 110-tick scenario with a 2 ms maximum, whose derived limit is 120.66 s, 0.66 s from the old constant. Give the fixture scenario a heavier tick maximum, or a second scenario, so the derived limit is far from two minutes, and say in the test why.",
+        "The probe: with the assertion in place the mutation above is red (and no other test's meaning changes), and unmutated the whole Cli suite is green in Release.",
+        "No production code changes, no budget or baseline touched, no test removed or skipped; the fast check is green and CI is green on the pushed head."
+      ],
+      "depends": [
+        "T11"
+      ],
+      "passes": true,
+      "blocked_by": null
+    }
+  ]
+}

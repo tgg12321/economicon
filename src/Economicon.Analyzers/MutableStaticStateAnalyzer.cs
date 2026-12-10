@@ -56,7 +56,8 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
 
         // Source a tool wrote is held to the rule too: a static a generator writes is as shared as one a
-        // person typed.
+        // person typed. The one exception is a whole type a generator outside the engine declares, which
+        // ReportFields and ReportProperty pass over: see ToolsOwnType.
         context.ConfigureGeneratedCodeAnalysis(
             GeneratedCodeAnalysisFlags.Analyze | GeneratedCodeAnalysisFlags.ReportDiagnostics);
 
@@ -73,7 +74,8 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
             var state = new StaticsOfOneCompilation(
                 tier,
                 UnchangeableTypes.In(start.Compilation),
-                start.Compilation.GetTypeByMetadataName(ThreadStaticAttribute));
+                start.Compilation.GetTypeByMetadataName(ThreadStaticAttribute),
+                ToolsOwnType.In(start.Compilation));
 
             start.RegisterSyntaxNodeAction(node => state.ReportFields(node), SyntaxKind.FieldDeclaration);
             start.RegisterSyntaxNodeAction(
@@ -97,7 +99,10 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
 
     // The tier and the symbols one compilation resolved, so a field is judged without reading metadata again.
     private sealed class StaticsOfOneCompilation(
-        string tier, UnchangeableTypes types, INamedTypeSymbol? threadStatic)
+        string tier,
+        UnchangeableTypes types,
+        INamedTypeSymbol? threadStatic,
+        ToolsOwnType tools)
     {
         public void ReportFields(SyntaxNodeAnalysisContext context)
         {
@@ -106,6 +111,11 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
             {
                 if (context.SemanticModel.GetDeclaredSymbol(variable, context.CancellationToken)
                     is not IFieldSymbol field)
+                {
+                    continue;
+                }
+
+                if (tools.Declares(field))
                 {
                     continue;
                 }
@@ -124,7 +134,8 @@ public sealed class MutableStaticStateAnalyzer : DiagnosticAnalyzer
             // is how the framework's generic maths interfaces are written.
             var declaration = (PropertyDeclarationSyntax)context.Node;
             if (context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken)
-                is not IPropertySymbol { IsStatic: true, IsAbstract: false } property)
+                is not IPropertySymbol { IsStatic: true, IsAbstract: false } property
+                || tools.Declares(property))
             {
                 return;
             }

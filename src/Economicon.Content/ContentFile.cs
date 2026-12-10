@@ -11,13 +11,17 @@ public sealed class ContentFile
     private readonly ContentNode[] _nodes;
     private readonly int[] _children;
 
-    internal ContentFile(string pack, string path, ReadOnlyMemory<byte> source, ContentNode[] nodes, int[] children)
+    // The table is handed over as it was built, slack and all, rather than copied to fit, so the count of
+    // what is in it comes with it (ValueTable).
+    internal ContentFile(
+        string pack, string path, ReadOnlyMemory<byte> source, ContentNode[] nodes, int values, int[] children)
     {
         Pack = pack;
         Path = path;
         Source = source;
         _nodes = nodes;
         _children = children;
+        ValueCount = values;
     }
 
     /// <summary>The ID of the pack this file came from.</summary>
@@ -30,7 +34,7 @@ public sealed class ContentFile
     public ContentValue Root => new(this, 0);
 
     /// <summary>How many values the file holds, containers and members included.</summary>
-    public int ValueCount => _nodes.Length;
+    public int ValueCount { get; }
 
     // The file's own bytes, kept so a value's text is a slice of them rather than a string per value.
     internal ReadOnlyMemory<byte> Source { get; }

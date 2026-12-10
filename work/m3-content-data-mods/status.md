@@ -1,3 +1,3 @@
-**Now:** Content packs and their load order is finished and waiting on you; data files are next
+**Now:** Data files checked on load is finished and waiting on you; linking content up is next
 **Health:** slowed
-**Updated:** 2026-12-10T00:06:16Z
+**Updated:** 2026-12-10T08:18:00Z

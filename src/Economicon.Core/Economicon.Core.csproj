@@ -16,5 +16,8 @@
     <!-- Crc32 and the PNG encoder's chunk writer are internal: the engine's API is the encoder, not a
          checksum. Their own tests check the CRC against its published check values. -->
     <InternalsVisibleTo Include="Economicon.Core.Tests" />
+    <!-- The world refuses a spawn or removal recorded from inside a chunk, which only the scheduler can tell;
+         an internal question, because no game or mod needs to ask it (work/m1-jobs/progress.md). -->
+    <InternalsVisibleTo Include="Economicon.Sim" />
   </ItemGroup>
 </Project>

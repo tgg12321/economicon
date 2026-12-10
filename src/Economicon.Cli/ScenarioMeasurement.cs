@@ -6,7 +6,9 @@ namespace Economicon.Cli;
 
 /// <summary>
 /// What the measured ticks of one pass of a benchmark scenario cost: the time of a tick in nanoseconds, the
-/// ticks longer than the scenario's maximum budget, and the bytes allocated on the thread that ran them.
+/// ticks longer than the scenario's maximum budget, and the bytes allocated on the thread that ran them,
+/// with the bytes the scenario counted on its other threads where it counts them
+/// (<see cref="BenchmarkScenario.AllocatedOnOtherThreads"/>).
 /// </summary>
 public sealed record ScenarioMeasurement(
     long MedianNanoseconds, long Percentile99Nanoseconds, long MaximumNanoseconds, int Hitches, long AllocatedBytes)
@@ -54,6 +56,10 @@ public sealed record ScenarioMeasurement(
             runTick(tick);
         }
 
+        // A scenario that hands work to other threads counts their bytes itself, since no thread can read
+        // another's count. Its count is read outside this thread's two readings, so reading it costs this
+        // thread's count nothing.
+        var onOtherThreads = scenario.AllocatedOnOtherThreads?.Invoke() ?? 0;
         var allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
         for (var tick = 0; tick < tickTimes.Length; tick++)
         {
@@ -63,6 +69,7 @@ public sealed record ScenarioMeasurement(
         }
 
         allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBytes;
+        allocatedBytes += (scenario.AllocatedOnOtherThreads?.Invoke() ?? 0) - onOtherThreads;
 
         // The times stay in the clock's own units until here, and become nanoseconds in whole numbers: the
         // same tick reads the same on a clock of any frequency, with nothing rounded through a double.

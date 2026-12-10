@@ -1,3 +1,3 @@
-**Now:** World data you can check for a match is finished; things that come and go in the world is next
+**Now:** Many cores, same result is finished; the full-size proof on every system is next
 **Health:** on-track
-**Updated:** 2026-12-09T18:18:38Z
+**Updated:** 2026-12-10T07:50:23Z

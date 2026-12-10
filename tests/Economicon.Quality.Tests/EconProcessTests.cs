@@ -29,12 +29,15 @@ public class EconProcessTests
         var engine = $$"""
             {"engine":"{{EngineInfo.Name}}","contractVersion":{{EngineInfo.ContractVersion}},
             """;
-        const string Assemblies = """
-            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}]}
+        // The job threads are the one fact about the machine in the line: the process started here may use
+        // the processors this one may, so it reads the count this test reads (work/m1-jobs/goal.md, *Done
+        // when*, "Visible").
+        var assemblies = $$"""
+            "assemblies":[{"name":"Economicon.Core","tier":"L"},{"name":"Economicon.Sim","tier":"L"},{"name":"econ","tier":null}],"jobThreads":{{Cli.JobThreads.Default}}}
             """;
         // A line feed and not this machine's newline: the one JSON line of a real process, as CI compares it
-        // between Windows, Linux, macOS and the native build.
-        Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + Assemblies + "\n", "")));
+        // between the JIT and the native build.
+        Assert.That(econ, Is.EqualTo(new CommandResult(Ok, engine + assemblies + "\n", "")));
     }
 
     // Two processes, each writing its own file: the comparison CI makes between four machines means nothing

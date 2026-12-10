@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Collections.Immutable;
+using System.Text.Unicode;
 
 namespace Economicon.Content;
 
@@ -35,7 +36,11 @@ public static class ContentReader
 
         // The mark is dropped rather than skipped over, so the first value is at column 1 either way.
         var body = source.Span.StartsWith(ByteOrderMark.AsSpan()) ? source[ByteOrderMark.Length..] : source;
-        var invalid = Utf8Text.FirstInvalidByte(body.Span);
+        // The whole file is checked first with the platform's own check, which does it a vector at a time,
+        // and walked byte by byte only to say where the first bad byte is. A file that is text - which every
+        // file that loads is - costs one pass of hardware-width work instead of 8 MB of comparisons
+        // (work/m3-defs-binding/progress.md, T10).
+        var invalid = Utf8.IsValid(body.Span) ? -1 : Utf8Text.FirstInvalidByte(body.Span);
         if (invalid >= 0)
         {
             return new ContentReadResult(

@@ -1,4 +1,7 @@
 #nullable enable
+Economicon.Content.DefTypeRegistry
+Economicon.Content.DefTypeRegistry.Add<TDef>(Economicon.Core.NamespacedId typeId, System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! metadata) -> void
+Economicon.Content.DefTypeRegistry.DefTypeRegistry() -> void
 const Economicon.Content.ContentLimits.MaxPathLength = 200 -> int
 const Economicon.Content.ContentReader.MaxDepth = 64 -> int
 Economicon.Content.ContentError
@@ -12,6 +15,7 @@ Economicon.Content.ContentError.Ids.init -> void
 Economicon.Content.ContentError.Kind.get -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentError.Message.get -> string!
 Economicon.Content.ContentError.Stage.get -> Economicon.Content.ContentStage
+Economicon.Content.ContentError.Stage.init -> void
 Economicon.Content.ContentError.Where.get -> Economicon.Content.ContentLocation
 Economicon.Content.ContentError.WriteJson(System.Text.Json.Utf8JsonWriter! writer) -> void
 Economicon.Content.ContentErrorKind
@@ -545,3 +549,46 @@ static Economicon.Content.RuleFailure.operator !=(Economicon.Content.RuleFailure
 static Economicon.Content.RuleFailure.operator ==(Economicon.Content.RuleFailure left, Economicon.Content.RuleFailure right) -> bool
 ~override Economicon.Content.RuleFailure.Equals(object obj) -> bool
 ~override Economicon.Content.RuleFailure.ToString() -> string
+Economicon.Content.BoundDef
+Economicon.Content.BoundDef.Fields.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundField>
+Economicon.Content.BoundDef.Id.get -> Economicon.Core.NamespacedId
+Economicon.Content.BoundDef.TypeId.get -> Economicon.Core.NamespacedId
+Economicon.Content.BoundDef.Value.get -> object!
+Economicon.Content.BoundDef.Where.get -> Economicon.Content.ContentLocation
+Economicon.Content.BoundDef.WhereOf(string! fieldPath) -> Economicon.Content.ContentLocation?
+Economicon.Content.BoundField
+Economicon.Content.BoundField.BoundField() -> void
+Economicon.Content.BoundField.BoundField(string! Path, Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.BoundField.Deconstruct(out string! Path, out Economicon.Content.ContentLocation Where) -> void
+Economicon.Content.BoundField.Equals(Economicon.Content.BoundField other) -> bool
+Economicon.Content.BoundField.Path.get -> string!
+Economicon.Content.BoundField.Path.init -> void
+Economicon.Content.BoundField.Where.get -> Economicon.Content.ContentLocation
+Economicon.Content.BoundField.Where.init -> void
+Economicon.Content.ContentErrorKind.UnknownDefType = 43 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentStage.Binding = 3 -> Economicon.Content.ContentStage
+Economicon.Content.DefSet
+Economicon.Content.DefSet.Defs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!>
+Economicon.Content.DefSet.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Content.DefSet.Ok.get -> bool
+const Economicon.Content.DefSet.Folder = "defs/" -> string!
+override Economicon.Content.BoundField.GetHashCode() -> int
+static Economicon.Content.BoundField.operator !=(Economicon.Content.BoundField left, Economicon.Content.BoundField right) -> bool
+static Economicon.Content.BoundField.operator ==(Economicon.Content.BoundField left, Economicon.Content.BoundField right) -> bool
+static Economicon.Content.DefSet.Of(Economicon.Content.ContentLookup! files, Economicon.Content.DefTypeRegistry! defTypes) -> Economicon.Content.DefSet!
+~override Economicon.Content.BoundField.Equals(object obj) -> bool
+~override Economicon.Content.BoundField.ToString() -> string
+Economicon.Content.ContentCheck
+Economicon.Content.ContentLoad
+Economicon.Content.ContentLoad.Defs.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!>
+Economicon.Content.ContentLoad.DefsChecked.get -> bool
+Economicon.Content.ContentLoad.Errors.get -> System.Collections.Immutable.ImmutableArray<Economicon.Content.ContentError!>
+Economicon.Content.ContentLoad.Ok.get -> bool
+static Economicon.Content.ContentLoad.Of(Economicon.Content.PackSet! packs, Economicon.Content.DefTypeRegistry! defTypes, params System.ReadOnlySpan<Economicon.Content.ContentCheck!> later) -> Economicon.Content.ContentLoad!
+virtual Economicon.Content.ContentCheck.Invoke(System.Collections.Immutable.ImmutableArray<Economicon.Content.BoundDef!> defs, System.Collections.Generic.ICollection<Economicon.Content.ContentError!>! faults) -> void
+Economicon.Content.ContentErrorKind.DefIdTwiceInPack = 44 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ReservedFieldName = 45 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.ListTooLong = 46 -> Economicon.Content.ContentErrorKind
+Economicon.Content.ContentErrorKind.TextTooLong = 47 -> Economicon.Content.ContentErrorKind
+const Economicon.Content.DefSet.MaxListLength = 4096 -> int
+const Economicon.Content.DefSet.MaxTextBytes = 8192 -> int

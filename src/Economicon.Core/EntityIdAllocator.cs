@@ -132,6 +132,38 @@ public sealed class EntityIdAllocator
         return reuse == id.Reuse && (reuse & 1) == 1;
     }
 
+    /// <summary>
+    /// The reuse counter of every slot handed out so far, by slot: odd while the slot is alive. With
+    /// <see cref="CopyFreeSlots"/> it is the allocator's whole state, which a world hashes and saves.
+    /// </summary>
+    public ReadOnlySpan<uint> ReuseCounters => _reuses.AsSpan(0, _slotCount);
+
+    /// <summary>
+    /// Copies the free slots into <paramref name="destination"/>, the one the next allocation takes first,
+    /// and says how many there are: the slots handed out so far less <see cref="LiveCount"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> has no room for them.</exception>
+    public int CopyFreeSlots(Span<int> destination)
+    {
+        var free = _slotCount - LiveCount;
+        if (destination.Length < free)
+        {
+            throw new ArgumentException(
+                FormattableString.Invariant(
+                    $"Entity ID allocator has {free} free slots, and the span to copy them into has room for {destination.Length}."),
+                nameof(destination));
+        }
+
+        var slot = _freeSlot;
+        for (var i = 0; i < free; i++)
+        {
+            destination[i] = slot;
+            slot = _nextFreeSlot[slot];
+        }
+
+        return free;
+    }
+
     private int SlotNeverUsed()
     {
         if (_slotCount == _maximumLiveIds)

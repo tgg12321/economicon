@@ -21,6 +21,13 @@ public sealed class DiagModule : IModule
     /// </summary>
     internal const int ZonesPerTick = DiagLoad.ZonesPerTick + DiagLoad.SystemCount;
 
+    /// <summary>
+    /// The log lines one tick of a world of this module writes: what the limit of that world's log must
+    /// allow for the load to write them all. A host that runs the load below its log's limit, as the
+    /// benchmark does, hands the log a limit above this.
+    /// </summary>
+    public const int LinesPerTick = DiagLoad.LinesPerTick;
+
     /// <summary>The module's ID: what a mod names to depend on it.</summary>
     public NamespacedId Id { get; } = new($"{Pack}:load");
 

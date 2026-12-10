@@ -34,6 +34,19 @@ public sealed record ScenarioJudgement(
     public bool Passes => Failures.Count == 0;
 
     /// <summary>
+    /// What the scenario's limit on its median was read against in this pass; none when it declares no limit,
+    /// or the scenario the limit names had not run.
+    /// </summary>
+    public MedianLimitReading? MedianLimit { get; init; }
+
+    /// <summary>
+    /// What this scenario's tick cost over the tick of the scenario its allowance names, and the most its
+    /// median was allowed to add. None when it declares no allowance, or the scenario the allowance names
+    /// had not run.
+    /// </summary>
+    public AddedCost? AddedCost { get; init; }
+
+    /// <summary>
     /// Whether the pass is within the scenario's own budget and allocated nothing, and the only thing wrong
     /// with it is that this machine has no baseline for the scenario yet: what a run must be before its times
     /// may be stored towards one (<see cref="BaselineRecording"/>). A missing baseline is one failure, so it
@@ -44,10 +57,14 @@ public sealed record ScenarioJudgement(
     /// <summary>
     /// Judges one pass of <paramref name="scenario"/> against its own budget and the zero-byte rule, and reads
     /// it against <paramref name="baseline"/>, which is none when this machine has no baseline for the
-    /// scenario yet.
+    /// scenario yet. A scenario that limits its median to a share of another's is read against
+    /// <paramref name="limitedBy"/>, what that other scenario measured earlier in the same pass, which is
+    /// none when it had not run. A scenario that allows its median to add a share of another's is read the
+    /// same way against <paramref name="addedCostOver"/>.
     /// </summary>
     public static ScenarioJudgement Of(
-        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline)
+        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioBaseline? baseline,
+        ScenarioMeasurement? limitedBy = null, ScenarioMeasurement? addedCostOver = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(measurement);
@@ -66,6 +83,9 @@ public sealed record ScenarioJudgement(
         {
             failures.Add($"{name}: {allocated}");
         }
+
+        var medianLimit = ReadItsMedianLimit(scenario, measurement, limitedBy, failures);
+        var addedCost = ReadItsAddedCost(scenario, measurement, addedCostOver, failures);
 
         var againstTheBaseline = new List<string>();
         if (baseline is null)
@@ -90,7 +110,79 @@ public sealed record ScenarioJudgement(
         }
 
         return new ScenarioJudgement(
-            name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline);
+            name, measurement, BytesAllowedOf(scenario), baseline, failures, againstTheBaseline)
+        {
+            MedianLimit = medianLimit,
+            AddedCost = addedCost,
+        };
+    }
+
+    // What a scenario's median may add over another's is a budget like the scenario's own three, so going
+    // over it fails the scenario, and an allowance with nothing to be read against fails it too, as a median
+    // limit does: an allowance quietly not checked would read as one that held. The two other differences
+    // are reported and judged by nothing (AddedCost; questions.md, Q1 and A41).
+    private static AddedCost? ReadItsAddedCost(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioMeasurement? over,
+        List<string> failures)
+    {
+        if (scenario.AddedCostLimit is not { } limit)
+        {
+            return null;
+        }
+
+        if (over is null)
+        {
+            failures.Add(
+                $"{scenario.Name}: its median may add {limit.PercentOfItsMedian} % of {limit.OfScenario}'s, "
+                + "which did not run before it in this pass, so nothing says whether it is within the "
+                + "allowance.");
+            return null;
+        }
+
+        var added = AddedCost.Of(limit, measurement, over);
+        // Whole nanoseconds times a whole percent, so a cost exactly at the allowance is exactly at it and
+        // not a rounded double. Through 128 bits because a time times a percent can pass 64.
+        if ((Int128)added.MedianNanoseconds * 100 > (Int128)over.MedianNanoseconds * limit.PercentOfItsMedian)
+        {
+            failures.Add(
+                $"{scenario.Name}: its median adds {added.MedianNanoseconds} ns over {limit.OfScenario}'s "
+                + $"median of {over.MedianNanoseconds} ns, more than the {limit.PercentOfItsMedian} % of it "
+                + $"that it may add, which is {added.AllowedMedianNanoseconds} ns.");
+        }
+
+        return added;
+    }
+
+    // A limit on the median as a share of another scenario's is a budget like the scenario's own three, so
+    // going over it fails the scenario. A limit with nothing to be read against fails it too: a limit that
+    // was quietly not checked would read as one that held.
+    private static MedianLimitReading? ReadItsMedianLimit(
+        BenchmarkScenario scenario, ScenarioMeasurement measurement, ScenarioMeasurement? limitedBy,
+        List<string> failures)
+    {
+        if (scenario.MedianLimit is not { } limit)
+        {
+            return null;
+        }
+
+        if (limitedBy is null)
+        {
+            failures.Add(
+                $"{scenario.Name}: its median is limited to {limit.Percent} % of {limit.OfScenario}'s, which "
+                + "did not run before it in this pass, so nothing says whether it is within the limit.");
+            return null;
+        }
+
+        // Whole nanoseconds times a whole percent, so a median exactly at the limit is exactly at it and not
+        // a rounded double. Through 128 bits because a time times a percent can pass 64.
+        if ((Int128)measurement.MedianNanoseconds * 100 > (Int128)limitedBy.MedianNanoseconds * limit.Percent)
+        {
+            failures.Add(
+                $"{scenario.Name}: the median of {measurement.MedianNanoseconds} ns is over its limit of "
+                + $"{limit.Percent} % of {limit.OfScenario}'s median of {limitedBy.MedianNanoseconds} ns.");
+        }
+
+        return MedianLimitReading.Of(limit, measurement.MedianNanoseconds, limitedBy.MedianNanoseconds);
     }
 
     /// <summary>
@@ -118,7 +210,10 @@ public sealed record ScenarioJudgement(
     /// <see cref="BenchmarkScenario.BytesAllowedPerTick"/> is read against that allowance over its measured
     /// ticks instead, and the line then says both numbers so a reader sees what was allowed as well as what
     /// was spent. Nothing either way for a scenario that may allocate, which measures loading rather than a
-    /// tick (<see cref="BenchmarkScenario.MayAllocate"/>): its bytes are reported and judged by no rule.
+    /// tick (<see cref="BenchmarkScenario.MayAllocate"/>): its bytes are reported and judged by no rule. The
+    /// bytes of a scenario that counts its other threads' are the sum over all of them
+    /// (<see cref="BenchmarkScenario.AllocatedOnOtherThreads"/>), and the line says so: whoever reads it
+    /// should not look for them on the tick's thread alone.
     /// </summary>
     internal static string? WhatTheZeroByteRuleSays(
         BenchmarkScenario scenario, ScenarioMeasurement measurement)
@@ -132,10 +227,12 @@ public sealed record ScenarioJudgement(
             return null;
         }
 
+        var where = scenario.AllocatedOnOtherThreads is null
+            ? "on the tick's thread"
+            : "on the tick's thread and the threads the scenario counts itself";
         return allowed == 0
-            ? $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, "
-                + "where the budget is zero."
-            : $"the measured ticks allocated {measurement.AllocatedBytes} bytes on the tick's thread, where "
+            ? $"the measured ticks allocated {measurement.AllocatedBytes} bytes {where}, where the budget is zero."
+            : $"the measured ticks allocated {measurement.AllocatedBytes} bytes {where}, where "
                 + $"{scenario.MeasuredTicks} ticks allowed {scenario.BytesAllowedPerTick} bytes each, "
                 + $"which is {allowed}.";
     }

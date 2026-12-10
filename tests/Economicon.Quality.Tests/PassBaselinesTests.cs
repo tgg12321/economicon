@@ -41,15 +41,13 @@ public class PassBaselinesTests
     private static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// Long enough for the build to start the runtime cold and measure the whole <c>engine</c> suite. That
-    /// pass was about a second when this was written (work/bench-ab/progress.md, T3) and is 16.4 s now that
-    /// the suite has eight scenarios, one of which draws a hundred 2,048 x 2,048 pictures
-    /// (work/m2-field-images/progress.md, T7). A hosted CI runner is several times slower again, which is
-    /// where thirty seconds stopped healthy passes. Two minutes is what <c>BenchComparison</c> allows one
-    /// pass in production, for the reason it gives: a suite is as long as whoever declared it made it, so
-    /// this is a stuck-detector and not a budget.
+    /// Long enough for the build to start the runtime cold and measure the whole <c>engine</c> suite, read
+    /// off that suite itself, as <c>BenchComparison</c> reads it in production
+    /// (<see cref="EngineSuitePass"/>). A flat two minutes stopped a healthy pass of this very test three
+    /// times on hosted runners - twice on macOS and once on Linux - once the suite had sixteen scenarios,
+    /// while the same commits measured it in 14.3 s on the owner's PC (work/m1-jobs/progress.md, T11).
     /// </summary>
-    private static readonly TimeSpan RunTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan RunTimeout = EngineSuitePass.Limit;
 
     private string _builds = null!;
     private string _econ = null!;
