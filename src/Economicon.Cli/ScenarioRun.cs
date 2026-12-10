@@ -122,6 +122,34 @@ internal sealed class ScenarioRun : IDisposable
     /// <summary>The claims the scenario made, as far as the run has answered them.</summary>
     public ReadOnlySpan<JudgedAssertion> Claims => _claims.All;
 
+    /// <summary>How many of the scenario's claims did not hold.</summary>
+    public int FailedClaims
+    {
+        get
+        {
+            var failed = 0;
+            foreach (var claim in _claims.All)
+            {
+                if (!claim.Held)
+                {
+                    failed++;
+                }
+            }
+
+            return failed;
+        }
+    }
+
+    /// <summary>
+    /// The hash the world's state last had in the run's hash trail, which is the hash of its last tick, or
+    /// null where no tick closed. A sweep's report carries it per world, so two worlds can be told apart
+    /// without opening either one's report.
+    /// </summary>
+    public ulong? FinalHash { get; private set; }
+
+    /// <summary>What a whole tick of the run took, tick after tick: the readings the report's three numbers come off.</summary>
+    public TickTimes WholeTickTimes => _tickTimes;
+
     /// <summary>
     /// Builds the world the scenario names and opens the run's files. Nothing has ticked when it returns.
     /// </summary>
@@ -337,11 +365,13 @@ internal sealed class ScenarioRun : IDisposable
     {
         if (tick % _scenario.Settings.CheckpointInterval == 0)
         {
-            _report.HashTick(tick, _world.FinalStateHash());
+            FinalHash = _world.FinalStateHash();
+            _report.HashTick(tick, FinalHash.Value);
         }
         else if (tick == _scenario.Ticks - 1)
         {
-            _report.HashTick(tick, _world.StateHashNow());
+            FinalHash = _world.StateHashNow();
+            _report.HashTick(tick, FinalHash.Value);
         }
     }
 

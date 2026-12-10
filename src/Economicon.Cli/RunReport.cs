@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
 using System.Text.Json;
 using Economicon.Core;
 using Economicon.Sim;
@@ -26,10 +25,6 @@ internal sealed class RunReport : IDisposable
     // (its own default buffer), so a flush is one write and the writer never holds more than that and the
     // entry that filled it, however many entries the run has (M0's writers held the whole file).
     private const int BytesBeforeAFlush = 4096;
-
-    // A hash is written as the sixteen hexadecimal digits the hash trail file writes, into a buffer on the
-    // stack: a checkpoint of a run whose interval is 1 happens every tick and may not allocate.
-    private const int HexDigitsOfAHash = 16;
 
     private readonly Stream _output;
     private readonly Utf8JsonWriter _writer;
@@ -68,11 +63,9 @@ internal sealed class RunReport : IDisposable
     /// <summary>The hash the world's state had when <paramref name="tick"/> closed, as one trail entry.</summary>
     public void HashTick(long tick, ulong hash)
     {
-        Span<char> hex = stackalloc char[HexDigitsOfAHash];
-        WriteHash(hex, hash);
         _writer.WriteStartObject();
         _writer.WriteNumber("tick", tick);
-        _writer.WriteString("hash", hex);
+        ReportJson.Hash(_writer, "hash", hash);
         _writer.WriteEndObject();
         FlushWhenTheBufferIsFull();
     }
@@ -131,7 +124,7 @@ internal sealed class RunReport : IDisposable
 
         _writer.WriteStartObject("tickTimes");
         _writer.WriteNumber("ticks", ticks.Count);
-        WriteTheThreeTimes(ticks);
+        ReportJson.ThreeTimes(_writer, ticks);
         _writer.WriteEndObject();
         FlushWhenTheBufferIsFull();
     }
@@ -152,7 +145,7 @@ internal sealed class RunReport : IDisposable
             _writer.WriteString("system", world.GetSystem(order).ToString());
             _writer.WriteString("module", world.GetModule(order).ToString());
             _writer.WriteString("phase", world.GetPhase(order).ToString());
-            WriteTheThreeTimes(times[order]);
+            ReportJson.ThreeTimes(_writer, times[order]);
             _writer.WriteEndObject();
             FlushWhenTheBufferIsFull();
         }
@@ -266,25 +259,11 @@ internal sealed class RunReport : IDisposable
         _writer.Dispose();
     }
 
-    // Into a buffer on the stack: a checkpoint of a run whose interval is 1 happens every tick and may not
-    // allocate.
-    private static void WriteHash(Span<char> hex, ulong hash)
-    {
-        if (!hash.TryFormat(hex, out _, "x16", CultureInfo.InvariantCulture))
-        {
-            throw new InvalidOperationException($"A 64-bit hash does not fit {HexDigitsOfAHash} hex digits.");
-        }
-    }
-
     private void WriteTheHead(ScenarioFile scenario, RunFolder folder, bool writesTrace, int workerThreads)
     {
         _writer.WriteStartObject();
         _writer.WriteNumber("formatVersion", Format);
-
-        _writer.WriteStartObject("engine");
-        _writer.WriteString("name", EngineInfo.Name);
-        _writer.WriteNumber("contractVersion", EngineInfo.ContractVersion);
-        _writer.WriteEndObject();
+        ReportJson.Engine(_writer);
 
         _writer.WriteStartObject("run");
         _writer.WriteString("id", folder.RunId);
@@ -302,41 +281,10 @@ internal sealed class RunReport : IDisposable
 
         _writer.WriteEndObject();
 
-        WriteTheScenario(scenario, workerThreads);
+        ReportJson.Scenario(_writer, scenario, scenario.Seed, workerThreads);
         _writer.WriteStartArray("hashTrail");
         _trailIsOpen = true;
         Flush();
-    }
-
-    private void WriteTheScenario(ScenarioFile scenario, int workerThreads)
-    {
-        _writer.WriteStartObject("scenario");
-        _writer.WriteString("name", scenario.Name.ToString());
-        _writer.WriteString("path", scenario.Path);
-        _writer.WriteNumber("seed", scenario.Seed.Value);
-        _writer.WriteNumber("ticks", scenario.Ticks);
-        _writer.WriteStartArray("modules");
-        foreach (var module in scenario.Modules)
-        {
-            _writer.WriteStartObject();
-            _writer.WriteString("id", module.Id.ToString());
-            _writer.WriteString("version", module.Version.ToString());
-            _writer.WriteEndObject();
-        }
-
-        _writer.WriteEndArray();
-        _writer.WriteStartObject("settings");
-        _writer.WriteNumber("checkpointInterval", scenario.Settings.CheckpointInterval);
-        _writer.WriteNumber("hitchBudgetMicroseconds", scenario.Settings.HitchBudgetMicroseconds);
-        _writer.WriteNumber("hitchLimit", scenario.Settings.HitchLimit);
-        _writer.WriteNumber("pageSize", scenario.Settings.PageSize);
-        _writer.WriteNumber("maximumEntities", scenario.Settings.MaximumEntities);
-
-        // The count the run really ran on, which is the setting unless the command line said otherwise: the
-        // times beside it were measured on these threads, so a reader of the report is told which.
-        _writer.WriteNumber("workerThreads", workerThreads);
-        _writer.WriteEndObject();
-        _writer.WriteEndObject();
     }
 
     // A value as its own kind writes it: a hash as the digits the trail writes, a count as a whole number,
@@ -346,9 +294,7 @@ internal sealed class RunReport : IDisposable
         switch (kind)
         {
             case AssertedKind.Hash:
-                Span<char> hex = stackalloc char[HexDigitsOfAHash];
-                WriteHash(hex, unchecked((ulong)raw));
-                _writer.WriteString(field, hex);
+                ReportJson.Hash(_writer, field, unchecked((ulong)raw));
                 break;
             case AssertedKind.WholeNumber:
                 _writer.WriteNumber(field, raw);
@@ -358,13 +304,6 @@ internal sealed class RunReport : IDisposable
                 _writer.WriteRawValue(Fixed64.FromRaw(raw).ToString(), skipInputValidation: true);
                 break;
         }
-    }
-
-    private void WriteTheThreeTimes(TickTimes times)
-    {
-        _writer.WriteNumber("medianNanoseconds", times.AtPercent(50));
-        _writer.WriteNumber("percentile99Nanoseconds", times.AtPercent(99));
-        _writer.WriteNumber("maximumNanoseconds", times.MaximumNanoseconds);
     }
 
     private void FlushWhenTheBufferIsFull()

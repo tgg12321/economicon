@@ -118,6 +118,7 @@ public class HelpCommandTests
         {
             ("report.json", RunReport.Format, "docs/formats/report-file.md"),
             ("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+            ("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
         }));
     }
 

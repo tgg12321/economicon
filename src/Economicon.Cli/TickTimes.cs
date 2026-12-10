@@ -60,6 +60,26 @@ internal sealed class TickTimes
     }
 
     /// <summary>
+    /// Adds every reading of <paramref name="other"/>, so a sweep's own times are every tick of every world
+    /// it ran without keeping a reading of its own per tick.
+    /// </summary>
+    public void AddAll(TickTimes other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+
+        for (var bucket = 0; bucket < _readings.Length; bucket++)
+        {
+            _readings[bucket] += other._readings[bucket];
+        }
+
+        Count += other.Count;
+        if (other.MaximumNanoseconds > MaximumNanoseconds)
+        {
+            MaximumNanoseconds = other.MaximumNanoseconds;
+        }
+    }
+
+    /// <summary>
     /// The reading at <paramref name="percent"/> by nearest rank, the rule the benchmark's own percentiles
     /// use (<see cref="ScenarioMeasurement.AtPercent"/>): the longest time the bucket holds that the rank
     /// falls in, so the number is never under the real one. 0 when nothing was added.

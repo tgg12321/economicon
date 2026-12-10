@@ -146,6 +146,30 @@ internal static class Verbs
                 VerbExit.EngineError("a system threw while the world ticked; the report says where"),
             ],
             (options, host) => RunCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
+        new(
+            "sweep",
+            "Runs one scenario file once per seed of a range, every world in this process on one worker "
+                + "pool, and leaves a run folder holding each world's report and one over all of them.",
+            "<scenario> --seeds a..b",
+            [
+                VerbOption.Alone(
+                    "--hitches",
+                    "Record every tick over the scenario's hitch budget with its zones, as a sweep does by default."),
+                VerbOption.Alone("--json", "Print a bounded summary of the sweep as JSON instead of as text."),
+                VerbOption.Alone("--no-hitches", "Record no tick that goes over the scenario's hitch budget."),
+                new("--runs", "folder", "Where the run folder is made, 'runs' by default."),
+                new("--seeds", "a..b", "The seeds to run a world for, both of them run. Required."),
+                new("--skip", "n", "How many worlds to pass over before the page that is printed."),
+                new("--threads", "count", "How many threads the systems may split their work across."),
+                VerbOption.Alone("--trace", "Write each world's trace.json as well, holding every zone of every tick."),
+            ],
+            [
+                VerbExit.Ok("every world held: every claim of every seed was true"),
+                new(ExitCode.ScenarioFailed, "a claim did not hold in at least one world; the report says which seeds"),
+                VerbExit.UsageError(TheCommandLineWasWrong),
+                VerbExit.EngineError("a system threw while one of the worlds ticked; that world's report says where"),
+            ],
+            (options, host) => SweepCommand.Run(options, host.Output, host.Error, host.Time, host.Catalog)),
     ];
 
     /// <summary>The file formats this binary reads and writes, in ordinal order of their names.</summary>
@@ -153,6 +177,7 @@ internal static class Verbs
     [
         new("report.json", RunReport.Format, "docs/formats/report-file.md"),
         new("scenario file", ScenarioFile.Format, "docs/formats/scenario-file.md"),
+        new("sweep report.json", SweepReport.Format, "docs/formats/sweep-report-file.md"),
     ];
 
     /// <summary>Every verb's name, as the unknown-verb message and the human help list say them.</summary>
@@ -183,4 +208,7 @@ internal static class Verbs
 
     /// <summary>The verb <c>econ diag</c>, whose own usage line is the table's entry for it.</summary>
     public static CommandVerb Diag => Named("diag")!;
+
+    /// <summary>The verb <c>econ sweep</c>, whose own usage line is the table's entry for it.</summary>
+    public static CommandVerb Sweep => Named("sweep")!;
 }

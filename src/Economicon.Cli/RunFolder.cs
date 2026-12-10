@@ -32,6 +32,19 @@ internal sealed record RunFolder(string RunId, string Path)
         return new RunFolder(id, Directory.CreateDirectory(System.IO.Path.Combine(runsFolder, id)).FullName);
     }
 
+    /// <summary>
+    /// A folder of its own for one world of a sweep, under this one and named by it: the sweep's report and
+    /// each world's own report then live in one tree, and a world's ID says which sweep it was part of.
+    /// </summary>
+    /// <exception cref="IOException">The folder cannot be made.</exception>
+    public RunFolder Under(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return new RunFolder(
+            $"{RunId}/{name}", Directory.CreateDirectory(System.IO.Path.Combine(Path, name)).FullName);
+    }
+
     /// <summary>The path a file of this name has in the folder, whether it was written or not.</summary>
     public string PathOf(string file) => System.IO.Path.Combine(Path, file);
 
