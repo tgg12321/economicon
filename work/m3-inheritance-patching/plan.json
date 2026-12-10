@@ -1,0 +1,179 @@
+{
+  "goal": "m3-inheritance-patching",
+  "outcomes": [
+    "**The reserved names take effect.** The five names this goal owns (`parent`, `add`, `replace`, `patch`, `remove`) stop being `m3-defs-binding`'s \"used before the feature lands\" boundary error, and the test that held that error is rewritten for the new behavior with a one-line reason in progress.md. `type` and `id` keep their meaning. A def type that declares a field under any of the seven names is still refused when it is registered (that test stays green, unchanged).",
+    "**Inheritance.** A def that names another def of the same type in `parent` resolves to its parent's resolved fields with its own fields written over them; chains resolve through any number of levels up to the limit in *Agents decide*. Tests: a field the child sets keeps the child's value; a field it leaves out takes the nearest ancestor's value; three levels resolve; a nested record merges by the rule in *Agents decide*, and a list by its rule; the resolved def binds to its record through `m3-defs-binding`'s binder (`DefBinder`) with no new binding code and no change to how a def type is declared. A def with a parent is checked for missing required fields on its resolved form (a required field may come from its parent): a field missing there is reported once, in stage (c), with `m3-defs-binding`'s missing-required-field kind, at the line where the def starts, and never also in stage (b); a def with no parent keeps `m3-defs-binding`'s stage-(b) check on its own fields, and those tests stay green unchanged. Parent resolution is iterative or otherwise bounded, never a recursion a long chain can overflow (a test at the limit and one past it).",
+    "**Operations across packs.** In load order, each pack's defs act on the defs as they stand after every earlier pack: a def with a new ID is added; a def with an ID an earlier pack declared replaces it whole (replace by repeated ID, epic *Decisions already made*); an explicit replace does the same; a patch writes only the fields it names and every other field keeps its earlier value (including fields it does not name inside a nested record, by the merge rule); a remove takes the def out. Inheritance resolves after all packs' operations, so a patch to a parent reaches every child that does not set that field itself. Tests, each through the public loading API with packs of no game meaning: one per operation; two mods patching different fields of one def both apply; two mods patching the same field leave the later pack's value; a replace after a patch drops the patch; a patched parent's field reaches a child that leaves it out and not one that sets it; a replaced parent's fields reach its children; a removed def is absent from the result. The result is the same whatever order the packs and files are handed in (load order and ordinal file order decide), and the same under the `tr-TR` culture.",
+    "**Precise errors, stage (c).** This goal adds to stage (c) its fault kinds from the epic: missing parent, parent cycle, and patch, replace or remove of a def that does not exist (a test each for patch, replace and remove). For each, a test pack set seeded with exactly that one fault makes `econ content validate --json` exit 1 and report it exactly once, at its line, with pack, file, line, stage, kind and the IDs involved, and nothing else: a missing parent names the child, the missing ID and, when a later pack removed it, that pack and the line of its remove; a parent cycle is one error naming every def in the cycle; an operation on a missing def names the operation, the target ID and, when an earlier pack removed it, that pack. One pack set with every kind this goal adds, one per file, reports all of them in one run; the same packs without the faults exit 0 with no errors. No follow-on errors: a def whose parent, directly or through others, is missing or in a cycle gets no error of its own for that; a def that cannot be resolved is not checked for missing required fields; stage (c) runs only when stages (a) and (b) found none, and each patch body's and replacing def's own fields are checked in stage (b) against their def type like any def's (unknown field, wrong type, bad number). Boundary errors, each with pack, file, line and a plain message and one test, not counted as new kinds: a parent of another def type; an operation or repeated ID whose def type differs from its target's; two operations on one def ID in one pack (both lines); an explicit add of an ID that already exists, if *Agents decide* makes add strict; each case of the merge rules the goal does not handle; the operation forms *Agents decide* rules out; and every limit being passed.",
+    "**Where each value came from.** The resolved def gives, through the public API (by default the per-field positions `BoundDef` already carries, read from a merged tree in which every value keeps its own position), the pack, file and line of every field's value: the def's own file, the ancestor it came from, or the patch that set it last. Tests: a field set by the def itself, one inherited from a grandparent, one set by a patch, one inherited from a patched parent (the patch's position, not the parent's file), one inside a nested record set by a patch while its sibling keeps the base position, and one from a replace (the replacing pack's file). An error on a resolved def's field names the position its value came from.",
+    "**Sample data mod.** A synthetic data mod under `samples/`, IDs in its own pack (no game names, meaning or numbers), whose manifest declares a dependency on the sample base pack (`m3-defs-binding`'s, under `samples/`), so it loads after it. The sample base pack gains what the mod needs, synthetic as before: a parent def with two children, one that sets the field the mod patches and one that leaves it out, and a def nothing refers to. The mod adds a def, replaces a def, patches one field of a def, removes the def nothing refers to, and patches the parent so that the child that leaves the field out inherits the change and the other does not. A test per change checks the resolved result field by field, with the base pack's other fields kept and each field's source as in the item above. The base pack loaded alone still loads with zero errors, and its existing tests stay green unchanged. No engine file, test helper or base-pack file names the mod. Later M3 children extend it.",
+    "**A mod can use it.** A def type that `testmods/TestMod` registers through the public registry (`DefTypeRegistry`) gets inheritance and all four operations with no code beyond what `m3-defs-binding` asked of it: a test pack inherits from, patches, replaces and removes `testmod:` defs, and a test of TestMod's code checks each result. A seeded fault of each kind this goal adds, in a TestMod def file, gives the same error, with pack, file and line, as the same fault in a sample type's file.",
+    "**Untrusted files.** CsCheck fuzz tests over at least 10,000 generated pack sets of random parent graphs and operations (and mutations of the sample packs): never an unhandled exception or stack overflow, no case takes more than the per-case timeout agents set for a busy PC, every failure is a reported error with pack, file and line, and the same input gives the same result twice. Long parent chains, wide inheritance and many operations on one def hit the limits in *Agents decide* and are reported naming the limit. A failing case prints the seed that reproduces it.",
+    "**References to removed defs.** A def field that refers to a def a later pack removed is reported once, naming the referring def and field, the removed ID, and the pack (with file and line) that removed it, at the referring value's line; removing a def another def refers to fails this way (the epic's **Data mod** item), and removing one nothing refers to does not. With this, the stage-(c) pack set holding every stage-(c) kind (this goal's and `m3-defs-database`'s) reports all of them in one run. *Waits* on `m3-defs-database` (reference resolution).",
+    "**In the database, and visible.** The **Sample data mod** checks run again against `m3-defs-database`'s database, looking defs up by `pack:name` and dense ID. One resolved def printed by `pack:name` through the print `m3-defs-database` ships shows each field with the pack, file and line its value came from (its own file, a parent or a patch), with `--json`, in bounded output; progress.md shows it on the sample data mod's patched parent and one of its children. *Waits* on `m3-defs-database`.",
+    "**Benchmark.** `econ bench` has the scenario in *Performance*; on the owner's PC in Release it exits 0 within its budget and has a committed baseline for that PC. The numbers are in progress.md, with the merge-only time measured early (see *Performance*). *Waits* on `m3-defs-database` (`content-load`).",
+    "**Gates.** `pwsh scripts/check.ps1 -Full` is green here. It is green in `../tradegame-game` built against this worktree, with no file in that repo changed. CI on the goal branch is green: the three OS jobs (Windows x64, Linux x64, macOS ARM64) and the NativeAOT job."
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Decide the operation form and the merge rules with evidence, and merge the position tree",
+      "acceptance": [
+        "progress.md holds a decision record comparing at least two real, documented patch or override formats from data-driven games or engines (sources opened in this session, never cited from memory) against this project's constraints - hand-written untrusted JSON, a position per value, determinism, moddability, readability - and settles, each with a written example as a pack would write it: how a pack writes a patch, a replace and a remove with the reserved names, what `add` means (a strict add that is an error on an existing ID, or the name released), the merge rules for scalars, nested records and lists, and that inheritance resolves after every pack's operations.",
+        "questions.md records each of those choices as an assumption under the 2026-12-09 delegation, in the work-task skill's format (the question, the options, what was chosen and why, and what it would cost to change later).",
+        "Merging two def trees gives a merged form in which every value keeps the pack, file, line and column it was written at, with a scalar written over, a nested record merged field by field and a list replaced whole; the merged form binds through `DefBinder` with no change to how a def type is declared. Tests over the sample def types, one of them a nested record whose sibling field comes from the other tree.",
+        "A merge case the rules do not handle is a boundary error with pack, file, line and a plain message, with a test.",
+        "The merge alone is timed on the *Performance* shape (2,000 patches, 1,000 replaces, 500 removes and 5,000 defs inheriting 3 levels deep, generated deterministically), and its median, 99th percentile and maximum, the machine and the build are in progress.md beside the 600 ms the whole scenario is budgeted."
+      ],
+      "depends": [],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 3 and 5 start here; it answers the risk 'Positions through merging'. A nested record is checked today through DefBinding.Check with a WrittenFields over one value (src/Economicon.Content/DefBinding.Values.cs), so a merged nested record has to reach down the tree through the gathered-members shape m3-defs-binding left on WrittenFields for this goal. The merge timing is why this task comes first: a choice that would sink the 600 ms budget is caught before T9 can measure the scenario. Owner files: src/Economicon.Content/PublicAPI.Unshipped.txt if the merged form needs a public member, with a one-line reason in progress.md."
+    },
+    {
+      "id": "T2",
+      "title": "Resolve `parent`, with the same-type rule, the chain limit, cycles and the required-field check",
+      "acceptance": [
+        "A def that names another def of the same type in `parent` resolves to its parent's resolved fields with its own fields written over them, through any number of levels up to the chain limit: a field the child sets keeps the child's value, a field it leaves out takes the nearest ancestor's value, three levels resolve, a nested record and a list merge by T1's rules, and the resolved def binds to its record through `DefBinder` with no new binding code and no change to how a def type is declared.",
+        "The five names this goal owns (`parent`, `add`, `replace`, `patch`, `remove`) no longer give `m3-defs-binding`'s 'used before the feature lands' error on a def, while `type` and `id` keep their meaning; the test that held that error is rewritten for the new behavior with a one-line reason in progress.md, and the test that a def type declaring any of the seven names is refused when it is registered stays green unchanged.",
+        "A def with a parent is checked for missing required fields on its resolved form, so a required field may come from its parent: a field missing there is reported once, in stage (c), with `m3-defs-binding`'s missing-required-field kind, at the line the def starts on, and never also in stage (b). A def with no parent keeps `m3-defs-binding`'s stage-(b) check on its own fields and those tests stay green unchanged.",
+        "A missing parent, a parent of another def type and a parent cycle are each reported once, with pack, file, line, stage, kind and the IDs involved, a cycle as one error naming every def in it; nothing follows from them - a def whose parent is missing or in a cycle, directly or through others, gets no error of its own for that, and a def that could not be resolved is not checked for missing required fields.",
+        "Parent resolution is iterative or otherwise bounded, never a recursion a long chain can overflow: a chain at the depth limit resolves and one past it is reported naming the limit, with a test each, and the limit with its reason is in progress.md."
+      ],
+      "depends": [
+        "T1"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 1 and 2, and the parent half of outcome 4. It answers the risks 'Binding moves after resolution' and 'Where the required-field check runs': the stage-(b) required check lives in DefBinding.ReportMissing, so a def with a parent has to skip it there and meet it on its resolved form instead, without moving it for a def that has none."
+    },
+    {
+      "id": "T3",
+      "title": "Apply add, replace, patch and remove across packs in load order, with inheritance after them",
+      "acceptance": [
+        "Through the public loading API, with test packs of no game meaning, one test per operation: a def with a new ID is added; a def with an ID an earlier pack declared replaces it whole; an explicit replace does the same; a patch writes only the fields it names and every other field keeps its earlier value, fields it does not name inside a nested record included; a remove takes the def out of the result.",
+        "Two mods patching different fields of one def both apply; two mods patching the same field leave the later pack's value; a replace after a patch drops the patch.",
+        "Inheritance resolves after all packs' operations: a patched parent's field reaches a child that leaves that field out and not a child that sets it, and a replaced parent's fields reach its children.",
+        "The result is the same whatever order the packs and the files are handed in - load order and ordinal file path order decide - and the same under the `tr-TR` culture, with a test each.",
+        "Each patch body's and each replacing def's own fields are checked in stage (b) against their def type like any def's (unknown field, wrong type, bad number), with a test each, and the records that come out are bound from the resolved trees, never from an unresolved one."
+      ],
+      "depends": [
+        "T1",
+        "T2"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 3. A pack's def files are read file by file in DefSet.Of and a repeated ID in one pack stays m3-defs-binding's error (DefSet.TakenAlready), so this task is where a repeated ID across packs stops being a repeat and becomes a replace."
+    },
+    {
+      "id": "T4",
+      "title": "Report the parent and operation faults in stage (c) of `econ content validate --json`",
+      "acceptance": [
+        "Stage (c) reports a patch, a replace and a remove of a def that does not exist, a test each: a pack set seeded with exactly that one fault makes `econ content validate --json` exit 1 and report it exactly once, at its line, with pack, file, line, stage, kind and the IDs involved, and nothing else, naming the operation, the target ID and, when an earlier pack removed the def, that pack.",
+        "A missing parent names the child, the missing ID and, when a later pack removed the parent, that pack and the line of its remove, with a test.",
+        "One pack set holding every kind this goal adds, one per file, reports all of them in one run; the same packs without the faults exit 0 with no errors; stage (c) runs only when stages (a) and (b) found none, with a test.",
+        "Boundary errors, each with pack, file, line and a plain message and one test, not counted as new kinds: an operation or a repeated ID whose def type differs from its target's; two operations on one def ID in one pack, naming both lines; an explicit add of an ID that already exists, if T1 made add strict; whether an operation may target a def of its own pack and whether a replace or a patch may change `type` or `parent`, as T1 settled them; the operation forms T1 ruled out; and each limit being passed.",
+        "The verb's output stays bounded and in `m3-defs-binding`'s fixed order, and the fault-kind names the JSON uses are listed in progress.md."
+      ],
+      "depends": [
+        "T2",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 4, and the risk 'Follow-on errors across operations and parents'. Merge origin/main first: m3-defs-database attaches its reference checks to stage (c) as well (risk 'Two lanes on stage (c)'), and whichever lands second orders the two halves. ContentLoad.Of takes the stages after binding as ContentCheck delegates and econ content validate passes none today (src/Economicon.Cli/ContentCommand.cs), so this task decides where resolution sits among the stages and what ContentStage value its faults carry; ContentStage is in the public API file."
+    },
+    {
+      "id": "T5",
+      "title": "Give every field of a resolved def the pack, file and line its value came from",
+      "acceptance": [
+        "progress.md records how provenance is stored and why (the default is `BoundDef`'s per-field positions read from the merged tree, with nothing stored twice).",
+        "Through the public API a resolved def gives the pack, file and line of every field's value, with a test each: a field set by the def itself, one inherited from a grandparent, one set by a patch, one inherited from a patched parent (the patch's position, not the parent's file), one inside a nested record set by a patch while its sibling keeps the base position, and one from a replace (the replacing pack's file).",
+        "An error on a resolved def's field names the position its value came from, with a test.",
+        "Any public member the resolved-def provenance needs is declared in `src/Economicon.Content/PublicAPI.Unshipped.txt`, with a one-line reason in progress.md."
+      ],
+      "depends": [
+        "T1",
+        "T3"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 5. BoundDef.WhereOf and BoundDef.Fields already carry a position per field from m3-defs-binding; this task is where they are proved to hold through a merged tree rather than a second store beside them (goal.md, Rejected)."
+    },
+    {
+      "id": "T6",
+      "title": "The sample data mod, the base-pack defs it needs, and TestMod's def type under all of it",
+      "acceptance": [
+        "A synthetic data mod under `samples/`, its IDs in its own pack and no game names, meaning or numbers, whose manifest declares a dependency on the sample base pack so it loads after it.",
+        "The sample base pack gains, synthetic as before, a parent def with two children - one that sets the field the mod patches and one that leaves it out - and a def nothing refers to; loaded alone it still loads with zero errors and its existing tests stay green unchanged.",
+        "The mod adds a def, replaces a def, patches one field of a def, removes the def nothing refers to, and patches the parent so that the child that leaves the field out inherits the change and the other does not; a test per change checks the resolved result field by field, with the base pack's other fields kept and each field's source as T5 reads it.",
+        "No engine file, test helper or base-pack file names the mod.",
+        "A def type `testmods/TestMod` registers through `DefTypeRegistry` gets inheritance and all four operations with no code beyond what `m3-defs-binding` asked of it: a test pack inherits from, patches, replaces and removes `testmod:` defs with a test of TestMod's code checking each result, and a seeded fault of each kind this goal adds, in a TestMod def file, gives the same error, with pack, file and line, as the same fault in a sample type's file."
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T4",
+        "T5"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcomes 6 and 7. The sample base pack is samples/SampleBasePack (sample:thing, sample:group) registered through BasePack.Register; the mod is a second pack folder beside it, loaded through PackSet.Open in load order as any mod is. Later M3 children extend the mod, so keep its defs the smallest set that proves the five changes."
+    },
+    {
+      "id": "T7",
+      "title": "Fuzz the parent graphs and the operations, hold every limit, and run the gates",
+      "acceptance": [
+        "CsCheck fuzz tests over at least 10,000 generated pack sets of random parent graphs and operations, and mutations of the sample packs: never an unhandled exception and never a stack overflow, every failure a reported error with pack, file and line, and the same input giving the same result twice.",
+        "No case takes longer than the per-case timeout the tests set for a busy PC, with the timeout and its reason in progress.md, and a failing case prints the seed that reproduces it.",
+        "Long parent chains, wide inheritance and many operations on one def reach the limits and are reported naming the limit; every limit this goal added is in progress.md with its value and its reason.",
+        "The fuzz runs sit in the slow tier where they do not fit the fast tier, and `pwsh -NoProfile -File scripts/check.ps1` is green with every fast test inside the gate's 1 s budget.",
+        "`pwsh scripts/check.ps1 -Full` is green here, and green in the sibling `tradegame-game` checkout built against this worktree with the engine root passed in (trailing slash) and no file in that repo changed: the command, its output and that repo's `git status` recorded in progress.md."
+      ],
+      "depends": [
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": null,
+      "notes": "Outcome 8 and the local half of outcome 12 (finish-goal confirms the full gate and CI once at the end). The fuzz tests to follow are tests/Economicon.Content.Tests/DefSetFuzzTests.cs (10,000 def files, a per-case timeout, a seed on failure, a floor on how many cases must bind) and PackManifestFuzzTests; generate pack sets rather than single files here."
+    },
+    {
+      "id": "T8",
+      "title": "References to removed defs, the data mod in the database, and provenance in the printed def",
+      "acceptance": [
+        "A def field that refers to a def a later pack removed is reported once, naming the referring def and field, the removed ID and the pack (with file and line) that removed it, at the referring value's line; removing a def another def refers to fails this way and removing one nothing refers to does not, with a test each.",
+        "The stage-(c) pack set holding every stage-(c) kind, this goal's and `m3-defs-database`'s, reports all of them in one run.",
+        "The **Sample data mod** checks of T6 run again against `m3-defs-database`'s database, looking its defs up by `pack:name` and by dense ID.",
+        "One resolved def printed by `pack:name` through the print `m3-defs-database` ships shows each field with the pack, file and line its value came from - its own file, a parent or a patch - with `--json`, in bounded output; progress.md shows it on the sample data mod's patched parent and one of its children."
+      ],
+      "depends": [
+        "T5",
+        "T6"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-defs-database` reaching main",
+      "notes": "Outcomes 9 and 10. Merge origin/main first and order the two halves of stage (c): parents and operations first, then references on the resolved defs. m3-defs-database has a goal.md only and a branch in flight, so this task stays blocked until it is on main; the orchestrating session restarts the autopilot when it lands."
+    },
+    {
+      "id": "T9",
+      "title": "The patched `content-load` benchmark scenario and its baseline",
+      "acceptance": [
+        "`econ bench` has the *Performance* scenario - `content-load` plus a mod pack with 2,000 patches, 1,000 replaces, 500 removes and 5,000 defs inheriting 3 levels deep - its content synthetic and generated deterministically with the generation not measured, and its name recorded in progress.md.",
+        "The Release `econ bench` run on the owner's PC exits 0 with the scenario listed, its number inside the 600 ms median budget and a committed baseline for that PC; the median, 99th percentile and maximum are in progress.md with the machine and the build, beside T1's merge-only numbers.",
+        "A number measured while other lanes ran is re-measured on a quieter PC before a miss counts; a miss that stands is parked in questions.md with its measurements while other work goes on, and neither the budget nor an existing baseline is changed.",
+        "The new baseline entry is the only baseline change, with a one-line reason in progress.md."
+      ],
+      "depends": [
+        "T3",
+        "T8"
+      ],
+      "passes": false,
+      "blocked_by": "waits on `m3-defs-database` reaching main",
+      "notes": "Outcome 11. content-load is m3-defs-database's scenario, so this task waits on it reaching main; T1's merge-only timing is the early warning that the budget is reachable. The suite and the baselines live under src/Economicon.Cli (EngineSuite.*, BaselineFiles) and a baseline is an owner-open file: a one-line reason in progress.md, never a re-record to get green."
+    }
+  ]
+}
