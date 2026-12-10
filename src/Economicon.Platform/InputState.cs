@@ -100,6 +100,45 @@ public sealed unsafe class InputState
         WheelY = 0;
     }
 
+    internal void Apply(SDL_Event* waiting)
+    {
+        switch ((SDL_EventType)waiting->type)
+        {
+            case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                WindowCloseRequested = true;
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED:
+                WindowFocused = true;
+                break;
+            case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST:
+                WindowFocused = false;
+                LetGoOfEverythingHeld();
+                break;
+            case SDL_EventType.SDL_EVENT_KEY_DOWN:
+                ApplyKeyDown(&waiting->key);
+                break;
+            case SDL_EventType.SDL_EVENT_KEY_UP:
+                ApplyKeyUp(&waiting->key);
+                break;
+            case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
+                ApplyMouseMotion(&waiting->motion);
+                break;
+            case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
+                ApplyMouseButtonDown(&waiting->button);
+                break;
+            case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
+                ApplyMouseButtonUp(&waiting->button);
+                break;
+            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
+                WheelX += waiting->wheel.x;
+                WheelY += waiting->wheel.y;
+                break;
+            default:
+                // Every other event kind belongs to a later task of this goal or to no frame state at all.
+                break;
+        }
+    }
+
     private void ApplyKeyDown(SDL_KeyboardEvent* key)
     {
         // The system repeats a key it sees held down, at its own pace. Those are not new presses: an action
@@ -152,45 +191,6 @@ public sealed unsafe class InputState
         _keysHeld.Clear();
         _buttonsReleased |= _buttonsHeld;
         _buttonsHeld = 0;
-    }
-
-    internal void Apply(SDL_Event* waiting)
-    {
-        switch ((SDL_EventType)waiting->type)
-        {
-            case SDL_EventType.SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                WindowCloseRequested = true;
-                break;
-            case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_GAINED:
-                WindowFocused = true;
-                break;
-            case SDL_EventType.SDL_EVENT_WINDOW_FOCUS_LOST:
-                WindowFocused = false;
-                LetGoOfEverythingHeld();
-                break;
-            case SDL_EventType.SDL_EVENT_KEY_DOWN:
-                ApplyKeyDown(&waiting->key);
-                break;
-            case SDL_EventType.SDL_EVENT_KEY_UP:
-                ApplyKeyUp(&waiting->key);
-                break;
-            case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
-                ApplyMouseMotion(&waiting->motion);
-                break;
-            case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
-                ApplyMouseButtonDown(&waiting->button);
-                break;
-            case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP:
-                ApplyMouseButtonUp(&waiting->button);
-                break;
-            case SDL_EventType.SDL_EVENT_MOUSE_WHEEL:
-                WheelX += waiting->wheel.x;
-                WheelY += waiting->wheel.y;
-                break;
-            default:
-                // Every other event kind belongs to a later task of this goal or to no frame state at all.
-                break;
-        }
     }
 
     // The button numbers count from one, so bit zero stands for no button and is never set: a button the
