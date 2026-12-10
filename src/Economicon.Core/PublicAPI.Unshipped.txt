@@ -485,3 +485,5 @@ static Economicon.Core.DMath.TrySubtract(long left, long right, out long differe
 static Economicon.Core.Fixed64.TryDivide(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 quotient) -> bool
 static Economicon.Core.Fixed64.TryMultiply(Economicon.Core.Fixed64 left, Economicon.Core.Fixed64 right, out Economicon.Core.Fixed64 product) -> bool
 static Economicon.Core.NumberText.SaidPlainly(Economicon.Core.NumberTextFault fault) -> string!
+Economicon.Core.AddedCostLimit.AddedCostLimit(string! ofScenario, System.TimeSpan atMostOnItsMedian) -> void
+Economicon.Core.AddedCostLimit.AtMostOnItsMedian.get -> System.TimeSpan?
