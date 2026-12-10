@@ -39,4 +39,16 @@ public enum RuleTypeErrorKind
     /// A modifier kind its target does not accept, or an effect that adds to a <c>bool</c>.
     /// </summary>
     KindNotAccepted,
+
+    /// <summary>
+    /// A number with a fraction that no <c>Fixed64</c> holds, or that has more digits than the engine reads
+    /// exactly. A whole number out of range is caught earlier, by the parser.
+    /// </summary>
+    NumberOutOfRange,
+
+    /// <summary>
+    /// A <c>self.</c> name that is not a field of the def carrying the rule, or a field of a kind no rule can
+    /// read: text, a reference to another def, a list or a nested record.
+    /// </summary>
+    FieldNotAValue,
 }

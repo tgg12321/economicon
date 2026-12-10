@@ -2,6 +2,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Economicon.Core;
 
 namespace Economicon.Content;
 
@@ -58,7 +59,7 @@ internal sealed class RuleExpressionChecker
         RuleValueType? type = node switch
         {
             RuleLongLiteral => RuleValueType.Whole,
-            RuleFixedLiteral => RuleValueType.Fixed64,
+            RuleFixedLiteral literal => TypeOfFixed(literal),
             RuleBoolLiteral => RuleValueType.Bool,
             RuleReference reference => TypeOfReference(reference),
             RuleUnary unary => TypeOfUnary(unary),
@@ -70,6 +71,16 @@ internal sealed class RuleExpressionChecker
             _types[node] = known;
         }
     }
+
+    // The conversion is the exact decimal parser's, so a literal no Fixed64 holds is found here rather than
+    // when the rule is compiled, and every fault of a rule is a syntax error or a type error.
+    private RuleValueType? TypeOfFixed(RuleFixedLiteral literal) =>
+        literal.TryConvert(out _, out var fault)
+            ? RuleValueType.Fixed64
+            : Fault(
+                RuleTypeErrorKind.NumberOutOfRange,
+                literal.Position,
+                $"'{literal.Text}' is not a number this engine holds: {NumberText.SaidPlainly(fault)}");
 
     /// <summary>The type an operand was given, or null when it has a fault.</summary>
     private RuleValueType? TypeOf(RuleSyntax operand) => _types.TryGetValue(operand, out var type) ? type : null;

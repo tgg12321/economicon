@@ -9,7 +9,6 @@ namespace Economicon.Content;
 public static class RuleCompiler
 {
     /// <summary>Compiles a formula or a condition.</summary>
-    /// <exception cref="NotSupportedException">The rule holds a number with a fraction, which cannot be converted yet.</exception>
     public static CompiledRule Compile(CheckedRule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -17,7 +16,6 @@ public static class RuleCompiler
     }
 
     /// <summary>Compiles a modifier's value and its gate.</summary>
-    /// <exception cref="NotSupportedException">A rule in it holds a number with a fraction, which cannot be converted yet.</exception>
     public static CompiledModifier Compile(CheckedModifier modifier)
     {
         ArgumentNullException.ThrowIfNull(modifier);
@@ -26,7 +24,6 @@ public static class RuleCompiler
     }
 
     /// <summary>Compiles an effect's value and its gate.</summary>
-    /// <exception cref="NotSupportedException">A rule in it holds a number with a fraction, which cannot be converted yet.</exception>
     public static CompiledEffect Compile(CheckedEffect effect)
     {
         ArgumentNullException.ThrowIfNull(effect);

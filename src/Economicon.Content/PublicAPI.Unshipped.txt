@@ -592,3 +592,5 @@ Economicon.Content.ContentErrorKind.ListTooLong = 46 -> Economicon.Content.Conte
 Economicon.Content.ContentErrorKind.TextTooLong = 47 -> Economicon.Content.ContentErrorKind
 const Economicon.Content.DefSet.MaxListLength = 4096 -> int
 const Economicon.Content.DefSet.MaxTextBytes = 8192 -> int
+Economicon.Content.RuleTypeErrorKind.NumberOutOfRange = 11 -> Economicon.Content.RuleTypeErrorKind
+Economicon.Content.RuleTypeErrorKind.FieldNotAValue = 12 -> Economicon.Content.RuleTypeErrorKind

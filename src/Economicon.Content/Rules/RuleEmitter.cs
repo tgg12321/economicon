@@ -137,12 +137,14 @@ internal sealed class RuleEmitter
         RuleLongLiteral literal => Constant(literal.Value),
         RuleBoolLiteral literal => Constant(literal.Value ? 1 : 0),
         RuleReference reference => Value(reference),
-
-        // Converting one is the exact decimal parser's work, which reaches the engine with def files.
-        _ => throw new NotSupportedException(
-            $"{RulePrinter.Place(leaf.Position)}: '{leaf}' is a number with a fraction, and a rule cannot be "
-            + "compiled with one until the engine can convert it exactly."),
+        _ => Constant(Converted((RuleFixedLiteral)leaf)),
     };
+
+    // The type checker converted it already, so a literal that reaches here is one the parser reads.
+    private static long Converted(RuleFixedLiteral literal) => literal.TryConvert(out var value, out _)
+        ? value.Raw
+        : throw new InvalidOperationException(
+            $"{RulePrinter.Place(literal.Position)}: '{literal}' was compiled without being checked.");
 
     private Operand Constant(long value)
     {

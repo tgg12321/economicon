@@ -213,16 +213,23 @@ public class CompiledRuleTests
         Assert.That(rule.Type, Is.EqualTo(Fixed));
     }
 
-    // A number with a fraction needs the exact decimal parser, which reaches the engine with def files (T8).
-    [Test]
-    public void Compile_ANumberWithAFraction_IsRefusedWithItsPlaceUntilItCanBeConverted()
+    // T8: a number with a fraction is converted by the exact decimal parser a def field's number goes
+    // through, so the same text in a rule and in a field is the same bits. A rule allows leading zeros and a
+    // def field does not, so that case names the field text the same number is written with there.
+    [TestCase("0.1", "0.1")]
+    [TestCase("0.5", "0.5")]
+    [TestCase("-0.1", "-0.1")]
+    [TestCase("2147483647.9999999997671693563461303710937", "2147483647.9999999997671693563461303710937")]
+    [TestCase("-2147483648.0", "-2147483648.0")]
+    [TestCase("007.5", "7.5")]
+    public void Evaluate_ANumberWithAFraction_GivesTheBitsTheExactDecimalParserGivesADefField(
+        string written, string asAFieldWritesIt)
     {
-        var rule = Compiled.Check("fa + 0.5", Fixed, SampleRows.Catalogue);
+        Assert.That(NumberText.TryParseFixed64(asAFieldWritesIt, out var field, out _), Is.True, "the field");
 
-        Assert.That(
-            () => RuleCompiler.Compile(rule),
-            Throws.InstanceOf<NotSupportedException>()
-                .With.Message.Contains("'0.5'").And.Message.Contains("base defs/sample.json:12:25"));
+        var results = Compiled.OverTheSampleRows(written, Fixed);
+
+        Assert.That(results, Is.All.EqualTo(field.Raw));
     }
 
     private static IEnumerable<TestCaseData> OperatorsAndFunctions()

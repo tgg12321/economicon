@@ -206,6 +206,29 @@ public class RuleCheckerErrorTests
         Assert.That(accepted, Is.False);
     }
 
+    // The conversion of a number with a fraction is the exact decimal parser's, and what it cannot read is a
+    // fault of the rule, at the literal: the sign included, because a minus before a number is its sign (T1).
+    [TestCase("2147483648.0", 0, "no value this field can hold is that large")]
+    [TestCase("1.5 + 99999999999999999999.5", 6, "no value this field can hold is that large")]
+    [TestCase("-2147483648.5", 0, "no value this field can hold is that large")]
+    public void TryCheckFormula_ANumberWithAFractionTheEngineCannotHold_IsAnErrorAtTheLiteralSayingWhy(
+        string text, int offset, string why)
+    {
+        var error = OnlyErrorOf(text);
+
+        AssertIs(error, RuleTypeErrorKind.NumberOutOfRange, offset);
+        Assert.That(error.Message, Does.Contain(why));
+    }
+
+    [Test]
+    public void TryCheckFormula_ANumberWithMoreDigitsThanTheParserReads_IsAnErrorAtTheLiteral()
+    {
+        var error = OnlyErrorOf("0." + new string('5', Core.NumberText.MaxDigits + 1));
+
+        AssertIs(error, RuleTypeErrorKind.NumberOutOfRange, 0);
+        Assert.That(error.Message, Does.Contain("at most 256 digits"));
+    }
+
     private static RuleTypeError OnlyErrorOf(string text)
     {
         var errors = ErrorsOf(text);
