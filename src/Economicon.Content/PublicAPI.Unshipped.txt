@@ -712,3 +712,4 @@ Economicon.Content.DefDatabase.Get<TDef>(int slot) -> TDef!
 Economicon.Content.DefDatabase.TryGetSlot(Economicon.Core.NamespacedId id, out int slot) -> bool
 Economicon.Content.ContentErrorKind.MissingReference = 50 -> Economicon.Content.ContentErrorKind
 Economicon.Content.ContentStage.References = 5 -> Economicon.Content.ContentStage
+Economicon.Content.ContentLoad.ReferencesResolved.get -> int

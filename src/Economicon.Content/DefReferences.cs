@@ -35,6 +35,10 @@ internal sealed class DefReferences
     // The def whose references are being read: what a fault of one of them is about.
     private BoundDef _def = null!;
 
+    // How many references the walk has looked up and found, which is what the load reports a pass resolved
+    // (ContentLoad.ReferencesResolved).
+    private int _resolved;
+
     private DefReferences(DefDatabase defs, ICollection<ContentError> faults)
     {
         _defs = defs;
@@ -52,7 +56,8 @@ internal sealed class DefReferences
     /// index for the whole load, built once and read by the worlds afterwards.
     /// </param>
     /// <param name="faults">Where the stage reports what it finds.</param>
-    public static void Of(
+    /// <returns>How many references the stage looked up and found.</returns>
+    public static int Of(
         ImmutableArray<BoundDef> defs,
         DefTypeRegistry defTypes,
         DefDatabase database,
@@ -73,6 +78,8 @@ internal sealed class DefReferences
                 stage.OfOneDef(def, held);
             }
         }
+
+        return stage._resolved;
     }
 
     private void OfOneDef(BoundDef def, ImmutableArray<DefReferencePlace> places)
@@ -136,6 +143,7 @@ internal sealed class DefReferences
     {
         if (_defs.TryGetSlot(target, out _))
         {
+            _resolved++;
             return;
         }
 

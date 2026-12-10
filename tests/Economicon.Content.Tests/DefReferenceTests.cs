@@ -202,6 +202,40 @@ public class DefReferenceTests
         });
     }
 
+    // How many references a load resolved, which is what the content-load scenario reports a pass did
+    // (work/m3-defs-database/plan.json, T5): every reference of every def, wherever in the def it is written,
+    // and not the fields that hold them.
+    [Test]
+    public void Load_EveryReferenceNamingALoadedDef_CountsEveryReferenceItResolved()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = OnePackOf(folder, ADefReferringFrom("nothing is broken"));
+
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(load.Errors, Is.Empty, Reported(load));
+            Assert.That(
+                load.ReferencesResolved,
+                Is.EqualTo(5),
+                "needs, both items of uses, source.from and sources[0].from");
+        });
+    }
+
+    // A load that found a fault resolved nothing a caller may count on: it has no database and no defs
+    // either, so the count says none rather than however many the stage reached before the fault.
+    [Test]
+    public void Load_ADefWhoseReferenceNamesNoLoadedDef_CountsNoReferenceResolved()
+    {
+        using var folder = TestFolder.Create();
+        using var packs = OnePackOf(folder, ADef("base:thing-a", Missing));
+
+        var load = ContentLoad.Of(packs, Things.Registered(), NoValues);
+
+        Assert.That(load.ReferencesResolved, Is.Zero);
+    }
+
     // The stages a caller attaches run after the references are checked, so a stage across defs never has to
     // ask whether the references it reads resolve.
     [Test]

@@ -17,12 +17,14 @@ public sealed class ContentLoad
         ImmutableArray<BoundDef> defs,
         CompiledRules rules,
         DefDatabase? database,
+        int referencesResolved,
         ImmutableArray<ContentError> errors,
         bool defsChecked)
     {
         Defs = defs;
         Rules = rules;
         Database = database;
+        ReferencesResolved = referencesResolved;
         Errors = errors;
         DefsChecked = defsChecked;
     }
@@ -44,6 +46,13 @@ public sealed class ContentLoad
     /// all rather than an empty one.
     /// </summary>
     public DefDatabase? Database { get; }
+
+    /// <summary>
+    /// How many references of those defs were looked up and found: every reference of every def, wherever in
+    /// the def it is written. None when a stage found a fault, as <see cref="Defs"/> is empty: nothing loads
+    /// from content a stage refused.
+    /// </summary>
+    public int ReferencesResolved { get; }
 
     /// <summary>The faults of the first stage that found any, in that stage's own fixed order.</summary>
     public ImmutableArray<ContentError> Errors { get; }
@@ -83,13 +92,13 @@ public sealed class ContentLoad
 
         if (!packs.Ok)
         {
-            return new ContentLoad([], CompiledRules.None(), null, packs.Errors, defsChecked: false);
+            return new ContentLoad([], CompiledRules.None(), null, 0, packs.Errors, defsChecked: false);
         }
 
         var defs = DefSet.Of(packs.Lookup, defTypes);
         if (!defs.Ok)
         {
-            return new ContentLoad([], CompiledRules.None(), null, defs.Errors, defsChecked: true);
+            return new ContentLoad([], CompiledRules.None(), null, 0, defs.Errors, defsChecked: true);
         }
 
         var faults = ImmutableArray.CreateBuilder<ContentError>();
@@ -98,17 +107,17 @@ public sealed class ContentLoad
         {
             // In the order the rules were met: the defs in load order, and one def's own faults by their
             // line, as the binding stage reports a def's fields.
-            return new ContentLoad([], CompiledRules.None(), null, faults.DrainToImmutable(), defsChecked: true);
+            return new ContentLoad([], CompiledRules.None(), null, 0, faults.DrainToImmutable(), defsChecked: true);
         }
 
         // The database is built before the references are checked and handed to that stage: its pack:name
         // index is the one index of the load, so a reference is looked up in what the worlds will read
         // rather than in a second index built beside it.
         var database = DefDatabase.Of(defs.Defs);
-        DefReferences.Of(defs.Defs, defTypes, database, faults);
+        var resolved = DefReferences.Of(defs.Defs, defTypes, database, faults);
         if (faults.Count > 0)
         {
-            return new ContentLoad([], CompiledRules.None(), null, faults.DrainToImmutable(), defsChecked: true);
+            return new ContentLoad([], CompiledRules.None(), null, 0, faults.DrainToImmutable(), defsChecked: true);
         }
 
         foreach (var check in later)
@@ -116,11 +125,11 @@ public sealed class ContentLoad
             check(defs.Defs, faults);
             if (faults.Count > 0)
             {
-                return new ContentLoad([], CompiledRules.None(), null, faults.DrainToImmutable(), defsChecked: true);
+                return new ContentLoad([], CompiledRules.None(), null, 0, faults.DrainToImmutable(), defsChecked: true);
             }
         }
 
         // Every stage found nothing, so the defs are content a world can be built from.
-        return new ContentLoad(defs.Defs, rules, database, [], defsChecked: true);
+        return new ContentLoad(defs.Defs, rules, database, resolved, [], defsChecked: true);
     }
 }
