@@ -1358,5 +1358,15 @@ trail and eight-world fixtures in 31 s) because this session was running `check.
   for the bench, the tests and TestMod (T1), the worker-thread byte reading (T4) and the `Allocation`
   extension (T4).
 
-**Still to re-run:** the full gate and CI cover `22c2b97`. The two one-minute note fixes above land on top of
-it, and the gate and CI runs on that head are recorded in the summary.
+**On the final head** (`4ee1768`, the two one-minute note fixes on top of `22c2b97`):
+- `pwsh -NoProfile -File scripts/check.ps1 -Full`: **GREEN in 292.1s** (build 31.8 s, tests (all) 258.3 s,
+  guard scan 2.1 s), with the same seven notes for review and no new one.
+- `dotnet test tests/Economicon.Cli.Tests` over the two chunk-count fixtures and the suite: 49 passed, 0
+  failed, in 3 m 38 s.
+- CI run 48561624878: **failure**, and not a real one. `native-aot`, `check (windows-latest)` and
+  `check (ubuntu-latest)` all succeeded; `check (macos-latest)` was **cancelled by the hosted queue** at
+  14:10:02 after sitting from 13:55:01 with no step ever started, so no macOS trail was uploaded and
+  `compare-trails` went red on *"Expected 4 trail files, 3 arrived"*. The three that arrived are
+  byte-identical - 458,945 bytes, sha256 `D7589B6FA9D97E44FAF1EB8C999DC121CD4F4D173091A47BF10DA265F43E6EF4`,
+  the same hash the green run 48556395880 and the local run produce. `gh run rerun` is outside the set the
+  guard allows an agent, so the finish commit starts a fresh run instead; its result is linked in the summary.
